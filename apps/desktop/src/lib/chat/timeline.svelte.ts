@@ -556,6 +556,10 @@ export class ChatTimeline {
   /** The running process came as far as its first init. */
   #initialized = false;
   #lastMove: AccountMoveItem | null = null;
+  /** A Send now message that came while a turn ran: that turn may stop for it. */
+  #sentNow: UserItem | null = null;
+  /** The line of a turn stopped for a Send now, which stands before that message. */
+  #nowStop: StoppedItem | null = null;
 
   constructor(schedule: Schedule = defaultSchedule) {
     this.#schedule = schedule;
@@ -731,12 +735,19 @@ export class ChatTimeline {
     return this.#todosTurn >= this.#ended - 1;
   }
 
-  /** What ends the turn that runs, at its place in the conversation. */
-  #end(item: TurnEndItem): void {
+  /** What ends the turn that runs, at its place in the conversation (or before `before`). */
+  #end(item: TurnEndItem, before?: ChatItem): void {
     item.turn = this.#turns;
     item.edits = this.edits.filter((edit) => edit.turn === this.#turns);
     this.#ends.set(item.turn, item);
-    this.#append(null, item);
+    if (!before) {
+      this.#nowStop = null;
+      this.#append(null, item);
+      return;
+    }
+    this.#root.splice(this.#root.indexOf(before), 0, item);
+    this.#byKey.set(item.key, item);
+    this.#dirty.add(null);
   }
 
   /** The turn ended: messages that waited for it join the transcript (they come next). */
@@ -767,6 +778,7 @@ export class ChatTimeline {
     const waiting = local !== undefined && this.#queued.includes(local);
     // Queued behind a running turn: that turn's text keeps streaming above it (CU-06).
     const queued = e.queued && this.turnOpen && (local === undefined || waiting);
+    const running = this.turnOpen;
     if (!queued) this.#finishStreaming();
     if (local) {
       local.pending = false;
@@ -796,6 +808,7 @@ export class ChatTimeline {
       } else this.#append(null, item);
     }
     if (queued) return;
+    this.#sentNow = e.now && running ? (local ?? this.#byItemId.get(e.itemId ?? '') ?? null) : null;
     this.#beginTurn(e.ts);
   }
 
@@ -1121,6 +1134,19 @@ export class ChatTimeline {
         this.#finishStreaming();
         this.#settleRunning('failed', true);
         const key = `turn:${e.seq || e.ts}`;
+        const now = e.interrupted && e.sendNow ? this.#sentNow : null;
+        this.#sentNow = null;
+        if (now && this.#root.includes(now)) {
+          // The CLI stopped this turn to read a Send now message, which stands after it already:
+          // the turn's line goes before that message, and the message's own turn runs on.
+          this.#nowStop = new StoppedItem(key, e.ts, e.origin);
+          this.#end(this.#nowStop, now);
+          this.#totals(e.modelUsage, true);
+          this.#lastStep = e.ts;
+          this.#turns += 1;
+          this.#ended = this.#turns;
+          break;
+        }
         this.#end(
           e.interrupted
             ? new StoppedItem(key, e.ts, e.origin)
@@ -1286,10 +1312,12 @@ export class ChatTimeline {
     if (known instanceof TextItem) return known;
     const last = this.#root.at(-1);
     const item = this.#streamed('text', e, prevTs) as TextItem;
-    if (e.parent === null && last instanceof StoppedItem) {
+    // The cut text goes before the line of its turn: the last one, or the one a Send now stopped.
+    const stop = last instanceof StoppedItem ? last : this.#nowStop;
+    if (e.parent === null && stop && this.#root.includes(stop)) {
       const at = this.#root.indexOf(item);
       this.#root.splice(at, 1);
-      this.#root.splice(this.#root.indexOf(last), 0, item);
+      this.#root.splice(this.#root.indexOf(stop), 0, item);
       this.#dirty.add(null);
     }
     return item;

@@ -95,6 +95,36 @@ describe('the timeline (W3-08)', () => {
     expect(users).toEqual(['u1', 'u9']);
   });
 
+  it('a turn the CLI stopped for a Send now ends before that message, which runs on', () => {
+    const t = new ChatTimeline((run) => run());
+    t.apply(
+      events(
+        ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Once upon' }),
+        ev('userPrompt', { text: 'do this first', attachments: [], queued: true }, 'u2'),
+        ev('messagesCancelled', { itemIds: ['u2'], reason: 'sendNow' }),
+        ev('userPrompt', { text: 'do this first', attachments: [], queued: false, priority: 'now' }, 'u9'),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, sendNow: true }),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Done first.' }),
+      ),
+    );
+    const order = t.items.map((i) => (i.kind === 'user' ? `user:${i.text}` : i.kind));
+    expect(order).toEqual(['user:slow story', 'text', 'stopped', 'user:do this first', 'text']);
+    // The message's turn is open and the CLI's: its answer and its end belong to it.
+    expect(t.turnOpen).toBe(true);
+    t.apply(events(ev('turnCompleted', { durationMs: 10 })));
+    expect(t.items.map((i) => i.kind).slice(-2)).toEqual(['text', 'turn']);
+    // A plain Stop of a turn still ends at the end.
+    const s = new ChatTimeline((run) => run());
+    s.apply(
+      events(
+        ev('userPrompt', { text: 'slow story', attachments: [], queued: false }, 'u1'),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true }),
+      ),
+    );
+    expect(s.items.map((i) => i.kind)).toEqual(['user', 'stopped']);
+  });
+
   it('a message sent mid-turn joins the conversation when Claude reads it (E5)', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
