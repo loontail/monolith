@@ -1,8 +1,13 @@
 // Every string of the accounts' and Settings' dictionaries is shown somewhere (accounts-settings.md
-// 5.5): a string nothing uses is a feature that went, or one that never came.
+// 5.5), and so is every string of the chat's menu and dialogs (chat.md 2.3, 2.15) and of the path
+// menu and the viewers (chat.md 2.8): a string nothing uses is a feature that went, or one that
+// never came.
 import { describe, expect, it } from 'vitest';
 import { accounts } from './en/accounts';
+import { documents } from './en/documents';
+import { lifecycle } from './en/lifecycle';
 import { policy } from './en/policy';
+import { previews } from './en/previews';
 import { settings } from './en/settings';
 
 /** The UI's sources, tests and dictionaries aside. */
@@ -20,11 +25,14 @@ const built = (key: string): boolean => {
   return SOURCES.includes(`'${prefix}\${`) || SOURCES.includes(`\`${prefix}\${`);
 };
 
-describe('the dictionaries of accounts and Settings', () => {
+describe('the dictionaries of accounts, Settings, the chat menu and the path menu', () => {
   it.each([
     ['accounts', accounts.strings],
     ['settings', settings.strings],
     ['policy', policy.strings],
+    ['lifecycle', lifecycle.strings],
+    ['previews', previews.strings],
+    ['documents', documents.strings],
   ] as const)('%s: every key is used', (_area, strings) => {
     const unused = Object.keys(strings).filter((key) => !SOURCES.includes(`'${key}'`) && !built(key));
     expect(unused).toEqual([]);
