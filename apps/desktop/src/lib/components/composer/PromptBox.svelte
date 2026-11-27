@@ -27,6 +27,7 @@
   import { modalOpen } from '$lib/keys/modal';
   import { keymap } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { keepsClear } from '../shell/notices';
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';
   import SlashList from './SlashList.svelte';
@@ -386,7 +387,7 @@
   aria-label={label}
   data-measure="composer"
   data-composer
-  data-keep-clear
+  {@attach keepsClear}
   {ondragover}
   {ondragleave}
   {ondrop}

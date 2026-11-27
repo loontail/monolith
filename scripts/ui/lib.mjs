@@ -300,8 +300,11 @@ export const attachImage = async (page) => {
     .setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer });
   await pause(page, 400);
 };
-/** The 95th percentile of the time between animation frames, over `count` frames. */
-export const framesP95 = (page, count) =>
+/**
+ * The time between animation frames over `count` frames, ms: its 95th percentile and the longest
+ * (from the second frame on: the first counts from the call).
+ */
+export const frameTimes = (page, count) =>
   page.evaluate(
     (n) =>
       new Promise((resolve) => {
@@ -312,14 +315,83 @@ export const framesP95 = (page, count) =>
           last = now;
           if (times.length < n) requestAnimationFrame(tick);
           else {
+            const max = Math.max(...times.slice(1));
             times.sort((a, b) => a - b);
-            resolve(times[Math.floor(times.length * 0.95)]);
+            resolve({ p95: times[Math.floor(times.length * 0.95)], max });
           }
         };
         requestAnimationFrame(tick);
       }),
     count,
   );
+/** The 95th percentile of the time between animation frames, over `count` frames. */
+export const framesP95 = async (page, count) => (await frameTimes(page, count)).p95;
+
+/** The time between animation frames while `run` runs, ms: its 95th percentile and the longest. */
+export async function framesWhile(page, run) {
+  await page.evaluate(() => {
+    const times = [];
+    let last = performance.now();
+    let on = true;
+    const tick = (now) => {
+      times.push(now - last);
+      last = now;
+      if (on) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    window.__framesDone = () => {
+      on = false;
+      return times.slice(1);
+    };
+  });
+  await run();
+  const times = await page.evaluate(() => window.__framesDone());
+  const max = Math.max(...times);
+  times.sort((a, b) => a - b);
+  return { p95: times[Math.floor(times.length * 0.95)] ?? 0, max, frames: times.length };
+}
+
+/** The page's script time while `run` runs, ms (`Performance.getMetrics`). */
+export async function scriptTime(page, run) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const script = async () =>
+    (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'ScriptDuration').value;
+  const before = await script();
+  await run();
+  const after = await script();
+  await cdp.detach();
+  return (after - before) * 1000;
+}
+
+/**
+ * The page's tasks that ran a timer (`TimerFire`) or the animation frame's callbacks
+ * (`FireAnimationFrame`) while `run` runs, ms each, longest last: the callbacks with the microtasks
+ * after them (a store's update and Svelte's effects), without the style, layout and paint of the frame.
+ */
+export async function tasksOf(page, run, event = 'TimerFire') {
+  const browser = page.context().browser();
+  await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline', 'blink.user_timing'] });
+  await page.evaluate(() => performance.mark('timers-start'));
+  await run();
+  const { traceEvents } = JSON.parse((await browser.stopTracing()).toString());
+  const start = traceEvents.find((e) => e.name === 'timers-start');
+  if (!start) throw new Error('the trace has no start');
+  const main = (e) => e.pid === start.pid && e.tid === start.tid && e.ts > start.ts;
+  // A task is told by several events, one inside the other (`RunTask`, `…::RunTask`): the outer one.
+  const tasks = [];
+  for (const e of traceEvents
+    .filter((t) => main(t) && t.ph === 'X' && t.name.endsWith('RunTask'))
+    .sort((a, b) => a.ts - b.ts || b.dur - a.dur)) {
+    const outer = tasks.at(-1);
+    if (!outer || e.ts >= outer.ts + outer.dur) tasks.push(e);
+  }
+  const fired = traceEvents.filter((e) => main(e) && e.name === event);
+  return tasks
+    .filter((t) => fired.some((f) => f.ts >= t.ts && f.ts <= t.ts + t.dur))
+    .map((t) => t.dur / 1000)
+    .sort((a, b) => a - b);
+}
 
 // ---- The running app (live-*) ----
 

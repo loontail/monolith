@@ -4,7 +4,7 @@
   // commits that changed it. A file in conflict shows the conflict view with its own header. What does
   // not apply is left out: the layout of a diff that is no text, Blame and History of a submodule. A
   // narrow column shows the diff unified, without the choice, and its folder goes before its name.
-  import { Bar, Button, Chips, IconButton, LoadingState } from '$lib/components/ui';
+  import { Bar, Button, Chips, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
@@ -15,8 +15,6 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { openFile } from '$lib/workspace/open';
-  import BlameView from './BlameView.svelte';
-  import DiffView from './DiffView.svelte';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -88,16 +86,36 @@
     else onclose();
   }
 
+  // Each view is a chunk of its own, loaded when a file first shows in it (the start loads none). Like
+  // the views themselves, a moment without a picture shows nothing. One that could not be loaded says
+  // so, and Try again asks for it again.
   const conflictView = () => import('./ConflictView.svelte');
+  const diffView = () => import('./DiffView.svelte');
+  const blameView = () => import('./BlameView.svelte');
+  let attempt = $state(0);
 </script>
+
+{#snippet viewFailed()}
+  <div class="px-[18px] py-2.5" data-git-view-failed>
+    <ErrorState
+      scale="row"
+      text={t('git.diff.viewFailed')}
+      actions={[{ label: t('git.tryAgain'), onclick: () => (attempt += 1) }]}
+    />
+  </div>
+{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width} data-git-file={source.path}>
   {#if source.kind === 'conflict'}
-    {#await conflictView()}
-      <LoadingState scale="page" text={t('git.conflict.reading')} />
-    {:then { default: ConflictView }}
-      <ConflictView repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
-    {/await}
+    {#key attempt}
+      {#await conflictView()}
+        <LoadingState scale="page" text={t('git.conflict.reading')} />
+      {:then { default: ConflictView }}
+        <ConflictView repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
+      {:catch}
+        {@render viewFailed()}
+      {/await}
+    {/key}
   {:else}
     <Bar inset="file" top={false} data-measure="git-diff-head">
       <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
@@ -143,7 +161,13 @@
       {/if}
     </Bar>
     {#if mode === 'blame'}
-      <BlameView repoId={repo.id} path={source.path} {rev} {target} {visible} onopen={edit} />
+      {#key attempt}
+        {#await blameView() then { default: BlameView }}
+          <BlameView repoId={repo.id} path={source.path} {rev} {target} {visible} onopen={edit} />
+        {:catch}
+          {@render viewFailed()}
+        {/await}
+      {/key}
     {:else}
       {#if mode === 'history'}
         <!-- Kept while a commit's diff shows: back again, its pages, its place and its row are there. -->
@@ -160,17 +184,23 @@
         />
       {/if}
       {#if mode !== 'history' || picked}
-        <DiffView
-          repoId={repo.id}
-          source={shownSource}
-          {layout}
-          tools="strip"
-          {visible}
-          {target}
-          onopen={edit}
-          onsource={(next) => repo.open(next)}
-          bind:what
-        />
+        {#key attempt}
+          {#await diffView() then { default: DiffView }}
+            <DiffView
+              repoId={repo.id}
+              source={shownSource}
+              {layout}
+              tools="strip"
+              {visible}
+              {target}
+              onopen={edit}
+              onsource={(next) => repo.open(next)}
+              bind:what
+            />
+          {:catch}
+            {@render viewFailed()}
+          {/await}
+        {/key}
       {/if}
     {/if}
   {/if}
