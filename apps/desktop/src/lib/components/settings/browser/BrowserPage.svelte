@@ -7,7 +7,7 @@
   import { errorKey } from '$lib/browser/model';
   import type { BrowserSettings } from '$lib/browser/port';
   import type { MicrosoftChoice, PageError } from '$lib/browser/store.svelte';
-  import { CardList, EmptyState, Select, SettingRow, Switch } from '$lib/components/ui';
+  import { CardList, EmptyState, Select, Switch } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import RowState from '../RowState.svelte';
@@ -17,17 +17,27 @@
   const t = i18n.t;
 
   let reading = $state(true);
+  /** The last read found no status: each card says so until one comes, also while it asks again. */
+  let unread = $state(false);
   async function read(): Promise<void> {
     reading = true;
     await browser.ensure();
     // What changed since the window first asked: profiles, choices, what open pages run with.
     await browser.refreshChoices();
+    unread = browser.status === null && browser.statusFailed;
     reading = false;
   }
   void read();
 
   let settings = $derived(browser.settings);
   let can = $derived(browser.status?.capabilities ?? null);
+  /**
+   * A row before the status: its spinner, or why it did not come with "Try again". It is the row
+   * that shows the setting once it came, so that what Search lit keeps its light and gets its control.
+   */
+  let waiting = $derived(!settings && (reading || !unread));
+  let notRead = $derived(!settings && unread ? t('browser.page.unread') : null);
+
   /** Why the last change of a row was not stored, by row; until its next change. */
   let failed = $state<Partial<Record<string, string>>>({});
   const said = (row: string) => ({
@@ -50,21 +60,17 @@
     label: MessageKey;
     note?: MessageKey;
   }
-  let choices = $derived<Choice[]>([
-    ...(can?.smartScreen
-      ? [
-          {
-            id: 'smartScreen',
-            row: 'browser-smartScreen',
-            label: 'browser.settings.smart',
-            note: 'browser.settings.smartNote',
-          } as const,
-        ]
-      : []),
-    ...(can?.runtimeServices
-      ? [{ id: 'componentUpdates', row: 'browser-lists', label: 'browser.settings.lists' } as const]
-      : []),
-  ]);
+  const SMART: Choice = {
+    id: 'smartScreen',
+    row: 'browser-smartScreen',
+    label: 'browser.settings.smart',
+    note: 'browser.settings.smartNote',
+  };
+  const LISTS: Choice = { id: 'componentUpdates', row: 'browser-lists', label: 'browser.settings.lists' };
+  /** The engine's choices; before the status only the first, which may be there. */
+  let choices = $derived<Choice[]>(
+    settings ? [...(can?.smartScreen ? [SMART] : []), ...(can?.runtimeServices ? [LISTS] : [])] : [SMART],
+  );
 
   function choose(choice: Choice, on: boolean): void {
     failed = { ...failed, [choice.row]: undefined };
@@ -80,9 +86,6 @@
     if (stale) return { text: t('browser.settings.stale'), tone: 'muted' };
     return choice.note ? { text: t(choice.note), tone: 'muted' } : undefined;
   }
-
-  /** The status never came: each card says it once, with the way to ask again. */
-  let unread = $derived(!settings && !reading && browser.statusFailed);
 </script>
 
 <SettingsPage title={t('settings.nav.browser')}>
@@ -92,14 +95,16 @@
     </CardList>
   {:else}
     <CardList label={t('browser.settings.search')} density="settings" data-settings-group="search">
-      {#if settings}
-        {@const wrong = failed['browser-search']}
-        <SettingRow
-          label={t('browser.settings.searchWith')}
-          detail={wrong}
-          detailTone="error"
-          data-setting-row="browser-search"
-        >
+      <RowState
+        label={t('browser.settings.searchWith')}
+        row="browser-search"
+        busy={waiting}
+        failed={notRead}
+        onretry={() => void read()}
+        detail={failed['browser-search']}
+        detailTone="error"
+      >
+        {#if settings}
           <!-- It shows what is stored: a choice that was refused goes back by itself. -->
           <Select
             label={t('browser.settings.searchWith')}
@@ -108,50 +113,37 @@
             onchange={search}
             data-browser-search
           />
-        </SettingRow>
-      {:else}
-        <RowState
-          label={t('browser.settings.searchWith')}
-          row="browser-search"
-          busy={!unread}
-          failed={unread ? t('browser.page.unread') : null}
-          onretry={() => void read()}
-        />
-      {/if}
+        {/if}
+      </RowState>
     </CardList>
 
     <CardList label={t('browser.settings.sites')} density="settings" data-settings-group="sites">
       <SiteRules />
     </CardList>
 
-    {#if !settings || choices.length > 0}
+    {#if choices.length > 0}
       <CardList label={t('browser.settings.microsoft')} density="settings" data-settings-group="microsoft">
-        {#if settings}
-          {#each choices as choice (choice.id)}
-            {@const detail = detailOf(choice)}
-            <SettingRow
-              label={t(choice.label)}
-              detail={detail?.text}
-              detailTone={detail?.tone}
-              data-setting-row={choice.row}
-            >
+        {#each choices as choice (choice.id)}
+          {@const detail = detailOf(choice)}
+          <RowState
+            label={t(choice.label)}
+            row={choice.row}
+            busy={waiting}
+            failed={notRead}
+            onretry={() => void read()}
+            detail={settings ? detail?.text : undefined}
+            detailTone={detail?.tone}
+          >
+            {#if settings}
               <Switch
                 checked={settings[choice.id]}
                 onchange={(on) => choose(choice, on)}
                 data-browser-choice={choice.id}
                 data-measure="setting-switch"
               />
-            </SettingRow>
-          {/each}
-        {:else}
-          <RowState
-            label={t('browser.settings.smart')}
-            row="browser-smartScreen"
-            busy={!unread}
-            failed={unread ? t('browser.page.unread') : null}
-            onretry={() => void read()}
-          />
-        {/if}
+            {/if}
+          </RowState>
+        {/each}
       </CardList>
     {/if}
   {/if}

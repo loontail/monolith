@@ -14,7 +14,8 @@ import {
 } from '$lib/browser/port';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import { RING_COLORS } from '$lib/identity';
-import { browser } from '$lib/stores';
+import { browser, notices } from '$lib/stores';
+import { light } from '../focus';
 import BrowserPage from './BrowserPage.svelte';
 import ProfilesPage from './ProfilesPage.svelte';
 
@@ -35,6 +36,8 @@ let calls: string[];
 let wrong: string | null;
 /** The status cannot be read. */
 let unread: boolean;
+/** Answers to the status that wait for the test, while it holds them. */
+let waiting: (() => void)[] | null;
 
 const CAPABILITIES = {
   ...{ tabs: true, identities: true, inPrivate: true, localPages: true, capture: true, endsWithApp: true },
@@ -47,8 +50,9 @@ const CAPABILITIES = {
 const port: BrowserPort = {
   ...notConnectedBrowser,
   available: true,
-  status: async () =>
-    unread
+  status: async () => {
+    if (waiting) await new Promise<void>((done) => waiting?.push(done));
+    return unread
       ? refused('browserFailed')
       : ok({
           capabilities: CAPABILITIES,
@@ -62,7 +66,8 @@ const port: BrowserPort = {
           stale,
           managed: { blockExternal: false, externalToolsOff: false },
           managedUnknown: false,
-        }),
+        });
+  },
   projectProfiles: async () => ok([]),
   setSettings: async (next) => {
     calls.push(`settings ${JSON.stringify(next)}`);
@@ -100,6 +105,7 @@ const port: BrowserPort = {
     return wrong ? refused(wrong) : ok(null);
   },
   sites: async (identity) => {
+    if (waiting) await new Promise<void>((done) => waiting?.push(done));
     const list = sites['id' in identity ? String(identity.id) : identity.kind];
     return list === null ? refused('browserFailed') : ok(list ?? []);
   },
@@ -120,6 +126,15 @@ async function page(component: typeof BrowserPage | typeof ProfilesPage): Promis
 
 const text = (selector: string) => all(selector).map((el) => el.textContent?.replace(/\s+/gu, ' ').trim());
 const checked = () => all('[role="switch"]').map((s) => s.getAttribute('aria-checked'));
+/** Lets the answers that wait come; `hold`: the next ones wait again. */
+async function answer(hold = false): Promise<void> {
+  const now = waiting ?? [];
+  waiting = hold ? [] : null;
+  for (const done of now) done();
+  await settle();
+}
+/** A while longer than a spinner or a skeleton waits before it shows. */
+const late = () => new Promise((done) => setTimeout(done, 200));
 /** A row's menu, and one of its items. */
 async function pick(id: string, item: string): Promise<void> {
   await click(`[data-profile-menu="${id}"]`);
@@ -149,13 +164,17 @@ beforeEach(async () => {
   calls = [];
   wrong = null;
   unread = false;
+  waiting = null;
   useBrowserPort(port);
   browser.status = null;
   browser.lastChoice = null;
   await browser.refresh();
 });
 afterEach(async () => {
+  await answer();
+  waiting = null;
   await cleanup();
+  for (const notice of notices.items) notices.dismiss(notice.id);
   useBrowserPort(notConnectedBrowser);
 });
 
@@ -283,7 +302,7 @@ describe('Settings › Browser profiles', () => {
     expect(calls).toEqual(['order w,p']);
     expect(text('[data-profile-row]')).toEqual(['Work Default', 'Personal']);
     expect((document.activeElement as HTMLElement).dataset.profileHandle).toBe('p');
-    // Refused: back where it was, and why under the row.
+    // Refused: back where it was, and why under the row; the focus came back with it.
     wrong = 'profileGone';
     await press('ArrowUp');
     expect(text('[data-profile-row]')).toEqual(['Work Default', 'Personal This profile was removed']);
@@ -324,19 +343,44 @@ describe('Settings › Browser profiles', () => {
     ]);
   });
 
-  it('says that they cannot be read, and reads them again', async () => {
+  it('shows bars while they are read', async () => {
+    waiting = [];
+    browser.status = null;
+    show(ProfilesPage, {});
+    await late();
+    expect(all('[data-browser-profiles] [data-browser-loading] [role="status"]')).toHaveLength(1);
+    expect(all('[data-browser-profiles] [data-row-state], [data-profile-add]')).toEqual([]);
+    await answer();
+    expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['p', 'w']);
+    expect(all('[data-browser-loading]')).toEqual([]);
+  });
+
+  it('says that they cannot be read, and reads them again with the focus where it was', async () => {
     unread = true;
     browser.status = null;
     await page(ProfilesPage);
-    expect(text('[data-row-state="failed"]')).toEqual([
-      'Browser profiles could not be read The browser did not answer Try again',
-    ]);
+    const said = ['Browser profiles could not be read The browser did not answer Try again'];
+    expect(text('[data-row-state="failed"]')).toEqual(said);
     expect(all('[data-profile-add]')).toEqual([]);
+    // Asked again, it says so until the answer comes, and "Try again" keeps the focus.
+    waiting = [];
+    const retry = $('[data-row-state="failed"] button');
+    await click(retry);
+    expect(text('[data-row-state="failed"]')).toEqual(said);
+    expect([retry.getAttribute('aria-busy'), document.activeElement]).toEqual(['true', retry]);
+    await answer(true);
+    expect([retry.isConnected, retry.getAttribute('aria-busy'), document.activeElement]).toEqual([
+      true,
+      null,
+      retry,
+    ]);
     unread = false;
-    profiles = [WORK];
-    await click('[data-row-state="failed"] button');
-    await settle();
-    expect(all('[data-profile-row]')).toHaveLength(1);
+    profiles = [WORK, PERSONAL];
+    await click(retry);
+    await answer();
+    expect(all('[data-profile-row]').map((row) => row.dataset.profileRow)).toEqual(['w', 'p']);
+    // Its rows came in its place: the first control of the list has the focus.
+    expect(document.activeElement).toBe($('[data-profile-handle="w"]'));
   });
 
   it('are not known without the database, and nothing offers to read them again', async () => {
@@ -485,12 +529,16 @@ describe('Settings › Browser', () => {
   it('says none only when all of it was read', async () => {
     sites = { w: null };
     await page(BrowserPage);
-    expect(text('[data-settings-group="sites"] [data-row-state="failed"]')).toEqual([
-      'Allowed to sites could not be read The browser could not do that Try again',
-    ]);
+    const said = ['Allowed to sites could not be read The browser could not do that Try again'];
+    expect(text('[data-settings-group="sites"] [data-row-state="failed"]')).toEqual(said);
+    // Read again: it says so until the answer comes, and "Try again" keeps the focus.
+    waiting = [];
+    const retry = $('[data-settings-group="sites"] [data-row-state="failed"] button');
+    await click(retry);
+    expect(text('[data-settings-group="sites"] [data-row-state="failed"]')).toEqual(said);
+    expect([retry.getAttribute('aria-busy'), document.activeElement]).toEqual(['true', retry]);
     sites = {};
-    await click('[data-settings-group="sites"] [data-row-state="failed"] button');
-    await settle();
+    await answer();
     expect(text('[data-browser-sites-none]')).toEqual(['None']);
     // Nor while it is not known whose there are: without the database nothing reads it.
     profiles = null;
@@ -516,7 +564,26 @@ describe('Settings › Browser', () => {
     expect(document.activeElement).toBe($('[data-browser-search]'));
   });
 
-  it('waits for the status, and asks again where it did not come', async () => {
+  it('waits for the status with a spinner in each row and bars for the sites', async () => {
+    waiting = [];
+    browser.status = null;
+    show(BrowserPage, {});
+    await late();
+    expect(all('[data-row-state]').map((row) => [row.dataset.settingRow, row.dataset.rowState])).toEqual([
+      ['browser-search', 'busy'],
+      ['browser-smartScreen', 'busy'],
+    ]);
+    expect(all('[data-settings-group="sites"] [data-browser-loading] [role="status"]')).toHaveLength(1);
+    await answer();
+    expect(text('[data-setting-row]')).toEqual([
+      'Search with Ask',
+      'SmartScreen Checks the addresses you open',
+      'Protection lists',
+    ]);
+    expect(text('[data-browser-sites-none]')).toEqual(['None']);
+  });
+
+  it('asks again where the status did not come, with the focus where it was', async () => {
     unread = true;
     browser.status = null;
     await page(BrowserPage);
@@ -525,10 +592,44 @@ describe('Settings › Browser', () => {
       undefined,
       'browser-smartScreen',
     ]);
+    waiting = [];
+    const retry = $('[data-setting-row="browser-search"] button');
+    await click(retry);
+    // Each card says it still while it is asked, and "Try again" keeps the focus.
+    expect(all('[data-row-state="failed"]')).toHaveLength(3);
+    expect([retry.getAttribute('aria-busy'), document.activeElement]).toEqual(['true', retry]);
+    await answer(true);
+    expect([retry.isConnected, retry.getAttribute('aria-busy'), document.activeElement]).toEqual([
+      true,
+      null,
+      retry,
+    ]);
     unread = false;
-    await click('[data-setting-row="browser-search"] button');
-    await settle();
+    await click(retry);
+    await answer();
     expect(groups()).toEqual(['Search', 'Allowed to sites', 'Sends data to Microsoft']);
     expect(all('[data-row-state="failed"]')).toEqual([]);
+    // The row was read in its place: its control has the focus.
+    expect(document.activeElement).toBe($('[data-browser-search]'));
+  });
+
+  it('lights a row Search found before the status came, and gives its control the focus', async () => {
+    for (const [row, control] of [
+      ['browser-smartScreen', '[data-browser-choice="smartScreen"]'],
+      ['browser-search', '[data-browser-search]'],
+    ] as const) {
+      waiting = [];
+      browser.status = null;
+      show(BrowserPage, {});
+      await settle();
+      const lit = $(`[data-setting-row="${row}"]`);
+      light(lit);
+      expect(lit.dataset.lit).toBe('');
+      await answer();
+      // The same row: it keeps its light, and its control came into it.
+      expect([lit.isConnected, lit.dataset.lit]).toEqual([true, '']);
+      expect(document.activeElement).toBe($(control));
+      await cleanup();
+    }
   });
 });

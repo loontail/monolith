@@ -18,6 +18,7 @@
     IconButton,
     Menu,
     Pressable,
+    Skeleton,
     Switch,
     Tip,
   } from '$lib/components/ui';
@@ -26,6 +27,7 @@
   import { RING_COLORS } from '$lib/identity';
   import { browser } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import ProfileForm from './ProfileForm.svelte';
@@ -33,10 +35,13 @@
   const t = i18n.t;
 
   let reading = $state(true);
+  /** The last read found no status: it says so until one comes, also while it asks again. */
+  let unread = $state(false);
   async function read(): Promise<void> {
     reading = true;
     await browser.ensure();
     await browser.refreshProfiles();
+    unread = browser.status === null && browser.statusFailed;
     reading = false;
   }
   void read();
@@ -343,13 +348,18 @@
       {/if}
     {:else if noDatabase}
       <EmptyState scale="row" text={t('browser.settings.noDatabase')} data-browser-unknown />
-    {:else}
+    {:else if unread}
+      <!-- Busy while it asks again: "Try again" stays, and so does the focus. -->
       <RowState
         label={t('settings.nav.browserProfiles')}
-        busy={!browser.statusFailed}
-        failed={!reading && browser.statusFailed ? t('browser.page.unread') : null}
+        busy={reading}
+        failed={t('browser.page.unread')}
         onretry={() => void read()}
       />
+    {:else}
+      <Late>
+        <div class="px-3.5 py-3" data-browser-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
+      </Late>
     {/if}
   </CardList>
 </SettingsPage>

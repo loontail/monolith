@@ -6,11 +6,12 @@
   import { errorKey, FEATURE_LABEL, identityKey, siteOf, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import type { PageError } from '$lib/browser/store.svelte';
-  import { EmptyState, IconButton, SettingRow } from '$lib/components/ui';
+  import { EmptyState, IconButton, SettingRow, Skeleton } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import IdentityMark from '../../browser/IdentityMark.svelte';
+  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
 
   const t = i18n.t;
@@ -20,6 +21,8 @@
     rule: SiteRule;
   }
   let given = $state.raw<readonly Given[] | null>(null);
+  /** Some answers could not be read the last time: said until they are, also while asked again. */
+  let lost = $state(false);
   let reading = $state(true);
   let turn = 0;
 
@@ -31,7 +34,8 @@
     if (mine !== turn) return;
     reading = false;
     // One that cannot be read is not none.
-    given = lists.includes(null)
+    lost = lists.includes(null);
+    given = lost
       ? null
       : identities.flatMap((identity, i) => (lists[i] ?? []).map((rule) => ({ identity, rule })));
   }
@@ -47,8 +51,15 @@
   /** The status never came. */
   let unread = $derived(browser.status === null && browser.statusFailed);
 
+  /** The status is asked for again. */
+  let asking = $state(false);
   async function again(): Promise<void> {
-    if (!browser.status) await browser.refresh();
+    asking = true;
+    try {
+      if (!browser.status) await browser.refresh();
+    } finally {
+      asking = false;
+    }
     if (browser.status?.profiles) await read(there);
   }
 
@@ -121,11 +132,16 @@
   {:else}
     <EmptyState scale="row" text={t('browser.settings.none')} data-browser-sites-none />
   {/each}
-{:else}
+{:else if unread || lost}
+  <!-- Busy while it asks again: "Try again" stays, and so does the focus. -->
   <RowState
     label={t('browser.settings.sites')}
-    busy={reading && !unread}
-    failed={unread ? t('browser.page.unread') : reading ? null : t('browser.error.failed')}
+    busy={unread ? asking : reading}
+    failed={unread ? t('browser.page.unread') : t('browser.error.failed')}
     onretry={() => void again()}
   />
+{:else}
+  <Late>
+    <div class="px-3.5 py-3" data-browser-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
+  </Late>
 {/if}

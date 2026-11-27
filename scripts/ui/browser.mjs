@@ -752,6 +752,29 @@ export const scenes = {
     await confirm(page, 'Clear data');
     await pause(page, 500);
   }),
+  // While the status is read: a spinner in the place of each row's control, and bars in each list.
+  'browser-settings-loading': checked(
+    'browser-settings-loading',
+    'demo,open:m1,settings:browser,browser-slow',
+    async (page) => {
+      await page.locator('[data-settings-group="sites"] [data-browser-loading]').waitFor();
+      await pause(page, 500);
+      same(
+        'the rows',
+        await page.locator('[data-row-state]').evaluateAll((rows) => rows.map((r) => r.dataset.rowState)),
+        ['busy', 'busy'],
+      );
+    },
+  ),
+  'browser-profiles-loading': checked(
+    'browser-profiles-loading',
+    'demo,open:m1,settings:browserProfiles,browser-slow',
+    async (page) => {
+      await page.locator('[data-browser-profiles] [data-browser-loading]').waitFor();
+      await pause(page, 500);
+      same('the rows', await page.locator('[data-browser-profiles] [data-row-state]').count(), 0);
+    },
+  ),
 
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page, { shot }) => {
