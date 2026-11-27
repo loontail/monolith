@@ -148,6 +148,32 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
       undo();
     }
   });
+
+  it('renames the chat whose title was being edited, not the one that came', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
+    const undo = blurOnRemoval();
+    try {
+      ui.openChat('a', 'p1');
+      show(Centre, {});
+      await settle();
+      own('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+      await settle();
+      const field = own('a').querySelector<HTMLInputElement>('input[aria-label="Chat title"]');
+      if (!field) throw new Error('no title field');
+      expect(document.activeElement).toBe(field);
+      field.value = 'Tray menu, ported';
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      await settle();
+      // The edit's field is blurred as its view comes down: a blur saves, this chat's title.
+      ui.openChat('b', 'p1');
+      await looked();
+      expect(renamed.mock.calls).toEqual([['a', 'Tray menu, ported']]);
+      expect(inert(warn)).toEqual([]);
+    } finally {
+      undo();
+    }
+  });
 });
 
 /** A port whose shells never finish starting: the panel shows its head and a tab. */

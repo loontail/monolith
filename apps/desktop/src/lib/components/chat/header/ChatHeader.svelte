@@ -2,7 +2,7 @@
   // The header of a chat (docs/design/redesign/chat.md 2.2; the new menu is CH-4's): its title, renamed
   // in place with F2, a double click or the menu, the branch of its worktree, its account and the chat
   // menu. The four panel buttons are the shell's.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { Input, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
@@ -26,7 +26,13 @@
   let { chat, session, visible }: Props = $props();
   const t = i18n.t;
 
+  // The header is its chat's own (the chat tab draws one per chat). A rename saved by the blur of a
+  // field that goes with its view (Ctrl+J or a notification opened another chat in the tab) is this
+  // chat's, when the props name the next one already, and reads no derived of the view coming down.
+  const id = untrack(() => chat.session.id);
   const edit = new TitleEdit();
+  /** The title when the edit began: what an unchanged draft is. */
+  let was = '';
   let field: HTMLInputElement | null = $state(null);
 
   let title = $derived(session?.title ?? chat.session.title);
@@ -41,6 +47,7 @@
 
   async function rename(): Promise<void> {
     if (!sessions.available) return;
+    was = title;
     edit.begin(title);
     await tick();
     field?.focus();
@@ -49,8 +56,8 @@
 
   async function save(): Promise<void> {
     // Esc (or a save already done) ended the edit; the blur of the field that goes must not save.
-    const next = edit.commit(title);
-    if (next !== null) await sessions.rename(chat.session.id, next);
+    const next = edit.commit(was);
+    if (next !== null) await sessions.rename(id, next);
   }
 
   function fieldKeys(event: KeyboardEvent): void {
