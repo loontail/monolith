@@ -90,4 +90,4 @@ Deviations added: the two "Nothing was replaced" notices (the spec has only "Rep
 | `vitest run src/lib/components/settings/sections.test.ts` alone, three times | 13 pass each time (4 to 5 s) |
 | `check.ps1 -Only js-test` | pass (2573 tests in 204 files, viewers 92) |
 
-The timeout is recorded as a flake under load (SH-1's test, not touched by this package); the test is not changed.
+The timeout is recorded as a flake under load (AS-1's test, not touched by this package); the test is not changed.
