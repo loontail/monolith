@@ -209,7 +209,7 @@
     <ChevronRight
       size={15}
       class={[
-        'shrink-0 text-muted transition-transform motion-reduce:transition-none',
+        'shrink-0 text-fg transition-transform motion-reduce:transition-none',
         open && !disabled && 'rotate-90',
       ]}
     />

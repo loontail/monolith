@@ -95,12 +95,14 @@
       {#if several}
         <RepoMenu {projectId} where="panel" {chat} offset={4} alignOffset={9}>
           {#snippet trigger({ props })}
+            <!-- At rest under its open menu, as drawn (chr). -->
             <Button
               {...props}
               variant="ghost"
               size="sm"
               icon={view?.kind === 'worktree' ? Folder : Git}
               chevron
+              steady
               class="max-w-[150px] min-w-0 shrink"
               data-git-repository
             >
@@ -116,6 +118,7 @@
           size="sm"
           icon={Branch}
           chevron
+          steady
           class="max-w-[150px] min-w-0 shrink"
           aria-haspopup="dialog"
           aria-expanded={branches}

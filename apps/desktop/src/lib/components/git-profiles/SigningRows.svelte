@@ -12,6 +12,8 @@
 
   let { profile, disabled }: { profile: GitProfileView; disabled: boolean } = $props();
   const t = i18n.t;
+  /** What holds the focus while it closes. */
+  const CLOSING = '[data-overlay="menu"], [data-overlay="dialog"]';
 
   let keys = $state.raw<readonly SigningKeyView[] | null>(null);
   let keysFailed = $state<string | null>(null);
@@ -117,15 +119,19 @@
     if (!profile.signing.on) backToSwitch();
   });
 
-  /** Once what had the focus is gone (the menu, its row, the New SSH key dialog), the switch has it. */
+  /**
+   * Once what had the focus is gone (the menu, its row, the New SSH key dialog), the switch has it.
+   * A closing menu or dialog may keep the focus for some frames: it is waited for, a little while.
+   */
   function backToSwitch(): void {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const at = document.activeElement;
-        if (at !== null && at !== document.body && at.isConnected) return;
+    let frames = 0;
+    const look = () => {
+      const at = document.activeElement;
+      if (at === null || at === document.body || !at.isConnected) {
         switcher?.focus({ preventScroll: true });
-      }),
-    );
+      } else if (at.closest(CLOSING) && frames++ < 30) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
   }
 
   async function copy(): Promise<void> {

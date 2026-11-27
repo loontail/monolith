@@ -35,6 +35,8 @@ export interface GitProfilesPort {
   /** The repositories of a project (its worktrees share theirs) with who commits in each. */
   projectRepos(projectId: string): Promise<Result<ProjectRepo[]>>;
   setIdentity(repoId: string, choice: IdentityChoice): Promise<Result<IdentityChanged>>;
+  /** The profile a clone of `url` into the project gets unless another is picked; null: no profile. */
+  cloneProfile(projectId: string, url: string): Promise<Result<string | null>>;
   /** `git-profiles-changed`; the answer stops listening. */
   listen(onchange: (change: GitProfilesChanged) => void): Promise<() => void>;
   /** Hosts, sign-ins and keys. */
@@ -101,6 +103,7 @@ export const livePort: GitProfilesPort = {
   identity: (repoId) => call(() => commands.gitIdentity(repoId)),
   projectRepos: (projectId) => call(() => commands.gitProjectIdentities(projectId)),
   setIdentity: (repoId, choice) => call(() => commands.gitIdentitySet(repoId, choice)),
+  cloneProfile: (projectId, url) => call(() => commands.gitCloneProfile(projectId, url)),
   listen: async (onchange) => {
     try {
       return await events.gitProfilesChanged.listen((event) => onchange(event.payload));

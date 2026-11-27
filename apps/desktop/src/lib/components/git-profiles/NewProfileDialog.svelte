@@ -1,7 +1,8 @@
 <script lang="ts">
   // "New Git profile" (docs/design/redesign/git-profiles.md 2.1): a name, and the author its commits
   // carry, prefilled with the first profile's (or the repository's own, from the commit menu). The
-  // new profile is shown.
+  // new profile is shown, and is Clone's pick when Clone asked for it. Mounted once over the window
+  // (shell/dialogs.ts), over Settings and over Clone alike.
   import { Button, CardList, Dialog, Input, SettingRow } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import {
@@ -19,6 +20,14 @@
   const form = $props.id();
 
   let asked = $derived(gitProfiles.dialog?.kind === 'new' ? gitProfiles.dialog : null);
+  /**
+   * The last opening. Each one draws the dialog anew, so it lies over a dialog opened before it
+   * (Clone); one that closes stays for the end of its motion.
+   */
+  let opening = $state.raw<typeof asked>(null);
+  $effect.pre(() => {
+    if (asked) opening = asked;
+  });
   let label = $state('');
   let name = $state('');
   let email = $state('');
@@ -77,61 +86,65 @@
   }
 </script>
 
-<Dialog open={asked !== null} title={t('gitProfiles.newTitle')} size="sm" {busy} onclose={close}>
-  <form id={form} onsubmit={(event) => void submit(event)} novalidate>
-    <CardList density="settings">
-      <SettingRow
-        label={t('gitProfiles.field.profile')}
-        detail={shown('label') ?? undefined}
-        detailTone="error"
-      >
-        <Input
-          bind:value={label}
-          placeholder={t('gitProfiles.field.profileExample')}
-          maxlength={LIMITS.label}
-          invalid={shown('label') !== null}
-          class="w-[250px] shrink"
-          oninput={() => (refused = null)}
-          data-new-profile="label"
-        />
-      </SettingRow>
-      <SettingRow
-        label={t('gitProfiles.field.author')}
-        detail={shown('name') ?? undefined}
-        detailTone="error"
-      >
-        <Input
-          bind:value={name}
-          maxlength={LIMITS.name}
-          invalid={shown('name') !== null}
-          class="w-[250px] shrink"
-          oninput={() => (refused = null)}
-          data-new-profile="name"
-        />
-      </SettingRow>
-      <SettingRow
-        label={t('gitProfiles.field.email')}
-        detail={shown('email') ?? undefined}
-        detailTone="error"
-      >
-        <Input
-          bind:value={email}
-          type="email"
-          maxlength={LIMITS.email}
-          spellcheck={false}
-          invalid={shown('email') !== null}
-          class="w-[250px] shrink"
-          oninput={() => (refused = null)}
-          data-new-profile="email"
-        />
-      </SettingRow>
-    </CardList>
-    {#if refused && refused.field === null}
-      <p class="pt-3 text-label text-error" role="alert">{refused.text}</p>
-    {/if}
-  </form>
-  {#snippet actions()}
-    <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" {busy}>{t('gitProfiles.create')}</Button>
-  {/snippet}
-</Dialog>
+{#if opening}
+  {#key opening}
+    <Dialog open={asked !== null} title={t('gitProfiles.newTitle')} size="sm" {busy} onclose={close}>
+      <form id={form} onsubmit={(event) => void submit(event)} novalidate>
+        <CardList density="settings">
+          <SettingRow
+            label={t('gitProfiles.field.profile')}
+            detail={shown('label') ?? undefined}
+            detailTone="error"
+          >
+            <Input
+              bind:value={label}
+              placeholder={t('gitProfiles.field.profileExample')}
+              maxlength={LIMITS.label}
+              invalid={shown('label') !== null}
+              class="w-[250px] shrink"
+              oninput={() => (refused = null)}
+              data-new-profile="label"
+            />
+          </SettingRow>
+          <SettingRow
+            label={t('gitProfiles.field.author')}
+            detail={shown('name') ?? undefined}
+            detailTone="error"
+          >
+            <Input
+              bind:value={name}
+              maxlength={LIMITS.name}
+              invalid={shown('name') !== null}
+              class="w-[250px] shrink"
+              oninput={() => (refused = null)}
+              data-new-profile="name"
+            />
+          </SettingRow>
+          <SettingRow
+            label={t('gitProfiles.field.email')}
+            detail={shown('email') ?? undefined}
+            detailTone="error"
+          >
+            <Input
+              bind:value={email}
+              type="email"
+              maxlength={LIMITS.email}
+              spellcheck={false}
+              invalid={shown('email') !== null}
+              class="w-[250px] shrink"
+              oninput={() => (refused = null)}
+              data-new-profile="email"
+            />
+          </SettingRow>
+        </CardList>
+        {#if refused && refused.field === null}
+          <p class="pt-3 text-label text-error" role="alert">{refused.text}</p>
+        {/if}
+      </form>
+      {#snippet actions()}
+        <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
+        <Button type="submit" {form} variant="primary" {busy}>{t('gitProfiles.create')}</Button>
+      {/snippet}
+    </Dialog>
+  {/key}
+{/if}

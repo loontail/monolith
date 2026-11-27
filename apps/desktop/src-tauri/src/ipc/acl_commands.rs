@@ -279,6 +279,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_profiles_list",
     "git_identity",
     "git_project_identities",
+    "git_clone_profile",
     "git_profile_remove_plan",
     "git_host_options",
     "git_host_check",
