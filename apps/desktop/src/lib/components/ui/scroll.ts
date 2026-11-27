@@ -36,10 +36,15 @@ function stop(el: HTMLElement, text: boolean): () => void {
     for (const child of el.children) sizes.observe(child);
     look();
   };
-  // The region's own children and tab index are followed at once, what changes deeper once a frame.
+  // The region's own children and a tab index that goes are followed at once, what changes deeper
+  // once a frame. A tab index that is set changes nothing to look at (its own one least of all).
   const kids = new MutationObserver((records) => {
-    if (records.some((r) => r.target === el && (r.type === 'childList' || r.type === 'attributes'))) follow();
-    else soon();
+    let deep = false;
+    for (const r of records) {
+      if (r.target !== el) deep = true;
+      else if (r.type === 'childList' || !el.hasAttribute('tabindex')) return follow();
+    }
+    if (deep) soon();
   });
   const own: MutationObserverInit = { childList: true, attributes: true, attributeFilter: ['tabindex'] };
   kids.observe(el, text ? { ...own, subtree: true, characterData: true } : own);
