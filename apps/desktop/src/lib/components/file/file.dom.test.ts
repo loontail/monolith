@@ -369,6 +369,24 @@ describe('a picture’s chips', () => {
 });
 
 describe('Diff and Blame of a file', () => {
+  it('opened before the file was read offer Create repository in a project folder without one', async () => {
+    const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
+    useGitApi(fakeGitApi({ gitLocate: nowhere }));
+    for (const body of [FileDiff, FileBlame]) {
+      const { tab, doc } = await tabOf('src/a.rs', false);
+      expect(doc.root).toBeNull();
+      mountOf(body, { tab, doc, visible: true });
+      await vi.waitFor(() =>
+        expect([...document.querySelectorAll('button')].map((b) => b.textContent?.trim())).toContain(
+          'Create repository',
+        ),
+      );
+      expect(doc.root?.id).toBe(ROOT.id);
+      await cleanup();
+      layout.forceClose(layout.tabs.map((t) => t.id));
+    }
+  });
+
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
     useGitApi(
       fakeGitApi({
