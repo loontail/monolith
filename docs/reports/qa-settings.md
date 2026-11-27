@@ -13,25 +13,31 @@ Date: 2026-11-27. Branch `task/qa-settings` on `main` a9426121 (all 43 packages)
 | `check.ps1 -Fast` (before and after the last commits) | 8 passed, 0 failed, 0 skipped |
 | `pnpm -C apps/desktop test`; `node --test scripts/*.test.mjs` | 3096 vitest tests and 93 of the viewers pass; 76 pass. No Rust was changed |
 | The changed scenes again over a build (`ref:` set, skeys, slook, sai in both themes, continue-in, loading, licences, shells, rows, `terminal-none-settings`) with `--a11y` | 22 of 22 |
+| After the review: `ref:` sai, sdata, skeys, sproj, slink with `--a11y --focus`; rename open and refused, the key conflict and Claude Work's page captured at 1440 x 900; vitest of settings, accounts, stores, ui, shell, settings index, search, i18n, git-profiles, dev, keys (1110); `cargo test` continue_in (each new test also run against the old code: it fails), accounts, sessions; `check.ps1 -Fast` | all pass; 8 of 8 |
 
 ## What was fixed
 
 - **Menu and pages as drawn**: groups 15 px apart (14 plus the 1 px between rows, measured), Keyboard's title row 26 high (the page started 6 px low), only Black's theme picture has the strip edge, the side bar's Settings is not lit under the window.
-- **Search finds every row**: each key of Keyboard, a row per language of the catalog (by its name, "Languages" beside it), About's programs and licences. Tests: every row such a page draws is indexed; the catalog's languages are. The dev mocks gained the catalog's missing languages (YAML, Lua, Typst, Zig).
+- **Search finds every row**: each key of Keyboard, About's programs and licences, a row per language the manager reports on this PC (not the whole catalog: an arm64 build lacks some), and the cards of AI accounts (Sign-in, Limits, Chats may continue in) and Projects (Git profile, Copy files, Run, Browser profile, Trust) while some account or project has them, opened at one that has it; the heads' menu words ("rename", "add folder", "organization") find the section. Tests open every row of the `ref` world against the overview the page draws. The dev mocks gained the catalog's missing languages (YAML, Lua, Typst, Zig).
 - **Two rows had one id**: the terminal's Shell and the Shell language were both `shell`; Search's "powershell" and the terminal panel's link lit the language. The terminal's row is `terminal-shell`.
 - **Dates**: a sign-in that lasts a year read "Signed in until Nov 24" on Nov 27; dates in another year say it ("Nov 24, 2027").
 - **Licences after a restart**: the tab restored with the layout said the file was gone, and About's Open kept it so. It opens anew.
-- **"Chats may continue in"**: one busy mark and one failure stood for all switches; each has its own (DOM test).
+- **"Chats may continue in"**: one busy mark and one failure stood for all switches; each has its own (DOM test). Two switches turned at once lost one write in the core (read, change, write the whole map): the edits take one lock (Rust test, six threads); the accounts store's overlapping reads are answered last-asked-wins.
+- **Rename** (accounts, projects, the shared head): leaving the field with a wrong or refused name closed it silently; the field stays with "There is already an account with this name" / "Not saved: <reason>" in the sub line's place, the name edited at its own size (Input `size="page"`, a DS addition), nothing below moves. Cut names and paths of the head show whole on hover.
+- **Keyboard**: in a conflict the caps show the keys that were pressed (Replace takes them), not the old ones.
+- **Keyboard trap**: the sign-in console (link, sign in again) kept every key; Esc is the dialog's and cancels (DOM test for both dialogs).
+- **Reach**: an organization's rule with sources and a program's version (path tooltip) are stops of Tab showing their tooltip; the account menu puts Remove after a divider; the X is "Close settings" (DS `Window` gained `closeLabel`).
+- **ref world**: the runner pins the day as well as the time (Tuesday, Nov 24, 19:30), so ref:sai reads "Resets on Friday" on any day.
 - **a11y**: a list's loading bars were inside its tablist (axe, `accounts-loading`).
 - Needless exports of `accounts/*` dropped; the page-import test warms the stores first (it ran out of 30 s once in a full run); spec lines made true (menu gap, dates, index, the old worktree dialog).
 
 ## Deviations kept
 
 1. No Codex tile, row or program (plan R12). Browser profiles in the menu and the project's Browser card (R27). No "Archive after" (R29). "Third-party licenses" (U3).
-2. "Resets on Dec 4" in `ref:sai`: the scene ran on a Friday, so the mock's next Friday is seven days out; the rule of 2.5 gives the date.
-3. Link: the suggested name is "Claude 3" and the field has the focus (spec 2.6); the picture shows a typed name.
-4. Reset is disabled without changes (2.4); the picture draws it in `textMuted`.
-5. Avatar letters 18 px at 44 (DS C7), Run's command in mono (GP-4, git-profiles.md), "Monolith 0.1.0" without the picture's tracking (AS-1), the dots icon drawn whole (the picture's are 1 px stubs).
+2. Link: the suggested name is "Claude 3" and the field has the focus (spec 2.6); the picture shows a typed name.
+3. Reset is disabled without changes (2.4); the picture draws it in `textMuted`.
+4. Avatar letters 18 px at 44 (DS C7), Run's command in mono (GP-4, git-profiles.md), "Monolith 0.1.0" without the picture's tracking (AS-1), the dots icon drawn whole (the picture's are 1 px stubs).
+5. The X is named "Close settings" (spec 2.1); the picture's markup says "Close".
 
 ## Leftovers
 
