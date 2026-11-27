@@ -1,0 +1,407 @@
+// The Agents panel in a page (docs/design/redesign/agents-inbox.md 2.1, 2.2, 2.7.1): its states, the
+// list and one agent's view by keys and pointer, Stop of a parent and "Stop all" (nothing is written
+// before the click), a command's output read for the click, and "Cancel this schedule". The focus
+// stays in the panel when what holds it gives way, so Esc and the keys go on working.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import type { Value } from '$lib/ipc/client';
+import { notConnected, useRuntime } from '$lib/runtime';
+import type { EventsHandler, Runtime } from '$lib/runtime/ports';
+import type { Result, SessionEvent, TaskOutputView } from '$lib/runtime/types';
+import { app, sessions, ui } from '$lib/stores';
+import { chat, project } from '$lib/testing';
+import AgentsPanel from './AgentsPanel.svelte';
+import AgentsStopAll from './AgentsStopAll.svelte';
+
+let seq = 0;
+const ev = (sessionId: string, kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
+  seq: ++seq,
+  ts: Date.now() - 30_000 + seq,
+  sessionId,
+  turnId: null,
+  itemId: null,
+  kind: { type: 'other', value: kind },
+  payload,
+  source: 'stream',
+  raw: null,
+});
+
+/** A chat with a parent agent that started a child, a dev server and a cron. */
+function work(id: string): SessionEvent[] {
+  const e = (kind: string, payload: Record<string, Value> = {}) => ev(id, kind, payload);
+  const agent = (call: string, taskId: string, description: string, parent: string | null) => [
+    e('toolCallStarted', {
+      toolUseId: call,
+      name: 'Agent',
+      kind: 'task',
+      input: { description, prompt: `Please ${description.toLowerCase()}.`, run_in_background: true },
+      ...(parent ? { parentToolUseId: parent } : {}),
+    }),
+    e('subagentStarted', { toolUseId: call, agentType: 'Explore', description }),
+    e('taskStarted', {
+      taskId,
+      toolUseId: call,
+      rootToolUseId: call,
+      parentTaskId: parent ? 'a1' : null,
+      kind: 'agent',
+      subagentType: 'Explore',
+      description,
+      background: true,
+    }),
+  ];
+  return [
+    e('processStarted', { pid: 1, perTaskStopAffordance: true }),
+    e('userPrompt', { text: 'map it' }),
+    e('statusChanged', { state: 'working' }),
+    ...agent('c1', 'a1', 'Trace how a session starts', null),
+    ...agent('c2', 'a2', 'Read the manifests', 'c1'),
+    e('toolCallStarted', {
+      toolUseId: 'r1',
+      name: 'Read',
+      kind: 'read',
+      input: { file_path: 'C:\\src\\p1\\crates\\lifecycle.rs' },
+      parentToolUseId: 'c1',
+    }),
+    e('toolCallStarted', {
+      toolUseId: 'sh',
+      name: 'Bash',
+      kind: 'bash',
+      input: { command: 'npm run dev', run_in_background: true },
+    }),
+    e('taskStarted', {
+      taskId: 'b1',
+      toolUseId: 'sh',
+      kind: 'shell',
+      description: 'npm run dev',
+      background: true,
+    }),
+    e('toolCallStarted', {
+      toolUseId: 'cr',
+      name: 'CronCreate',
+      kind: 'schedule',
+      input: { cron: '*/5 * * * *', prompt: 'Check the build' },
+    }),
+    e('scheduleChanged', {
+      jobs: [
+        {
+          id: 'cron:x',
+          source: 'cron',
+          toolUseId: 'cr',
+          humanSchedule: 'every 5 minutes',
+          recurring: true,
+          nextFireAt: Date.now() + 300_000,
+        },
+      ],
+      reason: 'scheduled',
+    }),
+    e('backgroundTasksChanged', {
+      tasks: [
+        { taskId: 'a1', kind: 'agent', description: 'Trace how a session starts' },
+        { taskId: 'a2', kind: 'agent', description: 'Read the manifests', parentTaskId: 'a1' },
+        { taskId: 'b1', kind: 'shell', description: 'npm run dev' },
+      ],
+      ambient: 0,
+    }),
+    e('turnCompleted', { durationMs: 900, usage: {} }),
+    e('statusChanged', { state: 'idle' }),
+  ];
+}
+
+const calls: string[] = [];
+const handlers = new Map<string, EventsHandler>();
+let attach: (id: string) => Promise<Result<boolean>> = async () => ({ status: 'ok', data: true });
+
+const OUTPUT: TaskOutputView = {
+  text: '> vite\n  ready in 312 ms\n',
+  totalBytes: 40_960,
+  truncated: true,
+  source: 'file',
+  cached: false,
+};
+
+const runtime: Runtime = {
+  ...notConnected,
+  available: true,
+  sessions: {
+    ...notConnected.sessions,
+    attachEvents: vi.fn(async (id, _after, onEvents) => {
+      handlers.set(id, onEvents);
+      return attach(id);
+    }),
+    stopTask: vi.fn(async (_id, taskId) => {
+      calls.push(`stopTask:${taskId}`);
+      return { status: 'ok', data: null } as Result<null>;
+    }),
+    taskOutput: vi.fn(async (_id, taskId, visible) => {
+      calls.push(`taskOutput:${taskId}:${visible ? 'visible' : 'click'}`);
+      return { status: 'ok', data: OUTPUT } as Result<TaskOutputView>;
+    }),
+    send: vi.fn(async () => {
+      calls.push('send');
+      return { status: 'ok', data: { held: false, itemId: null, reason: null } } as never;
+    }),
+  },
+  interactions: { open: vi.fn(async () => ({ status: 'ok', data: [] }) as never), answer: vi.fn() },
+};
+
+let n = 0;
+/** A chat of its own for each test, its events sent, its panel shown. */
+async function panel(events: (id: string) => SessionEvent[] = work, open = true) {
+  const id = `chat${++n}`;
+  app.projects = [project('p1', 'atlas')];
+  app.sessions = [chat(id, 'p1')];
+  const item = app.sessions[0];
+  if (!item) throw new Error('no chat');
+  void sessions.open(id);
+  await settle();
+  if (open) handlers.get(id)?.(events(id));
+  show(AgentsPanel, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
+  await settle();
+  return { id, item, emit: (batch: SessionEvent[]) => handlers.get(id)?.(batch) };
+}
+
+const row = (key: string) => $(`[data-agent-row="${key}"]`);
+const text = (selector: string) => $(selector).textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+
+beforeEach(() => {
+  useRuntime(runtime);
+  calls.length = 0;
+  attach = async () => ({ status: 'ok', data: true });
+});
+afterEach(async () => {
+  await cleanup();
+  ui.agentKey = null;
+  ui.agentsAsked = null;
+  app.sessions = [];
+  app.projects = [];
+});
+
+describe('the list', () => {
+  it('has the agents as a tree, the command and the schedule; Up, Down and Enter, Esc goes back', async () => {
+    await panel();
+    expect(all('[data-agent-row]').map((r) => r.dataset.agentRow)).toEqual(['a1', 'a2', 'b1', 'cron:x']);
+    expect(text('[data-agents-group="working"]')).toContain('Trace how a session starts');
+    expect(text('[data-agent-row="a1"]')).toContain('Reading lifecycle.rs');
+    expect(text('[data-agents-group="background"]')).toContain('Check the build');
+    row('a1').focus();
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(row('a2'));
+    await press('ArrowDown');
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(row('a2'));
+    await click(row('a2'));
+    expect(text('[data-agent-view="a2"] [data-agent-title]')).toBe('Read the manifests');
+    expect(text('[data-agent-facts]')).toContain('Started by Trace how a session starts');
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+    // Esc goes back to the row it came from and goes no further.
+    const esc = await press('Escape');
+    expect(esc.defaultPrevented).toBe(true);
+    expect(document.querySelector('[data-agent-view]')).toBeNull();
+    expect(document.activeElement).toBe(row('a2'));
+    expect(calls).toEqual([]);
+  });
+
+  it('shows the last 50 that ended; "Show all" hands the focus to the first it shows', async () => {
+    const many = (id: string) => [
+      ev(id, 'processStarted', { pid: 1 }),
+      ...Array.from({ length: 52 }, (_, i) => [
+        ev(id, 'taskStarted', {
+          taskId: `t${i}`,
+          kind: 'agent',
+          description: `Audit ${i}`,
+          background: true,
+        }),
+        ev(id, 'taskEnded', { taskId: `t${i}`, status: 'completed', summary: '' }),
+      ]).flat(),
+    ];
+    await panel(many);
+    expect(all('[data-agent-row]')).toHaveLength(50);
+    await click('[data-agents-all]');
+    const rows = all('[data-agent-row]');
+    expect(rows).toHaveLength(52);
+    expect(document.activeElement).toBe(rows[50]);
+    expect(document.querySelector('[data-agents-all]')).toBeNull();
+  });
+
+  it('says what it does while the chat is read, when it cannot be read, and when nothing works', async () => {
+    attach = () => new Promise(() => {});
+    await panel(work, false);
+    expect(document.querySelector('[data-agents-state="loading"]')?.textContent).toContain('Loading…');
+    await cleanup();
+    // A chat with what it has, as one started in this run, shows it.
+    await panel(work, true);
+    expect(document.querySelector('[data-agents-state]')).toBeNull();
+    expect(all('[data-agent-row]')).toHaveLength(4);
+    await cleanup();
+    attach = async () => ({
+      status: 'error',
+      error: { kind: 'storage', code: 'storage', message: 'database is locked' },
+    });
+    await panel(work, false);
+    expect(text('[data-agents-state="error"]')).toContain('This chat did not load');
+    expect(text('[data-agents-state="error"]')).toContain('database is locked');
+    await cleanup();
+    attach = async () => ({ status: 'ok', data: true });
+    await panel((id) => [ev(id, 'processStarted', { pid: 1 })]);
+    expect(text('[data-agents-state="empty"]')).toBe('No agents are working for this chat.');
+  });
+});
+
+describe('one agent', () => {
+  it('Stop writes stop_task only on the click, the child first, and reads "Stopping…" until the end', async () => {
+    const { id, emit } = await panel();
+    await click(row('a1'));
+    expect(text('[data-agent-steps]')).toContain('Read crates/lifecycle.rs');
+    expect(calls).toEqual([]);
+    await click('[data-agent-stop] button');
+    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1']);
+    const stop = $('[data-agent-stop] button') as HTMLButtonElement;
+    // It cannot be used while it stops: the focus it had is on "All agents".
+    expect([stop.textContent?.trim(), stop.disabled]).toEqual(['Stopping…', true]);
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+    expect(text('[data-agent-state]')).toBe('Stopping…');
+    const end = (taskId: string, call: string) =>
+      ev(id, 'taskEnded', { taskId, toolUseId: call, status: 'stopped', summary: 'stopped' });
+    emit([end('a2', 'c2'), end('a1', 'c1')]);
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Stopped');
+    expect(document.querySelector('[data-agent-stop]')).toBeNull();
+    // Esc goes back to the list, to the row it came from.
+    await press('Escape');
+    expect(document.querySelector('[data-agent-view]')).toBeNull();
+    expect(document.activeElement).toBe(row('a1'));
+  });
+
+  it('shows its steps while it works, "No steps yet" before the first, none once it ended without', async () => {
+    const { id, emit } = await panel();
+    ui.showAgent(id, 'a2');
+    await settle();
+    expect(text('[data-agent-steps]')).toContain('No steps yet');
+    emit([ev(id, 'taskEnded', { taskId: 'a2', toolUseId: 'c2', status: 'completed', summary: '' })]);
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Finished');
+    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+  });
+
+  it('shows the newest 100 steps; "Show all" hands the focus to the first it shows', async () => {
+    const reads = (id: string) =>
+      Array.from({ length: 101 }, (_, i) =>
+        ev(id, 'toolCallStarted', {
+          toolUseId: `s${i}`,
+          name: 'Read',
+          kind: 'read',
+          input: { file_path: `C:\\src\\p1\\f${i}.rs` },
+          parentToolUseId: 'c1',
+        }),
+      );
+    const { id } = await panel((chatId) => [...work(chatId), ...reads(chatId)]);
+    ui.showAgent(id, 'a1');
+    await settle();
+    expect(all('[data-agent-step]')).toHaveLength(100);
+    await click($('[data-agent-steps] [data-card] > :last-child'));
+    const steps = all('[data-agent-step]');
+    // Its own 101 reads, the read of the chat's world and the agent it started.
+    expect(steps).toHaveLength(103);
+    expect(document.activeElement).toBe(steps[100]);
+  });
+
+  it('a command reads its output for the click, says where it is cut, and stops on the click', async () => {
+    const { id } = await panel();
+    ui.showAgent(id, 'b1');
+    await settle();
+    expect(calls).toEqual(['taskOutput:b1:click']);
+    expect(text('[data-agent-output-text]')).toContain('ready in 312 ms');
+    expect(text('[data-agent-output-cut]')).toBe('The end of 40 KB');
+    expect(text('[data-agent-facts]')).toContain('Stops at');
+    await click('[data-agent-stop] button');
+    expect(calls).toEqual(['taskOutput:b1:click', 'stopTask:b1']);
+  });
+
+  it('a schedule asks Claude to cancel it on the click, once', async () => {
+    const { id } = await panel();
+    ui.showAgent(id, 'cron:x');
+    await settle();
+    expect(text('[data-agent-view="cron:x"] [data-agent-title]')).toBe('Check the build');
+    expect(text('[data-agent-state]')).toBe('Every 5 minutes');
+    await click('[data-agent-cancel]');
+    expect(calls).toEqual(['send']);
+    const cancel = $('[data-agent-cancel]') as HTMLButtonElement;
+    expect([cancel.textContent?.trim(), cancel.disabled]).toEqual(['Asked to cancel', true]);
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+  });
+
+  it('a Stop that is gone, or a schedule whose process ended, leaves the focus in the panel', async () => {
+    const { id, emit } = await panel();
+    await click(row('b1'));
+    $('[data-agent-stop] button').focus();
+    // It ends on its own: its Stop is left out, and the focus it had goes to "All agents".
+    emit([ev(id, 'taskEnded', { taskId: 'b1', toolUseId: 'sh', status: 'completed', summary: '' })]);
+    await settle();
+    expect(document.querySelector('[data-agent-stop]')).toBeNull();
+    expect(document.activeElement).toBe($('[data-agents-back]'));
+  });
+
+  it('a schedule whose process ended leaves the focus in the panel', async () => {
+    const { id, emit } = await panel();
+    ui.showAgent(id, 'cron:x');
+    await settle();
+    $('[data-agent-cancel]').focus();
+    emit([ev(id, 'processExited', { exitCode: 0 })]);
+    await settle();
+    // Without a process the button is left out, and the job with it: back to the list.
+    expect(document.querySelector('[data-agent-cancel]')).toBeNull();
+    expect(document.querySelector('[data-agent-view]')).toBeNull();
+    expect(document.activeElement?.hasAttribute('data-agent-row')).toBe(true);
+  });
+});
+
+describe('"Stop all"', () => {
+  it('asks with the list first, writes nothing on Cancel, then stops every one, children first', async () => {
+    const { id, item } = await panel();
+    show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
+    await settle();
+    await click('[data-agents-stop-all]');
+    // As the panel lists them; the Stops go to the children first.
+    expect(all('[data-stop-all-rows] > *').map((r) => r.textContent?.trim())).toEqual([
+      'Trace how a session starts',
+      'Read the manifests',
+      'npm run dev',
+    ]);
+    expect(calls).toEqual([]);
+    await press('Escape');
+    expect(document.querySelector('[data-stop-all]')).toBeNull();
+    expect(calls).toEqual([]);
+    await click('[data-agents-stop-all]');
+    await click('[data-stop-all-confirm]');
+    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1', 'stopTask:b1']);
+    expect(document.querySelector('[data-stop-all]')).toBeNull();
+    // Each row reads "Stopping…" until its end; the schedule stays as it was.
+    for (const key of ['a1', 'a2', 'b1'])
+      expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
+    expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
+    // Everything stops already: nothing is left to stop.
+    expect(document.querySelector('[data-agents-stop-all]')).toBeNull();
+  });
+
+  it('stands in the list’s header only, not over one agent, command or schedule', async () => {
+    const { id, item } = await panel();
+    show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    for (const key of ['a1', 'b1', 'cron:x']) {
+      ui.showAgent(id, key);
+      await settle();
+      expect(document.querySelector('[data-agents-stop-all]'), key).toBeNull();
+    }
+    // An item that is gone is no view: the list and its "Stop all" are back.
+    ui.showAgent(id, 'gone');
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    ui.showAgent(id, null);
+    await settle();
+    expect(all('[data-agents-stop-all]')).toHaveLength(1);
+    // The command's view read its output; nothing stopped.
+    expect(calls).toEqual(['taskOutput:b1:click']);
+  });
+});

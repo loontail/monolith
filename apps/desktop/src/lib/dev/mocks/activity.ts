@@ -21,6 +21,7 @@ import {
   startProgress,
   stopTask as stopActivityTask,
 } from './activityView';
+import { refOutput, stopRefTask } from './reference';
 import { stopRunTask } from './running';
 import { p, Script } from './script';
 import { playWorkflowCard, playWorkflows } from './workflowsView';
@@ -279,6 +280,8 @@ export const activity: MockArea = {
         if (s?.running && stopActivityTask(world, s, taskId)) return ok(null);
         // W3-01b: mr1's tasks (mocks/running.ts).
         if (s?.running && stopRunTask(world, s, taskId)) return ok(null);
+        // The world of the picture (mocks/reference.ts).
+        if (s?.running && stopRefTask(world, s, taskId)) return ok(null);
         if (!s?.running || taskId !== TASK_ID || !world.flags.has('bg-agent'))
           return fail('unknownTask', 'no running task has that id');
         later(350, () => endAgent(s, 'stopped'));
@@ -291,6 +294,8 @@ export const activity: MockArea = {
         return fail('noTurnRunning', 'nothing runs in the foreground');
       },
       taskOutput: async (_sessionId, taskId) => {
+        const ref = refOutput(world, taskId);
+        if (ref) return ok(ref);
         const view = shellOutput(world, taskId);
         if (view && (world.flags.has('act') || world.flags.has('act-perf'))) return ok(view);
         return taskId === 'bash_1'

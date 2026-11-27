@@ -4,7 +4,7 @@
 
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
+import AgentList from '$lib/components/agents/AgentList.svelte';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { modelName } from '$lib/chat/models';
 import { ChatTimeline, SubagentItem } from '$lib/chat/timeline.svelte';
@@ -16,13 +16,15 @@ import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { SessionsStore, type LiveSession } from '$lib/stores/sessions.svelte';
 import { kTokens1 } from '$lib/usage/tokens';
 import {
+  agentsView,
+  agentTime,
   BACKGROUND_LIMIT_MAX_MS,
   BACKGROUND_LIMIT_MS,
   callTimeout,
-  callTokens,
   commandStopsAt,
-  taskFacts,
-} from './model';
+  type AgentNode,
+  type CommandNode,
+} from '$lib/agents/model';
 import b3 from '../../../../../fixtures/claude/2.1.331/events/b3-background.json';
 
 let seq = 0;
@@ -47,10 +49,11 @@ function ev(
 }
 const parse = (e: SessionEvent): ChatEvent | null => chatEvent(e);
 
-/** What the Activity tab of a chat reads. */
+/** What the Agents panel's list of a chat reads. */
 const shown = (session: LiveSession): string =>
-  render(ActivityTab, { props: { session, cwd: null } })
+  render(AgentList, { props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} } })
     .body.replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/\s(?:class|style)="[^"]*"/gu, '')
     .replace(/<[^>]+>/gu, ' ')
     .replace(/\s+/gu, ' ');
 
@@ -333,12 +336,14 @@ describe('the answer of an agent (the Agents panel shows it)', () => {
   });
 });
 
+/** An agent as the Agents panel has it. */
+const agentOf = (session: LiveSession, key: string): AgentNode | undefined => {
+  const node = agentsView(session).find(key);
+  return node?.type === 'agent' ? node : undefined;
+};
+
 describe('the tokens of an agent', () => {
-  const tokens = (session: LiveSession): number | null => {
-    const activity = session.parts.activity;
-    const task = activity.tasks.get('a1');
-    return task ? taskFacts(task, task.startedAt, { usage: activity.usageOf(task) }).tokens : null;
-  };
+  const tokens = (session: LiveSession): number | null => agentOf(session, 'a1')?.tokens ?? null;
 
   it('are the larger of the CLI count and its responses while it runs, then the final count', async () => {
     const { session, emit } = await chat();
@@ -398,17 +403,18 @@ describe('the tokens of an agent', () => {
     const { session, emit } = await chat();
     emit(...launch(), progress(900));
     const task = () => session.parts.activity.tasks.get('a1') as BackgroundTask;
+    const time = (now: number) => agentTime(agentOf(session, 'a1') as AgentNode, now);
     const { startedAt } = task();
-    expect(taskFacts(task(), startedAt + 5_000).elapsedMs).toBe(5_000);
+    expect(time(startedAt + 5_000)).toBe(5_000);
     emit(ev('taskEnded', { taskId: 'a1', status: 'stopped' }, { ts: startedAt + 61_000 }));
-    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(61_000);
+    expect(time(startedAt + 900_000)).toBe(61_000);
     // The CLI's own time, when its end has one.
     const done = (usage: Record<string, Value>) =>
       ev('taskEnded', { taskId: 'a1', status: 'completed', usage }, { ts: startedAt + 61_000 });
     emit(done({ tokens: 1, toolUses: 1, durationMs: 58_000 }));
-    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(58_000);
+    expect(time(startedAt + 900_000)).toBe(58_000);
     emit(done({ tokens: 1 }));
-    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(61_000);
+    expect(time(startedAt + 900_000)).toBe(61_000);
   });
 
   it('of a foreground agent are its call’s, when its task has no count', async () => {
@@ -439,25 +445,15 @@ describe('the tokens of an agent', () => {
       response('m1', { agentId: 'a2', toolUseId: 'call2' }),
     ];
     const { session, emit } = await chat();
-    const activity = session.parts.activity;
-    const task = () => activity.tasks.get('a2') as BackgroundTask;
-    const count = () =>
-      taskFacts(task(), task().startedAt, {
-        usage: activity.usageOf(task()),
-        total: callTokens(session.timeline.get('call2')),
-      }).tokens;
+    const count = () => agentOf(session, 'a2')?.tokens ?? null;
     emit(...foreground);
-    expect([callTokens(session.timeline.get('call2')), callTokens(undefined), count()]).toEqual([
-      null,
-      null,
-      20_608,
-    ]);
+    expect(count()).toBe(20_608);
     emit(
       result(21_400),
       ev('taskEnded', { taskId: 'a2', toolUseId: 'call2', status: 'completed', usage: null }),
     );
     expect(count()).toBe(21_400);
-    expect(shown(session)).toContain('21k tokens');
+    expect(shown(session)).toContain('Look 21k');
     // Resumed in the background it goes on: that count was its first run's.
     emit(
       ev('taskStarted', { taskId: 'a2', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }),
@@ -500,7 +496,8 @@ describe('the tokens of an agent', () => {
     after.emit(...stored);
     expect(after.session.parts.activity.tasks.get('a1')?.usage).toBeNull();
     expect(tokens(after.session)).toBe(24_602 + 16);
-    expect(shown(after.session)).toContain('25k tokens');
+    expect(shown(after.session)).toContain('Trace how a session starts');
+    expect(shown(after.session)).toContain('25k');
   });
 });
 
@@ -513,7 +510,7 @@ describe('the real agent (b3)', () => {
     send(rows.slice(0, at));
     const activity = session.parts.activity;
     const task = () => activity.tasks.get('a2a24abab4b24dfab') as BackgroundTask;
-    const count = () => taskFacts(task(), task().startedAt, { usage: activity.usageOf(task()) }).tokens;
+    const count = () => agentOf(session, 'a2a24abab4b24dfab')?.tokens ?? null;
     expect(modelName(task().model)).toBe('Haiku 5.5');
     expect(task().prompt).toBe('Reply with only the word SUBDONE. Use no tools.');
     // Before its end: what its one response says (one token less, the placeholder's).
@@ -533,10 +530,7 @@ describe('the real agent (b3)', () => {
 });
 
 describe('when a background command stops on its own (B9)', () => {
-  const shell = (session: LiveSession) => {
-    const task = session.parts.activity.tasks.get('bash_1') as BackgroundTask;
-    return taskFacts(task, task.startedAt, { timeoutMs: callTimeout(session.timeline.get('sh1')) }).stopsAt;
-  };
+  const shell = (session: LiveSession) => (agentsView(session).find('bash_1') as CommandNode).stopsAt;
   const command = async (input: Record<string, Value>, name = 'Bash') => {
     const { session, emit } = await chat();
     emit(

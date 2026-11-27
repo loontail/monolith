@@ -1,12 +1,8 @@
 {
-  "max": 45,
+  "max": 41,
   "files": [
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/IconButton.svelte",
-    "src/lib/components/activity/ActivityTab.svelte",
-    "src/lib/components/activity/ScheduledSection.svelte",
-    "src/lib/components/activity/TaskOutput.svelte",
-    "src/lib/components/activity/TaskRow.svelte",
     "src/lib/components/bypass/BypassDialog.svelte",
     "src/lib/components/cards/CodeBlock.svelte",
     "src/lib/components/cards/DiffView.svelte",

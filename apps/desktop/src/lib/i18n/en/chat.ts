@@ -255,7 +255,6 @@ export const chat = area(
     'bar.openSettings': 'Open settings',
 
     'stop.title': 'Stop background work too?',
-    'stop.tasks.title': 'Stop background work?',
     'stop.all': 'Stop all',
   },
 );
