@@ -51,8 +51,8 @@ pub(super) fn licenses<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<PathBuf>
     beside.into_iter().chain(written).find(|path| platform::is_plain_file(path))
 }
 
-/// Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
-/// opens it as a file tab.
+/// Makes the licences' file a read-only root (a `pick` root: one file, read-only): the UI opens it
+/// as a file tab.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_licenses(app: AppHandle, ws: State<'_, Arc<Workspace>>) -> Result<RootInfo, IpcError> {

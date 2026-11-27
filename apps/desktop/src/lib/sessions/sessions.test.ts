@@ -402,6 +402,8 @@ describe('SessionsStore', () => {
     const live = store.get('s1');
     expect(live?.state).toBe('starting');
     expect(live?.timeline.items[0]).toMatchObject({ kind: 'user', text: 'fix the build' });
+    // A new chat has nothing stored to read: a refused first message leaves no "Loading…".
+    expect(live?.loaded).toBe(true);
     expect(h.reloadSessions).toHaveBeenCalled();
     expect(onStarted).toHaveBeenCalledWith('s1');
     // An empty text starts nothing.

@@ -15,7 +15,6 @@
     fetch: false,
   });
   let mode = $state('ask');
-  let archive = $state('30');
   let pull = $state('rebase');
 </script>
 
@@ -45,16 +44,6 @@
       </SettingRow>
       <SettingRow label="Thinking summaries"><Switch bind:checked={on.thinking} /></SettingRow>
       <SettingRow label="Checklist"><Switch bind:checked={on.list} /></SettingRow>
-      <SettingRow label="Archive after">
-        <Select
-          bind:value={archive}
-          label="Archive after"
-          items={[
-            { value: '30', label: '30 days' },
-            { value: '90', label: '90 days' },
-          ]}
-        />
-      </SettingRow>
     </CardList>
     <CardList label="Git" density="settings">
       <SettingRow label="Pull">

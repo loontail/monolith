@@ -308,22 +308,6 @@ export const chatActions = new ChatActionsStore({
     if (projectId) ui.composerProjectId = projectId;
     layout.dropChat(id);
   },
-  openFolder: async (chat) => {
-    const worktreeId = chat.session.worktreeId ?? null;
-    if (worktreeId) {
-      await worktrees.openFolder(worktreeId);
-      return true;
-    }
-    return projects.reveal(chat.session.projectId);
-  },
-  copy: async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
-  },
   notify: (kind, text, options) => notices.push(kind, text, options),
   t: i18n.t,
   branch: (request) => sessions.branch(request),
