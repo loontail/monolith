@@ -545,11 +545,22 @@ export function subtree(node: AgentNode): AgentNode[] {
   return out;
 }
 
-/** What "Stop all" stops: every running row of Working and Background that has a task, children first. */
+/**
+ * What "Stop all" stops, as the panel lists it: every running row of Working (its tree) and of
+ * Background that has a task and whose Stop has not gone out already.
+ */
 export function stoppables(view: AgentsView): (AgentNode | CommandNode)[] {
-  const agents = view.working.flatMap(subtree);
+  const agents = treeRows(view.working).map((row) => row.node);
   const commands = view.background.filter((n): n is CommandNode => n.type === 'command');
-  return [...agents, ...commands].filter((n) => n.taskId !== null);
+  return [...agents, ...commands].filter((n) => n.taskId !== null && !n.stopping);
+}
+
+/** The order the Stops of `nodes` go in: what an agent started before the agent, then the commands. */
+export function stopOrder(view: AgentsView, nodes: readonly (AgentNode | CommandNode)[]): string[] {
+  const asked = new Set(nodes);
+  return [...view.working.flatMap(subtree), ...view.background].flatMap((n) =>
+    n.type !== 'schedule' && asked.has(n) && n.taskId !== null ? [n.taskId] : [],
+  );
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   FINISHED_MAX,
   nowLine,
   stepsOf,
+  stopOrder,
   stoppables,
   subtree,
   treeRows,
@@ -595,7 +596,29 @@ describe('Stop', () => {
       ]),
     );
     expect(subtree(view.find('p') as AgentNode).map((n) => n.key)).toEqual(['g', 'c1', 'c2', 'p']);
-    expect(stoppables(view).map((n) => n.key)).toEqual(['g', 'c1', 'c2', 'p', 'q']);
+    // "Stop all" lists them as the panel does; their Stops go out deepest first.
+    const all = stoppables(view);
+    expect(all.map((n) => n.key)).toEqual(['p', 'c1', 'g', 'c2', 'q']);
+    expect(stopOrder(view, all)).toEqual(['g', 'c1', 'c2', 'p', 'q']);
+  });
+
+  it('leaves out of "Stop all" what stops already', () => {
+    const view = agentsView(
+      source(
+        [
+          task({ taskId: 'p', startedAt: 1 }),
+          task({ taskId: 'c', parentTaskId: 'p', startedAt: 2 }),
+          task({ taskId: 'sh', kind: 'shell', startedAt: 3 }),
+        ],
+        { activity: { stopping: ['c', 'sh'] } },
+      ),
+    );
+    const left = stoppables(view);
+    expect(left.map((n) => n.key)).toEqual(['p']);
+    expect(stopOrder(view, left)).toEqual(['p']);
+    expect(
+      stoppables(agentsView(source([task({ taskId: 'p' })], { activity: { stopping: ['p'] } }))),
+    ).toEqual([]);
   });
 
   it('writes stop_task only on the click; the row says "Stopping…" until the task’s end (F10)', async () => {

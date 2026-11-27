@@ -276,9 +276,10 @@ describe('"Stop all"', () => {
     show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
     await settle();
     await click('[data-agents-stop-all]');
+    // As the panel lists them; the Stops go to the children first.
     expect(all('[data-stop-all-rows] > *').map((r) => r.textContent?.trim())).toEqual([
-      'Read the manifests',
       'Trace how a session starts',
+      'Read the manifests',
       'npm run dev',
     ]);
     expect(calls).toEqual([]);
@@ -293,6 +294,8 @@ describe('"Stop all"', () => {
     for (const key of ['a1', 'a2', 'b1'])
       expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
     expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
+    // Everything stops already: nothing is left to stop.
+    expect(document.querySelector('[data-agents-stop-all]')).toBeNull();
   });
 
   it('stands in the list’s header only, not over one agent, command or schedule', async () => {
