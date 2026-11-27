@@ -25,6 +25,7 @@ import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/type
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { sessions, settings } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
+import { CANCEL_ASKED_MS } from '$lib/stores/activity.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { agentsView } from '$lib/agents/model';
 import { cancelMessage, jobCall, scheduleWords } from './schedule';
@@ -452,16 +453,51 @@ describe('"Cancel this schedule" asks Claude as the user', () => {
     expect(calls).toEqual(['send', 'send']);
   });
 
-  it('a refused send leaves the job as it was', async () => {
-    const { store, session, rt } = await opened(work());
-    const [cron] = session.parts.activity.schedule;
-    if (!cron) throw new Error('no job');
-    rt.sessions.send = vi.fn(async () => ({
-      status: 'error' as const,
-      error: { kind: 'refused' as const, code: 'busy', message: 'busy' },
-    }));
-    expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
-    expect(session.parts.activity.askedToCancel.size).toBe(0);
+  it('asks again on a click once a minute passed and the job is still there', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, calls } = await opened(work());
+      const [cron] = session.parts.activity.schedule;
+      if (!cron) throw new Error('no job');
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      vi.advanceTimersByTime(CANCEL_ASKED_MS - 1);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+      vi.advanceTimersByTime(2);
+      // Claude did not cancel it: the button works again, and the click asks again.
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(false);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      expect(calls).toEqual(['send', 'send']);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a refused send leaves the job as it was; a later ask keeps its own minute', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, rt } = await opened(work());
+      const [cron] = session.parts.activity.schedule;
+      if (!cron) throw new Error('no job');
+      const send = rt.sessions.send;
+      rt.sessions.send = vi.fn(async () => ({
+        status: 'error' as const,
+        error: { kind: 'refused' as const, code: 'busy', message: 'busy' },
+      }));
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(false);
+      expect(session.parts.activity.askedToCancel.size).toBe(0);
+      rt.sessions.send = send;
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2);
+      expect(await store.activity.cancelSchedule(session, cron)).toBe(true);
+      // The refused ask's minute ends; the later one's goes on.
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2 + 1);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(true);
+      vi.advanceTimersByTime(CANCEL_ASKED_MS / 2);
+      expect(session.parts.activity.askedToCancel.has(cron.id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('builds its words from the job and its call', () => {
