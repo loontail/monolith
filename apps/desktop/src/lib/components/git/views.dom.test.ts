@@ -27,9 +27,11 @@ import {
   REPO_ID,
   repoDetail,
   repoList,
+  repoView,
 } from '$lib/git/fake';
 import BlameOf from './BlameView.svelte';
 import CentreOf from './CentreFile.svelte';
+import HarnessOf from './CentreHarness.svelte';
 import ConflictOf from './ConflictView.svelte';
 import DiffOf from './DiffView.svelte';
 import ImageOf from './ImageDiff.svelte';
@@ -41,6 +43,7 @@ const BlameView = BlameOf as unknown as View;
 const ConflictView = ConflictOf as unknown as View;
 const ImageView = ImageOf as unknown as View;
 const CentreFile = CentreOf as unknown as View;
+const CentreHarness = HarnessOf as unknown as View;
 
 const line = (kind: DiffLine['kind'], old: number | null, now: number | null, text = ''): DiffLine => ({
   kind,
@@ -691,6 +694,51 @@ describe('a file in the centre (2.7)', () => {
     repo.open({ kind: 'unstaged', path: 'proto', from: null });
     await settle();
     expect(all('[data-git-centre="blame"]'), 'the second view of the same diff').toHaveLength(0);
+  });
+
+  it('opens the repository of a submodule, which closes the view that offered it', async () => {
+    const submodule = { from: 'a'.repeat(40), to: 'b'.repeat(40), dirty: false };
+    // A repository of its own: the others of this file belong to the projects before.
+    const host = repoView({
+      id: '1111111111111111',
+      key: 'c:\\src\\host\\.git',
+      name: 'host',
+      path: 'C:\\src\\host',
+    });
+    const proto = repoView({
+      id: '2222222222222222',
+      key: 'c:\\src\\host\\proto\\.git',
+      name: 'proto',
+      rel: 'proto',
+      path: 'C:\\src\\host\\proto',
+      kind: 'submodule',
+      parent: host.id,
+    });
+    await withApi({
+      gitRepos: () => ok(repoList({ repos: [host, proto] })),
+      gitDiff: () => ok(fileDiff({ path: 'proto', what: 'submodule', submodule })),
+    });
+    const projectId = `views-${project}`;
+    const repo = git.repo(host.id);
+    if (!repo) throw new Error('no repository');
+    repo.open({ kind: 'unstaged', path: 'proto', from: null });
+    show(CentreHarness, { projectId });
+    await settle();
+    const thrown: unknown[] = [];
+    const heard = (event: ErrorEvent) => thrown.push(event.error);
+    window.addEventListener('error', heard);
+    try {
+      const open = all('button').find((b) => b.textContent?.trim() === 'Open repository');
+      if (!open) throw new Error('no Open repository');
+      await click(open);
+      await settle();
+    } finally {
+      window.removeEventListener('error', heard);
+    }
+    expect(thrown).toEqual([]);
+    expect(git.project(projectId).picked).toBe(proto.key);
+    expect(git.view(projectId, 'tab')?.id).toBe(proto.id);
+    expect(all('[data-git-submodule]'), 'the parent’s view closed').toHaveLength(0);
   });
 
   it('shows no layout as chosen while Blame shows, and Unified goes back to the diff', async () => {
