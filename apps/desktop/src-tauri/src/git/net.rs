@@ -21,7 +21,7 @@ use monolith_core::{GitHostId, GitProfileId, HostKind, ProjectId, SignInMethod};
 use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::net::{PullMode, Push};
 use monolith_git::remote_url::{self, RemoteUrl};
-use monolith_git::{GitError, ProcessUse, RemoteHost, RepoRoots};
+use monolith_git::{GitError, ProcessUse, RepoRoots};
 use monolith_hosts::HostError;
 use monolith_hosts::create::{self, CreateError, NewRepo};
 
@@ -580,7 +580,6 @@ pub(super) fn clone(
     let folder = super::folders::folder_of(view, &row)?;
     let git = rt.git.git(rt)?;
     let (into, target, made_folder) = clone_target(&folder, url)?;
-    let host = RemoteHost::of(&RemoteUrl::parse(url), &|_| None);
     let act = match profile {
         Some(id) => Some(
             rt.git_identities
@@ -589,7 +588,7 @@ pub(super) fn clone(
                 .find(|a| a.profile.id == *id)
                 .ok_or_else(|| CommandError::not_found(format!("no Git profile {id}")))?,
         ),
-        None => rt.git_identities.for_new_repo(project, host.as_ref()),
+        None => rt.git_identities.for_clone_of(project, url),
     };
     let mut identity = rt.git_identities.for_clone(&git, act.as_ref(), url)?;
     let dot_git = target.join(".git");
