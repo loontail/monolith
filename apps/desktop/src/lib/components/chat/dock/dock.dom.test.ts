@@ -162,24 +162,49 @@ describe('a card and the composer', { timeout: 20_000 }, () => {
   });
 });
 
+/**
+ * The webview (Chromium) fires `blur` and `focusout` on the focused element while it is taken out of
+ * the page, still connected; happy-dom fires none. Until `restore()`, removals here do it too.
+ */
+function blurOnRemove(): { restore: () => void } {
+  const remove = Element.prototype.remove;
+  Element.prototype.remove = function (this: Element) {
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && this.contains(at)) {
+      at.dispatchEvent(new FocusEvent('blur'));
+      at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
+    remove.call(this);
+  };
+  return { restore: () => (Element.prototype.remove = remove) };
+}
+
 describe('Stop', () => {
-  it('gives its focus to the box when it goes with the turn it stopped', async () => {
-    const session = new LiveSession('s1', (run) => run());
-    sessions.live.set('s1', session);
-    session.running = true;
-    session.state = 'working';
-    const item = app.chat('s1');
-    if (!item) throw new Error('no chat');
-    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
-    await settle();
-    const stop = document.querySelector<HTMLElement>('[data-stop]');
-    if (!stop) throw new Error('no Stop');
-    stop.focus();
-    // The turn ended: Stop leaves, and the keys do not fall to the page.
-    session.state = 'idle';
-    await wait(50);
-    expect(document.querySelector('[data-stop]')).toBeNull();
-    expect(document.activeElement).toBe(composer());
+  it.each([
+    ['without a blur', false],
+    ['with the blur the webview fires', true],
+  ])('gives its focus to the box when it goes with the turn it stopped (%s)', async (_, blurs) => {
+    const removal = blurs ? blurOnRemove() : null;
+    try {
+      const session = new LiveSession('s1', (run) => run());
+      sessions.live.set('s1', session);
+      session.running = true;
+      session.state = 'working';
+      const item = app.chat('s1');
+      if (!item) throw new Error('no chat');
+      show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+      await settle();
+      const stop = document.querySelector<HTMLElement>('[data-stop]');
+      if (!stop) throw new Error('no Stop');
+      stop.focus();
+      // The turn ended: Stop leaves, and the keys do not fall to the page.
+      session.state = 'idle';
+      await wait(50);
+      expect(document.querySelector('[data-stop]')).toBeNull();
+      expect(document.activeElement).toBe(composer());
+    } finally {
+      removal?.restore();
+    }
   });
 });
 

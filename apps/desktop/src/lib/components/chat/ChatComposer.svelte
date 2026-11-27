@@ -71,7 +71,8 @@
     else if (!pressed) void sessions.stopWork(session.id);
   }
 
-  // Stop goes when what it stopped ended: the keys it had go to the box, not to the page.
+  // Stop goes when what it stopped ended: the keys it had go to the box, not to the page. The blur
+  // the webview fires while it takes Stop away (Stop is no longer stoppable then) keeps the mark.
   let stopFocused = false;
   $effect(() => {
     if (stoppable || !stopFocused) return;
@@ -189,7 +190,9 @@
         data-measure="stop"
         onclick={stop}
         onfocus={() => (stopFocused = true)}
-        onblur={() => (stopFocused = false)}
+        onblur={() => {
+          if (stoppable) stopFocused = false;
+        }}
       />
     {/if}
     <IconButton

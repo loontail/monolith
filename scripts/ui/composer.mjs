@@ -206,6 +206,28 @@ export const scenes = {
     await page.locator('[data-stop]').hover();
     await pause(page, 600);
   }),
+  // Stop goes with the turn it stopped, clicked or pressed with Enter: the keys go to the box, never
+  // to the page (chat.md 2.22). The webview fires a blur on a control it takes away.
+  ...Object.fromEntries(
+    [
+      ['composer-stop-focus', (stop) => stop.click()],
+      ['composer-stop-focus-key', (stop) => stop.focus().then(() => stop.press('Enter'))],
+    ].map(([name, press]) => [
+      name,
+      mock('demo,open:m1', async (page) => {
+        await pause(page, 900);
+        await typeInComposer(page, 'Tell me a long story');
+        const stop = page.locator('[data-stop]');
+        await stop.waitFor();
+        await pause(page, 300);
+        await press(stop);
+        await stop.waitFor({ state: 'detached', timeout: 20_000 });
+        await pause(page, 300);
+        const at = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? 'the page');
+        same('the focus after Stop', at, 'Message');
+      }),
+    ]),
+  ),
 
   // Bars in the composer's place (chat.md 2.14).
   'dock-archived': mock('demo,archived,open:m3', (page) => pause(page, 900)),
