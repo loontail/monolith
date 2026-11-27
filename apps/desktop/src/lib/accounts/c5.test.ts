@@ -244,8 +244,11 @@ describe('R1-R5: where an account can change (source scan)', () => {
     expect(menu).toContain('accounts.live.filter((v) => v.profile.id !== current.profile.id)');
     expect(menu.match(/\.filter\(/gu)).toHaveLength(1);
     expect(menu).not.toMatch(/\.sort\(|why=/u);
-    // Held back only while the chat answers, and only the rows that would move it.
-    expect(menu.match(/disabled=\{[^}]*\}/gu)).toEqual(["disabled={step === 'continue' && answering}"]);
+    // Held back only while the chat answers, and only the rows that would move it; and the switch
+    // of a removed account, which cannot be reached any more. Never by a limit.
+    expect(menu.match(/disabled=\{[^}]*\}/gu)).toEqual([
+      "disabled={(step === 'continue' && answering) || (step === 'switch' && source.removed)}",
+    ]);
     expect(menu).not.toMatch(/limits\.(state|of)\(/u);
   });
 

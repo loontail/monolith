@@ -129,6 +129,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'continue.why.conversationOpen': 'This chat is open in a terminal.',
   'continue.why.programMissing': '{program} is not installed.',
   'continue.why.trustRequired': 'This folder is not trusted for chats yet.',
+  'continue.why.picturesOpen': 'A picture of this chat is open in another program.',
   'continue.do.close': 'Close',
   'continue.do.stop': 'Stop',
   'continue.do.signIn': 'Sign in',

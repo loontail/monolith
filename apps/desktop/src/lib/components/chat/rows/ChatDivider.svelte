@@ -14,9 +14,11 @@
     onOpen: (sessionId: string) => void;
     /** Takes the last move back. */
     onUndo?: (() => void) | undefined;
+    /** The Undo runs: its button waits, a second click does nothing. */
+    undoing?: boolean;
   }
 
-  let { divider, onOpen, onUndo }: Props = $props();
+  let { divider, onOpen, onUndo, undoing = false }: Props = $props();
   const t = i18n.t;
 
   let link = $derived(
@@ -56,7 +58,7 @@
         data-measure="chat-divider"
       >
         <span class="min-w-0 text-center wrap-anywhere">{words}</span>
-        <Button variant="ghost" size="sm" onclick={onUndo} data-undo-move>
+        <Button variant="ghost" size="sm" busy={undoing} onclick={onUndo} data-undo-move>
           {t('divider.undo')}
         </Button>
       </div>

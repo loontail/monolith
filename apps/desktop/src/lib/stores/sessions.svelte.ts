@@ -368,8 +368,9 @@ export class SessionsStore {
 
   /**
    * The chat went on in another account, or back (accounts-settings.md 6.6): what its view knew of
-   * the account it left goes (the model catalog, the process's extensions and commands, the bypass
-   * opt-in, which is never carried over), its stored options come again, and the chat list follows.
+   * the account it left goes (the model catalog, the process's extensions and commands), its stored
+   * options come again, and the chat list follows. The bypass opt-in follows the move's own events
+   * (none in the other account, the one it had after an undo: the bypass sub-store).
    */
   async moved(id: SessionId): Promise<void> {
     const session = this.live.get(id);
@@ -379,7 +380,6 @@ export class SessionsStore {
       session.init = null;
       session.refusal = null;
       session.parts.extensions = new SessionExtensions();
-      session.parts.bypass.optIn = false;
       session.parts.bypass.restartPending = false;
       session.parts.bypass.flag = null;
       const options = await call(() => this.#rt().sessions.options(id));

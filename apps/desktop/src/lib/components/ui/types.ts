@@ -438,8 +438,8 @@ export interface MenuItemProps {
   /** A mark (an avatar, a ring): its row is higher. */
   leading?: Snippet;
   children: Snippet;
-  /** A second line, in `tone`. */
-  detail?: string;
+  /** A second line, in `tone`; a snippet gives parts of it a tone of their own. */
+  detail?: string | Snippet;
   tone?: Tone | 'faint';
   /** The keys that do the same: "Ctrl F". */
   keys?: string;

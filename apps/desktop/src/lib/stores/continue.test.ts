@@ -15,6 +15,7 @@ const refused = (code: string, message = code): Result<never> => ({
 });
 
 const preview = (over: Partial<ContinuePreview> = {}): ContinuePreview => ({
+  from: 'work',
   allowed: true,
   block: null,
   kind: 'fork',
@@ -24,7 +25,7 @@ const preview = (over: Partial<ContinuePreview> = {}): ContinuePreview => ({
   ...over,
 });
 
-function world() {
+function world(quietly = false) {
   const sessions = {
     ...notConnected.sessions,
     continuePreview: vi.fn(async () => ok(preview())),
@@ -40,6 +41,8 @@ function world() {
   const store = new ContinueStore({
     rt: () => rt,
     chat: (id) => (id === 's1' ? { projectId: 'p1', worktreeId: 'w1' } : null),
+    source: (id) => (id === 's1' ? 'work' : null),
+    quietly: () => quietly,
     newOptions: () => handOffOptions('acceptEdits'),
     launch,
     moved,
@@ -71,6 +74,53 @@ describe('the Continue dialog', () => {
     await w.store.ask('s1', 'pers');
     expect(w.sessions.continueIn).toHaveBeenCalledOnce();
     expect(w.store.asked).toBeNull();
+  });
+
+  it('stays quiet for such a move while it reads and while it runs, and shows only its refusal', async () => {
+    const w = world();
+    let read: (r: Result<ContinuePreview>) => void = () => {};
+    w.sessions.continuePreview.mockReturnValueOnce(new Promise((r) => (read = r)));
+    let finish: (r: Result<{ profileId: string; seq: number; modelDropped: boolean }>) => void = () => {};
+    w.sessions.continueIn.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const asking = w.store.ask('s1', 'pers');
+    expect(w.store.quiet).toBe(false);
+    read(ok(preview({ kind: 'fresh', warnings: ['resent'] })));
+    await vi.waitFor(() => expect(w.store.step).toBe('working'));
+    // Ready then working, but quiet all along: the dialog is not shown.
+    expect(w.store.quiet).toBe(true);
+    finish(refused('notSignedIn', 'Claude Personal needs a sign-in'));
+    await asking;
+    expect(w.store.quiet).toBe(false);
+    expect(w.store.refused?.code).toBe('notSignedIn');
+    expect(w.store.asked).not.toBeNull();
+  });
+
+  it('knows a quiet move before the preview, and asks for a dialog when the core says otherwise', async () => {
+    const w = world(true);
+    let read: (r: Result<ContinuePreview>) => void = () => {};
+    w.sessions.continuePreview.mockReturnValueOnce(new Promise((r) => (read = r)));
+    const asking = w.store.ask('s1', 'work');
+    expect(w.store.step).toBe('loading');
+    expect(w.store.quiet).toBe(true);
+    read(ok(preview({ kind: 'fork' })));
+    await asking;
+    expect(w.store.quiet).toBe(false);
+    expect(w.sessions.continueIn).not.toHaveBeenCalled();
+    expect(w.store.step).toBe('ready');
+  });
+
+  it('makes a quiet move again once when something changed meanwhile', async () => {
+    const w = world();
+    w.sessions.continuePreview.mockResolvedValue(ok(preview({ kind: 'fresh', warnings: [] })));
+    w.sessions.continueIn.mockResolvedValueOnce(refused('continueStale'));
+    await w.store.ask('s1', 'work');
+    expect(w.sessions.continueIn).toHaveBeenCalledTimes(2);
+    expect(w.store.asked).toBeNull();
+    expect(w.moved).toHaveBeenCalledOnce();
+  });
+
+  it('names where the continue starts before the preview is in', () => {
+    expect(world().store.sourceOf('s1')).toBe('work');
   });
 
   it('reads again when something changed, and keeps the dialog', async () => {
@@ -127,6 +177,20 @@ describe('the Continue dialog', () => {
     w.sessions.continueUndo.mockResolvedValueOnce(refused('cannotUndo', 'a message followed the move'));
     expect(await w.store.undo('s1')).toBe(false);
     expect(w.notice).toHaveBeenCalledWith('undo failed: a message followed the move');
+  });
+
+  it('runs one Undo of a chat at a time', async () => {
+    const w = world();
+    let finish: (r: Result<number>) => void = () => {};
+    w.sessions.continueUndo.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const first = w.store.undo('s1');
+    expect(w.store.undoing.has('s1')).toBe(true);
+    expect(await w.store.undo('s1')).toBe(false);
+    expect(w.sessions.continueUndo).toHaveBeenCalledOnce();
+    expect(w.notice).not.toHaveBeenCalled();
+    finish(ok(8));
+    expect(await first).toBe(true);
+    expect(w.store.undoing.has('s1')).toBe(false);
   });
 });
 

@@ -2,13 +2,15 @@
   // "Continue in <account>" (docs/design/redesign/accounts-settings.md 2.11): from which account to
   // which, what the move means for the conversation, then the user's Continue. Nothing is launched or
   // sent: the chat changes its account in place and the user's next message goes on there. A refusal
-  // stays here with its reason and the one thing to do about it.
+  // stays here with its reason and the one thing to do about it. A chat that has said nothing moves
+  // without it (`continuing.quiet`); only its refusal shows here. "From" is where the continue starts:
+  // a pending move's source, which the core takes back first (the preview names it).
   import { PROGRAM } from '$lib/accounts/names';
   import { Button, Dialog, Skeleton } from '$lib/components/ui';
   import { ArrowRight } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
-  import { accounts, app, continuing, sessions, ui } from '$lib/stores';
+  import { accounts, continuing, sessions, ui } from '$lib/stores';
   import AccountMark from './AccountMark.svelte';
 
   const t = i18n.t;
@@ -16,7 +18,9 @@
   const PATIENCE_MS = 150;
 
   let asked = $derived(continuing.asked);
-  let from = $derived(accounts.view(app.chat(asked?.chat ?? '')?.session.profileId));
+  let from = $derived(
+    accounts.view(continuing.preview?.from ?? (asked ? continuing.sourceOf(asked.chat) : null) ?? undefined),
+  );
   let to = $derived(accounts.view(asked?.target));
   let preview = $derived(continuing.preview);
   let block = $derived(continuing.refused);
@@ -30,7 +34,9 @@
     const timer = setTimeout(() => (slow = true), PATIENCE_MS);
     return () => clearTimeout(timer);
   });
-  let open = $derived(asked !== null && from !== undefined && to !== undefined && (ready || slow));
+  let open = $derived(
+    asked !== null && !continuing.quiet && from !== undefined && to !== undefined && (ready || slow),
+  );
 
   const AMBER: ReadonlySet<ContinueWarning> = new Set([
     'toPersonal',
@@ -77,9 +83,10 @@
       case 'signInRunning':
         return { text: t('continue.why.signIn', { account }), action: 'signIn' as const };
       case 'continueNotAllowed':
+        // A removed account's switch cannot be reached any more.
         return {
           text: t('continue.why.continueNotAllowed', { account: fromName }),
-          action: 'switch' as const,
+          action: from?.removed ? ('close' as const) : ('switch' as const),
         };
       case 'policyVersionBlocked':
         return {
@@ -93,6 +100,8 @@
         };
       case 'conversationOpen':
         return { text: t('continue.why.conversationOpen'), action: 'close' as const };
+      case 'picturesOpen':
+        return { text: t('continue.why.picturesOpen'), action: 'again' as const };
       case 'programMissing':
         return { text: t('continue.why.programMissing', { program: PROGRAM }), action: 'about' as const };
       default:
@@ -146,6 +155,18 @@
     about: 'continue.do.openAbout',
     again: 'continue.do.tryAgain',
   } as const;
+
+  // The focus where 2.11 puts it once the lines are there: Cancel (or the refusal's safe button)
+  // when an amber line or a refusal is there, else Continue. The dialog's own first focus covers a
+  // preview that was in when it opened; this covers one that came later, a refusal after a click,
+  // and a read again.
+  let safeButton = $state<HTMLButtonElement | null>(null);
+  let yesButton = $state<HTMLButtonElement | null>(null);
+  let focusOn = $derived(!open || !ready || working ? null : amber || why ? 'safe' : 'yes');
+  $effect(() => {
+    if (focusOn === null) return;
+    (focusOn === 'safe' ? safeButton : yesButton)?.focus({ preventScroll: true });
+  });
 </script>
 
 {#snippet side(view: ProfileView)}
@@ -188,17 +209,20 @@
   {/if}
   {#snippet actions()}
     {#if why && why.action !== 'close'}
-      <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
+      <Button bind:ref={safeButton} variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
       <Button variant="primary" onclick={act} data-continue-action={why.action}>
         {t(ACTION[why.action])}
       </Button>
     {:else if why}
-      <Button variant="primary" data-safe onclick={close} data-continue-action="close">
+      <Button bind:ref={safeButton} variant="primary" data-safe onclick={close} data-continue-action="close">
         {t('continue.do.close')}
       </Button>
     {:else}
-      <Button variant="ghost" data-safe disabled={working} onclick={close}>{t('ui.cancel')}</Button>
+      <Button bind:ref={safeButton} variant="ghost" data-safe disabled={working} onclick={close}>
+        {t('ui.cancel')}
+      </Button>
       <Button
+        bind:ref={yesButton}
         variant="primary"
         busy={working}
         disabled={!ready || !preview?.allowed}

@@ -34,9 +34,10 @@
     const account = to?.profile.label ?? '';
     switch (block.code) {
       case 'continueNotAllowed':
+        // A removed account's switch cannot be reached any more.
         return {
           text: t('continue.why.continueNotAllowed', { account: from?.profile.label ?? '' }),
-          action: 'switch' as const,
+          action: from?.removed ? ('close' as const) : ('switch' as const),
         };
       case 'notSignedIn':
       case 'identityChanged':
@@ -97,12 +98,18 @@
     }
   }
 
-  // The focus is in the text, at its end, once it is there.
+  // The focus is in the text, at its end, once it is there; on Cancel once a refusal stands in its
+  // place (the buttons it had are gone then).
   let field = $state<HTMLTextAreaElement | null>(null);
   $effect(() => {
     if (!field || loading) return;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
+  });
+  let safeButton = $state<HTMLButtonElement | null>(null);
+  let refusal = $derived(open && !loading ? (block?.code ?? null) : null);
+  $effect(() => {
+    if (refusal !== null) safeButton?.focus({ preventScroll: true });
   });
 </script>
 
@@ -152,7 +159,7 @@
   {/if}
   {#snippet actions()}
     {#if why}
-      <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
+      <Button bind:ref={safeButton} variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
       {#if why.action !== 'close'}
         <Button variant="primary" onclick={act} data-handoff-action={why.action}>
           {t(ACTION[why.action])}

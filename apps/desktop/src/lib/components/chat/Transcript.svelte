@@ -257,6 +257,12 @@
     return modelLabel(sessions.catalog(session, chat.session.profileId), name, null) ?? name ?? '';
   });
   let movedTo = $derived(items.findLast((i) => i.kind === 'accountMove')?.to ?? null);
+  // The move's Undo while the account it came from is still there to go back to.
+  let backThere = $derived.by(() => {
+    const from = chat.session.moves?.at(-1)?.from;
+    const view = from === undefined ? undefined : accounts.view(from);
+    return view !== undefined && !view.removed;
+  });
 
   function act(action: LineAction): void {
     switch (action) {
@@ -371,7 +377,10 @@
         <ChatDivider
           divider={r.divider}
           onOpen={openChat}
-          onUndo={idle && r.divider.kind === 'moved' ? () => void continuing.undo(id) : undefined}
+          onUndo={idle && backThere && r.divider.kind === 'moved'
+            ? () => void continuing.undo(id)
+            : undefined}
+          undoing={continuing.undoing.has(id)}
         />
       {/if}
     </div>

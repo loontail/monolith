@@ -5,8 +5,10 @@
   // Opening it asks for fresh figures through a chat of the account that runs; the rows follow in
   // place. A signed-out account leads to its sign-in, and then back here. A chat that answers holds
   // back only the rows that would move it; an organization's chats go only where the user switched
-  // it on, and such a row leads to that switch. The chat of a removed account has no conversation
-  // left to move: its rows lead to a new chat with a summary.
+  // it on, and such a row leads to that switch (a removed account's switch cannot be reached: the
+  // row only says it is off). The gate is that of the account a continue starts from: a pending
+  // move's source, which the core takes back first. The chat of a removed account has no
+  // conversation left to move: its rows lead to a new chat with a summary.
   import { untrack, type Snippet } from 'svelte';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
   import { signedIn } from '$lib/accounts/signin';
@@ -79,16 +81,25 @@
   /** Where a row leads. */
   type Step = 'about' | 'signIn' | 'switch' | 'continue' | 'handOff' | 'none';
 
-  /** An organization's chats go only where its switch is on (A5). */
+  /** Where a continue of the chat starts: its pending move's source, else its own account. */
+  let source = $derived(
+    mode === 'chat' && sessionId !== null
+      ? (accounts.view(continuing.sourceOf(sessionId) ?? undefined) ?? current)
+      : current,
+  );
+
+  /** An organization's chats go only where its switch is on (A5); back to the source is no move. */
   const switchedOff = (to: ProfileView): boolean =>
-    current.plan?.kind === 'organization' && !current.continueTo.includes(to.profile.id);
+    to.profile.id !== source.profile.id &&
+    source.plan?.kind === 'organization' &&
+    !source.continueTo.includes(to.profile.id);
 
   function stepOf(view: ProfileView, condition: AccountCondition, other: boolean): Step {
     if (condition.kind === 'program') return 'about';
     if (condition.kind === 'signedOut' || condition.kind === 'signingIn') return 'signIn';
     if (other && switchedOff(view)) return 'switch';
     // Its folder went with it (profileRemoved is not offered, 6.6 table).
-    if (other && current.removed) return 'handOff';
+    if (other && source.removed) return 'handOff';
     return other ? 'continue' : 'none';
   }
 
@@ -104,7 +115,7 @@
         });
         break;
       case 'switch':
-        ui.openSettings('aiAccounts', { account: current.profile.id, row: `continue-${id}` });
+        ui.openSettings('aiAccounts', { account: source.profile.id, row: `continue-${id}` });
         break;
       case 'continue':
         if (sessionId) void continuing.ask(sessionId, id);
@@ -126,7 +137,8 @@
     condition.kind === 'program' || condition.kind === 'removed' ? 'muted' : 'attention';
 </script>
 
-<Menu.Root kind="action" bind:open>
+<!-- New chat picks an account (its picked row has the focus); a chat's menu acts. -->
+<Menu.Root kind={mode === 'new' ? 'pick' : 'action'} bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}{@render chip(props)}{/snippet}
   </Menu.Trigger>
@@ -153,20 +165,24 @@
       {#each others as view (view.profile.id)}
         {@const condition = conditionOf(view)}
         {@const step = stepOf(view, condition, true)}
+        {@const limit = condition.kind === 'low' || condition.kind === 'reached' ? condition.text : null}
+        {#snippet summaryLine()}<span class="text-attention">{limit}</span> · {t(
+            'continue.summary',
+          )}{/snippet}
         <Menu.Item
           detail={step === 'switch'
-            ? t('continue.off', { account: current.profile.label })
-            : condition.kind !== 'fine'
-              ? condition.text
-              : step === 'handOff'
-                ? t('continue.summary')
+            ? t('continue.off', { account: source.profile.label })
+            : step === 'handOff'
+              ? limit !== null
+                ? summaryLine
+                : t('continue.summary')
+              : condition.kind !== 'fine'
+                ? condition.text
                 : undefined}
-          tone={step === 'switch' || (step === 'handOff' && condition.kind === 'fine')
-            ? 'muted'
-            : tone(condition)}
+          tone={step === 'switch' || step === 'handOff' ? 'muted' : tone(condition)}
           working={condition.kind === 'signingIn'}
           dim={step === 'switch'}
-          disabled={step === 'continue' && answering}
+          disabled={(step === 'continue' && answering) || (step === 'switch' && source.removed)}
           onselect={() => run(view, step)}
         >
           {#snippet leading()}<AccountMark account={view} size={26} />{/snippet}

@@ -6,6 +6,7 @@
 // make one (`confirm`, `startHandOff`). Nothing here picks, orders or offers an account by a limit,
 // an error or a free slot (hard constraint 5): the user names the target.
 
+import { SvelteSet } from 'svelte/reactivity';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type {
@@ -48,6 +49,16 @@ export interface ContinueDeps {
   rt(): Runtime;
   /** The chat's project and worktree. */
   chat(id: SessionId): { projectId: ProjectId; worktreeId: WorktreeId | null } | null;
+  /**
+   * The account a continue of the chat starts from: its pending move's source, which the continue
+   * takes back first, else its own ($lib/accounts/moves).
+   */
+  source(id: SessionId): ProfileId | null;
+  /**
+   * Whether the move is known to copy nothing before the core says so: back where the chat's
+   * pending move came from, or a chat whose conversation, all read, has no message.
+   */
+  quietly(id: SessionId, target: ProfileId): boolean;
   /** What a new chat starts with (General › Permissions, A21). */
   newOptions(): ChatOptions;
   /** Starts the hand-off's chat and sends its summary on the same click. */
@@ -82,6 +93,13 @@ export class ContinueStore {
   preview = $state.raw<ContinuePreview | null>(null);
   /** Why it does not happen (the preview's block, or the click's refusal). */
   refused = $state.raw<ContinueBlock | null>(null);
+  /**
+   * The chat has said nothing (or goes back where its pending move came from): the account changes
+   * at once and no dialog shows, unless the change is refused.
+   */
+  quiet = $state(false);
+  /** The chats whose Undo runs now (a second click waits for the first). */
+  readonly undoing = new SvelteSet<SessionId>();
 
   /** The hand-off dialog's chat and account; null while it is closed. */
   handOff = $state.raw<ContinueAsk | null>(null);
@@ -114,20 +132,31 @@ export class ContinueStore {
     this.step = 'loading';
     this.preview = null;
     this.refused = null;
-    const preview = await this.#read(chat, target);
-    if (preview?.allowed && preview.kind === 'fresh' && this.#is(chat, target)) await this.confirm();
+    this.quiet = this.#deps.quietly(chat, target);
+    await this.#read(chat, target, true);
+    if (this.quiet && this.#is(chat, target)) await this.confirm();
   }
 
-  /** The preview of the move, kept for the dialog; null when it could not be read. */
-  async #read(chat: SessionId, target: ProfileId): Promise<ContinuePreview | null> {
+  /** The account a continue of the chat starts from (before the preview names it). */
+  sourceOf(chat: SessionId): ProfileId | null {
+    return this.#deps.source(chat);
+  }
+
+  /**
+   * The preview of the move, kept for the dialog; null when it could not be read. With `auto`, a
+   * move that copies nothing (`fresh`) is quiet before the preview is shown: it is made at once.
+   */
+  async #read(chat: SessionId, target: ProfileId, auto: boolean): Promise<ContinuePreview | null> {
     const result = await call(() => this.#deps.rt().sessions.continuePreview(chat, target));
     if (!this.#is(chat, target)) return null;
     if (result.status === 'error') {
       this.preview = null;
       this.refused = blockOf(result.error);
+      this.quiet = false;
     } else {
       this.preview = result.data;
       this.refused = result.data.allowed ? null : result.data.block;
+      this.quiet = auto && result.data.allowed && result.data.kind === 'fresh';
     }
     this.step = 'ready';
     return this.preview;
@@ -137,8 +166,12 @@ export class ContinueStore {
     return this.asked?.chat === chat && this.asked.target === target;
   }
 
-  /** The dialog's Continue (a click). A stale token reads the preview again and keeps the dialog. */
-  async confirm(): Promise<ContinueResult | null> {
+  /**
+   * The dialog's Continue (a click), or the menu row's click for a quiet move. A stale token reads
+   * the preview again and keeps the dialog; a quiet move that is still quiet is made once more. A
+   * refusal shows the dialog with it.
+   */
+  async confirm(again = true): Promise<ContinueResult | null> {
     const asked = this.asked;
     const preview = this.preview;
     if (!asked || !preview?.allowed || this.step === 'working') return null;
@@ -151,14 +184,16 @@ export class ContinueStore {
     if (result.status === 'error') {
       if (result.error.code === 'continueStale') {
         this.step = 'loading';
-        await this.#read(asked.chat, asked.target);
-        return null;
+        await this.#read(asked.chat, asked.target, this.quiet && again);
+        return this.quiet && this.#is(asked.chat, asked.target) ? this.confirm(false) : null;
       }
       this.refused = blockOf(result.error);
+      this.quiet = false;
       this.step = 'ready';
       return null;
     }
     this.asked = null;
+    this.quiet = false;
     this.step = 'loading';
     await this.#deps.moved(asked.chat);
     return result.data;
@@ -170,17 +205,24 @@ export class ContinueStore {
     this.asked = null;
     this.preview = null;
     this.refused = null;
+    this.quiet = false;
   }
 
-  /** Undo on the divider of a move no message followed (a click). */
+  /** Undo on the divider of a move no message followed (a click); one at a time per chat. */
   async undo(chat: SessionId): Promise<boolean> {
-    const result = await call(() => this.#deps.rt().sessions.continueUndo(chat));
-    if (result.status === 'error') {
-      this.#deps.notice(this.#deps.undoFailed(result.error.message));
-      return false;
+    if (this.undoing.has(chat)) return false;
+    this.undoing.add(chat);
+    try {
+      const result = await call(() => this.#deps.rt().sessions.continueUndo(chat));
+      if (result.status === 'error') {
+        this.#deps.notice(this.#deps.undoFailed(result.error.message));
+        return false;
+      }
+      await this.#deps.moved(chat);
+      return true;
+    } finally {
+      this.undoing.delete(chat);
     }
-    await this.#deps.moved(chat);
-    return true;
   }
 
   // ---- The hand-off ----
