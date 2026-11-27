@@ -56,15 +56,12 @@ describe('the folder of the Files panel (files-editor.md 2.1)', () => {
     );
     expect(inWorktree && rootFor(inWorktree, ROOTS)?.id).toBe('c');
 
-    // Git and New chat: the project; Inbox and a page: the last folder shown.
-    expect(wantOf(tab({ kind: 'git' }), null, 'p1', none)?.scope).toEqual({ kind: 'project', id: 'p1' });
+    // An unsaved new file (a file tab without a place): the last folder shown, else the project.
+    const untitled = tab({ kind: 'file', untitled: 1 });
     const last = { scope: { kind: 'chat' as const, id: 'c9' }, prefer: ['project' as const] };
-    expect(wantOf(tab({ kind: 'inbox', projectId: null }), null, 'p1', () => last)).toBe(last);
-    expect(wantOf(tab({ kind: 'browser', projectId: null }), null, 'p1', none)?.scope).toEqual({
-      kind: 'project',
-      id: 'p1',
-    });
-    expect(wantOf(tab({ kind: 'inbox', projectId: null }), null, null, none)).toBeNull();
+    expect(wantOf(untitled, null, 'p1', () => last)).toBe(last);
+    expect(wantOf(untitled, null, 'p1', none)?.scope).toEqual({ kind: 'project', id: 'p1' });
+    expect(wantOf(untitled, null, null, none)).toBeNull();
   });
 
   it('never shows a picked file as a tree, and tells wants apart', () => {
@@ -93,16 +90,7 @@ describe('the folder of the Files panel (files-editor.md 2.1)', () => {
   });
 });
 
-describe('the Git tab and the words of a replace', () => {
-  it('shows the Git tab’s checkout when it is a root of the project, else the project', () => {
-    const git = tab({ kind: 'git' });
-    const worktree = wantOf(git, null, 'p1', none, 'c:\\wt\\atlas-1');
-    expect(worktree && rootFor(worktree, ROOTS)?.id).toBe('w');
-    const elsewhere = wantOf(git, null, 'p1', none, 'D:\\other');
-    expect(elsewhere && rootFor(elsewhere, ROOTS)?.id).toBe('p');
-    expect(wantOf(tab({ kind: 'new' }), null, 'p1', none, 'c:\\wt\\atlas-1')?.base).toBeUndefined();
-  });
-
+describe('the words of a replace', () => {
   it('never says Replaced when nothing was written', () => {
     const base = { replaced: 0, files: 0, conflicts: 0, failed: 0 };
     expect(replacedWords({ ...base, failed: 6000 })).toEqual(['find.done.noneFailed']);

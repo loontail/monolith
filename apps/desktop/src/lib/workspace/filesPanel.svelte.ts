@@ -42,25 +42,20 @@ export interface ChatPlace {
 const CHAT_ROOTS: readonly RootKind[] = ['worktree', 'chatCwd', 'project'];
 
 /**
- * The folder whose tree shows (2.1): a file tab's root; a chat's worktree, else its working folder
- * when that is a root, else the project's; Git's checkout when it is a root of the project, else the
- * project's; New chat's project; Inbox and a page keep the last one shown.
+ * The folder whose tree shows (2.1). The panel shows beside chats, files and documents only
+ * (shell.md 2.6): a file tab's root; a chat's worktree, else its working folder when that is a root,
+ * else the project's; an unsaved new file keeps the last one shown.
  */
 export function wantOf(
   tab: TabRef | null,
   chat: ChatPlace | null,
   project: string | null,
   last: () => RootWant | null,
-  /** The folder of the checkout the Git tab shows. */
-  checkout: string | null = null,
 ): RootWant | null {
   if (tab?.kind === 'file' && tab.target)
     return { scope: tab.target.scope, base: tab.target.base, prefer: ['project'] };
   if ((tab?.kind === 'chat' || tab?.kind === 'doc') && chat)
     return { scope: { kind: 'chat', id: chat.id }, base: chat.worktree ?? undefined, prefer: CHAT_ROOTS };
-  if (tab?.kind === 'git' && project)
-    return { scope: { kind: 'project', id: project }, base: checkout ?? undefined, prefer: ['project'] };
-  if (tab?.kind === 'new' && project) return { scope: { kind: 'project', id: project }, prefer: ['project'] };
   const kept = last();
   if (kept) return kept;
   return project ? { scope: { kind: 'project', id: project }, prefer: ['project'] } : null;
@@ -134,7 +129,7 @@ export interface References {
 class FilesPanel {
   list = $state<PanelList>('tree');
   refs = $state.raw<References | null>(null);
-  /** The want of the last folder shown (Inbox and pages keep it). */
+  /** The want of the last folder shown (an unsaved new file keeps it). */
   last = $state.raw<RootWant | null>(null);
   /** The search the keys walk: the one of the folder on screen, or the last one used. */
   find = $state.raw<FindSession | null>(null);

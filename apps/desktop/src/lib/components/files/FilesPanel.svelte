@@ -47,14 +47,8 @@
     const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
     return { id: chat.session.id, projectId: chat.session.projectId, worktree };
   });
-  // The Git tab's checkout, when it is a root of the project.
-  let checkout = $derived(
-    project && layout.active.kind === 'git' ? (git.view(project, 'tab')?.path ?? null) : null,
-  );
-  // Inbox and a page keep the last folder; nothing else reads it.
-  let want = $derived(
-    project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last, checkout) : null,
-  );
+  // An unsaved new file keeps the last folder; nothing else reads it.
+  let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
   let place = $state.raw<PanelPlace | null>(null);
   let missing = $state(false);
   let asked = 0;
@@ -78,13 +72,7 @@
     if (n !== asked) return;
     missing = root === null;
     place = keepPlace(place, root ? { scope, root } : null);
-    if (
-      root &&
-      layout.active.kind !== 'inbox' &&
-      layout.active.kind !== 'browser' &&
-      !sameWant(filesPanel.last, w)
-    )
-      filesPanel.last = w;
+    if (root && !sameWant(filesPanel.last, w)) filesPanel.last = w;
   }
 
   $effect(() => {

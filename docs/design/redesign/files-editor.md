@@ -140,10 +140,10 @@ except Copy path. When the status is truncated, marks show for the listed files 
 No marks while the status loads, none in a folder without a repository; a status error shows nothing in the tree
 (the Changes panel owns that state).
 
-**Panel root.** The folder whose tree shows: (1) a file tab: the root its target lies in; (2) a Git tab: the
-repository's folder when it is a root of the project, else the project folder; (3) a chat tab: the chat's worktree,
-else its working folder when it is a root, else the project folder; (4) New chat: the picked project; (5) Inbox or
-a browser tab: the last root shown. Changing the active tab changes the root; every root keeps its own state
+**Panel root.** The panel shows beside chats, files and documents only (`shell.md` 2.6; Git, New chat, Inbox and
+browser tabs have none). The folder whose tree shows: (1) a file tab: the root its target lies in; (2) a chat tab: the
+chat's worktree, else its working folder when it is a root, else the project folder; (3) an unsaved new file: the last
+root shown. Changing the active tab changes the root; every root keeps its own state
 (expanded folders, selection, focus, scroll, search) for the run and in `localStorage` (expanded set at most 500
 paths, scroll) per root path.
 
