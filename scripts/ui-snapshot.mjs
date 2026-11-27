@@ -18,6 +18,7 @@
 //       the ref: scenes; with --launch also one picture per screen in compare/)
 //   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
 //   ... --focus   (lists controls whose keyboard focus cannot be seen)
+//   ... --a11y   (fails on what axe-core finds of serious or critical impact)
 //
 // Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
@@ -41,13 +42,13 @@
 // A `ref:` scenario is a screen of the approved reference: 1440 x 900, at half past seven in the
 // evening. It also fails when it measures something else.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 import { buildUi, serve } from './lib/ui-build.mjs';
-import { hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
+import { axeFindings, hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
 import { fileName, shootCompare, writeCompare } from './ui/compare.mjs';
 import { CLOCK, WINDOW } from './ui/reference.mjs';
 import { loadScenes } from './ui/scenes.mjs';
@@ -77,6 +78,8 @@ const against = option('against');
 const lookFlags = option('look');
 const checkContrast = args.includes('--contrast');
 const checkFocus = args.includes('--focus');
+/** axe-core's engine, read once (a devDependency of the desktop app). */
+const axeSource = args.includes('--a11y') ? readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') : null;
 
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
@@ -317,6 +320,7 @@ try {
     fail(name, 'text under 12 px', await smallText(page));
     if (checkContrast)
       for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${name}: ${line}`);
+    if (axeSource) fail(name, 'accessibility (axe, serious and critical)', await axeFindings(page, axeSource));
     // Last: it moves the focus through the page.
     if (checkFocus)
       for (const line of await hiddenFocus(page)) console.log(`ui-snapshot: focus ${name}: ${line}`);
