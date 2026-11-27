@@ -567,7 +567,7 @@ mod tests {
         git_ok(&allowed, &empty, &["submodule", "deinit", "-q", "--all", "-f"]);
         allowed.submodule_update(&empty, &["lib/sub".to_string()], &go().run()).unwrap();
         assert!(empty.join("lib").join("sub").join("README.md").is_file());
-        for (bad, into) in [("ext::sh -c x", "x"), (url, "../away"), (url, "-x")] {
+        for (bad, into) in [("ext::sh -c x", "x"), (url, "../away"), (url, "a\nb")] {
             assert_eq!(r.git.clone_repo(&into_dir(&r), bad, into, &go().run()).unwrap_err().code(), "invalid");
         }
         assert_eq!(r.git.submodule_update(&empty, &["../x".into()], &go().run()).unwrap_err().code(), "invalid");
