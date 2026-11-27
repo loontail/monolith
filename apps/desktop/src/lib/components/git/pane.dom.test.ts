@@ -8,6 +8,8 @@ import { git } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
 import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
+import { app, layout } from '$lib/stores';
+import { project as projectItem } from '$lib/testing';
 import PaneOf from './WorkingPane.svelte';
 
 const WorkingPane = PaneOf as unknown as Component<Record<string, unknown>>;
@@ -164,6 +166,29 @@ describe('the lists of a pane (2.1)', () => {
     repo.take(detail({ files: [change('src/new.rs', { letter: 'A', added: 2, removed: 0 })] }));
     await settle();
     expect(row('src/new.rs').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the panel’s row selected while its file’s Diff is the tab, also once the file is tracked', async () => {
+    app.projects = [projectItem(`pane-${project + 1}`)];
+    const repo = await pane('panel');
+    await click(rowButton('src/new.rs'));
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff' });
+    expect(row('src/new.rs').getAttribute('aria-selected')).toBe('true');
+    // Staged with +, then changed again: its Diff shows the work tree against the index.
+    repo.take(
+      detail({
+        files: [
+          change('src/new.rs', { group: 'staged', letter: 'A', added: 2, removed: 0 }),
+          change('src/new.rs', { added: 1, removed: 0 }),
+        ],
+      }),
+    );
+    await settle();
+    const [changed] = rows('Changes');
+    const [staged] = rows('Staged');
+    expect(changed?.getAttribute('aria-selected')).toBe('true');
+    expect(staged?.getAttribute('aria-selected')).toBe('false');
+    app.projects = [];
   });
 
   it('says No changes without files, and the commit stays off', async () => {
