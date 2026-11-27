@@ -224,7 +224,8 @@ export const scenes = {
   }),
   'notices-apart': checked('notices-apart', 'ref,open:done,bare,narrow', async (page) => {
     await pause(page, 900);
-    await fromMenu(page, 'Copy session id');
+    // Export's notice (the chat menu has no Copy session id since CH-4).
+    await fromMenu(page, 'Export');
     await page.locator('[data-notice]').first().waitFor();
     await apart(page, '[data-notice]', '[data-composer]');
     // Over the terminal, and still clear of the composer.
