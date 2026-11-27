@@ -91,4 +91,4 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | br-4 | BR-4 beside the chat, settings (with the section "Browser profiles"), focus | br-3, as-1, gp-3 |
 | ds-4 | DS-4 sweep and lock | all of the above |
 
-After ds-4: quality rounds over the whole app (every reference screen in both themes against its picture, live flows with the fakes, adversarial code review per crate and area, performance, accessibility), fixes, docs, STATUS.
+After ds-4: quality rounds over the whole app (every reference screen in both themes against its picture, live flows with the fakes, adversarial code review per crate and area, performance, accessibility), fixes, docs, STATUS. The QA packages and their acceptance: [quality.md](quality.md).
