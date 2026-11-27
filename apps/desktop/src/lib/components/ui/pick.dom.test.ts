@@ -89,6 +89,8 @@ describe('a pick list with its own field', () => {
     const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
     expect(list?.getAttribute('role')).toBe('listbox');
     expect(list?.querySelector('[role="option"]')?.id).toBe(field.getAttribute('aria-activedescendant'));
+    // A list box holds rows only: the words are no live region there (axe, aria-required-children).
+    expect(list?.querySelector('[aria-live]')).toBeNull();
     await press('Enter');
     expect(seen).toEqual(['new']);
     await press('Escape');
