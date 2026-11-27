@@ -274,15 +274,18 @@ pub fn check_launchable_with(path: &Path, roots: &SearchRoots, min_exe_bytes: u6
     Ok(FileStamp { path_key: path.to_string_lossy().to_lowercase(), modified_ns, len: meta.len() })
 }
 
+/// A reparse point of any kind (symbolic link, junction, mount point, cloud placeholder); the
+/// one place of the adapter's link checks outside `structured/tasks.rs` (portability.md 2).
 #[cfg(windows)]
-fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
+pub(crate) fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
+/// Elsewhere a link is a symbolic link, which callers check with the file type.
 #[cfg(not(windows))]
-fn is_reparse_point(_: &std::fs::Metadata) -> bool {
+pub(crate) fn is_reparse_point(_: &std::fs::Metadata) -> bool {
     false
 }
 

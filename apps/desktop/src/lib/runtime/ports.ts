@@ -20,7 +20,10 @@ import type {
   ChatOptions,
   ChatSendResult,
   CliInfo,
+  ContinuePreview,
+  ContinueResult,
   EffortSettings,
+  HandOffDraft,
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
@@ -181,15 +184,22 @@ export interface ProfilePort {
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
   /** -> `project_accounts()`: the account the last chat of each project started under. A read. */
   projectAccounts(): Promise<Result<Partial<Record<ProjectId, ProfileId>>>>;
+  /**
+   * -> `account_continue_set(profileId, targetId, on)`: the user's switch "Chats may continue in"
+   * of an organization's account (`notOrganization` for any other). The targets on now.
+   */
+  continueSet(profileId: ProfileId, targetId: ProfileId, on: boolean): Promise<Result<ProfileId[]>>;
   /** Follows `account-changed` until the returned function is called. */
   onChanged(handler: (profileId: ProfileId) => void): () => void;
 }
 
 export interface SessionPort {
   /**
-   * -> `session_start(projectId, profileId, options, worktreeId, onEvents)`. Refused with
-   * code `trustRequired` while the folder is not trusted (TrustPort); with `worktreeId`
-   * the chat runs in that Monolith worktree, whose folder asks for its own trust.
+   * -> `session_start(projectId, profileId, options, worktreeId, handoffFrom, onEvents)`.
+   * Refused with code `trustRequired` while the folder is not trusted (TrustPort); with
+   * `worktreeId` the chat runs in that Monolith worktree, whose folder asks for its own trust.
+   * `handoffFrom`: the chat whose summary this one starts with (the hand-off dialog only; its
+   * own project and worktree, `continueNotAllowed` under the organization gate).
    */
   start(
     projectId: ProjectId,
@@ -197,6 +207,7 @@ export interface SessionPort {
     options: ChatOptions,
     onEvents: EventsHandler,
     worktreeId?: WorktreeId | null,
+    handoffFrom?: SessionId | null,
   ): Promise<Result<{ sessionId: SessionId }>>;
   /**
    * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the
@@ -333,6 +344,25 @@ export interface SessionPort {
     fromItem: string | null,
     onEvents: EventsHandler,
   ): Promise<Result<{ sessionId: SessionId }>>;
+  /**
+   * -> `session_continue_preview(sessionId, target)`: whether the chat may go on in `target` and
+   * what the dialog says, with the token of what it saw. A read: nothing is copied or launched.
+   */
+  continuePreview(sessionId: SessionId, target: ProfileId): Promise<Result<ContinuePreview>>;
+  /**
+   * -> `session_continue(sessionId, target, token)`: only from the Continue dialog. The chat goes
+   * on in `target` in place; nothing is launched and nothing reaches a CLI until the user's next
+   * message. Refused with the codes of accounts-settings.md 6.6.6 (`continueStale` when the token
+   * is old).
+   */
+  continueIn(sessionId: SessionId, target: ProfileId, token: string): Promise<Result<ContinueResult>>;
+  /** -> `session_continue_undo(sessionId)`: Undo on the move's divider; `cannotUndo` after a message. */
+  continueUndo(sessionId: SessionId): Promise<Result<number>>;
+  /**
+   * -> `session_handoff_draft(sessionId, target)`: the summary a hand-off starts with, built from
+   * the chat's stored events (no model call). A read.
+   */
+  handOffDraft(sessionId: SessionId, target: ProfileId): Promise<Result<HandOffDraft>>;
   /** -> `session_lineage(sessionId)`: the parents a branch continues, oldest first. A read. */
   lineage(sessionId: SessionId): Promise<Result<LineageLink[]>>;
   /**

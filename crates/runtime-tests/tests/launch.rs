@@ -179,6 +179,7 @@ async fn resume_runs_only_assigned_or_verified_conversations() {
         vendor_session_id: forged.clone(),
         transcript_path: Some(format!(r"\\attacker\share\{forged}.jsonl").into()),
         started_at: Timestamp(2),
+        profile_id: None,
     });
     assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(assigned.as_str()));
     assert_eq!(h.adapter.check_resume_target(&forged, &session, &profile).unwrap_err().code(), "refused");

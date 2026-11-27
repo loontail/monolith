@@ -5,6 +5,7 @@ import { errorKey, paneKey, staysInPage } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
 import { BrowserStore } from '$lib/browser/store.svelte';
+import { continueSource } from '$lib/accounts/moves';
 import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
@@ -19,6 +20,7 @@ import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { ContinueStore, handOffOptions } from './continue.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
@@ -155,6 +157,52 @@ export const attention = new AttentionStore({
 sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
+/** Continue in another account, its Undo, and the hand-off (accounts-settings.md 6.6, 6.7). */
+/** The account a continue of the chat starts from ($lib/accounts/moves). */
+function continueFrom(id: string): ProfileId | null {
+  const row = app.chat(id)?.session;
+  if (!row) return null;
+  const there = (account: ProfileId) => {
+    const view = accounts.view(account);
+    return view !== undefined && !view.removed;
+  };
+  // The conversation shows a message after the move: it is no longer the move's to take back.
+  const move = sessions.get(id)?.timeline.items.findLast((i) => i.kind === 'accountMove');
+  return continueSource(row, there, move !== undefined && !move.undoable);
+}
+
+export const continuing = new ContinueStore({
+  rt: runtime,
+  chat: (id) => {
+    const chat = app.chat(id);
+    return chat ? { projectId: chat.session.projectId, worktreeId: chat.session.worktreeId ?? null } : null;
+  },
+  source: continueFrom,
+  quietly: (id, target) => {
+    const own = app.chat(id)?.session.profileId;
+    if (own !== undefined && own !== target && continueFrom(id) === target) return true;
+    const live = sessions.get(id);
+    return live?.loaded === true && !live.timeline.items.some((i) => i.kind === 'user');
+  },
+  newOptions: () => handOffOptions(settings.get('chat.defaultPermission')),
+  launch: (start) =>
+    sessions.launch({
+      projectId: start.projectId,
+      profileId: start.profileId,
+      options: start.options,
+      text: start.text,
+      attachments: [],
+      worktreeId: start.worktreeId,
+      handoffFrom: start.handoffFrom,
+    }),
+  moved: async (id) => {
+    await sessions.moved(id);
+    await accounts.reload();
+  },
+  open: (id, projectId) => ui.openChat(id, projectId),
+  notice: (message) => notices.push('error', message),
+  undoFailed: (reason) => i18n.t('continue.undoFailed', { reason }),
+});
 export const policy = new PolicyStore(runtime);
 /** The account Settings, Tools and Permissions are about. */
 export const settingsAccount = new SettingsAccountStore({
