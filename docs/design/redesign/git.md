@@ -886,7 +886,7 @@ GP's `identity::classify` first (`authNeeded`, `authDenied`, `repoNotFound`, `ss
 
 | Measure | Budget |
 |---|---|
-| Git tab click to first graph rows (10 000 commits, warm) | 400 ms (today 840-860) |
+| Git tab click to first graph rows (10 000 commits, warm) | 400 ms (qa-perf: 85-156 ms, warm, with 50 000 commits; docs/perf/qa-perf-2026-11-27.md) |
 | 20 000 commits: last chunk drawn | 1.5 s; no main-thread task over 16 ms; layout of 2 000 rows under 8 ms |
 | Scroll, wheel speed | p95 under 8 ms per frame, at most 60 rows in the DOM |
 | Status + counts | 1 000 changed files 300 ms; 100 000 tracked files with 20 changed 900 ms |
