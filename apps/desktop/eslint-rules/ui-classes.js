@@ -1,6 +1,6 @@
 // `monolith/ui-classes` (docs/design/redesign/design-system.md 5.8): what only the primitives
-// (src/lib/components/ui) may draw or decide. It holds for every component that is not in
-// ui-debt.json, beside the rules of ./primitives.js.
+// (src/lib/components/ui) may draw or decide. It holds for every other component, beside the rules
+// of ./primitives.js.
 
 import { utilityOf } from './utility.js';
 

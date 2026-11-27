@@ -1,6 +1,6 @@
 // Primitives only (docs/design/redesign/design-system.md 5.8, rule B): what a component outside
-// components/ui must not do. eslint.config.js sets it for every file that is not in ui-debt.json;
-// scripts/ui-debt.test.mjs checks that the files listed there still need to be.
+// components/ui must not do. eslint.config.js sets it for every component but the primitives and
+// their gallery.
 
 /** Typed IPC only through the generated bindings; repeated because flat config replaces a rule. */
 export const NO_INVOKE = {
