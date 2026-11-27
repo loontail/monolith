@@ -184,6 +184,8 @@ export const scenes = {
     run: drafted('panel', async (page) => {
       await page.locator('[data-git-panel-top] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
+      // The pointer leaves the button, as in the picture.
+      await page.mouse.move(700, 600);
       await pause(page, 400);
     }),
     sizes: {
