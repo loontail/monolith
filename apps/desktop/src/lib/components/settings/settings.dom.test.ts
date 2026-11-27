@@ -519,6 +519,7 @@ describe('Keyboard', () => {
       ) as HTMLElement;
     await click(action('Cancel'));
     expect(row('key-search').textContent).not.toContain('Used by');
+    expect(caps('search')).toBe('Ctrl K');
     // What went away hands the focus to the row's keys.
     expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
     expect(row('key-search').contains(document.activeElement)).toBe(true);
@@ -569,7 +570,6 @@ describe('Keyboard', () => {
     expect(caps('search')).toBe('Ctrl Shift S');
     expect(all('[data-keys-reset]')).toHaveLength(0);
   });
-    expect(caps('search')).toBe('Ctrl K');
 
   it('a reset that could not be stored offers no Undo, and says why', async () => {
     await page('keyboard');
