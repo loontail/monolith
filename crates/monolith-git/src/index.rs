@@ -523,4 +523,42 @@ mod tests {
         freed.join().unwrap();
         assert_eq!(code(&git, &repo, "x.txt").as_deref(), Some("A."));
     }
+
+    /// Git for Windows' file system cache takes a path over 260 characters for a missing file
+    /// unless long paths are on: it would show as deleted, and staging it would delete it.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_too_long_for_windows_is_never_taken_for_a_deleted_one() {
+        use crate::FailureCode;
+        use crate::run::FolderRules;
+        use crate::status::Group;
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["config", "core.fscache", "true"]);
+        let deep: Vec<String> = (1..=12).map(|n| format!("a-very-long-folder-name-number-{n}")).collect();
+        let file = format!("{}/f.txt", deep.join("/"));
+        std::fs::create_dir_all(repo.join(deep.join("/"))).unwrap();
+        std::fs::write(repo.join(&file), "one\n").unwrap();
+        git_ok(&git, &repo, &["-c", "core.longpaths=true", "add", "-A"]);
+        git_ok(&git, &repo, &["-c", "core.longpaths=true", "commit", "-q", "-m", "deep"]);
+        let changes = |git: &Git| -> Vec<(String, char, Group)> {
+            git.status_read(&repo, false).unwrap().changes.into_iter().map(|c| (c.path, c.letter, c.group)).collect()
+        };
+        let tracked =
+            |git: &Git| !git_ok(git, &repo, &["-c", "core.longpaths=true", "ls-files", "--", &file]).is_empty();
+        assert_eq!(changes(&git), [], "it is there and unchanged");
+        // Changed: seen as changed, and too long to stage until long paths are allowed.
+        std::fs::write(repo.join(&file), "two\n").unwrap();
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Unstaged)]);
+        let refused = git.stage(&repo, std::slice::from_ref(&file), &go().run()).unwrap_err();
+        assert_eq!(refused.cause(), Some(FailureCode::LongPath), "{refused}");
+        assert!(tracked(&git), "staging it did not delete it");
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Unstaged)]);
+        let common = git.checkout(&repo).unwrap().roots.common_dir.clone();
+        git.set_folder_rules(FolderRules { long_paths: vec![common], ..FolderRules::default() });
+        git.checkout(&repo).unwrap();
+        git.stage(&repo, std::slice::from_ref(&file), &go().run()).unwrap();
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Staged)]);
+    }
 }

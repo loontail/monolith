@@ -255,8 +255,15 @@ impl Git {
         for value in self.safe_values(dir) {
             config(&format!("safe.directory={value}"));
         }
-        if self.long_paths(dir) {
+        // Without long paths, Git for Windows' file system cache (`core.fscache`, on in its own
+        // settings) takes a tracked path over 260 characters for a deleted one: `status` shows it
+        // deleted and `add -A` takes it out of the index. A read makes no file, so it sees every
+        // path as it is; a write without the user's "Allow long paths" leaves the cache off, and
+        // git says the path is too long ([`crate::FailureCode::LongPath`]).
+        if self.long_paths(dir) || kind == Kind::Read {
             config("core.longpaths=true");
+        } else {
+            config("core.fscache=false");
         }
         out.extend(args.iter().map(|a| a.as_ref().to_os_string()));
         Invocation { exe: self.exe().to_path_buf(), args: out, env, cwd: dir.to_path_buf(), command, refused }
