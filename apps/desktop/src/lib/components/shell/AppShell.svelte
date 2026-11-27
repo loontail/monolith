@@ -116,10 +116,12 @@
   // before the DOM updates (`followLists`).
   $effect.pre(followLists);
 
-  // The keys are never lost when another tab comes on screen (`followTab`).
+  // The keys are never lost when another tab comes on screen (`followTab`); only a switch moves
+  // them, not a change of the strip or of the lists under the same tab.
+  let activeId = $derived(layout.active.id);
   $effect(() => {
-    const id = layout.active.id;
-    if (ready()) return untrack(() => followTab(id));
+    const id = activeId;
+    return untrack(() => (ready() ? followTab(id) : undefined));
   });
 
   // A new result stays marked while its chat is on screen, and is seen when the user leaves it.
