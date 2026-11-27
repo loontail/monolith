@@ -53,6 +53,8 @@ pub struct Options {
     pub chat_idle_exit: Option<Duration>,
     /// How long the CLI has to exit after its input closed (15 s unless set).
     pub stop_grace: Option<Duration>,
+    /// Chats: how long a write to stdin is waited for (the app's default unless set).
+    pub chat_input_wait: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
     pub elicitation_hook: Option<bool>,
 }
@@ -68,6 +70,7 @@ impl Default for Options {
             chat_decision_timeout: None,
             chat_idle_exit: None,
             stop_grace: None,
+            chat_input_wait: None,
             elicitation_hook: None,
         }
     }
@@ -155,6 +158,9 @@ impl Harness {
         };
         if let Some(t) = options.chat_decision_timeout {
             config.session.chat_decision_timeout = t;
+        }
+        if let Some(t) = options.chat_input_wait {
+            config.session.chat_input_wait = t;
         }
         if let Some(hook) = options.elicitation_hook {
             config.elicitation_hook = hook;

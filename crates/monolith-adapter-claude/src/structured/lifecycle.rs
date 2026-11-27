@@ -378,7 +378,7 @@ impl ChatShared {
     pub(super) async fn ensure_running(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
         if let Some(p) = self.current() {
             let ending = *p.exited.borrow()
-                || lock(&p.stdin).is_none()
+                || !p.input.is_open()
                 || p.stop_requested.load(Ordering::Acquire)
                 || p.child.wait(Some(Duration::ZERO)).is_some();
             if !ending {
@@ -653,6 +653,15 @@ impl ChatShared {
         let child = Arc::new(child);
         let pid = child.pid();
         let (stdout, stderr, stdin) = (child.take_stdout(), child.take_stderr(), child.take_stdin());
+        let input = match super::input::Input::start(stdin, pid) {
+            Ok(input) => input,
+            Err(e) => {
+                child.terminate();
+                hub.unsubscribe(&session_id);
+                remove_runtime_dir(&runtime_dir);
+                return Err(AdapterError::Io(e.to_string()));
+            }
+        };
         let (exit_tx, exit_rx) = watch::channel(false);
         let (ready_tx, _ready_rx) = watch::channel(false);
         lock(&self.mapper).hooks_launched(own_hooks);
@@ -671,7 +680,7 @@ impl ChatShared {
             started_at: now(),
             pid,
             child: Arc::clone(&child),
-            stdin: Mutex::new(stdin),
+            input,
             outgoing: Mutex::new(HashMap::new()),
             ready: ready_tx,
             exited: exit_rx,
@@ -1095,7 +1104,8 @@ impl ChatShared {
     /// long as a background shell runs (V1 Part D: 22 minutes and more, silent, F19), so
     /// nothing waits for it past the grace.
     pub(super) fn close_input(&self, proc: &Arc<Proc>, grace: Duration) {
-        if lock(&proc.stdin).take().is_none() {
+        // Never waits: a write the CLI does not read stays with the input's writer.
+        if !proc.input.close() {
             return;
         }
         let id = self.id.clone();
@@ -1143,7 +1153,7 @@ impl ChatShared {
         };
         let mut out = Vec::new();
         for (id, card) in expired {
-            self.refuse_card(proc, &card, "Denied: no answer in time.").await;
+            self.refuse_card(proc, &card, "Denied: no answer in time.");
             out.push(app_event(
                 &self.id,
                 EventKind::InteractionClosed,
@@ -1539,12 +1549,8 @@ impl ChatSession {
             self.shared.refresh(&mut st, &mut out);
         }
         self.shared.publish(out);
-        if let Err(e) = self.shared.write(&proc, &stream::user_message(&uuid, blocks)).await {
-            let mut out = vec![app_event(
-                &self.id,
-                EventKind::Warning,
-                json!({ "code": "inputNotSent", "itemId": uuid, "message": "The message could not be sent: the process ended." }),
-            )];
+        if let Err(e) = self.shared.write_message(&proc, &stream::user_message(&uuid, blocks), &uuid).await {
+            let mut out = vec![not_sent(&self.id, &uuid)];
             let mut st = lock(&self.shared.state);
             st.turn_running = false;
             st.queued.retain(|q| q.uuid != uuid);

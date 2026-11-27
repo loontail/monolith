@@ -794,7 +794,7 @@ pub(super) struct Acc {
     pub(super) credential_expires_ms: Option<i64>,
 }
 
-fn text_of(msg: &Value) -> String {
+pub(super) fn text_of(msg: &Value) -> String {
     match msg.get("message").and_then(|m| m.get("content")) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(blocks)) => blocks

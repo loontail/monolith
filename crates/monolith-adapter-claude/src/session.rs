@@ -29,6 +29,10 @@ pub struct SessionOptions {
     pub chat_ready_wait: Duration,
     /// How long a control request (interrupt, model or mode change) waits for its response.
     pub chat_control_timeout: Duration,
+    /// How long a send, an answer or a refusal waits for its line to be written to the
+    /// program's stdin. A program that does not read holds up no caller: the line then counts
+    /// as on its way and goes out when the program reads.
+    pub chat_input_wait: Duration,
 }
 
 impl SessionOptions {
@@ -47,6 +51,7 @@ impl Default for SessionOptions {
             chat_idle_exit: Some(Duration::from_secs(15 * 60)),
             chat_ready_wait: Duration::from_secs(15),
             chat_control_timeout: Duration::from_secs(10),
+            chat_input_wait: Duration::from_secs(10),
         }
     }
 }

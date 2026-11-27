@@ -15,7 +15,7 @@ use common::chat::*;
 use common::*;
 use monolith_adapter_claude::adapter::error_code;
 use monolith_adapter_claude::structured::{ChatSession, EXIT_GRACE, UserAction, end_all};
-use monolith_core::{EventKind, SessionHandle};
+use monolith_core::{EventKind, SendOutcome, SessionHandle};
 
 /// A started chat that has answered one message and is idle again.
 async fn idle_chat(h: &Harness, profile: &monolith_core::Profile, message: &str) -> (ChatSession, Recorder) {
@@ -269,4 +269,44 @@ async fn stop_and_quit_never_wait_for_a_background_shell() {
     assert!(took < EXIT_GRACE + Duration::from_secs(2), "one grace for all, not {took:?}");
     assert!(killed <= 3 && chats.iter().all(|c| !c.is_running()));
     assert_eq!(h.log_events("stdin").len(), stdin, "nothing written");
+}
+
+/// A CLI that reads no more input (a hung event loop) while a long message is on its way: the
+/// pipe holds about 4 KiB, so the write blocks. The send, Stop and the user's quit still end
+/// within their bounds, the job ends the process, and the message says it was not sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cli_that_reads_no_input_holds_up_neither_stop_nor_quit() {
+    let options = Options {
+        stop_grace: Some(Duration::from_millis(1500)),
+        chat_input_wait: Some(Duration::from_millis(500)),
+        ..Options::default()
+    };
+    let h = Harness::new(options).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = idle_chat(&h, &profile, "deaf from now on").await;
+    assert_eq!(h.log_events("stdin_deaf").len(), 1);
+    let from = rec.mark();
+    let started = Instant::now();
+    // 200 KiB of text: far more than the pipe holds.
+    assert_eq!(chat.send(text(&"x".repeat(200 << 10))).await.unwrap(), SendOutcome::Sent);
+    assert!(started.elapsed() < Duration::from_secs(5), "the send took {:?}", started.elapsed());
+    rec.wait_from(from, "working", |e| state(e, "working")).await;
+    let started = Instant::now();
+    chat.stop().await.unwrap();
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(10), "Stop took {took:?}");
+    assert!(!chat.is_running());
+    assert_eq!(rec.next_kind(from, EventKind::ProcessExited).await.payload["stopRequested"], true);
+    rec.wait_from(from, "inputNotSent", |e| e.kind == EventKind::Warning && e.payload["code"] == "inputNotSent").await;
+
+    // The user's quit: the interrupt cannot be written either; the job ends what is left.
+    let (chat, _rec) = idle_chat(&h, &profile, "deaf once more").await;
+    chat.send(text(&"y".repeat(200 << 10))).await.unwrap();
+    let chats = vec![Arc::new(chat)];
+    let started = Instant::now();
+    let killed = end_all(&chats, Some(&UserAction::clicked("app_quit")), EXIT_GRACE).await;
+    let took = started.elapsed();
+    assert!(killed <= 1, "{killed}");
+    assert!(took < EXIT_GRACE + Duration::from_secs(5), "the quit took {took:?}");
+    assert!(chats.iter().all(|c| !c.is_running()));
 }

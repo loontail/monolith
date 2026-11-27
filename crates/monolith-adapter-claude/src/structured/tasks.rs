@@ -197,7 +197,7 @@ impl ChatShared {
     /// The running process, ready for input, or `notRunning`.
     pub(super) fn live_proc(&self) -> Result<Arc<Proc>, CoreError> {
         self.current()
-            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && lock(&p.stdin).is_some())
+            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && p.input.is_open())
             .ok_or_else(|| policy("notRunning", "no process runs"))
     }
 

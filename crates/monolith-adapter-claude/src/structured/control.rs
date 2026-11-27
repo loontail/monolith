@@ -804,17 +804,35 @@ impl ControlClient<'_> {
         let (answer, rx) = oneshot::channel();
         lock(&self.proc.outgoing).insert(id.clone(), Outgoing { answer, quiet });
         let line = stream::control_request(&id, body);
-        let written = match quiet {
-            true => self.shared.write_quiet(self.proc, &line).await,
-            false => self.shared.write(self.proc, &line).await,
+        let written = match self.shared.queue_line(self.proc, &line) {
+            Ok(written) => written,
+            Err(e) => {
+                lock(&self.proc.outgoing).remove(&id);
+                return Err(ControlError::NotSent(e.to_string()));
+            }
         };
-        if let Err(e) = written {
-            lock(&self.proc.outgoing).remove(&id);
-            return Err(ControlError::NotSent(e.to_string()));
+        if !quiet {
+            lock(&self.shared.state).last_activity = now();
         }
-        match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(ControlError::Ended),
+        // The write and the response share the one bound: a CLI that does not read its input
+        // holds up no caller (Stop, app exit). A request whose write had not begun by then is
+        // never written ([`super::input`]).
+        let answered = tokio::time::timeout(timeout, async {
+            match written.await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => return Err(ControlError::NotSent(e.to_string())),
+                Err(_) => return Err(ControlError::NotSent("the input closed".into())),
+            }
+            rx.await.unwrap_or(Err(ControlError::Ended))
+        })
+        .await;
+        match answered {
+            Ok(r) => {
+                if matches!(r, Err(ControlError::NotSent(_))) {
+                    lock(&self.proc.outgoing).remove(&id);
+                }
+                r
+            }
             Err(_) => {
                 lock(&self.proc.outgoing).remove(&id);
                 Err(ControlError::NoResponse)
@@ -863,7 +881,7 @@ impl ChatShared {
                     self.on_elicitation(proc, &request_id, &request).await;
                 } else {
                     let msg = format!("Monolith does not serve {subtype:?} requests");
-                    let _ = self.write(proc, &stream::control_error(&request_id, &msg)).await;
+                    self.write_detached(proc, &stream::control_error(&request_id, &msg));
                     self.publish(vec![app_event(
                         &self.id,
                         EventKind::Other("controlRequestRefused".into()),

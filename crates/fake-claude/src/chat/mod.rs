@@ -99,7 +99,8 @@
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
 //! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
 //! (an API error result), `limit-hit`, `limit-hit-weekly`, `auth-error` and `overloaded` (turns
-//! the API refuses, with the CLI's own sentence; after the other scenarios), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
+//! the API refuses, with the CLI's own sentence; after the other scenarios), `bye` (exit 0 after the result), `deaf` (from this message on nothing
+//! reads stdin, until the process ends), `crash` (exit 3 in the middle
 //! of the turn), `vanish` (asks for a Bash approval, then exits at once), `limits`
 //! (`rate_limit_event`s for the five-hour and weekly windows, the weekly one at 91%). A
 //! message that is exactly `/clear` resets the conversation (`conversation_reset`, a new
@@ -409,8 +410,18 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
             }
             match serde_json::from_str::<Value>(&line) {
                 Ok(v) => {
+                    // `deaf`: from this message on nothing reads stdin (a hung event loop), so
+                    // the host's writes block once the pipe is full, until the process ends.
+                    let deaf = v.get("type").and_then(Value::as_str) == Some("user")
+                        && turn::text_of(&v).to_lowercase().contains("deaf");
                     if tx.send(Input::Line(v)).is_err() {
                         return;
+                    }
+                    if deaf {
+                        log("stdin_deaf", json!({}));
+                        loop {
+                            std::thread::sleep(Duration::from_secs(3600));
+                        }
                     }
                 }
                 Err(e) => {
