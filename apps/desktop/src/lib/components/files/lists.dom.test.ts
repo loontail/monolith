@@ -33,7 +33,7 @@ describe('the problem and reference lists', () => {
   });
 
   it('show what a symbol and the lines that use it hide as tokens, the match where it is', async () => {
-    const target = { base: BASE, path: 'src/a.rs' };
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: BASE, path: 'src/a.rs' };
     filesPanel.refs = {
       symbol: 'o\u200bk',
       status: 'ready',
