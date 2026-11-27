@@ -75,7 +75,8 @@
         ),
     ),
   );
-  let host = $derived(origin ? new URL(origin).host : null);
+  /** The page's own host, as the engine names a refused one: without the port. */
+  let host = $derived(origin ? new URL(origin).hostname : null);
   let managed = $derived(browser.status?.managed.blockExternal === true);
 
   /** How the page is connected; for nothing that arrived yet, no word: it would not be true. */

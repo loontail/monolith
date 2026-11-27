@@ -435,6 +435,19 @@ describe('what is known of the site (2.3)', () => {
     expect(head().classList.contains('text-attention')).toBe(true);
   });
 
+  it('names the host of a refusal only when it is another than the page’s, whatever its port', async () => {
+    popover('http://localhost:8765/hostile', (p) => {
+      p.blocked = [
+        { what: 'newWindow', reason: 'newWindow', host: 'localhost', count: 3 },
+        { what: 'frame', reason: 'vendor', host: 'claude.ai', count: 1 },
+      ];
+    });
+    await settle();
+    const [own, other] = all('[data-browser-refused]').map(text);
+    expect(own).toBe('Pop-up window');
+    expect(other).toMatch(/^Embedded page\s*claude\.ai$/u);
+  });
+
   it('says nothing of a connection where nothing has arrived', async () => {
     // Refused on its way from a blank tab: only what was blocked is known.
     popover('about:blank', (p) => {
