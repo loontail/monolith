@@ -315,9 +315,9 @@ describe('Editor and terminal', () => {
     expect(set).toHaveBeenCalledWith('editor.autosave', false);
     await click(row('format-on-save').querySelector('[role="switch"]') as HTMLElement);
     expect(set).toHaveBeenCalledWith('editor.formatOnSave', false);
-    await there('[data-setting-row="shell"] button');
-    expect(row('shell').textContent).toContain('PowerShell 7');
-    await click(row('shell').querySelector('button') as HTMLElement);
+    await there('[data-setting-row="terminal-shell"] button');
+    expect(row('terminal-shell').textContent).toContain('PowerShell 7');
+    await click(row('terminal-shell').querySelector('button') as HTMLElement);
     const items = all('[data-overlay="menu"] [role="menuitemradio"]');
     expect(items.map((el) => el.textContent?.trim())).toEqual([
       'PowerShell 7',

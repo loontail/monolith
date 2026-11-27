@@ -59,7 +59,7 @@ const LANGUAGES = {
     lines: true,
   },
   "a row with a button": { at: '[data-language-row="python"]', h: 49 },
-  "the shell": { at: '[data-setting-row="shell"]', h: 48 },
+  "the shell": { at: '[data-setting-row="terminal-shell"]', h: 48 },
 };
 
 /** The page of a section in the open window. */
@@ -188,7 +188,7 @@ export const scenes = {
   ...ref("sedit", {
     run: async (page) => {
       await page.locator(language("go")).waitFor();
-      await page.locator('[data-setting-row="shell"] button').waitFor();
+      await page.locator('[data-setting-row="terminal-shell"] button').waitFor();
       await byPointer(page);
     },
     sizes: { ...WINDOW, ...LANGUAGES },
@@ -919,12 +919,12 @@ export const scenes = {
     await page.locator(language("rust")).waitFor();
   }),
   "settings-editor-shells": at("editor", "", async (page) => {
-    await page.locator('[data-setting-row="shell"] button').click();
+    await page.locator('[data-setting-row="terminal-shell"] button').click();
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 250);
   }),
   ...both("settings-editor-shell-gone", "editor", ",shell-gone", (page) =>
-    says(page, '[data-setting-row="shell"]', "Not found"),
+    says(page, '[data-setting-row="terminal-shell"]', "Not found"),
   ),
   "settings-editor-row": at("editor=python", "", async (page) => {
     await expectThat(page, "the row has the focus", () => {

@@ -47,9 +47,9 @@
 </script>
 
 {#if failed !== null}
-  <RowState label={t('settings.editor.shell')} row="shell" {failed} onretry={() => void read()} />
+  <RowState label={t('settings.editor.shell')} row="terminal-shell" {failed} onretry={() => void read()} />
 {:else}
-  <SettingLine setting="terminal.defaultShell" row="shell" label={t('settings.editor.shell')}>
+  <SettingLine setting="terminal.defaultShell" row="terminal-shell" label={t('settings.editor.shell')}>
     {#if view}
       <Select
         {value}
