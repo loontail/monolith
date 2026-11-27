@@ -4,7 +4,7 @@
 //! Paths go to git on stdin, as literal pathspecs; a folder's name would take everything in it
 //! along, so callers name files.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{is_commit_id, plain_path};
 use crate::invocation::Kind;
 use crate::locks;
+use crate::native_path;
 use crate::run::{Git, GitError, LONG_READ_TIMEOUT, RunOut, WriteRun};
 
 /// Paths named on one command line, and their bytes (the whole index is listed otherwise).
@@ -136,7 +137,49 @@ impl Git {
     /// stages again.
     pub fn stage(&self, dir: &Path, paths: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
         let out = self.run_with_paths(dir, &["add", "-A"], paths, run)?;
-        if !self.long_paths(dir) && left_out(&out.stderr, paths) { Err(out.refusal()) } else { Ok(()) }
+        if !self.long_paths(dir) && left_out(&out.stderr, paths) {
+            return Err(out.refusal());
+        }
+        self.stage_clashing(dir, paths, run)
+    }
+
+    /// A repository made where case counts can track names that differ only in case (`README.md`
+    /// and `readme.md`), and a folder that ignores case holds one file for both. Git that ignores
+    /// case too (`core.ignorecase`) takes such a name for the other one and stages nothing, with
+    /// exit 0: each of `paths` among them takes what the file holds, by its own name.
+    fn stage_clashing(&self, dir: &Path, paths: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
+        if self.checkout(dir)?.config.bool("core.ignorecase") != Some(true) {
+            return Ok(());
+        }
+        let args = ["ls-files", "--stage", "-z"];
+        let all = entries(&self.execute(self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT))?.ok()?.stdout);
+        let mut names: HashMap<String, usize> = HashMap::new();
+        for e in all.iter().filter(|e| e.stage == 0) {
+            *names.entry(e.path.to_lowercase()).or_default() += 1;
+        }
+        let asked: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let there: Vec<&IndexEntry> = all
+            .iter()
+            .filter(|e| e.stage == 0 && names.get(&e.path.to_lowercase()).is_some_and(|n| *n > 1))
+            .filter(|e| asked.contains(e.path.as_str()) && dir.join(native_path(&e.path)).is_file())
+            .collect();
+        if there.is_empty() {
+            return Ok(());
+        }
+        // One path per line: a name of the repository has no line break.
+        let list: String = there.iter().map(|e| format!("{}\n", e.path)).collect();
+        let out = self.write(dir, &["hash-object", "-w", "--stdin-paths"], Some(list.as_bytes()), run)?;
+        let text = out.text();
+        let oids: Vec<&str> = text.lines().collect();
+        if oids.len() != there.len() || !oids.iter().all(|o| is_commit_id(o)) {
+            return Err(GitError::Parse { command: "hash-object".into(), detail: "expected an id per file".into() });
+        }
+        let change: Vec<(String, Option<IndexEntry>)> = there
+            .into_iter()
+            .zip(oids)
+            .map(|(e, oid)| (e.path.clone(), Some(IndexEntry { oid: oid.to_string(), ..e.clone() })))
+            .collect();
+        self.put_index(dir, &change, run)
     }
 
     /// Stages the removal of files whose names are folders now (`add` would take what is in the

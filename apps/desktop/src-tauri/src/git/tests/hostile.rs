@@ -314,3 +314,78 @@ fn names_that_look_like_patterns_or_options_are_taken_by_their_own_name() {
     assert_eq!(std::fs::read_to_string(f.repo.join("-p.txt")).unwrap(), "one\n");
     assert_eq!(std::fs::read_to_string(f.repo.join("b.txt")).unwrap(), "two\n", "only the file named");
 }
+
+/// A repository made on a system that tells case apart tracks `README.md` and `readme.md`. A
+/// folder here holds one file for both (git wrote the second over the first), so status shows one
+/// of the names changed for good. Each name is read, staged, unstaged, discarded and taken back by
+/// its own name, the other keeps its own entry, and the Files tree and a file tab show the one file
+/// there is.
+#[test]
+fn names_that_differ_only_in_case_are_each_taken_by_their_own_name() {
+    use crate::git::views::{ChangeGroup, DiscardFile, OpAnswer};
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let blob = |text: &str| {
+        let file = f.tmp.path().join("blob.txt");
+        std::fs::write(&file, text).unwrap();
+        f.git(&f.repo, &["hash-object", "-w", &file.display().to_string()])
+    };
+    let sides = [("README.md", "upper\n"), ("readme.md", "lower\n")];
+    for (name, text) in sides {
+        let info = format!("100644,{},{name}", blob(text));
+        f.git(&f.repo, &["update-index", "--add", "--cacheinfo", &info]);
+    }
+    f.git(&f.repo, &["commit", "-q", "-m", "names that clash"]);
+    f.git(&f.repo, &["checkout", "--", "README.md", "readme.md"]);
+    let disk = |name: &str| std::fs::read_to_string(f.repo.join(name)).unwrap();
+    if disk("README.md") != disk("readme.md") {
+        // This file system tells case apart: two files, nothing clashes.
+        return;
+    }
+    let shown = disk("README.md");
+    let (changed, clean) = if shown == "lower\n" { ("README.md", "readme.md") } else { ("readme.md", "README.md") };
+    let unstaged = || -> Vec<String> {
+        let files = f.detail(&id).files.into_iter();
+        files.filter(|c| c.group == ChangeGroup::Unstaged).map(|c| c.path).collect()
+    };
+    let index = || f.git(&f.repo, &["ls-files", "--stage"]);
+    let done = |r: Result<OpResult, CommandError>| match r.unwrap() {
+        OpResult::Done { .. } => {}
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(unstaged(), [changed]);
+    // Each name has its own sides, and the diff of the changed one is its own.
+    for (name, text) in sides {
+        for side in [BlobSide::Head { path: name.into() }, BlobSide::Index { path: name.into() }] {
+            assert_eq!(read::blob_bytes(&f.rt, &f.view, &id, &side).unwrap().0, text.as_bytes(), "{name}");
+        }
+    }
+    let diff = read::file_diff(&f.rt, &f.view, &id, &DiffSource::Unstaged { path: changed.into(), from: None }, None);
+    assert_eq!(diff.unwrap().hunks.len(), 1);
+    // Staged by its name: its entry takes what the file holds, the other keeps its own.
+    let before = index();
+    done(f.op(&id, GitOp::Stage { paths: vec![changed.into()] }));
+    assert!(unstaged().is_empty());
+    let entries = index();
+    assert!(entries.lines().any(|l| l.ends_with(&format!("\t{clean}")) && before.contains(l)), "{entries}");
+    done(f.op(&id, GitOp::Unstage { paths: vec![changed.into()] }));
+    assert_eq!((index(), unstaged()), (before.clone(), vec![changed.to_string()]));
+    // Discarded by its name: the one file takes that name's version, and the other name is the
+    // changed one now. Undo puts back what the file held.
+    let file = DiscardFile { path: changed.into(), from: None, group: ChangeGroup::Unstaged, untracked: false };
+    let op = GitOp::Discard { files: vec![file] };
+    assert!(matches!(f.op(&id, op.clone()).unwrap(), OpResult::Need { .. }));
+    done(f.answer(&id, op, OpAnswer::Yes));
+    assert_ne!(disk(changed), shown);
+    assert_eq!((index(), unstaged()), (before.clone(), vec![clean.to_string()]));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!((disk(changed), index(), unstaged()), (shown.clone(), before, vec![changed.to_string()]));
+    // The Files tree lists the one file there is; a tab of either name reads it.
+    let spec = RootSpec { kind: RootKind::Project, path: f.repo.clone(), scope: "s".into(), read_only: false };
+    let root = f.view.ws.add_root(spec).unwrap().id;
+    let listed = f.view.ws.list(&root, "").unwrap().entries;
+    assert_eq!(listed.iter().filter(|e| e.name.eq_ignore_ascii_case("readme.md")).count(), 1, "{listed:?}");
+    for (name, _) in sides {
+        assert_eq!(f.view.ws.read_text(&root, name, None).unwrap().text, shown, "{name}");
+    }
+}

@@ -612,7 +612,7 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 
 | Operation | Commands (after the common prefix; `<>` from checked values) | Notes |
 |---|---|---|
-| Stage | `add -A --pathspec-from-file=- --pathspec-file-nul` | protected names and denied places refused per path (`Below::touches_denied`, `registry.protected()`); Stage all takes the full status list (also past the UI's cut) without conflicts and protected paths, which the strip names (`protected`) |
+| Stage | `add -A --pathspec-from-file=- --pathspec-file-nul` | protected names and denied places refused per path (`Below::touches_denied`, `registry.protected()`); Stage all takes the full status list (also past the UI's cut) without conflicts and protected paths, which the strip names (`protected`). With `core.ignorecase`, a name the index holds beside one that differs only in case (a repository made where case counts; the folder holds one file for both) is one `add` takes for the other and stages nothing: such a name takes `hash-object -w --stdin-paths` of the file through `update-index --index-info`, by its own name |
 | Unstage | `restore --staged …`; unborn `rm --cached -r -q --ignore-unmatch …` | a rename sends both paths |
 | Stage / unstage lines | `apply --cached --whitespace=nowarn -` / `… --cached --reverse …`; untracked: `add -N` first | 6.8 |
 | Discard lines | bytes edited by Monolith, written version-checked through the workspace service | 6.8; snapshot first |
