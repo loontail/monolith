@@ -128,4 +128,12 @@ describe('a tab shows', () => {
     });
     expect(of('main.rs', { status: 'tooLarge', asked: 'diff' })).toEqual({ mode: 'edit', modes: ['edit'] });
   });
+
+  it('a text over 20 MB in Edit alone, though a pick without its size asked for the preview of its name', () => {
+    const huge = stat('text', LARGE_TEXT + 1);
+    for (const name of ['huge.log', 'huge.md', 'huge.csv'])
+      expect(of(name, { stat: huge, asked: 'preview' }), name).toEqual({ mode: 'edit', modes: ['edit'] });
+    // Its Diff asked for by a row of the Changes panel stays.
+    expect(of('huge.log', { stat: huge, asked: 'diff' }).mode).toBe('diff');
+  });
 });

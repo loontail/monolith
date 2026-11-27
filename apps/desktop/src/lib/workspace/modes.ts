@@ -64,8 +64,12 @@ export function fileView(of: {
   if (of.status === 'binary') return { mode: 'preview', modes: ['preview'] };
   if (of.status === 'tooLarge') return { mode: 'edit', modes: ['edit'] };
   const modes = modesOf(of.name, of.stat, of.held);
+  // A text found to be over 20 MB is read line by line in Edit alone (2.5): a preview its name chose
+  // before its size was known (a pick of Search or the + menu) gives way.
+  const large = modes.length === 1 && modes[0] === 'edit';
+  const asked = large && of.asked === 'preview' ? undefined : of.asked;
   const kind = defaultMode(of.name, of.stat, false);
-  const mode = of.asked ?? (kind === 'browser' ? 'edit' : kind);
+  const mode = asked ?? (kind === 'browser' ? 'edit' : kind);
   // Text that is asked for where only a preview is offered ("Open as text").
   return { mode, modes: modes.includes(mode) ? modes : ALL.filter((m) => m === mode || modes.includes(m)) };
 }
