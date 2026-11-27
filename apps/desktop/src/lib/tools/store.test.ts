@@ -153,6 +153,42 @@ describe('a switch', () => {
     expect(port.set).not.toHaveBeenCalled();
   });
 
+  it('of two rows of one file go one after the other, the second with the etag the first answered', async () => {
+    const TRIAGE = row({ id: 'skill:user:triage', name: 'triage', place: 'settings.json' });
+    const pdf = { ...PDF, place: 'settings.json' };
+    port.open.mockResolvedValue(ok(view([pdf, TRIAGE])));
+    await store.open('work');
+    let first!: (r: Result<ToolsView>) => void;
+    port.set.mockReturnValueOnce(new Promise((done) => (first = done))).mockResolvedValueOnce(
+      ok(
+        view([
+          { ...pdf, on: false, etag: 'e3' },
+          { ...TRIAGE, on: false, etag: 'e3' },
+        ]),
+      ),
+    );
+    const one = store.set(pdf, false, CLICK);
+    const two = store.set(TRIAGE, false, CLICK);
+    await Promise.resolve();
+    expect(port.set).toHaveBeenCalledOnce();
+    expect(store.busy.has(TRIAGE.id)).toBe(true);
+    first(
+      ok(
+        view([
+          { ...pdf, on: false, etag: 'e2' },
+          { ...TRIAGE, etag: 'e2' },
+        ]),
+      ),
+    );
+    await Promise.all([one, two]);
+    expect(port.set.mock.calls.map((c) => [c[1], c[3]])).toEqual([
+      [pdf.id, 'e1'],
+      [TRIAGE.id, 'e2'],
+    ]);
+    expect(store.failed.size).toBe(0);
+    expect(store.view?.rows.every((r) => !r.on)).toBe(true);
+  });
+
   it('opens the trust dialog when the project asks, and goes on after it', async () => {
     await store.open('work');
     port.set.mockResolvedValueOnce(refused('trustRequired')).mockResolvedValueOnce(ok(view([PDF])));
@@ -226,6 +262,35 @@ describe('Remove', () => {
     );
   });
 
+  it("of a project's server opens the trust dialog, and removes it after it", async () => {
+    const tracker = row({
+      id: 'server:shared:local:atlas:issue-tracker',
+      group: 'server',
+      name: 'issue-tracker',
+      server: 'shared',
+      scope: { kind: 'project', projectId: 'atlas', label: 'atlas' },
+    });
+    port.open.mockResolvedValue(ok(view([tracker])));
+    await store.open('work');
+    port.removePlan.mockResolvedValueOnce(refused('trustRequired')).mockResolvedValueOnce(ok({} as never));
+    port.removeServer.mockResolvedValue(
+      ok({ ok: true, state: 'removed', message: '', signedOut: null, exitCode: 0, at: 0 } as never),
+    );
+    store.startRemove(tracker);
+    await store.confirmRemove(CLICK);
+    expect(store.remove?.error?.code).toBe('trustRequired');
+    expect(trust.mock.calls[0]?.[0]).toBe('atlas');
+    expect(port.removeServer).not.toHaveBeenCalled();
+    await trust.mock.calls[0]?.[1]();
+    expect(port.removeServer).toHaveBeenCalledOnce();
+    expect(port.removeServer.mock.calls[0]?.[2]).toEqual({
+      name: 'issue-tracker',
+      scope: 'project',
+      signOut: false,
+    });
+    expect(store.remove).toBeNull();
+  });
+
   it("shows the CLI's refusal in the question", async () => {
     await store.open('work');
     port.run.mockResolvedValue(ok(outcome({ ok: false, failureCode: 'in_use', message: 'it is in use' })));
@@ -281,6 +346,89 @@ describe("a plugin's options", () => {
     await store.openOptions(KIT, CLICK);
     expect(store.options?.phase).toBe('form');
     expect(store.noOptions.has('issue-kit@acme')).toBe(true);
+  });
+});
+
+describe("a project's command whose folder is not trusted as it is", () => {
+  it('opens the trust dialog, and the same step runs after it: options, update, sign-in', async () => {
+    await store.open('work');
+    port.options
+      .mockResolvedValueOnce(refused('trustRequired'))
+      .mockResolvedValueOnce(ok({ pluginId: KIT.pluginId ?? '', options: [] }));
+    await store.openOptions(KIT, CLICK);
+    expect([store.options?.phase, trust.mock.calls.at(-1)?.[0]]).toEqual(['failed', 'atlas']);
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(store.options?.phase).toBe('form');
+
+    port.preview.mockResolvedValueOnce(refused('trustRequired')).mockResolvedValueOnce(ok(PREVIEW));
+    await store.startUpdate(KIT);
+    expect(store.update?.phase).toBe('failed');
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(store.update?.phase).toBe('review');
+    clock = 800;
+    port.run.mockResolvedValueOnce(refused('trustRequired')).mockResolvedValueOnce(ok(outcome()));
+    await store.confirmUpdate(CLICK);
+    expect(store.update?.phase).toBe('failed');
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(port.run).toHaveBeenCalledTimes(2);
+    expect(store.update?.phase).toBe('done');
+
+    const local = row({
+      id: 'server:local:atlas:scratch',
+      group: 'server',
+      name: 'scratch',
+      server: 'local',
+      scope: { kind: 'project', projectId: 'atlas', label: 'atlas' },
+    });
+    port.signIn
+      .mockResolvedValueOnce(refused('trustRequired'))
+      .mockResolvedValueOnce(ok({ cancel: () => {} } as never));
+    await store.startSignIn(local, CLICK);
+    expect(store.signIn?.phase).toBe('failed');
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(port.signIn).toHaveBeenCalledTimes(2);
+    expect(store.signIn?.phase).toBe('browser');
+  });
+
+  it('in Add: the plan of a server or a plugin for that project is made after it', async () => {
+    await store.open('work');
+    port.plan
+      .mockResolvedValueOnce(refused('trustRequired'))
+      .mockResolvedValueOnce(ok({ blocked: null } as never));
+    store.startAdd();
+    const flow = store.add;
+    if (!flow) throw new Error('no Add');
+    const s = flow.server;
+    s.byHand();
+    s.name = 'tracker';
+    s.form = { ...s.form, command: 'npx' };
+    s.place = { kind: 'project', projectId: 'atlas' };
+    await s.review(CLICK);
+    expect([s.phase, s.error?.code, trust.mock.calls.at(-1)?.[0]]).toEqual([
+      'form',
+      'trustRequired',
+      'atlas',
+    ]);
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(s.phase).toBe('review');
+
+    const entry = {
+      pluginId: 'lint@acme',
+      name: 'lint',
+      marketplace: 'acme',
+      description: null,
+      version: null,
+      installCount: null,
+      sourceKind: 'path',
+      deprecated: false,
+    };
+    port.preview.mockResolvedValueOnce(refused('trustRequired')).mockResolvedValueOnce(ok(PREVIEW));
+    flow.plugin.place = { kind: 'shared', projectId: 'atlas' };
+    await flow.plugin.plan({ kind: 'install', entry: entry as never });
+    expect([flow.plugin.phase, flow.plugin.preview]).toEqual(['review', null]);
+    await trust.mock.calls.at(-1)?.[1]();
+    expect(flow.plugin.preview).toEqual(PREVIEW);
+    expect(port.preview.mock.calls.at(-1)?.[1]).toBe('atlas');
   });
 });
 
@@ -707,5 +855,38 @@ describe('Add', () => {
     expect(s?.name).toBe('db');
     expect(s?.form.again.args).toBe(true);
     expect(s?.form.env[0]?.again).toBe(true);
+  });
+
+  it('Edit of a server whose add failed after the removal reads the rows again', async () => {
+    const server = row({ id: 'server:user:db', group: 'server', name: 'db', server: 'account' });
+    port.open.mockResolvedValue(ok(view([server])));
+    await store.open('work');
+    port.serverRead.mockResolvedValue(
+      ok({
+        name: 'db',
+        transport: 'stdio',
+        program: 'npx',
+        args: ['db-server'],
+        argCount: 1,
+        origin: null,
+        envNames: [],
+        headerNames: [],
+      }),
+    );
+    port.plan.mockResolvedValue(ok({ blocked: null } as never));
+    port.removePlan.mockResolvedValue(ok({} as never));
+    port.removeServer.mockResolvedValue(
+      ok({ ok: true, state: 'removed', message: '', signedOut: null, exitCode: 0, at: 0 } as never),
+    );
+    port.add.mockResolvedValue(refused('signInRunning', 'another sign-in runs'));
+    await store.edit(server, CLICK);
+    const s = store.add?.server;
+    if (!s) throw new Error('no Edit');
+    await s.review(CLICK);
+    clock = 800;
+    port.open.mockResolvedValue(ok(view([])));
+    await s.confirm(CLICK, () => {});
+    expect([s.phase, s.error?.code, s.removed]).toEqual(['failed', 'signInRunning', true]);
+    expect(store.view?.rows).toEqual([]);
   });
 });

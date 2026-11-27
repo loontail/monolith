@@ -7,8 +7,9 @@
 //   not mark as the user's (`isTrusted`); a button that runs something takes a click only once it was
 //   there to be read (`Gate`).
 // - A switch moves at once, without a dialog; busy while it runs; a failure puts it back and the row
-//   says why, with "Try again". A change of the user's own setup asks first (`ownSetup`). A plugin's
-//   command in a project whose trust does not match opens the trust dialog and goes on after it.
+//   says why, with "Try again". Switches of one file go one after the other. A change of the user's
+//   own setup asks first (`ownSetup`). A command of a project whose trust does not match (a switch,
+//   Remove, Options, Update, Sign in, Add's plans) opens the trust dialog and goes on after it.
 // - Every change answers with the rows read again: every etag the page holds is its file's.
 // - What the user typed lives in a form only and is gone once it was handed over.
 
@@ -16,7 +17,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { clicked, Gate, READ_MS, type UserEvent } from '$lib/gate.svelte';
 import type { CommandError, FileProblem, ProfileId, ProjectId, Result, ShownFile } from '$lib/runtime/types';
 import type { TerminalSize, TerminalSource } from '$lib/runtime/ports';
-import { AddFlow } from './add.svelte';
+import { AddFlow, untrusted } from './add.svelte';
 import { accountSettingsUrl, cliScope, rowProject } from './model';
 import type {
   LibraryAction,
@@ -141,6 +142,8 @@ export class ToolsStore {
   /** Counts reads: a late answer of an earlier one changes nothing. */
   #read = 0;
   #listening = false;
+  /** The last switch of each file that runs or waits, by the file. */
+  readonly #files = new Map<string, Promise<void>>();
 
   constructor(deps: ToolsDeps) {
     this.#deps = deps;
@@ -185,6 +188,7 @@ export class ToolsStore {
     this.error = null;
     this.reading = false;
     this.busy.clear();
+    this.#files.clear();
     this.failed.clear();
     this.checking = false;
     this.checkError = null;
@@ -226,24 +230,47 @@ export class ToolsStore {
     return this.#deps.ownSetup.run(this.profileId, call);
   }
 
-  /** A row's switch (a click). */
-  async set(row: ToolRow, on: boolean, event: UserEvent): Promise<void> {
+  /** A row's switch (a click). Switches of one file go one after the other, each with the etag the
+   * one before it answered with: Monolith's own change is no change under the next. */
+  set(row: ToolRow, on: boolean, event: UserEvent): Promise<void> {
     const profileId = this.profileId;
-    if (!clicked(event) || !profileId || this.busy.has(row.id) || row.locked || !row.switchable) return;
+    if (!clicked(event) || !profileId || this.busy.has(row.id) || row.locked || !row.switchable)
+      return Promise.resolve();
     this.busy.add(row.id);
     this.failed.delete(row.id);
-    const result = await this.own((confirmed) => this.#port.set(profileId, row.id, on, row.etag, confirmed));
+    const file = row.place ?? row.id;
+    const before = this.#files.get(file);
+    const run = () => this.#switch(profileId, row, on, event);
+    const turn = before ? before.catch(() => undefined).then(run) : run();
+    const done = turn.finally(() => {
+      if (this.#files.get(file) === done) this.#files.delete(file);
+    });
+    this.#files.set(file, done);
+    return done;
+  }
+
+  async #switch(profileId: ProfileId, clickedRow: ToolRow, on: boolean, event: UserEvent): Promise<void> {
+    // The row as the last answer has it: its etag is its file's now.
+    const row = this.view?.rows.find((r) => r.id === clickedRow.id) ?? clickedRow;
+    const result =
+      this.profileId !== profileId
+        ? null
+        : await this.own((confirmed) => this.#port.set(profileId, row.id, on, row.etag, confirmed));
     this.busy.delete(row.id);
     if (this.profileId !== profileId || result === null) return;
     if (result.status === 'ok') return this.took(result.data);
-    const project = rowProject(row);
-    if (result.error.code === 'trustRequired' && project) {
-      this.#deps.askTrust(project, () => this.set(row, on, event));
-      return;
-    }
+    if (this.#trust(rowProject(row), result.error, () => this.set(row, on, event))) return;
     this.failed.set(row.id, { error: result.error, on });
     // The file may have changed or the row gone: what is shown is what is there.
     if (['settingsChanged', 'unknownRow', 'notFound'].includes(result.error.code ?? '')) await this.read();
+  }
+
+  /** A project's command refused because its folder's trust does not match (2.7): the trust dialog
+   * opens, and `resume` runs after "Trust this folder". Whether it was that refusal. */
+  #trust(project: ProjectId | null, error: CommandError, resume: () => Promise<unknown>): boolean {
+    if (!untrusted(error, project)) return false;
+    this.#deps.askTrust(project, resume);
+    return true;
   }
 
   /** "Try again" of a row whose change failed. */
@@ -320,6 +347,9 @@ export class ToolsStore {
     if (result === null) return;
     if (result.status === 'error') {
       flow.error = result.error;
+      this.#trust(rowProject(flow.row), result.error, () =>
+        this.remove === flow ? this.confirmRemove(event) : Promise.resolve(),
+      );
       return;
     }
     this.remove = null;
@@ -381,7 +411,13 @@ export class ToolsStore {
     } else {
       flow.error = result.error;
       flow.phase = 'failed';
+      this.#trust(rowProject(row), result.error, () => this.#reopen(flow, event));
     }
+  }
+
+  /** The options of the same plugin again (after the trust dialog), while their dialog is open. */
+  #reopen(flow: OptionsFlow, event: UserEvent): Promise<void> {
+    return this.options === flow ? this.openOptions(flow.row, event) : Promise.resolve();
   }
 
   closeOptions(): void {
@@ -410,6 +446,8 @@ export class ToolsStore {
     if (result.status !== 'ok') {
       flow.error = result.error;
       flow.phase = 'failed';
+      // What was typed is gone: after the trust dialog the form opens again to be filled.
+      this.#trust(rowProject(flow.row), result.error, () => this.#reopen(flow, event));
       return;
     }
     flow.result = result.data;
@@ -434,6 +472,9 @@ export class ToolsStore {
     } else {
       flow.error = result.error;
       flow.phase = 'failed';
+      this.#trust(rowProject(row), result.error, () =>
+        this.update === flow ? this.startUpdate(row) : Promise.resolve(),
+      );
     }
   }
 
@@ -459,6 +500,7 @@ export class ToolsStore {
       )
         return;
     }
+    const asked = flow.phase;
     flow.phase = 'running';
     flow.error = null;
     const project = rowProject(flow.row);
@@ -467,12 +509,19 @@ export class ToolsStore {
       this.#port.run(profileId, project, action, false, confirmed),
     );
     if (result === null) {
-      flow.phase = 'review';
+      flow.phase = asked;
       return;
     }
     if (result.status !== 'ok') {
       flow.error = result.error;
       flow.phase = 'failed';
+      // Nothing ran: after "Trust this folder" the same command runs.
+      this.#trust(project, result.error, () => {
+        if (this.update !== flow || flow.phase !== 'failed' || flow.action !== action)
+          return Promise.resolve();
+        flow.phase = asked;
+        return this.confirmUpdate(event);
+      });
       return;
     }
     flow.outcome = result.data;
@@ -529,6 +578,9 @@ export class ToolsStore {
     if (result.status === 'error') {
       flow.error = result.error;
       flow.phase = 'failed';
+      this.#trust(flow.target.projectId, result.error, () =>
+        this.signIn === flow && flow.phase === 'failed' ? this.#signIn(profileId, flow) : Promise.resolve(),
+      );
       return;
     }
     flow.cancel = result.data.cancel;

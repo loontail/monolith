@@ -90,6 +90,12 @@ const refusal = (code: string | null, message: string): Result<never> => ({
   error: { kind: 'refused', code, message },
 });
 
+/** A project's command refused because its folder is not trusted as it is now (context-tools.md 2.7):
+ * the trust dialog opens, and the step runs again after "Trust this folder". */
+export function untrusted(error: CommandError, project: ProjectId | null): project is ProjectId {
+  return error.code === 'trustRequired' && project !== null;
+}
+
 // ---------------------------------------------------------------------------------------
 // MCP server
 // ---------------------------------------------------------------------------------------
@@ -323,17 +329,20 @@ export class ServerAdd {
     if (!request) return;
     this.phase = 'planning';
     this.error = null;
-    const result = await this.ctx.port().plan(this.ctx.profileId, projectOf(this.place), request);
+    const project = projectOf(this.place);
+    const result = await this.ctx.port().plan(this.ctx.profileId, project, request);
     if (this.phase !== 'planning') return;
     if (result.status === 'ok') {
       this.request = request;
       this.plan = result.data;
       this.gate.show();
       this.phase = 'review';
-    } else {
-      this.error = result.error;
-      this.phase = 'form';
+      return;
     }
+    this.error = result.error;
+    this.phase = 'form';
+    if (untrusted(result.error, project))
+      this.ctx.askTrust(project, () => (this.phase === 'form' ? this.review(event) : Promise.resolve()));
   }
 
   /** "Back": the form again; what was shown no longer runs. */
@@ -352,7 +361,11 @@ export class ServerAdd {
     const project = projectOf(this.place);
     const share = request.scope === 'project';
     this.phase = 'running';
+    this.error = null;
     running(true);
+    // After "Trust this folder" the same plan runs.
+    const again = () =>
+      this.phase === 'review' && this.request === request ? this.confirm(event, running) : Promise.resolve();
     const replaces = this.replaces;
     if (replaces && !this.removed) {
       const gone = await this.#removeOld(replaces);
@@ -360,6 +373,8 @@ export class ServerAdd {
         running(false);
         this.error = gone.error;
         this.phase = 'review';
+        const old = rowProject(replaces);
+        if (untrusted(gone.error, old)) this.ctx.askTrust(old, again);
         return;
       }
       this.removed = true;
@@ -368,21 +383,26 @@ export class ServerAdd {
       this.ctx.port().add(this.ctx.profileId, project, request, share, confirmed),
     );
     running(false);
-    if (result === null) {
-      this.phase = 'review';
-      return;
-    }
-    const ok = result.status === 'ok' && result.data.ok;
-    // Whatever it said, nothing typed stays; a failed add of an Edit keeps it for Save.
-    if (ok || !replaces) this.wipe(ok);
-    if (result.status !== 'ok') {
+    if (result === null) this.phase = 'review';
+    else if (result.status === 'error' && untrusted(result.error, project)) {
+      // Nothing ran: the plan stays for the run after the trust dialog.
       this.error = result.error;
-      this.phase = 'failed';
-      return;
+      this.phase = 'review';
+      this.ctx.askTrust(project, again);
+    } else {
+      const ok = result.status === 'ok' && result.data.ok;
+      // Whatever it said, nothing typed stays; a failed add of an Edit keeps it for Save.
+      if (ok || !replaces) this.wipe(ok);
+      if (result.status === 'ok') {
+        this.outcome = result.data;
+        this.phase = ok ? 'added' : 'failed';
+      } else {
+        this.error = result.error;
+        this.phase = 'failed';
+      }
     }
-    this.outcome = result.data;
-    this.phase = ok ? 'added' : 'failed';
-    await this.ctx.read();
+    // The page shows what is there: an Edit's server is gone already, whatever the add said.
+    if (this.removed || result?.status === 'ok') await this.ctx.read();
   }
 
   async #removeOld(row: ToolRow): Promise<Result<null>> {
@@ -565,11 +585,15 @@ export class PluginAdd {
       this.preview = result.data;
       this.gate.show();
       this.phase = 'review';
-    } else {
-      this.error = result.error;
-      this.phase = 'review';
-      this.preview = null;
+      return;
     }
+    this.error = result.error;
+    this.phase = 'review';
+    this.preview = null;
+    if (untrusted(result.error, project))
+      this.ctx.askTrust(project, () =>
+        this.change === change && this.phase === 'review' ? this.plan(change) : Promise.resolve(),
+      );
   }
 
   /** The install's place changed: its plan again. */
@@ -606,6 +630,7 @@ export class PluginAdd {
     }
     const project = action.kind === 'install' ? projectOf(this.place) : null;
     const share = action.kind === 'install' && action.scope === 'project';
+    const asked = this.phase;
     this.phase = 'running';
     this.error = null;
     running(true);
@@ -614,17 +639,16 @@ export class PluginAdd {
     );
     running(false);
     if (result === null) {
-      this.phase = 'review';
+      this.phase = asked;
       return;
     }
     if (result.status === 'error') {
-      if (result.error.code === 'trustRequired' && project) {
-        this.phase = 'review';
-        this.ctx.askTrust(project, () => this.confirm({ isTrusted: true }, running));
-        return;
-      }
       this.error = result.error;
-      this.phase = 'review';
+      this.phase = asked;
+      if (untrusted(result.error, project))
+        this.ctx.askTrust(project, () =>
+          this.action === action && this.phase === asked ? this.confirm(event, running) : Promise.resolve(),
+        );
       return;
     }
     this.outcome = result.data;
