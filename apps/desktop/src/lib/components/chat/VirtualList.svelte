@@ -226,6 +226,11 @@
     anchors = [{ key, offset: (tops[i] as number) - scroller.scrollTop }];
   }
 
+  /** The list takes the keys, where it is. */
+  export function focus(): void {
+    scroller?.focus({ preventScroll: true });
+  }
+
   /** "To the end". */
   export function scrollToBottom(): void {
     stick = true;

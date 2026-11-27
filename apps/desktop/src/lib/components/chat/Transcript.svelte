@@ -154,7 +154,9 @@
     if (sent !== null) void tick().then(() => list?.scrollToBottom());
   });
 
+  /** "To the end", which goes once the end shows: the keys stay in the conversation (chat.md 2.22). */
   export function toEnd(): void {
+    list?.focus();
     list?.scrollToBottom();
   }
 
