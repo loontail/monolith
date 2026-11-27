@@ -11,7 +11,7 @@ import { resolveAccount } from '$lib/accounts/resolve';
 import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
 import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
-import RefusalCard from '$lib/components/session/RefusalCard.svelte';
+import RefusalNotice from '$lib/components/chat/dock/RefusalNotice.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
 import { REFUSAL_CODES } from '$lib/sessions/state';
@@ -56,28 +56,35 @@ describe('R1: refusals and limit notices offer no account', () => {
     expect(REFUSAL_CODES.length).toBeGreaterThan(15);
     for (const code of [...REFUSAL_CODES, 'somethingNew']) {
       const error: CommandError = { kind: 'refused', code, message: 'the runtime’s words' };
-      for (const props of [
-        { error, chat: 's1', account: 'Work', idle: [] },
-        { error, chat: null, account: 'Work', idle: [{ sessionId: 's2', title: 'Idle one' }] },
-      ]) {
-        const markup = show(RefusalCard, {
-          ...props,
-          onDismiss: () => {},
-          onSignIn: () => {},
-          onRetry: () => {},
-          onOpenCli: () => {},
+      for (const onstop of [() => {}, undefined]) {
+        const markup = show(RefusalNotice, {
+          error,
+          account: 'Work',
+          idle: async () => ({ status: 'ok', data: [{ sessionId: 's2', title: 'Idle one' }] }),
+          onsignin: () => {},
+          onretry: () => {},
+          onprogram: () => {},
+          onstopidle: () => {},
+          onstop,
+          onnewchat: () => {},
+          onclose: () => {},
         });
         expect(markup, code).not.toMatch(ACCOUNT_ACTIONS);
         expect(markup, code).not.toMatch(OTHER_ACCOUNTS);
+        // One line, at most one action (chat.md 2.7).
+        expect(buttons(markup).length, code).toBeLessThanOrEqual(1);
         for (const b of buttons(markup))
           expect(
             [
               'Sign in',
               'Try again',
-              'Open Settings › About',
-              'Stop idle chats of Work',
+              'How to install',
+              'How to update',
+              // The cap stops idle chats of the same account only.
+              'Stop idle chats',
               // W2-10: a chat held by its background work stops itself, nothing else.
-              'Stop',
+              'Stop it',
+              'New chat',
             ],
             `${code}: ${b}`,
           ).toContain(b);
@@ -166,12 +173,10 @@ describe('R1-R5: where an account can change (source scan)', () => {
     );
     expect(limitUi).toEqual(
       expect.arrayContaining([
-        'components/session/RefusalCard.svelte',
-        'components/session/CapRefusal.svelte',
+        'components/chat/dock/RefusalNotice.svelte',
         'components/chat/rows/TurnLineRow.svelte',
         'components/chat/dock/ComposerNotice.svelte',
         'components/chat/panel/UsageTab.svelte',
-        'components/composer/WarningBanner.svelte',
         'components/inbox/InboxView.svelte',
       ]),
     );
@@ -202,15 +207,14 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/accounts/DraftAccountChip.svelte',
     ]);
     expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
-    expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/Composer.svelte']);
+    expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/NewChat.svelte']);
     // The chat's menu names no account and continues nowhere else (chat.md 2.3).
     expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
     expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);
     // Signing in again is that account's own, from where it says so.
     expect(uses(/accounts\.signInAgain\(/u)).toEqual([
       'components/ChatView.svelte',
-      'components/Composer.svelte',
-      'components/Home.svelte',
+      'components/NewChat.svelte',
       'components/accounts/AccountMenu.svelte',
       'components/accounts/ContinueDialog.svelte',
       'components/accounts/HandOffDialog.svelte',

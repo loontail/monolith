@@ -1,66 +1,37 @@
-// English UI strings for a chat session's state pill and why a start or send was refused.
+// English UI strings for a chat session: why a start or a send was refused
+// (docs/design/redesign/chat.md 2.7), one sentence and at most one action each.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const session = area(['session.', 'refusal.'], {
   'session.menu': 'Chat actions',
-  'session.state.startingShort': 'Starting',
-  'session.state.working': 'Working',
-  'session.state.needsYou': 'Needs you',
-  'session.state.idle': 'Idle',
-  'session.state.error': 'Error',
-  'session.state.stopped': 'Not running',
 
+  'refusal.runtimeMissing': 'Chats are not available in this build',
+  'refusal.cliMissing': '{program} is not installed',
+  'refusal.belowGate': '{program} is too old',
+  'refusal.identity': '{account} is signed in as someone else now',
+  'refusal.chatIdentity': 'This chat started under another sign-in of {account}',
+  'refusal.bridge': 'The local bridge is not running',
+  'refusal.notSignedIn': '{account} is signed out',
+  'refusal.removed': 'This account was removed',
+  'refusal.busy': 'This chat is open elsewhere',
+  'refusal.cap': '{account} runs as many chats as it may',
+  'refusal.profileBusy': 'All chats of {account} are busy',
+  'refusal.apiKey': '{account} would use an API key',
+  'refusal.policy': 'Your organization blocks this version of {program}',
+  'refusal.backgroundWork': '{agent} is still finishing background work',
+  'refusal.worktreeRemoved': 'The worktree was removed',
+  'refusal.other': 'The message was not sent: {message}',
   'refusal.action.signIn': 'Sign in',
   'refusal.action.retry': 'Try again',
-  'refusal.action.openCli': 'Open Settings › About',
-  'refusal.action.stop': 'Stop',
-  'refusal.backgroundWork.title': 'Claude Code is finishing background work',
-  'refusal.backgroundWork.body':
-    'Its input is closed, but it keeps running until its background work ends. Stop it to send your message; the message stays in the box.',
-  'refusal.runtimeMissing.title': 'Sessions are not available in this build',
-  'refusal.runtimeMissing.body': 'The session runtime is not part of this build yet.',
-  'refusal.cliMissing.title': 'Claude Code was not found',
-  'refusal.cliMissing.body':
-    'Monolith runs the claude.exe you installed. Install Claude Code yourself, then try again.',
-  'refusal.belowGate.title': 'Claude Code is too old',
-  'refusal.belowGate.body':
-    'Update it in your own terminal (for example with “claude update”), then try again. Monolith never updates it.',
-  'refusal.identity.title': 'The sign-in does not match this account',
-  'refusal.identity.body': 'Monolith checks the sign-in before every start and refused this one:',
-  'refusal.bridge.title': 'The local bridge is not running',
-  'refusal.bridge.body': 'Chats need Monolith’s local bridge for approvals and status.',
-  'refusal.notSignedIn.title': 'This account is not signed in',
-  'refusal.notSignedIn.body': 'Sign in to start chats with it.',
-  'refusal.removed.title': 'This account was removed',
-  'refusal.removed.body': 'Its chats stay readable, but it cannot start new ones.',
-  'refusal.busy.title': 'This chat or account is busy',
-  'refusal.busy.body': 'It is already open, or the account runs as many chats as it may at once.',
-  'refusal.cap.title': 'This account runs as many chats as it may at once',
-  'refusal.cap.body':
-    'These chats of {account} are idle. Stop them to make room; each one continues when you send to it again.',
-  'refusal.cap.bodyNoAccount':
-    'These chats of this account are idle. Stop them to make room; each one continues when you send to it again.',
-  'refusal.cap.approvals': 'Approvals you gave in these chats will be asked again.',
-  'refusal.cap.stop': 'Stop idle chats of {account}',
-  'refusal.cap.stopNoAccount': 'Stop the idle chats',
-  'refusal.cap.loading': 'Looking for idle chats…',
-  'refusal.cap.none': 'None of its chats is idle any more.',
-  'refusal.cap.untitled': 'Untitled chat',
-  'refusal.cap.list': 'Idle chats to stop',
-  'refusal.profileBusy.title': 'All chats of this account are busy',
-  'refusal.profileBusy.body':
-    'It runs as many chats as it may at once, and each of them is working, waiting for you or running background work. Try again when one of them is idle.',
-  'refusal.chatIdentity.title': 'This chat started under a different sign-in',
-  'refusal.chatIdentity.body':
-    'This account is signed in as someone else now than when the chat started, so it cannot continue here. The chat stays readable.',
-  'refusal.chatIdentity.titleNamed': 'This chat started under another sign-in of {account}',
-  'refusal.chatIdentity.bodyNamed':
-    '{account} is signed in to a different account now than when this chat started, so the chat cannot continue under it. The chat stays readable.',
-  'refusal.other.title': 'The chat could not start',
-  'refusal.other.body': 'Claude Code reported:',
-  'refusal.apiKey.title': 'This chat would use an API key',
-  'refusal.apiKey.body':
-    'Chats run only on the account’s subscription sign-in; Claude Code reported another key source.',
+  'refusal.action.install': 'How to install',
+  'refusal.action.update': 'How to update',
+  'refusal.action.stop': 'Stop it',
+  'refusal.action.newChat': 'New chat',
+  'refusal.action.stopIdle': 'Stop idle chats',
+  'refusal.idle.label': 'Idle chats of {account}',
+  'refusal.idle.none': 'No idle chats',
+  'refusal.idle.untitled': 'Untitled chat',
+  'refusal.idle.all': 'Stop all',
 });

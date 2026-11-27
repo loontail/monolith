@@ -8525,6 +8525,11 @@ export type SettingKey =
  */
 "chat.checklist" | 
 /**
+ *  The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
+ *  starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
+ */
+"chat.defaults.claude" | 
+/**
  *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
  *  "merge". A branch's own `branch.<name>.rebase` wins.
  */
@@ -9862,8 +9867,8 @@ export type Worktree_Serialize = {
 	removedAt: Timestamp | null,
 };
 
-/**  Whose roots: a chat's or a project's. */
-export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId };
+/**  Whose roots: a chat's, a project's, or those a chat started in a worktree will have. */
+export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId } | { kind: "worktree"; id: WorktreeId };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

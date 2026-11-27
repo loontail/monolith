@@ -118,7 +118,7 @@ Where the build differs from the sections above, and why:
   - The title is not editable: there is no session rename command yet. The branch is not shown (as in UI v2).
   - A `queued` send has two outcomes: queued by Claude Code (`written: true`, the draft clears) and kept as a draft (`written: false`). [Send now] appears for a kept draft only while the session is idle; nothing is ever sent later on its own.
   - Home Send (or Enter) starts the chat. The runtime takes no first prompt, so the text becomes the new chat's draft, kept in memory only (a UI reload drops it).
-  - Esc interrupts only while a turn runs and the terminal does not have focus; Esc in the composer does the same.
+  - Stop is the composer's button and Ctrl+. (docs/design/redesign/chat.md H10); Esc never stops a turn, it closes an open list only.
   - Stop is graceful; when the CLI stays, a banner offers End process (the forced stop).
   - Chat mode shows Split while the session is starting, blocked on a dialog Monolith cannot show, or the bridge is silent (brief §4.2 terminal visibility).
   - The Chat tab is the event timeline: prompts, assistant lines, tool calls, card events, turns, start and exit, warnings.

@@ -1,30 +1,14 @@
 <script lang="ts">
-  // The message box of the home screen and the chat (docs/design/chat-structured.md 5): it
-  // grows with its text; Enter sends, Shift+Enter adds a line; pasted or dropped images
-  // become attachments; `/` opens the command menu; while a turn runs, Send becomes Stop
-  // and Esc interrupts. Every send and stop is the user's key or click.
-  //
-  // W2-07a: pasted text stays text, also when Office adds a picture of it, and Ctrl+Shift+V
-  // pastes that picture as an image (CU-17); the `/` menu is an ARIA 1.2 combobox (CU-22)
-  // that lists up to 200 commands with "N more, keep typing" (CU-10), in the layout above
-  // the box so it does not cover the conversation's last answer (P2-10).
-  //
-  // W3-02c: the menu (SlashMenu.svelte) groups the commands by source, recently sent ones
-  // first, matches the typed word fuzzily on names, aliases and descriptions, and hides the
-  // commands that need the terminal. A send records its command as recently used.
-  //
-  // W3-06b: `@` at the caret opens the file picker (AtPicker.svelte, its matches from
-  // `mentions`, 150 ms after the typing pauses); a pick inserts `@path`. PDFs and UTF-8 text
-  // files attach as documents beside images, and their chips say how they are sent.
-  import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import Paperclip from '@lucide/svelte/icons/paperclip';
-  import Square from '@lucide/svelte/icons/square';
-  import UserCheck from '@lucide/svelte/icons/user-check';
+  // The message box of New chat and of a chat (docs/design/redesign/chat.md 2.0, 2.1, 2.9, 2.11):
+  // the draft's files over its text, which grows to ten lines, and a row of Attach, the caller's
+  // chips and its end (Stop, Send). Send and New line are the keymap's; Up in an empty box edits the
+  // last queued message. `/` at the start opens the command list, `@` the file list; an open list
+  // owns Esc, and Esc never does anything else here. Files come by Attach, paste and drop. Every
+  // send is the user's key or click.
   import { untrack, type Snippet } from 'svelte';
-  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import { FilePick, IconButton, Popover, PickControl, Textarea } from '$lib/components/ui';
+  import { Paperclip } from '$lib/components/ui/icons';
   import {
-    COMPOSER_MAX_LINES,
     composerKey,
     MAX_ATTACHMENTS,
     pasteAction,
@@ -32,101 +16,112 @@
     slashMenu,
     slashQuery,
     type DraftAttachment,
-    type SlashMenuView,
+    type SlashItem,
   } from '$lib/chat/composer';
+  import { draftProblem, NotText, readDraft } from '$lib/chat/drafts';
   import type { SlashCommand } from '$lib/chat/events';
+  import { atQuery, pickMention } from '$lib/chat/mentions';
+  import { MentionError, type MentionItem, type MentionSource } from '$lib/chat/mentionSource';
   import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
+  import { keymap } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import SlashMenu from './SlashMenu.svelte';
-  import { draftProblem, NotText, readDraft } from '$lib/chat/drafts';
-  import { atQuery, pickMention } from '$lib/chat/mentions';
-  import type { MentionItem, MentionSource } from '$lib/chat/mentionSource';
-  import AttachmentChips from './AttachmentChips.svelte';
+  import DraftFiles from './DraftFiles.svelte';
+  import MentionList from './MentionList.svelte';
+  import SlashList from './SlashList.svelte';
+  import { provideWidth } from './width';
+
+  /** What the `/` list offers. */
+  export interface Commands {
+    items: readonly SlashCommand[];
+    /** Commands that need the terminal: never listed. */
+    hidden?: readonly string[];
+    /** Init's skills: a bare name among them is the project's. */
+    skills?: readonly string[];
+    /** The CLI has not said its commands yet. */
+    loading?: boolean;
+  }
 
   let {
     value,
-    attachments = [],
-    commands = [],
-    hiddenCommands = [],
-    skills = [],
-    mentions = null,
+    files,
     placeholder,
     label,
+    tall = false,
     disabled = false,
-    working = false,
-    canSend,
-    busy = false,
-    stopping = false,
     autofocus = false,
-    large = false,
+    focus = null,
+    lists = 'top',
+    commands = null,
+    mentions = null,
+    queued = false,
     onInput,
     onAttach,
-    onRemove,
+    onRemoveFile,
+    onProblem,
     onSend,
-    onStop,
+    onEditQueued,
+    onFocused,
     chips,
-    sendLabel,
-    sendAction = null,
+    end,
   }: {
     value: string;
-    attachments?: DraftAttachment[];
-    commands?: SlashCommand[];
-    /** Commands that need the terminal (init `terminalSlashCommands`): not in the menu. */
-    hiddenCommands?: readonly string[];
-    /** Init's skills: a bare command name among them is the user's or the project's. */
-    skills?: readonly string[];
-    /** Where the `@` picker's matches come from (null: no picker). */
-    mentions?: MentionSource | null;
+    files: readonly DraftAttachment[];
     placeholder: string;
     label: string;
+    /** New chat's taller box. */
+    tall?: boolean;
+    /** The box and its row take nothing (a start on its way, no runtime). */
     disabled?: boolean;
-    working?: boolean;
-    canSend: boolean;
-    busy?: boolean;
-    stopping?: boolean;
+    /** The box takes the focus when it comes, unless something else has it. */
     autofocus?: boolean;
-    /** The home screen's taller box. */
-    large?: boolean;
+    /** A request for the focus, the caret at a place (Edit of a queued message): taken once. */
+    focus?: { caret: number; n: number } | null;
+    /** Where the `/` and `@` lists open: above the box in a chat, below it in New chat when they fit. */
+    lists?: 'top' | 'bottom';
+    /** The `/` list; null: none. */
+    commands?: Commands | null;
+    /** Where the `@` list's matches come from; null: no list. */
+    mentions?: MentionSource | null;
+    /** A message waits in the queue (Up in an empty box edits it). */
+    queued?: boolean;
     onInput: (text: string) => void;
-    onAttach?: (added: DraftAttachment[]) => void;
-    onRemove?: (id: string) => void;
+    onAttach: (added: DraftAttachment[]) => void;
+    onRemoveFile: (id: string) => void;
+    /** A file that cannot be attached: one sentence for the composer's notice. */
+    onProblem: (text: string) => void;
+    /** The send key (the caller decides whether it sends). */
     onSend: () => void;
-    onStop?: () => void;
+    onEditQueued?: () => void;
+    /** The focus request was taken: the caller lets it go. */
+    onFocused?: () => void;
+    /** After Attach: the chips. */
     chips?: Snippet;
-    sendLabel?: string;
-    /**
-     * Send replaced by a labelled action, run only by its click (W3-04: "Sign in to
-     * <account>" while the chosen account is signed out; Enter does nothing then).
-     */
-    sendAction?: { label: string; run: () => void } | null;
+    /** At the right: the context figure, Stop, Send. */
+    end?: Snippet;
   } = $props();
 
   const t = i18n.t;
-  const uid = $props.id();
-  const listId = `${uid}-commands`;
-  const optionId = (i: number) => `${uid}-command-${i}`;
-  let box: HTMLTextAreaElement | undefined = $state();
-  let fileInput: HTMLInputElement | undefined = $state();
+  let box = $state<HTMLTextAreaElement | null>(null);
+  let card = $state<HTMLElement | null>(null);
+  /** The card's content box: the chips give way to their icons in a narrow one. */
+  let rect = $state.raw<DOMRectReadOnly | undefined>();
+  provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
   let caret = $state(0);
-  let menuIndex = $state(0);
-  let menuClosed = $state(false);
   let dragging = $state(false);
-  let problem = $state<string | null>(null);
-  /** A muted hint under the box (a text paste that also carried a picture). */
-  let hint = $state<string | null>(null);
-  /** The next paste comes from Ctrl+Shift+V: its picture attaches (CU-17). */
+  /** The lists stay inside the tab's view: they never cover the tab strip. */
+  let bounds = $derived(card?.closest('[data-tab-view]') ?? null);
+  /** The next paste comes from Ctrl+Shift+V: its picture attaches. */
   let pasteAsImage = false;
 
-  let query = $derived(menuClosed ? null : slashQuery(value, caret));
-  let listed = $derived<SlashMenuView>(
-    query === null
-      ? { sections: [], matches: [], more: 0 }
-      : slashMenu(commands, query, { recents: recentCommands.list, hidden: hiddenCommands, skills }),
-  );
-  let matches = $derived(listed.matches);
-  let menu = $derived(query !== null && commands.length > 0);
+  // ---- Focus ----
+
+  /** Nothing else has the focus: no field, dialog or menu would lose it. */
+  function free(): boolean {
+    const at = document.activeElement;
+    return at === null || at === document.body || (card?.contains(at) ?? false);
+  }
 
   // The box takes the focus when it comes, or comes back, and nothing else: what the focus handlers
   // read while it moves (a tooltip's) is no reason to take it again. Behind a modal window or dialog it
@@ -135,39 +130,104 @@
     if (!autofocus || !box || disabled) return;
     const field = box;
     untrack(() => {
-      if (!modalOpen()) field.focus();
+      if (free() && !modalOpen()) field.focus({ preventScroll: true });
     });
   });
 
-  // The `@` picker: open while the word at the caret starts with `@` (and no `/` menu).
-  const atListId = `${uid}-mentions`;
-  const atOptionId = (i: number) => `${uid}-mention-${i}`;
-  let atClosed = $state(false);
-  let atIndex = $state(0);
+  // A request is taken once: what is typed after it is no new request, nor is the box coming back.
+  let focusTaken: object | null = null;
+  $effect(() => {
+    const request = focus;
+    const el = box;
+    if (!request || !el || request === focusTaken) return;
+    focusTaken = request;
+    untrack(() => {
+      const to = Math.min(request.caret, value.length);
+      queueMicrotask(() => {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(to, to);
+        caret = to;
+        onFocused?.();
+      });
+    });
+  });
+
+  function setText(text: string, at: number): void {
+    onInput(text);
+    queueMicrotask(() => {
+      if (!box) return;
+      box.setSelectionRange(at, at);
+      caret = at;
+    });
+  }
+
+  // ---- The `/` list ----
+
+  const slash = new PickControl({ tab: true });
+  /** The word whose list Esc or a pick closed: it stays closed until the word changes. */
+  let slashDone = $state<string | null>(null);
+  let slashWord = $derived(commands ? slashQuery(value, caret) : null);
+  let slashView = $derived(
+    slashWord === null || !commands
+      ? { sections: [], matches: [], more: 0 }
+      : slashMenu(commands.items, slashWord, {
+          recents: recentCommands.list,
+          hidden: commands.hidden ?? [],
+          skills: commands.skills ?? [],
+        }),
+  );
+  let slashOpen = $derived(
+    slashWord !== null &&
+      slashWord !== slashDone &&
+      !disabled &&
+      ((commands?.items.length ?? 0) > 0 || commands?.loading === true),
+  );
+
+  function pickCommand(item: SlashItem): void {
+    const next = pickSlash(value, item.name);
+    slashDone = next.text.match(/^\/(\S*)/u)?.[1] ?? '';
+    setText(next.text, next.caret);
+    box?.focus();
+  }
+
+  // ---- The `@` list ----
+
+  const at = new PickControl({ tab: true });
+  let atDone = $state<string | null>(null);
+  let atWord = $derived(mentions && !slashOpen ? atQuery(value, caret) : null);
+  let atOpen = $derived(atWord !== null && atWord.query !== atDone && !disabled);
   let atItems = $state.raw<MentionItem[]>([]);
   let atLoading = $state(false);
-  let at = $derived(mentions && !atClosed && !disabled ? atQuery(value, caret) : null);
-  let atOpen = $derived(at !== null && !(query !== null && commands.length > 0));
-  // The box is a combobox while the chat has commands for its `/` menu or the `@` picker
-  // shows (ARIA 1.2).
-  let combobox = $derived(commands.length > 0 || atOpen);
+  let atFailed = $state<string | null>(null);
+  let atTry = $state(0);
+
   $effect(() => {
     const source = mentions;
-    const q = atOpen ? at?.query : null;
-    if (!source || q === null || q === undefined) {
+    const query = atOpen ? atWord?.query : undefined;
+    void atTry;
+    if (!source || query === undefined) {
       atItems = [];
+      atFailed = null;
       return;
     }
     atLoading = true;
     let alive = true;
-    // Asked when the typing pauses (D1: at most one request per pause).
+    // Asked when the typing pauses.
     const timer = setTimeout(() => {
-      void source.suggest(q).then((items) => {
-        if (!alive) return;
-        atItems = items;
-        atIndex = 0;
-        atLoading = false;
-      });
+      source.suggest(query).then(
+        (items) => {
+          if (!alive) return;
+          atItems = items;
+          atFailed = null;
+          atLoading = false;
+        },
+        (e: unknown) => {
+          if (!alive) return;
+          atItems = [];
+          atFailed = e instanceof MentionError ? e.message : String(e);
+          atLoading = false;
+        },
+      );
     }, 150);
     return () => {
       alive = false;
@@ -175,337 +235,238 @@
     };
   });
 
-  function pickAt(item: MentionItem): void {
-    if (!at) return;
+  function pickFile(item: MentionItem): void {
+    const word = atWord;
+    if (!word) return;
     if (item.isDir) {
-      // A folder: its contents next, without a space.
-      const text = `${value.slice(0, at.start)}@${item.path}${value.slice(caret)}`;
-      setText(text, at.start + item.path.length + 1);
+      // A folder: its contents next.
+      setText(
+        `${value.slice(0, word.start)}@${item.path}${value.slice(caret)}`,
+        word.start + item.path.length + 1,
+      );
     } else {
-      const next = pickMention(value, caret, at.start, item.path);
+      const next = pickMention(value, caret, word.start, item.path);
+      atDone = null;
       setText(next.text, next.caret);
-      atClosed = true;
     }
     box?.focus();
   }
 
-  // A new query starts at the first match.
-  $effect(() => {
-    void query;
-    menuIndex = 0;
-  });
+  // ---- Keys and text ----
 
-  // The active row stays in sight while the arrows move through a long menu.
-  $effect(() => {
-    if (!menu || matches.length === 0) return;
-    document.getElementById(optionId(menuIndex))?.scrollIntoView({ block: 'nearest' });
-  });
-
-  /** The user's Enter or click: the command it starts with becomes recently used. */
-  function send(): void {
-    recentCommands.note(value, commands);
-    onSend();
-  }
-
-  function setText(text: string, at?: number): void {
-    onInput(text);
-    queueMicrotask(() => {
-      if (!box || at === undefined) return;
-      box.setSelectionRange(at, at);
-      caret = at;
+  function onkeydown(e: KeyboardEvent): void {
+    pasteAsImage = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyV';
+    const key = composerKey(e, {
+      action: keymap.match(e, { terminal: false, modal: false, chat: true }),
+      empty: value === '' && files.length === 0,
+      queued,
     });
-  }
-
-  function pick(command: string): void {
-    const next = pickSlash(value, command);
-    setText(next.text, next.caret);
-    menuClosed = true;
-    box?.focus();
-  }
-
-  function onkeydown(event: KeyboardEvent): void {
-    pasteAsImage = event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyV';
-    const atKeys = atOpen && atItems.length > 0;
-    const key = composerKey(event, { working, menu: (menu && matches.length > 0) || atKeys });
     if (!key) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (atKeys && key.startsWith('menu')) {
-      if (key === 'menuUp') atIndex = (atIndex - 1 + atItems.length) % atItems.length;
-      else if (key === 'menuDown') atIndex = (atIndex + 1) % atItems.length;
-      else if (key === 'menuPick') {
-        const item = atItems[atIndex];
-        if (item) pickAt(item);
-      } else atClosed = true;
-      return;
-    }
-    switch (key) {
-      case 'send':
-        if (canSend && !busy) send();
-        break;
-      case 'newline': {
-        if (!box) return;
-        const { selectionStart: s, selectionEnd: e } = box;
-        setText(`${value.slice(0, s)}\n${value.slice(e)}`, s + 1);
-        break;
-      }
-      case 'interrupt':
-        onStop?.();
-        break;
-      case 'menuUp':
-        menuIndex = (menuIndex - 1 + matches.length) % matches.length;
-        break;
-      case 'menuDown':
-        menuIndex = (menuIndex + 1) % matches.length;
-        break;
-      case 'menuPick': {
-        const command = matches[menuIndex];
-        if (command) pick(command.name);
-        break;
-      }
-      case 'menuClose':
-        menuClosed = true;
-        break;
-    }
+    e.preventDefault();
+    if (key === 'send') {
+      if (value.startsWith('/')) recentCommands.note(value, [...(commands?.items ?? [])]);
+      onSend();
+    } else if (key === 'newline' && box) {
+      const { selectionStart: s, selectionEnd: end } = box;
+      setText(`${value.slice(0, s)}\n${value.slice(end)}`, s + 1);
+    } else if (key === 'editQueued') onEditQueued?.();
   }
 
-  function oninput(event: Event & { currentTarget: HTMLTextAreaElement }): void {
-    menuClosed = false;
-    atClosed = false;
-    hint = null;
-    caret = event.currentTarget.selectionStart;
-    onInput(event.currentTarget.value);
+  function oninput(e: Event & { currentTarget: HTMLTextAreaElement }): void {
+    caret = e.currentTarget.selectionStart;
+    onInput(e.currentTarget.value);
+    slash.typed();
+    at.typed();
   }
 
-  function onselect(): void {
+  function where(): void {
     if (box) caret = box.selectionStart;
   }
 
-  /** Images, PDFs and text files the user pasted, dropped or picked. */
-  async function attach(files: readonly File[]): Promise<void> {
-    if (!onAttach) return;
-    problem = null;
+  /**
+   * The focus left the box for another control (Tab, a click elsewhere): the open lists close. A
+   * press in a list keeps the focus in the box; the window losing the focus is no leaving.
+   */
+  function onblur(): void {
+    if (!document.hasFocus()) return;
+    if (slashOpen) slashDone = slashWord;
+    if (atOpen) atDone = atWord?.query ?? null;
+  }
+
+  /** A press in a list never takes the focus from the box. */
+  function keepFocus(e: MouseEvent): void {
+    e.preventDefault();
+  }
+
+  // ---- Files ----
+
+  /** Images, PDFs and text files the user picked, pasted or dropped. */
+  async function attach(picked: readonly File[]): Promise<void> {
     const added: DraftAttachment[] = [];
-    let bytes = attachments.reduce((n, a) => n + a.size, 0);
-    for (const file of files) {
-      const why = draftProblem(file, attachments.length + added.length, bytes);
-      if (why === 'type') problem = t('composer.attach.type');
-      else if (why === 'size') problem = t('composer.attach.size', { name: file.name || 'file' });
-      else if (why === 'count') problem = t('composer.attach.count', { max: MAX_ATTACHMENTS });
-      else if (why === 'total') problem = t('composer.attach.total');
+    let bytes = files.reduce((n, a) => n + a.size, 0);
+    let problem: string | null = null;
+    for (const file of picked) {
+      const name = file.name || t('composer.file.unnamed');
+      const why = draftProblem(file, files.length + added.length, bytes);
+      if (why === 'type') problem = t('composer.file.type', { name });
+      else if (why === 'size') problem = t('composer.file.size', { name });
+      else if (why === 'count') problem = t('composer.file.count', { max: MAX_ATTACHMENTS });
+      else if (why === 'total') problem = t('composer.file.total');
       if (why) continue;
       try {
         added.push(await readDraft(file));
         bytes += file.size;
       } catch (e) {
         problem =
-          e instanceof NotText
-            ? t('composer.attach.notText', { name: file.name })
-            : t('composer.attach.type');
+          e instanceof NotText ? t('composer.file.notText', { name }) : t('composer.file.type', { name });
       }
     }
     if (added.length > 0) onAttach(added);
+    if (problem) onProblem(problem);
   }
 
-  function onpaste(event: ClipboardEvent): void {
+  function onpaste(e: ClipboardEvent): void {
     const asImage = pasteAsImage;
     pasteAsImage = false;
-    const files = [...(event.clipboardData?.files ?? [])];
-    if (files.length === 0 || !onAttach) return;
+    const pasted = [...(e.clipboardData?.files ?? [])];
+    if (pasted.length === 0) return;
     const action = pasteAction({
-      files: files.length,
-      text: event.clipboardData?.getData('text/plain') ?? '',
+      files: pasted.length,
+      text: e.clipboardData?.getData('text/plain') ?? '',
       asImage,
     });
-    // Text with a picture of it (Excel, Word, OneNote): the text pastes as usual.
-    if (action === 'text') {
-      hint = t('composer.pasteImage');
-      return;
-    }
-    event.preventDefault();
-    hint = null;
-    void attach(files);
+    // Text with a picture of it (Excel, Word, OneNote) pastes as text.
+    if (action === 'text') return;
+    e.preventDefault();
+    void attach(pasted);
   }
 
-  function ondrop(event: DragEvent): void {
+  function ondrop(e: DragEvent): void {
     dragging = false;
-    const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0 || !onAttach) return;
-    event.preventDefault();
-    void attach(files);
+    const dropped = [...(e.dataTransfer?.files ?? [])];
+    if (dropped.length === 0 || disabled) return;
+    e.preventDefault();
+    void attach(dropped);
   }
 
-  function ondragover(event: DragEvent): void {
-    if (!onAttach || !event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
+  function ondragover(e: DragEvent): void {
+    if (disabled || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
     dragging = true;
   }
 
-  const maxHeight = COMPOSER_MAX_LINES * 24 + 24;
+  function ondragleave(e: DragEvent): void {
+    if (!(e.relatedTarget instanceof Node) || !card?.contains(e.relatedTarget)) dragging = false;
+  }
+
+  const ACCEPT =
+    'image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,application/json,.md,.txt,.json,.jsonl,.csv,.tsv,.log,.yaml,.yml,.toml,.xml,.rs,.ts,.tsx,.js,.py,.go,.java,.cs,.c,.cpp,.h,.sh,.ps1,.sql,.html,.css';
 </script>
 
-<div class="@container/composer relative">
-  {#if atOpen}
-    {#await import('./AtPicker.svelte') then m}
-      <m.default
-        items={atItems}
-        loading={atLoading}
-        active={atIndex}
-        listId={atListId}
-        optionId={atOptionId}
-        onHover={(i) => (atIndex = i)}
-        onPick={pickAt}
-      />
-    {/await}
-  {:else if menu}
-    <SlashMenu
-      view={listed}
-      active={menuIndex}
-      {listId}
-      {optionId}
-      onHover={(i) => (menuIndex = i)}
-      onPick={(item) => pick(item.name)}
-    />
-  {/if}
-
-  <div
-    class={cn(
-      'relative rounded-md border border-line-strong surface-card transition-colors focus-within:border-fg',
-      dragging && 'border-fg/40',
-      disabled && 'opacity-60',
-    )}
-    role="group"
-    aria-label={label}
-    data-composer
-    data-keep-clear
-    {ondragover}
-    ondragleave={() => (dragging = false)}
-    {ondrop}
-  >
-    {#if attachments.length > 0}
-      <AttachmentChips {attachments} {onRemove} />
+<div
+  bind:this={card}
+  bind:contentRect={rect}
+  class={cn(
+    '@container/composer relative grid gap-2.5 rounded-md border border-line-strong surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors',
+    // A drag: a dashed `lineStrong` border also while the box has the focus, the hover tint, and
+    // "Drop to attach" in place of the draft and the row.
+    dragging ? 'border-dashed veil-hover' : 'focus-within:border-fg',
+  )}
+  role="group"
+  aria-label={label}
+  data-measure="composer"
+  data-composer
+  data-keep-clear
+  {ondragover}
+  {ondragleave}
+  {ondrop}
+>
+  <div class={['grid gap-2', dragging && 'opacity-0']}>
+    {#if files.length > 0}
+      <DraftFiles {files} {disabled} onremove={onRemoveFile} />
     {/if}
-
-    <textarea
-      bind:this={box}
-      class={cn(
-        'block w-full resize-none bg-transparent px-[18px] text-base leading-6 text-fg outline-none placeholder:text-faint focus-visible:outline-none disabled:cursor-not-allowed',
-        large ? 'min-h-[84px] pt-4 pb-1' : 'min-h-[52px] pt-3.5 pb-1',
-      )}
-      style:max-height="{maxHeight}px"
-      style="field-sizing: content"
-      rows="1"
+    <Textarea
+      bind:ref={box}
+      bare
+      {value}
       {placeholder}
       aria-label={label}
-      role={combobox ? 'combobox' : undefined}
-      aria-autocomplete={combobox ? 'list' : undefined}
-      aria-haspopup={combobox ? 'listbox' : undefined}
-      aria-expanded={combobox ? (menu && matches.length > 0) || (atOpen && atItems.length > 0) : undefined}
-      aria-controls={combobox && atOpen && atItems.length > 0
-        ? atListId
-        : combobox && menu && matches.length > 0
-          ? listId
-          : undefined}
-      aria-activedescendant={combobox && atOpen && atItems.length > 0
-        ? atOptionId(atIndex)
-        : combobox && menu && matches.length > 0
-          ? optionId(menuIndex)
-          : undefined}
-      {disabled}
       spellcheck="true"
-      {value}
+      {disabled}
+      minHeight={tall ? 54 : 24}
+      maxHeight={203}
       {oninput}
       {onkeydown}
       {onpaste}
-      onkeyup={onselect}
-      onclick={onselect}></textarea>
-
-    <!-- Home: the chips keep their labels and wrap to a second line (P2-5). -->
-    <div class={cn('flex items-center gap-1 px-2.5 pt-1 pb-2.5', large && 'flex-wrap gap-y-1.5')}>
-      {#if onAttach}
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props })}
-              <button
-                type="button"
-                {...props}
-                class="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
-                aria-label={t('composer.attach')}
-                {disabled}
-                onclick={() => fileInput?.click()}
-              >
-                <Paperclip class="size-4" />
-              </button>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content side="top">{t('composer.attach')}</Tooltip.Content>
-        </Tooltip.Root>
-        <input
-          bind:this={fileInput}
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,application/json,.md,.txt,.json,.jsonl,.csv,.tsv,.log,.yaml,.yml,.toml,.xml,.rs,.ts,.tsx,.js,.py,.go,.java,.cs,.c,.cpp,.h,.sh,.ps1,.sql,.html,.css"
-          multiple
-          class="hidden"
-          onchange={(e) => {
-            const files = [...(e.currentTarget.files ?? [])];
-            e.currentTarget.value = '';
-            void attach(files);
-          }}
-        />
-      {/if}
-      {@render chips?.()}
-      <span class="flex-1"></span>
-      {#if working && onStop}
-        <button
-          type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-40"
-          aria-label={t('composer.stop')}
-          title={t('composer.stop')}
-          disabled={stopping}
-          onclick={onStop}
-        >
-          {#if stopping}<LoaderCircle class="size-4 animate-spin" />{:else}<Square
-              class="size-3 fill-current"
-            />{/if}
-        </button>
-      {:else if sendAction}
-        <button
-          type="button"
-          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-label font-medium text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
-          disabled={busy || disabled}
-          data-send-action
-          onclick={sendAction.run}
-        >
-          <UserCheck class="size-3.5" strokeWidth={2.25} />{sendAction.label}
-        </button>
-      {:else}
-        <button
-          type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
-          aria-label={sendLabel ?? t('composer.send')}
-          title={sendLabel ?? t('composer.send')}
-          disabled={!canSend || busy || disabled}
-          onclick={send}
-        >
-          {#if busy}<LoaderCircle class="size-4 animate-spin" />{:else}<ArrowUp
-              class="size-4"
-              strokeWidth={2.25}
-            />{/if}
-        </button>
-      {/if}
-    </div>
-
-    {#if dragging}
-      <div
-        class="pointer-events-none absolute inset-0 grid place-items-center rounded-md bg-ground/70 text-base text-fg"
-      >
-        {t('composer.dropHint')}
-      </div>
-    {/if}
+      onkeyup={where}
+      onclick={where}
+      onselect={where}
+      {onblur}
+      {@attach slash.field}
+      {@attach at.field}
+    />
   </div>
-  {#if problem}
-    <p class="mt-1.5 px-4 text-caption text-attention" role="status">{problem}</p>
-  {:else if hint}
-    <p class="mt-1.5 px-4 text-caption text-muted" role="status" data-paste-hint>{hint}</p>
+  <div class={['-ml-1.5 flex min-w-0 items-center gap-0.5', dragging && 'opacity-0']}>
+    <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
+      {#snippet children({ open })}
+        <IconButton label={t('composer.attach')} icon={Paperclip} {disabled} tip="top" onclick={open} />
+      {/snippet}
+    </FilePick>
+    {@render chips?.()}
+    <span class="min-w-2 flex-1"></span>
+    {@render end?.()}
+  </div>
+  {#if dragging}
+    <div
+      class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
+      aria-hidden="true"
+      data-drop
+    >
+      {t('composer.drop')}
+    </div>
   {/if}
 </div>
+
+<Popover.Root bind:open={() => slashOpen, (open) => !open && (slashDone = slashWord)}>
+  <Popover.Content
+    label={t('composer.slash')}
+    width="anchor"
+    side={lists}
+    offset={6}
+    initialFocus="none"
+    anchor={card}
+    boundary={bounds}
+    onmousedown={keepFocus}
+  >
+    <SlashList
+      control={slash}
+      view={slashView}
+      query={slashWord ?? ''}
+      loading={commands?.loading}
+      onpick={pickCommand}
+    />
+  </Popover.Content>
+</Popover.Root>
+
+<Popover.Root bind:open={() => atOpen, (open) => !open && (atDone = atWord?.query ?? null)}>
+  <Popover.Content
+    label={t('composer.mention')}
+    width="anchor"
+    side={lists}
+    offset={6}
+    initialFocus="none"
+    anchor={card}
+    boundary={bounds}
+    onmousedown={keepFocus}
+  >
+    <MentionList
+      control={at}
+      query={atWord?.query ?? ''}
+      items={atItems}
+      loading={atLoading}
+      failed={atFailed}
+      onpick={pickFile}
+      onretry={() => atTry++}
+    />
+  </Popover.Content>
+</Popover.Root>

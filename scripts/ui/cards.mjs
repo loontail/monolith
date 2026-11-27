@@ -231,7 +231,7 @@ export const scenes = {
     await pause(page, 1800);
   }),
 
-  // Refusals (spec 5)
+  // Refusals (chat.md 2.7): one line, at most one action
   'refusal-cli': mock('refusal-cli,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-gate': mock('refusal-gate,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-identity': mock('refusal-identity,open:m3', (page) => typeInComposer(page, 'Continue')),
@@ -245,10 +245,19 @@ export const scenes = {
     await typeInComposer(page, 'Continue');
     await pause(page, 400);
   }),
+  // The cap's menu lists the account's idle chats; Stop all stops them and sends again.
+  'refusal-cap-menu': mock('refusal-cap,open:m1', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+    await page.locator('[data-stop-idle]').click();
+    await pause(page, 600);
+  }),
   'refusal-cap-stopped': mock('refusal-cap,open:m1', async (page) => {
     await typeInComposer(page, 'Continue');
     await pause(page, 400);
-    await page.getByRole('button', { name: /^Stop idle chats of / }).click();
+    await page.locator('[data-stop-idle]').click();
+    await pause(page, 600);
+    await page.getByRole('menuitem', { name: 'Stop all' }).click();
     await pause(page, 1500);
   }),
   'home-refusal-cap': mock('refusal-cap', async (page) => {

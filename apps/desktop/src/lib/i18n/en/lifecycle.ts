@@ -1,6 +1,6 @@
 // English UI strings for what a chat does (docs/design/redesign/chat.md 2.3, 2.14, 2.15): the chat
-// menu, why an item is off, the bar of an archived chat, the question before Archive stops work, the
-// notices of Archive, Export and Delete, the Delete and Compact dialogs, the goal chip.
+// menu, why an item is off, the question before Archive stops work, the notices of Archive, Export and
+// Delete, the Delete and Compact dialogs, the goal line.
 
 import { area } from './area';
 
@@ -16,9 +16,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.why.notStarted': 'Send a message first',
   'lifecycle.why.working': 'Wait until the turn ends',
   'lifecycle.why.empty': 'Nothing to export yet',
-
-  // The bar of an archived chat, in place of the composer.
-  'lifecycle.bar.archived': 'Archived',
 
   // Before Archive stops work.
   'lifecycle.stopArchive.title': 'Stop and archive?',
@@ -54,7 +51,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.compact.sends': 'Sends {text} as your message.',
   'lifecycle.compact.confirm': 'Compact',
 
-  'goal.chip': 'Goal: {goal}',
-  'goal.hint': 'Claude Code keeps working until this holds. Clear sends /goal clear.',
-  'goal.clear': 'Clear the goal',
+  'goal.title': 'Goal',
+  'goal.clear': 'Clear',
 });

@@ -2,7 +2,7 @@
 // files-editor.md 2.1-2.3) and the chat's previews of files (rich cards, path links, a local image,
 // the path menu and the `@` picker). The viewers' own scenes are viewers.mjs.
 
-import { findInChat, mock, openWork, pause, ref, step } from './lib.mjs';
+import { chatBox, findInChat, mock, openWork, pause, ref, step } from './lib.mjs';
 
 // ---- The Files panel ----
 
@@ -386,7 +386,7 @@ export const scenes = {
   }),
   'preview-at': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    await page.locator('textarea[aria-label="Message to Claude Code"]').click();
+    await chatBox(page).click();
     await page.keyboard.type('Look at @docs/prev');
     await pause(page, 2500);
   }),

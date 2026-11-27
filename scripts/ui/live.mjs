@@ -400,10 +400,13 @@ export const scenes = {
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
+  // New worktree from New chat's project list, picked; the chat starts in it. A worktree that runs
+  // what its trusted project runs asks nothing more (chat.md 6.7).
   'live-worktree': async (page) => {
-    await page.locator('[data-worktree-chip]').click();
+    await page.locator('[data-chip="project"]').click();
+    await pause(page, 600);
+    await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 1500);
-    await startFromHome(page, 'Hello from a worktree', 1500);
     const review = page.getByRole('button', { name: /^Review folder/ });
     if (await review.isVisible()) {
       await review.click();
@@ -411,9 +414,11 @@ export const scenes = {
       await page.getByRole('button', { name: 'Trust', exact: true }).click();
       await pause(page, 1500);
     }
-    await page.getByRole('button', { name: 'Create and start' }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await pause(page, 4000);
-    await page.getByRole('button', { name: 'Trust', exact: true }).click();
+    await startFromHome(page, 'Hello from a worktree', 1500);
+    const trust = page.getByRole('button', { name: 'Trust', exact: true });
+    if (await trust.isVisible()) await trust.click();
     await pause(page, 5000);
   },
 
@@ -432,13 +437,14 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await pause(page, 1500);
   },
-  'live-queue-takeback': async (page) => {
+  // Edit takes a queued message back into the composer, before what it holds (chat.md 2.11).
+  'live-queue-edit': async (page) => {
     await openLiveChat(page, false);
     await typeInComposer(page, 'lengthy story again');
     await pause(page, 800);
     await typeInComposer(page, 'and then take this back');
     await pause(page, 800);
-    await page.getByRole('button', { name: 'Take back' }).click();
+    await page.locator('[data-queue-edit]').first().click();
     await pause(page, 1500);
   },
 
@@ -500,20 +506,21 @@ export const scenes = {
     await pause(page, 5000);
   },
 
-  // W2-07a live (fake-claude): the Fable confirmation asks once per chat; a mode change
+  // W2-07a live (fake-claude): the credits question asks once per chat; a mode change
   // during a launch; two sends of the same words each confirmed by their own prompt; the
   // chips after an app restart (run live-chips-stored after restarting the app).
   'live-fable': async (page) => {
     await openLatestChat(page);
-    await pickChip(page, 'Model', '[data-model="fable"]');
-    const first = await page.locator('[data-fable-confirm]').count();
-    await page.locator('[data-fable-use]').click();
+    const asked = () => page.getByRole('alertdialog', { name: /^Use .*\?$/ }).count();
+    await pickChip(page, 'Model', /^Fable/);
+    const first = await asked();
+    await page.getByRole('button', { name: 'Use it' }).click();
     await pause(page, 1200);
-    await pickChip(page, 'Model', '[data-model="opus"]');
+    await pickChip(page, 'Model', /^Opus/);
     await pause(page, 1200);
-    await pickChip(page, 'Model', '[data-model="fable"]');
+    await pickChip(page, 'Model', /^Fable/);
     await pause(page, 1200);
-    const second = await page.locator('[data-fable-confirm]').count();
+    const second = await asked();
     console.log(`ui-snapshot: Fable asked ${first} then ${second} time(s)`);
   },
   'live-mode-launch': async (page) => {
@@ -525,7 +532,7 @@ export const scenes = {
     await pause(page, 2500);
     // The send resumes the chat; the mode is picked while that launch runs.
     await typeInComposer(page, 'hello again');
-    await pickChip(page, 'Permission mode', '[data-mode="plan"]');
+    await pickChip(page, 'Permission mode', /^Plan/);
     await pause(page, 5000);
     const chip = await page.getByRole('button', { name: /^Permission mode:/ }).getAttribute('aria-label');
     console.log(`ui-snapshot: after the launch the chip reads "${chip}"`);
@@ -617,7 +624,7 @@ export const scenes = {
   'live-interrupt': async (page) => {
     await openLatestChat(page);
     await typeInComposer(page, 'slow please take your time');
-    await page.getByRole('button', { name: 'Stop (Esc)' }).click();
+    await page.locator('[data-stop]').click();
     await pause(page, 2500);
   },
   'live-crash': async (page) => {
@@ -1135,7 +1142,7 @@ export const scenes = {
   // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
   'live-previews': async (page) => {
     await openLiveChat(page);
-    await page.locator('textarea[aria-label="Message to Claude Code"]').click();
+    await chatBox(page).click();
     await page.keyboard.type('previews screenshot please');
     await page.keyboard.press('Enter');
     await pause(page, 6000);
@@ -1176,10 +1183,10 @@ export const scenes = {
     await openLiveChat(page);
     await chatBox(page).click();
     await page.keyboard.type('Compare @dat');
-    await page.locator('[data-at-picker] [data-mention]').first().waitFor({ timeout: 10000 });
+    await page.locator('[data-mention-list] [role="option"]').first().waitFor({ timeout: 10000 });
     await pause(page, 600);
     await shot('live-preview-at-1-picker');
-    await page.locator('[data-at-picker] [data-mention="data/files.csv"]').click();
+    await page.locator('[data-mention-list] [data-value="data/files.csv"]').click();
     await page.keyboard.type('with the spec');
     const folder = process.env.UI_SNAPSHOT_PROJECT;
     if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to the scratch folder');

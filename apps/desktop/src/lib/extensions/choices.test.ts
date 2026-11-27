@@ -10,7 +10,6 @@ import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatEvent, choicesOf, EMPTY_CHOICES, type ChatEvent, type ExtensionChoices } from '$lib/chat/events';
 import dialogsSource from '$lib/components/extensions/ChoiceDialogs.svelte?raw';
-import ExtensionsChip from '$lib/components/extensions/ExtensionsChip.svelte';
 import ExtensionsTab from '$lib/components/extensions/ExtensionsTab.svelte';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
@@ -324,7 +323,7 @@ describe('the events and the chip', () => {
     });
   });
 
-  it('the chip counts the chat’s choices when nothing failed, and a launch clears pending', () => {
+  it('counts the chat’s choices, and a launch clears pending', () => {
     const s = chat([
       ev('vendorSessionStarted', { ...INIT, mcpServers: [{ name: 'issues', status: 'connected' }] }),
       ev('extensionChoicesChanged', {
@@ -337,9 +336,6 @@ describe('the events and the chip', () => {
     ]);
     expect(choiceCount(s.parts.extensions.choices)).toBe(2);
     expect(s.parts.extensions.pending).toBe(true);
-    const html = render(ExtensionsChip, { props: { session: s, compact: false } }).body;
-    expect(html).toContain('data-extensions-chip-kind="choices"');
-    expect(html).toContain('2 choices for this chat');
     const tab = render(ExtensionsTab, { props: { session: s, cwd: null } }).body;
     expect(tab).toContain('data-choices-pending');
     expect(tab).toContain('Some choices apply when this chat starts next.');

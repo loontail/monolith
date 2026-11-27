@@ -53,7 +53,7 @@ function revealOf(o: OpenOptions): Reveal | null {
 
 /** The project a target's tab belongs to. */
 function projectOf(target: TabTarget): string | null {
-  return target.scope.kind === 'project' ? target.scope.id : layout.projectOfChat(target.scope.id);
+  return layout.projectOfScope(target.scope);
 }
 
 /**

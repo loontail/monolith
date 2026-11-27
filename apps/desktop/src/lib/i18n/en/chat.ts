@@ -5,7 +5,20 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const chat = area(
-  ['chat.', 'user.', 'tool.', 'work.', 'live.', 'record.', 'line.', 'divider.', 'todo.', 'queue.', 'stop.'],
+  [
+    'chat.',
+    'user.',
+    'tool.',
+    'work.',
+    'live.',
+    'record.',
+    'line.',
+    'divider.',
+    'todo.',
+    'queue.',
+    'stop.',
+    'bar.',
+  ],
   {
     'chat.list': 'Conversation',
     'chat.actionError': 'That did not work: {message}',
@@ -182,6 +195,7 @@ export const chat = area(
 
     // The one name of who answers; every line takes it from here.
     'line.agent': 'Claude',
+    'line.program': 'Claude Code',
     'line.limit.credits': 'The plan’s included usage is used up',
     'line.limit.five': 'Limit reached',
     'line.limit.five.until': 'Limit reached until {time}',
@@ -226,7 +240,19 @@ export const chat = area(
 
     'queue.title': 'Queue',
     'queue.sendNow': 'Send now',
-    'queue.takeBack': 'Take back',
+    'queue.edit': 'Edit',
+    'queue.remove': 'Remove',
+    'queue.removed': 'Message removed',
+    'queue.undo': 'Undo',
+    'queue.read': '{agent} already read this message',
+
+    'bar.archived': 'Archived',
+    'bar.unarchive': 'Unarchive',
+    'bar.worktreeRemoved': 'The worktree was removed',
+    'bar.folderMissing': 'The folder is missing',
+    'bar.cannotContinue': 'This chat cannot continue',
+    'bar.newChat': 'New chat',
+    'bar.openSettings': 'Open settings',
 
     'stop.title': 'Stop background work too?',
     'stop.all': 'Stop all',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo } from '$lib/runtime/types';
 import { START_MODES } from '$lib/stores/settings.svelte';
-import { startMode } from './startMode';
+import { startMode, startModeOff } from './startMode';
 
 const model = (supportsAutoMode: boolean) =>
   ({ value: 'm', displayName: 'M', supportsAutoMode }) as unknown as ModelInfo;
@@ -34,5 +34,14 @@ describe('the mode a new chat starts in', () => {
   it('leaves the other modes alone', () => {
     for (const mode of ['default', 'acceptEdits', 'plan'] as const)
       expect(startMode(null, mode, { policyOff: true, model: model(false) })).toBe(mode);
+  });
+
+  it('says why it asks first where Auto was wanted, and nothing otherwise', () => {
+    expect(startModeOff(null, 'auto', { policyOff: true, model: model(false) })).toBe('policy');
+    expect(startModeOff('auto', 'plan', { policyOff: false, model: model(false) })).toBe('model');
+    expect(startModeOff(null, 'auto', { policyOff: false, model: model(true) })).toBeNull();
+    expect(startModeOff(null, 'auto', free)).toBeNull();
+    // The draft picked another mode: the setting's Auto is no reason.
+    expect(startModeOff('plan', 'auto', { policyOff: true, model: model(false) })).toBeNull();
   });
 });

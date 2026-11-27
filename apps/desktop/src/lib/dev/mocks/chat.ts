@@ -394,6 +394,7 @@ export const chat: MockArea = {
     demo: 'm1 has a long, rich history (every kind of row)',
     long: 'm1 has about 2,000 messages',
     working: 'm1 streams a reply (slowly) when opened',
+    'stop-hangs': 'an interrupt is taken, but the turn does not end (Stop now after 8 s)',
     starting: 'm1 has just started (no init event yet)',
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
@@ -606,6 +607,7 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s || (s.state !== 'working' && s.state !== 'needsYou'))
           return fail('noTurnRunning', 'No turn is running.');
+        if (world.flags.has('stop-hangs')) return ok(null);
         s.stopPlaying();
         s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
         s.emit('statusChanged', { state: 'idle' });

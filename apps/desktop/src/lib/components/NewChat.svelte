@@ -1,0 +1,384 @@
+<script lang="ts">
+  // New chat (docs/design/redesign/chat.md 2.1; shell.md 2.10, 2.11): the heading, what is missing
+  // before a chat can start, a notice when the last Send did not start one, and the composer with the
+  // project, the account, model, permission and effort. Send starts the chat and sends its first
+  // message, text, files or both, as the result of that one click (C4). The draft lives in its store
+  // and is there again when the tab comes back.
+  //
+  // The account (accounts-settings.md A9, 2.14): the draft's pick in this project, else what the
+  // project was used with, else the latest chats'. A pick ends with its project, so another project
+  // shows its own account. A signed-out account stays chosen and Sign in stands in Send's place (never
+  // a fall-over to another account, C5).
+  import { untrack } from 'svelte';
+  import { signedIn as hasSignIn } from '$lib/accounts/signin';
+  import { composerProject, lastActivity } from '$lib/chats';
+  import { projectMentions, worktreeMentions } from '$lib/chat/mentionSource';
+  import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
+  import { startMode, startModeOff } from '$lib/chat/startMode';
+  import { git } from '$lib/git';
+  import { Button, ConfirmDialog, Divider, IconButton, Notice } from '$lib/components/ui';
+  import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { ProjectId } from '$lib/ipc/client';
+  import {
+    accounts,
+    app,
+    notices,
+    policy,
+    projectSettings,
+    sessions,
+    settings,
+    ui,
+    worktrees,
+  } from '$lib/stores';
+  import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
+  import DraftAccountChip from './accounts/DraftAccountChip.svelte';
+  import { programPage } from './accounts/program';
+  import RefusalNotice from './chat/dock/RefusalNotice.svelte';
+  import { keyOf, Newest } from './chat/dock/newest.svelte';
+  import EffortMenu from './composer/EffortMenu.svelte';
+  import ModelMenu from './composer/ModelMenu.svelte';
+  import PermissionMenu from './composer/PermissionMenu.svelte';
+  import ProjectMenu from './composer/ProjectMenu.svelte';
+  import PromptBox from './composer/PromptBox.svelte';
+  import FirstSteps from './shell/FirstSteps.svelte';
+  import { addProject } from './shell/actions';
+
+  const t = i18n.t;
+  const home = sessions.home;
+
+  // ---- The project, the worktree, the account ----
+
+  let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
+  let projectId = $derived(project?.id ?? null);
+  // Picks end with the project they were made in.
+  $effect(() => home.inProject(projectId));
+  $effect(() => void worktrees.ensure());
+  let projectWorktrees = $derived(worktrees.of(projectId));
+  let worktree = $derived(worktrees.get(home.worktreeFor(projectId)) ?? null);
+  /** Git found no repository in the project's folder (its menu read it): no worktree can be made. */
+  let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
+  let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
+  let profile = $derived(account?.profile ?? null);
+  let signedIn = $derived(account ? hasSignIn(account) : false);
+
+  // An account that is removed while it is chosen: another one is, and that is said.
+  let chosen: { id: string; label: string } | null = null;
+  $effect(() => {
+    const next = account ? { id: account.profile.id, label: account.profile.label } : null;
+    const gone = chosen && chosen.id !== next?.id ? chosen : null;
+    chosen = next;
+    if (!gone) return;
+    const view = untrack(() => accounts.view(gone.id));
+    if (untrack(() => accounts.ready) && (!view || view.removed))
+      notices.push('info', t('account.wasRemoved', { account: gone.label }));
+  });
+
+  // ---- Model, permission, effort ----
+
+  // What the last new chat picked, once the settings are read, unless this draft picked already.
+  $effect(() => {
+    if (settings.loaded) untrack(() => home.useDefaults(settings.get('chat.defaults.claude')));
+  });
+  let options = $derived(home.options);
+  let profileId = $derived(profile?.id ?? null);
+  let catalog = $derived(profileId ? (sessions.profileModels.get(profileId) ?? []) : []);
+  let catalogState = $derived(profileId ? sessions.options.catalogState(profileId) : null);
+  // The account's catalog, read once when it is chosen; again only on Try again.
+  $effect(() => {
+    const id = profileId;
+    if (id) untrack(() => void sessions.loadProfileModels(id));
+  });
+  // A model the chosen account does not offer falls back to its default, and that is said: also
+  // the remembered one, which may come after the catalog.
+  $effect(() => {
+    const label = profile?.label;
+    const model = home.options.model;
+    if (label && model && !modelOffered(catalog, model))
+      untrack(() => home.dropModel(label, modelName(model) ?? model));
+  });
+  $effect(() => {
+    void policy.ensure(profile?.id ?? null, projectId);
+  });
+  let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, projectId));
+  let info = $derived(findModel(catalog, options.model, null));
+  // The draft's pick, else the mode of Settings, General; Ask first where Auto is not to be had.
+  let auto = $derived({ policyOff: autoPolicy, model: info });
+  let mode = $derived(startMode(options.permissionMode, settings.get('chat.defaultPermission'), auto));
+  let modeOff = $derived(startModeOff(options.permissionMode, settings.get('chat.defaultPermission'), auto));
+
+  /** The model and effort a new chat starts with next time: this draft's. */
+  function remember(): void {
+    const { model, effort, ultracode } = home.options;
+    void settings.set('chat.defaults.claude', { model, effort, ultracode: ultracode === true });
+  }
+
+  function pickModel(model: string | null): void {
+    if (!home.pickModel(model, catalog)) remember();
+  }
+
+  // ---- The `/` list: what chats of this project and account last knew ----
+
+  /** The newest such chat's commands, without those that need a terminal, with its skills. */
+  let commands = $derived.by((): ChatCommands | null => {
+    if (!projectId || !profileId) return null;
+    const id = profileId;
+    const chats = app.sessions
+      .filter((c) => c.session.projectId === projectId && c.session.profileId === id)
+      .sort((a, b) => lastActivity(b) - lastActivity(a));
+    for (const chat of chats) {
+      const live = sessions.get(chat.session.id);
+      const known = live ? chatCommands(live) : null;
+      if (known && known.items.length > 0) return known;
+    }
+    return null;
+  });
+  // `@` lists the folder the chat will run in: the picked worktree's, else the project's.
+  let mentions = $derived(
+    worktree ? worktreeMentions(worktree.id) : projectId ? projectMentions(projectId) : null,
+  );
+
+  // ---- Send ----
+
+  let starting = $derived(sessions.starting);
+  let why = $derived(
+    !sessions.available
+      ? t('composer.why.runtime')
+      : !project
+        ? t('home.why.project')
+        : project.missing
+          ? t('home.why.missing')
+          : !profile
+            ? t('home.why.account')
+            : null,
+  );
+  let canSend = $derived(why === null && signedIn && home.sendable && !starting);
+
+  /** The user's Send: the chat starts, then its first message goes (one action). */
+  function start(): void {
+    if (!canSend || !project || !profile) return;
+    const id = project.id;
+    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.openChat(chat, id)));
+  }
+
+  // ---- A missing folder ----
+
+  let locating = $state(false);
+  /** Why the last Locate did not move the project. */
+  let notLocated = $state.raw<{ projectId: ProjectId; reason: string } | null>(null);
+
+  /** "Locate": the project is in the folder the user picks; it is no longer missing. */
+  async function locate(id: ProjectId): Promise<void> {
+    notLocated = null;
+    locating = true;
+    try {
+      const moved = await projectSettings.locate(id);
+      if (!moved.ok && moved.reason !== null) notLocated = { projectId: id, reason: moved.reason };
+    } finally {
+      locating = false;
+    }
+  }
+
+  // ---- Notices: the newest of what holds ----
+
+  type Item =
+    | { key: string; kind: 'refusal' }
+    | { key: string; kind: 'dropped'; account: string; model: string }
+    | { key: string; kind: 'file'; text: string }
+    | { key: string; kind: 'missing'; id: ProjectId; name: string }
+    | { key: string; kind: 'notLocated'; reason: string };
+  let problem = $state.raw<{ text: string } | null>(null);
+  let items = $derived.by((): Item[] => {
+    const out: Item[] = [];
+    if (sessions.startError) out.push({ key: keyOf('refusal', sessions.startError), kind: 'refusal' });
+    if (home.modelDropped)
+      out.push({ key: keyOf('dropped', home.modelDropped), kind: 'dropped', ...home.modelDropped });
+    if (problem) out.push({ key: keyOf('file', problem), kind: 'file', text: problem.text });
+    if (project?.missing)
+      out.push({ key: `missing:${project.id}`, kind: 'missing', id: project.id, name: project.name });
+    if (notLocated?.projectId === projectId)
+      out.push({ key: keyOf('notLocated', notLocated), kind: 'notLocated', reason: notLocated.reason });
+    return out;
+  });
+  const newest = new Newest(() => items);
+  let notice = $derived(newest.top);
+  let refusedAccount = $derived(
+    (home.refused && accounts.view(home.refused.profileId)?.profile.label) ?? profile?.label ?? '',
+  );
+
+  /** A refused start's Sign in: the account that start was for, never another (C5). */
+  function signInRefused(): void {
+    const id = home.refused?.profileId ?? null;
+    sessions.dismissStartError();
+    if (id) void accounts.signInAgain(id);
+  }
+</script>
+
+<section
+  class="flex h-full flex-col items-center overflow-y-auto px-6 pt-5 pb-[120px] surface-ground"
+  aria-labelledby="new-chat-title"
+>
+  <div class="my-auto flex w-full max-w-[760px] flex-col gap-6" data-new-chat>
+    <h1 id="new-chat-title" class="text-center text-hero text-fg">{t('home.title')}</h1>
+
+    <FirstSteps />
+
+    <div class="grid gap-2">
+      {#if notice?.kind === 'refusal' && sessions.startError}
+        <RefusalNotice
+          error={sessions.startError}
+          account={refusedAccount}
+          busy={starting}
+          idle={() => sessions.idleChats(home.refused?.profileId ?? '')}
+          onsignin={signInRefused}
+          onretry={() => {
+            const request = home.refused;
+            sessions.dismissStartError();
+            if (request) void sessions.start(request);
+          }}
+          onprogram={() => void programPage()}
+          onstopidle={(ids) => void sessions.stopIdleAndStart(ids)}
+          onnewchat={() => sessions.dismissStartError()}
+          onclose={() => sessions.dismissStartError()}
+        />
+      {:else if notice?.kind === 'dropped'}
+        <Notice icon={Info} onclose={() => (home.modelDropped = null)}>
+          {t('home.modelDropped', { account: notice.account, model: notice.model })}
+        </Notice>
+      {:else if notice?.kind === 'file'}
+        <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>{notice.text}</Notice>
+      {:else if notice?.kind === 'missing'}
+        {@const id = notice.id}
+        <Notice
+          icon={Folder}
+          tone="attention"
+          action={{ label: t('home.locate'), busy: locating, onclick: () => void locate(id) }}
+        >
+          {t('home.missing', { project: notice.name })}
+        </Notice>
+      {:else if notice?.kind === 'notLocated'}
+        <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)}>
+          {t('home.notLocated', { reason: notice.reason })}
+        </Notice>
+      {/if}
+
+      <PromptBox
+        value={home.draft}
+        files={home.attachments}
+        placeholder={t('home.placeholder')}
+        label={t('home.composer')}
+        tall
+        disabled={starting}
+        autofocus
+        lists="bottom"
+        {commands}
+        {mentions}
+        onInput={(text) => home.editDraft(text)}
+        onAttach={(added) => home.addAttachments(added)}
+        onRemoveFile={(id) => home.removeAttachment(id)}
+        onProblem={(text) => (problem = { text })}
+        onSend={start}
+      >
+        {#snippet chips()}
+          {#if project}
+            <ProjectMenu
+              projects={app.projects}
+              {project}
+              worktrees={projectWorktrees}
+              {worktree}
+              worktreesState={worktrees.listState}
+              newWorktreeWhy={noRepository ? t('git.state.none') : null}
+              disabled={starting}
+              onproject={(id) => (ui.composerProjectId = id)}
+              onworktree={(id) => projectId && home.pickWorktree(projectId, id)}
+              onnewworktree={() => {
+                const id = projectId;
+                if (id)
+                  git.newWorktree({
+                    projectId: id,
+                    oncreated: (made) => made.worktreeId && home.pickWorktree(id, made.worktreeId),
+                  });
+              }}
+              onretryworktrees={() => void worktrees.reload()}
+              onadd={() => void addProject()}
+              onopen={() => void git.ensure(project.id)}
+            />
+          {/if}
+          {#if account}
+            <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+          {/if}
+          {#if project || account}<Divider vertical />{/if}
+          <ModelMenu
+            {catalog}
+            model={options.model}
+            loading={catalogState === 'loading'}
+            failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
+            disabled={starting || !profile}
+            side="bottom"
+            onpick={pickModel}
+            onretry={() => profile && void sessions.loadProfileModels(profile.id)}
+          />
+          <PermissionMenu
+            {mode}
+            model={info}
+            {autoPolicy}
+            off={modeOff}
+            disabled={starting}
+            side="bottom"
+            onpick={(permissionMode) => home.setOptions({ permissionMode })}
+          />
+          <EffortMenu
+            model={info}
+            effort={options.effort}
+            ultracode={options.ultracode === true}
+            disabled={starting}
+            side="bottom"
+            onpick={(s) => {
+              home.pickEffort(s.effort, s.ultracode);
+              remember();
+            }}
+          />
+        {/snippet}
+        {#snippet end()}
+          {#if account && !signedIn && sessions.available}
+            <Button
+              variant="primary"
+              data-send-action
+              onclick={() => void accounts.signInAgain(account.profile.id)}
+            >
+              {t('account.signIn.action')}
+            </Button>
+          {:else}
+            <IconButton
+              variant="primary"
+              size="lg"
+              icon={ArrowUp}
+              label={t('home.send')}
+              tip="top"
+              why={why ?? undefined}
+              disabled={why === null && !canSend && !starting}
+              busy={starting}
+              data-send
+              data-measure="send"
+              onclick={start}
+            />
+          {/if}
+        {/snippet}
+      </PromptBox>
+    </div>
+  </div>
+</section>
+
+<ConfirmDialog
+  open={home.fableAsk !== null}
+  title={t('model.credits.title', {
+    model: (home.fableAsk && modelLabel(catalog, home.fableAsk.model, null)) ?? t('model.default'),
+  })}
+  text={t('model.credits.text')}
+  confirm={{ label: t('model.credits.use') }}
+  onconfirm={() => {
+    home.confirmFable();
+    remember();
+  }}
+  oncancel={() => home.cancelFable()}
+/>

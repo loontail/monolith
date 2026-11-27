@@ -53,6 +53,7 @@ export const win = new WindowStore();
 /** The window's tabs, its panels and their sizes (ADR 0030). */
 export const layout: LayoutStore = new LayoutStore({
   chatProject: (id) => app.chat(id)?.session.projectId ?? null,
+  worktreeProject: (id) => worktrees.get(id)?.projectId ?? null,
   composerProject: () => composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null,
   presetProject: (id) => (ui.composerProjectId = id),
   hasProject: (id) => app.project(id) !== undefined,
@@ -287,7 +288,6 @@ export const library = new LibraryStore({
     [...sessions.live].some(([id, live]) => live.running && app.chat(id)?.session.profileId === profileId),
 });
 export const worktrees = new WorktreesStore(runtime, {
-  start: (request) => sessions.start(request),
   askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),
   notify: (kind, text) => notices.push(kind, text),
   t: i18n.t,

@@ -13,12 +13,12 @@ import WorkEnd from '$lib/components/chat/rows/WorkEnd.svelte';
 import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
-import ContextRing from '$lib/components/usage/ContextRing.svelte';
+import ContextLeft from '$lib/components/chat/dock/ContextLeft.svelte';
 import { settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chatEvent, contextReportOf, type ChatEvent } from './events';
 import { ChatTimeline, TextItem } from './timeline.svelte';
-import { contextFill, CONTEXT_WARN, effortGap, UsageReads } from './usage';
+import { CONTEXT_LOW, contextFill, contextLeft, CONTEXT_WARN, effortGap, UsageReads } from './usage';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}, ts?: number): SessionEvent {
@@ -64,8 +64,8 @@ const BREAKDOWN = {
   skills: { total: 4, included: 3, tokens: 600, items: [{ name: 'release', source: 'plugin', tokens: 200 }] },
 };
 
-describe('the context ring (no request)', () => {
-  it('fills from the last turn against the main model window, amber at 90%', () => {
+describe('the context figure (no request; chat.md 2.12)', () => {
+  it('fills from the last turn against the main model window', () => {
     const t = new ChatTimeline((run) => run());
     t.apply([parse(ev('usageUpdated', { contextTokens: 41_200, model: 'm' })), parse(turn(42_000))]);
     const fill = contextFill(t.usage, null);
@@ -85,21 +85,30 @@ describe('the context ring (no request)', () => {
     expect(contextFill(plain.usage, report)).toMatchObject({ window: 200_000, autoCompactAt: 167_000 });
   });
 
-  it('renders amber at 90% with its figures in the label', () => {
+  it('is what is left of where the CLI compacts, else of the window', () => {
+    expect(CONTEXT_LOW).toBe(0.2);
+    const fill = (tokens: number, window: number | null, autoCompactAt: number | null = null) =>
+      ({ tokens, window, share: null, warn: false, autoCompactAt }) as const;
+    expect(contextLeft(fill(160_000, 200_000))).toBeCloseTo(0.2);
+    expect(contextLeft(fill(150_000, 200_000, 167_000))).toBeCloseTo(17 / 167, 3);
+    expect(contextLeft(fill(190_000, 200_000, 167_000))).toBe(0);
+    expect(contextLeft(fill(5_000, null))).toBeNull();
+    expect(contextLeft(null)).toBeNull();
+  });
+
+  it('shows only at 20 % or less, and not while the context is compacted', () => {
     const session = new LiveSession('s1', (run) => run());
-    session.timeline.apply([parse(turn(41_200))]);
-    const normal = render(ContextRing, { props: { session, compact: false } }).body;
-    expect(normal).toContain('aria-label="Context: 41k of 200k (21%)"');
-    expect(normal).not.toContain('data-warn');
-    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 184_000 }))]);
-    const high = render(ContextRing, { props: { session, compact: false } }).body;
-    expect(high).toContain('data-warn');
-    expect(high).toContain('92%');
-    // No usage yet: no ring (no empty teaser).
+    session.timeline.apply([parse(turn(150_000))]);
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
+    const low = render(ContextLeft, { props: { session } }).body;
+    expect(low).toContain('data-context-left');
+    expect(low).toContain('12% context left');
+    session.timeline.compacting = true;
+    expect(render(ContextLeft, { props: { session } }).body).not.toContain('data-context-left');
+    // No usage yet: nothing.
     const fresh = new LiveSession('s2', (run) => run());
-    expect(render(ContextRing, { props: { session: fresh, compact: false } }).body).not.toContain(
-      'data-context-ring',
-    );
+    expect(render(ContextLeft, { props: { session: fresh } }).body).not.toContain('data-context-left');
   });
 });
 
@@ -140,7 +149,7 @@ describe('D1: when a Usage view asks (UsageReads)', () => {
     expect(ask.mock.calls).toEqual([['s1'], ['s2']]);
   });
 
-  it('only the Usage views call it, and the ring itself does not', () => {
+  it('only the Usage view calls it', () => {
     const sources = import.meta.glob('../**/*.{svelte,ts}', {
       query: '?raw',
       import: 'default',
@@ -153,13 +162,10 @@ describe('D1: when a Usage view asks (UsageReads)', () => {
     expect(calls('usage.viewReads(')).toEqual(['../components/usage/usageReads.svelte.ts']);
     expect(calls('trackUsageReads(').sort()).toEqual([
       '../components/chat/panel/UsageTab.svelte',
-      '../components/usage/ContextRing.svelte',
       '../components/usage/usageReads.svelte.ts',
     ]);
-    // The ring asks only while its popover is open; the tab only while it is the shown tab.
-    const ring = sources['../components/usage/ContextRing.svelte'] ?? '';
-    expect(ring).toContain('trackUsageReads(() => ({ session, open }))');
-    expect(ring).toContain('<Popover.Root bind:open>');
+    // The tab asks only while it is the shown tab; the composer's figure never asks.
+    expect(sources['../components/chat/dock/ContextLeft.svelte']).not.toMatch(/usage\.|trackUsageReads/u);
     const tab = sources['../components/chat/panel/UsageTab.svelte'] ?? '';
     expect(tab).toMatch(/open = \$derived\(layout\.panelShown === 'context' && /u);
     const panel = sources['../components/shell/panels/ContextPanel.svelte'] ?? '';
@@ -196,7 +202,6 @@ describe('effective effort', () => {
     expect(html).toContain('data-effort-gap="capped"');
     // F9: which model's window it is (plan mode on Haiku answers with two models).
     expect(html).toContain(en['usage.contextNote']);
-    expect(en['usage.ring.note']).toMatch(/its model’s window/u);
   });
 });
 

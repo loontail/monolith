@@ -1,9 +1,9 @@
-// Worktree chats (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): the registry the chat header
-// reads, the home composer's Worktree toggle and base per project, the dialog of a new worktree
-// and the removal dialog. Reads (the plan, the list, the removal checks) run
-// when the user turns the toggle on or opens a dialog. Every write is a method a click calls:
-// create (git runs the repository's hooks, only after the project's trust, C10), remove
-// (after the BG-56 checks) and Open folder (C4). Nothing here fetches, commits or pushes.
+// Worktree chats (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): the registry the chat header and
+// New chat's project menu read (docs/design/redesign/chat.md 2.10, H16), the dialog of a new
+// worktree and the removal dialog. Reads (the plan, the list, the removal checks) run when the user
+// opens a menu or a dialog. Every write is a method a click calls: create (git runs the repository's
+// hooks, only after the project's trust, C10), remove (after the BG-56 checks) and Open folder (C4).
+// Nothing here fetches, commits or pushes.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -14,33 +14,19 @@ import type {
   ProjectId,
   RemovalCheck,
   Result,
-  SessionId,
   Worktree,
   WorktreeBranch,
   WorktreeId,
   WorktreePlan,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
-import { baseOf, canRemove, toggled } from '$lib/worktrees/model';
-import type { StartRequest } from './home.svelte';
+import { canRemove, toggled } from '$lib/worktrees/model';
 import type { NoticeKind } from './notices.svelte';
 import type { TrustPrompt } from './sessions.svelte';
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
-/** The home composer's Worktree chip in one project. */
-export interface HomeWorktree {
-  /** The toggle (off by default, brief 8.3). */
-  on: boolean;
-  /** The base the user picked; null follows the plan's default. */
-  base: string | null;
-  /** A worktree made for a start that was then refused: the next Send starts in it. */
-  ready: WorktreeId | null;
-}
-
-const OFF: HomeWorktree = Object.freeze({ on: false, base: null, ready: null });
-
-/** A new worktree, asked for in New chat or in Git. */
+/** A new worktree, asked for in New chat's project menu or in Git. */
 export interface NewWorktree {
   projectId: ProjectId;
   /** The listed repository; null: the one the project folder is in. */
@@ -84,8 +70,6 @@ export interface ListedWorktrees {
 }
 
 export interface WorktreeDeps {
-  /** The home composer's start (sessions.start): the chat and its first message. */
-  start(request: StartRequest): Promise<SessionId | null>;
   /** Opens the trust gate for the project folder (sessions.askTrust). */
   askTrust(projectId: ProjectId, then: TrustPrompt['then'], resume: () => Promise<unknown>): void;
   notify(kind: NoticeKind, text: string): void;
@@ -95,14 +79,11 @@ export interface WorktreeDeps {
 export class WorktreesStore {
   /** Monolith worktrees by id, removed ones included (their chats still show the branch). */
   readonly byId = new SvelteMap<WorktreeId, Worktree>();
-  /** The home composer's chip per project. */
-  readonly home = new SvelteMap<ProjectId, HomeWorktree>();
-  /** The latest plan per project, and why it could not be read. */
-  readonly plans = new SvelteMap<ProjectId, WorktreePlan>();
-  readonly planErrors = new SvelteMap<ProjectId, CommandError>();
   create = $state.raw<CreatePrompt | null>(null);
   removal = $state.raw<RemovalPrompt | null>(null);
   loaded = $state(false);
+  /** The registry is being read, or why it could not be; null: neither. */
+  listState = $state.raw<'loading' | CommandError | null>(null);
   listed: ListedWorktrees | null = null;
 
   readonly #rt: () => Runtime;
@@ -126,7 +107,15 @@ export class WorktreesStore {
     return !!this.get(id)?.removedAt;
   }
 
-  /** Reads the registry once (the sidebar glyph and the header ask for it). */
+  /** The project's worktrees a new chat can start in, oldest first. */
+  of(projectId: ProjectId | null): Worktree[] {
+    if (!projectId) return [];
+    return [...this.byId.values()]
+      .filter((w) => w.projectId === projectId && !w.removedAt)
+      .sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  /** Reads the registry once (the header and New chat's menu ask for it). */
   ensure(): Promise<void> {
     if (this.loaded || !this.#rt().available) return Promise.resolve();
     this.#loading ??= this.reload().finally(() => (this.#loading = null));
@@ -134,88 +123,25 @@ export class WorktreesStore {
   }
 
   async reload(): Promise<void> {
+    this.listState = 'loading';
     const result = await call(() => this.#rt().worktrees.list(null));
-    if (result.status !== 'ok') return;
+    if (result.status !== 'ok') {
+      this.listState = result.error;
+      return;
+    }
+    this.listState = null;
     this.byId.clear();
     for (const w of result.data) this.byId.set(w.id, w);
     this.loaded = true;
   }
 
   // -------------------------------------------------------------------------------------
-  // The home composer's chip
-
-  homeOf(projectId: ProjectId | null): HomeWorktree {
-    return (projectId && this.home.get(projectId)) || OFF;
-  }
-
-  /** The toggle (the user's click): on reads the plan; a plan that cannot make a worktree
-   * turns it off again with the reason on the chip. */
-  async setOn(projectId: ProjectId, on: boolean): Promise<void> {
-    const current = this.homeOf(projectId);
-    this.home.set(projectId, { ...current, on, ready: on ? current.ready : null });
-    if (!on) return;
-    const plan = await this.loadPlan(projectId);
-    if (!plan || plan.problem !== null) this.home.set(projectId, { ...this.homeOf(projectId), on: false });
-  }
-
-  setBase(projectId: ProjectId, base: string): void {
-    this.home.set(projectId, { ...this.homeOf(projectId), base, ready: null });
-  }
-
-  /** The base the chip shows: the pick while the plan offers it, else the plan's default. */
-  baseFor(projectId: ProjectId | null): string | null {
-    if (!projectId) return null;
-    return baseOf(this.plans.get(projectId) ?? null, this.homeOf(projectId).base);
-  }
-
-  async loadPlan(projectId: ProjectId): Promise<WorktreePlan | null> {
-    const result = await call(() => this.#rt().worktrees.plan(projectId, null));
-    if (result.status === 'error') {
-      this.planErrors.set(projectId, result.error);
-      return null;
-    }
-    this.planErrors.delete(projectId);
-    this.plans.set(projectId, result.data);
-    return result.data;
-  }
-
-  /** Send goes through the worktree flow (the toggle is on in this project). */
-  wants(projectId: ProjectId | null): boolean {
-    return this.homeOf(projectId).on;
-  }
-
-  /**
-   * The home composer's Send with the toggle on: opens the dialog of a new worktree, and the chat
-   * starts in it as part of its Create. A worktree made for a start that was refused, or chosen
-   * before, is used instead, without the dialog.
-   */
-  async begin(request: StartRequest): Promise<void> {
-    const home = this.homeOf(request.projectId);
-    const w = this.get(home.ready);
-    if (home.ready && w && !w.removedAt) {
-      await this.#startIn(request, home.ready);
-      return;
-    }
-    await this.askCreate({
-      projectId: request.projectId,
-      repoId: null,
-      start: home.base,
-      oncreated: (worktree) => {
-        this.chatIn(request.projectId, worktree.id);
-        return this.#startIn(request, worktree.id);
-      },
-    });
-  }
-
-  /** New chat starts its next chat in this worktree. */
-  chatIn(projectId: ProjectId, worktreeId: WorktreeId): void {
-    this.home.set(projectId, { ...this.homeOf(projectId), on: true, ready: worktreeId });
-  }
-
-  // -------------------------------------------------------------------------------------
   // A new worktree
 
-  /** Opens the dialog with a fresh plan (its name is new per plan). */
+  /**
+   * Opens the dialog with a fresh plan (its name is new per plan): "New worktree" in New chat's
+   * project menu, and Git's.
+   */
   async askCreate(request: NewWorktree): Promise<void> {
     this.create = { request, plan: null, busy: true, error: null };
     await this.#refreshPlan();
@@ -240,8 +166,9 @@ export class WorktreesStore {
   }
 
   /**
-   * Create (the user's click): git makes the worktree, and what asked for it goes on. A chat in it
-   * asks for the new folder's own trust before it starts.
+   * Create (the user's click): git makes the worktree, and what asked for it goes on (New chat picks
+   * it). A chat in it asks for the new folder's own trust when it starts, unless it runs exactly what
+   * the trusted project does.
    */
   async confirmCreate(branch: WorktreeBranch, base: string): Promise<boolean> {
     const prompt = this.create;
@@ -272,19 +199,6 @@ export class WorktreesStore {
 
   cancelCreate(): void {
     this.create = null;
-  }
-
-  async #startIn(request: StartRequest, worktreeId: WorktreeId): Promise<void> {
-    const started = await this.#deps.start({
-      ...request,
-      worktreeId,
-      onStarted: (id) => {
-        // The worktree has its chat now; the next Send makes a new one.
-        this.home.set(request.projectId, { ...this.homeOf(request.projectId), ready: null });
-        request.onStarted?.(id);
-      },
-    });
-    if (started) this.home.set(request.projectId, { ...this.homeOf(request.projectId), ready: null });
   }
 
   // -------------------------------------------------------------------------------------

@@ -84,6 +84,12 @@ export function toggled(confirmed: readonly string[], id: string, asked: readonl
   return next.filter((c) => asked.includes(c));
 }
 
+/** The last segment of a branch for narrow places (`monolith/cedar-3f2` → `cedar-3f2`). */
+export function shortBranch(branch: string): string {
+  const i = branch.lastIndexOf('/');
+  return i >= 0 && i < branch.length - 1 ? branch.slice(i + 1) : branch;
+}
+
 /**
  * The folder of a worktree on `branch`: the plan's, with the last part called after it
  * (`crates/monolith-git/src/location.rs` `slug`).

@@ -27,9 +27,4 @@ export const policy = area(['policy.'], {
   'policy.source.userSettings': 'This account’s settings',
   'policy.source.projectSettings': 'The project’s shared settings',
   'policy.source.localSettings': 'The project’s local settings',
-
-  'policy.mode.autoOff': 'Turned off by policy',
-  'policy.refusal.title': 'Blocked by your organization’s policy',
-  'policy.refusal.body':
-    'The policy allows only some Claude Code versions, and the installed one is not among them. Monolith never installs another version.',
 });

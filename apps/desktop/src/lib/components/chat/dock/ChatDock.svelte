@@ -1,20 +1,19 @@
 <script lang="ts">
-  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13, 2.14): a notice, the checklist, the
-  // queue, and under them one thing: the composer, or in its place the card that waits for the user,
-  // or the bar of a chat that takes no message (an archived one; a card still open there comes
-  // first, so it can be answered). A card that comes while the user types waits for a pause (H6);
-  // what was typed stays and comes back. The focus goes to the card only from the composer or from
-  // nowhere, and back to the composer after it.
+  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.9, 2.13, 2.14): a notice, the goal, the
+  // checklist, the queue, and under them one thing: the composer, or in its place the card that waits
+  // for the user, or the bar of a chat that takes no message (a card still open there comes first,
+  // so it can be answered). A card that comes while the user types waits for a pause (H6); what was
+  // typed stays and comes back. The focus goes to the card only from the composer or from nowhere,
+  // and back to the composer after it.
   import { tick, untrack } from 'svelte';
-  import { Archive } from '$lib/components/ui/icons';
-  import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { chatActions, sessions } from '$lib/stores';
+  import { app, chatActions, sessions, ui, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import CardDock from '../../cards/CardDock.svelte';
   import ChatComposer from '../ChatComposer.svelte';
-  import ComposerBar from './ComposerBar.svelte';
+  import ComposerBar, { barOf, type BarKind } from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
+  import GoalLine from './GoalLine.svelte';
   import QueueList from './QueueList.svelte';
   import TodoLine from './TodoLine.svelte';
 
@@ -28,7 +27,6 @@
   }
 
   let { chat, session, visible = true, onSignIn }: Props = $props();
-  const t = i18n.t;
 
   /** A pause in typing, and how long a card waits for one at most. */
   const PAUSE_MS = 900;
@@ -101,6 +99,27 @@
     dock?.querySelector<HTMLElement>('[data-decision]')?.focus({ preventScroll: true });
   }
 
+  // ---- A chat that takes no message ----
+
+  $effect(() => {
+    if (chat.session.worktreeId) void worktrees.ensure();
+  });
+  let bar = $derived(
+    barOf({
+      archived: chat.session.archived,
+      worktreeRemoved: worktrees.isRemoved(chat.session.worktreeId),
+      folderMissing: app.project(chat.session.projectId)?.missing === true,
+      running: session.running,
+      last: session.timeline.items.at(-1),
+    }),
+  );
+
+  function act(kind: BarKind): void {
+    if (kind === 'archived') void chatActions.unarchive(session.id);
+    else if (kind === 'folderMissing') ui.openSettings('projects');
+    else ui.newChat(chat.session.projectId);
+  }
+
   /** Opens the composer's model menu. */
   export function openModels(): void {
     const chip = dock?.querySelector<HTMLElement>('[data-chip="model"]');
@@ -114,22 +133,15 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {session} {onSignIn} />
+  <ComposerNotice {chat} {session} {onSignIn} />
+  <GoalLine {session} />
   <TodoLine {session} />
   <QueueList {session} />
   {#if place}
     <CardDock {session} entry={place} {visible} />
-  {:else if chat.session.archived}
-    <ComposerBar
-      icon={Archive}
-      text={t('lifecycle.bar.archived')}
-      action={{
-        label: t('lifecycle.unarchive'),
-        busy: chatActions.busy.has(chat.session.id),
-        onclick: () => void chatActions.unarchive(chat.session.id),
-      }}
-      data-bar="archived"
-    />
+  {:else if bar}
+    {@const kind = bar}
+    <ComposerBar {kind} busy={chatActions.busy.has(session.id)} onaction={() => act(kind)} />
   {:else}
     <div><ChatComposer {session} autofocus={takesFocus} /></div>
   {/if}

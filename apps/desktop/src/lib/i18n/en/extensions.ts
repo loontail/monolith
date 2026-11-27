@@ -81,8 +81,6 @@ export const extensions = area(['extensions.'], {
   'extensions.summary.open': 'Open Extensions',
   'extensions.chip.label': '{count} extension problems',
   'extensions.chip.label.one': '1 extension problem',
-  'extensions.chip.title':
-    'An MCP server failed or needs sign-in, or a plugin failed to load. Open Extensions.',
   'extensions.signIn.title': 'Sign in to {server}',
   'extensions.signIn.body':
     'Claude Code opens your browser to sign in to this server. The sign-in and its token stay with Claude Code; Monolith never sees them.',
@@ -122,8 +120,6 @@ export const extensions = area(['extensions.'], {
   'extensions.choice.noId': 'Claude Code did not list this plugin as installed, so it has no switch.',
   'extensions.choices.pending': 'Some choices apply when this chat starts next.',
   'extensions.choices.applyNow': 'Apply now…',
-  'extensions.choices.count': '{count} choices for this chat',
-  'extensions.choices.count.one': '1 choice for this chat',
   'extensions.reload': 'Reload',
   'extensions.reload.plugins': 'Reload plugins',
   'extensions.reload.skills': 'Reload skills',
@@ -160,15 +156,6 @@ export const extensions = area(['extensions.'], {
   'extensions.restart.busy':
     'This chat is working. Restart it when it is idle, or let the choices apply at its next start.',
   // W3-02c: the `/` menu's groups and the timeline's source chips.
-  'extensions.menu.recent': 'Recent',
-  'extensions.menu.custom': 'Yours and this project’s',
-  'extensions.menu.plugin': 'Plugins',
-  'extensions.menu.account': 'From your account',
-  'extensions.menu.mcpPrompt': 'MCP prompts',
-  'extensions.menu.builtin': 'Built-in',
-  'extensions.menu.other': 'Other commands',
-  'extensions.menu.aliases': 'also {names}',
-  'extensions.menu.alias': 'as /{alias}',
   'extensions.chip.plugin': 'Plugin {name}',
   'extensions.chip.builtin': 'Built-in',
   'extensions.chip.project': 'This project',

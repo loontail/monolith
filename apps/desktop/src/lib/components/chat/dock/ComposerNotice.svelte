@@ -1,41 +1,115 @@
 <script lang="ts">
-  // What the last click did not do: a send that was refused (the card of it until CH-3 makes it a
-  // line), or a control that failed.
+  // The dock's notice (docs/design/redesign/chat.md 2.7): what the last click did not do, one at a
+  // time, the newest first: a refused send, a control that failed (a pick, a queue action), a file
+  // that cannot be attached, or Monolith's own trouble with the chat. Each closes; none names or
+  // offers another account.
   import { Notice } from '$lib/components/ui';
-  import { CircleAlert } from '$lib/components/ui/icons';
-  import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions, ui } from '$lib/stores';
-  import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import RefusalCard from '../../session/RefusalCard.svelte';
+  import { CircleAlert, ShieldAlert } from '$lib/components/ui/icons';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
+  import type { CommandError } from '$lib/runtime/types';
+  import { accounts, sessions, ui } from '$lib/stores';
+  import type { BannerCode } from '$lib/stores/alerts.svelte';
+  import type { LiveSession, SessionAction } from '$lib/stores/sessions.svelte';
+  import { programPage } from '../../accounts/program';
+  import { keyOf, Newest } from './newest.svelte';
+  import RefusalNotice from './RefusalNotice.svelte';
 
   interface Props {
+    chat: SessionListItem;
     session: LiveSession;
-    /** The chat's account signs in again. */
+    /** Signs the chat's own account in again (the dock's: a notice acts on no account itself). */
     onSignIn: () => void;
   }
 
-  let { session, onSignIn }: Props = $props();
+  let { chat, session, onSignIn }: Props = $props();
   const t = i18n.t;
+
+  type Item =
+    | { key: string; kind: 'refusal'; error: CommandError }
+    | { key: string; kind: 'action'; error: CommandError; action: SessionAction | null }
+    | { key: string; kind: 'file'; text: string }
+    | { key: string; kind: 'banner'; code: BannerCode };
+
+  let items = $derived.by((): Item[] => {
+    const out: Item[] = [];
+    if (session.refusal)
+      out.push({ key: keyOf('refusal', session.refusal), kind: 'refusal', error: session.refusal });
+    if (session.actionError)
+      out.push({
+        key: keyOf('action', session.actionError),
+        kind: 'action',
+        error: session.actionError,
+        action: session.failedAction,
+      });
+    const problem = session.parts.view.problem;
+    if (problem) out.push({ key: keyOf('file', problem), kind: 'file', text: problem.text });
+    const banner = session.parts.alerts.banner;
+    if (banner) out.push({ key: `banner:${banner}`, kind: 'banner', code: banner });
+    return out;
+  });
+  const newest = new Newest(() => items);
+  let top = $derived(newest.top);
+
+  const FAILED: Partial<Record<SessionAction, MessageKey>> = {
+    model: 'composer.failed.model',
+    mode: 'composer.failed.mode',
+    effort: 'composer.failed.effort',
+  };
+
+  function actionText(error: CommandError, action: SessionAction | null): string {
+    if (error.code === 'notQueued') return t('queue.read', { agent: t('line.agent') });
+    const key = action ? FAILED[action] : undefined;
+    return t(key ?? 'chat.actionError', { message: error.message });
+  }
+
+  let account = $derived(accounts.view(chat.session.profileId)?.profile.label ?? chat.profileLabel);
 </script>
 
-{#if session.refusal}
-  <RefusalCard
-    error={session.refusal}
-    chat={session.id}
+{#if top?.kind === 'refusal'}
+  <RefusalNotice
+    error={top.error}
+    {account}
     busy={session.sending || session.pending !== null}
-    {onSignIn}
-    onRetry={() => void sessions.send(session.id)}
-    onOpenCli={() => ui.openSettings('about')}
-    onDismiss={() => sessions.dismissRefusal(session.id)}
+    idle={() => sessions.idleChats(chat.session.profileId)}
+    onsignin={onSignIn}
+    onretry={() => void sessions.send(session.id)}
+    onprogram={() => void programPage()}
+    onstopidle={(ids) => void sessions.stopIdleAndSend(session.id, chat.session.profileId, ids)}
+    onstop={() => void sessions.endBackgroundWork(session.id)}
+    onnewchat={() => ui.newChat(chat.session.projectId)}
+    onclose={() => sessions.dismissRefusal(session.id)}
   />
-{/if}
-{#if session.actionError}
+{:else if top?.kind === 'action'}
   <Notice
     icon={CircleAlert}
     tone="error"
     role="alert"
     onclose={() => sessions.dismissActionError(session.id)}
   >
-    <span class="select-text">{t('chat.actionError', { message: session.actionError.message })}</span>
+    <span class="select-text">{actionText(top.error, top.action)}</span>
+  </Notice>
+{:else if top?.kind === 'file'}
+  <Notice icon={CircleAlert} tone="attention" onclose={() => (session.parts.view.problem = null)}>
+    {top.text}
+  </Notice>
+{:else if top?.kind === 'banner'}
+  <Notice
+    icon={ShieldAlert}
+    tone="error"
+    role="alert"
+    action={session.running
+      ? {
+          label: t('composer.banner.stop'),
+          busy: session.pending === 'stop',
+          onclick: () => void sessions.stop(session.id),
+        }
+      : undefined}
+    onclose={() => (session.parts.alerts.banner = null)}
+    data-warning-banner={top.code}
+  >
+    {top.code === 'internalError'
+      ? t('composer.banner.internalError')
+      : t('composer.banner.runtimeFilesChanged')}
   </Notice>
 {/if}

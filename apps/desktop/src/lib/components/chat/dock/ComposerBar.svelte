@@ -1,26 +1,71 @@
-<script lang="ts">
-  // What stands in place of the composer when the chat takes no message (docs/design/redesign/chat.md
-  // 2.14): a fact and the one thing to do about it ("Archived" / Unarchive). The draft, its files and
-  // the queue stay and come back with the composer.
-  import { Button, type IconComponent } from '$lib/components/ui';
+<script lang="ts" module>
+  import type { FailedItem } from '$lib/chat/timeline.svelte';
 
-  interface Props {
-    icon: IconComponent;
-    text: string;
-    action: { label: string; busy?: boolean; onclick: () => void };
-    [attr: `data-${string}`]: unknown;
+  /** Why a chat takes no message, in the composer's place (docs/design/redesign/chat.md 2.14). */
+  export type BarKind = 'archived' | 'worktreeRemoved' | 'folderMissing' | 'cannotContinue';
+
+  /** What the CLI cannot go on with: its conversation is gone, or a branch was never made of it. */
+  export function lost(item: { kind: string } | undefined): boolean {
+    if (item?.kind !== 'failed') return false;
+    const { failure } = item as FailedItem;
+    return (
+      failure.cause === 'start' &&
+      (failure.reason === 'conversationNotFound' || failure.subtype === 'forkFailed')
+    );
   }
 
-  let { icon: Icon, text, action, ...rest }: Props = $props();
+  /** The bar a chat shows; null: the composer. */
+  export function barOf(facts: {
+    archived: boolean;
+    worktreeRemoved: boolean;
+    folderMissing: boolean;
+    running: boolean;
+    last: { kind: string } | undefined;
+  }): BarKind | null {
+    if (facts.archived) return 'archived';
+    // The CLI said so itself: whatever still runs cannot go on with it.
+    if (lost(facts.last)) return 'cannotContinue';
+    if (facts.running) return null;
+    if (facts.worktreeRemoved) return 'worktreeRemoved';
+    return facts.folderMissing ? 'folderMissing' : null;
+  }
+</script>
+
+<script lang="ts">
+  // In the composer's place when a chat takes no message: archived, its worktree removed, its folder
+  // missing, its conversation lost. One button, on its click.
+  import { Button } from '$lib/components/ui';
+  import { Archive, Branch, CircleAlert, Folder } from '$lib/components/ui/icons';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { IconComponent } from '$lib/components/ui';
+
+  let {
+    kind,
+    busy = false,
+    onaction,
+  }: {
+    kind: BarKind;
+    busy?: boolean;
+    onaction: () => void;
+  } = $props();
+
+  const t = i18n.t;
+  const BAR: Readonly<Record<BarKind, { icon: IconComponent; text: MessageKey; action: MessageKey }>> = {
+    archived: { icon: Archive, text: 'bar.archived', action: 'bar.unarchive' },
+    worktreeRemoved: { icon: Branch, text: 'bar.worktreeRemoved', action: 'bar.newChat' },
+    folderMissing: { icon: Folder, text: 'bar.folderMissing', action: 'bar.openSettings' },
+    cannotContinue: { icon: CircleAlert, text: 'bar.cannotContinue', action: 'bar.newChat' },
+  };
+  let bar = $derived(BAR[kind]);
 </script>
 
 <div
   class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5"
   role="status"
   data-measure="composer-bar"
-  {...rest}
+  data-bar={kind}
 >
-  <Icon size={17} class="shrink-0 text-muted" />
-  <span class="min-w-0 flex-1 truncate">{text}</span>
-  <Button variant="quiet" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
+  <bar.icon size={17} class="shrink-0 text-muted" />
+  <span class="min-w-0 flex-1 truncate">{t(bar.text)}</span>
+  <Button variant="quiet" {busy} onclick={onaction}>{t(bar.action)}</Button>
 </div>

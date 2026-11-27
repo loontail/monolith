@@ -211,10 +211,4 @@ export const settings = area(['settings.', 'cli.'], {
 
   // Pages of areas that have not been drawn anew yet.
   'settings.tools.none': 'No AI account yet',
-
-  // The refusal of a chat's start without a usable CLI.
-  'cli.installed': 'Installed',
-  'cli.required': 'Required',
-  'cli.atLeast': '{version} or later',
-  'cli.unknownVersion': 'unknown',
 });

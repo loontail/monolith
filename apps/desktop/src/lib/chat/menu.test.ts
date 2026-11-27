@@ -237,6 +237,11 @@ describe('an archived chat takes no message (2.15)', () => {
     ]);
     for (const file of writers) expect(SOURCES[file], file).toMatch(/session\.archived/u);
     const dock = SOURCES['../components/chat/dock/ChatDock.svelte'] ?? '';
-    expect(dock).toMatch(/\{:else if chat\.session\.archived\}/u);
+    // The dock's bar is the archived one first (ComposerBar's `barOf`), in the composer's place.
+    expect(dock).toMatch(/archived: chat\.session\.archived/u);
+    expect(dock).toMatch(/\{:else if bar\}/u);
+    expect(SOURCES['../components/chat/dock/ComposerBar.svelte']).toMatch(
+      /if \(facts\.archived\) return 'archived';/u,
+    );
   });
 });

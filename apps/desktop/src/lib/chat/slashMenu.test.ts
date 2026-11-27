@@ -5,8 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import SlashMenu from '$lib/components/composer/SlashMenu.svelte';
-import PromptBox from '$lib/components/composer/PromptBox.svelte';
+import SlashList from '$lib/components/composer/SlashList.svelte';
+import { PickControl } from '$lib/components/ui';
 import {
   COMMANDS_96,
   COMMAND_COUNTS,
@@ -77,36 +77,36 @@ describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () =>
     }
   });
 
-  it('renders the groups as an ARIA listbox with labelled groups and 96 options', () => {
+  it('renders the groups as labelled groups of 96 options (chat.md 2.11)', () => {
     const view = slashMenu(commands, '', opts());
-    const html = render(SlashMenu, {
-      props: {
-        view,
-        active: 0,
-        listId: 'l',
-        optionId: (i: number) => `o-${i}`,
-        onHover: () => {},
-        onPick: () => {},
-      },
+    const html = render(SlashList, {
+      props: { control: new PickControl({ tab: true }), view, query: '', onpick: () => {} },
     }).body;
     expect(html.match(/role="option"/gu)).toHaveLength(96);
     expect(html.match(/role="group"/gu)).toHaveLength(5);
-    for (const label of [
-      'Yours and this project’s',
-      'Plugins',
-      'From your account',
-      'MCP prompts',
-      'Built-in',
-    ])
+    for (const label of ['Project', 'Plugins', 'Account', 'Connectors', 'Built in'])
       expect(html).toContain(label);
-    // Ids run across the groups, so aria-activedescendant names any row.
-    expect(html).toContain('id="o-0"');
-    expect(html).toContain('id="o-95"');
-    expect(html).toMatch(/id="o-0"[^>]*aria-selected="true"/u);
-    // A namespace is faint, the argument hint and the aliases show.
-    expect(html).toMatch(/\/issue-kit:<\/span>triage-plus/u);
+    // The argument hint shows, and where a plugin's or a server's command comes from.
     expect(html).toContain('[instructions]');
-    expect(html).toContain('also /reset, /new');
+    expect(html).toMatch(/data-slash-source[^>]*>issue-kit</u);
+    expect(html).not.toContain('data-slash-more');
+  });
+
+  it('bolds the letters the word matches and says an alias matched', () => {
+    const view = slashMenu(commands, 'reset', opts());
+    const html = render(SlashList, {
+      props: { control: new PickControl({ tab: true }), view, query: 'reset', onpick: () => {} },
+    }).body;
+    expect(html).toContain('as /reset');
+    const fuzzy = render(SlashList, {
+      props: {
+        control: new PickControl(),
+        view: slashMenu(commands, 'rev', opts()),
+        query: 'rev',
+        onpick: () => {},
+      },
+    }).body;
+    expect(fuzzy).toMatch(/<span class="font-semibold">\s*rev\s*<\/span>/u);
   });
 
   it('lists the real CLI’s 57 commands, each once (V1, a1-control:2; F12)', () => {
@@ -242,22 +242,5 @@ describe('terminal-only commands are hidden (W3-02c)', () => {
     }
     // Without the init list they would show (the list comes from init, not from a guess).
     expect(slashMatches(commands, 'vim', {})).toContain('vim');
-  });
-
-  it('the box takes the hidden list and stays a combobox (CU-22)', () => {
-    const html = render(PromptBox, {
-      props: {
-        value: '',
-        commands,
-        hiddenCommands: TERMINAL_ONLY,
-        skills: FIXTURE_SKILLS,
-        placeholder: 'x',
-        label: 'Message to Claude Code',
-        canSend: false,
-        onInput: () => {},
-        onSend: () => {},
-      },
-    }).body;
-    expect(html).toMatch(/<textarea[^>]*role="combobox"/u);
   });
 });

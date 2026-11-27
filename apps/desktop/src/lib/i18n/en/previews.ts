@@ -1,10 +1,10 @@
-// English UI strings for the chat's previews (W3-06b): the preview tab's viewers, the path menu,
-// the `@` file picker and the document attachments.
+// English UI strings for the chat's previews (W3-06b): the preview tab's viewers, the path menu
+// and the document attachments.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const previews = area(['preview.', 'paths.', 'mention.', 'attachDoc.'], {
+export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'preview.image.fit': 'Fit',
   'preview.image.zoomIn': 'Zoom in',
   'preview.image.zoomOut': 'Zoom out',
@@ -48,12 +48,6 @@ export const previews = area(['preview.', 'paths.', 'mention.', 'attachDoc.'], {
   'paths.open.failed': 'The file could not be opened.',
   'paths.copied': 'Copied.',
   'paths.copyFailed': 'The clipboard could not be used.',
-
-  'mention.title': 'Files',
-  'mention.empty': 'No matching files.',
-  'mention.searching': 'Looking…',
-  'mention.hint': 'Inserts @path: Claude Code reads the file when it gets the message.',
-  'mention.folder': 'folder',
 
   'attachDoc.pdf': 'PDF, sent as a document',
   'attachDoc.text': 'Text, sent as a document',

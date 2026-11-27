@@ -35,6 +35,20 @@ export function contextFill(usage: UsageTotals, report: ContextReport | null): C
   return { tokens, window, share, warn: share !== null && share >= CONTEXT_WARN, autoCompactAt };
 }
 
+/** The composer shows what is left of the context from this share on (chat.md 2.12). */
+export const CONTEXT_LOW = 0.2;
+
+/**
+ * The share of the context still free, of where the CLI compacts on its own when that is known,
+ * else of the window (0 to 1); null while no figure is known.
+ */
+export function contextLeft(fill: ContextFill | null): number | null {
+  if (!fill) return null;
+  const of = fill.autoCompactAt ?? fill.window;
+  if (!of || of <= 0) return null;
+  return Math.min(1, Math.max(0, 1 - fill.tokens / of));
+}
+
 /** How the effort the CLI applies differs from the one picked, if it does. */
 export type EffortGap = { kind: 'capped' | 'differs'; level: Effort | 'ultracode' } | null;
 

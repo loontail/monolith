@@ -20,6 +20,7 @@
     label,
     initialFocus = 'first',
     anchor = null,
+    boundary = null,
     keep: kept,
     ref = $bindable(null),
     class: className,
@@ -74,6 +75,7 @@
     {alignOffset}
     sideOffset={offset}
     collisionPadding={WINDOW_GAP}
+    collisionBoundary={boundary}
     strategy="fixed"
     customAnchor={anchor}
     trapFocus={!stay}

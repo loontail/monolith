@@ -8,7 +8,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi, rowAnchor } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { links, ui, worktrees } from '$lib/stores';
+  import { links, sessions, ui } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
 
   let { projectId, repo, row }: { projectId: string; repo: RepoState; row: RefRow } = $props();
@@ -35,9 +35,9 @@
     });
   }
 
-  /** A chat in the worktree: New chat with it chosen. */
+  /** A chat in the worktree: New chat with it chosen in the project menu. */
   function chatIn(id: string) {
-    worktrees.chatIn(projectId, id);
+    sessions.home.pickWorktree(projectId, id);
     ui.newChat(projectId);
   }
 </script>

@@ -62,6 +62,6 @@ describe('remember options under allowManagedPermissionRulesOnly', () => {
 describe('a managed version block', () => {
   it('is refused with the policy reason and no other action', () => {
     const r = refusalOf({ kind: 'refused', code: 'policyVersionBlocked', message: 'requiredMaximumVersion' });
-    expect(r).toMatchObject({ kind: 'policy', title: 'policy.refusal.title', action: null });
+    expect(r).toMatchObject({ kind: 'policy', text: 'refusal.policy', action: null });
   });
 });
