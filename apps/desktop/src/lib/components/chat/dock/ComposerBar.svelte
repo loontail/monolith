@@ -60,8 +60,9 @@
 </script>
 
 <div
-  class="flex h-[52px] items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5"
+  class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5"
   role="status"
+  data-measure="composer-bar"
   data-bar={kind}
 >
   <bar.icon size={17} class="shrink-0 text-muted" />

@@ -1,37 +1,48 @@
-// English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15): the chat
-// menu's actions, the Delete and Compact dialogs, the goal chip.
+// English UI strings for what a chat does (docs/design/redesign/chat.md 2.3, 2.14, 2.15): the chat
+// menu, why an item is off, the question before Archive stops work, the notices of Archive, Export and
+// Delete, the Delete and Compact dialogs, the goal line.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const lifecycle = area(['lifecycle.', 'goal.'], {
+  'lifecycle.rename': 'Rename',
+  'lifecycle.branch': 'Branch',
+  'lifecycle.export': 'Export',
   'lifecycle.archive': 'Archive',
-  'lifecycle.archiveHint': 'Hides it from the sidebar; Search finds it.',
   'lifecycle.unarchive': 'Unarchive',
-  'lifecycle.unarchiveHint': 'Back under its project.',
   'lifecycle.delete': 'Delete…',
-  'lifecycle.deleteHint': 'Removes it from Monolith.',
-  'lifecycle.export': 'Export as Markdown…',
-  'lifecycle.exportHint': 'Saves the conversation to a file you choose.',
-  'lifecycle.copyId': 'Copy session id',
-  'lifecycle.copyIdHint': 'Claude Code’s id, for claude --resume.',
-  'lifecycle.openFolder': 'Open folder',
-  'lifecycle.openFolderHint': 'The chat’s folder in Explorer.',
-  'lifecycle.compact': 'Compact now…',
-  'lifecycle.compactHint': 'Summarizes the conversation to free context.',
-  'lifecycle.recap': 'Recap',
-  'lifecycle.recapHint': 'A one-line summary of this session.',
-  'lifecycle.afterTurn': 'After the current turn ends.',
-  'lifecycle.archivedNotice': 'Archived “{title}”',
-  'lifecycle.cancel': 'Cancel',
-  'lifecycle.delete.title': 'Delete “{title}”?',
-  'lifecycle.delete.untitled': 'this chat',
-  'lifecycle.delete.body': 'The chat, its history and its attachments leave Monolith. This cannot be undone.',
-  'lifecycle.delete.transcript':
-    'Claude Code keeps its own transcript of the conversation until its cleanup removes it (cleanupPeriodDays, 30 days by default).',
-  'lifecycle.delete.running': 'The chat is running: Delete stops it first.',
+  'lifecycle.why.offline': 'Monolith’s core does not answer',
+  'lifecycle.why.notStarted': 'Send a message first',
+  'lifecycle.why.working': 'Wait until the turn ends',
+  'lifecycle.why.empty': 'Nothing to export yet',
+
+  // Before Archive stops work.
+  'lifecycle.stopArchive.title': 'Stop and archive?',
+  'lifecycle.stopArchive.confirm': 'Stop and archive',
+  'lifecycle.work.turn': 'The turn that runs',
+  'lifecycle.work.agent': 'An agent',
+  'lifecycle.work.command': 'A command',
+  'lifecycle.work.watcher': 'A watcher',
+  'lifecycle.work.watchers': '{count} watchers',
+  'lifecycle.work.schedule': 'A scheduled run',
+  'lifecycle.work.scheduleAt': 'A scheduled run at {time}',
+  'lifecycle.work.other': 'Background work',
+
+  // Notices.
+  'lifecycle.archived': 'Archived “{title}”',
+  'lifecycle.exported': 'Exported',
+  'lifecycle.showInExplorer': 'Show in Explorer',
+  'lifecycle.deleted': 'Deleted “{title}”',
+  'lifecycle.failed': 'That did not work: {message}',
+
+  // Delete.
+  'lifecycle.delete.title': 'Delete this chat?',
+  'lifecycle.delete.text': '{agent} keeps its own copy of the conversation until its cleanup removes it.',
   'lifecycle.delete.confirm': 'Delete',
-  'lifecycle.delete.busy': 'Deleting…',
+
+  // Compact (Context, Usage).
+  'lifecycle.cancel': 'Cancel',
   'lifecycle.compact.title': 'Compact the conversation',
   'lifecycle.compact.body':
     'Claude Code summarizes the conversation so far, so it fills less of the context. You can say what the summary should keep.',
@@ -39,11 +50,7 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.compact.placeholder': 'For example: the API decisions and the open questions',
   'lifecycle.compact.sends': 'Sends {text} as your message.',
   'lifecycle.compact.confirm': 'Compact',
-  'lifecycle.deleted': 'Deleted “{title}”.',
-  'lifecycle.exported': 'Exported to {path}',
-  'lifecycle.copied': 'Session id copied.',
-  'lifecycle.copyFailed': 'The session id could not be copied.',
-  'lifecycle.failed': 'That did not work: {message}',
+
   'goal.title': 'Goal',
   'goal.clear': 'Clear',
 });

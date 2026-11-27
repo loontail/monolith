@@ -9,7 +9,6 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
-import { branch } from './branch';
 import { browser } from './browser';
 import { bypass } from './bypass';
 import { cards } from './cards';
@@ -65,7 +64,6 @@ export const EN_AREAS = {
   bypass,
   extensions,
   lifecycle,
-  branch,
   tools,
   layout,
   editor,

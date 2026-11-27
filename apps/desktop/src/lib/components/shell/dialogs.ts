@@ -7,8 +7,8 @@ import ContinueDialog from '../accounts/ContinueDialog.svelte';
 import HandOffDialog from '../accounts/HandOffDialog.svelte';
 import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
-import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
+import ChatWorkDialog from '../chat/lifecycle/ChatWorkDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
@@ -46,6 +46,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'git', component: GitDialogs },
   { id: 'trust', component: TrustDialog },
   { id: 'delete-chat', component: DeleteChatDialog },
+  { id: 'chat-work', component: ChatWorkDialog },
   { id: 'compact', component: CompactDialog },
-  { id: 'account-terminal', component: TerminalDialog },
 ];

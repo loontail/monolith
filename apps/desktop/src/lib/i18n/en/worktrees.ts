@@ -1,6 +1,6 @@
 // English UI strings for worktrees (docs/design/worktrees.md, docs/design/redesign/git.md 2.9): the
-// dialog of a new worktree (Git's and New chat's project menu), Open folder, and the removal dialog
-// with its checks (BG-56).
+// dialog of a new worktree (Git's and New chat's project menu) and the removal dialog with its checks
+// (BG-56).
 
 import { area } from './area';
 
@@ -32,12 +32,6 @@ export const worktrees = area(['worktree.'], {
   'worktree.new.review': 'Review folder…',
   'worktree.new.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',
-
-  'worktree.openFolder': 'Open folder',
-  'worktree.openFolderHint': 'The worktree in Explorer',
-  'worktree.openFailed': 'The worktree folder could not be opened: {message}',
-  'worktree.remove': 'Remove worktree…',
-  'worktree.removeHint': 'Checks for unsaved work first',
 
   'worktree.remove.title': 'Remove the worktree {name}?',
   'worktree.remove.refused': 'It cannot be removed yet. Commit, move or delete the work listed below first.',

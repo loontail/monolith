@@ -1,7 +1,7 @@
-// DEV ONLY. The chat lifecycle in the dev mocks (W3-08): Archive and Unarchive, Delete,
-// Export as Markdown, and a queued message's Edit and Remove (W2-10's cancel) and Send now. The
-// flags seed what the screenshots show: archived chats, a goal set, a message queued behind
-// a running turn.
+// DEV ONLY. The chat lifecycle in the dev mocks (chat.md 2.3, 2.11, 2.15): Archive (asking first while
+// work runs) and Unarchive, Delete, Export as Markdown with "Show in Explorer", and a queued
+// message's Edit and Remove (W2-10's cancel) and Send now. The flags seed what the screenshots show:
+// archived chats, a goal set, a message queued behind a running turn.
 
 import type { Value } from '$lib/ipc/client';
 import type { ChatSendResult } from '$lib/runtime/types';
@@ -47,7 +47,7 @@ function queueOne(s: MockSession): void {
 
 export const lifecycle: MockArea = {
   flags: {
-    archived: 'm3 and m4 are archived (the sidebar’s Archived section)',
+    archived: 'm3 and m4 are archived (opened, the bar says so and offers Unarchive)',
     goal: 'm1’s history ends with a typed /goal (the goal line)',
     queued: 'm1 works on a slow turn with one message queued behind it (Send now, Edit, Remove)',
   },
@@ -71,10 +71,16 @@ export const lifecycle: MockArea = {
   },
   runtime: (world: MockWorld) => ({
     sessions: {
-      archive: async (sessionId, archived) => {
+      archive: async (sessionId, archived, stop) => {
         await wait(120);
         const chat = world.chats.find((c) => c.id === sessionId);
         if (!chat) return fail('notFound', 'No such chat.', 'notFound');
+        const s = world.sessions.get(sessionId);
+        if (archived && s?.running) {
+          const busy = s.state === 'working' || s.state === 'needsYou';
+          if (busy && !stop) return fail('chatWorking', 'work runs in this chat: turn');
+          s.exit(0, true);
+        }
         chat.archived = archived;
         return ok(null);
       },
@@ -92,6 +98,8 @@ export const lifecycle: MockArea = {
         if (!chat) return fail('notFound', 'No such chat.', 'notFound');
         return ok(`C:\\Users\\<user>\\Documents\\${chat.title.replace(/[<>:"/\\|?*]/gu, '-')}.md`);
       },
+      exportShow: async (path) =>
+        path.endsWith('.md') ? ok(null) : fail('notExported', 'only a file an export wrote can be shown'),
       // Edit and Remove take it back (W2-10's cancel): the row goes after the receipt.
       cancelQueued: async (sessionId, itemId) => {
         const s = world.sessions.get(sessionId);

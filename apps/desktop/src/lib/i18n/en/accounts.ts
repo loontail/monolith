@@ -1,7 +1,6 @@
 // English UI strings for AI accounts: their page in Settings, linking and signing in, limits, the
 // chips and the menu, continuing a chat in another account and the hand-off
-// (docs/design/redesign/accounts-settings.md 2.5-2.14), and "Continue in a terminal" until CH-4
-// has it.
+// (docs/design/redesign/accounts-settings.md 2.5-2.14).
 
 import { area } from './area';
 
@@ -143,33 +142,4 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'continue.handOff.failed': 'The summary could not be built: {reason}',
   'continue.rules.card': 'Chats may continue in',
   'continue.rules.none': 'No other account',
-
-  'account.terminal.item': 'Continue in a terminal…',
-  'account.terminal.itemHint': 'Copy the command that resumes this chat in Claude Code',
-  'account.terminal.title': 'Continue in a terminal',
-  'account.terminal.body':
-    'Run this command in your own terminal to continue “{title}” with Claude Code under {account}.',
-  'account.terminal.bodyDefault':
-    'Run this command in your own terminal to continue “{title}” with Claude Code. {account} is your existing Claude Code sign-in, so no folder needs to be set.',
-  'account.terminal.shells': 'Shell',
-  'account.terminal.shell.powershell': 'PowerShell',
-  'account.terminal.shell.cmd': 'Command Prompt',
-  'account.terminal.shell.posix': 'Git Bash',
-  'account.terminal.command': 'Command',
-  'account.terminal.copy': 'Copy command',
-  'account.terminal.copied': 'Copied',
-  'account.terminal.copyFailed': 'The command could not be copied. Select it and copy it yourself.',
-  'account.terminal.notInResume':
-    'Chats Monolith runs do not appear in Claude Code’s /resume list; this command opens this one by its id.',
-  'account.terminal.sticky': 'In PowerShell and Command Prompt the folder stays set for that window.',
-  'account.terminal.separate':
-    'What you do in the terminal does not show up in this window; Claude Code knows it when the chat continues here.',
-  'account.terminal.lockHeld':
-    'This chat is still running in Monolith. Stop it here first: two Claude Code processes on one conversation lose messages.',
-  'account.terminal.stop': 'Stop this chat',
-  'account.terminal.none': 'This chat has no Claude Code conversation yet. Send it a message first.',
-  'account.terminal.removed':
-    'This chat’s account was removed with its folder, so the chat cannot be resumed.',
-  'account.terminal.loading': 'Reading the chat…',
-  'account.terminal.error': 'The command could not be read: {message}',
 });

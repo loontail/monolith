@@ -6,8 +6,8 @@
 //!   folders and its attachments (read-only); `{kind:"project", id}` the project and its
 //!   live worktrees; `{kind:"worktree", id}` what a chat started in that worktree sees before
 //!   it has options of its own (New chat's `@` list: the worktree, its cwd when deeper, the
-//!   project's added folders). `ws_pick_file` adds one file the user chose in the open dialog.
-//!   `ws_refused_roots` says which folders of a scope were left out and why.
+//!   project's added folders). `ws_refused_roots` says which folders of a scope were left out
+//!   and why.
 //! - **The deny rules** come from here: the data root (worktrees aside), `%APPDATA%\Anthropic`,
 //!   `%USERPROFILE%\.claude` and every profile's config folder (with the adapter's skip
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
@@ -36,7 +36,6 @@ use serde::Deserialize;
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::external;
 use crate::ipc::AppState;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
@@ -247,38 +246,6 @@ pub async fn ws_refused_roots(
 ) -> Result<Vec<RefusedRoot>, CommandError> {
     let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
     blocking(move || refused_roots(&rt, &ws, &paths, &scope)).await
-}
-
-/// Shows the open dialog for one file and makes it a read-only root; null when the user
-/// cancels.
-#[tauri::command]
-#[specta::specta]
-pub async fn ws_pick_file(
-    window: tauri::WebviewWindow,
-    ws: State<'_, Arc<Workspace>>,
-) -> Result<Option<RootInfo>, CommandError> {
-    #[cfg(windows)]
-    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let owner = {
-        let _ = &window;
-        0
-    };
-    let ws = Arc::clone(&ws);
-    blocking(move || {
-        let picked = external::platform::pick_file(owner, "Open a file read-only").map_err(|e| {
-            tracing::warn!(error = %e, "the file picker failed");
-            CommandError::new(CommandErrorKind::Platform, None, "the file picker failed")
-        })?;
-        match picked {
-            None => Ok(None),
-            Some(path) => ws
-                .add_root(RootSpec { kind: RootKind::Pick, path, scope: "pick".into(), read_only: true })
-                .map(Some)
-                .map_err(fs_error),
-        }
-    })
-    .await
 }
 
 /// Sends the root's change batches to `on_changes` (at most every 100 ms) until

@@ -208,6 +208,9 @@ describe('R1-R5: where an account can change (source scan)', () => {
     ]);
     expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/NewChat.svelte']);
+    // The chat's menu names no account and continues nowhere else (chat.md 2.3).
+    expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
+    expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);
     // Signing in again is that account's own, from where it says so.
     expect(uses(/accounts\.signInAgain\(/u)).toEqual([
       'components/ChatView.svelte',

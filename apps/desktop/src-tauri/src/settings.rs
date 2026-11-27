@@ -48,8 +48,6 @@ setting_keys! {
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
     ChatChecklist = "chat.checklist",
-    /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
-    ChatArchiveAfterDays = "chat.archiveAfterDays",
     /// The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
     /// starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
     ChatDefaultsClaude = "chat.defaults.claude",
@@ -89,7 +87,6 @@ const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jet
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
 const PULLS: [&str; 2] = ["merge", "rebase"];
-const ARCHIVE_DAYS: [u64; 4] = [0, 7, 30, 90];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// One of the words `allowed` lists, exactly as written.
@@ -167,7 +164,6 @@ impl SettingKey {
             | SettingKey::UiCodeFont
             | SettingKey::UiKeymap
             | SettingKey::ChatDefaultPermission
-            | SettingKey::ChatArchiveAfterDays
             | SettingKey::ChatDefaultsClaude
             | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell => None,
@@ -182,10 +178,6 @@ impl SettingKey {
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
             SettingKey::UiKeymap => validate_keymap(value),
             SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
-            SettingKey::ChatArchiveAfterDays => match value.as_u64() {
-                Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
-                _ => Err("expected 0, 7, 30 or 90 days".to_string()),
-            },
             SettingKey::ChatDefaultsClaude => validate_defaults(value),
             SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
@@ -367,13 +359,6 @@ mod tests {
         }
         for bad in [Value::from("bypassPermissions"), Value::from("Plan"), Value::from(""), Value::Null] {
             assert!(mode.validate(&bad).is_err(), "{bad}");
-        }
-        let days = SettingKey::ChatArchiveAfterDays;
-        for good in [0, 7, 30, 90] {
-            assert!(days.validate(&Value::from(good)).is_ok(), "{good}");
-        }
-        for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
-            assert!(days.validate(&bad).is_err(), "{bad}");
         }
         let defaults = SettingKey::ChatDefaultsClaude;
         assert_eq!(defaults.as_str(), "chat.defaults.claude");

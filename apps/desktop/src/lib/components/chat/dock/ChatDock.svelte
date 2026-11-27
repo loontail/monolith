@@ -1,8 +1,9 @@
 <script lang="ts">
   // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.9, 2.13, 2.14): a notice, the goal, the
   // checklist, the queue, and under them one thing: the composer, or in its place the card that waits
-  // for the user, or the bar of a chat that takes no message. A card that comes while the user types
-  // waits for a pause (H6); what was typed stays and comes back.
+  // for the user, or the bar of a chat that takes no message (a card still open there comes first,
+  // so it can be answered). A card that comes while the user types waits for a pause (H6); what was
+  // typed stays and comes back.
   import { tick, untrack } from 'svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app, chatActions, sessions, ui, worktrees } from '$lib/stores';
@@ -91,7 +92,7 @@
   );
 
   function act(kind: BarKind): void {
-    if (kind === 'archived') void chatActions.archive(session.id, false);
+    if (kind === 'archived') void chatActions.unarchive(session.id);
     else if (kind === 'folderMissing') ui.openSettings('projects');
     else ui.newChat(chat.session.projectId);
   }

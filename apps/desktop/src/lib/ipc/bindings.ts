@@ -99,8 +99,8 @@ export const commands = {
 	 */
 	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
 	/**
-	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
-	 *  opens it as a file tab.
+	 *  Makes the licences' file a read-only root (a `pick` root: one file, read-only): the UI opens it
+	 *  as a file tab.
 	 */
 	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
 	/**
@@ -351,10 +351,13 @@ export const commands = {
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
-	 *  Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
-	 *  Archived section, or comes back. Its process, if one runs, is not touched.
+	 *  Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
+	 *  leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
+	 *  process ends quietly. Work that would stop (a turn, an open card, background tasks, a watcher, a
+	 *  schedule) is refused with `chatWorking` unless `stop`, the answer of "Stop and archive?": then
+	 *  it stops first, as Stop does ([`ChatSession::archive`]). An archived chat takes no message.
 	 */
-	sessionArchive: (sessionId: SessionId, archived: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived }, options)),
+	sessionArchive: (sessionId: SessionId, archived: boolean, stop: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived, stop }, options)),
 	/**
 	 *  Delete…: the chat leaves Monolith (module docs). A running process is stopped first,
 	 *  with Stop's graceful end (open cards are denied), then closed through the job.
@@ -366,6 +369,11 @@ export const commands = {
 	 *  when the user cancelled (or another picker is open). Nothing reaches a CLI.
 	 */
 	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
+	/**
+	 *  "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
+	 *  with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+	 */
+	sessionExportShow: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_export_show", { path }, options)),
 	/**
 	 *  Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
 	 *  Take back does (`cancel_async_message`, the receipt), then the same message again with
@@ -697,8 +705,6 @@ export const commands = {
 	 *  not run is not in `confirmed`. The branch stays.
 	 */
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
-	/**  Opens Explorer on the worktree's folder. */
-	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
 	/**
 	 *  The account the last chat of each project started under (a read; a project without one is not
 	 *  in it). A removed account stays until its projects are used again; the UI skips it.
@@ -706,12 +712,6 @@ export const commands = {
 	projectAccounts: (options?: InvokeOptions) => typedError<{ [key in ProjectId]: ProfileId }, CommandError_Serialize>(__TAURI_INVOKE("project_accounts", undefined, options)),
 	/**  Renames an account. Refused: `labelInvalid`, `labelTaken`. */
 	profileRename: (profileId: ProfileId, label: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_rename", { profileId, label }, options)),
-	/**
-	 *  "Continue in a terminal…": the command lines that resume the chat in the user's own
-	 *  terminal, and whether Monolith's process still holds the conversation. A read; the UI
-	 *  shows the line before it copies it, and Monolith runs nothing.
-	 */
-	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
 	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
@@ -722,11 +722,6 @@ export const commands = {
 	 *  views can say it instead of showing nothing.
 	 */
 	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
-	/**
-	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
-	 *  cancels.
-	 */
-	wsPickFile: (options?: InvokeOptions) => typedError<RootInfo | null, CommandError_Serialize>(__TAURI_INVOKE("ws_pick_file", undefined, options)),
 	/**
 	 *  Sends the root's change batches to `on_changes` (at most every 100 ms) until
 	 *  `ws_unwatch` with the returned id.
@@ -8340,8 +8335,6 @@ export type SettingKey =
  *  task tools while it is on.
  */
 "chat.checklist" | 
-/**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
-"chat.archiveAfterDays" | 
 /**
  *  The model and effort the last new chat picked (docs/design/redesign/chat.md 2.1): a new chat
  *  starts with them. `{ "model": string | null, "effort": level | null, "ultracode": bool }`.
@@ -8462,16 +8455,6 @@ export type SettingsResult_Serialize = {
 	effective: EffectiveView_Serialize | null,
 	/**  The chat's stored options after the call ([`keep_change`]). */
 	options: ChatOptions_Serialize,
-};
-
-/**  The shell a command line is written for. */
-export type Shell = "powershell" | "cmd" | 
-/**  Git Bash and other POSIX shells. */
-"posix";
-
-export type ShellCommand = {
-	shell: Shell,
-	line: string,
 };
 
 /**  What a shell reports besides its bytes. */
@@ -8992,49 +8975,6 @@ export type TaskOutputView = {
 	source: string,
 	/**  The previous read again: the rate does not allow a new one yet. */
 	cached: boolean,
-};
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand = TerminalCommand_Serialize | TerminalCommand_Deserialize;
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Deserialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId?: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir?: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
-};
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Serialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
 };
 
 /**  Things a terminal reports besides its bytes. */

@@ -33,8 +33,6 @@ export const SHELL_SETTINGS: readonly ShellSetting[] = [
 /** The modes a new chat may start in; bypass is asked per chat. */
 export const START_MODES = ['default', 'acceptEdits', 'plan', 'auto'] as const satisfies PermissionMode[];
 export type StartMode = (typeof START_MODES)[number];
-export const ARCHIVE_DAYS = [7, 30, 90, 0] as const;
-export type ArchiveDays = (typeof ARCHIVE_DAYS)[number];
 export const PULLS = ['merge', 'rebase'] as const;
 export type Pull = (typeof PULLS)[number];
 /** The model and effort a new chat starts with: what the last one picked (chat.md 2.1). */
@@ -55,7 +53,6 @@ export interface SettingValues {
   'chat.defaultPermission': StartMode;
   'chat.thinkingSummaries': boolean;
   'chat.checklist': boolean;
-  'chat.archiveAfterDays': ArchiveDays;
   'chat.defaults.claude': ChatDefaults;
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
@@ -103,7 +100,6 @@ const SETTINGS: {
   'chat.defaultPermission': { unset: 'default', read: oneOf(START_MODES) },
   'chat.thinkingSummaries': { unset: false, read: flag },
   'chat.checklist': { unset: true, read: flag },
-  'chat.archiveAfterDays': { unset: 30, read: oneOf(ARCHIVE_DAYS) },
   'chat.defaults.claude': { unset: { model: null, effort: null, ultracode: false }, read: chatDefaults },
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },

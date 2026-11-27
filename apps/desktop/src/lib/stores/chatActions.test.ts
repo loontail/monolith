@@ -1,6 +1,7 @@
-// W3-08: the chat menu's and the sidebar rows' actions, each on the click (C4): archive,
-// delete after the dialog, export, copy id, compact and recap as visible messages, the
-// goal line's Clear, the queue's Send now, Edit and Remove (chat.md 2.11), and Branch (H12).
+// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
+// once, Archive with Undo (asking first while work runs; only the user archives a chat), Unarchive,
+// Export with Show in Explorer, Delete after its dialog; Compact and the goal's Clear (C4), and the
+// queue's Edit, Remove and Send now (2.11).
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftAttachment } from '$lib/chat/composer';
@@ -9,7 +10,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';
 import { ChatActionsStore, type ChatActionsDeps } from './chatActions.svelte';
-import type { NoticeAction } from './notices.svelte';
+import type { NoticeOptions } from './notices.svelte';
 import { LiveSession, type BranchRequest } from './sessions.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -46,24 +47,33 @@ function item(id = 's1', patch: Partial<SessionListItem['session']> = {}): Sessi
   } as SessionListItem;
 }
 
+interface Notice {
+  kind: string;
+  text: string;
+  options: NoticeOptions | undefined;
+}
+
 function setup(opts: { open?: string | null } = {}) {
   const chats = new Map([['s1', item()]]);
   const live = new LiveSession('s1', (run) => run());
   live.running = true;
+  live.state = 'idle';
   const sessions = {
-    archive: vi.fn(async () => ok(null)),
-    remove: vi.fn(async () => ok(null)),
+    archive: vi.fn<(id: string, archived: boolean, stop: boolean) => Promise<Result<null>>>(async () =>
+      ok(null),
+    ),
+    remove: vi.fn(async (): Promise<Result<null>> => ok(null)),
     exportMarkdown: vi.fn(async (): Promise<Result<string | null>> =>
       ok('C:\\Users\\<user>\\Fix the build.md'),
     ),
+    exportShow: vi.fn(async (): Promise<Result<null>> => ok(null)),
     sendNow: vi.fn(async () => ok({ queued: false, held: false, reason: null, itemId: 'u9' })),
   };
   const rt = { available: true, sessions } as unknown as Runtime;
   const sent: string[] = [];
-  const notices: [string, string, (() => void) | undefined][] = [];
+  const notices: Notice[] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
-  let undo: NoticeAction | null = null;
   const deps: ChatActionsDeps = {
     rt: () => rt,
     chat: (id) => chats.get(id),
@@ -81,12 +91,7 @@ function setup(opts: { open?: string | null } = {}) {
     cancelQueued: vi.fn(async () => ok(null)),
     openChatId: () => (opts.open === undefined ? 's1' : opts.open),
     leave: (id, projectId) => void left.push([id, projectId]),
-    openFolder: vi.fn(async () => true),
-    copy: vi.fn(async () => true),
-    notify: (kind, text, options) => {
-      notices.push([kind, text, options?.action?.run]);
-      undo = options?.action ?? null;
-    },
+    notify: (kind, text, options) => void notices.push({ kind, text, options }),
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
     branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
       request.onBranched?.('s9');
@@ -95,65 +100,195 @@ function setup(opts: { open?: string | null } = {}) {
     openChat: (id, projectId) => void opened.push([id, projectId]),
   };
   const store = new ChatActionsStore(deps);
-  return { store, deps, sessions, chats, live, sent, notices, left, opened, action: () => undo };
+  return { store, deps, sessions, chats, live, sent, notices, left, opened };
 }
 
-describe('chat lifecycle actions (W3-08)', () => {
-  it('archive and unarchive move the row once the runtime took it; the open chat leaves the window', async () => {
-    const { store, sessions, chats, live, left } = setup();
-    expect(await store.archive('s1', true)).toBe(true);
-    expect(sessions.archive).toHaveBeenCalledWith('s1', true);
+/** A turn runs in the chat. */
+function working(live: LiveSession): void {
+  live.state = 'working';
+}
+
+describe('Branch (chat.md 2.3)', () => {
+  it('runs on the click, without a message, and opens the new chat', async () => {
+    const { store, deps, opened } = setup();
+    expect(await store.branch('s1')).toBe(true);
+    expect(deps.branch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: 's1',
+        projectId: 'proj',
+        worktreeId: null,
+        fromItem: null,
+        text: '',
+      }),
+    );
+    expect(opened).toEqual([['s9', 'proj']]);
+    expect(store.branchingId).toBeNull();
+    // Branch from here names the message.
+    await store.branch('s1', 'u7');
+    expect(deps.branch).toHaveBeenLastCalledWith(expect.objectContaining({ fromItem: 'u7' }));
+  });
+
+  it('shows its spinner while it runs, one at a time', async () => {
+    const { store, deps } = setup();
+    let finish: (r: Result<string>) => void = () => {};
+    vi.mocked(deps.branch).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const first = store.branch('s1');
+    expect(store.branchingId).toBe('s1');
+    expect(await store.branch('s1')).toBe(false);
+    finish(ok('s9'));
+    expect(await first).toBe(true);
+    expect(store.branchingId).toBeNull();
+  });
+
+  it('a refusal shows in the open chat; the trust gate takes a branch over; an unknown chat does nothing', async () => {
+    const { store, deps, live, opened } = setup();
+    vi.mocked(deps.branch).mockResolvedValueOnce(refused('sourceBusy'));
+    expect(await store.branch('s1')).toBe(false);
+    expect(live.actionError?.code).toBe('sourceBusy');
+    vi.mocked(deps.branch).mockResolvedValueOnce(null);
+    expect(await store.branch('s1')).toBe(false);
+    expect(opened).toEqual([]);
+    expect(await store.branch('nope')).toBe(false);
+    expect(deps.branch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Archive (chat.md 2.15)', () => {
+  it('runs at once, the chat leaves the window, and Undo opens it again', async () => {
+    const { store, sessions, chats, left, notices, opened } = setup();
+    expect(await store.archive('s1')).toBe(true);
+    expect(sessions.archive).toHaveBeenCalledWith('s1', true, false);
     expect(chats.get('s1')?.session.archived).toBe(true);
     expect(left).toEqual([['s1', 'proj']]);
-    await store.archive('s1', false);
-    expect(chats.get('s1')?.session.archived).toBe(false);
-    // A refusal keeps the row and shows on the open chat.
-    sessions.archive.mockResolvedValueOnce(refused('notFound') as never);
-    expect(await store.archive('s1', true)).toBe(false);
-    expect(chats.get('s1')?.session.archived).toBe(false);
-    expect(live.actionError?.code).toBe('notFound');
-    expect(left).toHaveLength(1);
-  });
-
-  it('a notice says that it was archived, and Undo brings it back', async () => {
-    const { store, sessions, chats, live, notices, opened, action } = setup();
-    live.title = 'Fix the‮ build';
-    await store.archive('s1', true);
-    expect(notices.map((n) => n.slice(0, 2))).toEqual([
-      ['info', 'lifecycle.archivedNotice {"title":"Fix the build"}'],
-    ]);
-    expect(action()?.label).toBe('ui.undo');
-    action()?.run();
+    const notice = notices.at(-1);
+    expect(notice?.text).toBe('lifecycle.archived {"title":"Fix the build"}');
+    notice?.options?.action?.run();
     await vi.waitFor(() => expect(opened).toEqual([['s1', 'proj']]));
-    expect(sessions.archive).toHaveBeenLastCalledWith('s1', false);
+    expect(sessions.archive).toHaveBeenLastCalledWith('s1', false, false);
     expect(chats.get('s1')?.session.archived).toBe(false);
-    expect(notices).toHaveLength(1);
   });
 
-  it('Undo leaves the window as it is for a chat that was not on it, or that does not come back', async () => {
-    const { store, sessions, chats, notices, opened, action } = setup({ open: 'other' });
-    chats.set('s1', item('s1', { title: ' ' }));
-    await store.archive('s1', true);
-    expect(notices[0]?.[1]).toBe('lifecycle.archivedNotice {"title":"shell.tab.new"}');
-    sessions.archive.mockResolvedValueOnce(refused('storage') as never);
-    action()?.run();
-    await vi.waitFor(() => expect(notices.at(-1)?.[0]).toBe('error'));
+  it('asks before it stops work: the turn and the background tasks', async () => {
+    const { store, live, sessions } = setup();
+    working(live);
+    live.parts.activity.put({
+      taskId: 't1',
+      kind: 'agent',
+      status: 'running',
+      background: true,
+      ambient: false,
+      title: 'Check resize callers',
+    } as never);
+    expect(await store.archive('s1')).toBe(false);
+    expect(sessions.archive).not.toHaveBeenCalled();
+    expect(store.asking?.work).toEqual([
+      { key: 'turn', kind: 'turn', title: null },
+      { key: 'task:t1', kind: 'agent', title: 'Check resize callers' },
+    ]);
+    expect(await store.confirmAsking()).toBe(true);
+    expect(sessions.archive).toHaveBeenCalledWith('s1', true, true);
+    expect(store.asking).toBeNull();
+  });
+
+  it('work the core found asks, never with an empty list; a refusal keeps the chat', async () => {
+    const { store, sessions, chats, live, left } = setup();
+    // The window knew of nothing (a schedule the CLI's answer did not say): one row says work runs.
+    sessions.archive.mockResolvedValueOnce(refused('chatWorking'));
+    expect(await store.archive('s1')).toBe(false);
+    expect(store.asking).toMatchObject({ id: 's1', work: [{ key: 'other', kind: 'other' }] });
+    expect(chats.get('s1')?.session.archived).toBe(false);
+    store.cancelAsking();
+    sessions.archive.mockResolvedValueOnce(refused('notFound'));
+    expect(await store.archive('s1')).toBe(false);
+    expect(live.actionError?.code).toBe('notFound');
+    expect(left).toEqual([]);
+    // What it learnt meanwhile is listed: a wakeup that came with the turn's end.
+    sessions.archive.mockImplementationOnce(async () => {
+      live.parts.activity.schedule = [
+        {
+          id: 'j1',
+          source: 'wakeup',
+          toolUseId: null,
+          humanSchedule: null,
+          recurring: false,
+          nextFireAt: 9_000,
+          expiresAt: null,
+        },
+      ];
+      return refused('chatWorking');
+    });
+    expect(await store.archive('s1')).toBe(false);
+    expect(store.asking?.work).toEqual([{ key: 'job:j1', kind: 'schedule', title: null, at: 9_000 }]);
+    expect(await store.confirmAsking()).toBe(true);
+    expect(sessions.archive).toHaveBeenLastCalledWith('s1', true, true);
     expect(chats.get('s1')?.session.archived).toBe(true);
-    await store.archive('s1', false);
+  });
+
+  it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {
+    const { store, left } = setup({ open: 'other' });
+    await store.archive('s1');
+    expect(left).toEqual([['s1', null]]);
+  });
+
+  it('Unarchive brings it back without opening it', async () => {
+    const { store, chats, opened, sessions } = setup();
+    chats.set('s1', item('s1', { archived: true }));
+    expect(await store.unarchive('s1')).toBe(true);
+    expect(sessions.archive).toHaveBeenCalledWith('s1', false, false);
+    expect(chats.get('s1')?.session.archived).toBe(false);
     expect(opened).toEqual([]);
+  });
+
+  it('the notice names the chat as plain text, an untitled one as New chat, with Undo', async () => {
+    const { store, live, notices } = setup();
+    live.title = 'Fix the‮ build';
+    await store.archive('s1');
+    expect(notices.at(-1)?.text).toBe('lifecycle.archived {"title":"Fix the build"}');
+    expect(notices.at(-1)?.options?.action?.label).toBe('ui.undo');
+    const other = setup({ open: 'other' });
+    other.live.title = '';
+    other.chats.set('s1', item('s1', { title: ' ' }));
+    await other.store.archive('s1');
+    expect(other.notices.at(-1)?.text).toBe('lifecycle.archived {"title":"shell.tab.new"}');
+  });
+
+  it('an Undo that fails keeps the chat archived and says why', async () => {
+    const { store, sessions, chats, notices, opened } = setup({ open: 'other' });
+    await store.archive('s1');
+    sessions.archive.mockResolvedValueOnce(refused('storage'));
+    notices.at(-1)?.options?.action?.run();
+    await vi.waitFor(() => expect(notices.at(-1)?.kind).toBe('error'));
+    expect(chats.get('s1')?.session.archived).toBe(true);
+    expect(opened).toEqual([]);
+  });
+});
+
+describe('Export and Delete', () => {
+  it('export says it is done and offers Show in Explorer; a cancelled dialog says nothing', async () => {
+    const { store, sessions, notices } = setup();
+    expect(await store.exportMarkdown('s1')).toBe('C:\\Users\\<user>\\Fix the build.md');
+    const notice = notices.at(-1);
+    expect(notice?.text).toBe('lifecycle.exported');
+    expect(notice?.options?.action?.label).toBe('lifecycle.showInExplorer');
+    notice?.options?.action?.run();
+    await vi.waitFor(() =>
+      expect(sessions.exportShow).toHaveBeenCalledWith('C:\\Users\\<user>\\Fix the build.md'),
+    );
+    sessions.exportMarkdown.mockResolvedValueOnce(ok(null));
+    expect(await store.exportMarkdown('s1')).toBeNull();
+    expect(notices).toHaveLength(1);
   });
 
   it('delete runs only from the dialog, then the chat leaves the list and its open view', async () => {
     const { store, sessions, chats, deps, notices, left } = setup();
     store.askDelete('s1');
     expect(sessions.remove).not.toHaveBeenCalled();
-    expect(store.deleting).toMatchObject({ id: 's1', title: 'Fix the build', running: true, busy: false });
+    expect(store.deleting).toMatchObject({ id: 's1', title: 'Fix the build', busy: false });
     store.cancelDelete();
     expect(store.deleting).toBeNull();
-    expect(sessions.remove).not.toHaveBeenCalled();
 
     store.askDelete('s1');
-    sessions.remove.mockResolvedValueOnce(refused('storage') as never);
+    sessions.remove.mockResolvedValueOnce(refused('storage'));
     expect(await store.confirmDelete()).toBe(false);
     expect(store.deleting?.error?.code).toBe('storage');
     expect(chats.has('s1')).toBe(true);
@@ -162,62 +297,22 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(chats.has('s1')).toBe(false);
     expect(left).toEqual([['s1', 'proj']]);
     expect(deps.forgetLive).toHaveBeenCalledWith('s1');
-    expect(notices.at(-1)?.[1]).toContain('lifecycle.deleted');
+    expect(notices.at(-1)?.text).toContain('lifecycle.deleted');
   });
+});
 
-  it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {
-    const { store, left } = setup({ open: 'other' });
-    await store.archive('s1', true);
-    expect(left).toEqual([['s1', null]]);
-    await store.archive('s1', false);
-    expect(left).toHaveLength(1);
-    store.askDelete('s1');
-    await store.confirmDelete();
-    expect(left).toEqual([
-      ['s1', null],
-      ['s1', null],
-    ]);
-  });
-
-  it('export says where it wrote; a cancelled dialog says nothing', async () => {
-    const { store, sessions, notices } = setup();
-    expect(await store.exportMarkdown('s1')).toBe('C:\\Users\\<user>\\Fix the build.md');
-    expect(notices.at(-1)?.[1]).toContain('Fix the build.md');
-    sessions.exportMarkdown.mockResolvedValueOnce(ok(null));
-    const before = notices.length;
-    expect(await store.exportMarkdown('s1')).toBeNull();
-    expect(notices.length).toBe(before);
-  });
-
-  it('copies the Claude Code session id; opens the folder', async () => {
-    const { store, deps } = setup();
-    expect(await store.copySessionId('s1')).toBe(true);
-    expect(deps.copy).toHaveBeenCalledWith('0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e');
-    await store.openFolder('s1');
-    expect(deps.openFolder).toHaveBeenCalledWith(expect.objectContaining({ projectPath: 'C:\\src\\demo' }));
-  });
-
-  it('Compact sends exactly the dialog’s text; Recap and Clear send theirs; Cancel sends nothing', async () => {
+describe('Compact, the goal and the queue (C4)', () => {
+  it('Compact sends exactly the dialog’s text; Clear sends its; Cancel sends nothing', async () => {
     const { store, sent } = setup();
     store.askCompact('s1');
+    store.editCompact('keep the API notes');
     store.cancelCompact();
     expect(sent).toEqual([]);
     store.askCompact('s1');
-    store.editCompact('  keep the API notes  ');
-    await store.confirmCompact();
-    expect(sent).toEqual(['/compact keep the API notes']);
-    expect(store.compacting).toBeNull();
-    store.askCompact('s1');
-    await store.confirmCompact();
-    await store.recap('s1');
-    await store.clearGoal('s1');
-    expect(sent).toEqual(['/compact keep the API notes', '/compact', '/recap', '/goal clear']);
-    // The menu's dispatcher opens the dialogs, it does not send.
-    store.run('compact', 's1');
-    store.run('delete', 's1');
-    expect(store.compacting?.id).toBe('s1');
-    expect(store.deleting?.id).toBe('s1');
-    expect(sent.length).toBe(4);
+    store.editCompact('  keep the API notes ');
+    expect(await store.confirmCompact()).toBe(true);
+    expect(await store.clearGoal('s1')).toBe(true);
+    expect(sent).toEqual(['/compact keep the API notes', '/goal clear']);
   });
 
   const file = (id: string): DraftAttachment => ({
@@ -262,52 +357,24 @@ describe('chat lifecycle actions (W3-08)', () => {
     live.draft = 'other';
     expect(await store.removeQueued('s1', queued)).toBe(true);
     expect(live.draft).toBe('other');
-    const [kind, text, undo] = notices.at(-1) ?? [];
-    expect([kind, text]).toEqual(['info', 'queue.removed']);
-    undo?.();
+    const notice = notices.at(-1);
+    expect([notice?.kind, notice?.text]).toEqual(['info', 'queue.removed']);
+    expect(notice?.options?.action?.label).toBe('queue.undo');
+    notice?.options?.action?.run();
     expect(live.draft).toBe('never mind\n\nother');
     expect(live.attachments.map((a) => a.id)).toEqual(['log']);
   });
 
   it('Send now is one call with the bubble’s id', async () => {
     const { store, sessions } = setup();
-    const queued = new UserItem('k1', 1, 'do this first', [], false);
-    queued.itemId = 'u2';
+    const queued = new UserItem('k2', 1, 'now', [], false);
+    queued.itemId = 'u6';
     expect(await store.sendNow('s1', queued)).toBe(true);
     expect(sessions.sendNow).toHaveBeenCalledTimes(1);
-    expect(sessions.sendNow).toHaveBeenCalledWith('s1', 'u2');
+    expect(sessions.sendNow).toHaveBeenCalledWith('s1', 'u6');
     // While one is on its way the bubble's buttons wait.
     queued.withdrawing = 'takeBack';
     expect(await store.sendNow('s1', queued)).toBe(false);
     expect(sessions.sendNow).toHaveBeenCalledTimes(1);
-  });
-
-  it('Branch runs on the click, with nothing sent, and opens the new chat (H12)', async () => {
-    const { store, deps, opened } = setup();
-    expect(await store.branch('s1', 'u-latest')).toBe(true);
-    expect(deps.branch).toHaveBeenCalledTimes(1);
-    expect(deps.branch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourceId: 's1',
-        projectId: 'proj',
-        worktreeId: null,
-        fromItem: 'u-latest',
-        text: '',
-      }),
-    );
-    expect(opened).toEqual([['s9', 'proj']]);
-    expect(store.branching.has('s1')).toBe(false);
-  });
-
-  it('a refused branch is a notice; the trust gate takes it over; an unknown chat does nothing', async () => {
-    const { store, deps, notices } = setup();
-    const branch = deps.branch as ReturnType<typeof vi.fn>;
-    branch.mockResolvedValueOnce(refused('sourceBusy'));
-    expect(await store.branch('s1')).toBe(false);
-    expect(notices.at(-1)?.slice(0, 2)).toEqual(['error', 'branch.failed {"message":"sourceBusy message"}']);
-    branch.mockResolvedValueOnce(null);
-    expect(await store.branch('s1')).toBe(false);
-    expect(await store.branch('nope')).toBe(false);
-    expect(branch).toHaveBeenCalledTimes(2);
   });
 });
