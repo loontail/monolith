@@ -99,6 +99,18 @@ export const scenes = {
     await page.locator('[data-card-allow]').click();
     await pause(page, 400);
   }),
+  // Ctrl+Enter, the hint of Next, also where the keys choose: on the check just chosen.
+  'card-question-keys': mock('ref,chat-question,open:decide', async (page) => {
+    await settled(page);
+    const title = () => page.locator('[data-decision] h2').textContent();
+    const first = await title();
+    await page.locator('[data-choice="Elicitations"] button').click();
+    await pause(page, 200);
+    await page.keyboard.press('Control+Enter');
+    await pause(page, 400);
+    const next = await title();
+    if (next === first) throw new Error(`Ctrl+Enter on a chosen check left the question at "${first}"`);
+  }),
   'card-question-answered': mock('ref,chat-question,open:decide', async (page) => {
     await settled(page);
     await page.locator('[data-choice="Elicitations"] button').click();
