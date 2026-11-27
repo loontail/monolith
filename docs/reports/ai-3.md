@@ -120,3 +120,19 @@ Adapted to what came: AI-2's panel, `StopAllDialog` with `focusBack`, the cards 
 | `pnpm -C apps/desktop test` | 2964 and 93 passed |
 | `node --test scripts/*.test.mjs` | 79 passed |
 | Scenes over the mocks (Vite 1580) | `ref:inbox`, `ref-light:inbox`, every `inbox-*`, `window-loading`, `side-keys`, `needs-you-next`, `start-failed`, `tray-inbox` pass. `inbox-idle-agent` failed once while Vite re-optimized its dependencies (504 "Outdated Optimize Dep"), then passed. Looked at beside the reference in both themes and at the Stop all question: the same but the 1 px window border |
+
+## Integration on main 8abc78f2
+
+`main` 8abc78f2 merged (CH-2 landed). One conflict, in `dev/mocks/reference.ts`: CH-2 added the other cards "Review hook responses" may wait on (`hookCard` and its flags) just above "Invoice rounding". Both sides are kept: CH-2's cards and this branch's note on the currency question, whose shared header "Currency" the Inbox reads. `bindings.ts` merged on its own and is up to date. Neither package added a migration or an ADR.
+
+Found on the way: CH-2 replaced the interaction card and its `data-card-status`, but the shell's `needs-you-next` scene (Ctrl+J and the Inbox's rows open a chat with the focus in its card) still waited for that attribute, so it failed on `main` too. It now looks for `[data-card-dock]`, the dock that holds the card a chat waits on.
+
+The first full gate on 0291fb77 failed only in `cargo-test`: `monolith_relay-….exe` was gone before it ran ("never executed", os error 2), as br-4 and sh-3 report. `cargo test --workspace --no-run` built it again; the gate below passed on the merge.
+
+| What | Result |
+|---|---|
+| `scripts\check.ps1` (full) | 12 passed, 0 failed, 0 skipped |
+| `cargo test --workspace` (in the gate) | 2342 passed, `bindings_are_up_to_date` among them |
+| `pnpm -C apps/desktop test` | 2997 and 93 passed |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| Scenes over the mocks (Vite 1580) | `ref:inbox`, `ref-light:inbox`, every `inbox-*`, `needs-you-next`, `start-failed`, `side-keys`, `tray-inbox`, `window-loading`, `card-hidden`, `agents-list`, `agents-stop-all-done`, `ref:dec` and `ref-light:dec` pass. The first run met Vite re-optimizing and the gate rebuilding the viewers (blank pages); the rerun passed |
