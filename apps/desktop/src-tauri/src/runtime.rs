@@ -193,6 +193,9 @@ pub struct Runtime {
     pub links: crate::link::Links,
     /// What the UI is told of accounts and their limits (accounts.rs).
     pub account_events: crate::accounts::AccountEvents,
+    /// The switches of "Chats may continue in" change one edit at a time: each reads, changes and
+    /// writes the whole map (sessions/continue_in.rs).
+    pub continue_edits: Mutex<()>,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -334,6 +337,7 @@ impl Runtime {
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
+            continue_edits: Mutex::new(()),
         });
         // Moves to another account the last run left half done (accounts-settings.md 6.6.4).
         crate::sessions::continue_in::recover(&rt);
@@ -370,6 +374,7 @@ impl Runtime {
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
+            continue_edits: Mutex::new(()),
         })
     }
 

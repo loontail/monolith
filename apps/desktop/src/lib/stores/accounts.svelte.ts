@@ -50,6 +50,9 @@ export class AccountsStore {
   /** They were asked for once, whatever the answer. */
   #settled = $state(false);
   #listening = false;
+  /** Reads asked for, and the last one: an answer older than another is no news. */
+  #reads = 0;
+  #latest: { n: number; done: Promise<void> } | null = null;
 
   readonly #deps: AccountsDeps;
 
@@ -88,12 +91,29 @@ export class AccountsStore {
     await this.reload();
   }
 
-  async reload(): Promise<void> {
-    if (!this.#deps.rt().available) return;
+  /**
+   * Reads them again. Reads overlap (the core's changes, two switches turned at once): the answer
+   * of the last one asked for is what shows, an earlier one that comes later is no news, and its
+   * caller waits for that last one.
+   */
+  reload(): Promise<void> {
+    if (!this.#deps.rt().available) return Promise.resolve();
+    const n = ++this.#reads;
+    const done = this.#read(n);
+    this.#latest = { n, done };
+    return done;
+  }
+
+  async #read(n: number): Promise<void> {
     const [views, memory] = await Promise.all([
       call(() => this.#deps.rt().profiles.list()),
       call(() => this.#deps.rt().profiles.projectAccounts()),
     ]);
+    if (n !== this.#reads) {
+      const latest = this.#latest;
+      if (latest && latest.n > n) await latest.done;
+      return;
+    }
     if (views.status === 'ok') {
       this.views = views.data;
       this.failed = null;
@@ -193,6 +213,8 @@ export class AccountsStore {
   }
 
   #take(view: ProfileView): void {
+    // A read that was asked for before this answer would put the account back as it was.
+    this.#reads += 1;
     this.views = this.views.map((v) => (v.profile.id === view.profile.id ? view : v));
   }
 }
