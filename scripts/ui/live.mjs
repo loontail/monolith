@@ -1243,4 +1243,77 @@ export const scenes = {
       console.log(`ui-snapshot: ${file}: ${facts}`);
     }
   },
+
+  // BR-4 live: Settings › Browser profiles against the real core (a data root of its own: the list
+  // starts with "Default"). A profile is made, kept, renamed, moved and removed; nothing says it
+  // could not. Writes live-browser-profiles-<step>.png.
+  'live-browser-profiles': async (page, { shot }) => {
+    await openSettings(page, 'Browser profiles');
+    const rows = page.locator('[data-profile-row]');
+    await rows.first().waitFor();
+    const names = () => rows.evaluateAll((all) => all.map((r) => r.querySelector('.truncate')?.textContent));
+    const before = await names();
+    await page.locator('[data-profile-add]').click();
+    await page.keyboard.type('Live work');
+    await page.keyboard.press('Enter');
+    await page.getByText('Live work', { exact: true }).waitFor();
+    const made = await page
+      .locator('[data-profile-row]')
+      .filter({ hasText: 'Live work' })
+      .getAttribute('data-profile-row');
+    await page.locator(`[data-profile-keep="${made}"]`).click();
+    await pause(page, 500);
+    if ((await page.locator(`[data-profile-keep="${made}"]`).getAttribute('aria-checked')) !== 'true')
+      throw new Error('Stay signed in did not stay');
+    await shot('live-browser-profiles-1-made');
+    await page.locator(`[data-profile-menu="${made}"]`).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.keyboard.press('Control+KeyA');
+    await page.keyboard.type('Live job');
+    await page.keyboard.press('Enter');
+    await page.getByText('Live job', { exact: true }).waitFor();
+    await page.locator(`[data-profile-handle="${made}"]`).focus();
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 600);
+    const moved = await names();
+    if (moved.indexOf('Live job') !== before.length - 1)
+      throw new Error(`not moved: ${moved.join(', ')}`);
+    await shot('live-browser-profiles-2-moved');
+    await page.locator(`[data-profile-menu="${made}"]`).click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
+    await pause(page, 800);
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator(`[data-profile-row="${made}"]`).waitFor({ state: 'detached' });
+    if ((await page.locator('[data-browser-profiles] [role="alert"]').count()) > 0)
+      throw new Error('a change was refused');
+    console.log(`ui-snapshot: profiles ${before.join(', ')} -> ${(await names()).join(', ')}`);
+  },
+
+  // BR-4 live: Settings › Browser against the real core: the search engine and what goes to
+  // Microsoft are stored, and read back after a reload. Writes live-browser-settings-<step>.png.
+  'live-browser-settings': async (page, { shot }) => {
+    const open = async () => {
+      await openSettings(page, 'Browser');
+      await page.locator('[data-browser-search]').waitFor();
+    };
+    await open();
+    await page.locator('[data-browser-search]').click();
+    await page.getByRole('menuitemradio', { name: 'DuckDuckGo' }).click();
+    await page.locator('[data-browser-choice="smartScreen"]').click();
+    await pause(page, 800);
+    await shot('live-browser-settings-1-changed');
+    if ((await page.locator('[data-settings-page] [role="alert"]').count()) > 0)
+      throw new Error('a change was refused');
+    await page.reload({ waitUntil: 'load' });
+    await open();
+    const search = (await page.locator('[data-browser-search]').textContent())?.trim();
+    const smart = await page.locator('[data-browser-choice="smartScreen"]').getAttribute('aria-checked');
+    if (search !== 'DuckDuckGo' || smart !== 'true') throw new Error(`read back: ${search}, ${smart}`);
+    // Back to the defaults (L14: no engine before the user picks one; SmartScreen off).
+    await page.locator('[data-browser-search]').click();
+    await page.getByRole('menuitemradio', { name: 'Ask' }).click();
+    await page.locator('[data-browser-choice="smartScreen"]').click();
+    await pause(page, 800);
+    await shot('live-browser-settings-2-back');
+  },
 };

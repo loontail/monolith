@@ -15,7 +15,9 @@
 // first profile alone), `browser-stale` (open pages keep an old setting), `browser-slow` (the profiles
 // are read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no site
 // answer read), `browser-unread` (the status cannot be read), `browser-silent` (no site answers),
-// `browser-flat` (an engine without holes: a picture under menus too).
+// `browser-flat` (an engine without holes: a picture under menus too), `browser-system-fails` (the
+// link dialog's system browser cannot be started), `browser-held` (another program holds a file of a
+// profile whose data goes).
 
 import {
   identityKey,
@@ -36,11 +38,12 @@ import {
   type BrowserSettings,
   type PaneHole,
   type PaneRect,
+  type SiteRule,
 } from '$lib/browser/port';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
 import { ATLAS, BILLING } from './reference';
-import { later, type MockArea } from './registry';
+import { later, okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 const ok = <T>(data: T): BrowserResult<T> => ({ status: 'ok', data });
@@ -48,6 +51,8 @@ const refuse = (code: string, message: string): BrowserResult<never> => ({
   status: 'error',
   error: { kind: 'refused', code, message },
 });
+/** Another program holds a file of the folder whose data went. */
+const held = () => refuse('browserNotCleared', 'a file of the folder is in use');
 
 /** The profiles of the pictures. */
 const PROFILES: readonly BrowserProfile[] = [
@@ -57,6 +62,7 @@ const PROFILES: readonly BrowserProfile[] = [
 ];
 /** The list of an app that starts for the first time. */
 const FIRST: readonly BrowserProfile[] = [{ id: 'b0', label: 'Default', color: '#8457c9', keepData: false }];
+const PERSONAL: Identity = { kind: 'profile', id: 'b1' };
 const WORK: Identity = { kind: 'profile', id: 'b2' };
 /** Controls, line breaks and what turns the text around: no name holds them. */
 const HIDDEN = /[\p{Cc}\u{61c}\u{200e}\u{200f}\u{2028}-\u{202e}\u{2066}-\u{2069}]/u;
@@ -189,15 +195,29 @@ function mockPort(world: MockWorld): BrowserPort {
   let made = 0;
   const slow = () => new Promise<void>((done) => later(flags.has('browser-slow') ? 4000 : 0, done));
   const full = () => refuse('browserFailed', 'the choice cannot be stored');
-  const answers = new Map<string, { origin: string; feature: 'camera' | 'location'; allow: boolean }[]>([
-    [
-      identityKey(WORK),
-      [
-        { origin: 'https://meet.example.org', feature: 'camera', allow: true },
-        { origin: 'https://maps.example.org', feature: 'location', allow: false },
-      ],
-    ],
-  ]);
+  // The reference's Settings › Browser: two sites allowed by one profile (not Work, whose pages the
+  // pictures of the pane show).
+  const answers = new Map<string, SiteRule[]>(
+    ref
+      ? [
+          [
+            identityKey(PERSONAL),
+            [
+              { origin: 'http://localhost:5173', feature: 'camera', allow: true },
+              { origin: 'https://tracker.example.org', feature: 'clipboardRead', allow: true },
+            ],
+          ],
+        ]
+      : [
+          [
+            identityKey(WORK),
+            [
+              { origin: 'https://meet.example.org', feature: 'camera', allow: true },
+              { origin: 'https://maps.example.org', feature: 'location', allow: false },
+            ],
+          ],
+        ],
+  );
   /** What is wrong with a name, as the core says it (monolith-core `check_label`, `same_label`). */
   function badLabel(label: string, but?: string): BrowserResult<never> | null {
     const name = label.trim();
@@ -733,7 +753,7 @@ function mockPort(world: MockWorld): BrowserPort {
       end(key);
       await slow();
       answers.delete(key);
-      return ok(null);
+      return flags.has('browser-held') ? held() : ok(null);
     },
     createProfile: async (label, color) => {
       if (!profiles || flags.has('browser-refuse')) return full();
@@ -777,7 +797,8 @@ function mockPort(world: MockWorld): BrowserPort {
       end(`profile:${id}`);
       await slow();
       answers.delete(`profile:${id}`);
-      return ok(null);
+      // Gone from the list all the same: what is left goes when the app starts again.
+      return flags.has('browser-held') ? held() : ok(null);
     },
     projectProfiles: async () => ok([...choices].map(([project, profile]) => ({ project, profile }))),
     setProjectProfile: async (project, profile) => {
@@ -849,7 +870,22 @@ export const browserMocks: MockArea = {
     'browser-two': 'a second browser tab as a profile',
     'browser-flat': 'an engine without holes: a picture under menus and popovers too',
     'browser-off': 'the engine cannot show pages here: an HTML file previews without a browser',
+    'browser-system-fails': 'the system browser cannot be started for a link',
+    'browser-held': 'another program holds a file of a profile whose data goes',
   },
+  // The system browser of the link dialog: nothing opens in the mocks, and it may fail as Windows does
+  // where no program opens web addresses.
+  api: (world) => ({
+    openExternalUrl: async () => {
+      await new Promise<void>((done) => later(300, done));
+      return world.flags.has('browser-system-fails')
+        ? {
+            status: 'error' as const,
+            error: { kind: 'platform' as const, message: 'No application is associated with this address.' },
+          }
+        : okData(null);
+    },
+  }),
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;

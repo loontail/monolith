@@ -67,7 +67,6 @@ afterEach(async () => {
   accounts.views = [];
   cli.info = null;
   links.pending = null;
-  win.engineFocused = false;
 });
 
 describe('the first steps', () => {
