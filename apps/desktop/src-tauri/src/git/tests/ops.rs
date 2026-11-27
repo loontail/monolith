@@ -500,6 +500,45 @@ fn a_rebase_brings_staged_changes_back_staged() {
     assert_eq!(f.git(&f.repo, &["stash", "list"]), "", "nothing waits in a stash");
 }
 
+/// A rebase that stops keeps the changes it put aside for its end: Continue (after a Skip that
+/// stopped again) and Abort bring them back as they were, and nothing waits in a stash.
+#[test]
+fn the_changes_of_a_rebase_that_stops_come_back_when_it_is_over() {
+    for end in [GitOp::Proceed, GitOp::Abort] {
+        let Some(f) = fixture() else { return };
+        let id = f.root_id();
+        f.git(&f.repo, &["switch", "-q", "-c", "side"]);
+        f.write("c.txt", "side\n");
+        f.write("d.txt", "side\n");
+        f.commit(&f.repo, "side");
+        f.git(&f.repo, &["switch", "-q", "main"]);
+        f.write("c.txt", "main\n");
+        f.commit(&f.repo, "main c");
+        f.write("d.txt", "main\n");
+        f.commit(&f.repo, "main d");
+        f.write("m.txt", "m, staged\n");
+        f.git(&f.repo, &["add", "m.txt"]);
+        f.write("m.txt", "m, staged, then more\n");
+        f.write("src/lib.rs", "pub fn mine() {}\n");
+        let (_, note) = done(f.op(&id, GitOp::Rebase { onto: "side".into() }));
+        assert_eq!(note, Some(OpNote::Stopped));
+        assert_eq!(f.git(&f.repo, &["stash", "list"]), "");
+        // Skipped, it stops at the next one: the changes wait on.
+        assert_eq!(done(f.op(&id, GitOp::Skip)).1, Some(OpNote::Stopped));
+        assert_eq!(f.git(&f.repo, &["stash", "list"]), "");
+        f.write("d.txt", "both\n");
+        f.git(&f.repo, &["add", "d.txt"]);
+        let (d, note) = done(f.op(&id, end.clone()));
+        assert_eq!((note, d.op), (None, None), "{end:?}");
+        assert_eq!(f.git(&f.repo, &["status", "--porcelain"]), "AM m.txt\n M src/lib.rs", "{end:?}");
+        assert_eq!(f.git(&f.repo, &["show", ":m.txt"]), "m, staged");
+        assert_eq!(read(&f, "m.txt"), "m, staged, then more\n");
+        assert_eq!(f.git(&f.repo, &["stash", "list"]), "", "{end:?}");
+        let log = f.git(&f.repo, &["log", "--format=%s", "-2"]);
+        assert_eq!(log, if end == GitOp::Abort { "main d\nmain c" } else { "main d\nside" }, "{end:?}");
+    }
+}
+
 #[test]
 fn an_untracked_file_in_the_way_of_a_rebase_is_put_aside() {
     let Some(f) = fixture() else { return };

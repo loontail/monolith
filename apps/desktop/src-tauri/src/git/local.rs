@@ -750,7 +750,12 @@ fn commit(ctx: &Ctx<'_>, message: &str, amend: bool, skip_hooks: bool) -> Res {
     }
     let before = ctx.head()?;
     let new = NewCommit { message, amend, skip_hooks };
-    ctx.run(false, |r| ctx.git().commit(ctx.dir(), &new, r))?;
+    let made = || {
+        ctx.run(false, |r| ctx.git().commit(ctx.dir(), &new, r))?;
+        done()
+    };
+    // The commit that ends a merge brings back what was put aside for it.
+    let out = if matches!(state, Some(InProgress::Merge { .. })) { aside_back(ctx, made)? } else { made()? };
     let after = ctx.head()?;
     let concluded = matches!(state, Some(InProgress::Merge { squash: false, .. }));
     let kind = match () {
@@ -760,9 +765,10 @@ fn commit(ctx: &Ctx<'_>, message: &str, amend: bool, skip_hooks: bool) -> Res {
     };
     // A merge this app began is called by what it merged; any other by its commit.
     let begun = ctx.rt.git.end_wait(&ctx.o.checkout.roots).filter(|_| concluded);
+    let kind = if begun.as_ref().is_some_and(|b| b.kind == Kind::Pull.as_str()) { Kind::Pull } else { kind };
     let (label, before) = begun.map_or((String::new(), before), |b| (b.label, b.before));
     ctx.record(kind, &Entry::moved(label, before, after));
-    done()
+    Ok(out)
 }
 
 // ---- Where HEAD is ----
@@ -807,13 +813,22 @@ pub(super) fn carried(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl 
 /// Pull and rebase put the changed tracked files aside by themselves, as git's own autostash
 /// does, and bring them back with what was staged staged again: git's autostash brings all of it
 /// back unstaged. Untracked files stay for git, which asks about those in its way; an answer to
-/// that question is `carried`'s. Files Monolith never touches stay where they are.
-pub(super) fn autostashed(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl FnOnce() -> Res) -> Res {
+/// that question is `carried`'s. A changed file Monolith never touches stays where it is; with
+/// `clean` (a rebase, which needs every tracked file as committed) it refuses the operation.
+pub(super) fn autostashed(
+    ctx: &Ctx<'_>,
+    answers: Answers<'_>,
+    label: &str,
+    clean: bool,
+    f: impl FnOnce() -> Res,
+) -> Res {
+    let all = changes(ctx)?;
+    if clean {
+        refuse_kept(&all)?;
+    }
     if answers.carry().is_some() {
         return carried(ctx, answers, label, f);
     }
-    let all = changes(ctx)?;
-    let kept = all.kept_out(false);
     let mut paths: Vec<String> = Vec::new();
     for c in all.files.into_iter().filter(|c| !c.untracked) {
         paths.push(c.path);
@@ -826,28 +841,99 @@ pub(super) fn autostashed(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: i
     let new = NewStash { message: Some(&message), paths: Some(&paths), staged: false };
     let stash = ctx.run(true, |r| ctx.git().stash_push(ctx.dir(), &new, r))?;
     let out = f();
-    brought_back(ctx, stash, out, kept)
+    brought_back(ctx, stash, out, Vec::new())
 }
 
-/// The changes `stash` put aside for `out` come back; what does not fit, or waits for an
-/// operation that stopped, stays in the stash, and the note says so.
+/// A rebase needs every tracked file as committed: one Monolith never touches that has changes
+/// refuses it, as it can neither stay where it is nor go into a stash (nothing of an AI sign-in
+/// is copied into the repository).
+pub(super) fn untouchable(ctx: &Ctx<'_>) -> Result<(), Fail> {
+    refuse_kept(&changes(ctx)?)
+}
+
+fn refuse_kept(all: &Changes) -> Result<(), Fail> {
+    let Some(c) = all.kept.iter().find(|c| !c.untracked) else { return Ok(()) };
+    let files = vec![c.path.clone()];
+    if super::protected(&c.path) || c.from.as_deref().is_some_and(super::protected) {
+        let line = format!("{} holds an AI sign-in and has changes", c.path);
+        return Err(Fail::Code { code: FailureCode::Protected, files, line });
+    }
+    let line = format!("{} has changes in a place Monolith does not open", c.path);
+    Err(Fail::Code { code: FailureCode::Failed, files, line })
+}
+
+/// The changes `stash` put aside for `out` come back. What stopped on conflicts keeps them for
+/// its end, when git brings them back however it ends (`waits_with`); what does not fit back
+/// waits in the stash, and the note says so.
 fn brought_back(ctx: &Ctx<'_>, stash: Option<String>, out: Res, kept: Vec<String>) -> Res {
-    // What stopped on conflicts finishes first; the changes wait in the stash until then.
-    let stopped = matches!(in_progress(ctx), Ok(Some(_)));
-    let back = match stash {
-        Some(_) if stopped => Some(OpNote::CarryConflict),
-        Some(oid) => match ctx.rescue(|r| ctx.git().stash_apply(&ctx.o.checkout.roots, &oid, true, r)) {
-            Ok(false) => None,
-            Ok(true) => Some(OpNote::CarryConflict),
-            Err(e) => {
-                tracing::warn!(code = e.code(), "changes that were carried along did not come back");
-                Some(OpNote::CarryConflict)
-            }
-        },
-        None => None,
-    };
+    let back = stash.and_then(|oid| match in_progress(ctx) {
+        Ok(Some(_)) => waits_with(ctx, &oid),
+        _ => popped(ctx, &oid),
+    });
     match out {
         Ok(Outcome::Done { note: own }) => Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)) }),
+        other => other,
+    }
+}
+
+/// The stash `oid` goes off the stash list to git's place for the end of the rebase or merge that
+/// stopped. A pick or a revert has no such place: it waits in the stash.
+fn waits_with(ctx: &Ctx<'_>, oid: &str) -> Option<OpNote> {
+    let roots = &ctx.o.checkout.roots;
+    let given = ctx.rescue(|r| {
+        if !ctx.git().put_aside(roots, oid, r)? {
+            return Ok(false);
+        }
+        ctx.git().stash_drop(roots, oid, r).map(|_| true)
+    });
+    match given {
+        Ok(true) => None,
+        Ok(false) => Some(OpNote::CarryConflict),
+        Err(e) => {
+            tracing::warn!(code = e.code(), "changes put aside were not given to what stopped");
+            Some(OpNote::CarryConflict)
+        }
+    }
+}
+
+/// The stash `oid` comes back with what was staged staged again; on conflicts it stays.
+fn popped(ctx: &Ctx<'_>, oid: &str) -> Option<OpNote> {
+    match ctx.rescue(|r| ctx.git().stash_apply(&ctx.o.checkout.roots, oid, true, r)) {
+        Ok(false) => None,
+        Ok(true) => Some(OpNote::CarryConflict),
+        Err(e) => {
+            tracing::warn!(code = e.code(), "changes that were put aside did not come back");
+            Some(OpNote::CarryConflict)
+        }
+    }
+}
+
+/// Runs `f`, a step of what is in progress (Continue, Skip, Abort, the commit that ends a merge),
+/// with what git keeps for its end on the stash list meanwhile: once it is over it comes back with
+/// what was staged staged again (git's own end would bring it back unstaged); when it stopped
+/// again it goes back to git's place. On the list nothing is lost if the app ends half way.
+fn aside_back(ctx: &Ctx<'_>, f: impl FnOnce() -> Res) -> Res {
+    let roots = &ctx.o.checkout.roots;
+    let Some(oid) = ctx.git().kept_aside(roots).ok().flatten() else { return f() };
+    let title = ctx.git().stash_own_title(ctx.dir(), &oid).ok().flatten().unwrap_or_else(|| "autostash".into());
+    if let Err(e) = ctx.rescue(|r| ctx.git().stash_store(ctx.dir(), &oid, &title, r)) {
+        tracing::warn!(code = e.code(), "what git keeps for the end stays with git");
+        return f();
+    }
+    if let Err(e) = ctx.rescue(|r| ctx.git().take_aside(roots, &oid, r)) {
+        tracing::warn!(code = e.code(), "what git keeps for the end stays with git");
+        if let Err(e) = ctx.rescue(|r| ctx.git().stash_drop(roots, &oid, r)) {
+            tracing::warn!(code = e.code(), "a stash is on the list twice");
+        }
+        return f();
+    }
+    let out = f();
+    let back = match in_progress(ctx) {
+        Ok(Some(_)) => waits_with(ctx, &oid),
+        _ => popped(ctx, &oid),
+    };
+    match out {
+        Ok(Outcome::Done { note }) => Ok(Outcome::Done { note: back.or(note) }),
         other => other,
     }
 }
@@ -1012,7 +1098,7 @@ fn merge(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
 fn rebase(ctx: &Ctx<'_>, onto: &str, answer: Answers<'_>) -> Res {
     let full = ctx.git().full_ref(ctx.dir(), onto)?.ok_or_else(|| gone_fail(onto))?;
     let before = ctx.head()?;
-    autostashed(ctx, answer, onto, || {
+    autostashed(ctx, answer, onto, true, || {
         let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &full, r))?;
         ended(ctx, Kind::Rebase, onto, before.clone(), end)
     })
@@ -1145,11 +1231,14 @@ fn went_on(ctx: &Ctx<'_>, state: &InProgress, before: Head, end: Ended) -> Res {
             return done();
         }
     };
-    let begun = ctx.rt.git.end_wait(&ctx.o.checkout.roots).filter(|b| b.kind == kind.as_str());
-    let (label, before) = match begun {
-        Some(b) => (b.label, b.before),
+    // A pull that stopped is a merge or a rebase now, and is taken back as the pull.
+    let begun =
+        ctx.rt.git.end_wait(&ctx.o.checkout.roots).filter(|b| b.kind == kind.as_str() || b.kind == Kind::Pull.as_str());
+    let (kind, label, before) = match begun {
+        Some(b) if b.kind == Kind::Pull.as_str() => (Kind::Pull, b.label, b.before),
+        Some(b) => (kind, b.label, b.before),
         // Begun outside: only a merge has not moved HEAD before its end.
-        None if kind == Kind::Merge => (String::new(), before),
+        None if kind == Kind::Merge => (kind, String::new(), before),
         None => return noted(end.autostash_conflict.then_some(OpNote::AutostashConflict)),
     };
     let after = ctx.head()?;
@@ -1177,25 +1266,34 @@ fn proceed(ctx: &Ctx<'_>, answer: Answers<'_>) -> Res {
         }
     }
     let before = ctx.head()?;
-    let end = ctx.run(false, |r| ctx.git().proceed(&ctx.o.checkout.roots, &state, r))?;
-    went_on(ctx, &state, before, end)
+    aside_back(ctx, || {
+        let end = ctx.run(false, |r| ctx.git().proceed(&ctx.o.checkout.roots, &state, r))?;
+        went_on(ctx, &state, before, end)
+    })
 }
 
 fn skip(ctx: &Ctx<'_>) -> Res {
     let state = the_state(ctx)?;
     let before = ctx.head()?;
-    let end = ctx.run(false, |r| ctx.git().skip(&ctx.o.checkout.roots, &state, r))?;
-    went_on(ctx, &state, before, end)
+    aside_back(ctx, || {
+        let end = ctx.run(false, |r| ctx.git().skip(&ctx.o.checkout.roots, &state, r))?;
+        went_on(ctx, &state, before, end)
+    })
 }
 
 fn abort(ctx: &Ctx<'_>) -> Res {
     let state = the_state(ctx)?;
-    match state {
-        InProgress::Merge { squash: true, .. } => ctx.git().forget_squash(&ctx.o.checkout.roots)?,
-        _ => drop(ctx.run(false, |r| ctx.git().abort(&ctx.o.checkout.roots, &state, r))?),
-    }
-    ctx.rt.git.end_wait(&ctx.o.checkout.roots);
-    done()
+    aside_back(ctx, || {
+        let end = match state {
+            InProgress::Merge { squash: true, .. } => {
+                ctx.git().forget_squash(&ctx.o.checkout.roots)?;
+                Ended::default()
+            }
+            _ => ctx.run(false, |r| ctx.git().abort(&ctx.o.checkout.roots, &state, r))?,
+        };
+        ctx.rt.git.end_wait(&ctx.o.checkout.roots);
+        noted(end.autostash_conflict.then_some(OpNote::AutostashConflict))
+    })
 }
 
 // ---- Conflicts ----

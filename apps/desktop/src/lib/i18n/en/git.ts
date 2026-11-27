@@ -404,6 +404,7 @@ export const git = area(['git.'], {
   'git.fail.tooMuchOutput': 'Git printed too much.',
   'git.fail.gone': 'This is no longer there.',
   'git.fail.protected': '{file} holds an AI sign-in and stays out.',
+  'git.fail.protected.changed': '{file} holds an AI sign-in and has changes that Git would put in a stash.',
   'git.fail.failed': '{line}',
   'git.fail.failed.silent': 'Git could not do it.',
   'git.fail.aFile': 'a file',

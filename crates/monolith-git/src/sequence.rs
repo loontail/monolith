@@ -48,6 +48,17 @@ impl Reset {
     }
 }
 
+/// Where a rebase in progress keeps the changes put aside for its end; `None` without one
+/// (patches being applied have no such place).
+fn rebase_aside(roots: &RepoRoots) -> Option<std::path::PathBuf> {
+    let merging = roots.git_dir.join("rebase-merge");
+    if merging.is_dir() {
+        return Some(merging.join("autostash"));
+    }
+    let applying = roots.git_dir.join("rebase-apply");
+    (applying.is_dir() && !applying.join("applying").exists()).then(|| applying.join("autostash"))
+}
+
 /// Where a path that would have to be written is taken by something git does not know.
 fn taken(top: &Path, path: &str) -> Option<String> {
     let mut at = top.to_path_buf();
@@ -108,7 +119,7 @@ impl Git {
     }
 
     /// Runs one of these; waits for another process's index only while nothing began.
-    fn sequence(&self, roots: &RepoRoots, args: &[&str], run: &WriteRun<'_>) -> Result<Ended, GitError> {
+    pub(crate) fn sequence(&self, roots: &RepoRoots, args: &[&str], run: &WriteRun<'_>) -> Result<Ended, GitError> {
         let dir = &roots.top_level;
         let head = self.commit_of(dir, "HEAD")?;
         let began = self.in_progress(roots)?;
@@ -123,13 +134,15 @@ impl Git {
         self.ended(dir, out)
     }
 
-    /// Merges a branch (its whole name) into HEAD.
+    /// Merges a branch (its whole name) into HEAD. Git's autostash takes nothing, whatever the
+    /// settings say: what is changed stays where it is, or the caller put it aside.
     pub fn merge(&self, roots: &RepoRoots, full: &str, run: &WriteRun<'_>) -> Result<Ended, GitError> {
         if !full.starts_with("refs/") {
             return Err(GitError::Invalid("not the whole name of a branch".into()));
         }
         let name = self.spoken(&roots.top_level, full)?;
-        self.sequence(roots, &["merge", "--no-edit", "--ff", "--no-stat", "--no-squash", "--commit", name], run)
+        let args = ["merge", "--no-edit", "--ff", "--no-stat", "--no-squash", "--commit", "--no-autostash", name];
+        self.sequence(roots, &args, run)
     }
 
     /// A ref as people call it, where that means the same: it gets into messages.
@@ -141,13 +154,14 @@ impl Git {
         Ok(if same { short } else { full })
     }
 
-    /// Puts HEAD's own commits onto a branch (its whole name); changes are put aside meanwhile.
+    /// Puts HEAD's own commits onto a branch (its whole name). Changed tracked files refuse it:
+    /// the caller puts them aside first (git's autostash takes nothing, whatever the settings say).
     pub fn rebase(&self, roots: &RepoRoots, full: &str, run: &WriteRun<'_>) -> Result<Ended, GitError> {
         if !full.starts_with("refs/") {
             return Err(GitError::Invalid("not the whole name of a branch".into()));
         }
         let name = self.spoken(&roots.top_level, full)?;
-        self.sequence(roots, &["rebase", "--autostash", "--rebase-merges", "--no-stat", name], run)
+        self.sequence(roots, &["rebase", "--no-autostash", "--rebase-merges", "--no-stat", name], run)
     }
 
     /// Applies a commit here; `mainline` is the parent a merge is compared with.
@@ -240,6 +254,51 @@ impl Git {
     /// Forgets a squash merge that waits for its commit. Index and files stay as they are.
     pub fn forget_squash(&self, roots: &RepoRoots) -> Result<(), GitError> {
         std::fs::remove_file(roots.git_dir.join("SQUASH_MSG")).map_err(GitError::Io)
+    }
+
+    /// The stash commit git keeps for the end of the rebase or merge in progress (a rebase's
+    /// `autostash`, `MERGE_AUTOSTASH`): git brings it back when that is over, continued, committed
+    /// or aborted, here or anywhere else.
+    pub fn kept_aside(&self, roots: &RepoRoots) -> Result<Option<String>, GitError> {
+        if let Some(file) = rebase_aside(roots) {
+            return Ok(crate::state::small(&file).map(|t| t.trim().to_string()).filter(|o| is_commit_id(o)));
+        }
+        let args = ["rev-parse", "--verify", "--quiet", "--end-of-options", "MERGE_AUTOSTASH"];
+        let out = self.run(&roots.top_level, &args, Kind::Read)?;
+        Ok(out.success().then(|| out.text()).filter(|id| is_commit_id(id)))
+    }
+
+    /// Gives git the stash commit `oid` to bring back at the end of the rebase or merge that
+    /// stopped. False: what is in progress has no such place (a pick, a revert), or it holds
+    /// another one.
+    pub fn put_aside(&self, roots: &RepoRoots, oid: &str, run: &WriteRun<'_>) -> Result<bool, GitError> {
+        if !is_commit_id(oid) {
+            return Err(GitError::Invalid("not a commit id".into()));
+        }
+        if self.kept_aside(roots)?.is_some() {
+            return Ok(false);
+        }
+        if let Some(file) = rebase_aside(roots) {
+            std::fs::write(file, format!("{oid}\n")).map_err(GitError::Io)?;
+            return Ok(true);
+        }
+        if !roots.git_dir.join("MERGE_HEAD").is_file() {
+            return Ok(false);
+        }
+        self.write(&roots.top_level, &["update-ref", "MERGE_AUTOSTASH", oid], None, run)?;
+        Ok(true)
+    }
+
+    /// Takes `oid` back from git's place for what is in progress: git brings nothing back at its
+    /// end.
+    pub fn take_aside(&self, roots: &RepoRoots, oid: &str, run: &WriteRun<'_>) -> Result<(), GitError> {
+        if !is_commit_id(oid) {
+            return Err(GitError::Invalid("not a commit id".into()));
+        }
+        if let Some(file) = rebase_aside(roots) {
+            return std::fs::remove_file(file).map_err(GitError::Io);
+        }
+        self.write(&roots.top_level, &["update-ref", "-d", "MERGE_AUTOSTASH", oid], None, run).map(drop)
     }
 
     /// Moves HEAD (and its branch) to a commit.
@@ -360,7 +419,7 @@ mod tests {
 
     use super::*;
     use crate::errors::{FailureCode, Ran, Verdict, classify};
-    use crate::testing::{commit_all, conflict, git, git_ok, go, head, init_repo};
+    use crate::testing::{commit_all, conflict, git, git_ok, git_try, go, head, init_repo};
 
     fn roots(git: &Git, repo: &Path) -> RepoRoots {
         git.checkout(repo).unwrap().roots.clone()
@@ -464,23 +523,68 @@ mod tests {
         commit_all(&git, &repo, "more");
         let r = roots(&git, &repo);
         let at = head(&git, &repo);
-        // Changes are put aside meanwhile and come back.
-        write(&repo, "README.md", "# mine\n");
+        // An untracked file stays where it is.
+        write(&repo, "notes.txt", "mine\n");
         assert!(git.rebase(&r, "refs/heads/side", &go().run()).unwrap().stopped);
         let rebasing = state(&git, &repo).unwrap();
         assert!(matches!(&rebasing, InProgress::Rebase { branch, onto, .. } if branch == "main" && onto == "side"));
         git.abort(&r, &rebasing, &go().run()).unwrap();
-        assert_eq!((head(&git, &repo), read(&repo, "README.md")), (at, "# mine\n".into()));
+        assert_eq!((head(&git, &repo), read(&repo, "notes.txt")), (at, "mine\n".into()));
 
         git.rebase(&r, "refs/heads/side", &go().run()).unwrap();
         git.skip(&r, &state(&git, &repo).unwrap(), &go().run()).unwrap();
         assert_eq!(state(&git, &repo), None);
         let log = git_ok(&git, &repo, &["log", "--format=%s", "-n", "2"]);
         assert_eq!(log, "more\nside change", "one commit was left out");
-        assert_eq!(read(&repo, "README.md"), "# mine\n");
+        assert_eq!(read(&repo, "notes.txt"), "mine\n");
 
         git_ok(&git, &repo, &["reset", "-q", "--hard", "ORIG_HEAD"]);
         git_ok(&git, &repo, &["rebase", "--quit"].map(|a| if a == "rebase" { "status" } else { "--short" }));
+    }
+
+    #[test]
+    fn what_waits_for_a_stop_comes_back_however_it_ends() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = conflict(&git, &tmp.path().join("repo"));
+        let r = roots(&git, &repo);
+        assert!(!git.put_aside(&r, &head(&git, &repo), &go().run()).unwrap(), "nothing is in progress");
+        let aside = |text: &str| {
+            write(&repo, "README.md", text);
+            git_ok(&git, &repo, &["stash", "push", "-q", "--", "README.md"]);
+            git_ok(&git, &repo, &["rev-parse", "refs/stash"])
+        };
+        // A rebase that is given up.
+        let oid = aside("# rebase\n");
+        assert!(git.rebase(&r, "refs/heads/side", &go().run()).unwrap().stopped);
+        assert!(git.put_aside(&r, &oid, &go().run()).unwrap());
+        assert_eq!(git.kept_aside(&r).unwrap().as_ref(), Some(&oid));
+        assert!(!git.put_aside(&r, &oid, &go().run()).unwrap(), "the place holds one");
+        git_ok(&git, &repo, &["stash", "drop", "-q"]);
+        git.abort(&r, &state(&git, &repo).unwrap(), &go().run()).unwrap();
+        assert_eq!(read(&repo, "README.md"), "# rebase\n");
+        // A merge that is committed, after it was taken back once.
+        git_ok(&git, &repo, &["checkout", "--", "README.md"]);
+        let oid = aside("# merge\n");
+        assert!(git.merge(&r, "refs/heads/side", &go().run()).unwrap().stopped);
+        assert!(git.put_aside(&r, &oid, &go().run()).unwrap());
+        git.take_aside(&r, &oid, &go().run()).unwrap();
+        assert_eq!(git.kept_aside(&r).unwrap(), None);
+        assert!(git.put_aside(&r, &oid, &go().run()).unwrap());
+        git_ok(&git, &repo, &["stash", "drop", "-q"]);
+        write(&repo, "f.txt", "a\nboth\nc\n");
+        git_ok(&git, &repo, &["add", "f.txt"]);
+        git_ok(&git, &repo, &["commit", "-q", "--no-edit"]);
+        assert_eq!((read(&repo, "README.md"), git.kept_aside(&r).unwrap()), ("# merge\n".into(), None));
+        assert!(git.stashes(&r).unwrap().is_empty());
+        // A pick has no such place.
+        git_ok(&git, &repo, &["checkout", "--", "README.md"]);
+        git_ok(&git, &repo, &["switch", "-q", "-c", "other", "side~1"]);
+        write(&repo, "f.txt", "a\nOTHER\nc\n");
+        commit_all(&git, &repo, "other");
+        let oid = aside("# pick\n");
+        assert!(git.cherry_pick(&r, &git_ok(&git, &repo, &["rev-parse", "side"]), None, &go().run()).unwrap().stopped);
+        assert!(!git.put_aside(&r, &oid, &go().run()).unwrap());
     }
 
     #[test]
@@ -496,15 +600,29 @@ mod tests {
         assert_eq!(git.rebase(&r, "refs/heads/main", &go().run()).unwrap(), Ended::default());
         assert_eq!(git_ok(&git, &repo, &["rev-list", "--count", "--merges", "main..HEAD"]), "1");
 
-        // Both sides of the same line: the put-aside change waits in a stash.
+        // A change of a tracked file refuses it: git's autostash takes nothing, whatever the
+        // settings say.
         git_ok(&git, &repo, &["switch", "-q", "main"]);
         write(&repo, "m.txt", "theirs\n");
+        write(&repo, "k.txt", "k, theirs\n");
         commit_all(&git, &repo, "theirs");
         git_ok(&git, &repo, &["switch", "-q", "-c", "mine", "main~1"]);
-        write(&repo, "x.txt", "x\n");
-        commit_all(&git, &repo, "x");
+        write(&repo, "k.txt", "k, mine\n");
+        commit_all(&git, &repo, "k");
         write(&repo, "m.txt", "mine\n");
-        let ended = git.rebase(&r, "refs/heads/main", &go().run()).unwrap();
+        git_ok(&git, &repo, &["config", "rebase.autoStash", "true"]);
+        let refused = git.rebase(&r, "refs/heads/main", &go().run()).unwrap_err();
+        assert!(matches!(refused, GitError::Failed { .. }), "{refused}");
+        assert!(git.stashes(&r).unwrap().is_empty(), "nothing was put aside");
+        assert_eq!(read(&repo, "m.txt"), "mine\n");
+
+        // A rebase begun elsewhere with git's autostash says at its end that the changes git put
+        // aside did not fit back: they wait in a stash.
+        assert!(!git_try(&git, &repo, &["rebase", "--autostash", "main"]), "it stops on k.txt");
+        let state = git.in_progress(&r).unwrap().unwrap();
+        write(&repo, "k.txt", "k\n");
+        git_ok(&git, &repo, &["add", "k.txt"]);
+        let ended = git.proceed(&r, &state, &go().run()).unwrap();
         assert!(ended.autostash_conflict && !ended.stopped, "{ended:?}");
         assert_eq!(git.stashes(&r).unwrap().len(), 1);
     }

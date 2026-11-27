@@ -159,7 +159,10 @@ export function failureText(
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
   const remote = detail?.remotes.find((r) => r.name === (detail.push?.remote ?? detail.upstream?.remote));
-  const text = t(FAILURES[code].text, {
+  // A rebase can neither leave a changed file with an AI sign-in where it is nor put it in a stash.
+  const rebases = op?.op === 'pull' || op?.op === 'rebase';
+  const key = code === 'protected' && rebases ? 'git.fail.protected.changed' : FAILURES[code].text;
+  const text = t(key, {
     profile: detail?.identity.name || standIn('git.fail.thisProfile'),
     host:
       subject ??

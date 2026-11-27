@@ -135,6 +135,96 @@ fn pull_by_merge_follows_the_setting_and_says_when_put_aside_changes_did_not_fit
 }
 
 #[test]
+fn a_pull_puts_the_changes_aside_only_after_git_reached_the_remote() {
+    let Some(r) = Remote::new() else { return };
+    r.theirs("theirs.txt", "theirs\n");
+    r.f.write("src/lib.rs", "pub fn g() {}\n");
+    let ran = r.f.runs.args_of(|| done(r.op(GitOp::Pull)));
+    let first = |word: &str| ran.iter().position(|a| a.iter().any(|w| w == word));
+    let (fetch, stash) = (first("fetch").unwrap(), first("stash").unwrap());
+    assert!(fetch < stash, "{ran:?}");
+    assert_eq!(ran.iter().filter(|a| a.iter().any(|w| w == "fetch" || w == "pull")).count(), 1, "{ran:?}");
+    assert_eq!(std::fs::read_to_string(r.f.repo.join("src/lib.rs")).unwrap(), "pub fn g() {}\n");
+}
+
+/// A pull that stops on conflicts keeps the changes it put aside for its end, where git keeps
+/// them also when it ends elsewhere: Continue, Abort and the commit of the merge bring them back as
+/// they were, what was staged staged again, and nothing waits in a stash.
+#[test]
+fn the_changes_of_a_pull_that_stops_come_back_however_it_ends() {
+    let commit = GitOp::Commit { message: "Merge theirs".into(), amend: false, skip_hooks: false };
+    for (mode, end) in
+        [("rebase", GitOp::Proceed), ("rebase", GitOp::Abort), ("merge", commit), ("merge", GitOp::Abort)]
+    {
+        let Some(r) = Remote::new() else { return };
+        r.f.rt.store.setting_set("git.pull", &serde_json::json!(mode)).unwrap();
+        r.theirs("README.md", "# theirs\n");
+        r.f.write("README.md", "# mine\n");
+        r.f.commit(&r.f.repo, "mine");
+        r.f.write("src/lib.rs", "pub fn staged() {}\n");
+        r.f.write("new.txt", "new\n");
+        r.f.git(&r.f.repo, &["add", "src/lib.rs", "new.txt"]);
+        r.f.write("src/lib.rs", "pub fn staged_then_more() {}\n");
+        let (d, note) = done(r.op(GitOp::Pull));
+        assert_eq!(note, Some(OpNote::Stopped), "{mode}");
+        assert!(d.op.is_some(), "{mode}");
+        assert_eq!(r.f.git(&r.f.repo, &["stash", "list"]), "", "{mode}: git keeps them for the end");
+        r.f.write("README.md", "# both\n");
+        r.f.git(&r.f.repo, &["add", "README.md"]);
+        let (d, note) = done(r.op(end.clone()));
+        assert_eq!((note, d.op.is_none()), (None, true), "{mode} {end:?}");
+        let status = r.f.git(&r.f.repo, &["status", "--porcelain", "--", "src/lib.rs", "new.txt"]);
+        assert_eq!(status, "A  new.txt\nMM src/lib.rs", "{mode} {end:?}");
+        assert_eq!(r.f.git(&r.f.repo, &["show", ":src/lib.rs"]), "pub fn staged() {}", "{mode} {end:?}");
+        assert_eq!(std::fs::read_to_string(r.f.repo.join("src/lib.rs")).unwrap(), "pub fn staged_then_more() {}\n");
+        assert_eq!(r.f.git(&r.f.repo, &["stash", "list"]), "", "{mode} {end:?}");
+        let readme = std::fs::read_to_string(r.f.repo.join("README.md")).unwrap();
+        assert_eq!(readme, if end == GitOp::Abort { "# mine\n" } else { "# both\n" }, "{mode} {end:?}");
+    }
+}
+
+/// Git's own place for what waits survives the app: a pull that stopped and is ended elsewhere
+/// brings the changes back (unstaged, as git does).
+#[test]
+fn the_changes_of_a_pull_that_stops_come_back_when_it_ends_elsewhere() {
+    let Some(r) = Remote::new() else { return };
+    r.theirs("README.md", "# theirs\n");
+    r.f.write("README.md", "# mine\n");
+    r.f.commit(&r.f.repo, "mine");
+    r.f.write("src/lib.rs", "pub fn mine() {}\n");
+    assert_eq!(done(r.op(GitOp::Pull)).1, Some(OpNote::Stopped));
+    r.f.git(&r.f.repo, &["rebase", "--abort"]);
+    assert_eq!(std::fs::read_to_string(r.f.repo.join("src/lib.rs")).unwrap(), "pub fn mine() {}\n");
+    assert_eq!(r.f.git(&r.f.repo, &["stash", "list"]), "");
+}
+
+/// A changed file with an AI sign-in can neither stay where it is in a rebase nor go into a
+/// stash: Pull by rebase and Rebase refuse it before anything runs; a pull by merge leaves it
+/// where it is.
+#[test]
+fn a_changed_sign_in_file_refuses_a_rebase_and_stays_out_of_every_stash() {
+    let Some(r) = Remote::new() else { return };
+    r.f.write("cfg/.credentials.json", "{}");
+    r.f.commit(&r.f.repo, "settings");
+    r.f.git(&r.f.repo, &["push", "-q", "origin", "main"]);
+    r.theirs("theirs.txt", "theirs\n");
+    r.f.write("cfg/.credentials.json", "{\"changed\":1}");
+    let ran = r.f.runs.args_of(|| {
+        let refused = failed(r.op(GitOp::Pull));
+        assert_eq!((refused.code.as_str(), refused.files), ("protected", vec!["cfg/.credentials.json".to_string()]));
+    });
+    assert!(!ran.iter().any(|a| a.iter().any(|w| w == "fetch" || w == "stash")), "{ran:?}");
+    r.f.git(&r.f.repo, &["branch", "side", "origin/main~1"]);
+    assert_eq!(failed(r.op(GitOp::Rebase { onto: "side".into() })).code, "protected");
+    r.f.rt.store.setting_set("git.pull", &serde_json::json!("merge")).unwrap();
+    let (_, note) = done(r.op(GitOp::Pull));
+    assert_eq!(note, None);
+    assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%s"]), "theirs theirs.txt", "a fast-forward");
+    assert_eq!(std::fs::read_to_string(r.f.repo.join("cfg/.credentials.json")).unwrap(), "{\"changed\":1}");
+    assert_eq!(r.f.git(&r.f.repo, &["stash", "list"]), "");
+}
+
+#[test]
 fn a_push_goes_where_the_branch_goes_and_asks_what_it_cannot_know() {
     let Some(r) = Remote::new() else { return };
     r.f.write("a.txt", "a\n");

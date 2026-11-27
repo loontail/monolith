@@ -594,8 +594,6 @@ mod tests {
                 git.cherry_pick(&roots(git, repo), &oid(git, repo, "to-pick"), None, &go().run()).unwrap();
             }),
             op("rebase", Act::Sequence, move |git, repo| {
-                // Put aside meanwhile.
-                std::fs::write(repo.join("README.md"), "# aside\n").unwrap();
                 assert!(git.rebase(&roots(git, repo), "refs/heads/side", &go().run()).unwrap().stopped);
             }),
             op("takeSide", Act::Files, |git, repo| git.take_side(repo, "f.txt", false, &go().run()).unwrap()),

@@ -12,9 +12,9 @@
 use std::path::Path;
 
 use crate::checks::{is_commit_id, plain_path, plain_ref_name};
+use crate::config::Config;
 use crate::errors::{FailureCode, Ran, Verdict, classify};
 use crate::invocation::Kind;
-use crate::locks;
 use crate::progress::Progress;
 use crate::run::{Git, GitError, RunOut, RunSpec, WriteRun};
 use crate::sequence::Ended;
@@ -35,6 +35,73 @@ pub enum PullMode {
     Merge,
     /// The branch's own rule (`branch.<name>.rebase`), as git reads it.
     Branch,
+}
+
+/// What a pull does with what it fetched, as `git pull` decides it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullHow {
+    /// HEAD's own commits go on top; with `merges` the user's merges stay merges.
+    Rebase { merges: bool },
+    /// A merge, with the flag that says when it is a fast-forward (`--ff`, `--ff-only`,
+    /// `--no-ff`), or as the settings say.
+    Merge { ff: Option<&'static str> },
+}
+
+impl PullHow {
+    /// It needs every tracked file as committed while it runs.
+    pub fn rebases(self) -> bool {
+        matches!(self, PullHow::Rebase { .. })
+    }
+}
+
+impl PullMode {
+    /// What `git pull` would do on `branch` in this mode, by `config`: the branch's own rule as
+    /// git reads it (`pull.ff=only` wins over a rebase it names), or the mode the user chose.
+    pub fn how(self, config: &Config, branch: &str) -> Result<PullHow, GitError> {
+        match self {
+            PullMode::Rebase => Ok(PullHow::Rebase { merges: true }),
+            PullMode::Merge => Ok(PullHow::Merge { ff: Some("--ff") }),
+            PullMode::Branch => {
+                let ff = match (config.bool("pull.ff"), config.get("pull.ff")) {
+                    (Some(true), _) => Some("--ff"),
+                    (Some(false), _) => Some("--no-ff"),
+                    (None, Some(v)) if v.eq_ignore_ascii_case("only") => Some("--ff-only"),
+                    (None, Some(_)) => return Err(GitError::Invalid("pull.ff is not a value git knows".into())),
+                    (None, None) => None,
+                };
+                if ff == Some("--ff-only") {
+                    return Ok(PullHow::Merge { ff });
+                }
+                let key = format!("branch.{branch}.rebase");
+                match (config.bool(&key), config.get(&key).map(str::to_ascii_lowercase).as_deref()) {
+                    (Some(false), _) | (None, None) => Ok(PullHow::Merge { ff }),
+                    (Some(true), _) | (None, Some("interactive" | "i")) => Ok(PullHow::Rebase { merges: false }),
+                    (None, Some("merges" | "m")) => Ok(PullHow::Rebase { merges: true }),
+                    (None, Some(_)) => Err(GitError::Invalid(format!("{key} is not a value git knows"))),
+                }
+            }
+        }
+    }
+}
+
+/// What a pull's fetch brought for HEAD's branch: the commits it brings in (the lines of
+/// `FETCH_HEAD` that are for the merge), and the remote's branch here that keeps them, when the
+/// remote's settings name one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetched {
+    pub heads: Vec<String>,
+    pub tracking: Option<String>,
+}
+
+/// The commits of `FETCH_HEAD` that are for the merge.
+fn merge_heads(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (oid, mark) = (fields.next()?, fields.next()?);
+            (mark.is_empty() && is_commit_id(oid)).then(|| oid.to_string())
+        })
+        .collect()
 }
 
 /// A push of one branch.
@@ -117,30 +184,68 @@ impl Git {
         self.reached(dir, &["remote", "prune", remote], run).map(drop)
     }
 
-    /// Brings the upstream into HEAD's branch; changes are put aside meanwhile. Stopping on
-    /// conflicts is a state. It runs once: another process's index is waited for before it
-    /// starts, and one taken while it fetched fails it (`indexLocked`), as a second run would
-    /// reach the remote, and ask its questions, again.
-    pub fn pull(&self, roots: &RepoRoots, mode: PullMode, run: &WriteRun<'_>) -> Result<Ended, GitError> {
+    /// The first half of a pull: fetches from `remote`, HEAD's branch's own, what the branch
+    /// follows, as `git pull` does. It touches no file of the work tree, so the user's changes
+    /// stay where they are while git reaches the remote.
+    pub fn pull_fetch(&self, roots: &RepoRoots, remote: &str, run: &WriteRun<'_>) -> Result<Fetched, GitError> {
+        name(remote)?;
         let dir = &roots.top_level;
-        // Submodules move on a click of their own.
-        let mut args = vec![
-            "-c",
-            "submodule.recurse=false",
-            "pull",
-            "--progress",
-            "--no-recurse-submodules",
-            "--autostash",
-            "--no-edit",
-        ];
-        match mode {
-            PullMode::Rebase => args.push("--rebase=merges"),
-            PullMode::Merge => args.extend(["--no-rebase", "--ff"]),
-            PullMode::Branch => {}
+        // Without names on the command line git marks what the branch follows for the merge.
+        self.reached(dir, &["fetch", "--progress", "--no-recurse-submodules", remote], run)?;
+        let heads = crate::state::small(&roots.git_dir.join("FETCH_HEAD")).map(|t| merge_heads(&t)).unwrap_or_default();
+        let upstream = self.run(dir, &["rev-parse", "--symbolic-full-name", "@{upstream}", "--"], Kind::Read)?;
+        let tracking = upstream
+            .success()
+            .then(|| upstream.text().lines().next().unwrap_or_default().to_string())
+            .filter(|full| full.starts_with("refs/remotes/"));
+        Ok(Fetched { heads, tracking })
+    }
+
+    /// The second half of a pull: brings in what [`Git::pull_fetch`] fetched, as `git pull` does
+    /// after its fetch; nothing reaches the remote. A rebase onto the remote's branch here starts
+    /// where HEAD's branch left it (`--fork-point`). Git's autostash takes nothing: the caller
+    /// puts the changed files aside, and a rebase refuses them. Stopping on conflicts is a state.
+    pub fn pull_in(
+        &self,
+        roots: &RepoRoots,
+        how: PullHow,
+        fetched: &Fetched,
+        run: &WriteRun<'_>,
+    ) -> Result<Ended, GitError> {
+        let Some(head) = fetched.heads.first() else {
+            return Err(crate::branch::gone("the branch it follows was not fetched"));
+        };
+        let unborn = self.commit_of(&roots.top_level, "HEAD")?.is_none();
+        match how {
+            PullHow::Rebase { merges } if !unborn => {
+                if fetched.heads.len() > 1 {
+                    return Err(GitError::Invalid("a rebase goes onto one branch".into()));
+                }
+                let mut args = vec!["rebase", "--no-autostash", "--no-stat"];
+                if merges {
+                    args.push("--rebase-merges");
+                }
+                let tip = match &fetched.tracking {
+                    Some(full) => self.ref_oid(&roots.top_level, full)?,
+                    None => None,
+                };
+                match &fetched.tracking {
+                    Some(full) if tip.as_ref() == Some(head) => args.extend(["--fork-point", full]),
+                    _ => args.push(head),
+                }
+                self.sequence(roots, &args, run)
+            }
+            // Into a branch without commits git checks the commit out, as a merge does.
+            PullHow::Rebase { .. } | PullHow::Merge { .. } => {
+                let mut args = vec!["merge", "--no-edit", "--no-autostash", "--no-stat"];
+                if let PullHow::Merge { ff: Some(ff) } = how {
+                    args.push(ff);
+                }
+                // Git's merge reads the lines for the merge itself, and says them as a pull does.
+                args.push("FETCH_HEAD");
+                self.sequence(roots, &args, run)
+            }
         }
-        locks::wait_for_index(&roots.git_dir, run.cancel);
-        let out = self.reach(dir, &args, run)?;
-        self.ended(dir, out)
     }
 
     /// Pushes a branch: `refs/heads/<branch>` to `refs/heads/<to>` of the remote.
@@ -298,6 +403,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
+    use crate::locks;
     use crate::testing::{commit_all, git, git_ok, git_try, go, head, init_repo};
 
     /// A repository with a bare remote it pushed `main` to, and a second clone of that remote.
@@ -347,6 +453,16 @@ mod tests {
         assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
     }
 
+    /// A pull in its two halves, from `origin`.
+    fn pull(git: &Git, r: &Remote, how: PullHow) -> Result<Ended, GitError> {
+        let roots = git_roots(r);
+        let fetched = git.pull_fetch(&roots, "origin", &go().run())?;
+        git.pull_in(&roots, how, &fetched, &go().run())
+    }
+
+    const REBASE: PullHow = PullHow::Rebase { merges: true };
+    const MERGE: PullHow = PullHow::Merge { ff: Some("--ff") };
+
     #[test]
     fn pull_rebases_on_top_and_keeps_a_local_merge() {
         let Some(r) = remote() else { return };
@@ -359,15 +475,92 @@ mod tests {
         commit_all(&r.git, &r.repo, "mine");
         git_ok(&r.git, &r.repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
         their_commit(&r, "theirs.txt", "theirs\n");
-        // Something uncommitted comes along.
+        // A changed tracked file refuses the rebase, whatever the settings say; what git fetched
+        // stays, and nothing was put aside.
+        git_ok(&r.git, &r.repo, &["config", "rebase.autoStash", "true"]);
         std::fs::write(r.repo.join("README.md"), "# changed\n").unwrap();
-        let end = r.git.pull(&git_roots(&r), PullMode::Rebase, &go().run()).unwrap();
-        assert_eq!(end, Ended::default());
+        assert!(matches!(pull(&r.git, &r, REBASE), Err(GitError::Failed { .. })));
+        assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "origin/main"]), head(&r.git, &r.other));
+        assert_eq!(git_ok(&r.git, &r.repo, &["stash", "list"]), "");
+        assert_eq!(std::fs::read_to_string(r.repo.join("README.md")).unwrap(), "# changed\n");
+        // An untracked file stays where it is.
+        git_ok(&r.git, &r.repo, &["checkout", "--", "README.md"]);
+        std::fs::write(r.repo.join("notes.txt"), "notes\n").unwrap();
+        assert_eq!(pull(&r.git, &r, REBASE).unwrap(), Ended::default());
         assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "HEAD^2"]).len(), 40, "the merge is a merge still");
         assert!(git_ok(&r.git, &r.repo, &["log", "--format=%s"]).contains("theirs theirs.txt"));
-        assert_eq!(std::fs::read_to_string(r.repo.join("README.md")).unwrap(), "# changed\n");
+        assert_eq!(std::fs::read_to_string(r.repo.join("notes.txt")).unwrap(), "notes\n");
         let ahead = git_ok(&r.git, &r.repo, &["rev-list", "--count", "origin/main..HEAD"]);
         assert_eq!(ahead, "3", "mine, side and the merge, and nothing else on top");
+    }
+
+    #[test]
+    fn a_pull_rebases_from_where_the_branch_left_its_rewritten_upstream() {
+        let Some(r) = remote() else { return };
+        their_commit(&r, "old.txt", "old\n");
+        assert_eq!(pull(&r.git, &r, REBASE).unwrap(), Ended::default());
+        std::fs::write(r.repo.join("mine.txt"), "mine\n").unwrap();
+        commit_all(&r.git, &r.repo, "mine");
+        // They replace their commit.
+        git_ok(&r.git, &r.other, &["reset", "-q", "--hard", "HEAD~1"]);
+        std::fs::write(r.other.join("new.txt"), "new\n").unwrap();
+        commit_all(&r.git, &r.other, "theirs new.txt");
+        git_ok(&r.git, &r.other, &["push", "-q", "--force", "origin", "main"]);
+        assert_eq!(pull(&r.git, &r, PullHow::Rebase { merges: false }).unwrap(), Ended::default());
+        assert_eq!(git_ok(&r.git, &r.repo, &["log", "--format=%s", "-2"]), "mine\ntheirs new.txt");
+        assert!(!r.repo.join("old.txt").exists(), "what they replaced is not brought back");
+    }
+
+    #[test]
+    fn a_pull_of_a_pull_request_and_into_a_branch_without_commits() {
+        let Some(r) = remote() else { return };
+        git_ok(&r.git, &r.other, &["switch", "-q", "-c", "pr"]);
+        std::fs::write(r.other.join("pr.txt"), "pr\n").unwrap();
+        commit_all(&r.git, &r.other, "pr");
+        git_ok(&r.git, &r.other, &["push", "-q", "origin", "HEAD:refs/pull/57/head"]);
+        // The head of a pull request has no name of the remote here.
+        git_ok(&r.git, &r.repo, &["switch", "-q", "-c", "pr/57"]);
+        std::fs::write(r.repo.join("mine.txt"), "mine\n").unwrap();
+        commit_all(&r.git, &r.repo, "mine");
+        git_ok(&r.git, &r.repo, &["config", "branch.pr/57.remote", "origin"]);
+        git_ok(&r.git, &r.repo, &["config", "branch.pr/57.merge", "refs/pull/57/head"]);
+        let roots = git_roots(&r);
+        let fetched = r.git.pull_fetch(&roots, "origin", &go().run()).unwrap();
+        assert_eq!(fetched, Fetched { heads: vec![head(&r.git, &r.other)], tracking: None });
+        assert_eq!(r.git.pull_in(&roots, REBASE, &fetched, &go().run()).unwrap(), Ended::default());
+        assert_eq!(git_ok(&r.git, &r.repo, &["log", "--format=%s", "-2"]), "mine\npr");
+        // A branch without commits takes what it follows.
+        git_ok(&r.git, &r.repo, &["switch", "-q", "--orphan", "fresh"]);
+        git_ok(&r.git, &r.repo, &["config", "branch.fresh.remote", "origin"]);
+        git_ok(&r.git, &r.repo, &["config", "branch.fresh.merge", "refs/heads/main"]);
+        assert_eq!(pull(&r.git, &r, REBASE).unwrap(), Ended::default());
+        assert_eq!(head(&r.git, &r.repo), git_ok(&r.git, &r.repo, &["rev-parse", "origin/main"]));
+        // What it follows is gone there: nothing was fetched for it.
+        git_ok(&r.git, &r.repo, &["config", "branch.fresh.merge", "refs/heads/gone"]);
+        let gone = pull(&r.git, &r, MERGE).unwrap_err();
+        assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
+    }
+
+    #[test]
+    fn the_branch_rule_is_read_as_git_reads_it() {
+        let Some(r) = remote() else { return };
+        let how = |rule: Option<&str>, ff: Option<&str>| {
+            for (key, value) in [("branch.main.rebase", rule), ("pull.ff", ff)] {
+                git_try(&r.git, &r.repo, &["config", "--unset", key]);
+                if let Some(value) = value {
+                    git_ok(&r.git, &r.repo, &["config", key, value]);
+                }
+            }
+            PullMode::Branch.how(&r.git.checkout(&r.repo).unwrap().config, "main")
+        };
+        assert_eq!(how(Some("merges"), None).unwrap(), PullHow::Rebase { merges: true });
+        assert_eq!(how(Some("true"), None).unwrap(), PullHow::Rebase { merges: false });
+        assert_eq!(how(Some("interactive"), None).unwrap(), PullHow::Rebase { merges: false });
+        assert_eq!(how(Some("false"), Some("false")).unwrap(), PullHow::Merge { ff: Some("--no-ff") });
+        assert_eq!(how(Some("no"), None).unwrap(), PullHow::Merge { ff: None });
+        assert_eq!(how(Some("merges"), Some("only")).unwrap(), PullHow::Merge { ff: Some("--ff-only") });
+        assert_eq!(how(Some("preserve"), None).unwrap_err().code(), "invalid");
+        assert_eq!(PullMode::Merge.how(&Config::default(), "main").unwrap(), MERGE);
     }
 
     fn git_roots(r: &Remote) -> RepoRoots {
@@ -375,51 +568,52 @@ mod tests {
     }
 
     #[test]
-    fn a_pull_that_meets_a_held_index_runs_once() {
+    fn a_pull_reaches_the_remote_once_and_brings_it_in_without_it() {
         let Some(r) = remote() else { return };
         let Some((git, runs)) = crate::testing::counting() else { return };
         let theirs = {
             their_commit(&r, "t.txt", "t\n");
             head(&r.git, &r.other)
         };
-        // Another process's, the whole time.
+        // Another process's index, the whole time: the fetch does not need it.
         std::fs::write(r.repo.join(".git").join("index.lock"), "").unwrap();
         let roots = git_roots(&r);
         runs.take();
-        let held = git.pull(&roots, PullMode::Merge, &go().run()).unwrap_err();
+        let fetched = git.pull_fetch(&roots, "origin", &go().run()).unwrap();
+        let held = git.pull_in(&roots, MERGE, &fetched, &go().run()).unwrap_err();
         assert!(locks::is_locked(&held), "{held}");
-        let pulls = runs.take().iter().filter(|c| c.split(' ').any(|a| a == "pull")).count();
-        assert_eq!(pulls, 1, "it reached the remote once");
         assert_eq!(git_ok(&r.git, &r.repo, &["rev-parse", "origin/main"]), theirs, "what it fetched stays");
         std::fs::remove_file(r.repo.join(".git").join("index.lock")).unwrap();
-        assert_eq!(git.pull(&roots, PullMode::Merge, &go().run()).unwrap(), Ended::default());
+        assert_eq!(git.pull_in(&roots, MERGE, &fetched, &go().run()).unwrap(), Ended::default());
         assert_eq!(head(&r.git, &r.repo), theirs);
+        let fetches = runs.take().iter().filter(|c| c.split(' ').any(|a| a == "fetch" || a == "pull")).count();
+        assert_eq!(fetches, 1, "it reached the remote once");
     }
 
     #[test]
-    fn pull_merges_and_stops_on_conflicts_and_says_so_of_put_aside_changes() {
+    fn pull_merges_and_stops_on_conflicts() {
         let Some(r) = remote() else { return };
         std::fs::write(r.repo.join("f.txt"), "mine\n").unwrap();
         commit_all(&r.git, &r.repo, "mine");
         their_commit(&r, "g.txt", "theirs\n");
-        let end = r.git.pull(&git_roots(&r), PullMode::Merge, &go().run()).unwrap();
-        assert_eq!(end, Ended::default());
+        assert_eq!(pull(&r.git, &r, MERGE).unwrap(), Ended::default());
         assert_eq!(git_ok(&r.git, &r.repo, &["log", "-1", "--format=%P"]).split(' ').count(), 2, "a merge commit");
+        assert!(git_ok(&r.git, &r.repo, &["log", "-1", "--format=%s"]).starts_with("Merge branch 'main' of "));
         // Their change to the same line: it stops.
         their_commit(&r, "f.txt", "theirs\n");
         std::fs::write(r.repo.join("f.txt"), "mine again\n").unwrap();
         commit_all(&r.git, &r.repo, "mine again");
-        let end = r.git.pull(&git_roots(&r), PullMode::Merge, &go().run()).unwrap();
-        assert!(end.stopped);
+        assert!(pull(&r.git, &r, MERGE).unwrap().stopped);
         assert!(r.git.in_progress(&git_roots(&r)).unwrap().is_some());
         git_ok(&r.git, &r.repo, &["merge", "--abort"]);
-        // A change in the way of what comes, that does not fit back: it waits in a stash.
+        // A change in the way of what comes stays where it is, whatever the settings say.
         git_ok(&r.git, &r.repo, &["reset", "-q", "--hard", "origin/main"]);
+        git_ok(&r.git, &r.repo, &["config", "merge.autoStash", "true"]);
         their_commit(&r, "README.md", "# theirs\n");
         std::fs::write(r.repo.join("README.md"), "# uncommitted\n").unwrap();
-        let end = r.git.pull(&git_roots(&r), PullMode::Merge, &go().run()).unwrap();
-        assert!(end.autostash_conflict, "{end:?}");
-        assert!(!git_ok(&r.git, &r.repo, &["stash", "list"]).is_empty());
+        assert!(matches!(pull(&r.git, &r, MERGE), Err(GitError::Failed { .. })));
+        assert_eq!(git_ok(&r.git, &r.repo, &["stash", "list"]), "");
+        assert_eq!(std::fs::read_to_string(r.repo.join("README.md")).unwrap(), "# uncommitted\n");
     }
 
     #[test]
@@ -625,7 +819,7 @@ mod tests {
         git_ok(&git, &r.other, &["reset", "-q", "--hard", "HEAD~1"]);
         git.fetch(&r.repo, None, &go().run()).unwrap();
         git.fetch(&r.repo, Some("origin"), &go().run()).unwrap();
-        git.pull(&git_roots(&r), PullMode::Merge, &go().run()).unwrap();
+        pull(&git, &r, MERGE).unwrap();
         git.fetch_into(&r.repo, "origin", "refs/pull/57/head", "pr/57", &go().run()).unwrap();
         // The repository's own rule would push the submodule's commit first.
         git_ok(&git, &r.repo, &["config", "push.recurseSubmodules", "on-demand"]);

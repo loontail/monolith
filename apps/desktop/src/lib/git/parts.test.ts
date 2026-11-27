@@ -275,6 +275,17 @@ describe('the words of Git (5.6)', () => {
     expect(failureText(fail('repoNotFound'), { op: 'push' }, { view, detail: origin })).toMatch(/^origin /u);
   });
 
+  it('says why a rebase refuses a changed file with an AI sign-in', () => {
+    const file = fail('protected', { files: ['cfg/.credentials.json'] });
+    for (const op of [{ op: 'pull' }, { op: 'rebase', onto: 'main' }] as const)
+      expect(failureText(file, op, null)).toBe(
+        'cfg/.credentials.json holds an AI sign-in and has changes that Git would put in a stash.',
+      );
+    expect(failureText(file, { op: 'stashPush', message: null, paths: null, staged: true }, null)).toBe(
+      'cfg/.credentials.json holds an AI sign-in and stays out.',
+    );
+  });
+
   it('says what runs for every operation, without a hole', () => {
     const bindings = readFileSync(new URL('../ipc/bindings.ts', import.meta.url), 'utf8');
     const line = /export type GitOp_Serialize = ([\s\S]*?);\r?\n/u.exec(bindings)?.[1] ?? '';
