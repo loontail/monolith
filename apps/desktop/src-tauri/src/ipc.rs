@@ -350,6 +350,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::search::ws_search,
             crate::workspace::search::ws_search_cancel,
             crate::workspace::search::ws_replace,
+            crate::workspace::search::ws_replace_undo,
+            crate::workspace::search::ws_replace_text,
             crate::workspace::preview::preview_tables,
             crate::workspace::preview::preview_table_page,
             crate::workspace::preview::preview_archive,

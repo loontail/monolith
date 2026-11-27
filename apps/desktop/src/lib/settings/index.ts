@@ -20,6 +20,7 @@ const WORDS: Readonly<Partial<Record<SettingsSection, string>>> = {
   appearance: 'theme colours look',
   keyboard: 'keys shortcuts hotkeys chords',
   aiAccounts: 'sign in claude link',
+  gitProfiles: 'identity author email commit sign hosts github gitlab ssh keys',
   tools: 'extensions plugins mcp servers skills hooks',
   permissions: 'rules allow deny',
   projects: 'folders trust worktrees',

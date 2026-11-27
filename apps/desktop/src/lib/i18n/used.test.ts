@@ -1,10 +1,11 @@
-// Every string of the accounts' and Settings' dictionaries is shown somewhere (accounts-settings.md
-// 5.5), and so is every string of the chat's menu and dialogs (chat.md 2.3, 2.15) and of the path
-// menu and the viewers (chat.md 2.8): a string nothing uses is a feature that went, or one that
-// never came.
+// Every string of the accounts', Settings' and the Files panel's dictionaries is shown somewhere
+// (accounts-settings.md 5.5), and so is every string of the chat's menu and dialogs (chat.md 2.3,
+// 2.15) and of the path menu and the viewers (chat.md 2.8): a string nothing uses is a feature that
+// went, or one that never came.
 import { describe, expect, it } from 'vitest';
 import { accounts } from './en/accounts';
 import { documents } from './en/documents';
+import { files } from './en/files';
 import { lifecycle } from './en/lifecycle';
 import { policy } from './en/policy';
 import { previews } from './en/previews';
@@ -25,11 +26,12 @@ const built = (key: string): boolean => {
   return SOURCES.includes(`'${prefix}\${`) || SOURCES.includes(`\`${prefix}\${`);
 };
 
-describe('the dictionaries of accounts, Settings, the chat menu and the path menu', () => {
+describe('the dictionaries of accounts, Settings, the Files panel, the chat menu and the path menu', () => {
   it.each([
     ['accounts', accounts.strings],
     ['settings', settings.strings],
     ['policy', policy.strings],
+    ['files', files.strings],
     ['lifecycle', lifecycle.strings],
     ['previews', previews.strings],
     ['documents', documents.strings],

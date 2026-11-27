@@ -18,11 +18,13 @@ import { applyPlan, type EditHost, planEdit } from './edits';
 import {
   clientExtensions,
   codeActionCommand,
+  editorCommands,
   editorCompletion,
   type FeatureHost,
   hoverMarkdown,
   hoverSource,
   lspSlot,
+  type ReferencePlace,
   requestRename,
   runAction,
 } from './features';
@@ -108,6 +110,8 @@ interface World {
   writes: { path: string; text: string; expected: FileVersion }[];
   host: EditHost;
   features(): FeatureHost;
+  /** What the References list was told, in order (null: "Looking"). */
+  references: { symbol: string; places: readonly ReferencePlace[] | null }[];
 }
 
 /** A file on disk as the app's read and write commands see it. */
@@ -173,6 +177,16 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     writable: () => true,
     mark: () => undefined,
     notify: (_kind, text) => void w.notes.push(text),
+    resolve: async (uri) => (await w.host.resolve(uri))?.target ?? null,
+    references: {
+      looking: (symbol) => {
+        w.references.push({ symbol, places: null });
+        return {
+          found: (places) => void w.references.push({ symbol, places }),
+          failed: () => void w.references.push({ symbol, places: [] }),
+        };
+      },
+    },
   });
   const server = new LspServer('k', 'rust', { projectId: 'p1', worktreeId: null }, port.launchPreview(), {
     port: () => port,
@@ -210,6 +224,7 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     notes: [],
     writes: [],
     features,
+    references: [],
   });
   w.host = diskHost(() => w);
   expect(await server.start()).toBe(true);
@@ -351,6 +366,26 @@ suite('fake-lsp end to end', () => {
     await until('the cursor', () => target.state.selection.main.head > 0);
     expect(target.state.doc.lineAt(target.state.selection.main.head).number).toBe(1);
     expect(target.state.doc.lineAt(target.state.selection.main.head).text).toContain('pub fn helper');
+  });
+
+  it('lists the references of the word at the caret, in open and closed files', async () => {
+    const w = await start();
+    const view = mainView(w);
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('helper') + 1 } });
+    const commands = view.state.facet(editorCommands)[0];
+    expect(commands?.references()).toBe(true);
+    expect(commands?.run.references(view)).toBe(true);
+    await until('the places', () => w.references.some((r) => r.places !== null));
+    expect(w.references[0]).toEqual({ symbol: 'helper', places: null });
+    const places = w.references.find((r) => r.places !== null)?.places ?? [];
+    expect(places.map((p) => [p.target.path, p.line])).toEqual(
+      expect.arrayContaining([
+        ['src/main.rs', expect.any(Number)],
+        ['src/lib.rs', 1],
+      ]),
+    );
+    const own = places.find((p) => p.target.path === 'src/lib.rs');
+    expect((own?.columns[1] ?? 0) - (own?.columns[0] ?? 0)).toBe('helper'.length);
   });
 
   it('renames across open and closed files after the preview, version-checked', async () => {

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{SECRET, corpus, mklink_j, write};
-use monolith_core::search::{ReplaceFile, SearchEvent, SearchOptions};
+use monolith_core::search::{ReplaceFile, SearchEvent, SearchOptions, SearchOverlay};
 use monolith_core::workspace::{RootKind, SaveEncoding};
 use monolith_workspace::RootSpec;
 
@@ -122,25 +122,52 @@ fn no_path_name_content_or_token_is_logged() {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let opts = SearchOptions { pattern: SECRET.into(), include_ignored: true, ..Default::default() };
     let mut found = Vec::new();
-    let _ = c.ws.search(r, &opts, &cancel, &mut |e| {
+    // An editor's unsaved text, of a file in the root and of one outside it.
+    let overlays = [
+        SearchOverlay { path: format!("{name}-copy.txt"), text: format!("{SECRET} unsaved\n") },
+        SearchOverlay { path: format!("{name}-out/secret.txt"), text: format!("{SECRET}\n") },
+        SearchOverlay { path: format!("../{name}.txt"), text: format!("{SECRET}\n") },
+    ];
+    let context = SearchOptions { context: 2, ..opts.clone() };
+    let _ = c.ws.search(r, &context, &overlays, &cancel, &mut |e| {
         if let SearchEvent::Files { files } = e {
             found.extend(files);
         }
     });
     assert!(found.iter().any(|f| f.path == file), "the search found the file");
-    let _ = c.ws.search(r, &SearchOptions { regex: true, ..opts.clone() }, &cancel, &mut |_| {});
+    assert!(found.iter().any(|f| f.overlay), "the search took the overlay");
+    let only = SearchOptions { only: Some(vec![file.clone(), format!("{name}-out/secret.txt")]), ..opts.clone() };
+    let _ = c.ws.search(r, &only, &[], &cancel, &mut |_| {});
+    let _ = c.ws.search(r, &SearchOptions { regex: true, ..opts.clone() }, &[], &cancel, &mut |_| {});
     let _ = c.ws.search(
         r,
         &SearchOptions { regex: true, pattern: format!("({SECRET}"), ..opts.clone() },
+        &[],
         &cancel,
         &mut |_| {},
     );
+    // The reasons of a bad pattern and glob, as the command would answer them.
+    for bad in [
+        SearchOptions { regex: true, pattern: format!("({SECRET}"), ..opts.clone() },
+        SearchOptions { pattern: format!("{SECRET}\n"), ..opts.clone() },
+        SearchOptions { include: vec![format!("{SECRET}[")], ..opts.clone() },
+    ] {
+        if let Err(p) = monolith_workspace::search::compile(&bad) {
+            tracing::info!(code = p.code(), reason = p.reason(), "a search was refused");
+        }
+    }
     let replace: Vec<ReplaceFile> = found
         .iter()
-        .map(|f| ReplaceFile { path: f.path.clone(), version: f.version.clone(), lines: vec![1] })
+        .filter_map(|f| Some(ReplaceFile { path: f.path.clone(), version: f.version.clone()?, lines: vec![1] }))
         .chain([ReplaceFile { path: ".credentials.json".into(), version: read.version.clone(), lines: vec![1] }])
         .collect();
-    let _ = c.ws.replace(r, &opts, &format!("{name}-replacement"), &replace);
+    let with = format!("{name}-replacement");
+    let done = c.ws.replace(r, &opts, &with, true, &replace).unwrap();
+    assert!(done.undo.is_some(), "the replace wrote and kept its undo");
+    let _ = c.ws.replace_undo(done.undo.unwrap_or_default());
+    let _ = c.ws.replace_undo(u64::MAX);
+    let _ = monolith_workspace::search::replace_in_text(&opts, &with, true, &format!("{SECRET}\n"), &[1]);
+    let _ = monolith_workspace::search::replace_in_text(&opts, &with, false, "nothing\n", &[1]);
     // W5-05's previews, readable and broken.
     for (ext, body) in [
         ("ipynb", format!(r#"{{"cells":[{{"cell_type":"code","source":"{SECRET}"}}]}}"#)),

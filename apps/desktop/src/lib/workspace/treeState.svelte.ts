@@ -1,0 +1,242 @@
+// The Files tree of one folder (files-editor.md 2.1, 5.2): its listings, which folders are open, what
+// is selected and focused, and where it was scrolled. One state per folder path for the run, so a
+// panel switch or another tab's folder never folds it; the open folders (500 at most) and the scroll
+// are also kept in `localStorage` for the next start. Listings outlive the view: showing it again
+// lists the open folders anew, quietly, over the rows it had.
+
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type { FsChangeBatch, RootInfo } from '$lib/ipc/bindings';
+import type { WorkspaceApi } from '$lib/workspace';
+import { ancestorsOf, type Folder, parentOf, sortEntries } from './tree';
+
+/** Open folders kept for the next start at most. */
+export const KEPT_OPEN = 500;
+const KEY = 'monolith.files.tree.';
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+function storage(): Store | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+interface Kept {
+  open: string[];
+  scrollTop: number;
+}
+
+function readKept(path: string, s: Store | null): Kept {
+  try {
+    const raw: unknown = JSON.parse(s?.getItem(KEY + path.toLowerCase()) ?? 'null');
+    if (typeof raw !== 'object' || raw === null) return { open: [], scrollTop: 0 };
+    const r = raw as Record<string, unknown>;
+    const open = Array.isArray(r.open) ? r.open.filter((p): p is string => typeof p === 'string') : [];
+    const scrollTop = typeof r.scrollTop === 'number' && r.scrollTop >= 0 ? r.scrollTop : 0;
+    return { open: open.slice(0, KEPT_OPEN), scrollTop };
+  } catch {
+    return { open: [], scrollTop: 0 };
+  }
+}
+
+export class TreeState {
+  readonly path: string;
+  readonly folders = new SvelteMap<string, Folder>();
+  readonly open = new SvelteSet<string>();
+  readonly selected = new SvelteSet<string>();
+  /** The row that has the tree's focus. */
+  focused = $state<string | null>(null);
+  /** Where a Shift click selects from. */
+  anchor: string | null = null;
+  scrollTop = 0;
+  /** The top folder could not be read. */
+  failed = $state(false);
+  #root: RootInfo | null = null;
+  #api: Pick<WorkspaceApi, 'fsList'>;
+  #store: Store | null;
+  #saving: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(path: string, api: Pick<WorkspaceApi, 'fsList'>, store: Store | null = storage()) {
+    this.path = path;
+    this.#api = api;
+    this.#store = store;
+    const kept = readKept(path, store);
+    for (const p of kept.open) this.open.add(p);
+    this.scrollTop = kept.scrollTop;
+  }
+
+  get root(): RootInfo | null {
+    return this.#root;
+  }
+
+  /** The folder shows (again): its top and its open folders are listed, quietly over what it had. */
+  show(root: RootInfo): void {
+    const changed = this.#root?.id !== root.id;
+    this.#root = root;
+    if (changed && this.folders.size > 0)
+      for (const key of [...this.folders.keys()]) this.folders.delete(key);
+    void this.list('', true);
+    for (const path of this.open) if (this.#reachable(path)) void this.list(path, true);
+  }
+
+  /** Open folders whose parents are open too (the rest wait until they are). */
+  #reachable(path: string): boolean {
+    return ancestorsOf(path).every((a) => this.open.has(a));
+  }
+
+  /** Reads one folder; `quiet` keeps its rows while it reads. */
+  async list(path: string, quiet = false): Promise<void> {
+    const root = this.#root;
+    if (!root) return;
+    if (!quiet || !this.folders.has(path))
+      this.folders.set(path, { status: 'loading', entries: [], truncated: false });
+    try {
+      const listed = await this.#api.fsList(root.id, path);
+      if (this.#root?.id !== root.id) return;
+      if (listed.status === 'ok') {
+        this.folders.set(path, {
+          status: 'ok',
+          entries: sortEntries(listed.data.entries),
+          truncated: listed.data.truncated,
+        });
+        if (path === '') this.failed = false;
+      } else this.#failed(path, listed.error.code);
+    } catch {
+      if (this.#root?.id === root.id) this.#failed(path, null);
+    }
+  }
+
+  #failed(path: string, code: string | null | undefined): void {
+    // A folder that is gone leaves the tree; one that cannot be read says so.
+    if (path !== '' && code === 'notFound') {
+      this.folders.delete(path);
+      this.open.delete(path);
+      this.#save();
+      return;
+    }
+    this.folders.set(path, { status: 'failed', entries: [], truncated: false });
+    if (path === '') this.failed = true;
+  }
+
+  /** Opens or closes a folder. */
+  toggle(path: string): void {
+    if (this.open.has(path)) this.open.delete(path);
+    else this.expand(path);
+    this.#save();
+  }
+
+  /** Opens a folder (listing it the first time). */
+  expand(path: string): void {
+    if (!this.open.has(path)) this.open.add(path);
+    if (!this.folders.has(path)) void this.list(path);
+    this.#save();
+  }
+
+  /** Every open folder closes. */
+  collapseAll(): void {
+    this.open.clear();
+    this.#save();
+  }
+
+  /** The folders above `path` open, so its row shows. */
+  async reveal(path: string): Promise<void> {
+    const need = ancestorsOf(path);
+    for (const folder of need) {
+      if (!this.open.has(folder)) this.open.add(folder);
+      if (this.folders.get(folder)?.status !== 'ok') await this.list(folder, true);
+    }
+    if (need.length > 0) this.#save();
+  }
+
+  /** F5 and Refresh: every listed folder is read again, nothing folds. */
+  refresh(): void {
+    for (const path of [...this.folders.keys()]) void this.list(path, true);
+  }
+
+  /** What the watcher saw: the folders it touched that are listed are read again. */
+  changed(batch: FsChangeBatch): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+    const again = new Set<string>();
+    if (batch.rescan) for (const path of this.folders.keys()) again.add(path);
+    for (const c of batch.changes) {
+      const parent = parentOf(c.path);
+      if (this.folders.has(parent)) again.add(parent);
+      if (c.kind === 'removed' && this.folders.has(c.path)) {
+        this.folders.delete(c.path);
+        this.open.delete(c.path);
+      }
+    }
+    for (const top of batch.folders)
+      for (const path of this.folders.keys())
+        if (top === '' || path === '' || path === top || path.startsWith(`${top}/`)) again.add(path);
+    for (const path of again) void this.list(path, true);
+  }
+
+  /** A rename or move: open folders and the selection follow. */
+  moved(from: string, to: string): void {
+    const move = (set: SvelteSet<string>) => {
+      for (const path of [...set]) {
+        const lower = path.toLowerCase();
+        const f = from.toLowerCase();
+        if (lower === f || lower.startsWith(`${f}/`)) {
+          set.delete(path);
+          set.add(to + path.slice(from.length));
+        }
+      }
+    };
+    move(this.open);
+    move(this.selected);
+    for (const path of [...this.folders.keys()])
+      if (
+        path.toLowerCase() === from.toLowerCase() ||
+        path.toLowerCase().startsWith(`${from.toLowerCase()}/`)
+      )
+        this.folders.delete(path);
+    if (this.focused && this.focused.toLowerCase() === from.toLowerCase()) this.focused = to;
+    this.#save();
+  }
+
+  /** Keeps where it was scrolled (and saves it a little later). */
+  scrolled(top: number): void {
+    this.scrollTop = top;
+    this.#save();
+  }
+
+  #save(): void {
+    clearTimeout(this.#saving);
+    this.#saving = setTimeout(() => {
+      try {
+        const open = [...this.open].slice(0, KEPT_OPEN);
+        this.#store?.setItem(
+          KEY + this.path.toLowerCase(),
+          JSON.stringify({ open, scrollTop: this.scrollTop }),
+        );
+      } catch {
+        // Full or blocked: the next start opens it folded.
+      }
+    }, 300);
+  }
+}
+
+/** The trees of the run, by folder path (case aside). */
+export class TreeStates {
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  #trees = new Map<string, TreeState>();
+  readonly #api: Pick<WorkspaceApi, 'fsList'>;
+
+  constructor(api: Pick<WorkspaceApi, 'fsList'>) {
+    this.#api = api;
+  }
+
+  of(path: string): TreeState {
+    const key = path.toLowerCase();
+    let tree = this.#trees.get(key);
+    if (!tree) {
+      tree = new TreeState(path, this.#api);
+      this.#trees.set(key, tree);
+    }
+    return tree;
+  }
+}

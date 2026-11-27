@@ -1,7 +1,8 @@
-//! Quick open and find in files (W4-05) on the hostile corpus: protected files are never
-//! indexed, listed or searched; ignored and generated files stay out unless asked; the index
-//! follows the watcher; search options, encodings, caps and cancel; replace only over the
-//! version the search showed.
+//! Quick open and find in files (W4-05; files-editor.md 6.1) on the hostile corpus: protected
+//! files are never indexed, listed or searched; ignored and generated files stay out unless
+//! asked; the index follows the watcher; search options, encodings, caps and cancel; overlays,
+//! `only` and context; replace only over the version the search showed, and its undo only over
+//! the version the replace left.
 
 #![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use common::{SECRET, corpus, mklink_j, write};
 use monolith_core::RootId;
-use monolith_core::search::{ReplaceFile, SearchEvent, SearchFile, SearchOptions, SearchSummary};
+use monolith_core::search::{ReplaceFile, SearchEvent, SearchFile, SearchOptions, SearchOverlay, SearchSummary};
 use monolith_core::workspace::{FsErrorCode, RootKind};
 use monolith_workspace::{RootSpec, Workspace};
 
@@ -48,11 +49,20 @@ fn has(list: &[(String, bool)], path: &str) -> bool {
 }
 
 fn search(ws: &Workspace, root: &RootId, opts: &SearchOptions) -> (Vec<SearchFile>, SearchSummary) {
+    search_with(ws, root, opts, &[])
+}
+
+fn search_with(
+    ws: &Workspace,
+    root: &RootId,
+    opts: &SearchOptions,
+    overlays: &[SearchOverlay],
+) -> (Vec<SearchFile>, SearchSummary) {
     let cancel = AtomicBool::new(false);
     let mut files = Vec::new();
     let mut done = None;
     let summary = ws
-        .search(root, opts, &cancel, &mut |e| match e {
+        .search(root, opts, overlays, &cancel, &mut |e| match e {
             SearchEvent::Files { files: f } => files.extend(f),
             SearchEvent::Done { summary } => done = Some(summary),
         })
@@ -225,10 +235,11 @@ fn search_options_encodings_and_caps() {
     let a = files.iter().find(|f| f.path == "src/a.rs").unwrap();
     assert_eq!(a.lines.iter().map(|l| l.line).collect::<Vec<_>>(), [1, 3]);
     assert_eq!((a.lines[1].preview.as_str(), a.lines[1].preview_start), ("let y = needle;", 4));
-    assert_eq!(a.version.size, 46);
-    assert!(a.version.sha256.is_some());
-    assert!(files.iter().find(|f| f.path == ".mcp.json").unwrap().view_only);
-    assert!(!a.view_only);
+    let version = a.version.as_ref().unwrap();
+    assert_eq!(version.size, 46);
+    assert!(version.sha256.is_some() && !a.overlay && a.context.is_empty());
+    assert!(files.iter().find(|f| f.path == ".mcp.json").unwrap().guarded);
+    assert!(!a.guarded);
 
     let (files, _) = search(&c.ws, r, &SearchOptions { case_sensitive: true, ..find("Needle") });
     assert_eq!(paths(&files), ["docs/b.md"]);
@@ -244,7 +255,7 @@ fn search_options_encodings_and_caps() {
     let (files, _) = search(&c.ws, r, &SearchOptions { regex: true, ..find(r"needle\(\)") });
     assert_eq!(paths(&files), ["src/a.rs"]);
     assert_eq!(
-        c.ws.search(r, &SearchOptions { regex: true, ..find("(") }, &AtomicBool::new(false), &mut |_| {}).err(),
+        c.ws.search(r, &SearchOptions { regex: true, ..find("(") }, &[], &AtomicBool::new(false), &mut |_| {}).err(),
         Some(FsErrorCode::Invalid)
     );
 
@@ -254,6 +265,13 @@ fn search_options_encodings_and_caps() {
     let (_, summary) = search(&c.ws, r, &find("hit"));
     assert!(summary.limit_hit);
     assert_eq!(summary.lines, 20_000);
+    // "Show more" asks for more, never past 100 000.
+    let (_, summary) = search(&c.ws, r, &SearchOptions { max_lines: Some(30_000), ..find("hit") });
+    assert!(!summary.limit_hit);
+    assert_eq!(summary.lines, 25_000);
+    let (_, summary) = search(&c.ws, r, &SearchOptions { max_lines: Some(24_999), ..find("hit") });
+    assert!(summary.limit_hit);
+    assert_eq!(summary.lines, 24_999);
 }
 
 #[test]
@@ -282,7 +300,7 @@ fn cancel_stops_a_search_within_100_ms() {
     let cancel = AtomicBool::new(false);
     let mut cancelled_at = None;
     let summary =
-        c.ws.search(&root.id, &opts, &cancel, &mut |e| {
+        c.ws.search(&root.id, &opts, &[], &cancel, &mut |e| {
             if cancelled_at.is_none() && matches!(e, SearchEvent::Files { .. }) {
                 cancelled_at = Some(Instant::now());
                 cancel.store(true, Ordering::Relaxed);
@@ -310,7 +328,7 @@ fn replace_writes_only_the_kept_lines_of_the_version_the_search_showed() {
     let (files, _) = search(&c.ws, r, &opts);
     let pick = |path: &str, lines: &[u32]| {
         let f = files.iter().find(|f| f.path == path).unwrap();
-        ReplaceFile { path: path.into(), version: f.version.clone(), lines: lines.to_vec() }
+        ReplaceFile { path: path.into(), version: f.version.clone().unwrap(), lines: lines.to_vec() }
     };
 
     // b.txt changes on disk after the search: refused, left as it is.
@@ -320,26 +338,30 @@ fn replace_writes_only_the_kept_lines_of_the_version_the_search_showed() {
             r,
             &opts,
             "new",
+            false,
             &[pick("a.txt", &[1, 2]), pick("cp.txt", &[1]), pick("b.txt", &[1]), pick(".mcp.json", &[1])],
         )
-        .unwrap();
+        .unwrap()
+        .outcomes;
     assert_eq!((out[0].replaced, out[0].error), (2, None));
     assert!(out[0].version.is_some());
     assert_eq!((out[1].replaced, out[1].error), (1, None));
     assert_eq!(out[2].error, Some(FsErrorCode::Conflict));
-    assert_eq!(out[3].error, Some(FsErrorCode::Denied), "view-only");
+    assert_eq!(out[3].error, Some(FsErrorCode::Denied), "guarded");
     assert_eq!(std::fs::read(c.proj.join("a.txt")).unwrap(), b"new one\r\nnew two\r\nkeep old\r\n");
     assert_eq!(std::fs::read(c.proj.join("cp.txt")).unwrap(), &*encoding_rs::WINDOWS_1251.encode("старый new\n").0);
     assert_eq!(std::fs::read(c.proj.join("b.txt")).unwrap(), b"old, edited elsewhere\n");
     assert_eq!(std::fs::read(c.proj.join(".mcp.json")).unwrap(), b"{\"old\": 1}\n");
 
     // The same request again: a.txt is no longer that version.
-    let again = c.ws.replace(r, &opts, "new", &[pick("a.txt", &[3])]).unwrap();
-    assert_eq!(again[0].error, Some(FsErrorCode::Conflict));
+    let again = c.ws.replace(r, &opts, "new", false, &[pick("a.txt", &[3])]).unwrap();
+    assert_eq!(again.outcomes[0].error, Some(FsErrorCode::Conflict));
+    assert_eq!(again.undo, None, "nothing written, nothing to undo");
 
     // Protected and outside paths are refused before anything is read.
-    let fake = ReplaceFile { path: ".credentials.json".into(), version: files[0].version.clone(), lines: vec![1] };
-    let out = c.ws.replace(r, &opts, "x", &[fake]).unwrap();
+    let fake =
+        ReplaceFile { path: ".credentials.json".into(), version: files[0].version.clone().unwrap(), lines: vec![1] };
+    let out = c.ws.replace(r, &opts, "x", false, &[fake]).unwrap().outcomes;
     assert_eq!(out[0].error, Some(FsErrorCode::Denied));
     assert_eq!(std::fs::read_to_string(c.proj.join(".credentials.json")).unwrap(), SECRET);
 
@@ -348,10 +370,155 @@ fn replace_writes_only_the_kept_lines_of_the_version_the_search_showed() {
     let opts = SearchOptions { regex: true, ..find(r"(\w)=(\d+)") };
     let (files, _) = search(&c.ws, r, &opts);
     let f = files.iter().find(|f| f.path == "r.txt").unwrap();
-    let out = c
-        .ws
-        .replace(r, &opts, "$2:$1", &[ReplaceFile { path: f.path.clone(), version: f.version.clone(), lines: vec![2] }])
-        .unwrap();
+    let file = ReplaceFile { path: f.path.clone(), version: f.version.clone().unwrap(), lines: vec![2] };
+    let out = c.ws.replace(r, &opts, "$2:$1", false, &[file]).unwrap().outcomes;
     assert_eq!(out[0].replaced, 1);
     assert_eq!(std::fs::read_to_string(c.proj.join("r.txt")).unwrap(), "a=1\n22:b\n");
+}
+
+#[test]
+fn overlays_win_over_disk_and_stay_inside_the_root() {
+    let c = corpus();
+    let r = &c.root.id;
+    write(&c.proj.join("a.txt"), "disk needle\n");
+    write(&c.proj.join("b.txt"), "nothing here\n");
+    write(&c.proj.join("app2.log"), "nothing\n");
+    mklink_j(&c.proj.join("jout"), &c.outside);
+    let overlay = |path: &str, text: &str| SearchOverlay { path: path.into(), text: text.into() };
+    let overlays = [
+        // The editor's text has no needle any more; the disk's still has it.
+        overlay("a.txt", "edited away\n"),
+        // In another case than on disk.
+        overlay("B.TXT", "one\nan unsaved needle\n"),
+        overlay("../outside.txt", "needle\n"),
+        overlay(".credentials.json", "needle\n"),
+        overlay("jout/secret.txt", "needle\n"),
+        overlay("app2.log", "ignored needle\n"),
+        overlay("missing.txt", "needle\n"),
+    ];
+    let (files, summary) = search_with(&c.ws, r, &find("needle"), &overlays);
+    assert_eq!(paths(&files), ["b.txt"], "{files:?}");
+    let b = &files[0];
+    assert!(b.overlay && b.version.is_none());
+    assert_eq!(b.lines[0].line, 2);
+    assert!(summary.searched > 0);
+    // Without the overlays the disk answers.
+    let (files, _) = search(&c.ws, r, &find("needle"));
+    assert_eq!(paths(&files), ["a.txt"]);
+    assert!(!files[0].overlay && files[0].version.is_some());
+}
+
+#[test]
+fn only_searches_the_named_files_by_the_rules_of_the_walk() {
+    let c = corpus();
+    let r = &c.root.id;
+    for f in ["src/a.rs", "src/b.rs", "app.log", "node_modules/x/index.js", "target/out.txt", "src/target/t.rs"] {
+        write(&c.proj.join(f), "needle\n");
+    }
+    write(&c.proj.join(".git").join("config"), "needle\n");
+    mklink_j(&c.proj.join("jout"), &c.outside);
+    write(&c.outside.join("n.txt"), "needle\n");
+    let named =
+        |list: &[&str]| SearchOptions { only: Some(list.iter().map(|s| (*s).to_string()).collect()), ..find("needle") };
+    let all = [
+        "src/a.rs",
+        "SRC/B.RS",
+        "app.log",
+        "node_modules/x/index.js",
+        "target/out.txt",
+        "src/target/t.rs",
+        ".git/config",
+        "../outside/n.txt",
+        "jout/n.txt",
+        ".credentials.json",
+        "sub/.claude.json",
+        "src",
+        "src/missing.rs",
+        "",
+        "C:/Windows/win.ini",
+    ];
+    let (files, _) = search(&c.ws, r, &named(&all));
+    assert_eq!(paths(&files), ["SRC/B.RS", "src/a.rs"], "{files:?}");
+    let (files, _) = search(&c.ws, r, &SearchOptions { include_ignored: true, ..named(&all) });
+    assert_eq!(
+        paths(&files),
+        ["SRC/B.RS", "app.log", "node_modules/x/index.js", "src/a.rs", "src/target/t.rs", "target/out.txt"],
+        "ignored and generated files when asked; never links, VCS folders or protected names"
+    );
+    let (files, _) = search(&c.ws, r, &SearchOptions { exclude: vec!["*.rs".into()], ..named(&all) });
+    assert!(files.is_empty(), "{files:?}");
+    let (files, _) = search(&c.ws, r, &SearchOptions { include: vec!["src/a.rs".into()], ..named(&all) });
+    assert_eq!(paths(&files), ["src/a.rs"]);
+    let (files, _) = search(&c.ws, r, &named(&[]));
+    assert!(files.is_empty());
+    let many: Vec<String> = (0..513).map(|i| format!("f{i}.txt")).collect();
+    let too_many = SearchOptions { only: Some(many), ..find("needle") };
+    assert_eq!(c.ws.search(r, &too_many, &[], &AtomicBool::new(false), &mut |_| {}).err(), Some(FsErrorCode::TooLarge));
+}
+
+#[test]
+fn context_lines_come_with_their_results() {
+    let c = corpus();
+    let r = &c.root.id;
+    write(&c.proj.join("c.txt"), "first\n  second\nneedle one\nfourth\nfifth\nsixth\nseventh\nneedle two\n");
+    let (files, _) = search(&c.ws, r, &SearchOptions { context: 2, ..find("needle") });
+    let f = files.iter().find(|f| f.path == "c.txt").unwrap();
+    assert_eq!(f.context.iter().map(|l| l.line).collect::<Vec<_>>(), [1, 2, 4, 5, 6, 7]);
+    assert_eq!(f.context[1].text, "second");
+    let (files, _) = search(&c.ws, r, &SearchOptions { context: 200, ..find("needle") });
+    let f = files.iter().find(|f| f.path == "c.txt").unwrap();
+    assert_eq!(f.context.len(), 6, "at most five lines on each side, which here cover all");
+}
+
+#[test]
+fn undo_puts_the_bytes_back_over_the_version_the_replace_left() {
+    let c = corpus();
+    let r = &c.root.id;
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend("Old old\r\n".encode_utf16().flat_map(u16::to_le_bytes));
+    let originals: Vec<(&str, Vec<u8>)> = vec![
+        ("crlf.txt", b"old one\r\nkeep\r\nOLD two\r\n".to_vec()),
+        ("bom.txt", b"\xEF\xBB\xBFold\n".to_vec()),
+        ("utf16.txt", utf16),
+    ];
+    for (name, bytes) in &originals {
+        std::fs::write(c.proj.join(name), bytes).unwrap();
+    }
+    let opts = find("old");
+    let all = |files: &[SearchFile]| -> Vec<ReplaceFile> {
+        files
+            .iter()
+            .filter(|f| originals.iter().any(|(n, _)| *n == f.path))
+            .map(|f| ReplaceFile {
+                path: f.path.clone(),
+                version: f.version.clone().unwrap(),
+                lines: f.lines.iter().map(|l| l.line).collect(),
+            })
+            .collect()
+    };
+    let (files, _) = search(&c.ws, r, &opts);
+    let done = c.ws.replace(r, &opts, "new", true, &all(&files)).unwrap();
+    assert!(done.outcomes.iter().all(|o| o.error.is_none() && o.replaced > 0), "{:?}", done.outcomes);
+    assert_eq!(std::fs::read(c.proj.join("crlf.txt")).unwrap(), b"new one\r\nkeep\r\nNEW two\r\n", "case kept");
+    assert_eq!(std::fs::read(c.proj.join("bom.txt")).unwrap(), b"\xEF\xBB\xBFnew\n", "BOM kept");
+    let mut want = vec![0xFF, 0xFE];
+    want.extend("New new\r\n".encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(std::fs::read(c.proj.join("utf16.txt")).unwrap(), want, "UTF-16 kept");
+
+    let undone = c.ws.replace_undo(done.undo.unwrap()).unwrap();
+    assert!(undone.iter().all(|o| o.error.is_none()), "{undone:?}");
+    for (name, bytes) in &originals {
+        assert_eq!(&std::fs::read(c.proj.join(name)).unwrap(), bytes, "{name} is back, byte for byte");
+    }
+    assert_eq!(c.ws.replace_undo(done.undo.unwrap()).err(), Some(FsErrorCode::NotFound), "used up");
+
+    // A file changed after the replace keeps its change; the others go back.
+    let (files, _) = search(&c.ws, r, &opts);
+    let done = c.ws.replace(r, &opts, "new", false, &all(&files)).unwrap();
+    std::fs::write(c.proj.join("bom.txt"), b"mine now\n").unwrap();
+    let undone = c.ws.replace_undo(done.undo.unwrap()).unwrap();
+    let of = |p: &str| undone.iter().find(|o| o.path == p).unwrap().error;
+    assert_eq!((of("crlf.txt"), of("bom.txt"), of("utf16.txt")), (None, Some(FsErrorCode::Conflict), None));
+    assert_eq!(std::fs::read(c.proj.join("bom.txt")).unwrap(), b"mine now\n");
+    assert_eq!(std::fs::read(c.proj.join("crlf.txt")).unwrap(), originals[0].1);
 }
