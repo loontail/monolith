@@ -293,8 +293,10 @@ export function hiddenFocus(page) {
     );
     for (const el of controls) {
       if (!el.isConnected || el.tabIndex < 0 || el.closest('[inert]') || el.getClientRects().length === 0) continue;
-      // Editors, terminals and documents have focus of their own; a handle shows a line (2.10).
-      if (el.closest('.cm-editor, .xterm, iframe') || el.matches('.cursor-col-resize, .cursor-row-resize')) continue;
+      // Editors, terminals and documents have focus of their own (a caret); a handle shows a line
+      // (2.10). The text of an editor that cannot be edited has no caret: it needs a ring.
+      const caret = el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false';
+      if (caret || el.closest('.xterm, iframe') || el.matches('.cursor-col-resize, .cursor-row-resize')) continue;
       document.activeElement?.blur?.();
       const before = look(el);
       el.focus({ focusVisible: true });
@@ -331,5 +333,26 @@ export function hiddenFocus(page) {
     document.activeElement?.blur?.();
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== still);
     return [...found].map(([key, v]) => `${key} "${v.name}" (${v.count}x)`);
+  });
+}
+
+/**
+ * What axe-core finds of serious or critical impact (design-system.md 8, DS-4), with all of its
+ * rules: one line per rule and element. Under forced colours the system paints text and ground, so
+ * axe's colour contrast says nothing there and is left out. Its source is evaluated over CDP, which
+ * the page's CSP does not hold; it changes nothing in the page but a global `axe`.
+ * @param {import('playwright-core').Page} page
+ * @param {string} source axe-core's `axe.min.js`
+ * @returns {Promise<string[]>}
+ */
+export async function axeFindings(page, source) {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(source);
+  return page.evaluate(async () => {
+    const forced = matchMedia('(forced-colors: active)').matches;
+    const rules = forced ? { 'color-contrast': { enabled: false } } : {};
+    const { violations } = await window.axe.run(document, { resultTypes: ['violations'], rules });
+    return violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .flatMap((v) => v.nodes.map((n) => `${v.impact} ${v.id}: ${n.target.join(' > ').slice(0, 140)} (${v.help})`));
   });
 }

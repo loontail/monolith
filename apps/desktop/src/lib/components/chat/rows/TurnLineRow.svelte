@@ -1,7 +1,7 @@
 <script lang="ts">
   // What happened between messages, in one line: a turn that failed, with at most one thing to do; a
   // turn that was stopped; a refusal; a runtime that started again. Never another account.
-  import { Button, Notice, Pressable } from '$lib/components/ui';
+  import { Button, Notice, Pressable, Tip } from '$lib/components/ui';
   import {
     ChevronDown,
     ChevronRight,
@@ -11,6 +11,7 @@
     Shield,
     Stop,
   } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
   import { lineOf, type LineAction } from '$lib/chat/failure';
   import type { LineData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -125,20 +126,21 @@
     </Notice>
   {:else if line.kind !== 'failed'}
     {@const Icon = line.kind === 'stopped' ? Stop : line.kind === 'restart' ? Info : Shield}
-    <p
-      class="flex min-h-[26px] items-center gap-[9px] text-muted"
-      title={line.kind === 'answeredBy' ? line.item.text : undefined}
-    >
-      <Icon size={line.kind === 'stopped' ? 14 : 15} class="shrink-0" />
-      <span class="min-w-0 wrap-anywhere">
-        {#if line.kind === 'stopped'}
-          {t('line.stopped')}
-        {:else if line.kind === 'answeredBy'}
-          {t('line.answeredBy', { model: line.item.model ?? '' })}
-        {:else}
-          <VisibleText text={line.item.text} />
-        {/if}
-      </span>
-    </p>
+    <Tip text={line.kind === 'answeredBy' ? visibleText(line.item.text) : ''} lines>
+      {#snippet children({ props })}
+        <p {...props} class="flex min-h-[26px] items-center gap-[9px] text-muted">
+          <Icon size={line.kind === 'stopped' ? 14 : 15} class="shrink-0" />
+          <span class="min-w-0 wrap-anywhere">
+            {#if line.kind === 'stopped'}
+              {t('line.stopped')}
+            {:else if line.kind === 'answeredBy'}
+              {t('line.answeredBy', { model: line.item.model ?? '' })}
+            {:else}
+              <VisibleText text={line.item.text} />
+            {/if}
+          </span>
+        </p>
+      {/snippet}
+    </Tip>
   {/if}
 </div>

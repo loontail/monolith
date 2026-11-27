@@ -264,14 +264,7 @@
 
 <Row name="chips">
   <Chips label="Events" items={SCOPES} bind:value={scope} data-measure="chips" data-walk="chips-radio" />
-  <Chips
-    label="View"
-    role="tabs"
-    items={SCOPES}
-    bind:value={view}
-    controls="gallery-panel"
-    data-walk="chips-tabs"
-  />
+  <Chips label="View" role="tabs" items={SCOPES} bind:value={view} data-walk="chips-tabs" />
   {#each ['tabs', 'radio'] as const as role (role)}
     {#each ['hover', 'focus-visible'] as force (force)}
       <Chips

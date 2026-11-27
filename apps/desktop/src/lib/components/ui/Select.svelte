@@ -35,7 +35,8 @@
 
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
-  let shown = $derived(current?.label ?? (tone && placeholder ? placeholder : null));
+  /** What the trigger shows, also in its name: a speech user says the words that are seen (WCAG 2.5.3). */
+  let shown = $derived(current?.label ?? (placeholder === '' ? null : placeholder));
 
   function set(next: string): void {
     if (next === value) return;

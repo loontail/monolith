@@ -27,6 +27,8 @@
     '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
     '&.cm-merge-a .cm-changedText': { background: 'var(--diff-del-strong)' },
     '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
+    // The disk's side has no caret: the keys find it by the ring `focus-inset` draws.
+    '&.cm-merge-a .cm-content:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: '-2px' },
     '.cm-gapGutter': { width: '10px' },
     '.cm-collapsedLines': {
       background: 'var(--hover)',
@@ -53,12 +55,19 @@
       theme,
       nonce ? EditorView.cspNonce.of(nonce) : [],
     ];
+    // Each side is named by its heading and reached by the keys, the one to read too.
+    const named = (label: string) => EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' });
     const merge = new MergeView({
       a: {
         doc: buffer.pending.text,
-        extensions: [...common, EditorState.readOnly.of(true), EditorView.editable.of(false)],
+        extensions: [
+          ...common,
+          named(t('file.compare.disk')),
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+        ],
       },
-      b: { doc: buffer.state.doc, extensions: common },
+      b: { doc: buffer.state.doc, extensions: [...common, named(t('file.compare.mine'))] },
       parent: host,
       revertControls: 'a-to-b',
       highlightChanges: true,

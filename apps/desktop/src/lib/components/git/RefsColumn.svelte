@@ -246,9 +246,6 @@
                 </div>
               </div>
             {/each}
-            {#if groups.length === 0}
-              <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
-            {/if}
           </div>
         {/snippet}
       </ContextMenu.Trigger>
@@ -260,5 +257,9 @@
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>
+    <!-- Under the list box, which holds options only. -->
+    {#if groups.length === 0}
+      <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+    {/if}
   {/if}
 </div>

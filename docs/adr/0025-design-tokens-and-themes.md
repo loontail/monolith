@@ -29,13 +29,13 @@ Chosen option: **A**.
 
 * **One stylesheet holds the values.** `styles/tokens.css`: both themes, three text sizes, more contrast. `data-theme`, `data-text-size` and `--code-font` on `<html>` are the only switches; there is no `.dark` class. A subtree with its own `data-theme` is drawn in that theme.
 * **Surfaces carry the selection.** `surface-ground|side|card|detail|paper` paint a ground and set `--selected`, because one selected colour cannot be seen on both `side` and `card` in Fog.
-* **Closed scales.** `styles/theme.css` clears Tailwind's text sizes, radii and shadows; layers have names. A size that is not listed does not exist.
+* **Closed scales.** `styles/theme.css` clears Tailwind's colours, text sizes, radii and shadows; layers have names. A colour or size that is not listed does not exist, and `monolith/ui-tokens` asks Tailwind (`eslint-rules/tailwind.js`) whether a colour class in a class string builds any CSS.
 * **What is applied is one object.** `lib/theme.svelte.ts`: `applyLook` writes the root element and `look`; terminals and editors subscribe (`onLook`), frames get a message. A module that builds a view from it reads it with `lookNow()`, untracked: the effect that builds the view must not build it anew (`rules.test.ts`). `lib/palette.ts` repeats the tokens xterm.js and the tests need, and holds the contrast arithmetic. `minimumContrastRatio` and `readable()` keep the colours programs choose legible.
 * **The first frame is right** (SH-4). `src-tauri/look.rs` reads the three settings before the window is built. The window is built hidden with the user's theme (the page's colour scheme follows it), gets the theme's ground and is shown then. An initialization script puts the attributes and the ground on the root element before the page's first line (a fixed template, `look.js`, called with whitelisted values); `applyLook` takes the ground away again. The script stays the window's, so a page that is loaded again (its process ended, a reload) takes the look the page applied last from the window's session storage, where `applyLook` keeps it, as far as the same whitelist allows it. `app.html` names no theme and no `color-scheme`: either would win for the first frames. The window's theme and ground follow the setting and the system.
 * **Code has four syntax colours**: keywords, strings, numbers, comments. Names are plain text, in the chat and in the editor.
 * **Identity colours are data** (`lib/identity.ts`): the same in both themes, 4.5:1 under white letters, 20 degrees of hue away from the states.
 * **Held by machines.** `monolith/ui-tokens` (ESLint) refuses fixed colours, pixel sizes, old names and text under 12 px, without exceptions but the dev mocks and generated bindings. `palette.test.ts` compares the copy with the stylesheet and asserts every contrast; `rules.test.ts` covers stylesheets and editor themes and finds variables nobody defines; `ui-snapshot.mjs` counts text under 12 px on every capture and lists low contrast with `--contrast`.
-* **Moved by a codemod**, `scripts/codemods/ui-tokens.mjs`, one pass over each class string. It stays until the last old name is gone (DS-4).
+* **Moved by a codemod**, one pass over each class string, run once (DS-1). It was deleted with the last old name (DS-4); `monolith/ui-tokens` keeps the old names out.
 
 ### Consequences
 
@@ -47,7 +47,7 @@ Chosen option: **A**.
 
 ### Confirmation
 
-* `palette.test.ts`, `theme.test.ts`, `identity.test.ts`, `utils.test.ts`, `rules.test.ts`, `scripts/ui-rules.test.mjs`, `scripts/codemod-ui-tokens.test.mjs`.
+* `palette.test.ts`, `theme.test.ts`, `identity.test.ts`, `utils.test.ts`, `rules.test.ts`, `scripts/ui-rules.test.mjs`.
 * Every dev-mock scene of the snapshot runner in Black, in Fog, in Large and in Small, and the running app switched live: [reports/ds-1.md](../reports/ds-1.md).
 
 ## Pros and Cons of the Options

@@ -225,6 +225,15 @@ describe('a diff', () => {
     expect(classes(show(DiffRow, { row: add, gutter: 'none' }), '<span')).not.toContain('sr-only');
   });
 
+  it('has faint numbers, muted on its tints where faint does not read (2.3)', () => {
+    const number = (html: string) => classes(html, 'data-diff-number');
+    expect(number(show(DiffRow, { row: same }))).toContain('text-faint');
+    for (const row of [add, del]) {
+      expect(number(show(DiffRow, { row }))).toContain('text-muted');
+      expect(number(show(DiffRow, { row }))).not.toContain('text-faint');
+    }
+  });
+
   it('shows its lines as text, spaces and all', () => {
     const row: DiffLine = { kind: 'add', old: null, new: 1, text: '\t<img src=x onerror=alert(1)>  ' };
     const html = show(DiffRow, { row });

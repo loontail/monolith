@@ -3,7 +3,7 @@
 // so every control works in pictures; Undo and Redo go through copies. Nothing runs git and nothing is
 // read from a disk; names and paths are made up.
 //
-// With `ref` the project has one repository; `git-repos` adds five. The flags put it into each state.
+// With `ref` the project has one repository; `git-repos` adds five. The project billing-api has its own (`tabs`). The flags put it into each state.
 // `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
 // `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for`n// what reaches a remote, and `git-publish:<none|failed>` says where a repository can be published.
 
@@ -42,7 +42,7 @@ import type {
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
-import { ATLAS } from './reference';
+import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 import { repositoryProject } from './worktrees';
@@ -383,6 +383,20 @@ function billing(now: number): Repo {
   };
 }
 
+/**
+ * The repository of the picture's project billing-api (`tabs`): the history of billing-sdk at its own
+ * root, with Undo and Redo ready as the picture draws them.
+ */
+function ledger(now: number): Repo {
+  const repo = billing(now);
+  repo.view = viewOf({ id: 'billing-api', name: 'billing-api', path: 'C:\\work\\billing-api', kind: 'root' });
+  repo.view.identity = repo.identity;
+  repo.content.remotes = [remote('origin', 'work/billing-api')];
+  repo.undo.push({ kind: 'commit', label: 'Round half to even', before: structuredClone(repo.content) });
+  repo.redo.push({ kind: 'discard', label: 'src/round.ts', before: structuredClone(repo.content) });
+  return repo;
+}
+
 function others(now: number): Repo[] {
   const sub = (id: string, name: string, rel: string) =>
     plain(now, { id, name, path: `C:\\src\\atlas\\${rel.replaceAll('/', '\\')}`, rel });
@@ -461,7 +475,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/iu;
 let running: MockGit | null = null;
 
 export function mockRepoIdentity(repoId: string): RepoIdentity | null {
-  return running?.repos.find((r) => r.view.id === repoId)?.identity ?? null;
+  return running?.find(repoId)?.identity ?? null;
 }
 
 /** A profile was picked: the repository's settings changed, and the views hear of it. */
@@ -471,11 +485,14 @@ export function setMockRepoIdentity(repoId: string, next: RepoIdentity): boolean
 
 /** A project's repositories as `git_project_identities` lists them (Settings › Projects). */
 export function mockProjectRepos(projectId: string): ProjectRepo[] {
-  return projectId === ATLAS ? (running?.projectRepos() ?? []) : [];
+  return running?.projectRepos(projectId) ?? [];
 }
 
 class MockGit {
+  /** The repositories of the picture's first project; the flags put it into each state. */
   readonly repos: Repo[];
+  /** Those of the picture's other projects that have one, as the picture draws them. */
+  readonly elsewhere: ReadonlyMap<string, Repo[]>;
   readonly files: MockFiles;
   readonly #world: MockWorld;
   readonly #now: number;
@@ -500,6 +517,7 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    this.elsewhere = new Map([[BILLING, [ledger(this.#now)]]]);
     if (on('git-identity-own')) main.identity = identity(SAM_REED, 'sam@laptop.example', null);
     if (on('git-identity-none')) main.identity = { ...identity('', '', null), source: 'none' };
     if (on('git-identity-drift'))
@@ -710,10 +728,15 @@ class MockGit {
     };
   }
 
-  /** The repositories `git_project_identities` lists: none while the folder holds none. */
-  projectRepos(): ProjectRepo[] {
-    if (this.#folder.state !== 'ok') return [];
-    return this.repos.map((r) => ({
+  /** A project's repositories: none while its folder holds none. */
+  of(project: string): Repo[] {
+    if (project === ATLAS) return this.#folder.state === 'ok' ? this.repos : [];
+    return this.elsewhere.get(project) ?? [];
+  }
+
+  /** The repositories `git_project_identities` lists for a project. */
+  projectRepos(project: string): ProjectRepo[] {
+    return this.of(project).map((r) => ({
       id: r.view.id,
       name: r.view.name,
       rel: r.view.rel,
@@ -724,7 +747,7 @@ class MockGit {
   }
 
   setIdentity(repoId: string, next: RepoIdentity): boolean {
-    const repo = this.repos.find((r) => r.view.id === repoId);
+    const repo = this.find(repoId);
     if (!repo) return false;
     repo.identity = next;
     repo.view.identity = next;
@@ -793,17 +816,20 @@ class MockGit {
     };
   }
 
-  list(): RepoList {
+  /** A project's repositories as `git_repos` lists them; the flags' states are the first project's. */
+  list(project: string = ATLAS): RepoList {
+    const first = project === ATLAS;
     return {
-      folder: this.#folder,
-      repos: this.repos.map((r) => ({ ...r.view, brief: this.detail(r).brief })),
-      scanning: this.#world.flags.has('git-load'),
-      partial: this.#world.flags.has('git-partial'),
+      folder: first ? this.#folder : { state: 'ok' },
+      repos: this.of(project).map((r) => ({ ...r.view, brief: this.detail(r).brief })),
+      scanning: first && this.#world.flags.has('git-load'),
+      partial: first && this.#world.flags.has('git-partial'),
     };
   }
 
-  #find(id: string): Repo | undefined {
-    return this.repos.find((r) => r.view.id === id);
+  /** A repository of any project, by its id. */
+  find(id: string): Repo | undefined {
+    return [...this.repos, ...[...this.elsewhere.values()].flat()].find((r) => r.view.id === id);
   }
 
   // ---- Diffs ----
@@ -1385,13 +1411,13 @@ class MockGit {
 
   api(): GitApi {
     const at = <T>(id: string, read: (repo: Repo) => T | Promise<T>) => {
-      const repo = this.#find(id);
+      const repo = this.find(id);
       return repo ? Promise.resolve(read(repo)).then((data) => ok(data)) : refused('repoUnknown');
     };
     return fakeGitApi({
-      gitRepos: async () => {
+      gitRepos: async (project) => {
         await wait(20);
-        return ok(this.list());
+        return ok(this.list(project));
       },
       gitRepo: async (id, level) => {
         await wait(15);
@@ -1405,7 +1431,7 @@ class MockGit {
         return at(id, (repo) => this.refs(repo));
       },
       gitGraph: async (id, tips, skip, limit, channel) => {
-        const repo = this.#find(id);
+        const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         if (this.#world.flags.has('git-graph-load')) await wait(60_000);
         if (this.#world.flags.has('git-graph-failed'))
@@ -1439,7 +1465,7 @@ class MockGit {
         ),
       gitCommitView: async (id, commit) => {
         await wait(25);
-        const repo = this.#find(id);
+        const repo = this.find(id);
         const c = repo?.content;
         const stash = c?.stashes.find((s) => s.ref.oid === commit);
         const found = c?.commits.find((x) => x.id === commit);
@@ -1471,7 +1497,7 @@ class MockGit {
       },
       gitConflict: async (id, path) => {
         await wait(20);
-        const repo = this.#find(id);
+        const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         if (!repo.content.files.some((f) => f.path === path && f.group === 'conflict'))
           return refused('gone', 'the file is in no conflict any more');
@@ -1480,7 +1506,7 @@ class MockGit {
       },
       gitBlame: async (id, path, rev) => {
         await wait(40);
-        const repo = this.#find(id);
+        const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         const c = repo.content;
         const untracked = c.files.some((f) => f.path === path && f.untracked);
@@ -1504,10 +1530,11 @@ class MockGit {
       },
       gitLocate: async (root, path) => {
         await wait(10);
-        if (root !== `root-${ATLAS}`)
+        const project = root.replace(/^root-/u, '');
+        if (project !== ATLAS && !this.elsewhere.has(project))
           return ok({ kind: 'state' as const, folder: { state: 'none' as const } });
         const key = path.toLowerCase();
-        const inside = this.repos
+        const inside = this.of(project)
           .filter(
             (r) =>
               r.view.kind !== 'worktree' &&
@@ -1553,7 +1580,7 @@ class MockGit {
         return ok(null);
       },
       gitOp: async (id, op, answer, channel) => {
-        const repo = this.#find(id);
+        const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         const lines = op.op === 'stageLines' || op.op === 'unstageLines' || op.op === 'discardLines';
         if (lines && this.files.stale(id, op.source, op.rev)) {
@@ -1699,10 +1726,11 @@ export const git: MockArea = {
     running = mock;
     const api = mock.api();
     const none = () => ok({ folder: { state: 'none' as const }, repos: [], scanning: false, partial: false });
-    // Only the first project has them.
+    // The first project has them, and billing-api one (`tabs`).
     useGitApi({
       ...api,
-      gitRepos: (project, rescan) => (project === ATLAS ? api.gitRepos(project, rescan) : none()),
+      gitRepos: (project, rescan) =>
+        project === ATLAS || mock.elsewhere.has(project) ? api.gitRepos(project, rescan) : none(),
     });
   },
   reference: (world) => {

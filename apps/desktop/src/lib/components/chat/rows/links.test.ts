@@ -108,6 +108,8 @@ describe('paths in a chat (W3-06b)', () => {
         onToggle: () => {},
       });
     expect(step(tool)).toContain('data-path-link="step"');
+    // The link shows the file's name and says its whole path, cut or not.
+    expect(step(tool)).toMatch(/<span data-tip="C:\\src\\app\\src\\main\.rs"[^>]*data-path-link="step"/u);
     const away = new ToolItem(
       't2',
       'Read',

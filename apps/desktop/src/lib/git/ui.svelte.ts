@@ -1,6 +1,7 @@
 // What is open in the Git views besides their content: the branch menu, the New branch popover, and
 // which box was asked to take the focus. One of each, wherever the click was.
 
+import { settings } from '$lib/stores';
 import type { RepoState } from './repo.svelte';
 
 export interface NewBranch {
@@ -39,8 +40,10 @@ export class GitUi {
   onto = $state.raw<PickOnto | null>(null);
   /** The checkout whose message box takes the focus as soon as it is there. */
   message = $state<string | null>(null);
-  /** How Pull brings the commits together (Settings, General). */
-  pull = $state<'merge' | 'rebase' | null>(null);
+  /** How Pull brings the commits together (Settings, General); not known before the settings are. */
+  get pull(): 'merge' | 'rebase' | null {
+    return settings.known ? settings.get('git.pull') : null;
+  }
   /** Diffs of the Git tab show the two sides beside each other (kept in `GitStorage`). */
   split = $state(false);
   /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */

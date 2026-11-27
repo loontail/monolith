@@ -12,7 +12,7 @@
 <script lang="ts">
   // What a Read showed (W3-06b): the excerpt with the file's own line numbers and syntax colours. The
   // file's name opens it at the first line shown.
-  import { Pressable } from '$lib/components/ui';
+  import { Pressable, scrollStop } from '$lib/components/ui';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
@@ -64,7 +64,10 @@
     </span>
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
-  <div class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text">
+  <div
+    class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
+    {@attach scrollStop}
+  >
     {#each shown as line, i (line.n)}
       <div class="flex w-max min-w-full">
         <span

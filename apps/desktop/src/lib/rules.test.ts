@@ -92,6 +92,21 @@ describe('the base rules', () => {
   });
 });
 
+describe('tooltips', () => {
+  it('are the page’s own: no element has the system’s, but a frame its name', () => {
+    // Cut text gets its whole as the system’s only while it is cut (`use:fullText`), at run time.
+    const markup = components.map(({ path, text }) => ({
+      path,
+      text: text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ''),
+    }));
+    expect(hits(markup, /<(?!iframe\b)[a-z][a-z0-9-]*\b(?:[^>{]|\{[^}]*\})*?\btitle=/g)).toEqual([]);
+  });
+
+  it('come with the working spinner, never a turning loader icon', () => {
+    expect(hits(sources, /LoaderCircle|loader-circle|Loader2|(?<![\w-])animate-spin/g)).toEqual([]);
+  });
+});
+
 describe('a selected row', () => {
   // `over:` is the primitives' hover.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
@@ -190,7 +205,7 @@ describe('text', () => {
 });
 
 describe('the primitives', () => {
-  /** The new ones; the folders of the old ones go with their last users (DS-4). */
+  /** Every one of them, and the menus. */
   const primitives = sources.filter((f) =>
     /^lib\/components\/ui\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path),
   );
@@ -198,6 +213,13 @@ describe('the primitives', () => {
   it('take their icons from ui/icons, the one place that knows lucide', () => {
     expect(primitives.length).toBeGreaterThan(40);
     expect(hits(primitives, /@lucide\/svelte[^']*/g)).toEqual([]);
+    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/icons/'));
+    expect(hits(outside, /from '@lucide\/svelte[^']*'/g)).toEqual([]);
+  });
+
+  it('are the only ones that build on bits-ui', () => {
+    const outside = sources.filter((f) => !f.path.startsWith('lib/components/ui/'));
+    expect(hits(outside, /from 'bits-ui'/g)).toEqual([]);
   });
 
   it('hold no text of their own: words are props or in i18n', () => {

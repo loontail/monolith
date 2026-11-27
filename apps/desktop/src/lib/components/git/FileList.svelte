@@ -1,8 +1,8 @@
 <script lang="ts">
   // A card of changed files (docs/design/redesign/git.md 2.1, 2.6): the groups of a pane, the files of a
   // commit or a stash. A long one draws the rows that are seen. The arrows go from row to row, also
-  // into the next list of the pane. A listbox (2.13): each row is an option that says whether it is
-  // selected, and holds its buttons.
+  // into the next list of the pane. A grid (2.13; a list box's option cannot hold buttons): each row
+  // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
@@ -92,7 +92,7 @@
   <div
     bind:this={box}
     class="rows"
-    role="listbox"
+    role="grid"
     aria-label={label}
     aria-multiselectable={multiple}
     style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
@@ -106,8 +106,7 @@
         {#snippet children({ props })}
           <FileRow
             {...props}
-            role="option"
-            aria-selected={selected(entry)}
+            grid
             status={row.letter}
             from={row.from}
             name={row.name}

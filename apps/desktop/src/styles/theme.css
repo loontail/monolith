@@ -1,13 +1,15 @@
 /*
  * The tokens as Tailwind utilities and the rules every page starts from
- * (docs/design/redesign/design-system.md 5.3). The scales are closed: a size, radius or shadow
- * that is not listed here does not exist. eslint's `monolith/ui-tokens` refuses the rest.
+ * (docs/design/redesign/design-system.md 5.3). The scales are closed: a colour, size, radius or
+ * shadow that is not listed here does not exist. eslint's `monolith/ui-tokens` refuses the rest,
+ * and a colour class that builds nothing.
  */
 
 @theme inline {
   --font-sans: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: var(--code-font);
 
+  --color-*: initial;
   --color-ground: var(--ground);
   --color-side: var(--side);
   --color-card: var(--card);

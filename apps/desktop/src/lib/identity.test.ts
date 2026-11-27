@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import * as chats from './chats';
 import {
   AVATAR_COLORS,
   AUTHOR_RINGS,
@@ -103,11 +102,5 @@ describe('colours from the database', () => {
     expect(safeColor('url(x)', '#000000')).toBe('#000000');
     expect(safeColor('#12345')).toBe('var(--fg-faint)');
     expect(safeColor('#1234567')).toBe('var(--fg-faint)');
-  });
-
-  it('are still reachable where they were', () => {
-    expect(chats.initials).toBe(initials);
-    expect(chats.safeColor).toBe(safeColor);
-    expect(chats.inkOn).toBe(inkOn);
   });
 });

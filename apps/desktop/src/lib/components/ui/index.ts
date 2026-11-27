@@ -42,6 +42,7 @@ export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';
 export { default as StatusLetter } from './StatusLetter.svelte';
 export { default as StepDots } from './StepDots.svelte';
+export { default as TabClose } from './TabClose.svelte';
 export { default as Tag } from './Tag.svelte';
 
 export { default as CodeText } from './CodeText.svelte';
@@ -100,5 +101,6 @@ export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
 export { copied, type Copied } from './copied.svelte';
+export { scrollStop } from './scroll';
 export { fullText } from './text';
 export type * from './types';

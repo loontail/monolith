@@ -134,6 +134,32 @@ describe('a pick list whose rows come later', () => {
   });
 });
 
+describe('a pick list whose rows could not be read', () => {
+  it('holds options only: the reason is one that cannot be chosen, and it describes Try again', async () => {
+    show(Picking, { log, names: ['lib.rs'], failed: 'The rest could not be read' });
+    await click('#trigger');
+    const list = $('[role="listbox"]');
+    expect(list.querySelector('[role="alert"]')).toBeNull();
+    const why = $('[role="listbox"] [data-pick-failed]');
+    expect([why.getAttribute('role'), why.getAttribute('aria-disabled')]).toEqual(['option', 'true']);
+    expect(why.textContent?.trim()).toBe('The rest could not be read');
+    const again = $('[data-value="ui.tryAgain"]');
+    expect(again.getAttribute('aria-describedby')).toBe(why.id);
+    // The keys and the pointer pass over the reason, which stands between the rows and Try again.
+    await press('ArrowDown');
+    expect(on()).toBe('ui.tryAgain');
+    await press('ArrowUp');
+    expect(on()).toBe('lib.rs');
+    await press('ArrowDown');
+    expect(on()).toBe('ui.tryAgain');
+    why.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await settle();
+    expect(highlighted()).toEqual(['ui.tryAgain']);
+    await press('Enter');
+    expect(seen).toEqual(['retry']);
+  });
+});
+
 describe('a pick list whose rows become others in their place', () => {
   const swap = async () => {
     $('#later').click();

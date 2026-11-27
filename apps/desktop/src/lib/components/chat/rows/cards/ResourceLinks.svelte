@@ -35,7 +35,11 @@
             {/snippet}
           </Tip>
         {:else}
-          <span title={link.uri}><VisibleText text={link.title ?? link.name} /></span>
+          <Tip text={link.uri}>
+            {#snippet children({ props })}
+              <span {...props}><VisibleText text={link.title ?? link.name} /></span>
+            {/snippet}
+          </Tip>
         {/if}
       </span>
       <span class="shrink-0 text-faint tabular-nums">

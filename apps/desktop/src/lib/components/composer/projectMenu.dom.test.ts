@@ -95,7 +95,7 @@ describe("New chat's project menu", () => {
     await cleanup();
     const failed = mount({ worktreesState: { message: 'the registry could not be read' } });
     await click('[data-chip="project"]');
-    expect($('[data-overlay="popover"] [role="alert"]').textContent).toContain(
+    expect($('[data-overlay="popover"] [data-pick-failed]').textContent).toContain(
       'the registry could not be read',
     );
     await click($('[data-overlay="popover"] [data-value="project.worktrees.retry"]'));

@@ -158,6 +158,9 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
   const ctx: EditorContext = { band: o.band, readOnly: o.readOnly, name: o.name };
   return [
     o.nonce ? EditorView.cspNonce.of(o.nonce) : [],
+    // The text box is named by its file, and is a tab stop by its own attribute too, so the scroller
+    // around it is reached by the keys in every tool's eyes (axe `scrollable-region-focusable`).
+    EditorView.contentAttributes.of({ 'aria-label': o.name, tabindex: '0' }),
     numbers(),
     highlightSpecialChars(),
     history(),

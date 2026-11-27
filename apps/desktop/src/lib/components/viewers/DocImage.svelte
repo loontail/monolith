@@ -66,7 +66,6 @@
     <img
       src={url}
       {alt}
-      title={alt || undefined}
       class="max-w-full"
       style:width={width > 0 ? `${width}px` : undefined}
       data-document-image

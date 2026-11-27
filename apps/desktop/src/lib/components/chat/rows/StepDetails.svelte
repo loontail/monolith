@@ -3,7 +3,7 @@
   // by its kind an excerpt, the change, a command with its output, links, pictures, its input. The
   // parts of a kind load with the first step that shows them.
   import type { Snippet } from 'svelte';
-  import { CodeBlock, Pressable, Tip } from '$lib/components/ui';
+  import { CodeBlock, Pressable, scrollStop, Tip } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
@@ -127,7 +127,8 @@
       <p class="px-[13px] py-2.5 text-label text-muted">{t('work.noOutput')}</p>
     {:else}
       <pre
-        class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text"
+        class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text focus-inset"
+        {@attach scrollStop}
         data-tool-output>{#await import('./cards/OutputText.svelte')}{full
             ? body
             : cut.text}{:then m}<m.default text={full ? body : cut.text} />{/await}</pre>

@@ -1,0 +1,36 @@
+// A region that scrolls is reached by the keys (WCAG 2.1.1, axe `scrollable-region-focusable`): while
+// it holds more than it shows it is a tab stop, so the arrows scroll what has no control in it (a
+// list of what a folder runs, a long line of a diff, code). Its size and its children's are
+// followed; a tab stop it did not set is left alone.
+
+import type { Attachment } from 'svelte/attachments';
+
+/** `{@attach scrollStop}` on the element that scrolls. */
+export const scrollStop: Attachment<HTMLElement> = (el) => {
+  let ours = false;
+  const look = () => {
+    const over = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+    if (over && !el.hasAttribute('tabindex')) {
+      el.tabIndex = 0;
+      ours = true;
+    } else if (!over && ours) {
+      el.removeAttribute('tabindex');
+      ours = false;
+    }
+  };
+  const sizes = new ResizeObserver(look);
+  const follow = () => {
+    sizes.disconnect();
+    sizes.observe(el);
+    for (const child of el.children) sizes.observe(child);
+    look();
+  };
+  const kids = new MutationObserver(follow);
+  kids.observe(el, { childList: true });
+  follow();
+  return () => {
+    kids.disconnect();
+    sizes.disconnect();
+    if (ours) el.removeAttribute('tabindex');
+  };
+};

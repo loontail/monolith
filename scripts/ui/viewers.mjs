@@ -131,6 +131,33 @@ export const scenes = {
     ),
     BAR,
   ),
+  // A filter that matches nothing: what says so stands beside the tree, not in it.
+  ...both(
+    "viewer-tree-nothing",
+    open(
+      "package.json",
+      '[data-json-viewer="ok"] [role="treeitem"]',
+      async (page) => {
+        await page
+          .locator("[data-json-filter] input, input[data-json-filter]")
+          .first()
+          .fill("no such key");
+        await pause(page, 700);
+      },
+    ),
+    BAR,
+  ),
+  ...both(
+    "viewer-archive-nothing",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await page
+        .locator("[data-archive-filter] input, input[data-archive-filter]")
+        .first()
+        .fill("no such file");
+      await pause(page, 700);
+    }),
+    BAR,
+  ),
   ...both(
     "viewer-bytes-inspector",
     open("tool.bin", "[data-hex-viewer] [data-byte]", async (page) => {

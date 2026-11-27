@@ -91,6 +91,35 @@ describe('the live line (2.6)', () => {
     expect(textOf(html)).toBe('Running cargo test');
     expect(html).toContain('data-live="call"');
     expect(html).toContain('aria-expanded="false"');
+    // It says no more than it shows: no tooltip.
+    expect(html).not.toContain('data-tip');
+  });
+
+  it('says all of a command whose first line it shows', () => {
+    const session = new LiveSession('s1', (run) => run());
+    const t = timeline(
+      ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 }),
+      ev('toolCallStarted', {
+        toolUseId: 'b2',
+        name: 'Bash',
+        kind: 'bash',
+        input: { command: 'cargo build\ncargo test --workspace' },
+      }),
+    );
+    const item = t.get('b2') as ToolItem;
+    const html = render(LiveLine, {
+      props: {
+        session,
+        live: { kind: 'call', item },
+        cwd: null,
+        open: false,
+        opens: true,
+        movable: null,
+        onToggle: noop,
+      },
+    }).body;
+    expect(textOf(html)).toBe('Running cargo build');
+    expect(html).toMatch(/data-tip="cargo build\ncargo test --workspace"/u);
   });
 });
 

@@ -2,7 +2,7 @@
   // A document's blocks as elements and text only (W5-05): no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
-  import { Pressable } from '$lib/components/ui';
+  import { fullText, Pressable, scrollStop } from '$lib/components/ui';
   import { ImageOff } from '$lib/components/ui/icons';
   import type { DocBlock, DocRun, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -32,6 +32,19 @@
     'text-base font-semibold mt-3 mb-1.5 text-muted',
   ];
   const ALIGN = { start: '', center: 'text-center', end: 'text-right' } as const;
+
+  type ListItem = Extract<DocBlock, { t: 'listItem' }>;
+  /** The blocks in their order, each run of list items as one list; `at` is the first one's index. */
+  let parts = $derived.by(() => {
+    const out: ({ at: number; block: DocBlock } | { at: number; items: ListItem[] })[] = [];
+    blocks.forEach((block, at) => {
+      const last = out.at(-1);
+      if (block.t !== 'listItem') out.push({ at, block });
+      else if (last && 'items' in last) last.items.push(block);
+      else out.push({ at, items: [block] });
+    });
+    return out;
+  });
 </script>
 
 {#snippet runs(list: readonly DocRun[])}
@@ -64,7 +77,28 @@
   {/each}
 {/snippet}
 
-{#each blocks as block, i (i)}
+{#each parts as part (part.at)}
+  {#if 'items' in part}
+    <!-- A run of items is one list; nested items keep their depth as a level. -->
+    <div role="list">
+      {#each part.items as item, k (k)}
+        <div
+          class="my-1 flex gap-2 break-words"
+          style:padding-left="{item.level * 22 + 6}px"
+          role="listitem"
+          aria-level={item.level + 1}
+        >
+          <span class="shrink-0 text-faint tabular-nums" style:min-width="16px">{item.marker || '•'}</span>
+          <span class="min-w-0">{@render runs(item.runs)}</span>
+        </div>
+      {/each}
+    </div>
+  {:else}
+    {@render one(part.block, part.at)}
+  {/if}
+{/each}
+
+{#snippet one(block: DocBlock, i: number)}
   {#if block.t === 'heading'}
     <svelte:element
       this={`h${block.level}`}
@@ -77,13 +111,8 @@
     {#if block.runs.length > 0}
       <p class={['my-2 break-words', ALIGN[block.align]]}>{@render runs(block.runs)}</p>
     {/if}
-  {:else if block.t === 'listItem'}
-    <div class="my-1 flex gap-2 break-words" style:padding-left="{block.level * 22 + 6}px" role="listitem">
-      <span class="shrink-0 text-faint tabular-nums" style:min-width="16px">{block.marker || '•'}</span>
-      <span class="min-w-0">{@render runs(block.runs)}</span>
-    </div>
   {:else if block.t === 'table'}
-    <div class="my-3 overflow-x-auto">
+    <div class="my-3 overflow-x-auto focus-inset" {@attach scrollStop}>
       <table class="border-collapse text-base">
         <tbody>
           {#each block.rows as row, r (r)}
@@ -107,14 +136,13 @@
   {:else if block.t === 'remoteImage'}
     <div
       class="my-2 inline-flex max-w-full items-center gap-2 rounded-sm border border-line px-2.5 py-1 text-label text-faint"
-      title={block.address}
       data-remote-image
     >
       <ImageOff size={14} class="shrink-0" />
       <span class="shrink-0">{t('preview.document.remoteImage')}</span>
-      <span class="truncate">{block.address}</span>
+      <span class="truncate" use:fullText>{block.address}</span>
     </div>
   {:else if block.t === 'pageBreak'}
     <hr class="my-6 border-dashed border-line" />
   {/if}
-{/each}
+{/snippet}

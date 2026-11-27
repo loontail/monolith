@@ -395,6 +395,11 @@ export interface ProgressBarProps extends Root {
   label: string;
 }
 
+export interface TabCloseProps extends Omit<Root, 'onclick' | 'onclose' | 'aria-hidden'> {
+  /** The mark was pressed; the tab does not hear it. */
+  onclose: (event: MouseEvent) => void;
+}
+
 export interface TagProps extends Root {
   text: string;
   /** `attention`: what runs on its own or could not be checked. */
@@ -653,6 +658,8 @@ export interface PickItemProps {
   /** The label is code, a query or a pattern: in the mono face. */
   mono?: boolean;
   disabled?: boolean;
+  /** The id of what says more of the row: why the rows could not be read, for Try again. */
+  describedby?: string;
   onselect: () => void;
 }
 
@@ -905,7 +912,9 @@ export interface FileRowProps extends Plain {
   removed?: number | null;
   binary?: boolean;
   selected?: boolean;
-  /** Its name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
+  /** A row of a grid whose rows are selected (`role="row"`, `aria-selected`); its container is the `grid`. */
+  grid?: boolean;
+  /** In a grid, the row's name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
   label?: string;
   /** -1 in a list whose rows are reached with the arrows. */
   tab?: number;

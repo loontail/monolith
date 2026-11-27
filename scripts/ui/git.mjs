@@ -375,6 +375,10 @@ export const scenes = {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
   }),
+  'git-filter-nothing': tab('', async (page) => {
+    await page.getByPlaceholder('Filter').fill('no such ref');
+    await pause(page, 300);
+  }),
   'git-find': tab('', async (page) => {
     await row(page, 2).click();
     await press(page, 'Control+KeyF');

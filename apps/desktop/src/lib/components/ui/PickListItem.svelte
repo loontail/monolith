@@ -22,6 +22,7 @@
     muted = false,
     mono = false,
     disabled = false,
+    describedby,
     onselect,
   }: PickItemProps = $props();
 
@@ -39,6 +40,7 @@
   tabindex="-1"
   aria-selected={on}
   aria-disabled={disabled || undefined}
+  aria-describedby={describedby}
   data-pick-row
   data-value={value}
   class={cn(

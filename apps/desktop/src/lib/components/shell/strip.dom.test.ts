@@ -90,8 +90,12 @@ describe('a tab', () => {
   it('closes by its mark, which the chat’s tab does not have', async () => {
     expect(tab('chat').querySelector('[data-tab-close]')).toBeNull();
     const close = tab('git:p1').querySelector<HTMLElement>('[data-tab-close]');
-    expect(close?.getAttribute('aria-label')).toBe('Close Git: atlas');
+    // For the pointer only: the tab is one control, which Delete closes.
+    expect(close?.getAttribute('aria-hidden')).toBe('true');
     expect(close?.tabIndex).toBe(-1);
+    expect(tab('git:p1').querySelector('button')).toBeNull();
+    expect(tab('git:p1').getAttribute('aria-keyshortcuts')).toBe('Delete');
+    expect(tab('chat').hasAttribute('aria-keyshortcuts')).toBe(false);
     await click(close as HTMLElement);
     expect(ids()).toEqual(['chat', A]);
     // It closed without coming on screen first.

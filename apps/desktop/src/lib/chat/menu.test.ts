@@ -164,7 +164,6 @@ const CHAT_UI = {
       '../components/chat/**/*.svelte',
       '../components/markdown/**/*.svelte',
       '../components/cards/**/*.svelte',
-      '../components/ExternalLink.svelte',
     ],
     { query: '?raw', import: 'default', eager: true },
   ),
@@ -178,12 +177,7 @@ describe('what a chat opens (chat.md 2.8)', () => {
     const callers = Object.entries(CHAT_UI)
       .filter(([, text]) => /(links|linkDialog)\.request\(/u.test(text))
       .map(([file]) => file.split('/').pop());
-    for (const name of [
-      'Inlines.svelte',
-      'StepDetails.svelte',
-      'ResourceLinks.svelte',
-      'ExternalLink.svelte',
-    ])
+    for (const name of ['Inlines.svelte', 'StepDetails.svelte', 'ResourceLinks.svelte'])
       expect(callers).toContain(name);
   });
 

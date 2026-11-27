@@ -3,14 +3,10 @@ import prettier from 'eslint-config-prettier';
 import { defineConfig } from 'eslint/config';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
-import { readFileSync } from 'node:fs';
 import ts from 'typescript-eslint';
 import { NO_INVOKE, PRIMITIVES_ONLY } from './eslint-rules/primitives.js';
 import uiRules from './eslint-rules/ui.js';
 import svelteConfig from './svelte.config.js';
-
-/** Components that still draw controls of their own; an area that rewrites one takes it out. */
-const debt = JSON.parse(readFileSync(new URL('./ui-debt.json', import.meta.url), 'utf8')).files;
 
 export default defineConfig(
   {
@@ -67,10 +63,10 @@ export default defineConfig(
     rules: { 'monolith/ui-tokens': 'error' },
   },
   {
-    // Primitives only. The primitives themselves and the gallery of them are free, and so are the
-    // files that wait for their area's rewrite (ui-debt.json, scripts/ui-debt.test.mjs).
+    // Primitives only, without exceptions: only the primitives themselves and the gallery of them
+    // are free.
     files: ['src/**/*.svelte'],
-    ignores: ['src/lib/components/ui/**', 'src/lib/dev/**', ...debt],
+    ignores: ['src/lib/components/ui/**', 'src/lib/dev/**'],
     plugins: { monolith: uiRules },
     rules: PRIMITIVES_ONLY,
   },

@@ -12,6 +12,7 @@
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
+  import { scrollStop } from './scroll';
   import { focusables, giveBack, openers } from './focus';
   import { tv } from './tv';
   import type { DialogProps } from './types';
@@ -65,6 +66,7 @@
   let body = $state<HTMLElement>();
   let footer = $state<HTMLElement>();
   let back: HTMLElement[] = [];
+
   /** Px from the window's top where a steady dialog stays; null while it is centred. */
   let top = $state<number | null>(null);
 
@@ -168,10 +170,13 @@
             {#if placement === 'top'}
               <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
             {:else}
-              <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. -->
+              <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
+                body that scrolls is a tab stop, so the keys reach what has no control. -->
               <div
                 bind:this={body}
-                class="-mx-[22px] -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] py-1"
+                {@attach scrollStop}
+                class="-mx-[22px] -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] py-1 focus-inset"
+                data-dialog-body
               >
                 {@render children()}
               </div>

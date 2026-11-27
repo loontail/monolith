@@ -5,6 +5,7 @@
   import { copied } from './copied.svelte';
   import IconButton from './IconButton.svelte';
   import { Check, Copy } from './icons';
+  import { scrollStop } from './scroll';
   import type { CodeBlockProps } from './types';
 
   let { code, language, runs, oncopy, foot, class: className, ...rest }: CodeBlockProps = $props();
@@ -32,7 +33,9 @@
       onclick={click}
     />
   </div>
-  <pre class="overflow-x-auto px-[13px] py-2.5 font-mono text-code text-fg select-text"><code
+  <pre
+    class="overflow-x-auto px-[13px] py-2.5 font-mono text-code text-fg select-text focus-inset"
+    {@attach scrollStop}><code
       >{#if runs}{#each runs as line, i (i)}{#if i > 0}{LINE_END}{/if}{#each line as run, j (j)}{#if run.cls}<span
                 class={run.cls}>{run.text}</span
               >{:else}{run.text}{/if}{/each}{/each}{:else}{code}{/if}</code

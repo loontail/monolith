@@ -7,6 +7,7 @@
   import { cn } from '$lib/utils';
   import DiffRow from './DiffRow.svelte';
   import Pressable from './Pressable.svelte';
+  import { scrollStop } from './scroll';
   import type { DiffRowsProps } from './types';
 
   let {
@@ -70,7 +71,8 @@
   {...rest}
   role="group"
   aria-label={label}
-  class={cn('@container overflow-x-auto', className)}
+  class={cn('@container overflow-x-auto focus-inset', className)}
+  {@attach scrollStop}
   style="--diff-gutter: max(24px, {digits}ch); {style ?? ''}"
 >
   <div bind:this={list} class="w-max min-w-full">

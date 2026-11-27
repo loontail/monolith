@@ -484,11 +484,15 @@ Menu.Toggle  { checked (bindable) }                     // action menus only
 Menu.Stepper { label; value: string; onless; onmore }   // Zoom
 Menu.Add     { children; onselect }                     // last row: "Link an AI account"
 Menu.Divider
+Menu.Sub     { open (bindable) } > Menu.SubTrigger { icon? } + Menu.SubContent { label? }   // action menus only (GT-2)
+Menu.Loading, Menu.Failed { text; onretry }, Menu.Empty { text? }                       // rows that load (2.12)
 ```
+
+A submenu's row is an item with the chevron of a next step; the pointer and the arrow away from the menu's edge open it, the arrow back and Esc close it; its menu is the same panel, its first row level with the row that opened it, and a choice in it closes both. A menu row is lit under the pointer or with the keys' focus (`:focus-visible`), never only because it is the current pick.
 
 Panel: `surface-card`, 1 px `line-strong`, radius 12, padding 6, `shadow-pop`, min 200. Row: min 36, padding 6 10, gap 12 (11 with an icon in the + menu), radius 6, base; icon 17 (16 files, 18 repositories) `muted`; highlighted `hover`. Two lines (account, profile, repository with an error): padding 8 10, gap 2, second line 12.5 (`muted`, `faint` for e-mail, `attention` for a limit, `error` for a sign-in): 57 high with a 26-28 px mark, 40 with a 24 px mark. Text after the name ("Team", a branch, a folder) is `muted` in pickers of things, `faint` for paths. Right side: dot, then check 16 of the current pick, or a key hint (12.5 `faint`), or a chevron 14 `faint` (next step). Divider: 1 px `line`, margin 6 10. `Add`: border-top 1 px `line`, margin-top 6, padding-top 11, plus 16, `muted`, 40 high. Stepper: 38 high, `−` value (46 wide, centred, tabular) `+`.
 
-`kind="pick"` may hold Label, Picks, Pick, Divider and Add only; in development the content checks this and throws (rule 1). Widths drawn: + menu 200 / 250 (Git) / 330 (File), account 344, repository 340, Git profile 322, browser profile 230, browser more 250.
+`kind="pick"` may hold Label, Picks, Pick, Divider, Add, Loading, Failed and Empty only; in development the content checks this and throws (rule 1). Widths drawn: + menu 200 / 250 (Git) / 330 (File), account 344, repository 340, Git profile 322, browser profile 230, browser more 250.
 
 Keys: arrows, Home, End, type-ahead, Enter, Esc, Left and Right in the stepper; a second click on the trigger closes; focus returns to the trigger.
 
@@ -705,6 +709,23 @@ interface MonoTextProps { text: string; path?: boolean }
 interface BrandMarkProps { size?: number }
 ```
 
+Added by the areas after this listing, in `ui/` beside the others (DS-4 recorded them; `ui/types.ts` has the exact types):
+
+| Primitive | What it is | Asked by |
+|---|---|---|
+| `BrowserProfileMark { label; color; size?: 18 \| 20 \| 24; alone? }` | A browser profile: the first letter of its name on its colour, in a circle (a square is an AI account, a ring a Git profile); `letterGround` darkens a colour that no letter reads on | BP-1 |
+| `Tag { text; tone?: 'muted' \| 'attention' \| 'error' }` | A word that says what a thing does beside its name, 22 high, radius 4 ("runs a program" in the trust dialog); not a control | CH-2 |
+| `StepDots { done; current; label }` | Where one is in a few steps: a 6 px dot each, filled once done; no numbers | CH-2 |
+| `ChipToggle { pressed; label; keys? }` | One pill that switches something, with the look of `Chips` and `aria-pressed` (Replace, Filter in find in files) | FE-2 |
+| `ColorDots { value; label; items }` | One of a few named colours in a row; arrows, Home and End choose | BP-1 |
+| `DecisionBox { mono?; max? }` | What a decision is about in full, inside `DecisionFrame`; scrolls from `max` | DS-3 |
+| `KidList` | The rows that hang off the row above (`KidRow`s), no line between them and it | DS-3 |
+| `Lightbox { open; label; src; failed?; onprev?; onnext?; onclose; actions? }` | A picture over the dimmed app, at most 92 % of the window; arrows step, Esc and a click outside close | CH-1 |
+| `PickList.Add`, `PickList.Failed` | The add row and the failed state of a pick list | DS-3 |
+| `Tooltip.Provider` | The page's one tooltip layer (`TipLayer`) around the app | DS-2 |
+
+Every `AccountAvatar` takes `letterGround` too, so a stored colour of the rings (teal #12877d, 4.39:1 under white) carries its letter at 4.5:1.
+
 ### 2.11 What each screen is made of
 
 Only what differs from the defaults above.
@@ -768,6 +789,8 @@ Only what differs from the defaults above.
 ---
 
 ## 3. Remove
+
+Done: DS-1 to DS-4 and the areas removed everything in this table; none of the files, folders, classes or variables is left (DS-4, 2026-11-27). `.monolith-terminal` stays as the terminal host's class, without its black rules; the one `breathe` keyframe left is `Skeleton`'s.
 
 | What | Why, proof, what must change |
 |---|---|
@@ -1032,12 +1055,14 @@ Both rules look at class strings: `SvelteLiteral`, `Literal` and `TemplateElemen
 
 | Rule | Rejects |
 |---|---|
-| `ui-tokens` (A) | `text-[<size>]`; any `*-[#…]`, `*-[rgb…]`, `*-[hsl…]`, `*-[color…]`; `white`, `black` and Tailwind palette names; `rounded-[`, `z-<n>`, `z-[`, `duration-`, `ease-[`, `shadow-(sm\|md\|lg\|xl\|[)`; the old token names of section 3; a `#rrggbb` string in a component; `font-size` under 12 px |
+| `ui-tokens` (A) | `text-[<size>]`; any `*-[#…]`, `*-[rgb…]`, `*-[hsl…]`, `*-[color…]`; `white`, `black` and Tailwind palette names; `rounded-[`, `z-<n>`, `z-[`, `duration-`, `ease-[`, `shadow-(sm\|md\|lg\|xl\|[)`; the old token names of section 3; a `#rrggbb` string in a component; `font-size` under 12 px; a word of a colour class's form (`bg-`, `text-`, `border-`, `ring-` and the others of colour) that Tailwind builds no CSS for, wherever it stands: a class string, a `class:` directive, a constant, a map of tones, a key of `class={{…}}` or `cn({…})` (`eslint-rules/tailwind.js` asks the design system loaded from `app.css`; the few words of that form that are no class are named in `NOT_CLASSES`; DS-4, risk R4) |
 | `ui-classes` (B) | `rounded-full`, `animate-(spin\|pulse)`, `leading-[`, `tracking-`, `font-(bold\|light\|thin\|black)`, `bg-(ground\|side\|card)` (use `surface-*`), `outline-none` without `focus-inset`, `scrollbar-width`, `strokeWidth=`, and a `title=` attribute on a primitive or a native control |
 
 `components/ui` may use arbitrary px values, `rounded-full` and `bg-*`, never hex, palette names or text under 12 px. `src-viewers` has its own package and is exempt.
 
 `ui-debt.json` `{ "max": 243, "files": [...] }`: every component that still breaks B (today 243 of 283 outside `ui`: 154 with raw form elements, 183 with a lucide import, 115 with an old `ui` import, 132 with `title=`, 66 with `rounded-full`, 45 with a spin or pulse). `scripts/ui-debt.test.mjs` (gate step `script-test`) fails when a listed file no longer breaks B, when the list is longer than `max`, or when `max` is above the list; an area's package is done when none of its files is listed. DS-4 deletes the file.
+
+**State after DS-4:** `ui-debt.json` and its test are gone; B holds for every component but `components/ui/**` and the dev gallery (`lib/dev/**`), without exceptions. `theme.css` clears Tailwind's colours (`--color-*: initial`). `rules.test.ts` also holds: no lucide import outside `ui/icons`, no `bits-ui` import outside `components/ui`, no system tooltip (`title=`) on any element but a frame's name, no `LoaderCircle` or `animate-spin`. `ui-snapshot.mjs --a11y` runs axe-core (pinned devDependency) with all its rules over a scene and fails on serious or critical findings; the 68 reference screens, the gallery (`design:*`), every `viewer-*` scene and the error and loading states of the primitives and lists (`search-failed`, `git-graph-loading`, `git-graph-failed`, `git-unborn`, `git-filter-nothing`, `viewer-tree-nothing`, `viewer-archive-nothing`) pass in both themes. `--focus` also checks the text of an editor that cannot be edited (only a caret is focus of its own). **Bundle:** all files of `vite build`; before DS-1 (1d5b1e63, the DS-1 merge's first parent, built with its own lockfile) 6,162,949 B, after DS-4 5,619,739 B (KaTeX's fonts ship as woff2 alone, `scripts/lib/woff2-only.mjs`). What loads at start (the static imports of the entry, the app, the root layout and the first page) is 2,566,546 B of JS and CSS against 2,494,541 B before DS-1 (+2.9 %, the areas' functions; the design system's CSS is 7 KB smaller). The limit from here: the build within 2 % of 5.62 MB and the start within 2 % of 2.57 MB, unless a package's spec names its growth.
 
 ### 5.9 Codemod (`scripts/codemods/ui-tokens.mjs`, run once in DS-1, deleted in DS-4)
 

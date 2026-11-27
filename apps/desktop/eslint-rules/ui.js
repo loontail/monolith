@@ -3,6 +3,7 @@
 // names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-classes`
 // keeps what the primitives draw in the primitives (./primitives.js).
 
+import { known } from './tailwind.js';
 import uiClasses from './ui-classes.js';
 import { utilityOf } from './utility.js';
 
@@ -30,6 +31,16 @@ const FORBIDDEN = [
   ['motion', /^ease-\[/],
   ['shadow', /^(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|\[)/],
 ];
+/** A colour class of a name the tokens do not have: Tailwind builds nothing for it. */
+const COLOURED = new RegExp(`^${COLOUR}-[a-z]`);
+/**
+ * Words of a colour class's form that are no class: tailwind-merge's group of grounds (utils.ts) and
+ * a row of Settings. Every other one is a class wherever it stands: in a class attribute, a constant,
+ * a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build (R4), and a word that is
+ * none is named here.
+ */
+const NOT_CLASSES = new Set(['bg-color', 'text-size']);
+
 /** The bare forms mean nothing in the closed scales; only in a list of classes, they are words too. */
 const FORBIDDEN_IN_LISTS = [['radius', /^rounded$/]];
 
@@ -50,6 +61,7 @@ const uiTokens = {
       layer: '"{{name}}": use a named layer (z-sticky to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',
+      unknown: '"{{name}}" builds no CSS: the colours are the tokens of src/styles/theme.css.',
       hex: '"{{name}}": a component holds no colour values, put it into styles/tokens.css or lib/identity.ts.',
       small: 'Text under 12 px ({{name}}).',
     },
@@ -65,6 +77,8 @@ const uiTokens = {
           FORBIDDEN.find(([, pattern]) => pattern.test(utility)) ??
           (list ? FORBIDDEN_IN_LISTS.find(([, pattern]) => pattern.test(utility)) : undefined);
         if (hit) context.report({ node, messageId: hit[0], data: { name: token } });
+        else if (COLOURED.test(utility) && !NOT_CLASSES.has(token) && !known(token))
+          context.report({ node, messageId: 'unknown', data: { name: token } });
       }
     }
 
@@ -101,6 +115,11 @@ const uiTokens = {
         const text = node.value.cooked ?? node.value.raw;
         classes(node, text, /\s/.test(text.trim()));
         hex(node, text);
+      },
+      /** `class:text-fg={on}`. */
+      'SvelteDirective[kind="Class"]'(node) {
+        const name = node.key.name.name ?? node.key.name;
+        if (typeof name === 'string') classes(node.key, name, false);
       },
       SvelteStyleElement(node) {
         const text = context.sourceCode.getText(node);

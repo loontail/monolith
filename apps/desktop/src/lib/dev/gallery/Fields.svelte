@@ -49,7 +49,12 @@
 <Row name="input sm, xs">
   <Input size="sm" class="w-[200px]" aria-label="Small" value="In a panel" data-measure="input-sm" />
   <Input size="xs" class="w-[160px]" aria-label="Tiny" value="resize.rs" data-measure="input-xs" />
-  <Input bare class="w-[160px]" aria-label="Bare" placeholder="Find in page" />
+  <!-- A bare field is a strip's: the strip shows its focus. -->
+  <div
+    class="flex h-[30px] w-[180px] items-center rounded-md border border-line px-2.5 focus-within:border-fg"
+  >
+    <Input bare aria-label="Bare" placeholder="Find in page" />
+  </div>
   <Input
     bare="line"
     class="w-[200px]"

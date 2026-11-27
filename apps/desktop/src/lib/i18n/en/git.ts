@@ -241,6 +241,7 @@ export const git = area(['git.'], {
   // A file's diff.
   'git.diff.back': 'Back to the graph',
   'git.diff.label': 'Diff of {file}',
+  'git.diff.blank': 'Blank line',
   'git.diff.loading': 'Reading the diff',
   'git.diff.empty': 'No changes',
   'git.diff.binary': 'This file is not text.',

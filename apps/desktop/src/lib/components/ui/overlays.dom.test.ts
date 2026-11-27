@@ -7,7 +7,6 @@ import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Anchored from './fixtures/Anchored.svelte';
 import Layers from './fixtures/Layers.svelte';
 import Nested from './fixtures/Nested.svelte';
-import OldFloating from './fixtures/OldFloating.svelte';
 import Swapping from './fixtures/Swapping.svelte';
 
 let seen: string[] = [];
@@ -220,21 +219,6 @@ describe('closeFloating', () => {
     await settle();
     expect(kinds()).toEqual([]);
     expect(seen).toEqual(['dialog esc']);
-  });
-
-  it('closes the menus and popovers built before the design system too', async () => {
-    await cleanup();
-    show(OldFloating, {});
-    for (const [trigger, kind] of [
-      ['#old-menu', 'menu'],
-      ['#old-popover', 'popover'],
-    ] as const) {
-      await click(trigger);
-      expect(kinds(), trigger).toEqual([kind]);
-      overlays.closeFloating();
-      await settle();
-      expect(kinds(), trigger).toEqual([]);
-    }
   });
 });
 

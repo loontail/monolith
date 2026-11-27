@@ -270,14 +270,14 @@ describe('chats', () => {
   it('say when the messages could not be searched, and search again', async () => {
     failing = true;
     await open('tray');
-    expect(all('[data-search] [role="alert"]').map(text)).toEqual(['Messages could not be searched']);
+    expect(all('[data-search] [data-pick-failed]').map(text)).toEqual(['Messages could not be searched']);
     expect(rows()).toContain('chat:c2');
     failing = false;
     hits = [hit('c4')];
     row('retry:messages').click();
     await wait(140);
     await settle();
-    expect(all('[data-search] [role="alert"]')).toEqual([]);
+    expect(all('[data-search] [data-pick-failed]')).toEqual([]);
     expect(rows()).toContain('message:c4');
   });
 });
@@ -359,7 +359,7 @@ describe('when nothing matches', () => {
     app.sessions = [];
     const load = vi.spyOn(app, 'load').mockResolvedValue();
     await open();
-    expect(all('[data-search] [role="alert"]').map(text)).toEqual(['The chats did not load']);
+    expect(all('[data-search] [data-pick-failed]').map(text)).toEqual(['The chats did not load']);
     row('retry:chats').click();
     expect(load).toHaveBeenCalled();
   });

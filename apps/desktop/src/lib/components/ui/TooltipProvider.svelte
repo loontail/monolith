@@ -1,14 +1,10 @@
 <script lang="ts">
-  // Tooltips for everything inside: the page's one tooltip (`TipLayer`) and, until the last of the
-  // old tooltips is gone (DS-4), what those need.
-  import { Tooltip } from 'bits-ui';
+  // Tooltips for everything inside: the page's one tooltip (`TipLayer`, design-system.md 2.10 `Tip`).
   import type { Snippet } from 'svelte';
   import TipLayer from './TipLayer.svelte';
 
   let { children }: { children: Snippet } = $props();
 </script>
 
-<Tooltip.Provider delayDuration={300}>
-  {@render children()}
-</Tooltip.Provider>
+{@render children()}
 <TipLayer />

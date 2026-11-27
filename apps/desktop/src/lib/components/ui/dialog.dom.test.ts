@@ -194,4 +194,29 @@ describe('a dialog', () => {
     expect(title?.textContent?.trim()).toBe('Add a remote');
     expect(title?.className).toContain('sr-only');
   });
+
+  it('whose body holds more than it shows is a tab stop there, else not', async () => {
+    // happy-dom lays nothing out: the body says how high it is.
+    let over = 0;
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(() => 100 + over);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    try {
+      show(Settling, { log, kind: 'text' });
+      await click('#opener');
+      expect($('[data-dialog-body]').hasAttribute('tabindex')).toBe(false);
+      await cleanup();
+      over = 200;
+      show(Settling, { log, kind: 'text' });
+      await click('#opener');
+      await settle();
+      expect($('[data-dialog-body]').getAttribute('tabindex')).toBe('0');
+      // It does not take the focus a control would.
+      expect(focused()).toBe('Cancel');
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
+  });
 });

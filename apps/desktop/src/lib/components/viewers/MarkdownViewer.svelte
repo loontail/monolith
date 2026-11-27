@@ -6,7 +6,7 @@
   // same scroll.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { EmptyState, ErrorState, LoadingState, scrollStop } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { parseMarkdown, type Block } from '$lib/markdown';
   import { fileUrl, workspace } from '$lib/workspace';
@@ -70,7 +70,7 @@
       ]}
     />
   {:else if blocks}
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div class="min-h-0 flex-1 overflow-auto focus-inset" {@attach scrollStop}>
       <article class="mx-auto max-w-[820px] px-8 py-6 text-base leading-relaxed">
         <Markdown {blocks} />
       </article>
