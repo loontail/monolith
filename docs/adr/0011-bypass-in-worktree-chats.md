@@ -220,4 +220,5 @@ The mode-menu row is disabled with its reason only for a removed worktree ("This
 * docs/design/policy.md, for the key table row.
 * ADR 0009, for the control-request classes.
 * ADR 0010, for worktree chats.
+* ADR 0033: a chat that continues in another account never takes the opt-in along; a last pick of Bypass becomes Ask first there, and an undo of the move gives both back.
 * Revisit after V2 (W3-09): replace the `// shape:` refusal texts in fake-claude with the real ones, and confirm what reaches `can_use_tool` in bypass.

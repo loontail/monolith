@@ -40,8 +40,8 @@ use std::time::Duration;
 use monolith_bridge::BridgeMessage;
 use monolith_core::{
     BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind,
-    InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, RequestId, SendOutcome,
-    SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, VendorSessionRef,
+    InteractionRequest, MoveState, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, RequestId,
+    SendOutcome, SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, VendorSessionRef,
 };
 use monolith_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
@@ -461,17 +461,20 @@ struct Proc {
     /// The extension choices this process runs with (W3-02b): the launch's, then what a
     /// click applied live. A chat whose choices differ offers "Apply now".
     choices: Mutex<monolith_core::ExtensionChoices>,
-    /// A branch's first launch: the parent conversation it forks into its own (W3-12). The
-    /// first init that names a conversation is checked against both ([`init::fork_verdict`]).
+    /// A fork launch: the conversation it continues in its own (a branch's parent, W3-12, or a
+    /// move's copy, accounts-settings.md 6.6.3). The first init that names a conversation is
+    /// checked against both ([`init::fork_verdict`]).
     fork: Option<ForkLaunch>,
     fork_checked: AtomicBool,
 }
 
-/// What a fork launch asked the CLI for (W3-12): `source` forked into `own`.
+/// What a fork launch asked the CLI for: `source` forked into `own`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ForkLaunch {
     pub source: String,
     pub own: String,
+    /// The first launch of a chat that moved to this account (else a branch's).
+    pub moved: bool,
 }
 
 struct ChatState {

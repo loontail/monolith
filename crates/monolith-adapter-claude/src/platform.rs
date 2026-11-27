@@ -1,6 +1,6 @@
 //! Windows helpers: the protected DACL of Monolith's data folders (brief §9.4), the
 //! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting (ported from
-//! spikes/pty-probe/src/conpty.rs).
+//! spikes/pty-probe/src/conpty.rs), and a file opened as itself (no link followed, one name only).
 //!
 //! The DACL rule (ported from scripts/lib/MonolithDev.psm1 Initialize-ProtectedDirectory):
 //! exactly two allow entries, the current user's SID and SYSTEM, each with full control,
@@ -87,6 +87,28 @@ pub fn current_user_sid() -> io::Result<String> {
     imp::current_user_sid()
 }
 
+/// What [`open_plain_file`] found at a name.
+#[derive(Debug)]
+pub enum OpenedFile {
+    /// A regular file with one name: what it holds is its own. Opened for reading, sharing read,
+    /// write and delete (a writer is not held up).
+    Plain { file: std::fs::File, len: u64 },
+    /// A link or another reparse point at the name.
+    Link,
+    /// A folder or a device.
+    NotFile,
+    /// A file with more than one name (a hard link): its bytes are another file's too.
+    HardLinked,
+}
+
+/// Opens the file at `path` for reading as it is: a link at the name is opened as the link and
+/// never followed, and what the open handle says decides (so nothing can swap the name between a
+/// look and the read). A regular file with more than one name counts as a link: a hard link has
+/// no reparse attribute, yet its bytes may be a credential file's.
+pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
+    imp::open_plain_file(path)
+}
+
 /// Quotes one argument for CommandLineToArgvW / the MSVC runtime.
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
@@ -164,7 +186,7 @@ mod imp {
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows::core::{BOOL, PCWSTR, PWSTR};
 
-    use super::{DaclEntry, DaclInfo};
+    use super::{DaclEntry, DaclInfo, OpenedFile};
 
     const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
     const ACCESS_DENIED_ACE_TYPE: u8 = 1;
@@ -336,6 +358,36 @@ mod imp {
         }
         Ok(())
     }
+
+    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+
+        use windows::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle,
+        };
+
+        // The link itself, never its target; a folder opens too, so it is told apart.
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0 | FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(path)?;
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: the handle is open for the call and `info` is a valid out pointer.
+        unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.map_err(os_err)?;
+        if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+            return Ok(OpenedFile::Link);
+        }
+        if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
+            return Ok(OpenedFile::NotFile);
+        }
+        if info.nNumberOfLinks != 1 {
+            return Ok(OpenedFile::HardLinked);
+        }
+        let len = (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow);
+        Ok(OpenedFile::Plain { file, len })
+    }
 }
 
 #[cfg(not(windows))]
@@ -343,7 +395,7 @@ mod imp {
     use std::io;
     use std::path::Path;
 
-    use super::DaclInfo;
+    use super::{DaclInfo, OpenedFile};
 
     fn unsupported() -> io::Error {
         io::Error::new(io::ErrorKind::Unsupported, "Windows only")
@@ -356,6 +408,35 @@ mod imp {
         Err(unsupported())
     }
     pub fn protect_directory(_: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    /// A look at the name, then the open, then the same file by device and inode (a name swapped
+    /// for a link between the two is refused as a link).
+    #[cfg(unix)]
+    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
+        use std::os::unix::fs::MetadataExt;
+
+        let named = std::fs::symlink_metadata(path)?;
+        if named.file_type().is_symlink() {
+            return Ok(OpenedFile::Link);
+        }
+        if !named.is_file() {
+            return Ok(OpenedFile::NotFile);
+        }
+        let file = std::fs::File::open(path)?;
+        let opened = file.metadata()?;
+        if opened.dev() != named.dev() || opened.ino() != named.ino() {
+            return Ok(OpenedFile::Link);
+        }
+        if opened.nlink() != 1 {
+            return Ok(OpenedFile::HardLinked);
+        }
+        Ok(OpenedFile::Plain { len: opened.len(), file })
+    }
+
+    #[cfg(not(unix))]
+    pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
         Err(unsupported())
     }
 }

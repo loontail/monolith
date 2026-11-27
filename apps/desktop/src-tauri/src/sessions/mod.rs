@@ -11,6 +11,7 @@
 //! `seq` 0. Every stdin write here comes from a user command.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -37,7 +38,9 @@ use monolith_core::Timestamp;
 pub(crate) mod attach;
 pub(crate) mod branch;
 pub(crate) mod bypass;
+pub(crate) mod continue_in;
 mod export;
+pub(crate) mod handoff;
 mod hooks;
 pub(crate) mod identity;
 pub(crate) mod interactions;
@@ -70,6 +73,8 @@ pub struct LiveSession {
     /// Open cards by id (for the store projection and `interaction_answer`).
     requests: Mutex<HashMap<RequestId, InteractionRequest>>,
     hook_runs: hooks::HookRuns,
+    /// True once its pipeline stored and sent the chat's last event ([`pump`]).
+    pumped: tokio::sync::watch::Sender<bool>,
 }
 
 impl LiveSession {
@@ -89,6 +94,13 @@ impl LiveSession {
 
     pub(crate) async fn wait_exited(&self, timeout: Duration) -> bool {
         self.chat.wait_stopped(timeout).await
+    }
+
+    /// Waits (at most `timeout`) until the pipeline of a closed chat has handed on its last
+    /// event; true when it has.
+    pub(crate) async fn pumped(&self, timeout: Duration) -> bool {
+        let mut rx = self.pumped.subscribe();
+        tokio::time::timeout(timeout, rx.wait_for(|done| *done)).await.is_ok_and(|r| r.is_ok())
     }
 }
 
@@ -228,10 +240,12 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                     // Every transcript path is kept and the latest wins (A.11, BG-02); the
                     // adapter checked it against the profile's own `projects\` folder.
                     let path = e.payload["transcriptPath"].as_str().map(std::path::PathBuf::from);
-                    if s.record_vendor_session(&vid, path, e.ts) {
+                    if s.record_vendor_session(&vid, path, e.ts, live.chat.profile_id()) {
                         db.upsert_session(&s)?;
                     }
                 }
+                // A moved chat's first init in its new account: the CLI took the move.
+                continue_in::note_move_event(rt, db, &live.id, &e)?;
             }
             EventKind::InteractionOpened => {
                 if let Ok(req) = serde_json::from_value::<InteractionRequest>(e.payload["request"].clone()) {
@@ -269,8 +283,11 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 }
             }
             // W3-12: a branch's fork launch takes its fork point now; a fork the CLI did
-            // not make is never tried again.
-            EventKind::ProcessStarted | EventKind::TurnFailed => branch::note_fork_event(db, &live.id, &e)?,
+            // not make is never tried again. A move the CLI refused is marked (6.6.5).
+            EventKind::ProcessStarted | EventKind::TurnFailed => {
+                branch::note_fork_event(db, &live.id, &e)?;
+                continue_in::note_move_event(rt, db, &live.id, &e)?;
+            }
             EventKind::HookRun => live.hook_runs.stored(db, &live.id)?,
             _ => {}
         }
@@ -299,7 +316,12 @@ async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream)
         .await
         .unwrap_or_default();
         live.send_timeline(&stored);
+        // A move the CLI refused at its first launch is taken back (6.6.5, plan R11).
+        if stored.iter().any(|e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed") {
+            continue_in::undo_refused(&rt, &live.id);
+        }
     }
+    live.pumped.send_replace(true);
     tracing::debug!(session = %live.id, "chat pipeline ended");
 }
 
@@ -317,6 +339,7 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
         timeline: Mutex::new(on_events),
         requests: Mutex::new(HashMap::new()),
         hook_runs: hooks::HookRuns::default(),
+        pumped: tokio::sync::watch::channel(false).0,
     });
     rt.sessions.insert(Arc::clone(&live));
     tauri::async_runtime::spawn(pump(Arc::clone(rt), Arc::clone(&live), events));
