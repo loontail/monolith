@@ -332,9 +332,10 @@ export const commands = {
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
 	 *  Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
-	 *  leaves the side bar and the strip, or comes back. An idle process ends quietly. Work that would
-	 *  stop (a turn, an open card, background tasks, a schedule) is refused with `chatWorking` unless
-	 *  `stop`, the answer of "Stop and archive?": then it stops first, as Stop does.
+	 *  leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
+	 *  process ends quietly. Work that would stop (a turn, an open card, background tasks, a watcher, a
+	 *  schedule) is refused with `chatWorking` unless `stop`, the answer of "Stop and archive?": then
+	 *  it stops first, as Stop does ([`ChatSession::archive`]). An archived chat takes no message.
 	 */
 	sessionArchive: (sessionId: SessionId, archived: boolean, stop: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived, stop }, options)),
 	/**

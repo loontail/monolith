@@ -30,9 +30,10 @@ const EXPORTS_KEPT: usize = 32;
 static EXPORTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
 
 /// Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
-/// leaves the side bar and the strip, or comes back. An idle process ends quietly. Work that would
-/// stop (a turn, an open card, background tasks, a schedule) is refused with `chatWorking` unless
-/// `stop`, the answer of "Stop and archive?": then it stops first, as Stop does.
+/// leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
+/// process ends quietly. Work that would stop (a turn, an open card, background tasks, a watcher, a
+/// schedule) is refused with `chatWorking` unless `stop`, the answer of "Stop and archive?": then
+/// it stops first, as Stop does ([`ChatSession::archive`]). An archived chat takes no message.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_archive(
@@ -51,31 +52,35 @@ pub async fn session_archive(
         .await
         .map_err(CommandError::join)??;
     }
-    if archived && let Some(live) = rt.sessions.find(&session_id).filter(|live| live.chat.is_running()) {
-        let by = UserAction::clicked("session_archive");
-        if !live.chat.close_idle(&by).await {
-            if !stop {
-                let held = live.chat.close_facts().map(|f| f.held_by()).unwrap_or_default();
-                return Err(working(if held.is_empty() { &["turn"] } else { &held }));
-            }
-            if let Err(e) = live.handle.stop().await {
-                tracing::debug!(error = %e, "stop before archive");
-            }
-        }
+    let live = rt.sessions.find(&session_id);
+    if archived
+        && let Some(live) = &live
+        && let Err(work) = live.chat.archive(&UserAction::clicked("session_archive"), stop).await
+    {
+        return Err(working(&work));
     }
     let rt2 = Arc::clone(&rt);
     let id = session_id.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+    let stored = tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
         rt2.db()?.set_session_archived(&id, archived)?;
         Ok(())
     })
     .await
-    .map_err(CommandError::join)??;
+    .map_err(CommandError::join)
+    .and_then(|r| r);
+    // The chat takes messages as the store says: an archive that was not stored is undone, an
+    // unarchive comes into force once it is.
+    let unarchive = if archived { stored.is_err() } else { stored.is_ok() };
+    if unarchive && let Some(live) = &live {
+        live.chat.unarchive();
+    }
+    stored?;
     tracing::info!(session = %session_id, archived, "chat archive changed");
     Ok(())
 }
 
-/// The refusal of an action that would stop work the user did not agree to stop.
+/// The refusal of an action that would stop work the user did not agree to stop: `chatWorking`,
+/// with what runs (`turn`, `background`, `watcher`, `schedule`, `cliBusy`).
 fn working(what: &[&str]) -> CommandError {
     CommandError::refused("chatWorking", format!("work runs in this chat: {}", what.join(", ")))
 }
