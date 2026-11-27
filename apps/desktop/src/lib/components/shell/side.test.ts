@@ -191,7 +191,7 @@ describe('the side bar', () => {
     expect(row(html, 'chat:i')).toContain('aria-label="Interrupted: Monolith closed during its turn"');
   });
 
-  it('marks a result not yet seen until the chat opens', () => {
+  it('marks a result not yet seen until the user leaves its chat', () => {
     app.sessions = [chat('r1', 'p1')];
     const mark = () => all(row(show(), 'chat:r1'), 'data-mark')[0];
     expect(mark()).toBe('none');
@@ -199,6 +199,9 @@ describe('the side bar', () => {
     expect(mark()).toBe('result');
     expect(row(show(), 'chat:r1')).toContain('aria-label="New result"');
     ui.openChat('r1', 'p1');
+    ui.look('r1', true);
+    expect(mark()).toBe('result');
+    ui.look(null, true);
     expect(mark()).toBe('none');
   });
 
@@ -341,7 +344,11 @@ describe('a result not yet seen', () => {
     expect(view.unseen.has('s1')).toBe(false);
     emit([ev('statusChanged', { state: 'working' }), turn(), ev('statusChanged', { state: 'idle' })]);
     expect(view.unseen.has('s1')).toBe(true);
+    // Opened, it keeps its dot until the user leaves it.
     view.openChat('s1', 'p1');
+    view.look('s1', true);
+    expect(view.unseen.has('s1')).toBe(true);
+    view.look(null, true);
     expect(view.unseen.has('s1')).toBe(false);
   });
 

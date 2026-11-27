@@ -113,10 +113,11 @@
   // before the DOM updates (`followLists`).
   $effect.pre(followLists);
 
-  // The chat the user looks at has no new result.
+  // A new result stays marked while its chat is on screen, and is seen when the user leaves it.
   $effect(() => {
     const id = layout.chatOnScreen;
-    if (id !== null && win.focused && win.visible) untrack(() => ui.seen(id));
+    const looking = id !== null && win.focused && win.visible;
+    untrack(() => ui.look(id, looking));
   });
 
   function onkeydown(event: KeyboardEvent): void {

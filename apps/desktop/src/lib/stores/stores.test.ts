@@ -430,7 +430,38 @@ describe('UiStore', () => {
     layout.showInbox();
     ui.resultArrived('u1');
     expect(ui.unseen.has('u1')).toBe(true);
+  });
+
+  it('keeps a new result marked while its chat is open, until the user leaves it', () => {
+    const layout = new LayoutStore({ storage: null });
+    const ui = new UiStore(layout, () => true);
+    ui.resultArrived('u1');
+    ui.resultArrived('u2');
     ui.openChat('u1', 'p1');
-    expect(ui.unseen.has('u1')).toBe(false);
+    ui.look(layout.chatOnScreen, true);
+    expect(ui.unseen.has('u1')).toBe(true);
+    // The window goes to the back and comes again: the chat is still the one looked at.
+    ui.look(layout.chatOnScreen, false);
+    ui.look(layout.chatOnScreen, true);
+    expect(ui.unseen.has('u1')).toBe(true);
+    // Another chat: the first one was seen, the second keeps its dot while it is open.
+    ui.openChat('u2', 'p1');
+    ui.look(layout.chatOnScreen, true);
+    expect([ui.unseen.has('u1'), ui.unseen.has('u2')]).toEqual([false, true]);
+    // Another tab.
+    layout.showInbox();
+    ui.look(layout.chatOnScreen, true);
+    expect(ui.unseen.has('u2')).toBe(false);
+  });
+
+  it('keeps the result of a chat that was on screen but never looked at', () => {
+    const layout = new LayoutStore({ storage: null });
+    const ui = new UiStore(layout, () => false);
+    ui.openChat('u1', 'p1');
+    ui.look(layout.chatOnScreen, false);
+    ui.resultArrived('u1');
+    layout.showInbox();
+    ui.look(layout.chatOnScreen, false);
+    expect(ui.unseen.has('u1')).toBe(true);
   });
 });

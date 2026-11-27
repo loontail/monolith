@@ -82,13 +82,18 @@ export class UiStore {
   /** A terminal has the keyboard focus: its keys belong to the program in it (brief 8.7). */
   terminalFocused = $state(false);
   expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
-  /** Chats with a finished answer the user has not seen yet (the green dot). */
+  /**
+   * Chats with a finished answer the user has not dealt with yet (the green dot): it stays while its
+   * chat is on screen, as the reference draws the open chat, and goes once the user leaves it.
+   */
   unseen = new SvelteSet<SessionId>(loadIds(UNSEEN_KEY));
   /** Projects whose chat list shows every chat, not only the first few. */
   allShown = new SvelteSet<ProjectId>();
 
   readonly #layout: LayoutStore;
   readonly #focused: () => boolean;
+  /** The chat that was on screen while the user looked at the window. */
+  #looked: SessionId | null = null;
 
   /** `focused`: the user looks at the window. */
   constructor(layout: LayoutStore = new LayoutStore({ storage: null }), focused: () => boolean = () => true) {
@@ -176,7 +181,6 @@ export class UiStore {
 
   openChat(id: SessionId, projectId: ProjectId): void {
     this.#layout.showChat(id, projectId);
-    this.seen(id);
     if (!this.expanded.has(projectId)) {
       this.expanded.add(projectId);
       saveIds(EXPANDED_KEY, this.expanded);
@@ -233,7 +237,17 @@ export class UiStore {
     saveIds(UNSEEN_KEY, this.unseen);
   }
 
-  /** The user looks at the chat: its result is not new any more. */
+  /**
+   * The chat on screen (`id`), and whether the user looks at the window. The chat they looked at and
+   * left has no new result any more; one that was never looked at keeps it.
+   */
+  look(id: SessionId | null, looking: boolean): void {
+    if (this.#looked !== null && this.#looked !== id) this.seen(this.#looked);
+    if (looking) this.#looked = id;
+    else if (this.#looked !== id) this.#looked = null;
+  }
+
+  /** The chat's result is not new any more. */
   seen(id: SessionId): void {
     if (this.unseen.delete(id)) saveIds(UNSEEN_KEY, this.unseen);
   }
