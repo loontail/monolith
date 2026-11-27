@@ -249,7 +249,13 @@ const workflowRequest = (over: Partial<InteractionRequest> = {}): InteractionReq
   itemId: null,
   kind: { type: 'permission' },
   title: 'Workflow',
-  payload: { toolName: 'Workflow', toolInput: { script: SCRIPT }, toolUseId: 'wf1', route: 'canUseTool' },
+  payload: {
+    toolName: 'Workflow',
+    toolKind: 'workflow',
+    toolInput: { script: SCRIPT },
+    toolUseId: 'wf1',
+    route: 'canUseTool',
+  },
   options: [
     { id: 'allow-once', label: 'Once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
     {
@@ -282,7 +288,9 @@ describe('the Workflow card', () => {
     const request = workflowRequest();
     expect(cardKind(request.kind)).toBe('permission');
     expect(askKind(request)).toBe('workflow');
-    expect(askKind({ ...request, payload: { toolName: 'Bash', toolInput: {} } })).toBe('bash');
+    expect(askKind({ ...request, payload: { toolName: 'Bash', toolKind: 'bash', toolInput: {} } })).toBe(
+      'bash',
+    );
     // The Inbox names it by the workflow.
     expect(cardHeadline(request)).toBe('audit-routes');
   });
@@ -298,7 +306,11 @@ describe('the Workflow card', () => {
     for (const label of ['Allow once', 'Deny']) expect(text).toContain(label);
     // A saved workflow by name: the card says it does not know the phases.
     const named = card(
-      entry(workflowRequest({ payload: { toolName: 'Workflow', toolInput: { name: 'docs-sweep' } } })),
+      entry(
+        workflowRequest({
+          payload: { toolName: 'Workflow', toolKind: 'workflow', toolInput: { name: 'docs-sweep' } },
+        }),
+      ),
     );
     expect(textOf(named)).toContain('The request does not list its phases');
     expect(textOf(named)).toContain('The saved workflow docs-sweep');

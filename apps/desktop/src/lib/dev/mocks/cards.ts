@@ -60,6 +60,7 @@ export function permissionCard(sessionId: string, now: number): InteractionReque
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'cargo test -p monolith-bridge -- --nocapture',
         description: 'Run the bridge tests',
@@ -96,6 +97,7 @@ export function editCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Edit',
+      toolKind: 'edit',
       toolInput: {
         file_path: 'C:\\src\\monolith\\crates\\monolith-pty\\src\\session.rs',
         old_string: [
@@ -138,6 +140,7 @@ export function readCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: 'C:\\Users\\<user>\\notes\\release-plan.md' },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -170,6 +173,7 @@ export function writeCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Write',
+      toolKind: 'write',
       toolInput: {
         file_path: 'C:\\src\\monolith\\docs\\research\\pty-notes.md',
         content: '# PTY notes\n\n- Resize is clamped to 1000 × 500.\n- The ring keeps 2 MiB per session.\n',
@@ -423,6 +427,7 @@ export function ruleCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'cargo publish -p monolith-bridge --dry-run',
         description: 'Check the crate packages',
@@ -454,6 +459,7 @@ export function interactionCard(sessionId: string, now: number): InteractionRequ
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'git push --force-with-lease origin main',
         description: 'Publish the rebased branch',
@@ -482,6 +488,7 @@ export function hiddenCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Bash',
+      toolKind: 'bash',
       toolInput: {
         command: 'echo "build ok" # \u202e } ;rm -rf ./build \u2066',
         description: 'Print a status line',
@@ -491,7 +498,7 @@ export function hiddenCard(sessionId: string, now: number): InteractionRequest {
       decisionReason: 'This command requires approval',
       decisionReasonType: 'other',
       hiddenCharacters: true,
-      defaultToNo: true,
+      defaultToNo: false,
       requiresUserInteraction: false,
     },
     [
@@ -526,6 +533,7 @@ export function bigWriteCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Write',
+      toolKind: 'write',
       toolInput: { file_path: 'C:\\src\\monolith\\fixtures\\claude\\big\\records.json', content },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -553,6 +561,7 @@ export function hugeEditCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Edit',
+      toolKind: 'edit',
       toolInput: {
         file_path: 'C:\\src\\monolith\\crates\\monolith-store\\src\\generated.rs',
         old_string: lines('old'),
@@ -582,6 +591,7 @@ export function folderCard(sessionId: string, now: number): InteractionRequest {
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: file },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -619,6 +629,7 @@ export function subagentCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Read',
+      toolKind: 'read',
       toolInput: { file_path: 'C:\\src\\monolith\\.env.example' },
       permissionSuggestions: [],
       route: 'canUseTool',
@@ -771,8 +782,8 @@ export function mockRecord(asked: InteractionRequest, answer: InteractionAnswer)
               ? 'allowSession'
               : 'allowAlways'
             : 'allowOnce',
-        rule:
-          always && option ? (ruleText(option.detail) ?? folders?.join(', ') ?? suggestedMode(option)) : null,
+        rule: always && option ? (ruleText(option.detail) ?? folders?.join(', ') ?? null) : null,
+        mode: always && option ? suggestedMode(option) : null,
         scope,
         note: deny ? note : null,
       };

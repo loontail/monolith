@@ -1,10 +1,11 @@
 <script lang="ts">
   // The card that stands in place of the composer (docs/design/redesign/chat.md 2.13, 2.18): one at a
-  // time, the oldest first, the others a page away. Nothing answers it in its first SETTLE_MS: a
-  // click waits for the gate, a key too. The keys are the keymap's: `card.allow` presses the primary
-  // button where no guard forbids it, `card.deny` refuses with what was typed, `chat.stop` stops; only
-  // while the chat is on screen, the focus is in its column or nowhere, and no dialog, menu or list is
-  // open. Esc does nothing here (the frame keeps it from the chat); a menu inside closes on it.
+  // time, the oldest first, the others a page away. Nothing answers it in its first SETTLE_MS on
+  // screen: a click waits for the gate, a key too, and a held key never answers. The keys are the
+  // keymap's: `card.allow` presses the primary button where no guard forbids it, `card.deny` refuses
+  // with what was typed, `chat.stop` stops; only while the chat is on screen, the focus is in its
+  // column or nowhere, and no dialog, menu or list is open. Esc does nothing here (the frame keeps it
+  // from the chat); a menu inside closes on it.
   import { untrack } from 'svelte';
   import { IconButton } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight } from '$lib/components/ui/icons';
@@ -34,14 +35,31 @@
   let { session, entry, visible }: Props = $props();
   const t = i18n.t;
 
-  // It settles again when another card comes, not when this one's state changes (sending, failed).
+  // It settles once it is on screen: when another card comes, when its tab shows again and when the
+  // window comes back, not when this card's state changes (sending, failed). A card in a tab that is
+  // not on screen, or in a window that is not in front, takes nothing.
   const gate = new Gate(SETTLE_MS);
   let requestId = $derived(entry.request.id);
   $effect(() => {
     void requestId;
+    if (!visible) {
+      untrack(() => gate.hide());
+      return;
+    }
     untrack(() => gate.show());
     return () => gate.hide();
   });
+
+  // The window comes to the front: the click that brings it may land on the card, so it settles
+  // again (the window takes the focus on that click's press, before the click). Hidden (minimized),
+  // it takes nothing.
+  function onfocus(): void {
+    if (visible) gate.show();
+  }
+  function onvisibilitychange(): void {
+    if (document.visibilityState === 'hidden') gate.hide();
+    else if (visible) gate.show();
+  }
 
   let kind = $derived(decisionKind(entry.request));
   let project = $derived(app.project(app.chat(session.id)?.session.projectId ?? '')?.name);
@@ -101,13 +119,15 @@
     if (action !== 'card.allow' && action !== 'card.deny') return;
     if (action === 'card.deny' && typing(event.target)) return;
     event.preventDefault();
-    if (!gate.armed || !card) return;
+    // A held key answers nothing: only a press that began once the card could take one.
+    if (event.repeat || !gate.armed || !card) return;
     if (action === 'card.allow') card.allow();
     else card.refuse();
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onfocus} />
+<svelte:document {onvisibilitychange} />
 
 {#snippet pager()}
   {#if open.length > 1}

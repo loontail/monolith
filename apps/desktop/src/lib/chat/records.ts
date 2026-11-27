@@ -30,6 +30,8 @@ export function recordOf(entry: CardEntry, confirmed = false, running = false): 
       return { kind: 'elicitation', outcome: 'confirmed', server };
     return { kind: 'lapsed', how: entry.status === 'expired' ? 'expired' : 'withdrawn', title };
   }
+  // The runtime's record comes with its `interactionAnswered`; until then (the click's own answer
+  // came back first) the option the user picked says what it was.
   const record = entry.record ?? null;
   const declined = entry.request.options.find((o) => o.id === entry.answeredWith)?.kind === 'deny';
   switch (kind) {

@@ -1,7 +1,7 @@
 // A card in place of the composer (docs/design/redesign/chat.md 2.13, 2.18): which card a request is,
-// its title, the lines under it, what "Always allow…" offers, and when a key may answer it. Pure:
-// the cards of components/cards draw it, and nothing here answers anything. Every answer is built
-// for the option the user clicked (model.ts `answerFor`), after the card was on screen SETTLE_MS.
+// its title, the lines under it and what "Always allow…" offers. Pure: the cards of components/cards
+// draw it, and nothing here answers anything. Every answer is built for the option the user clicked
+// (model.ts `answerFor`), after the card was on screen SETTLE_MS (CardDock's gate).
 
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -18,9 +18,8 @@ import {
   permissionPayload,
   ruleText,
   suggestedMode,
-  type CardGuard,
+  type GuardWhy,
   type OptionPolicy,
-  type OptionView,
   type PermissionPayload,
 } from './model';
 
@@ -38,7 +37,7 @@ export function decisionKind(request: Pick<InteractionRequest, 'kind' | 'options
   return kind;
 }
 
-/** What a permission card asks for: `payload.toolKind`, by the tool's name for a card without it. */
+/** What a permission card asks for: the runtime's `payload.toolKind`; a kind it did not name is `other`. */
 export type AskKind =
   'bash' | 'edit' | 'write' | 'read' | 'search' | 'web' | 'mcp' | 'task' | 'skill' | 'workflow' | 'other';
 
@@ -55,30 +54,9 @@ const KINDS: ReadonlySet<string> = new Set([
   'workflow',
 ]);
 
-const BY_NAME: Readonly<Record<string, AskKind>> = {
-  Bash: 'bash',
-  PowerShell: 'bash',
-  Edit: 'edit',
-  MultiEdit: 'edit',
-  NotebookEdit: 'edit',
-  Write: 'write',
-  Read: 'read',
-  Grep: 'search',
-  Glob: 'search',
-  WebFetch: 'web',
-  WebSearch: 'web',
-  Task: 'task',
-  Agent: 'task',
-  Skill: 'skill',
-  Workflow: 'workflow',
-};
-
-export function askKind(request: Pick<InteractionRequest, 'payload' | 'title'>): AskKind {
+export function askKind(request: Pick<InteractionRequest, 'payload'>): AskKind {
   const raw = obj(request.payload)?.toolKind;
-  if (typeof raw === 'string' && KINDS.has(raw)) return raw as AskKind;
-  const p = permissionPayload(request);
-  if (p.server || p.tool.startsWith('mcp__')) return 'mcp';
-  return BY_NAME[p.tool] ?? 'other';
+  return typeof raw === 'string' && KINDS.has(raw) ? (raw as AskKind) : 'other';
 }
 
 type Obj = Record<string, Value>;
@@ -209,8 +187,8 @@ export type CardLine =
   | { kind: 'rule'; source: string; sourceKey: MessageKey | null; rule: string }
   /** The CLI's own reason. */
   | { kind: 'reason'; reason: string }
-  /** Why no key approves it. */
-  | { kind: 'guard'; why: 'hidden' | 'interaction' | 'defaultToNo' };
+  /** Why no key approves it: one line per reason that holds. */
+  | { kind: 'guard'; why: GuardWhy };
 
 /** Two paths are the same folder, whatever the slashes, case and trailing separator. */
 function samePath(a: string, b: string): boolean {
@@ -225,12 +203,15 @@ export interface LineFacts {
   agent: string | null;
 }
 
-/** The lines of a permission card (2.13), in the order they show. */
+/** The lines of a permission card (2.13), in the order they show; a plan's are its guards'. */
 export function cardLines(
   request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>,
   facts: LineFacts,
 ): CardLine[] {
-  if (cardKind(request.kind) !== 'permission') return [];
+  const guards = cardGuard(request).why.map((why): CardLine => ({ kind: 'guard', why }));
+  const kind = cardKind(request.kind);
+  if (kind === 'plan') return guards;
+  if (kind !== 'permission') return [];
   const p = permissionPayload(request);
   const out: CardLine[] = [];
   if (facts.agent) out.push({ kind: 'agent', agent: facts.agent });
@@ -241,9 +222,16 @@ export function cardLines(
   if (because?.kind === 'rule') out.push(because);
   else if (because && p.decisionReasonType !== 'mode' && p.decisionReasonType !== 'workingDir')
     out.push(because);
-  const guard = cardGuard(request);
-  if (guard.why) out.push({ kind: 'guard', why: guard.why });
+  out.push(...guards);
   return out;
+}
+
+/** A guard's line under a card's title (2.13). */
+export function guardText(why: GuardWhy, t: Translate): string {
+  if (why === 'hidden') return t('card.line.hidden');
+  return t(why === 'interaction' ? 'card.line.interaction' : 'card.line.defaultToNo', {
+    agent: t('line.agent'),
+  });
 }
 
 // ---------------------------------------------------------------------------------------
@@ -310,6 +298,16 @@ const MODE_WORDS: Readonly<Record<string, MessageKey>> = {
 export function scopeName(scope: string, t: Translate): string {
   const key = SCOPE_WORDS[scope];
   return key ? t(key) : scope;
+}
+
+/** The mode an "always" answer switched to, in the card's words ("Accept edits in this chat"). */
+export function modeText(mode: string, scope: string | null, t: Translate): string {
+  const words = MODE_WORDS[mode];
+  const phrase = scope === null ? undefined : SCOPE_PHRASE[scope];
+  return t('card.always.modeRow', {
+    mode: words ? t(words) : mode,
+    scope: phrase ? t(phrase) : (scope ?? ''),
+  }).trim();
 }
 
 /** The scopes an option offers, in the runtime's order: its picker's, else its own. */
@@ -384,28 +382,6 @@ export function alwaysGroups(
       },
     ];
   });
-}
-
-/** The option an "Always allow…" row answers with. */
-export function alwaysView(
-  request: Pick<InteractionRequest, 'options' | 'form'>,
-  optionId: string,
-  policy: OptionPolicy = {},
-): OptionView | null {
-  return optionGroups(request, policy).always.find((v) => v.option.id === optionId) ?? null;
-}
-
-// ---------------------------------------------------------------------------------------
-// Keys
-
-/**
- * A key may answer: the card was on screen SETTLE_MS since it came or changed, and, for an
- * approval, nothing guards it (a permission card that the user must answer himself, that holds
- * hidden characters or that the CLI suggests denying takes no key that approves).
- */
-export function canKey(guard: Pick<CardGuard, 'keyApprove'> | null, settledAt: number, now: number): boolean {
-  if (now - settledAt < SETTLE_MS) return false;
-  return guard === null || guard.keyApprove;
 }
 
 /** The server an elicitation names in its title: its display name, else its own. */

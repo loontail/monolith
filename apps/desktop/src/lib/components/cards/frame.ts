@@ -8,7 +8,10 @@ import type { CardEntry } from '$lib/stores/cards.svelte';
 
 export interface CardProps {
   entry: CardEntry;
-  /** Open SETTLE_MS after the card came or changed: until then nothing answers it. */
+  /**
+   * Open once the card was on screen SETTLE_MS since it came, changed or showed again: until then
+   * nothing answers it.
+   */
   gate: Gate;
   /** The project's name, right of the title. */
   context?: string | undefined;

@@ -136,7 +136,7 @@ describe('a card the user must answer himself (P23)', () => {
   const request = interactionCard('s1', NOW);
 
   it('opens on Deny, no key approves, and nothing is offered to remember', () => {
-    expect(cardGuard(request)).toEqual({ keyApprove: false, denyFirst: true, why: 'interaction' });
+    expect(cardGuard(request)).toEqual({ keyApprove: false, denyFirst: true, why: ['interaction'] });
     const withAlways = {
       ...request,
       options: [
@@ -170,19 +170,21 @@ describe('a card the user must answer himself (P23)', () => {
 describe('hidden characters (BT-06)', () => {
   it('show as codes, say so, and open the card on Deny', () => {
     const request = hiddenCard('s1', NOW);
-    expect(cardGuard(request)).toEqual({ keyApprove: false, denyFirst: true, why: 'hidden' });
+    expect(cardGuard(request)).toEqual({ keyApprove: false, denyFirst: true, why: ['hidden'] });
     const out = html(entry(request));
     expect(out).toContain('⟨U+202E⟩');
     expect(out).toContain('⟨U+2066⟩');
     expect(out).not.toContain('\u202e');
     expect(text(out)).toContain('Holds hidden characters, shown as codes');
+    // It says nothing the CLI did not: no advice to deny it.
+    expect(text(out)).not.toContain('suggests denying');
     expect(out).toContain('data-card-focus');
     // The view finds them itself too, when the runtime's flag is missing.
     const unflagged = {
       ...request,
       payload: { ...(request.payload as Record<string, never>), hiddenCharacters: false, defaultToNo: false },
     };
-    expect(cardGuard(unflagged).why).toBe('hidden');
+    expect(cardGuard(unflagged).why).toEqual(['hidden']);
   });
 });
 

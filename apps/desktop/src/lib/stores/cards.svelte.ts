@@ -130,11 +130,6 @@ export class CardsStore implements SessionPart {
     return undefined;
   }
 
-  /** The card that stands in the composer's place in a chat (chat.md 2.13). */
-  current(sessionId: SessionId): CardEntry | null {
-    return this.#ctx.live.get(sessionId)?.parts.cards.current ?? null;
-  }
-
   card(requestId: string): CardEntry | undefined {
     for (const session of this.#ctx.live.values()) {
       const entry = session.cards.find((c) => c.request.id === requestId);

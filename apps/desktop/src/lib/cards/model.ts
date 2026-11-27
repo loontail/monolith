@@ -234,7 +234,7 @@ export interface PermissionPayload {
   matchedAskRule: AskRule | null;
   /** The card is the place to answer: no session or always option, no key approves. */
   requiresUserInteraction: boolean;
-  /** The CLI's `default_to_no` (also set for hidden characters): the card opens on Deny. */
+  /** The CLI's `default_to_no`: the card opens on Deny. */
   defaultToNo: boolean;
   /** The input holds hidden or zero-width characters (shown as tokens). */
   hiddenCharacters: boolean;
@@ -311,33 +311,36 @@ export function askedBecause(p: PermissionPayload): AskedBecause {
   return p.decisionReason ? { kind: 'reason', reason: p.decisionReason } : null;
 }
 
+/** Why no key approves a card: hidden characters, the user's own decision, the CLI's advice. */
+export type GuardWhy = 'hidden' | 'interaction' | 'defaultToNo';
+
 /**
- * How carefully a card takes its answer. A permission card that needs the user's own
- * interaction, holds hidden characters or came with `default_to_no` opens on Deny (Deny is
- * its default button) and no key approves it. On a question, a plan or a server's form the
- * user's own choices are the answer: the primary key may send them.
+ * How carefully a card takes its answer. A permission card that holds hidden characters, needs
+ * the user's own interaction or came with `default_to_no` opens on Deny (Deny is its default
+ * button) and no key approves it; so does a plan that holds hidden characters or that the CLI
+ * suggests not to approve (every plan asks for the user's own interaction: that alone leaves its
+ * key, chat.md 2.18). On a question or a server's form the user's own choices are the answer: the
+ * primary key may send them.
  */
 export interface CardGuard {
   /** `card.allow` (Ctrl+Enter) may press the primary button. */
   keyApprove: boolean;
-  /** Deny is the default action: styled first, focused when the card is. */
+  /** The refusal is the default action: styled first, focused when the card is. */
   denyFirst: boolean;
-  /** Why (for the card's note). */
-  why: 'interaction' | 'hidden' | 'defaultToNo' | null;
+  /** Every reason that holds, in the order the card's lines say them. */
+  why: GuardWhy[];
 }
 
 export function cardGuard(request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>): CardGuard {
+  const kind = cardKind(request.kind);
+  if (kind !== 'permission' && kind !== 'plan') return { keyApprove: true, denyFirst: false, why: [] };
   const p = permissionPayload(request);
-  const permission = cardKind(request.kind) === 'permission';
-  const why = p.requiresUserInteraction
-    ? 'interaction'
-    : permission && p.hiddenCharacters
-      ? 'hidden'
-      : permission && p.defaultToNo
-        ? 'defaultToNo'
-        : null;
-  const careful = permission && why !== null;
-  return { keyApprove: !careful, denyFirst: careful, why: permission ? why : null };
+  const why: GuardWhy[] = [];
+  if (p.hiddenCharacters) why.push('hidden');
+  if (kind === 'permission' && p.requiresUserInteraction) why.push('interaction');
+  if (p.defaultToNo) why.push('defaultToNo');
+  const careful = why.length > 0;
+  return { keyApprove: !careful, denyFirst: careful, why };
 }
 
 /** The countdown shows only in the last 10 minutes before the request is denied. */

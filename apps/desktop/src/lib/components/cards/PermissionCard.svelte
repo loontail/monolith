@@ -13,6 +13,7 @@
     askKind,
     askTitle,
     cardLines,
+    guardText,
     type AlwaysRow,
     type CardLine,
   } from '$lib/cards/decision';
@@ -38,7 +39,6 @@
 
   let { entry, gate, context, before, after }: CardProps = $props();
   const t = i18n.t;
-  const agent = t('line.agent');
 
   let request = $derived(entry.request);
   let p = $derived(permissionPayload(request));
@@ -79,6 +79,8 @@
   });
   let cwd = $derived(live?.init?.cwd ?? app.project(chat?.projectId ?? '')?.path ?? null);
   let lines = $derived(cardLines(request, { cwd, agent: asker }));
+  /** A reason typed to go with Deny: no key allows the card past it. */
+  let objecting = $derived(draft.reason.trim() !== '');
   let hint = $derived(keymap.caps('card.allow').join(' ') || undefined);
 
   async function answer(view: OptionView, how: 'allow' | 'always' | 'deny', scope: string | null = null) {
@@ -94,7 +96,7 @@
   }
 
   export function allow(): boolean {
-    if (!once || !guard.keyApprove || sending) return false;
+    if (!once || !guard.keyApprove || objecting || sending) return false;
     void answer(once, 'allow');
     return true;
   }
@@ -125,9 +127,7 @@
       case 'reason':
         return line.reason;
       case 'guard':
-        return line.why === 'hidden'
-          ? t('card.line.hidden')
-          : t(line.why === 'interaction' ? 'card.line.interaction' : 'card.line.defaultToNo', { agent });
+        return guardText(line.why, t);
     }
   }
 
@@ -228,7 +228,7 @@
     {#if once}
       <Button
         variant={guard.denyFirst ? 'quiet' : 'primary'}
-        hint={guard.denyFirst ? undefined : hint}
+        hint={guard.denyFirst || objecting ? undefined : hint}
         disabled={!gate.armed || (sending && pressed !== 'allow')}
         busy={pressed === 'allow'}
         onclick={(e: MouseEvent) => {
@@ -256,8 +256,10 @@
           if (gate.armed) refuse();
         }}
       />
+      <!-- At the right, also where it wraps to a row of its own. -->
       <Button
         variant="danger"
+        class="ml-auto"
         disabled={!gate.armed || (sending && pressed !== 'deny')}
         busy={pressed === 'deny'}
         onclick={(e: MouseEvent) => {

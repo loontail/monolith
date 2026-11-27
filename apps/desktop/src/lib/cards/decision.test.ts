@@ -1,5 +1,6 @@
-// A card's words and keys (docs/design/redesign/chat.md 2.13): its kind and title, the lines under it,
-// what "Always allow…" offers, and when a key may answer it.
+// A card's words and guards (docs/design/redesign/chat.md 2.13): its kind and title, the lines under
+// it, what "Always allow…" offers, and when no key may approve it. When a key may answer at all is
+// CardDock's gate (cards.dom.test.ts).
 
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
@@ -8,13 +9,12 @@ import {
   alwaysGroups,
   askKind,
   askTitle,
-  canKey,
   cardLines,
   decisionKind,
   fileName,
+  guardText,
   mcpServer,
   mcpTool,
-  SETTLE_MS,
 } from './decision';
 import { cardGuard } from './model';
 
@@ -25,6 +25,20 @@ const opt = (o: Partial<InteractionOption> & Pick<InteractionOption, 'id' | 'kin
   scopes: [],
   ...o,
 });
+
+/** The runtime's `toolKind` of a tool (mapper.rs `tool_kind`). */
+const TOOL_KIND: Readonly<Record<string, string>> = {
+  Bash: 'bash',
+  Edit: 'edit',
+  Write: 'write',
+  Read: 'read',
+  Glob: 'search',
+  WebFetch: 'web',
+  WebSearch: 'web',
+  Agent: 'task',
+  Skill: 'skill',
+  Workflow: 'workflow',
+};
 
 const ask = (
   toolName: string,
@@ -37,7 +51,13 @@ const ask = (
     itemId: null,
     kind: { type: 'permission' },
     title: toolName,
-    payload: { toolName, toolInput, ...extra },
+    payload: {
+      toolName,
+      toolInput,
+      ...(TOOL_KIND[toolName] ? { toolKind: TOOL_KIND[toolName] } : {}),
+      ...(toolName.startsWith('mcp__') ? { toolKind: 'mcp' } : {}),
+      ...extra,
+    },
     options: [opt({ id: 'allow-once', kind: 'allowOnce' }), opt({ id: 'deny', kind: 'deny' })],
     form: null,
     expiresAt: null,
@@ -51,12 +71,12 @@ const title = (request: InteractionRequest) => {
 };
 
 describe('a card’s kind and title', () => {
-  it('goes by payload.toolKind, else by the tool’s name for a card stored before it', () => {
-    expect(askKind(ask('Bash', {}, { toolKind: 'bash' }))).toBe('bash');
+  it('goes by the runtime’s payload.toolKind alone', () => {
+    expect(askKind(ask('Bash'))).toBe('bash');
     expect(askKind(ask('shell', {}, { toolKind: 'bash' }))).toBe('bash');
-    expect(askKind(ask('Grep'))).toBe('search');
-    expect(askKind(ask('mcp__tracker__create_issue'))).toBe('mcp');
-    expect(askKind(ask('create_issue', {}, { mcpServer: { name: 'tracker' } }))).toBe('mcp');
+    expect(askKind(ask('create_issue', {}, { toolKind: 'mcp', mcpServer: { name: 'tracker' } }))).toBe('mcp');
+    // A kind the runtime did not name is `other`, whatever the tool is called.
+    expect(askKind(ask('Grep', {}, { toolKind: undefined }))).toBe('other');
     expect(askKind(ask('Frobnicate'))).toBe('other');
     expect(askKind(ask('Frobnicate', {}, { toolKind: 'nonsense' }))).toBe('other');
   });
@@ -200,22 +220,46 @@ describe('"Always allow…"', () => {
   });
 });
 
-describe('keys', () => {
-  it('answer nothing until the card was on screen SETTLE_MS, and never approve a guarded card', () => {
-    expect(SETTLE_MS).toBe(700);
-    const open = cardGuard(ask('Bash'));
-    expect(canKey(open, 1000, 1000 + 699)).toBe(false);
-    expect(canKey(open, 1000, 1000 + 700)).toBe(true);
+describe('guards', () => {
+  it('take every key that approves from a careful permission card, with a line per reason', () => {
+    expect(cardGuard(ask('Bash'))).toEqual({ keyApprove: true, denyFirst: false, why: [] });
     const hidden = cardGuard(ask('Bash', { command: 'echo a\u202eb' }));
-    expect(hidden).toMatchObject({ keyApprove: false, why: 'hidden' });
-    expect(canKey(hidden, 0, 10_000)).toBe(false);
+    expect(hidden).toEqual({ keyApprove: false, denyFirst: true, why: ['hidden'] });
+    const all = ask(
+      'Bash',
+      { command: 'echo a\u200bb' },
+      { requiresUserInteraction: true, defaultToNo: true },
+    );
+    expect(cardGuard(all).why).toEqual(['hidden', 'interaction', 'defaultToNo']);
+    expect(cardLines(all, { cwd: null, agent: null })).toEqual([
+      { kind: 'guard', why: 'hidden' },
+      { kind: 'guard', why: 'interaction' },
+      { kind: 'guard', why: 'defaultToNo' },
+    ]);
+    const t = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
+      Object.entries(values).reduce((s: string, [k, v]) => s.replace(`{${k}}`, String(v)), en[key]);
+    expect(guardText('hidden', t)).toBe('Holds hidden characters, shown as codes');
+    expect(guardText('interaction', t)).toBe('Claude asks you to decide this yourself');
+    expect(guardText('defaultToNo', t)).toBe('Claude suggests denying this');
+  });
+
+  it('guard a plan that hides characters or that the CLI advises against, not one it only asks', () => {
+    const plan = (input: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+      ({
+        ...ask('ExitPlanMode', input, { requiresUserInteraction: true, ...extra }),
+        kind: { type: 'planApproval' },
+      }) as InteractionRequest;
+    expect(cardGuard(plan({ plan: '1. Read' }))).toEqual({ keyApprove: true, denyFirst: false, why: [] });
+    expect(cardLines(plan({ plan: '1. Read' }), { cwd: null, agent: null })).toEqual([]);
+    const hidden = plan({ plan: '1. Read\u{E0041}' });
+    expect(cardGuard(hidden)).toEqual({ keyApprove: false, denyFirst: true, why: ['hidden'] });
+    expect(cardLines(hidden, { cwd: null, agent: null })).toEqual([{ kind: 'guard', why: 'hidden' }]);
+    expect(cardGuard(plan({ plan: 'x' }, { defaultToNo: true })).why).toEqual(['defaultToNo']);
     // A question is answered with the user's own choices: the key may send them.
     const question = cardGuard({
-      ...ask('AskUserQuestion', {}, { requiresUserInteraction: true }),
+      ...ask('AskUserQuestion', {}, { requiresUserInteraction: true, hiddenCharacters: true }),
       kind: { type: 'question' },
     });
-    expect(question).toEqual({ keyApprove: true, denyFirst: false, why: null });
-    // A refusal needs only the time.
-    expect(canKey(null, 0, SETTLE_MS)).toBe(true);
+    expect(question).toEqual({ keyApprove: true, denyFirst: false, why: [] });
   });
 });
