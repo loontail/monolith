@@ -27,7 +27,7 @@ use monolith_hosts::create::{self, CreateError, NewRepo};
 
 use super::invalid;
 use super::journal::Kind;
-use super::local::{Answers, Ctx, Fail, Outcome, Res, carried, done, ended, in_progress, unfinished};
+use super::local::{Answers, Ctx, Fail, Outcome, Res, autostashed, done, ended, in_progress, unfinished};
 use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
@@ -133,7 +133,7 @@ fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     let label = format!("{remote}/{}", short(&from));
     let before = ctx.head()?;
     let roots = &ctx.o.checkout.roots;
-    carried(ctx, answers, &label, || {
+    autostashed(ctx, answers, &label, || {
         let end = ctx.run(false, |r| ctx.git().pull(roots, mode, r))?;
         ended(ctx, Kind::Pull, &label, before.clone(), end)
     })

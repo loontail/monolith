@@ -87,8 +87,15 @@ fn fetch_brings_their_commits_and_pull_rebases_mine_on_top_with_my_merges_kept()
     r.f.git(&r.f.repo, &["switch", "-q", "main"]);
     r.f.git(&r.f.repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
     r.f.write("src/lib.rs", "pub fn g() {}\n");
+    // A staged change comes back staged; one that was not staged comes back so (git's own
+    // autostash brings both back unstaged).
+    r.f.write("staged.txt", "staged\n");
+    r.f.git(&r.f.repo, &["add", "staged.txt"]);
     let (d, note) = done(r.op(GitOp::Pull));
     assert_eq!(note, None);
+    let status = r.f.git(&r.f.repo, &["status", "--porcelain", "--", "staged.txt", "src/lib.rs"]);
+    assert_eq!(status, "M src/lib.rs\nA  staged.txt");
+    assert_eq!(r.f.git(&r.f.repo, &["stash", "list"]), "", "nothing waits in a stash");
     assert_eq!((d.brief.ahead, d.brief.behind), (2, 0));
     assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%s"]), "Merge side");
     assert_eq!(r.f.git(&r.f.repo, &["rev-parse", "HEAD^2^"]).len(), 40, "the merge is a merge still");
@@ -123,7 +130,7 @@ fn pull_by_merge_follows_the_setting_and_says_when_put_aside_changes_did_not_fit
     r.f.write("README.md", "# mine, not committed\n");
     r.theirs("README.md", "# theirs again\n");
     let (_, note) = done(r.op(GitOp::Pull));
-    assert_eq!(note, Some(OpNote::AutostashConflict));
+    assert_eq!(note, Some(OpNote::CarryConflict));
     assert!(!r.f.git(&r.f.repo, &["stash", "list"]).is_empty(), "the change waits in a stash");
 }
 

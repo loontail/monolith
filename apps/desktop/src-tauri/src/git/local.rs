@@ -801,9 +801,40 @@ pub(super) fn carried(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl 
         ctx.record(Kind::StashPush, &entry);
     }
     let out = f();
+    brought_back(ctx, stash.filter(|_| carry), out, kept)
+}
+
+/// Pull and rebase put the changed tracked files aside by themselves, as git's own autostash
+/// does, and bring them back with what was staged staged again: git's autostash brings all of it
+/// back unstaged. Untracked files stay for git, which asks about those in its way; an answer to
+/// that question is `carried`'s. Files Monolith never touches stay where they are.
+pub(super) fn autostashed(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl FnOnce() -> Res) -> Res {
+    if answers.carry().is_some() {
+        return carried(ctx, answers, label, f);
+    }
+    let all = changes(ctx)?;
+    let kept = all.kept_out(false);
+    let mut paths: Vec<String> = Vec::new();
+    for c in all.files.into_iter().filter(|c| !c.untracked) {
+        paths.push(c.path);
+        paths.extend(c.from);
+    }
+    if paths.is_empty() {
+        return f();
+    }
+    let message = format!("Before {label}");
+    let new = NewStash { message: Some(&message), paths: Some(&paths), staged: false };
+    let stash = ctx.run(true, |r| ctx.git().stash_push(ctx.dir(), &new, r))?;
+    let out = f();
+    brought_back(ctx, stash, out, kept)
+}
+
+/// The changes `stash` put aside for `out` come back; what does not fit, or waits for an
+/// operation that stopped, stays in the stash, and the note says so.
+fn brought_back(ctx: &Ctx<'_>, stash: Option<String>, out: Res, kept: Vec<String>) -> Res {
     // What stopped on conflicts finishes first; the changes wait in the stash until then.
     let stopped = matches!(in_progress(ctx), Ok(Some(_)));
-    let back = match stash.filter(|_| carry) {
+    let back = match stash {
         Some(_) if stopped => Some(OpNote::CarryConflict),
         Some(oid) => match ctx.rescue(|r| ctx.git().stash_apply(&ctx.o.checkout.roots, &oid, true, r)) {
             Ok(false) => None,
@@ -978,12 +1009,10 @@ fn merge(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     })
 }
 
-/// Git's own autostash takes the changed files along; what is in the way untracked a stash of the
-/// user's answer takes.
 fn rebase(ctx: &Ctx<'_>, onto: &str, answer: Answers<'_>) -> Res {
     let full = ctx.git().full_ref(ctx.dir(), onto)?.ok_or_else(|| gone_fail(onto))?;
     let before = ctx.head()?;
-    carried(ctx, answer, onto, || {
+    autostashed(ctx, answer, onto, || {
         let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &full, r))?;
         ended(ctx, Kind::Rebase, onto, before.clone(), end)
     })

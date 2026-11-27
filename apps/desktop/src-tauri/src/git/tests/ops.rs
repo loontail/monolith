@@ -478,6 +478,29 @@ fn which_parent_stays_and_the_changes_in_the_way_are_asked_one_after_the_other()
 }
 
 #[test]
+fn a_rebase_brings_staged_changes_back_staged() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.git(&f.repo, &["switch", "-q", "-c", "side"]);
+    f.write("s.txt", "s\n");
+    f.commit(&f.repo, "side");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("m.txt", "m\n");
+    f.commit(&f.repo, "main");
+    f.write("m.txt", "m, staged\n");
+    f.git(&f.repo, &["add", "m.txt"]);
+    f.write("m.txt", "m, staged, then more\n");
+    f.write("u.txt", "untracked\n");
+    let (_, note) = done(f.op(&id, GitOp::Rebase { onto: "side".into() }));
+    assert_eq!(note, None);
+    assert_eq!(f.git(&f.repo, &["log", "--format=%s", "-2"]), "main\nside");
+    assert_eq!(f.git(&f.repo, &["status", "--porcelain"]), "MM m.txt\n?? u.txt");
+    assert_eq!(f.git(&f.repo, &["show", ":m.txt"]), "m, staged");
+    assert_eq!(read(&f, "m.txt"), "m, staged, then more\n");
+    assert_eq!(f.git(&f.repo, &["stash", "list"]), "", "nothing waits in a stash");
+}
+
+#[test]
 fn an_untracked_file_in_the_way_of_a_rebase_is_put_aside() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
