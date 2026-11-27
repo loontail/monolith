@@ -261,6 +261,8 @@ export class HomeStore {
     // The project remembers the account now.
     this.#ctx.hooks.started?.();
     request.onStarted?.(session.id);
+    // The worktree's own trust is behind the start: its setup may run now, beside the chat.
+    if (result.data.setup) this.#ctx.hooks.setupDue?.(result.data.setup, request.projectId);
     return { status: 'ok', data: session.id };
   }
 

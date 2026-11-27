@@ -63,6 +63,7 @@ function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
     includesTotal: 1,
     ports: { start: 41000, count: 10 },
     cliWorktrees: [],
+    run: null,
     ...extra,
   };
 }
@@ -469,7 +470,7 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
     const start = vi
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))
-      .mockResolvedValueOnce(ok({ sessionId: 's1' }));
+      .mockResolvedValueOnce(ok({ sessionId: 's1', setup: 'w1' }));
     const send = vi.fn(async () => ok({ queued: false, held: false, reason: null, itemId: null }));
     const rt: Runtime = {
       ...notConnected,
@@ -485,6 +486,7 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
       reloadSessions: vi.fn(async () => {}),
       patchSession: vi.fn(),
       projectOf: vi.fn(() => 'p1'),
+      setupDue: vi.fn(),
     };
     const store = new SessionsStore(
       () => rt,
@@ -494,6 +496,8 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
     expect(await store.start(request({ worktreeId: 'w1' }))).toBeNull();
     expect(start).toHaveBeenCalledWith('p1', 'a1', DEFAULT_OPTIONS, expect.any(Function), 'w1');
     await settle();
+    // No setup before the worktree's own trust (git-profiles.md 6.16).
+    expect(hooks.setupDue).not.toHaveBeenCalled();
     expect(store.trust).toMatchObject({ projectId: 'p1', worktreeId: 'w1', then: 'start' });
     expect(rt.trust.status).toHaveBeenCalledWith('p1', null, 'w1');
     expect(await store.acceptTrust()).toBe(true);
@@ -501,6 +505,24 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
     expect(start).toHaveBeenCalledTimes(2);
     expect(start.mock.calls[1]?.[4]).toBe('w1');
     expect(send).toHaveBeenCalledTimes(1);
+    // The start the core answered with `setup`: the worktree's setup opens, once.
+    expect(hooks.setupDue).toHaveBeenCalledExactlyOnceWith('w1', 'p1');
+  });
+
+  it('opens a setup that was due before anything could open it, once', () => {
+    const store = new WorktreesStore(() => notConnected, {
+      start: async () => null,
+      askTrust: () => {},
+      notify: () => {},
+      t: (key) => key,
+    });
+    store.setupDue('w1', 'p1');
+    const open = vi.fn();
+    store.onSetup(open);
+    expect(open).toHaveBeenCalledExactlyOnceWith('w1', 'p1');
+    store.setupDue('w2', 'p1');
+    expect(open).toHaveBeenLastCalledWith('w2', 'p1');
+    expect(open).toHaveBeenCalledTimes(2);
   });
 });
 

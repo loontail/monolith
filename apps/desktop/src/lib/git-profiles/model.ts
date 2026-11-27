@@ -73,18 +73,28 @@ export function profileOfEmail(profiles: readonly GitProfileView[], email: strin
 
 // ---- A repository's chip and its menu ----
 
-/** What the chip of a repository shows (2.3); `unknown` while its identity is not read yet. */
+/**
+ * What the chip of a repository shows (2.3); `unknown` while its identity is not read yet, or while
+ * the profile it names is not, because the list of profiles is not (`listed` false: on its way, or it
+ * failed). A repository with a profile is never shown as its own settings then: picking those would
+ * clear the profile.
+ */
 export type ChipFace =
   | { readonly kind: 'profile'; readonly profile: GitProfileView }
   | { readonly kind: 'own'; readonly letters: string; readonly label: string }
   | { readonly kind: 'none' }
   | { readonly kind: 'unknown' };
 
-export function chipFace(identity: RepoIdentity | null, profiles: readonly GitProfileView[]): ChipFace {
+export function chipFace(
+  identity: RepoIdentity | null,
+  profiles: readonly GitProfileView[],
+  listed = true,
+): ChipFace {
   if (!identity) return { kind: 'unknown' };
   if (identity.source === 'none') return { kind: 'none' };
   const profile = identity.profileId ? profiles.find((p) => p.id === identity.profileId) : undefined;
   if (profile && identity.source !== 'own') return { kind: 'profile', profile };
+  if (identity.profileId && identity.source !== 'own' && !listed) return { kind: 'unknown' };
   const label = identity.name.trim() || identity.email.trim();
   return label === '' ? { kind: 'none' } : { kind: 'own', letters: personLetters(label), label };
 }
@@ -146,8 +156,9 @@ export function menuRows(
   identity: RepoIdentity | null,
   profiles: readonly GitProfileView[],
   words: RowWords,
+  listed = true,
 ): { rows: MenuRow[]; current: string | null } {
-  const face = chipFace(identity, profiles);
+  const face = chipFace(identity, profiles, listed);
   const rows: MenuRow[] = [];
   if (face.kind === 'own' && identity)
     rows.push({

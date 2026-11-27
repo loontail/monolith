@@ -735,6 +735,21 @@ export class GitProjects {
     return this.#folder(id, 'trust', () => this.#deps.api.gitTrustFolder(id, path));
   }
 
+  /** Takes that back (Settings › Projects): Monolith's git refuses the folder again. */
+  async untrust(id: string, path: string): Promise<boolean> {
+    return this.#folder(id, 'trust', () => this.#deps.api.gitUntrustFolder(id, path));
+  }
+
+  /** The folders of other Windows users that are trusted in a project, or why they cannot be read. */
+  async trustedFolders(id: string): Promise<{ folders: string[] } | { error: GitError }> {
+    try {
+      const r = await this.#deps.api.gitTrustedFolders(id);
+      return r.status === 'ok' ? { folders: r.data } : { error: r.error };
+    } catch (e) {
+      return { error: errorOf(e) };
+    }
+  }
+
   async #folder(
     id: string,
     busy: 'create' | 'trust',
