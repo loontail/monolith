@@ -186,6 +186,10 @@ describe('acting on lines (6.8)', () => {
     // Staged and committed meanwhile: it is not shown all added, and no line of it is staged as new.
     repo.take(repoDetail({ files: [change('a.rs', { group: 'staged', letter: 'A' })] }));
     expect(doc.source).toEqual({ kind: 'unstaged', path: 'a.rs', from: null });
+    // Read again, the same diff is the same: nothing that follows it starts over.
+    const shown = doc.source;
+    repo.take(repoDetail({ files: [change('a.rs', { group: 'staged', letter: 'A' })] }));
+    expect(doc.source).toBe(shown);
     await doc.read();
     expect(asked.at(-1)).toEqual({ kind: 'unstaged', path: 'a.rs', from: null });
 
