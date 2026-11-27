@@ -88,9 +88,13 @@ describe('a pick list with its own field', () => {
     const field = $('[role="combobox"]');
     const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
     expect(list?.getAttribute('role')).toBe('listbox');
-    expect(list?.querySelector('[role="option"]')?.id).toBe(field.getAttribute('aria-activedescendant'));
-    // A list box holds rows only: the words are no live region there (axe, aria-required-children).
-    expect(list?.querySelector('[aria-live]')).toBeNull();
+    expect(list?.querySelector('[role="option"][data-pick-row]')?.id).toBe(
+      field.getAttribute('aria-activedescendant'),
+    );
+    // A list box holds rows only (axe, aria-required-children): the words are one that cannot be
+    // picked, and still say themselves.
+    const words = list?.querySelector('[aria-live]');
+    expect([words?.getAttribute('role'), words?.getAttribute('aria-disabled')]).toEqual(['option', 'true']);
     await press('Enter');
     expect(seen).toEqual(['new']);
     await press('Escape');
