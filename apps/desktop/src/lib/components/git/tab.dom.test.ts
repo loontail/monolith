@@ -1,5 +1,6 @@
-// Parts of the Git tab in a DOM (docs/design/redesign/git.md 5.4, quality.md 1.3): Esc in its fields leaves
-// for a defined place, never for the page.
+// Parts of the Git tab in a DOM (docs/design/redesign/git.md 2.1, 5.4; quality.md 1.2, 1.3): Esc in its
+// fields leaves for a defined place, never for the page; a short commit column lets the commit block
+// scroll with the files.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -53,3 +54,39 @@ describe('Esc', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('listbox');
   });
 });
+
+describe('the commit block', () => {
+  it('stays at the foot of a tall column and scrolls with the files of a short one', async () => {
+    const tall = await measured(800);
+    expect(tall.classList.contains('sticky')).toBe(true);
+    await cleanup();
+    const short = await measured(250);
+    expect(short.classList.contains('static')).toBe(true);
+  });
+});
+
+/** The commit block of a tab's pane `height` high, the block 215 high (the drawn one). */
+async function measured(height: number): Promise<HTMLElement> {
+  const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+  const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches('[data-git-pane]') ? height : (client?.get?.call(this) ?? 0);
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches('[data-foot]') ? 215 : (offset?.get?.call(this) ?? 0);
+    },
+  });
+  try {
+    show(WorkingPane, { projectId: ATLAS, repo, where: 'tab' });
+    await settle();
+    return $('[data-git-pane="tab"] > [data-foot]');
+  } finally {
+    if (client) Object.defineProperty(HTMLElement.prototype, 'clientHeight', client);
+    if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+  }
+}

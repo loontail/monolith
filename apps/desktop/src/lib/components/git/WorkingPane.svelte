@@ -35,6 +35,21 @@
   const picked = new PaneSelection();
 
   let lists = $state<HTMLElement>();
+  let body = $state<HTMLElement | null>(null);
+  /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
+  const ROOM = 132;
+  let short = $state(false);
+  $effect(() => {
+    const pane = body;
+    const foot = pane?.querySelector<HTMLElement>(':scope > [data-foot]');
+    if (!pane || !foot) return;
+    const look = () => (short = pane.clientHeight < foot.offsetHeight + ROOM);
+    const sizes = new ResizeObserver(look);
+    sizes.observe(pane);
+    sizes.observe(foot);
+    look();
+    return () => sizes.disconnect();
+  });
   let groups = $derived(repo.groups);
   let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
   let empty = $derived(order.length === 0);
@@ -174,7 +189,7 @@
   }
 </script>
 
-<PanelBody data-git-scroll data-git-pane={where} data-measure="git-pane">
+<PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane">
   {#if where === 'panel'}<OpStrip {projectId} {repo} look="notice" />{/if}
   {#if repo.detail === null && repo.error}
     <ErrorState
@@ -266,7 +281,7 @@
       </ContextMenu.Content>
     </ContextMenu.Root>
   {/if}
-  <StickyFoot>
+  <StickyFoot class={short ? 'static' : undefined}>
     <CommitBlock {repo} />
   </StickyFoot>
 </PanelBody>
