@@ -8,6 +8,7 @@ import {
   characters,
   covers,
   hexDump,
+  mergeNotes,
   MAX_SCROLL,
   noteKey,
   pictureBlob,
@@ -136,6 +137,27 @@ describe('words', () => {
     ])
       expect(en[problemKey(code)], String(code)).toBeTruthy();
     expect(problemKey('denied')).toBe('preview.problem.other');
+  });
+
+  it('a note a file and its table both give is one, with the counts added', () => {
+    // Parquet: a column of a type not read (the file) and a column that could not be read (the page).
+    expect(
+      mergeNotes(
+        [
+          { code: 'columnsNotShown', count: 1 },
+          { code: 'walNotRead', count: 0 },
+        ],
+        [
+          { code: 'truncated', count: 0 },
+          { code: 'columnsNotShown', count: 2 },
+        ],
+      ),
+    ).toEqual([
+      { code: 'columnsNotShown', count: 3 },
+      { code: 'walNotRead', count: 0 },
+      { code: 'truncated', count: 0 },
+    ]);
+    expect(mergeNotes([], [])).toEqual([]);
   });
 });
 

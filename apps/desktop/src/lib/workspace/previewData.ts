@@ -61,6 +61,16 @@ export function noteKey(note: PreviewNote): MessageKey {
   return `preview.note.${note.code}` as MessageKey;
 }
 
+/** Notes of several levels (a file's and its table's) as one each: the counts of a code add up. */
+export function mergeNotes(...lists: readonly (readonly PreviewNote[])[]): PreviewNote[] {
+  const byCode = new Map<string, PreviewNote>();
+  for (const note of lists.flat()) {
+    const have = byCode.get(note.code);
+    byCode.set(note.code, have ? { ...have, count: have.count + note.count } : note);
+  }
+  return [...byCode.values()];
+}
+
 /** Why a file is not shown, from the core's error code. */
 export function problemKey(code: string | null | undefined): MessageKey {
   switch (code) {

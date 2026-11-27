@@ -12,7 +12,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
-  import { noteKey } from '$lib/workspace/previewData';
+  import { mergeNotes, noteKey } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import { columnWidths } from '$lib/workspace/table';
   import DataGrid from './DataGrid.svelte';
@@ -131,7 +131,7 @@
   let table = $derived(tables?.tables[current] ?? null);
   let several = $derived((tables?.tables.length ?? 0) > 1);
   let notes = $derived(
-    [...(tables?.notes ?? []), ...(first?.notes ?? [])].map((n) => ({
+    mergeNotes(tables?.notes ?? [], first?.notes ?? []).map((n) => ({
       id: n.code,
       text: t(noteKey(n), { count: n.count }),
     })),
