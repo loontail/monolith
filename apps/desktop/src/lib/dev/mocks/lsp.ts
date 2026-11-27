@@ -2,7 +2,9 @@
 // catalog (crates/monolith-lsp-manager/catalog/servers.toml) with a store in memory and installs that
 // advance on a timer (the simulated network). Nothing here fetches. Paths use placeholders. With
 // `ref` there are the languages the picture lists, Rust, TypeScript and Svelte have their servers,
-// and a host in memory runs them.
+// and a host in memory runs them: it answers `initialize`, reports problems (`lang-problems`: the
+// ones drawn in session.rs) and finds references to the word at the caret in the files opened on it. `lang-local` puts the
+// servers' programs into the project's folder, so they wait for the user's Review.
 
 import type { LspLanguage, LspOverview, LspPort, LspProgress } from '$lib/lsp/port';
 import { useLspPort } from '$lib/lsp/port';
@@ -296,10 +298,30 @@ function port(world: MockWorld, languages: Languages): LspPort {
   };
 }
 
-/** What the mock server says of a text (`lsp-problems`): an `expect` is a warning, a cast an error. */
+interface Place {
+  line: number;
+  character: number;
+}
+
+/** Where `word` stands in `text`, as LSP ranges (UTF-16 columns). */
+function places(text: string, word: string): { start: Place; end: Place }[] {
+  if (!word) return [];
+  const out: { start: Place; end: Place }[] = [];
+  const pattern = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b`, 'gu');
+  text.split(/\r\n|\r|\n/u).forEach((line, n) => {
+    for (const m of line.matchAll(pattern))
+      out.push({
+        start: { line: n, character: m.index },
+        end: { line: n, character: m.index + word.length },
+      });
+  });
+  return out;
+}
+
+/** What the mock server says of a text (`lang-problems`): an `expect` is a warning, a cast an error. */
 function problemsOf(text: string): unknown[] {
   const out: unknown[] = [];
-  text.split('\n').forEach((line, i) => {
+  text.split(/\r\n|\r|\n/u).forEach((line, i) => {
     const expect = line.indexOf('.expect(');
     if (expect >= 0)
       out.push({
@@ -322,102 +344,115 @@ function problemsOf(text: string): unknown[] {
   return out;
 }
 
-/** The documents the mock server was given, by URI. */
-const texts = new Map<string, string>();
-
-/** Every whole-word use of the word at the position, in the documents it was given. */
-function referencesOf(params: Record<string, unknown>): unknown[] {
-  const doc = params.textDocument as { uri: string };
-  const at = params.position as { line: number; character: number };
-  const line = texts.get(doc.uri)?.split('\n')[at.line] ?? '';
-  let found = '';
-  for (const m of line.matchAll(/\w+/gu))
-    if ((m.index ?? 0) <= at.character && at.character <= (m.index ?? 0) + m[0].length) found = m[0];
-  if (!found) return [];
-  const out: unknown[] = [];
-  for (const [uri, text] of texts)
-    text.split('\n').forEach((l, i) => {
-      for (const m of l.matchAll(new RegExp(`\\b${found}\\b`, 'gu'))) {
-        const from = m.index ?? 0;
-        out.push({
-          uri,
-          range: { start: { line: i, character: from }, end: { line: i, character: from + found.length } },
-        });
-      }
-    });
-  return out;
+/** The word at a place of a text. */
+function wordAt(text: string, at: Place): string {
+  const line = text.split(/\r\n|\r|\n/u)[at.line] ?? '';
+  const left = /\w*$/u.exec(line.slice(0, at.character))?.[0] ?? '';
+  const right = /^\w*/u.exec(line.slice(at.character))?.[0] ?? '';
+  return left + right;
 }
 
-/** A host in memory: the installed server of a language starts and finds nothing to say, or with
- * `lsp-problems` some problems and the references of a word. */
+/** A host in memory: the installed server of a language starts, reports and finds references. */
 function host(world: MockWorld, languages: Languages): LspHostPort {
   const receivers = new Map<string, (body: ArrayBuffer) => void>();
+  /** The text of each file a host has open, by URI. */
+  const texts = new Map<string, string>();
+  /** Fingerprints the user reviewed and started, by folder. */
+  const reviewed = new Set<string>();
+  const local = world.flags.has('lang-local');
   const pathOf = ({ projectId, worktreeId }: LspFolder): string =>
     world.folders.get(worktreeId ?? '') ?? world.projects.find((p) => p.id === projectId)?.path ?? '';
   const preview = (language: string, folder: LspFolder): LaunchPreview | null => {
     const l = languages.get(language);
     if (!l?.version || !l.on) return null;
+    const place = pathOf(folder);
     const launch = {
       server: l.server,
       name: l.name,
-      program: `${HOME}\\${l.server}\\${l.version}\\${l.server}.exe`,
-      args: [],
+      program: local
+        ? `${place}\\tools\\${l.server}.exe`
+        : `${HOME}\\${l.server}\\${l.version}\\${l.server}.exe`,
+      args: local ? ['--stdio'] : [],
       envAdditions: [],
       version: l.version,
       source: 'managed' as const,
     };
+    const confirmed = local && reviewed.has(`${l.server}|${place}`);
     return {
       launch,
       fingerprint: l.server,
-      folder: pathOf(folder),
+      folder: place,
       trusted: world.trusted.has(folder.worktreeId ?? folder.projectId),
-      confirmed: true,
-      projectLocal: false,
+      confirmed,
+      projectLocal: local,
+      needsConfirm: local && !confirmed,
     };
   };
   const none = (language: string) => fail('notInstalled', `no language server for ${language}`);
-  const previewed = async (language: string, folder: LspFolder) => {
-    const found = preview(language, folder);
-    return found ? ok(found) : none(language);
+  const send = (hostId: string, message: unknown) => {
+    const body = new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', ...(message as object) }));
+    receivers.get(hostId)?.(body.buffer as ArrayBuffer);
+  };
+  /** What the server finds in a file's text, on every open and change. */
+  const report = (hostId: string, uri: string, text: string) => {
+    if (!world.flags.has('lang-problems')) return;
+    send(hostId, {
+      method: 'textDocument/publishDiagnostics',
+      params: { uri, diagnostics: problemsOf(text) },
+    });
   };
   return {
-    preview: previewed,
-    confirm: previewed,
+    preview: async (language, folder) => {
+      const found = preview(language, folder);
+      return found ? ok(found) : none(language);
+    },
+    confirm: async (language, folder, fingerprint) => {
+      const found = preview(language, folder);
+      if (!found) return none(language);
+      if (!found.trusted) return fail('trustRequired', 'The folder is not trusted yet.');
+      if (found.fingerprint !== fingerprint) return fail('launchChanged', 'the launch changed');
+      if (!found.projectLocal) return fail('notNeeded', 'this server starts without a confirmation');
+      reviewed.add(`${found.launch.server}|${found.folder}`);
+      return ok({ ...found, confirmed: true, needsConfirm: false });
+    },
     start: async (language, folder, onMessage, onEvent) => {
       const found = preview(language, folder);
       if (!found) return none(language);
+      if (!found.trusted) return fail('trustRequired', 'The folder is not trusted yet.');
+      if (found.needsConfirm) return fail('confirmationNeeded', 'review the program first');
       const hostId = `lsp-${world.nextId()}`;
       receivers.set(hostId, onMessage);
       if (world.flags.has('lang-crashed')) later(50, () => onEvent({ kind: 'exited', code: 101 }));
       return ok({ hostId, launch: found.launch, attached: false });
     },
     send: async (hostId, message) => {
-      const { id, method, params } = JSON.parse(message) as {
+      const m = JSON.parse(message) as {
         id?: number | string;
         method?: string;
         params?: Record<string, unknown>;
       };
-      const say = (body: unknown) =>
-        receivers.get(hostId)?.(new TextEncoder().encode(JSON.stringify(body)).buffer as ArrayBuffer);
-      const talks = world.flags.has('lsp-problems');
-      if (talks && (method === 'textDocument/didOpen' || method === 'textDocument/didChange')) {
-        const doc = params?.textDocument as { uri: string; text?: string };
-        const changes = params?.contentChanges as { text: string }[] | undefined;
-        const text = doc.text ?? changes?.at(-1)?.text ?? '';
-        texts.set(doc.uri, text);
-        say({
-          jsonrpc: '2.0',
-          method: 'textDocument/publishDiagnostics',
-          params: { uri: doc.uri, diagnostics: problemsOf(text) },
-        });
+      const doc = (m.params?.textDocument ?? {}) as { uri?: string; text?: string };
+      if (m.method === 'textDocument/didOpen' && doc.uri && typeof doc.text === 'string') {
+        texts.set(doc.uri, doc.text);
+        report(hostId, doc.uri, doc.text);
       }
-      if (id !== undefined && method) {
-        let result: unknown = null;
-        if (method === 'initialize')
-          result = { capabilities: talks ? { textDocumentSync: 1, referencesProvider: true } : {} };
-        else if (method === 'textDocument/references' && talks) result = referencesOf(params ?? {});
-        say({ jsonrpc: '2.0', id, result });
+      if (m.method === 'textDocument/didChange' && doc.uri) {
+        const changes = (m.params?.contentChanges ?? []) as { range?: unknown; text: string }[];
+        const whole = changes.findLast((c) => c.range === undefined);
+        if (whole) {
+          texts.set(doc.uri, whole.text);
+          report(hostId, doc.uri, whole.text);
+        }
       }
+      if (m.id === undefined || !m.method) return ok(null);
+      let result: unknown = null;
+      if (m.method === 'initialize')
+        result = { capabilities: { textDocumentSync: 1, referencesProvider: true, hoverProvider: false } };
+      else if (m.method === 'textDocument/references' && doc.uri) {
+        const word = wordAt(texts.get(doc.uri) ?? '', m.params?.position as Place);
+        result = [...texts].flatMap(([uri, text]) => places(text, word).map((range) => ({ uri, range })));
+      }
+      send(hostId, { id: m.id, result });
       return ok(null);
     },
     stop: async (hostId) => {
@@ -440,7 +475,8 @@ export const lsp: MockArea = {
     'lang-crashed': 'every language server ends as it starts',
     'lang-slow': 'the languages are never read',
     'lang-unread': 'the languages cannot be read the first time',
-    'lsp-problems': 'with ref, the Rust server reports problems and answers references',
+    'lang-local': 'the language servers run a program inside the project folder (strip 14)',
+    'lang-problems': 'the Rust server reports the problems drawn in session.rs (an `expect`, a cast)',
   },
   init: (world) => {
     const languages = new Languages(world);

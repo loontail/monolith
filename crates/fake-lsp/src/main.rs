@@ -11,9 +11,9 @@
 //! - definition: the first `fn|def|function|class|struct|const <word>` in the open documents,
 //!   then in the files under the root (those come back as `file:///c%3A/…` URIs, the way
 //!   VS Code spells them, so the client's URI matching is exercised);
+//! - references: every whole-word occurrence in the open documents and the root's files;
 //! - rename: every whole-word occurrence in the open documents and the root's files; the new
 //!   name `outside_the_roots` adds an edit to a file beside the root (the client must refuse);
-//! - references: every whole-word occurrence of the word in the same files, as locations;
 //! - formatting: trailing whitespace removed, a final line break added;
 //! - code actions: "Replace `bad` with `good`" (an edit) and "Insert a header comment" (a
 //!   command that answers with a `workspace/applyEdit` request, i.e. a solicited edit).
@@ -26,12 +26,16 @@
 //! - `--show-document <uri>`: asks the client to show `<uri>` after `initialized`;
 //! - `--ignore-eof`: stays up after its input closes, as a stuck server would (only the host's
 //!   kill-on-close job can end it);
-//! - `--crash-on-open`: exits with code 3 at the first `didOpen` (the client's one restart).
+//! - `--crash-on-open`: exits with code 3 at the first `didOpen` (the client's one restart);
+//! - `--pull-diagnostics`: offers `textDocument/diagnostic` (LSP 3.17) and answers it with a
+//!   warning for every whole word `pulled` (`pull-word`), which it never pushes, as the Svelte
+//!   server keeps its compiler's errors for pull; an unchanged document is `unchanged`.
 //!
 //! Test hooks: the request `fake/echo` answers its params; `fake/state` answers what the
 //! server saw (the last `didOpen`'s length, the answers to its own requests, the open URIs);
-//! the notifications `fake/crash` and `fake/stderr` exit with 3 and write to stderr. A
-//! document containing `CRASH_NOW` also ends the server with 3.
+//! the notifications `fake/crash` and `fake/stderr` exit with 3 and write to stderr, and
+//! `fake/say` sends its params back as a `window/showMessage`. A document containing
+//! `CRASH_NOW` also ends the server with 3.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Write};
@@ -256,6 +260,7 @@ struct Doc {
 struct Opts {
     apply_edit_on_open: bool,
     crash_on_open: bool,
+    pull_diagnostics: bool,
     ignore_eof: bool,
     show_document: Option<String>,
 }
@@ -378,15 +383,20 @@ impl Server {
                     .and_then(uri_to_path)
                     .or_else(|| params["rootPath"].as_str().map(PathBuf::from));
                 self.root = root;
+                let pull = self
+                    .opts
+                    .pull_diagnostics
+                    .then(|| json!({ "interFileDependencies": false, "workspaceDiagnostics": false }));
                 Ok(json!({
                     "capabilities": {
+                        "diagnosticProvider": pull,
                         "textDocumentSync": 1,
                         "hoverProvider": true,
                         "completionProvider": { "triggerCharacters": ["."] },
                         "definitionProvider": true,
+                        "referencesProvider": true,
                         "signatureHelpProvider": { "triggerCharacters": ["("] },
                         "renameProvider": true,
-                        "referencesProvider": true,
                         "documentFormattingProvider": true,
                         "codeActionProvider": { "codeActionKinds": ["quickfix", "source"] },
                         "executeCommandProvider": { "commands": ["fake.insertHeader"] },
@@ -511,17 +521,47 @@ impl Server {
                 }
                 None => Value::Null,
             }),
-            "textDocument/references" => Ok(match self.word_at_params(&params) {
-                Some((_, word, _, _)) => {
-                    let mut found = Vec::new();
-                    for (uri, text) in self.corpus() {
-                        for (from, to) in occurrences(&text, &word) {
-                            found.push(json!({ "uri": uri, "range": range_of(&text, from, to) }));
+            "textDocument/diagnostic" if self.opts.pull_diagnostics => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                Ok(match self.docs.get(uri) {
+                    Some(doc) => {
+                        // The text's length is its version, enough for a test.
+                        let id = format!("r{}", doc.text.len());
+                        if params["previousResultId"].as_str() == Some(id.as_str()) {
+                            json!({ "kind": "unchanged", "resultId": id })
+                        } else {
+                            let items: Vec<Value> = occurrences(&doc.text, "pulled")
+                                .into_iter()
+                                .take(1000)
+                                .map(|(from, to)| {
+                                    json!({
+                                        "range": range_of(&doc.text, from, to),
+                                        "severity": 2,
+                                        "code": "pull-word",
+                                        "source": "fake-lsp",
+                                        "message": "`pulled` is reported on request",
+                                    })
+                                })
+                                .collect();
+                            json!({ "kind": "full", "resultId": id, "items": items })
                         }
                     }
-                    Value::Array(found)
-                }
-                None => Value::Null,
+                    None => json!({ "kind": "full", "items": [] }),
+                })
+            }
+            "textDocument/references" => Ok(match self.word_at_params(&params) {
+                Some((_, word, _, _)) => Value::Array(
+                    self.corpus()
+                        .into_iter()
+                        .flat_map(|(uri, text)| {
+                            occurrences(&text, &word)
+                                .into_iter()
+                                .map(|(from, to)| json!({ "uri": uri, "range": range_of(&text, from, to) }))
+                                .collect::<Vec<_>>()
+                        })
+                        .collect(),
+                ),
+                None => Value::Array(Vec::new()),
             }),
             "textDocument/rename" => match (self.word_at_params(&params), params["newName"].as_str()) {
                 (Some((_, word, _, _)), Some(new_name)) => {
@@ -620,6 +660,10 @@ impl Server {
                 eprintln!("{}", params["text"].as_str().unwrap_or_default());
                 return Flow::Go;
             }
+            "fake/say" => {
+                send(out, &json!({ "jsonrpc": "2.0", "method": "window/showMessage", "params": params }));
+                return Flow::Go;
+            }
             _ => Err((-32601, format!("fake-lsp does not handle {method}"))),
         };
         if let Some(id) = id {
@@ -643,6 +687,7 @@ fn main() {
             "--stderr" => eprintln!("{}", args.next().unwrap_or_default()),
             "--apply-edit-on-open" => server.opts.apply_edit_on_open = true,
             "--crash-on-open" => server.opts.crash_on_open = true,
+            "--pull-diagnostics" => server.opts.pull_diagnostics = true,
             "--ignore-eof" => server.opts.ignore_eof = true,
             "--show-document" => server.opts.show_document = args.next(),
             "--version" => {
