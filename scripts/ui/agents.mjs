@@ -49,13 +49,16 @@ const LIST = {
 const ONE = {
   'All agents': { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
   'the title': { at: `${PANEL} [data-agent-title]`, h: 22.1 },
+  // The ring stands at the title's edge, the words 8 px after it.
+  'the words of how it stands': { at: `${PANEL} [data-agent-state] > :last-child`, of: PANEL, x: 35 },
   'a fact': {
     at: `${PANEL} [data-agent-facts] [data-card] > :first-child`,
     h: 36,
     pad: '0px 13px',
   },
+  // The second, whose divider is part of its 36 px (the first has none).
   'a step': {
-    at: `${PANEL} [data-agent-step] > :first-child`,
+    at: `${PANEL} [data-agent-step] + [data-agent-step]`,
     h: 36,
     pad: '0px 13px',
   },
