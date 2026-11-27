@@ -308,12 +308,48 @@
 
   /** The tree's one stop for Tab: its focused row. */
   function onfocusin(event: FocusEvent): void {
+    inside = true;
     // The name box takes the focus back itself.
     if (event.target !== scroller || editing) return;
     const path =
       tree.focused && entries.some((r) => r.path === tree.focused) ? tree.focused : entries[0]?.path;
     if (path) void focusRow(path);
   }
+
+  function onfocusout(event: FocusEvent): void {
+    // Away from the tree (its menu or a question of it is not away).
+    const next = event.relatedTarget;
+    if (next instanceof Element && !scroller?.contains(next) && !next.closest('[data-overlay]'))
+      inside = false;
+  }
+
+  // ---- The focus outlives its row ----
+
+  /** The tree had the focus last. */
+  let inside = false;
+  /** The focused row, and where it stands among the rows. */
+  let held: { path: string; at: number } | null = null;
+
+  // The focused row went (deleted or moved, here or by another program): the focus, which went with
+  // it, goes on to the row in its place, unless the user put it somewhere else meanwhile.
+  $effect(() => {
+    const list = entries;
+    const path = tree.focused;
+    untrack(() => {
+      const at = path === null ? -1 : list.findIndex((r) => r.path === path);
+      const was = held;
+      held = path === null || at < 0 ? null : { path, at };
+      if (!was || was.path !== path || at >= 0 || !inside) return;
+      void tick().then(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== scroller) return;
+        const next = entries[Math.min(was.at, entries.length - 1)];
+        if (!next) return;
+        select(next.path, null);
+        void focusRow(next.path);
+      });
+    });
+  });
 
   // ---- The name box ----
 
@@ -595,8 +631,14 @@
       }
       followMove(from, to);
     }
-    for (const parent of new Set([...m.paths.map(parentOf), m.folder])) void tree.list(parent, true);
     if (m.folder) tree.expand(m.folder);
+    await Promise.all([...new Set([...m.paths.map(parentOf), m.folder])].map((p) => tree.list(p, true)));
+    // The focused row went with the move: the focus follows it to its new place.
+    await tick();
+    const now = document.activeElement;
+    const path = tree.focused;
+    if ((!now || now === document.body || now === scroller) && path && entries.some((r) => r.path === path))
+      void focusRow(path);
   }
 
   // ---- The menu ----
@@ -771,6 +813,7 @@
             {onscroll}
             {onkeydown}
             {onfocusin}
+            {onfocusout}
             onclick={(e) => {
               // A click beside the rows selects nothing.
               if (!(e.target as Element | null)?.closest('[data-file-row]')) tree.selected.clear();

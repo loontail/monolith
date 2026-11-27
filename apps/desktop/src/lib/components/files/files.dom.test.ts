@@ -120,7 +120,7 @@ describe('the tree’s Delete', () => {
     );
     tree.show(ROOT);
     show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
-    return { trashed };
+    return { trashed, there, tree };
   }
 
   const confirm = async () => {
@@ -136,6 +136,25 @@ describe('the tree’s Delete', () => {
   afterEach(() => {
     useWorkspace(workspaceBindings);
     layout.forceClose(layout.tabs.map((t) => t.id));
+  });
+
+  it('gives the focus on when another program deletes the focused file', async () => {
+    const { there, tree } = folderOf(['a.rs', 'b.rs', 'c.rs']);
+    await settle();
+    await click('[data-file-row="b.rs"]');
+    there.splice(there.indexOf('b.rs'), 1);
+    await tree.list('', true);
+    await settle();
+    expect(at().fileRow).toBe('c.rs');
+    // Elsewhere, the focus stays where the user put it.
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    there.splice(there.indexOf('c.rs'), 1);
+    await tree.list('', true);
+    await settle();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 
   it('gives the focus to the row that takes the place of the one that went, else the one before', async () => {
@@ -278,6 +297,21 @@ describe('the results by keys', () => {
     await press('Delete');
     expect(at().rowKey).toBeUndefined();
     expect(back).toBe(1);
+  });
+
+  it('gives the focus on when a change on disk drops the focused file', async () => {
+    const s = session();
+    s.files = [found('a.rs', 2), found('b.rs', 2)];
+    results(s);
+    await settle();
+    (document.querySelector('[data-find-results] [role="tree"]') as HTMLElement).focus();
+    await settle();
+    await press('ArrowDown');
+    expect(at().rowKey).toBe('l:a.rs\n1');
+    // The file matches no more: it leaves the list.
+    s.files = [found('b.rs', 2)];
+    await settle();
+    expect(at().rowKey).toBe('f:b.rs');
   });
 
   it('replaces one focused row after another with Ctrl Shift 1', async () => {
