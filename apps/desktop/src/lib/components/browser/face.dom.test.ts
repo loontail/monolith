@@ -11,6 +11,7 @@ import { en } from '$lib/i18n/en';
 import { browser } from '$lib/stores';
 import AddressField from './AddressField.svelte';
 import AskStrip from './AskStrip.svelte';
+import DownloadStrip from './DownloadStrip.svelte';
 import IdentityMenu from './IdentityMenu.svelte';
 import MoreMenu from './MoreMenu.svelte';
 import PageState from './PageState.svelte';
@@ -448,6 +449,31 @@ describe('what is known of the site (2.3)', () => {
     expect(other).toMatch(/^Embedded page\s*claude\.ai$/u);
   });
 
+  it('names each Forget by what it forgets, as Settings › Browser does', async () => {
+    useBrowserPort({
+      ...notConnectedBrowser,
+      available: true,
+      sites: async () => ({
+        status: 'ok',
+        data: [
+          { origin: 'http://localhost:5173', feature: 'camera', allow: true },
+          { origin: 'http://localhost:5173', feature: 'microphone', allow: true },
+          { origin: 'http://localhost:5173', feature: 'location', allow: false },
+        ],
+      }),
+    });
+    popover('http://localhost:5173/sessions');
+    await settle();
+    const forgets = all('[data-browser-site-row] button');
+    expect(forgets.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Forget: Camera, localhost:5173',
+      'Forget: Microphone, localhost:5173',
+      'Forget: Location, localhost:5173',
+    ]);
+    // What it shows on hover stays the one word.
+    expect(forgets.map((b) => b.dataset.tip)).toEqual(['Forget', 'Forget', 'Forget']);
+  });
+
   it('says nothing of a connection where nothing has arrived', async () => {
     // Refused on its way from a blank tab: only what was blocked is known.
     popover('about:blank', (p) => {
@@ -460,6 +486,33 @@ describe('what is known of the site (2.3)', () => {
     expect(document.querySelector('[data-browser-site-state]')).toBeNull();
     expect(text($('[data-browser-site-popover]'))).not.toMatch(/encrypted/iu);
     expect(head().classList.contains('text-attention')).toBe(false);
+  });
+});
+
+describe('downloads (2.6)', () => {
+  it('name their buttons by the file, as several stand together', async () => {
+    browser.status = status({ downloadsFolder: 'C:\\Users\\<user>\\Downloads' });
+    const of = (id: number, state: 'running' | 'done' | 'failed') => ({
+      id,
+      tab: 7,
+      fileName: `trace-${id}.zip`,
+      received: 1,
+      total: 2,
+      state,
+    });
+    for (const download of [of(1, 'running'), of(2, 'done'), of(3, 'failed')])
+      show(DownloadStrip, { download });
+    await settle();
+    const named = all('[data-browser-download] button').map((b) => [
+      b.getAttribute('aria-label'),
+      b.dataset.tip ?? text(b),
+    ]);
+    expect(named).toEqual([
+      ['Cancel: trace-1.zip', 'Cancel'],
+      ['Show in folder: trace-2.zip', 'Show in folder'],
+      ['Close: trace-2.zip', 'Close'],
+      ['Close: trace-3.zip', 'Close'],
+    ]);
   });
 });
 

@@ -30,7 +30,12 @@
       </span>
     </span>
     {#snippet actions()}
-      <Button size="strip" variant="ghost" onclick={() => void browser.cancelDownload(download.id)}>
+      <Button
+        size="strip"
+        variant="ghost"
+        aria-label={t('browser.download.cancelOf', { name: download.fileName })}
+        onclick={() => void browser.cancelDownload(download.id)}
+      >
         {t('browser.download.cancel')}
       </Button>
     {/snippet}
@@ -40,6 +45,7 @@
     icon={Check}
     tone="ok"
     onclose={() => browser.dismissDownload(download.id)}
+    closeLabel={t('browser.download.close', { name: download.fileName })}
     data-browser-download="done"
   >
     <span>
@@ -47,7 +53,12 @@
       {#if folder}<span class="text-muted">{t('browser.download.saved', { folder })}</span>{/if}
     </span>
     {#snippet actions()}
-      <Button size="strip" onclick={() => void browser.showDownload(download.id)} data-download-show>
+      <Button
+        size="strip"
+        aria-label={t('browser.download.showOf', { name: download.fileName })}
+        onclick={() => void browser.showDownload(download.id)}
+        data-download-show
+      >
         {t('browser.download.show')}
       </Button>
     {/snippet}
@@ -57,6 +68,7 @@
     icon={CircleX}
     tone="error"
     onclose={() => browser.dismissDownload(download.id)}
+    closeLabel={t('browser.download.close', { name: download.fileName })}
     data-browser-download="failed"
   >
     <span>

@@ -109,10 +109,13 @@ export const browser = area(['browser.'], {
   'browser.download.save': 'Save',
   'browser.download.saveAnyway': 'Save anyway',
   'browser.download.cancel': 'Cancel',
+  'browser.download.cancelOf': 'Cancel: {name}',
   'browser.download.saved': 'saved to {folder}',
   'browser.download.saving': '{done} of {total}',
   'browser.download.failed': 'was not saved completely',
   'browser.download.show': 'Show in folder',
+  'browser.download.showOf': 'Show in folder: {name}',
+  'browser.download.close': 'Close: {name}',
 
   'browser.find.placeholder': 'Find in page',
   'browser.find.count': '{active} of {count}',

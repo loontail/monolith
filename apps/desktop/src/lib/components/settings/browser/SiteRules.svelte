@@ -3,7 +3,7 @@
   // and that is remembered, over all profiles, with Forget. The profile's mark stands before the
   // feature only where more than one profile has answers.
   import { untrack } from 'svelte';
-  import { errorKey, FEATURE_LABEL, identityKey, siteOf, type Identity } from '$lib/browser/model';
+  import { errorKey, FEATURE_LABEL, identityKey, ruleSite, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import type { PageError } from '$lib/browser/store.svelte';
   import { EmptyState, IconButton, SettingRow, Skeleton } from '$lib/components/ui';
@@ -64,10 +64,6 @@
   }
 
   let several = $derived(new Set(given?.map((g) => identityKey(g.identity))).size > 1);
-  const host = (rule: SiteRule) => {
-    const site = siteOf(rule.origin);
-    return site.connection === 'plain' ? rule.origin : site.host || rule.origin;
-  };
   const keyOf = (g: Given) => `${identityKey(g.identity)}|${g.rule.origin}|${g.rule.feature}`;
 
   /** Why a Forget did not happen, by row; until the next Forget. */
@@ -111,7 +107,7 @@
     {@const feature = t(FEATURE_LABEL[g.rule.feature])}
     {@const key = keyOf(g)}
     <SettingRow
-      label={host(g.rule)}
+      label={ruleSite(g.rule.origin)}
       detail={failed[key]}
       detailTone="error"
       data-browser-site={g.rule.origin}
@@ -124,7 +120,7 @@
         icon={X}
         iconSize={15}
         label={t('browser.settings.forget')}
-        aria-label={t('browser.settings.forgetOf', { feature, host: host(g.rule) })}
+        aria-label={t('browser.settings.forgetOf', { feature, host: ruleSite(g.rule.origin) })}
         onclick={() => void forget(g)}
         data-browser-forget={key}
       />
