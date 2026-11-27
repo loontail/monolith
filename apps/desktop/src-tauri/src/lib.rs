@@ -57,6 +57,7 @@ mod webview_env;
 mod window;
 mod window_state;
 mod workspace;
+mod worktree_setup;
 mod worktrees;
 
 use std::sync::Arc;

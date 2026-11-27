@@ -261,11 +261,12 @@ async fn remove(
             crate::sessions::manage::forget(&rt, &chat.profile_id, &chat.id)?;
         }
         crate::trust::forget(&rt, &id)?;
-        // A chat that was started meanwhile keeps its project.
+        // A chat that was started meanwhile keeps its project, and its worktrees their setups' marks.
         rt.store.delete_project(&id).map_err(|e| match e {
             monolith_store::StoreError::InUse { .. } => CommandError::refused("hasChats", "this project has chats"),
             e => e.into(),
         })?;
+        crate::worktree_setup::forget_gone(&rt)?;
         let own = format!(".{id}");
         for key in rt.store.setting_keys("project.")?.into_iter().filter(|key| key.ends_with(&own)) {
             rt.store.setting_delete(&key)?;

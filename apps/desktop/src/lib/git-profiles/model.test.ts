@@ -183,6 +183,16 @@ describe('the chip and the menu of a repository', () => {
     expect(chipFace(identity({ profileId: 'gone' }), profiles).kind).toBe('own');
   });
 
+  it('waits for the profile a repository names while the list is not read', () => {
+    // On its way, or it failed: never the repository's own settings, whose pick would clear it.
+    expect(chipFace(identity(), [], false)).toEqual({ kind: 'unknown' });
+    expect(menuRows(identity(), [], WORDS, false)).toEqual({ rows: [], current: null });
+    // What needs no profile shows as it is.
+    expect(chipFace(identity({ source: 'own', profileId: null }), [], false).kind).toBe('own');
+    expect(chipFace(identity({ source: 'none', profileId: null }), [], false).kind).toBe('none');
+    expect(chipFace(identity(), profiles, false)).toEqual({ kind: 'profile', profile: profiles[1] });
+  });
+
   it('lists every profile with what a commit here gets, the current one checked', () => {
     const { rows, current } = menuRows(identity(), profiles, WORDS);
     expect(current).toBe('work');

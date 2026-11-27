@@ -40,6 +40,7 @@ import type {
   WorktreeRef,
 } from '$lib/git/api';
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
+import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
 import { ATLAS } from './reference';
 import { wait, type MockArea } from './registry';
@@ -467,12 +468,19 @@ export function setMockRepoIdentity(repoId: string, next: RepoIdentity): boolean
   return running?.setIdentity(repoId, next) ?? false;
 }
 
+/** A project's repositories as `git_project_identities` lists them (Settings › Projects). */
+export function mockProjectRepos(projectId: string): ProjectRepo[] {
+  return projectId === ATLAS ? (running?.projectRepos() ?? []) : [];
+}
+
 class MockGit {
   readonly repos: Repo[];
   readonly files: MockFiles;
   readonly #world: MockWorld;
   readonly #now: number;
   #folder: FolderState;
+  /** Folders of another Windows user the user let Monolith's git work in. */
+  #trusted: string[] = [];
   #channels = new Map<number, (event: GitEvent) => void>();
   #watch = 0;
   #op = 0;
@@ -567,6 +575,7 @@ class MockGit {
     if (on('git-worktree')) this.#worktree(main);
     if (on('git-none') || on('git-load')) this.#folder = { state: 'none' };
     if (on('git-foreign')) this.#folder = { state: 'notTrusted', path: 'C:\\src\\atlas' };
+    if (on('git-trusted-folder')) this.#trusted = ['C:\\src\\atlas\\vendor\\billing-sdk'];
     if (on('git-bare')) this.#folder = { state: 'bare' };
     if (on('git-damaged'))
       this.#folder = {
@@ -694,6 +703,19 @@ class MockGit {
       submodulesBehind: this.#world.flags.has('git-submodules') ? ['proto'] : [],
       fetchedAt: repo.fetchedAt,
     };
+  }
+
+  /** The repositories `git_project_identities` lists: none while the folder holds none. */
+  projectRepos(): ProjectRepo[] {
+    if (this.#folder.state !== 'ok') return [];
+    return this.repos.map((r) => ({
+      id: r.view.id,
+      name: r.view.name,
+      rel: r.view.rel,
+      kind: r.view.kind,
+      identity: r.identity,
+      error: null,
+    }));
   }
 
   setIdentity(repoId: string, next: RepoIdentity): boolean {
@@ -1562,10 +1584,20 @@ class MockGit {
         this.repos.push(main);
         return ok(this.list());
       },
-      gitTrustFolder: async () => {
+      gitTrustFolder: async (_project, path) => {
         await wait(150);
         this.#folder = { state: 'ok' };
+        this.#trusted = [...new Set([...this.#trusted, path])];
         this.repos.push(atlas(this.#now));
+        return ok(this.list());
+      },
+      gitTrustedFolders: async () => {
+        await wait(80);
+        return ok([...this.#trusted]);
+      },
+      gitUntrustFolder: async (_project, path) => {
+        await wait(150);
+        this.#trusted = this.#trusted.filter((p) => p !== path);
         return ok(this.list());
       },
       gitClone: async (_project, _url, _profile, channel) => {
@@ -1603,6 +1635,7 @@ export const git: MockArea = {
     'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
     'git-foreign': 'the folder belongs to another Windows user',
+    'git-trusted-folder': 'a folder of another Windows user in the project is trusted for Monolith’s git',
     'git-load': 'the folder is being looked through',
     'git-bare': 'a bare repository',
     'git-damaged': 'a damaged repository',

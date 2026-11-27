@@ -274,7 +274,7 @@ pub async fn session_branch(
     }
     save_options(&rt, &id, &options);
     tracing::info!(session = %id, parent = %session_id, "chat branched");
-    Ok(SessionStarted { session_id: id })
+    Ok(SessionStarted { session_id: id, setup: None })
 }
 
 /// The parents `id` continues, oldest first (empty for a chat that is no branch). The walk
