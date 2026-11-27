@@ -178,9 +178,12 @@
             <Button variant="ghost" size="sm" onclick={replace}>{t('settings.keys.replace')}</Button>
             <Button variant="ghost" size="sm" onclick={cancel}>{t('settings.keys.cancel')}</Button>
           {/if}
+          <!-- While another action has the keys that were pressed, they are shown: Replace takes them. -->
           <KeyRecorder
             name={t(action.label)}
-            caps={keymap.caps(action.id)}
+            caps={refused?.id === action.id && 'by' in refused
+              ? keymap.chordCaps(refused.chord)
+              : keymap.caps(action.id)}
             recording={recording === action.id}
             onbegin={() => begin(action.id)}
             onend={end}

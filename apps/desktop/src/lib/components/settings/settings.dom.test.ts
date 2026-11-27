@@ -510,7 +510,9 @@ describe('Keyboard', () => {
     await record('search');
     await press('`', { code: 'Backquote', ctrlKey: true });
     expect(row('key-search').textContent).toContain('Used by Terminal');
-    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl K', 'Ctrl `']);
+    // The keys that were pressed show, the ones Replace would take; Cancel brings the old ones back.
+    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl `', 'Ctrl `']);
+    expect(keymap.overrides).toEqual({});
     const action = (text: string) =>
       [...row('key-search').querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === text,
@@ -567,6 +569,7 @@ describe('Keyboard', () => {
     expect(caps('search')).toBe('Ctrl Shift S');
     expect(all('[data-keys-reset]')).toHaveLength(0);
   });
+    expect(caps('search')).toBe('Ctrl K');
 
   it('a reset that could not be stored offers no Undo, and says why', async () => {
     await page('keyboard');
