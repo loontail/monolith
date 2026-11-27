@@ -387,11 +387,12 @@ describe('commands', () => {
 });
 
 describe('the focus', () => {
-  /** A view of the centre, as it comes once its tab is active. */
+  /** A view of the centre, as it comes once its tab is active: a chat's in the column of its chat. */
   const view = (id: string, inner: string) => {
     const section = document.createElement('section');
     section.dataset.tabView = id;
-    section.innerHTML = inner;
+    const chat = layout.tabs.find((tab) => tab.id === id && tab.kind === 'chat')?.chatId;
+    section.innerHTML = chat ? `<div data-chat-view="${chat}">${inner}</div>` : inner;
     document.body.append(section);
     return section;
   };

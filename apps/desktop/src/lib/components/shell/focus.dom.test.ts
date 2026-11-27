@@ -6,11 +6,11 @@ import { settle } from '$lib/components/ui/dom';
 import { layout } from '$lib/stores';
 import { focusInto, followTab, handInto, trackKeys } from './focus';
 
-/** A view of the chat tab with this inside, and the chat's tab in a strip. */
-function chatView(inner: string): HTMLElement {
+/** A view of the chat tab with this inside the chat's column, and the chat's tab in a strip. */
+function chatView(inner: string, chatId = 'c1'): HTMLElement {
   const view = document.createElement('div');
   view.dataset.tabView = 'chat';
-  view.innerHTML = inner;
+  view.innerHTML = `<div data-chat-view="${chatId}">${inner}</div>`;
   const strip = document.createElement('div');
   strip.dataset.tabStrip = '';
   strip.innerHTML = '<div role="tab" tabindex="0" data-tab-id="chat">chat</div>';
@@ -115,6 +115,22 @@ describe('the keys of a chat that comes on screen', () => {
     followTab('chat');
     await settle();
     expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('never go into the column of the chat on its way out', async () => {
+    // The column of the chat that was on screen is still there while the new chat's comes.
+    const view = chatView('<div data-composer><textarea></textarea></div>', 'old');
+    focusInto('chat');
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+    view.insertAdjacentHTML(
+      'beforeend',
+      '<div data-chat-view="c1"><div data-dock><section tabindex="-1" data-decision="permission"></section></div></div>',
+    );
+    view.querySelector('[data-chat-view="old"]')?.remove();
+    await new Promise((done) => setTimeout(done, 80));
+    await settle();
+    expect(document.activeElement).toBe(view.querySelector('[data-decision]'));
   });
 
   it('leave them where nothing had them, and in a part that stays, such as the side bar', async () => {

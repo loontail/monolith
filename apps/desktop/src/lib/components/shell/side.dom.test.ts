@@ -115,11 +115,19 @@ describe('Show all', () => {
   });
 });
 
-/** A tab's view with its composer, as the centre draws it; gone after `run`. */
-async function withView(id: string, run: (box: HTMLTextAreaElement) => Promise<void>): Promise<void> {
+/**
+ * A tab's view with its composer, as the centre draws it (a chat's in the column of `chatId`); gone
+ * after `run`.
+ */
+async function withView(
+  id: string,
+  run: (box: HTMLTextAreaElement) => Promise<void>,
+  chatId?: string,
+): Promise<void> {
   const view = document.createElement('div');
   view.dataset.tabView = id;
-  view.innerHTML = '<div data-composer><textarea aria-label="Message"></textarea></div>';
+  const composer = '<div data-composer><textarea aria-label="Message"></textarea></div>';
+  view.innerHTML = chatId ? `<div data-chat-view="${chatId}">${composer}</div>` : composer;
   document.body.append(view);
   try {
     await run(view.querySelector('textarea') as HTMLTextAreaElement);
@@ -131,16 +139,20 @@ async function withView(id: string, run: (box: HTMLTextAreaElement) => Promise<v
 describe('what the side bar opens to write in', () => {
   it('a chat: its composer takes the keys from the row', async () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
-    await withView('chat', async (box) => {
-      show(SideBar, {});
-      await settle();
-      const row = $('[data-chat-row="b"]');
-      row.focus();
-      row.click();
-      await settle();
-      expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
-      expect(document.activeElement).toBe(box);
-    });
+    await withView(
+      'chat',
+      async (box) => {
+        show(SideBar, {});
+        await settle();
+        const row = $('[data-chat-row="b"]');
+        row.focus();
+        row.click();
+        await settle();
+        expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
+        expect(document.activeElement).toBe(box);
+      },
+      'b',
+    );
   });
 
   it('New chat, from its row and from its key wherever the keys were', async () => {

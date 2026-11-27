@@ -2,8 +2,9 @@
 // (docs/design/redesign/shell.md 2.9): into the tab it opened, once that shows and no dialog is
 // over it.
 
+import { tick } from 'svelte';
 import { modalOpen } from '$lib/keys/modal';
-import type { TabKind } from '$lib/layout/strip';
+import type { TabKind, TabRef } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 
 /**
@@ -35,29 +36,43 @@ const stripTab = (id: string) =>
   document.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${CSS.escape(id)}"]`);
 
 /**
+ * What the view shows of its tab now. The chat tab has a column of its own for each chat
+ * (`ChatTab`'s `data-chat-view`): the one of a chat that was there before is no place for the keys.
+ */
+function showing(view: HTMLElement, tab: TabRef): HTMLElement | null {
+  if (tab.kind !== 'chat') return view;
+  return view.querySelector<HTMLElement>(`[data-chat-view="${CSS.escape(tab.chatId ?? '')}"]`);
+}
+
+/**
  * The focus goes into tab `id`: to its composer or its editor as soon as it is there, else to its tab
- * in the strip. It waits while a dialog is open or the view loads, and leaves the focus where it is
- * once something has it. Returns the cancel.
+ * in the strip. It first lets the update in flight draw what was just opened, then waits while a
+ * dialog is open or the view loads, and leaves the focus where it is once something has it. Returns
+ * the cancel.
  */
 export function focusInto(id: string): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let left = LOOKS;
+  let cancelled = false;
   const look = (): void => {
     const tab = layout.tabs.find((other) => other.id === id);
-    if (!tab || !lost()) return;
+    if (cancelled || !tab || !lost()) return;
     const view = modalOpen()
       ? null
       : document.querySelector<HTMLElement>(`[data-tab-view="${CSS.escape(id)}"]:not([inert])`);
     const keys = KEYS[tab.kind];
-    const into = view && (keys ? view.querySelector<HTMLElement>(keys) : stripTab(id));
+    const into = view && (keys ? showing(view, tab)?.querySelector<HTMLElement>(keys) : stripTab(id));
     into?.focus({ preventScroll: true });
     if (into && document.activeElement === into) return;
     if (left-- > 0) timer = setTimeout(look, LOOK_MS);
     // What never came: its tab says where the user is.
     else if (view) stripTab(id)?.focus({ preventScroll: true });
   };
-  look();
-  return () => clearTimeout(timer);
+  void tick().then(look);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 /**
