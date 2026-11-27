@@ -1,6 +1,7 @@
 // "Show all" goes with its own click: the keys go to what it opened, never to the page (chat.md 2.22).
 // A long message, a command's output, a Read's excerpt and a code block of an answer.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
@@ -60,6 +61,10 @@ function ev(kind: string, payload: Record<string, Value>): SessionEvent {
   };
 }
 
+/** Mounts a component whose props are an interface, checked all the same. */
+const mount = <P extends object>(component: Component<P>, props: P): void =>
+  show(component as unknown as Component<Record<string, unknown>>, props as Record<string, unknown>);
+
 /** Presses "Show all" (its click gives it the focus first, as the webview does). */
 async function showAll(): Promise<HTMLElement> {
   const button = $('[data-show-all]');
@@ -70,7 +75,7 @@ async function showAll(): Promise<HTMLElement> {
 
 describe('Show all', () => {
   it('of a long message gives the keys to the message', async () => {
-    show(UserBubble, { item: new UserItem('user:u1', 1000, lines(16), [], false) });
+    mount(UserBubble, { item: new UserItem('user:u1', 1000, lines(16), [], false) });
     const at = await showAll();
     expect(at.hasAttribute('data-message')).toBe(true);
     expect(at.textContent).toContain('line 16');
@@ -91,7 +96,7 @@ describe('Show all', () => {
     if (!step) throw new Error('no step');
     // Its first 14 lines fit; all 40 scroll.
     contentHeight = (el) => ((el.textContent ?? '').split('\n').length > 20 ? 900 : 300);
-    show(StepDetails, { step, cwd: 'C:\\p' });
+    mount(StepDetails, { step, cwd: 'C:\\p' });
     const at = await showAll();
     expect(at.hasAttribute('data-tool-output')).toBe(true);
     // Its own focus was for this once; the output that scrolls is a tab stop once it lets go.
