@@ -25,7 +25,7 @@
   import { Link2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
-  import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
+  import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
   import { app, layout, notices, sessions } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { joinPath } from '$lib/workspace/agents';
@@ -106,6 +106,7 @@
 
   // ---- Windowing ----
 
+  let frame: HTMLElement | null = $state(null);
   let scroller: HTMLElement | null = $state(null);
   let scrollTop = $state(0);
   let viewHeight = $state(600);
@@ -470,10 +471,36 @@
     if (real.length > 0) deleting = real;
   }
 
+  /** The row the focus goes to once `paths` are gone: the next one that stays, else the one before. */
+  function stayingNear(paths: readonly string[]): string | null {
+    const gone = (path: string) => paths.some((p) => movedPath(path, p, p) !== null);
+    const from = entries.findIndex((r) => r.path === (tree.focused ?? paths[0]));
+    const at = from < 0 ? 0 : from;
+    const after = entries.slice(at).find((r) => !gone(r.path));
+    const before = entries
+      .slice(0, at)
+      .reverse()
+      .find((r) => !gone(r.path));
+    return (after ?? before)?.path ?? null;
+  }
+
+  /**
+   * The tab on screen is among those that close: the one shown before it that has the panels comes
+   * first, so the panel the user works in stays (the strip would show the tab to its left).
+   */
+  function keepPanel(closing: readonly string[]): void {
+    if (!closing.includes(layout.active.id)) return;
+    const back = layout.set.recent.find(
+      (id) => !closing.includes(id) && layout.tabs.some((tab) => tab.id === id && hasPanels(tab.kind)),
+    );
+    if (back !== undefined) layout.activate(back);
+  }
+
   async function confirmDelete(): Promise<void> {
     const paths = deleting;
     deleting = null;
     if (!paths) return;
+    const next = stayingNear(paths);
     const r = await workspace.fsTrash(root.id, paths);
     if (r.status !== 'ok') {
       notices.push('error', errorText(r.error.code));
@@ -491,9 +518,21 @@
           !files.isDirty(tab.id),
       )
       .map((tab) => tab.id);
-    if (close.length) layout.forceClose(close);
+    if (close.length) {
+      keepPanel(close);
+      layout.forceClose(close);
+    }
     tree.selected.clear();
-    for (const parent of new Set(paths.map(parentOf))) void tree.list(parent, true);
+    await Promise.all([...new Set(paths.map(parentOf))].map((parent) => tree.list(parent, true)));
+    // The dialog gave the focus back to a row that went: it goes on to the row that took its place,
+    // unless the user put it elsewhere meanwhile.
+    await tick();
+    const now = document.activeElement;
+    if (now && now !== document.body && !frame?.contains(now)) return;
+    if (next !== null && entries.some((r) => r.path === next)) {
+      select(next, null);
+      void focusRow(next);
+    } else (scroller ?? frame?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
   }
 
   // Drag to move: a press that travels 6 px starts it; dropping on a folder asks first.
@@ -694,7 +733,7 @@
   {/if}
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col" data-file-tree>
+<div bind:this={frame} class="flex min-h-0 flex-1 flex-col" data-file-tree>
   {#if tree.failed}
     <ErrorState
       text={t('files.rootFailed')}

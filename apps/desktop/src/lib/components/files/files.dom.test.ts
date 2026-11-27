@@ -2,8 +2,11 @@
 // and the row that has the focus is always there, however far the keys walk.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
+import { targetId } from '$lib/layout/strip';
+import { layout } from '$lib/stores';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { remember } from '$lib/workspace/find/history';
 import type { FoundFile } from '$lib/workspace/find/merge';
@@ -89,6 +92,84 @@ describe('the tree by keys', () => {
     show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
     await settle();
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
+  });
+});
+
+describe('the tree’s Delete', () => {
+  /** A folder of these files, and the core's Recycle Bin. */
+  function folderOf(names: string[]) {
+    const there = [...names];
+    const trashed: string[][] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      fsTrash: async (_root: string, paths: string[]) => {
+        trashed.push(paths);
+        for (const p of paths) there.splice(there.indexOf(p), 1);
+        return { status: 'ok', data: null };
+      },
+    } as unknown as WorkspaceApi);
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => ({
+          status: 'ok',
+          data: { entries: there.map((n) => entry(n)), truncated: false },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    return { trashed };
+  }
+
+  const confirm = async () => {
+    const button = all('[role="alertdialog"] button').find(
+      (b) => b.textContent?.trim() === 'Move to the Recycle Bin',
+    );
+    if (!button) throw new Error('no question');
+    button.focus();
+    await trusted(button);
+    await settle();
+  };
+
+  afterEach(() => {
+    useWorkspace(workspaceBindings);
+    layout.forceClose(layout.tabs.map((t) => t.id));
+  });
+
+  it('gives the focus to the row that takes the place of the one that went, else the one before', async () => {
+    const { trashed } = folderOf(['a.rs', 'b.rs', 'c.rs']);
+    await settle();
+    await click('[data-file-row="b.rs"]');
+    await press('Delete');
+    await confirm();
+    expect(trashed).toEqual([['b.rs']]);
+    expect(at().fileRow).toBe('c.rs');
+    await press('Delete');
+    await confirm();
+    expect(at().fileRow).toBe('a.rs');
+    await press('ArrowDown');
+    expect(at().fileRow).toBe('a.rs');
+  });
+
+  it('keeps the panel on screen when the file on screen goes', async () => {
+    folderOf(['a.rs', 'b.rs']);
+    await settle();
+    const target = (path: string) => ({ scope: SCOPE, base: ROOT.path, path });
+    layout.open(
+      { id: targetId('file', target('a.rs')), kind: 'file', title: 'a.rs', target: target('a.rs') },
+      { keep: true },
+    );
+    layout.open({ id: 'git:p1', kind: 'git', title: '', projectId: 'p1' }, { keep: true });
+    const preview = targetId('file', target('b.rs'));
+    layout.open({ id: preview, kind: 'file', title: 'b.rs', target: target('b.rs') });
+    expect(layout.active.id).toBe(preview);
+    await click('[data-file-row="b.rs"]');
+    await press('Delete');
+    await confirm();
+    expect(layout.tabs.some((t) => t.id === preview)).toBe(false);
+    expect(layout.active.id).toBe(targetId('file', target('a.rs')));
   });
 });
 
