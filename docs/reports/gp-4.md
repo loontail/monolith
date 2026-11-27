@@ -59,6 +59,30 @@ When it was built (2026-11-25):
 10. The reasons of the New worktree card and its dialogs are in the words of 6.19 by the core's code, as the Git profile card says them (`projects/words.ts`); a code without words shows the core's own line.
 11. The commit button's chip (GP-3's `IdentityPicker`) got the same fix as the select: while the list of profiles is on its way a repository with a profile waits, and where the list failed the chip opens on the failure, never on the repository's own settings (whose pick cleared the profile).
 
+## Integration gate on main 9c861235 (FE-2, CH-1, GT-4, FE-4 and AS-3 landed)
+
+`main` landed four times while the gate ran, so it was merged four times: 74d35b4e (FE-2) with no conflict; cc2d8ad7 (CH-1, GT-4) with one, the imports of the Git dev mock (`dev/mocks/git.ts`: GP-4's `ProjectRepo` and GT-4's `MockFiles`, both kept); 16cb2b64 (FE-4) with no conflict; 9c861235 (AS-3) with five, all where AS-3's hand-off and this package's setup both changed the start of a chat:
+
+- `sessions/lifecycle.rs`: `session_start` records the hand-off (`handoff::record_handed_off`), then returns `SessionStarted` with its `setup` as before.
+- `runtime/ipc.ts`, `runtime/ports.ts`: `start` takes AS-3's `handoffFrom` and still returns `setup`; the port's comment names both.
+- `stores/home.svelte.ts`: AS-3 moved the steps after a start from `start` into `launch` (which the hand-off dialog calls too); the `setupDue` hook moved with them, after `onStarted`, so a chat started by a hand-off in a worktree whose setup is due runs it as any first chat there.
+- `bindings.ts`: regenerated from the merged Rust (`handoffFrom` and `SessionStarted` with `setup`). After the other three merges it came out unchanged.
+
+The store migrations (0001, 0003 to 0007) and the ADR numbers have no doubles; no merge brought a dependency. `git grep -i` for the old product name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) on edabe974, main 9c861235 merged | 12 passed, 0 failed, 0 skipped: cargo 2329 tests pass, 10 ignored (`monolith-desktop` 658, 2 ignored); js-test 2876 tests in 233 files, viewers 93 |
+| `check.ps1` (full) on the earlier merges | 12 passed before FE-2 and on e7fa506a (CH-1, GT-4); on 217c1146 (FE-2) and 540fdc3e (FE-4) 11 passed and cargo-test failed on one of the load flakes below; `-Only cargo-test` on 217c1146 passed after two more failed runs |
+| svelte-check and vitest of `stores`, `worktrees`, `sessions`, `terminal`, `runtime` right after the AS-3 merge | 0 errors; 29 files, 379 tests |
+
+Load flakes, recorded and not changed. None is in code this package changed: its `monolith-pty` change only appends an optional tail, and the command line is the same bytes without one. Each test passed alone three times out of three. The machine ran at 100 % CPU, mostly from other slots' `rustc`:
+
+- `monolith-pty` `output_is_coalesced_and_complete::{inbox,bundled}` ("flood did not finish" after 120 s), in four runs: once in the gate's cargo-test, once in `cargo test --workspace --no-fail-fast`, and in two of three runs of the pair alone, where the two ran at once. Run one after the other they took 4 to 13 s each. Run at once at 47 % CPU they took 6 s. So it is a cliff under load, not a hang.
+- `monolith-desktop` `git::tests::ops::programs_of_a_repository_run_once_they_are_allowed`: git could not write `.git/config` ("Permission denied", a Windows lock on the file).
+- `monolith-desktop` `git::tests::undo::every_operation_is_taken_back_to_the_byte_and_done_again`: Undo was refused with "this commit is already pushed". `monolith_git::Git::pushed` treats a `for-each-ref --contains` that runs past its 2 s `PUSHED_LIMIT` as pushed, which is safe by design. Alone the test took 145 to 260 s on this machine.
+- `monolith-browser` `windows::live::stopping_an_identity_ends_what_is_being_opened` ("its files are free (false, 20 ms)") and `tabs_navigate_hide_and_stop` (a browser process still there): the family GP-3's report lists.
+
 ## Not verified
 
 - A setup in Git Bash or WSL in the live app (the live walks ran Windows PowerShell and cmd; Git Bash and WSL ran in the core's tests). The live walk before the review fixes ran its setup in Windows PowerShell with a line without `&&`; that shell now gives way to cmd, which the core's tests run.
