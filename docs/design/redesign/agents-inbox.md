@@ -1,5 +1,7 @@
 # Redesign: agents, Inbox, background work, notifications, tray
 
+**After the quality round** (2026-11-27): what the code does differently on purpose is written into the sections. The Codex contract and the Codex row of the shared files describe nothing that is built (plan R12, [ADR 0037](../../adr/0037-one-ai-provider-codex-postponed.md)).
+
 Date: 2026-11-24. Area spec for the Monolith redesign. Screens of the reference: `work`, `one`, `inbox`, `tabs` (marks only); rows of `set` (General: Window, Notify when); the token numbers that `ctxu` also shows. Colour names are the reference's tokens (`ground`, `side`, `card`, `selected`, `line`, `lineStrong`, `text`, `textNav`, `textMuted`, `textFaint`, `hover`, `primary`, `onPrimary`, `attentionText`, `attentionFill`, `onAttention`, `okText`, `okFill`, `errorText`). Line numbers are of commit b6edab5 and may move.
 
 Decisions taken here (each can be overruled by the lead):
@@ -201,7 +203,7 @@ A chat tab carries its chat mark (`StateMark`) before the title; a browser tab s
 | Group | Row | Control |
 |---|---|---|
 | Window | Open when Windows starts | Switch, reads and writes the system entry (2.7.4). Second line only when blocked: "Turned off in Windows settings" (then switching on lifts it) or "Windows refused: <reason>" |
-| Window | Keep working in the tray | Switch, default on (debug builds: off) |
+| Window | Keep working in the tray | Switch, default on (off only for a debug build started with `MONOLITH_DEV_PORT`, plan R4) |
 | Notify when | A chat needs you | Switch, default on; also drives the taskbar count |
 | Notify when | A chat finished | Switch, default **off** (today on) |
 | Notify when | A limit resets | Switch, default on |

@@ -1,5 +1,7 @@
 # Redesign: Git
 
+**After the quality round** (2026-11-27): what the code does differently on purpose is written into the sections (2.15 lists the deviations from the pictures). Lines that name Codex or the provider registry describe nothing that is built (plan R12, [ADR 0037](../../adr/0037-one-ai-provider-codex-postponed.md)); lines that name a migration or old data are void (R20, [ADR 0036](../../adr/0036-no-migrations-while-in-development.md)). An SSH prompt reaches Monolith's Prompt dialog through `monolith-relay` as `SSH_ASKPASS` ([ADR 0028](../../adr/0028-git-operations-network-and-programs.md)); there is no crate `monolith-askpass`.
+
 Area: the Changes panel, the Git tab, every Git operation, pull requests, the repositories of a project, clone / init / trust, the diff, blame, history and conflict views (also as bodies of the file tab), line staging, tree marks.
 
 Screens: `changes`, `chd`, `chr`, `ch1`, `ch0`, `git`, `git1`, `gits`, `gitr`, `gitc`, `gitd`, `gitst`, `gite0`, `gitm`, `gitl`, `git0`, `gite`, `gitw`.
@@ -407,7 +409,7 @@ Under 1 000: refs 200, commit column 320. Under 860: refs column hidden (the Bra
 | Review queue (frontend, Rust, strings, tests) | **FE 3.1**, package FE-1. Nothing of it is left to this area |
 | IPC `git_status`, `git_log`, `git_commit_details`, `git_hooks`, `git_stage`, `git_unstage`, `git_commit`, `git_switch`, `git_branch_create` | replaced by 6.15; used only in `git/api.ts` and `src-tauri/git/tests.rs` |
 | `HookConsent`, `WriteOp`, `hooks_for_add` as a per-write gate, `HookPlan`, `TrustScope` | replaced by 6.10; `worktree_plan` lists the hooks it found through `programs.rs` |
-| Tab kind `gitRepo`, `layout.kind.gitRepo` | shell's `strip.ts` migration turns it into `git:<project>` |
+| Tab kind `gitRepo`, `layout.kind.gitRepo` | gone; a stored tab of that kind is dropped, nothing converts it (plan R20) |
 | `PROJECT_VIEWS` `git`, `PROJECT_VIEW_SHOWN.git`, `PROJECT_VIEW_COUNTS`, `RECOUNT` of git | shell SH-2 (audit row 1 dies with them) |
 | `live-git-*` scenarios, `data-git-*` hooks of the old view | replaced by `scripts/ui/git.mjs` |
 | `components/worktrees/{WorktreeChip,WorktreeGlyph,BranchBadge,OpenFolderItem,RemoveWorktreeItem,CliWorktrees,CreateWorktreeDialog}.svelte`, the create half of `stores/worktrees.svelte.ts` | chat 3 and shell remove the slots; `NewWorktreeDialog` and `RemoveWorktreeDialog` (2.9) replace the dialogs |

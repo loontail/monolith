@@ -1,5 +1,7 @@
 # Redesign: chat
 
+**After the quality round** (2026-11-27): what the code does differently on purpose is written into the sections. Lines that name Codex, another provider or the provider kit (PC) describe nothing that is built (plan R12, [ADR 0037](../../adr/0037-one-ai-provider-codex-postponed.md)): every chat runs on today's Claude adapter. Lines that name a migration or old data are void (R20, [ADR 0036](../../adr/0036-no-migrations-while-in-development.md)). "Open in terminal" and the automatic archive are void (R29, [ADR 0034](../../adr/0034-chats-stay-in-the-app-until-the-user-deletes-them.md)), and a card of the CLI's requests has no expiry (only an elicitation on the bridge's hook route keeps the bridge's hold).
+
 Area: the chat view (header, transcript with every row, dock with composer, cards, queue, checklist), New chat's composer, the plan document, what a chat opens (links, files, diffs), the chat menu and its actions, refusals and dialogs of a chat.
 
 Screens: `new`, `work`, `dec`, `limit`, `moved`; the transcript half of `changes`, `one`, `ctx*`; the place of the chip of `acc`; what a chat opens in `file`, `chd`, `webu`. Not drawn and designed here: question, plan and elicitation cards, plan document, checklist line, queue, opened work, live work, failures, records, pickers, `/` and `@` lists, blocked composer, chat menu.
@@ -666,15 +668,15 @@ New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of
 
 ### 6.6 Settings
 
-`SettingKey` loses `chat.showCostEstimate` (AS-1's migration drops the stored value) and gains `chat.defaultPermission` (`"default" | "acceptEdits" | "plan" | "auto"`, default `"default"`, never bypass), `chat.checklist` (bool, default true, for all accounts: `adapter.set_checklist(bool)` from each chat's next start). `chat.thinkingSummaries` exists (off as drawn, stored values win). The rows are AS-1's. `session_start` refuses `bypassPermissions` as today.
+`SettingKey` loses `chat.showCostEstimate` (a stored value is never read again, plan R20) and gains `chat.defaultPermission` (`"default" | "acceptEdits" | "plan" | "auto"`, default `"default"`, never bypass), `chat.checklist` (bool, default true, for all accounts: `adapter.set_checklist(bool)` from each chat's next start). `chat.thinkingSummaries` exists (off as drawn, stored values win). The rows are AS-1's. `session_start` refuses `bypassPermissions` as today.
 
 ### 6.7 Worktree trust
 
-`trust.rs`: `fingerprint_equal(project, worktree)`: both folders' trust items hashed with the same path-relative rule; equal to the trusted project's stored fingerprint -> the worktree gate answers trusted and stores its own record with the same items. Anything different asks. No record is written without a click of the user on the project's own dialog. Tests: equal, one hook more, one setting changed, project not trusted.
+`trust.rs` ([ADR 0038](../../adr/0038-a-worktree-inherits-its-projects-trust-only-on-an-equal-fingerprint.md)): every trust record keeps the folder's portable fingerprint (its trust items hashed without the folder's path). A worktree whose portable fingerprint equals the one recorded with its project's trust, with nothing blocking, inherits it (`inherits`): the chat starts and the worktree's own record is written with its own fingerprint. Anything different asks. No record is written without a click of the user on a trust dialog. Test `a_worktree_inherits_the_trust_only_on_an_equal_fingerprint`: equal, one hook more, one setting changed, project not trusted.
 
 ### 6.8 Tests
 
-`runtime-tests`: `structured_cards.rs` (records for every option kind, own words, notes, caps, elicitation without values, old events), `structured_actions.rs` (archive with stop, `chatWorking` list), `archive.rs` (`due`), `chat_terminal.rs` new (argv and env of `--resume`, config folder per profile, lock held while it runs and released at exit, refusals, nothing written to the PTY, exit on close), `sessions/mod.rs` guard list, `ipc/acl_commands.rs`, `settings.rs`, `trust.rs`.
+`runtime-tests`: `structured_cards.rs` (records for every option kind, own words, notes, caps, elicitation without values; no test of events in an earlier shape, plan R20), `structured_actions.rs` (archive with stop, `chatWorking` with its work in the message), `sessions/mod.rs` guard list (no `archive.rs` and no `chat_terminal.rs`: plan R29), `ipc/acl_commands.rs`, `settings.rs`, `trust.rs`.
 
 ---
 

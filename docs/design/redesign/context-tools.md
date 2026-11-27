@@ -1,5 +1,7 @@
 # Redesign: Context panel (Loaded, Usage, Log) and Settings: Tools, Permissions
 
+**After the quality round** (2026-11-27): 7.2 says what CT-1 to CT-4 and the round built differently. The traits of 6.13 and every Codex line describe nothing that is built (plan R12, [ADR 0037](../../adr/0037-one-ai-provider-codex-postponed.md)): the UI reads the Claude adapter's events and IPC.
+
 Date: 2026-11-24. Area spec for the redesign (branch `rebrand`, base `b6edab5`). Screens: `ctx`, `ctxm`, `ctxe`, `ctxu`, `ctxl`, `stools`, `sperm`. The approved reference (outside the repo) wins over the current UI; where the reference is silent, section 2 decides and says "not drawn".
 
 Path shorthand: `D/` = `apps/desktop/src/lib/`, `T/` = `apps/desktop/src-tauri/src/`, `A/` = `crates/monolith-adapter-claude/src/`, `C/` = `crates/monolith-core/src/`, `RT/` = `crates/runtime-tests/tests/`. Numbers after a file are LOC. Colours are token names of the reference (`ground`, `side`, `card`, `selected`, `line`, `lineStrong`, `text`, `textNav`, `textMuted`, `textFaint`, `hover`, `primary`, `onPrimary`, `attentionText`, `attentionFill`, `okText`, `okFill`, `errorText`). Text is Geist 13.5/20.25 unless a size is given; mono is Geist Mono 12.5.
@@ -434,7 +436,7 @@ Words (English, complete): tabs and group names as drawn; `ctx.manage` "Manage t
 
 ### 6.4 Choices and "Turn off here"
 
-- `C/extensions.rs`: `ExtensionChoices { plugins_off: BTreeSet<String>, skills_off: BTreeSet<String>, servers_off: BTreeMap<String, bool> }`; `ExtensionChange { Plugin{id, off} | Skill{name, off} | Server{name, off} }`. Reading old stored JSON: `plugins{id:false}` → off; `skills{name:"off"}` → off; everything else is dropped. No migration (read-time conversion, written back on the next change).
+- `C/extensions.rs`: `ExtensionChoices { plugins_off: BTreeSet<String>, skills_off: BTreeSet<String>, servers_off: BTreeMap<String, bool> }`; `ExtensionChange { Plugin{id, off} | Skill{name, off} | Server{name, off} }`. No reader of an older stored shape (plan R20): a stored value of another shape reads as no choices.
 - `A/choices.rs`: writes `enabledPlugins{id:false}`, `skillOverrides{name:"off"}`, `deniedMcpServers`, `disabledMcpjsonServers`; no `true` entries except the bridge's; no `plugin list` at launch.
 - `A/structured/choices.rs` keeps `choose` (records, emits `extensionChoicesChanged`); a plain skill also goes live with `apply_flag_settings {skillOverrides}` (existing); servers and plugins only set the pending state. `reload_extensions(plugins)` stays for "Reload".
 - `restart_for_bypass` (`A/structured/bypass.rs:107`, called at `lifecycle.rs:1305`) becomes `restart_if_needed`: when the process is idle (`close_facts().may_close()`) and bypass differs, or the launched choices differ, or the account's tools epoch moved, it closes and relaunches before the user's message. One transcript notice, code `toolsRestart`: "Claude Code restarts with the changed tools. {APPROVALS_ASKED_AGAIN}". A busy process takes the message; the restart waits for a later one. Nothing restarts without the user's message.
@@ -548,11 +550,11 @@ All writing commands create `UserAction::clicked(<command>)` in their handler an
 
 Deny rules (`T/workspace/mod.rs:46 deny_spec`): the data root stays denied except `worktrees` and, new, `profiles/<id>/claude/{skills,commands,agents,rules}/**` and `profiles/<id>/claude/CLAUDE.md` (readable and writable from the editor; settings files stay denied there).
 
-### 6.12 Storage and migrations
+### 6.12 Storage
 
-- Migration (next free number at merge; 0005 at `b6edab5`): `parked_hooks(id TEXT PRIMARY KEY, profile_id TEXT, project_id TEXT NULL, file TEXT CHECK (file IN ('user','project','local')), event TEXT, matcher TEXT NULL, place INTEGER, entry TEXT, label TEXT, parked_at INTEGER) STRICT`; deleted with its profile or project.
+- Table file `migrations/0008_parked_hooks.sql` (it only creates the table; plan R20): `parked_hooks(id, profile_id, project_id, file IN ('user','project','local'), event, matcher, label, kind, entry, state IN ('parking','parked','returning'), parked_at) STRICT`: the account's own file's hooks go with the account, a project's stay until Monolith has put them back; `state` says where a change stood if the app ended during it.
 - `Store::cap_kind`. No change of `events`.
-- KV: `profile.knownServers.<id>`; the view state is in SH's layout record. `library.officialOffered.*` rows are deleted on open.
+- KV: `profile.knownServers.<id>`; the view state is in SH's layout record.
 
 ### 6.13 Provider-neutral port and Codex
 

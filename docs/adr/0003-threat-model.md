@@ -68,6 +68,8 @@ docs/brief.md §9.1 asks for a threat-model ADR in Phase 0. This draft is based 
 - T7: the pseudo consoles left are the sign-in and the shells. Their terminal emulator answers queries; the core answers none.
 - T9, T11: no relay and no OTLP receiver; no OTEL variable is set, and one in a child's environment fails `ChildEnv::assert_clean`.
 
+*Note, 2026-11-27 (quality round):* the archive of asset 5 and of the file-system boundary was never built; its folder and deny rule are gone, and nothing purges Monolith's records by age ([ADR 0034](0034-chats-stay-in-the-app-until-the-user-deletes-them.md)).
+
 ### Webviews, frames and protocols (T16-T24, proposed)
 
 Added by W3-00 (2026-11-24) before any second webview, viewer frame or file protocol exists. Sources: docs/research/discovery-2026-11-22/browser.md §0.7, §2.1, §2.4, §4.1; spike-ide.md S-IDE-1 rows 1.4, 2.1-2.5. Line references are to tauri 2.12.7 and wry 0.57.3. "In place" names what is built; the rest are requirements for the work package named. The browser pane's content threats in browser.md §4.7 (prompt injection, exfiltration, the cookie store, local services, vendor credentials, downloads, agent browsing as the user) need the pane's design and come with W4-08a and W4-08b, numbered after the shell PTY and language-server rows (T33 onward).
