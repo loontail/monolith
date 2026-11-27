@@ -99,7 +99,7 @@ impl ChatShared {
         let (code, message) = if moved {
             (
                 "continueFailed",
-                "Claude Code did not take this chat's conversation in this account; Monolith stopped it before it went on. Undo the move to go on where it was.",
+                "Claude Code did not take this chat's conversation in this account; Monolith stopped it before it went on and took the move back, so the chat goes on where it was.",
             )
         } else {
             (
