@@ -70,3 +70,27 @@ Main `a3a44263` (GT-3) and `task/ch-1` `f7824643` merged first; both merges were
 | Duplicate of the dialog finding (refusal carries no items) | fixed with it | Spec 6.5's `chatWorking { items }` is not a field: `CommandError` has none, and adding one to every command's error for this one refusal is out of proportion. The core's message names the items; the window lists what it knows, and the refusal's facts are the same ones the window mirrors. |
 
 Checked: `check.ps1 -Fast` 8 passed; `cargo test -p runtime-tests --test structured_actions --test structured_close --test structured_lifecycle --test structured_branch` all passed; `cargo test -p monolith-adapter-claude --lib structured` 39 passed; `cargo test -p monolith-desktop --lib` `sessions::` 31, `ipc::` 14 (bindings regenerated); vitest over `chat`, `stores`, `sessions`, `i18n`, `dev`, `workspace`, `components/chat` 845 passed; `node --test scripts/ui-scenes.test.mjs scripts/ui-debt.test.mjs scripts/ui-rules.test.mjs` 26 passed. Scenes over a UI build: `chat-branch` (no "Loading…"), `chat-archive-ask-background` (two agents, a command, "A scheduled run at …"), `chat-archive-ask`, `chat-archive`, `chat-archived`.
+
+## Sync with main after its dependencies landed (2026-11-27)
+
+Main `9202139f` (CH-1, FE-2 and GP-3 landed) merged in `93cba6a9`. The plan R29 removals were already on the branch (`2c9d55b3`, `2fdfefcf`); nothing of them came back with main.
+
+Conflicts, both kept:
+- `i18n/used.test.ts`: main's `files` dictionary beside CH-4's `lifecycle`, `previews` and `documents`.
+- `ui-debt.json`: the list as merged (main's new entries, CH-4's deletions); `max` is its length, 88.
+
+Adapted to what the dependencies became:
+- FE-1's editor menu and FE-2's file tree and results list write "Add to message" into the open chat's draft, as the path menu does. An archived chat shows the Archived bar in place of its composer and takes no message, so an `@path` went into a draft nobody could see, with an "Added" notice. All four now offer Add to message only for a chat that is not archived (`140f02e5`); `chat/menu.test.ts` pins every draft writer outside the composer to that check, `PathMenu.dom.test.ts` mounts the menu in both states.
+- `bindings.ts` regenerated after the merge: no change.
+
+| What | Result |
+|---|---|
+| The acceptance grep of chat.md CH-4, outside docs; "Archive after" | empty; empty |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped; `-Only svelte-check,lint` again after the last test: passed |
+| `cargo test -p monolith-desktop --lib` | 617 passed, 0 failed, 1 ignored |
+| `cargo test -p runtime-tests --test structured_actions --test structured_lifecycle`; `-p monolith-adapter-claude --lib structured` | 7 and 15 passed; 39 passed |
+| `pnpm -C apps/desktop test` | 2721 of 2722; the one, `workspace/lsp/e2e.test.ts` References, ran a `fake-lsp` built before main changed it: after `cargo build -p fake-lsp` its file passes (19 of 19). `src-viewers`: 92 passed |
+| `node --test scripts/ui-debt.test.mjs` | 2 passed |
+| Scenes over a UI build (`--launch=build`): `chat-menu`, `chat-menu-archived`, `chat-archive`, `chat-archive-ask`, `chat-archived` (both themes), `chat-export`, `chat-rename`, `chat-branch`, `preview-path-menu` | all get there; the menu of four items beside AS-2's chip, the archived menu and bar, the question listing the turn, the path menu with Add to message in a chat that takes messages |
+
+Still waiting: Compact now, Session details and Copy session id get their entry points with CT-1 (Context), which has not landed.
