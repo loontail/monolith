@@ -13,17 +13,27 @@
   import ProfileMenu from './ProfileMenu.svelte';
 
   type Props =
-    | { repo: RepoState; value?: undefined; onpick?: undefined; disabled?: boolean }
+    | {
+        repo: RepoState;
+        value?: undefined;
+        onpick?: undefined;
+        disabled?: boolean;
+        /** The card the menu's right edge stands on (2.3); without it the chip's left edge. */
+        anchor?: HTMLElement | null;
+      }
     | {
         repo?: undefined;
         /** The profile picked; null: none; undefined: not known yet. */
         value: string | null | undefined;
         onpick: (id: string) => void;
         disabled?: boolean;
+        anchor?: undefined;
       };
 
-  let { repo, value, onpick, disabled = false }: Props = $props();
+  let { repo, value, onpick, disabled = false, anchor = null }: Props = $props();
   const t = i18n.t;
+  /** The menu's width, px (2.3). */
+  const WIDTH = 322;
 
   void gitProfiles.ensure();
 
@@ -80,11 +90,34 @@
   /** A write runs in the repository, or it waits. */
   let off = $derived(disabled || (repo?.running.length ?? 0) > 0 || waiting);
 
+  let chip = $state<HTMLButtonElement | null>(null);
+  /** Px from the chip's left edge to the menu's: its right edge on the card's, whatever is around. */
+  let shift = $state(8);
+
+  function place(): void {
+    if (!anchor || !chip) return;
+    shift = Math.round(anchor.getBoundingClientRect().right - WIDTH - chip.getBoundingClientRect().left);
+  }
+
+  /** Opens or closes the menu; it opens in its place. */
+  function show(next: boolean): void {
+    if (next) place();
+    open = next;
+  }
+
+  // The card grows or shrinks with the panel or the window while the menu is open.
+  $effect(() => {
+    if (!open || !anchor) return;
+    const seen = new ResizeObserver(place);
+    seen.observe(anchor);
+    return () => seen.disconnect();
+  });
+
   // A failure's "Choose" opens it.
   $effect(() => {
     if (!repo || gitProfiles.pickerFor !== repo.id) return;
     gitProfiles.pickerFor = null;
-    open = true;
+    show(true);
   });
 
   function pick(id: string): void {
@@ -103,12 +136,13 @@
   }
 </script>
 
-<Menu.Root kind="pick" bind:open>
+<Menu.Root kind="pick" bind:open={() => open, show}>
   <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
       <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. -->
       <Button
         {...props}
+        bind:ref={chip}
         variant="ghost"
         size="sm"
         chevron
@@ -144,7 +178,7 @@
     side={repo ? 'top' : 'bottom'}
     align="start"
     offset={repo ? 11 : 4}
-    alignOffset={repo ? 8 : 0}
+    alignOffset={repo ? shift : 0}
     label={t('gitProfiles.picker.head')}
   >
     {#if gitProfiles.listFailed}
