@@ -416,7 +416,7 @@ fn activated(app: &AppHandle, attention: &Attention, id: u64) {
 
 /// The user is at the main window: it, or something of it, is in the foreground and on screen. Where
 /// the system cannot be asked yet (ADR 0019), the toolkit's own flag.
-fn in_front(app: &AppHandle) -> bool {
+pub(crate) fn in_front(app: &AppHandle) -> bool {
     app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
         platform::in_front(window_handle(&window)).unwrap_or_else(|_| window.is_focused().unwrap_or(false))
     })

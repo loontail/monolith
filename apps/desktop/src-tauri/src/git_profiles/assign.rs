@@ -534,6 +534,14 @@ impl GitIdentities {
         }
     }
 
+    /// A repository was cloned here as `act`: it keeps that profile from its first moment.
+    pub fn cloned(&self, git: &Git, act: &ActAs, dir: &Path) {
+        match git.checkout(dir) {
+            Ok(c) => self.adopt(git, &c, act, AssignmentSource::Clone),
+            Err(e) => tracing::warn!(code = e.code(), "a cloned repository's Git profile could not be set"),
+        }
+    }
+
     /// Remembers the profile the user chose last.
     pub(super) fn note_last(&self, id: &GitProfileId) {
         if let Err(e) = self.store.setting_set(LAST, &id.as_str().into()) {

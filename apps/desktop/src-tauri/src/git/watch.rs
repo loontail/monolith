@@ -89,6 +89,11 @@ impl Watches {
         drop(ended);
     }
 
+    /// The projects somebody watches.
+    pub fn watched(&self) -> Vec<ProjectId> {
+        lock(&self.projects).iter().filter(|(_, p)| !p.sinks.is_empty()).map(|(id, _)| id.clone()).collect()
+    }
+
     /// Somebody watches the project.
     pub fn has(&self, project: &ProjectId) -> bool {
         lock(&self.projects).get(project).is_some_and(|p| !p.sinks.is_empty())
