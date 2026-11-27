@@ -151,6 +151,7 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 
 **Behaviour**
 - The first tab is the chat that is open on the left. Picking a chat in the side bar, Inbox or Search shows it there and activates the tab; beside a page (`layout.split`, a browser tab active) the browser tab stays active and only the chat beside it changes. There are no other chat tabs ("Open in a new tab", middle click on a chat and `chat:<id>` tabs go).
+- **The keys follow the tab on screen.** A chat picked in the side bar, New chat from its row or its key, and what Search opens take the keys: the composer, the card in its place or the one button of a chat that takes no message (Unarchive), a file's editor, else the tab in the strip (`components/shell/focus.ts`). Any other switch (a key, a command, Ctrl+W) hands them over only when they were in the view that gave way or on another tab of the strip; anywhere else they stay.
 - New tabs are appended at the end; a preview replaces the preview in place. Opening something already open activates its tab (files by folder and path without case, Git by project).
 - Closing the active tab goes to its left neighbour. Ctrl+Shift+T reopens the last closed (20 kept).
 - **Temporary tabs.** New chat and Inbox appear at the end of the strip while they are on screen, active, with a close mark. Activating any other tab removes them; their drafts live in stores. Closing one returns to the tab that was active before it (the prototype jumps to the chat tab; the place the user came from is the natural meaning). New chat pressed while Inbox shows swaps the temporary tab and keeps the return place. Settings is never a tab.
@@ -432,7 +433,7 @@ export interface Strip {
 export function tabsOf(s: Strip): TabRef[];   // chat (or 'new' when chatId is null), open, temp
 showChat, showTemp, openTab, activate, closeTabs, closeOthers, closeToRight, reopenClosed, moveTab,
 keepTab, patchTab, retargetTab, neighbour(step, 'recent'|'strip'), dropProject, dropChat,
-storable, restore(raw, { chats, projects }), migrateV2(storage, projects)
+storable, restore(raw, { chats, projects })
 ```
 
 `closeTabs`: left neighbour of the active one. `openTab`: append; preview replaces in place; over 60 the least recent clean `file`/`preview` (a `dirty(id)` callback decides) closes through the guard. `targetId` folds the folder and the path (today only the folder, B15) through one helper `pathKey()`, so a port can change the rule in one place.
@@ -456,9 +457,9 @@ class LayoutStore {
 }
 ```
 
-Storage: one key `monolith.layout.v3` = `{ v:3, chatId, open, active, recent, closed, projectId, sideBar, panel, lastPanel, panelWidth, terminalHeight, split, context: { tab, open } }`, written debounced 200 ms. **Migration** once, when it is absent: from every `monolith.layout.tabs.<project>` (and the same suffix under the pre-rename prefix, if such keys exist) take `file`, `preview` and HTML-file `browser` tabs that are not previews and turn `gitRepo` into one `git:<project>`; 12 tabs at most by each set's recency; `panelWidth` (340 becomes 392), `monolith.bottomPanel.height` as terminal height; then delete `monolith.layout.tabs.*`, `.panel.*`, `.bottom.*`, `.panelWidth`, `monolith.bottomPanel.height`, `monolith.terminal.tipSeen`. `restore` drops tabs of unknown projects, a chat that is gone or archived, and web tabs; nothing loads before its tab is activated.
+Storage: one key `monolith.layout` = `{ chatId, open, active, recent, closed, projectId, sideBar, panel, lastPanel, panelWidth, terminalHeight, split, context: { tab, open } }`, written debounced 200 ms and when the page goes. No migration (plan R20): an unknown or unreadable record is the default layout. `restore` drops tabs of unknown projects, a chat that is gone or archived, and web tabs; nothing loads before its tab is activated.
 
-Compatibility getters for other areas, removed by the last mover: `key` (= `projectId ?? ''`), `set` (`{tabs, active, recent, closed}`), `sets`, `pinnedChat` (= `chatId`), `chatOf(tab)`, no-op `use`/`followChat`, `panel`-object calls removed. The split lives in the layout record, not under a key of its own.
+The strip's recency and closed tabs are `layout.recent` and `layout.closed`; the compatibility getters of the move (`key`, `set`, `pinnedChat`, `use`, `followChat`) are gone. The split lives in the layout record, not under a key of its own.
 
 | Old call | New call |
 |---|---|
