@@ -52,3 +52,25 @@ Date: 2026-11-26. `main` 93e93169 (FE-1 and AS-4 as they landed, with SH-2, GT-2
 | `viewer-*` (60), `lsp-*` (18), `ref:file` in both themes over Vite on 1600, after the last merge | all reach their state and their sizes; looked at in Black and Fog |
 | `file-*`, `preview-*` (before SH-4) | all reach their state except `file-diff-none` and `file-diff-norepo` (FE-1's), which fail the same way on `main` 67c3dfa7: the mocks' `README.md` has a change there |
 | `git grep` of the old product name | empty |
+
+## Review fixes
+
+Date: 2026-11-27. `main` 5314e26a merged first (STATUS only). Each finding of the review was checked against the code; all but one part were confirmed and fixed.
+
+- **Large texts in Edit follow their file.** A text over 20 MB opens in Edit with the line viewer; its facts were read only when the tab showed, so a growing log never showed new lines and Follow did nothing. A change on disk reads them again while it shows (the same version is not indexed again), and its lines and encoding reach the popover.
+- **`window/showMessage`** goes to the server's Output; lsp-client's own handler put a panel over the editor with no click behind it. fake-lsp has a `fake/say` hook for the test. The `.cm-lsp-message` style stays: lsp-client still reports a failed F12, Ctrl+F12 or Shift+Alt+F in that panel, after the user's key, and the style keeps it at 12 px.
+- **Hostile archives**: rows are keyed by a unique id (a file's entry index, a folder's path), so a path that is there twice, or a file and a folder of one name, no longer throws `each_key_duplicate`.
+- **Office pages** follow the file's version: a new version goes back to the outline and gives the copy back; converting again stays a click.
+- **Bytes**: a page read again moves to the end of the kept order (`keepPage`); a new version drops the pages out of view.
+- **Notes**: a data file's notes are merged by code (counts added), the line keys its notes by place, and a cut line gives all of it as its tooltip.
+- **Strip 12** is only for a server that ran: a Start after the Review that failed is looked at anew (Off, Not installed) or said once in a notice. The popover's row says Stopped for a server that waits for the Review (`serverRowText`).
+- **Grid**: the rows' window is reckoned under the header, and the scroll ends with the bar's room under the last row.
+- **Words and extras**: the EPUB position counter and the Format fact of data and models are gone; the EPUB unavailable state is centred; the viewers' actions say "Open in the default app" and "Show in Explorer" as the popover does; the CAD block has no default-app button; References says "References" with the name, "Looking", "No references." and offers Try again; sizes over 1 GB read in GB; five unused icons go.
+- **Tests and scenes**: JSON Expand all and filter, `keepPage`, `mergeNotes`, archive ids, the grid's end, office pages, the notes line, the server row, a failed Start, Try again; `viewer-html` (with the mock flag `browser-off`) in both themes.
+
+| What | Result |
+|---|---|
+| `pnpm -C apps/desktop exec vitest run` over viewers, file, workspace, lsp, i18n, dev mocks, chat, browser, shell (88 files) | 875 pass (one highlighting test timed out under load and passes alone) |
+| `cargo test -p fake-lsp`, clippy and fmt of it | pass |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `viewer-html` (both themes), `viewer-epub`, `viewer-sqlite`, `viewer-sheet`, `viewer-csv`, `viewer-archive`, `viewer-cad`, `lsp-references`, `lsp-stopped`, `lsp-review` over Vite on 1600 | reach their state; people.sqlite scrolled to the end: row 320 ends 72 px above the grid's bottom, above the picker, and the area no longer grows |
