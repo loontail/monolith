@@ -7,8 +7,6 @@ import { area } from './area';
 
 export const browser = area(['browser.'], {
   'browser.openFile': 'Open in browser',
-  'browser.openFileHint': 'Runs the page with its scripts, offline',
-  'browser.loading': 'Loading',
 
   'browser.bar.back': 'Back',
   'browser.bar.forward': 'Forward',

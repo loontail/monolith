@@ -1,7 +1,9 @@
-// Every string of the accounts', Settings' and the Files panel's dictionaries is shown somewhere
-// (accounts-settings.md 5.5): a string nothing uses is a feature that went, or one that never came.
+// Every string of the accounts', Settings', the Files panel's and the browser's dictionaries is shown
+// somewhere (accounts-settings.md 5.5): a string nothing uses is a feature that went, or one that
+// never came.
 import { describe, expect, it } from 'vitest';
 import { accounts } from './en/accounts';
+import { browser } from './en/browser';
 import { files } from './en/files';
 import { policy } from './en/policy';
 import { settings } from './en/settings';
@@ -21,12 +23,13 @@ const built = (key: string): boolean => {
   return SOURCES.includes(`'${prefix}\${`) || SOURCES.includes(`\`${prefix}\${`);
 };
 
-describe('the dictionaries of accounts, Settings and the Files panel', () => {
+describe('the dictionaries of accounts, Settings, the Files panel and the browser', () => {
   it.each([
     ['accounts', accounts.strings],
     ['settings', settings.strings],
     ['policy', policy.strings],
     ['files', files.strings],
+    ['browser', browser.strings],
   ] as const)('%s: every key is used', (_area, strings) => {
     const unused = Object.keys(strings).filter((key) => !SOURCES.includes(`'${key}'`) && !built(key));
     expect(unused).toEqual([]);
