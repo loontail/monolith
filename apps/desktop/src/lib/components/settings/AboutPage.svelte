@@ -87,8 +87,8 @@
       if (folder === 'logs') return api.openLogsFolder();
       const root = await api.openLicenses();
       if (root.status === 'ok') {
-        openPicked(root.data, layout.projectId);
         ui.closeSettings();
+        await openPicked(root.data, layout.projectId);
       }
       return root;
     });

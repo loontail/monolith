@@ -3,6 +3,7 @@
 // from its kind (modes.ts). An HTML file opens as a page in the browser, offline (plan.md R6).
 // Opening is a tab only: nothing is written to a chat (C4).
 
+import { tick } from 'svelte';
 import type { FsStat, ProjectId, RootInfo } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type Reveal, type TabTarget } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
@@ -108,9 +109,18 @@ export function openResolved(r: Resolved, line: number | null, o: OpenOptions = 
   openFile(r.target, r.stat, { ...source, ...o, line });
 }
 
-/** Opens a file the core made a read-only root (the app's licences), beside the project in view. */
-export function openPicked(root: RootInfo, projectId: ProjectId | null): void {
-  openFile(pickedFile({ kind: 'project', id: projectId ?? '' }, root), null, { keep: true });
+/**
+ * Opens a file the core made a read-only root (the app's licences), beside the project in view. Its
+ * tab from an earlier run (a picked root lasts one run) said the file was gone: that tab opens anew.
+ */
+export async function openPicked(root: RootInfo, projectId: ProjectId | null): Promise<void> {
+  const target = pickedFile({ kind: 'project', id: projectId ?? '' }, root);
+  const id = targetId('file', target);
+  if (files.get(id)?.status === 'gone') {
+    layout.forceClose([id]);
+    await tick();
+  }
+  openFile(target, null, { keep: true });
 }
 
 /** The file on screen at its caret; null: no text is on screen. */
