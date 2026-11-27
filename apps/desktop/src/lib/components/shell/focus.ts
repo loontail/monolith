@@ -1,5 +1,6 @@
-// Where the keyboard goes after Search opened something (docs/design/redesign/shell.md 2.9): into
-// the tab it opened, once that shows and no dialog is over it.
+// Where the keyboard goes after Search, a row of the side bar or a key opened something
+// (docs/design/redesign/shell.md 2.9): into the tab it opened, once that shows and no dialog is
+// over it.
 
 import { modalOpen } from '$lib/keys/modal';
 import type { TabKind } from '$lib/layout/strip';
@@ -56,4 +57,13 @@ export function focusInto(id: string): () => void {
   };
   look();
   return () => clearTimeout(timer);
+}
+
+/**
+ * The keys go into tab `id` from wherever they are now: the row or the button that opened it, or the
+ * view that just gave way to it. Returns the cancel.
+ */
+export function handInto(id: string): () => void {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  return focusInto(id);
 }

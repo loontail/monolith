@@ -8,7 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { layout, sessions, ui } from '$lib/stores';
-  import { focusInto } from './focus';
+  import { handInto } from './focus';
   import { chatTitle } from './registry';
   import { chatRow } from './side';
 
@@ -22,9 +22,7 @@
   function open(): void {
     ui.openChat(id, item.session.projectId);
     // Beside a page the page keeps its tab and the keys.
-    if (layout.active.kind !== 'chat') return;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    focusInto(layout.active.id);
+    if (layout.active.kind === 'chat') handInto(layout.active.id);
   }
 </script>
 

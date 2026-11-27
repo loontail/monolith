@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, cleanup, press, settle, show } from '$lib/components/ui/dom';
 import { app, layout, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
+import { runAction } from './actions';
 import { ROW_PX } from './side';
 import SideBar from './SideBar.svelte';
 
@@ -114,15 +115,23 @@ describe('Show all', () => {
   });
 });
 
-describe('a chat in the list', () => {
-  it('opens to write in: its composer takes the keys from the row', async () => {
+/** A tab's view with its composer, as the centre draws it; gone after `run`. */
+async function withView(id: string, run: (box: HTMLTextAreaElement) => Promise<void>): Promise<void> {
+  const view = document.createElement('div');
+  view.dataset.tabView = id;
+  view.innerHTML = '<div data-composer><textarea aria-label="Message"></textarea></div>';
+  document.body.append(view);
+  try {
+    await run(view.querySelector('textarea') as HTMLTextAreaElement);
+  } finally {
+    view.remove();
+  }
+}
+
+describe('what the side bar opens to write in', () => {
+  it('a chat: its composer takes the keys from the row', async () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
-    // The chat tab's view, as the centre draws it.
-    const view = document.createElement('div');
-    view.dataset.tabView = 'chat';
-    view.innerHTML = '<div data-composer><textarea aria-label="Message"></textarea></div>';
-    document.body.append(view);
-    try {
+    await withView('chat', async (box) => {
       show(SideBar, {});
       await settle();
       const row = $('[data-chat-row="b"]');
@@ -130,9 +139,24 @@ describe('a chat in the list', () => {
       row.click();
       await settle();
       expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
-      expect(document.activeElement).toBe(view.querySelector('textarea'));
-    } finally {
-      view.remove();
-    }
+      expect(document.activeElement).toBe(box);
+    });
+  });
+
+  it('New chat, from its row and from its key wherever the keys were', async () => {
+    await withView('new', async (box) => {
+      show(SideBar, {});
+      const row = $('[data-side-row="new"]');
+      row.focus();
+      row.click();
+      await settle();
+      expect([layout.active.kind, document.activeElement]).toEqual(['new', box]);
+      layout.close('new');
+      row.focus();
+      expect(runAction('newChat')).toBe(true);
+      await settle();
+      expect([layout.active.kind, document.activeElement]).toEqual(['new', box]);
+      layout.close('new');
+    });
   });
 });

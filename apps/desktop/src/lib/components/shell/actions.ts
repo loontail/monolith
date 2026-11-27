@@ -8,6 +8,7 @@ import { app, attention, browser, layout, notices, projects, ui, worktrees } fro
 import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import { filesPanel, stepResult } from '$lib/workspace/filesPanel.svelte';
+import { handInto } from './focus';
 import { focusPanelButton } from './panel';
 
 /**
@@ -52,6 +53,13 @@ export function worktreeOf(projectId: string | null): string | null {
   return worktrees.get(chat.session.worktreeId)?.path ?? null;
 }
 
+/** New chat comes on screen with the keys in its composer, wherever they were. */
+export function newChat(): void {
+  ui.closeSearch();
+  ui.newChat();
+  handInto(layout.active.id);
+}
+
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
 export async function addProject(): Promise<ProjectItem | null> {
   const added = await projects.addFromPicker();
@@ -90,10 +98,7 @@ function findInFile(query: ':' | '@'): void {
 }
 
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
-  newChat: () => {
-    ui.closeSearch();
-    ui.newChat();
-  },
+  newChat,
   search: () => ui.toggleSearch(),
   commands: () => {
     if (ui.search.open && ui.searchScope === 'commands') ui.closeSearch();
