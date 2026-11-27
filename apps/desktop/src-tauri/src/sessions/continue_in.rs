@@ -16,10 +16,14 @@
 //!   were, with `accountMoveUndone`.
 //! - A move the CLI refuses at its first launch (its init kept the source's id, 6.6.5) is undone
 //!   at once (plan R11); the failed turn's line offers the hand-off to that account.
-//! - A crash record (`move.pending.<session>`) is written before anything changes and names what
-//!   was done; the start of the next run finishes or undoes what it finds. What was copied stays
-//!   in `move.staged.<session>` until the chat is deleted (`STAGED_COPY_SELF_CONTAINED` decides
-//!   whether it may go once the CLI took the move).
+//! - A crash record (`move.pending.<session>`) is written before each step and names what will be
+//!   or was done (the files a copy is about to write among it); the start of the next run finishes
+//!   or undoes what it finds. What was copied stays in `move.staged.<session>` until the chat is
+//!   deleted (`STAGED_COPY_SELF_CONTAINED` decides whether it may go once the CLI took the move).
+//! - An undo is all or nothing: everything is checked first, the pictures go back (the one step
+//!   that can be refused, while a picture is open), then the row with its event, then the rest
+//!   from the record, which the next start replays when a run dies in between. A move whose source
+//!   account was removed cannot be taken back: the chat goes on where it is, its copy with it.
 //!
 //! The organization gate (A5, `accounts.continueTo`): chats of an organization's account continue
 //! only in the accounts switched on for it, here and for hand-offs. Nothing here picks, offers or
@@ -28,9 +32,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use monolith_adapter_claude::stage::{self, STAGED_COPY_SELF_CONTAINED, StageError, Staged};
+use monolith_adapter_claude::stage::{self, Planned, STAGED_COPY_SELF_CONTAINED, StageError, Staged};
 use monolith_adapter_claude::structured::UserAction;
-use monolith_core::{MoveState, Moving, PlanKind, PolicyEffect};
+use monolith_core::{AccountMove, MoveState, Moving, PlanKind, PolicyEffect};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -79,11 +83,14 @@ pub(crate) fn not_allowed(from_label: &str) -> CommandError {
     CommandError::refused("continueNotAllowed", format!("chats of {from_label} do not continue in that account"))
 }
 
-/// An account goes: so do its switches, both ways.
-pub(crate) fn forget_rules(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+/// An account goes: no chat continues in it any more, and with `own` its own switches go too (a
+/// removed account whose chats stay readable keeps the switches for them).
+pub(crate) fn forget_rules(rt: &Runtime, id: &ProfileId, own: bool) -> Result<(), CommandError> {
     let mut rules = continue_rules(rt);
     let before = rules.clone();
-    rules.remove(id);
+    if own {
+        rules.remove(id);
+    }
     for targets in rules.values_mut() {
         targets.retain(|t| t != id);
     }
@@ -153,6 +160,8 @@ pub(crate) struct MoveRecord {
     /// The conversation forked in `to`, and what was copied of it there.
     pub source: Option<String>,
     pub staged: Option<Staged>,
+    /// What a copy under way is about to write in `to` (until it is `staged`).
+    pub planned: Option<Planned>,
     /// The chat's options before the move (Undo puts them back).
     pub options: ChatOptions,
     pub bypass: bool,
@@ -197,7 +206,8 @@ fn load_copies(rt: &Runtime, id: &SessionId) -> Vec<StagedCopy> {
 
 fn keep_copy(rt: &Runtime, id: &SessionId, copy: StagedCopy) {
     let mut copies = load_copies(rt, id);
-    copies.retain(|c| !(c.profile == copy.profile && c.staged.folder == copy.staged.folder));
+    // Every copy stays known, also a later one into the same account's folder.
+    copies.retain(|c| c != &copy);
     copies.push(copy);
     if let Ok(v) = serde_json::to_value(&copies)
         && let Err(e) = rt.store.setting_set(&copies_key(id), &v)
@@ -214,10 +224,15 @@ fn config_of(rt: &Runtime, id: &ProfileId) -> Option<PathBuf> {
 /// A deleted chat takes its copies and its record (6.6.4).
 pub(crate) fn forget_chat(rt: &Runtime, id: &SessionId) {
     let mut copies = load_copies(rt, id);
-    if let Some(record) = load_record(rt, id)
-        && let Some(staged) = record.staged
-    {
-        copies.push(StagedCopy { profile: record.to, staged });
+    if let Some(record) = load_record(rt, id) {
+        if let Some(planned) = &record.planned
+            && let Some(dir) = config_of(rt, &record.to)
+        {
+            stage::discard(config_of(rt, &record.from).as_deref(), &dir, planned);
+        }
+        if let Some(staged) = record.staged {
+            copies.push(StagedCopy { profile: record.to, staged });
+        }
     }
     for copy in copies {
         if let Some(dir) = config_of(rt, &copy.profile) {
@@ -235,6 +250,20 @@ pub(crate) fn forget_chat(rt: &Runtime, id: &SessionId) {
 /// to resume without it), and the record goes.
 fn settle_done(rt: &Runtime, id: &SessionId, self_contained: bool) {
     let Some(record) = load_record(rt, id) else { return };
+    keep_what_stays(rt, id, record, self_contained);
+    if let Err(e) = rt.store.setting_delete(&record_key(id)) {
+        tracing::warn!(error = %e, "cannot drop a settled move's record");
+    }
+}
+
+/// A move that stays (the CLI took it, or it can no longer be taken back): its copy is kept with
+/// the chat (or goes, once a fork is known to resume without it); what a copy cut short left goes.
+fn keep_what_stays(rt: &Runtime, id: &SessionId, record: MoveRecord, self_contained: bool) {
+    if let Some(planned) = &record.planned
+        && let Some(dir) = config_of(rt, &record.to)
+    {
+        stage::discard(config_of(rt, &record.from).as_deref(), &dir, planned);
+    }
     if let Some(staged) = record.staged {
         if self_contained {
             if let Some(dir) = config_of(rt, &record.to) {
@@ -244,32 +273,83 @@ fn settle_done(rt: &Runtime, id: &SessionId, self_contained: bool) {
             keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged });
         }
     }
-    if let Err(e) = rt.store.setting_delete(&record_key(id)) {
-        tracing::warn!(error = %e, "cannot drop a settled move's record");
-    }
 }
 
 // ---------------------------------------------------------------------------------------
 // Pictures and options
 // ---------------------------------------------------------------------------------------
 
-/// Moves the chat's pictures folder between accounts (`attachments\<account>\<chat>`).
-fn move_attachments(rt: &Runtime, id: &SessionId, from: &ProfileId, to: &ProfileId) -> Result<(), CommandError> {
+/// The chat's pictures folder in `from` and where it goes in `to` (`attachments\<account>\<chat>`);
+/// `None` when it has none. Refused when `to` has one already.
+fn pictures_of(
+    rt: &Runtime,
+    id: &SessionId,
+    from: &ProfileId,
+    to: &ProfileId,
+) -> Result<Option<(PathBuf, PathBuf)>, CommandError> {
     let paths = &rt.adapter.config().paths;
     let src = monolith_adapter_claude::attachments::session_dir(paths, from, id)
         .map_err(|e| CommandError::invalid(e.to_string()))?;
     let dst = monolith_adapter_claude::attachments::session_dir(paths, to, id)
         .map_err(|e| CommandError::invalid(e.to_string()))?;
     if !src.exists() {
-        return Ok(());
+        return Ok(None);
     }
     if dst.exists() {
         return Err(CommandError::refused("stageFailed", "the chat's pictures are in the other account already"));
     }
+    Ok(Some((src, dst)))
+}
+
+/// Moves the chat's pictures folder between accounts (nothing to do when `from` has none). A folder
+/// with a file open in another program cannot be renamed (`picturesOpen`).
+fn move_attachments(rt: &Runtime, id: &SessionId, from: &ProfileId, to: &ProfileId) -> Result<(), CommandError> {
+    let Some((src, dst)) = pictures_of(rt, id, from, to)? else { return Ok(()) };
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent).map_err(|e| CommandError::refused("stageFailed", e.to_string()))?;
     }
-    std::fs::rename(&src, &dst).map_err(|e| CommandError::refused("stageFailed", e.to_string()))
+    std::fs::rename(&src, &dst).map_err(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            CommandError::refused("picturesOpen", "a picture of this chat is open in another program")
+        }
+        _ => CommandError::refused("stageFailed", e.to_string()),
+    })
+}
+
+/// What a move did besides the row, taken back from its record (an undo once the row is back, a
+/// move that failed before it, the next start after a run that died): the pictures, the copy (or
+/// what a copy cut short left), the options and the opt-in as they were, then the record goes.
+/// Pictures that cannot go back yet keep the record, so the next start tries again.
+fn put_back(rt: &Runtime, id: &SessionId, record: &MoveRecord) {
+    let pictures = !record.attachments || {
+        let moved = move_attachments(rt, id, &record.to, &record.from);
+        if let Err(e) = &moved {
+            tracing::warn!(session = %id, error = %e.message, "cannot move the chat's pictures back yet");
+        }
+        moved.is_ok()
+    };
+    if let Some(dir) = config_of(rt, &record.to) {
+        if let Some(staged) = &record.staged {
+            let report = stage::unstage(&dir, staged);
+            if !report.kept.is_empty() {
+                // The CLI wrote to the copy: it is its own now, and goes with the chat.
+                keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged: staged.clone() });
+            }
+        }
+        if let Some(planned) = &record.planned {
+            stage::discard(config_of(rt, &record.from).as_deref(), &dir, planned);
+        }
+    }
+    save_options(rt, id, &record.options);
+    // Exactly the opt-in it had: one given in the other account meanwhile is not carried back.
+    let bypass =
+        if record.bypass { super::bypass::restore_bypass(rt, id) } else { super::bypass::forget_bypass(rt, id) };
+    if let Err(e) = bypass {
+        tracing::warn!(session = %id, error = %e.message, "cannot put a chat's bypass opt-in back");
+    }
+    if pictures && let Err(e) = rt.store.setting_delete(&record_key(id)) {
+        tracing::warn!(session = %id, error = %e, "cannot drop a move's record");
+    }
 }
 
 /// What the chat starts with in `to` (6.6.3 step 9): a model the target does not offer goes
@@ -365,6 +445,9 @@ pub struct ModelChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuePreview {
+    /// The account the chat continues from: a pending move's source, which the continue takes back
+    /// first (its gate, its lines, its conversation), else the chat's own.
+    pub from: ProfileId,
     pub allowed: bool,
     pub block: Option<ContinueBlock>,
     pub kind: ContinueKind,
@@ -402,19 +485,36 @@ enum Start {
     /// From `p.from`; `undo`: the chat's pending move is taken back first, on the same click, so
     /// the chat continues from that move's source account.
     Move { p: Box<Pair>, undo: bool },
-    /// The target is where the chat's pending move came from: going there is the undo alone.
-    Back,
+    /// The target is where the chat's pending move came from: going there is the undo alone. `from`
+    /// is the account the chat is in now.
+    Back { from: ProfileId },
+}
+
+/// Whether an account a move came from is still there to go back to (a removed one's folder went).
+fn still_there(rt: &Runtime, id: &ProfileId) -> bool {
+    get_profile(rt, id).is_ok() && !is_removed(rt, id)
+}
+
+/// The chat's pending move that can be taken back: no message followed it and the account it came
+/// from is still there.
+fn undoable_pending<'a>(
+    rt: &Runtime,
+    db: &monolith_store::Store,
+    session: &'a Session,
+) -> Result<Option<&'a AccountMove>, CommandError> {
+    let Some(m) = session.pending_move() else { return Ok(None) };
+    if db.latest_of_kind(&session.id, &EventKind::UserPrompt)?.is_some_and(|(seq, _)| seq > m.seq) {
+        return Ok(None);
+    }
+    Ok(still_there(rt, &m.from).then_some(m))
 }
 
 fn start_of(rt: &Runtime, id: &SessionId, target: &ProfileId) -> Result<Start, CommandError> {
     let db = rt.db()?;
     let session = db.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
-    let pending = match session.pending_move() {
-        Some(m) if db.latest_of_kind(id, &EventKind::UserPrompt)?.is_none_or(|(seq, _)| seq <= m.seq) => Some(m),
-        _ => None,
-    };
+    let pending = undoable_pending(rt, db, &session)?;
     let from = match pending {
-        Some(m) if &m.from == target => return Ok(Start::Back),
+        Some(m) if &m.from == target => return Ok(Start::Back { from: session.profile_id.clone() }),
         Some(m) => m.from.clone(),
         None => session.profile_id.clone(),
     };
@@ -513,11 +613,11 @@ fn source_of(rt: &Runtime, p: &Pair, live: Option<String>) -> Result<Option<Stri
             }
         }
     };
-    // A pending move about to be taken back forks what it would have forked.
+    // A pending move forks what it would have forked: from its source when it is taken back
+    // first, else from its copy in this account.
     let candidates = p
         .session
         .pending_move()
-        .filter(|m| m.from == p.from.id)
         .and_then(|m| m.source_vendor_session.clone())
         .into_iter()
         .chain(live.and_then(|v| vendor::session_id(&v)))
@@ -585,10 +685,11 @@ fn preview(
     let last_seq = rt.db()?.last_seq(id)?.unwrap_or(0);
     let (p, undo) = match start_of(rt, id, target)? {
         Start::Move { p, undo } => (p, undo),
-        Start::Back => {
+        Start::Back { from } => {
             // Back where the pending move came from: nothing is copied or sent again.
             let to = get_profile(rt, target)?;
             return Ok(ContinuePreview {
+                from,
                 allowed: true,
                 block: None,
                 kind: ContinueKind::Fresh,
@@ -604,6 +705,7 @@ fn preview(
         undo.then(|| load_record(rt, id).map(|r| r.options)).flatten().unwrap_or_else(|| load_options(rt, id));
     let catalog = catalog_of(rt, &p.to.id);
     let blocked = |e: CommandError, kind: ContinueKind| ContinuePreview {
+        from: p.from.id.clone(),
         allowed: false,
         block: Some(ContinueBlock { code: e.code.clone().unwrap_or_else(|| "refused".into()), message: e.message }),
         kind,
@@ -638,6 +740,7 @@ fn preview(
         warnings.push(ContinueWarning::ModelDropped);
     }
     Ok(ContinuePreview {
+        from: p.from.id.clone(),
         allowed: true,
         block: None,
         kind,
@@ -664,7 +767,7 @@ fn check_continue(
     let last_seq = rt.db()?.last_seq(id)?.unwrap_or(0);
     let stale = |seen: String| token.is_some_and(|t| t != seen);
     let (p, undo) = match start_of(rt, id, target)? {
-        Start::Back => {
+        Start::Back { .. } => {
             if stale(token_of(id, &get_profile(rt, target)?, last_seq, None, true)) {
                 return Err(refused("continueStale", "something changed; check again"));
             }
@@ -743,6 +846,19 @@ fn do_move(
     policy: &monolith_core::PolicyView,
 ) -> Result<ContinueResult, CommandError> {
     let id = p.session.id.clone();
+    if let Some(earlier) = load_record(rt, &id) {
+        if earlier.from == p.session.profile_id {
+            // A move cut short whose pictures could not go back yet: they go back first.
+            put_back(rt, &id, &earlier);
+            if load_record(rt, &id).is_some() {
+                return Err(refused("picturesOpen", "a picture of this chat is open in another program"));
+            }
+        } else {
+            // A move before this one that could not be taken back (its source went, or a message
+            // followed it): what it copied stays with the chat.
+            keep_what_stays(rt, &id, earlier, false);
+        }
+    }
     let options = load_options(rt, &id);
     let bypass = super::bypass::load_bypass(&rt.store, &id);
     let mut record = MoveRecord {
@@ -750,50 +866,50 @@ fn do_move(
         to: p.to.id.clone(),
         source: source.clone(),
         staged: None,
+        planned: None,
         options: options.clone(),
         bypass,
         attachments: false,
     };
     save_record(rt, &id, &record)?;
-    let undo = |record: &MoveRecord| {
-        if let Some(staged) = &record.staged
-            && let Some(dir) = config_of(rt, &record.to)
-        {
-            stage::unstage(&dir, staged);
-        }
-        if record.attachments
-            && let Err(e) = move_attachments(rt, &id, &record.to, &record.from)
-        {
-            tracing::warn!(error = %e.message, "cannot move the chat's pictures back");
-        }
-        save_options(rt, &id, &record.options);
-        let _ = rt.store.setting_delete(&record_key(&id));
-    };
     let fail = |record: &MoveRecord, e: CommandError| {
-        undo(record);
+        put_back(rt, &id, record);
         e
     };
-    // The copy (step 7).
+    // The copy (step 7): what it writes is in the record before its first file is.
     if let Some(conversation) = &source {
         let (Some(src), Some(dst)) = (rt.adapter.account_config_dir(&p.from), rt.adapter.account_config_dir(&p.to))
         else {
             return Err(fail(&record, refused("stageFailed", "an account has no folder")));
         };
-        match stage_conversation(by, &src, &dst, conversation) {
-            Ok(staged) => record.staged = Some(staged),
+        let staged = stage_conversation(by, &src, &dst, conversation, |planned| {
+            record.planned = Some(planned.clone());
+            save_record(rt, &id, &record).map_err(|e| StageError::Io(e.message))
+        });
+        match staged {
+            Ok(staged) => {
+                record.staged = Some(staged);
+                record.planned = None;
+            }
             Err(e) => return Err(fail(&record, stage_refusal(&e))),
         }
         if let Err(e) = save_record(rt, &id, &record) {
             return Err(fail(&record, e));
         }
     }
-    // The pictures (step 8).
-    if let Err(e) = move_attachments(rt, &id, &p.from.id, &p.to.id) {
-        return Err(fail(&record, e));
-    }
-    record.attachments = true;
-    if let Err(e) = save_record(rt, &id, &record) {
-        return Err(fail(&record, e));
+    // The pictures (step 8), recorded before they move.
+    match pictures_of(rt, &id, &p.from.id, &p.to.id) {
+        Err(e) => return Err(fail(&record, e)),
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            record.attachments = true;
+            if let Err(e) = save_record(rt, &id, &record) {
+                return Err(fail(&record, e));
+            }
+            if let Err(e) = move_attachments(rt, &id, &p.from.id, &p.to.id) {
+                return Err(fail(&record, e));
+            }
+        }
     }
     // The options (step 9): never a bypass opt-in in another account (ADR 0011).
     let (moved, dropped) = options_for(&options, catalog_of(rt, &p.to.id).as_ref(), policy);
@@ -826,12 +942,7 @@ fn do_move(
     );
     let seq = match rt.db().and_then(|db| Ok(db.move_session(&mut session, &p.from.id, &mut e)?)) {
         Ok(seq) => seq,
-        Err(err) => {
-            if bypass {
-                let _ = super::bypass::restore_bypass(rt, &id);
-            }
-            return Err(fail(&record, refused("stageFailed", err.message)));
-        }
+        Err(err) => return Err(fail(&record, refused("stageFailed", err.message))),
     };
     tell_waiting(rt, &id, &e);
     rt.account_events.account(&p.from.id);
@@ -841,10 +952,16 @@ fn do_move(
 }
 
 /// The one way a conversation is copied into another account's folder: on the user's click (the
-/// dialog's Continue, or the first message after it).
-fn stage_conversation(by: &UserAction, source: &Path, target: &Path, id: &str) -> Result<Staged, StageError> {
+/// dialog's Continue, or the first message after it). `record` keeps what it is about to write.
+fn stage_conversation(
+    by: &UserAction,
+    source: &Path,
+    target: &Path,
+    id: &str,
+    record: impl FnOnce(&Planned) -> Result<(), StageError>,
+) -> Result<Staged, StageError> {
     tracing::info!(by = by.command(), "copying a conversation into another account's folder");
-    stage::stage(source, target, id)
+    stage::stage_recorded(source, target, id, record)
 }
 
 pub(crate) fn stage_refusal(e: &StageError) -> CommandError {
@@ -943,7 +1060,10 @@ enum Undo {
     Refused,
 }
 
-/// Takes the chat's last move back (6.6.4; blocking part). Refused: `cannotUndo`.
+/// Takes the chat's last move back (6.6.4; blocking part), all or nothing: everything is checked
+/// first; the pictures go back (refused while one is open: `picturesOpen`), then the row with its
+/// event in one transaction, then the rest from the record (replayed by the next start when the
+/// run dies before). Refused: `cannotUndo`, also when the account it came from was removed.
 fn undo_blocking(rt: &Runtime, id: &SessionId, which: Undo) -> Result<u64, CommandError> {
     let db = rt.db()?;
     let session = db.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
@@ -958,40 +1078,43 @@ fn undo_blocking(rt: &Runtime, id: &SessionId, which: Undo) -> Result<u64, Comma
     if !undoable {
         return Err(refused("cannotUndo", "a message followed the move; it stays"));
     }
-    let record = load_record(rt, id);
-    if let Some(record) = &record {
-        if let Some(staged) = &record.staged
-            && let Some(dir) = config_of(rt, &record.to)
-        {
-            let report = stage::unstage(&dir, staged);
-            if !report.kept.is_empty() {
-                // The CLI wrote to the copy: it is its own now, and goes with the chat.
-                keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged: staged.clone() });
-            }
-        }
-        if record.attachments
-            && let Err(e) = move_attachments(rt, id, &record.to, &record.from)
-        {
-            tracing::warn!(error = %e.message, "cannot move the chat's pictures back");
-        }
-        save_options(rt, id, &record.options);
-        if record.bypass {
-            super::bypass::restore_bypass(rt, id)?;
-        }
-    }
     let mut back = session.clone();
     let undone = back.undo_move().ok_or_else(|| refused("cannotUndo", "this move cannot be taken back"))?;
+    if !still_there(rt, &undone.from) {
+        return Err(refused("cannotUndo", format!("{} was removed; the chat goes on here", undone.from_name)));
+    }
     let to = get_profile(rt, &undone.from)?;
+    let record = load_record(rt, id).filter(|r| r.from == undone.from && r.to == undone.to);
+    // The pictures first: the one step that can be refused, before anything else changed.
+    let pictures = record.as_ref().is_some_and(|r| r.attachments);
+    if pictures {
+        move_attachments(rt, id, &undone.to, &undone.from)?;
+    }
+    let bypass = record.as_ref().map_or_else(|| super::bypass::load_bypass(&rt.store, id), |r| r.bypass);
     let mut e = Event::new(
         id.clone(),
         now(),
         EventKind::Other("accountMoveUndone".into()),
         monolith_core::EventSource::App,
-        serde_json::json!({ "of": undone.seq, "to": account_ref(&to), "refused": which == Undo::Refused }),
+        serde_json::json!({
+            "of": undone.seq,
+            "to": account_ref(&to),
+            "refused": which == Undo::Refused,
+            "bypassOptIn": bypass,
+        }),
     );
-    let seq = db.move_session(&mut back, &undone.to, &mut e)?;
-    if let Err(err) = rt.store.setting_delete(&record_key(id)) {
-        tracing::warn!(error = %err, "cannot drop an undone move's record");
+    let seq = match db.move_session(&mut back, &undone.to, &mut e) {
+        Ok(seq) => seq,
+        Err(err) => {
+            if pictures && let Err(e) = move_attachments(rt, id, &undone.from, &undone.to) {
+                tracing::warn!(session = %id, error = %e.message, "cannot return the chat's pictures to the move");
+            }
+            return Err(err.into());
+        }
+    };
+    // The row is back: the copy, the options and the opt-in follow from the record.
+    if let Some(record) = &record {
+        put_back(rt, id, record);
     }
     tell_waiting(rt, id, &e);
     rt.account_events.account(&undone.from);
@@ -1098,17 +1221,32 @@ pub(super) fn ensure_staged(rt: &Runtime, by: &UserAction, id: &SessionId) -> Re
     let Some(mut record) = load_record(rt, id) else {
         return Err(refused("stageFailed", "the record of this move is gone; undo it and continue again"));
     };
-    let (Some(src), Some(dst)) = (config_of(rt, &m.from), config_of(rt, &m.to)) else {
-        return Err(refused("stageFailed", "an account has no folder"));
+    let Some(dst) = config_of(rt, &m.to) else {
+        return Err(refused("stageFailed", "this account has no folder"));
     };
-    if record.staged.as_ref().is_some_and(|s| stage::still_staged(&src, &dst, s, &source)) {
+    // The source's folder while its account is there (a removed account's went with it).
+    let src = config_of(rt, &m.from).filter(|_| !is_removed(rt, &m.from));
+    if record.staged.as_ref().is_some_and(|s| stage::still_staged(src.as_deref(), &dst, s, &source)) {
         return Ok(());
     }
+    let Some(src) = src else {
+        return Err(refused("noTranscript", "Claude Code no longer has this conversation"));
+    };
+    // Copied again: the old copy goes first, and what a copy cut short left.
     if let Some(old) = record.staged.take() {
         stage::unstage(&dst, &old);
     }
-    let staged = stage_conversation(by, &src, &dst, &source).map_err(|e| stage_refusal(&e))?;
+    if let Some(planned) = record.planned.take() {
+        stage::discard(Some(&src), &dst, &planned);
+    }
+    save_record(rt, id, &record)?;
+    let staged = stage_conversation(by, &src, &dst, &source, |planned| {
+        record.planned = Some(planned.clone());
+        save_record(rt, id, &record).map_err(|e| StageError::Io(e.message))
+    })
+    .map_err(|e| stage_refusal(&e))?;
     record.staged = Some(staged);
+    record.planned = None;
     save_record(rt, id, &record)
 }
 
@@ -1116,8 +1254,9 @@ pub(super) fn ensure_staged(rt: &Runtime, by: &UserAction, id: &SessionId) -> Re
 // The next start after a crash
 // ---------------------------------------------------------------------------------------
 
-/// Each record a run left (6.6.4): a row still in `from` had its move cut short (the copy and the
-/// pictures go back); a row in `to` whose move the CLI took keeps its copy with the chat; a row in
+/// Each record a run left (6.6.4): a row still in `from` had its move cut short, or its undo after
+/// the row went back (the pictures, the copy or what a copy cut short left, the options and the
+/// opt-in go back); a row in `to` whose move the CLI took keeps its copy with the chat; a row in
 /// `to` still pending or refused keeps its record.
 pub(crate) fn recover(rt: &Runtime) {
     let Ok(db) = rt.db() else { return };
@@ -1129,21 +1268,7 @@ pub(crate) fn recover(rt: &Runtime) {
         match row {
             None => forget_chat(rt, &id),
             Some(s) if s.profile_id == record.from => {
-                if let Some(staged) = &record.staged
-                    && let Some(dir) = config_of(rt, &record.to)
-                {
-                    stage::unstage(&dir, staged);
-                }
-                if record.attachments
-                    && let Err(e) = move_attachments(rt, &id, &record.to, &record.from)
-                {
-                    tracing::warn!(error = %e.message, "cannot move a chat's pictures back");
-                }
-                save_options(rt, &id, &record.options);
-                if record.bypass {
-                    let _ = super::bypass::restore_bypass(rt, &id);
-                }
-                let _ = rt.store.setting_delete(&record_key(&id));
+                put_back(rt, &id, &record);
                 tracing::info!(session = %id, "a move cut short by the last run was taken back");
             }
             Some(s) if s.profile_id == record.to && s.moves.last().is_some_and(|m| m.state == MoveState::Done) => {
@@ -1359,8 +1484,32 @@ mod tests {
         assert!(continue_allowed(rt, &unknown.id, &w.work.id));
         // An account that goes takes its switches, both ways.
         set_rule(rt, &w.work.id, &w.personal.id, true).unwrap();
-        forget_rules(rt, &w.personal.id).unwrap();
+        forget_rules(rt, &w.personal.id, true).unwrap();
         assert!(continue_to(rt, &w.work.id).is_empty());
+    }
+
+    /// A removed organization's account whose chats stay readable is still an organization's: its
+    /// chats go on only where its switches were on, also as a hand-off.
+    #[test]
+    fn a_removed_organizations_chats_keep_its_gate() {
+        let w = world();
+        let client = account(&w.rt, w.tmp.path(), "clnt9012", "Client", "pro", pin("org-c", "hash-c"));
+        let s1 = w.chat("s1", &w.work, V1, true);
+        set_rule(&w.rt, &w.work.id, &client.id, true).unwrap();
+        crate::accounts::forget_account(&w.rt, &w.work.id, true).unwrap();
+        w.rt.store
+            .setting_set(&format!("profile.state.{}", w.work.id), &serde_json::json!({ "removedAt": 5 }))
+            .unwrap();
+        assert_eq!(plan_kind(&w.rt, &w.work.id), PlanKind::Organization);
+        assert!(!continue_allowed(&w.rt, &w.work.id, &w.personal.id), "never switched on");
+        assert!(continue_allowed(&w.rt, &w.work.id, &client.id), "the user's switch stays");
+        let refused = super::super::handoff::origin_of(&w.rt, &s1.id, &w.personal, &w.project.id, None).unwrap_err();
+        assert_eq!(refused.code.as_deref(), Some("continueNotAllowed"));
+        assert!(super::super::handoff::origin_of(&w.rt, &s1.id, &client, &w.project.id, None).is_ok());
+        // An account that goes with all it had takes its plan and its switches.
+        crate::accounts::forget_account(&w.rt, &w.work.id, false).unwrap();
+        assert_eq!(plan_kind(&w.rt, &w.work.id), PlanKind::Unknown);
+        assert!(continue_to(&w.rt, &w.work.id).is_empty());
     }
 
     #[test]
@@ -1506,6 +1655,7 @@ mod tests {
         let last = w.rt.db().unwrap().events_after(&s1.id, done.seq, 5).unwrap();
         assert_eq!(last[0].kind, EventKind::Other("accountMoveUndone".into()));
         assert_eq!(last[0].payload["of"], done.seq);
+        assert_eq!(last[0].payload["bypassOptIn"], true, "the view learns the opt-in it has again");
         assert_eq!(hash(&source), before);
 
         // A → B → A: and once a message followed, the move stays.
@@ -1519,6 +1669,21 @@ mod tests {
         );
         w.rt.db().unwrap().append_event(&mut e).unwrap();
         assert_eq!(undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap_err().code.as_deref(), Some("cannotUndo"));
+    }
+
+    /// The opt-in is the chat's in one account: one given after the move stays there when the move
+    /// is taken back (ADR 0011).
+    #[test]
+    fn an_undo_puts_back_exactly_the_opt_in_the_chat_had() {
+        let w = world();
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let s1 = w.chat("s1", &w.work, V1, true);
+        w.continue_to("s1", &w.personal).unwrap();
+        super::super::bypass::restore_bypass(&w.rt, &s1.id).unwrap();
+        let seq = undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap();
+        assert!(!super::super::bypass::load_bypass(&w.rt.store, &s1.id));
+        let undone = w.rt.db().unwrap().events_after(&s1.id, seq - 1, 1).unwrap();
+        assert_eq!(undone[0].payload["bypassOptIn"], false);
     }
 
     #[test]
@@ -1562,6 +1727,139 @@ mod tests {
         assert_eq!(s.vendor_sessions, s1.vendor_sessions);
         assert_eq!(load_options(&w.rt, &s1.id), options);
         assert!(w.copies(&client).is_empty());
+    }
+
+    /// The source account of a pending move was removed with everything it had: the chat goes on
+    /// where it is, from the copy there. Undo has nowhere to go and changes nothing.
+    #[test]
+    fn a_pending_move_whose_source_went_stays_with_its_copy() {
+        let w = world();
+        let client = account(&w.rt, w.tmp.path(), "clnt9012", "Client", "pro", pin("org-c", "hash-c"));
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let s1 = w.chat("s1", &w.work, V1, true);
+        let paths = &w.rt.adapter.config().paths;
+        let pictures = monolith_adapter_claude::attachments::session_dir(paths, &w.work.id, &s1.id).unwrap();
+        std::fs::create_dir_all(&pictures).unwrap();
+        std::fs::write(pictures.join("a".repeat(64)), b"png").unwrap();
+        save_options(&w.rt, &s1.id, &ChatOptions { model: Some("opus".into()), ..Default::default() });
+        w.continue_to("s1", &w.personal).unwrap();
+        let options = load_options(&w.rt, &s1.id);
+        let there = monolith_adapter_claude::attachments::session_dir(paths, &w.personal.id, &s1.id).unwrap();
+        let copy = w.personal.home_dir.as_ref().unwrap().join("projects").join("C--proj").join(format!("{V1}.jsonl"));
+        // Work goes with nothing of its own left: its row and its folder.
+        w.rt.db().unwrap().delete_profile(&w.work.id).unwrap();
+        std::fs::remove_dir_all(w.work.home_dir.as_ref().unwrap()).unwrap();
+
+        // The first message still forks the copy here.
+        ensure_staged(&w.rt, &UserAction::clicked("session_send"), &s1.id).unwrap();
+        assert!(copy.is_file());
+        let err = undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("cannotUndo"));
+        assert!(err.message.contains("Claude Work was removed"), "{}", err.message);
+        let s = w.session("s1");
+        assert_eq!((&s.profile_id, s.moves.len()), (&w.personal.id, 1));
+        assert!(copy.is_file() && there.join("a".repeat(64)).is_file());
+        assert_eq!(load_options(&w.rt, &s1.id), options);
+        assert!(load_record(&w.rt, &s1.id).is_some());
+
+        // On to another account: from here, the copy's conversation, under this account's gate.
+        let p = w.preview("s1", &client);
+        assert!(p.allowed, "{p:?}");
+        assert_eq!((&p.from, p.kind), (&w.personal.id, ContinueKind::Fork));
+        w.continue_to("s1", &client).unwrap();
+        assert_eq!(w.session("s1").profile_id, client.id);
+        assert!(w.copies(&client).contains(&format!("C--proj/{V1}.jsonl")));
+        assert!(copy.is_file(), "the first copy stays with the chat");
+        assert_eq!(load_copies(&w.rt, &s1.id).len(), 1);
+        forget_chat(&w.rt, &s1.id);
+        assert!(w.copies(&w.personal).is_empty() && w.copies(&client).is_empty());
+    }
+
+    /// A chat that went there and back, each move taken by the CLI and followed by a message: each
+    /// copy stays known, also the second into the same folder, and all go with the chat.
+    #[test]
+    fn every_copy_of_a_chat_that_went_back_and_forth_goes_with_it() {
+        let w = world();
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let id = SessionId::new("s1");
+        w.chat("s1", &w.work, V1, true);
+        let go = |to: &Profile| {
+            w.continue_to("s1", to).unwrap();
+            let assigned = w.session("s1").assigned_vendor().unwrap().to_string();
+            // The CLI's fork, its own file in the target.
+            transcript(to, &assigned, "{\"type\":\"user\",\"text\":\"forked\"}\n");
+            let took = Event::new(
+                id.clone(),
+                Timestamp(10),
+                EventKind::VendorSessionStarted,
+                monolith_core::EventSource::Stream,
+                serde_json::json!({ "vendorSessionId": assigned }),
+            );
+            note_move_event(&w.rt, w.rt.db().unwrap(), &id, &took).unwrap();
+            let mut said = Event::new(
+                id.clone(),
+                Timestamp(11),
+                EventKind::UserPrompt,
+                monolith_core::EventSource::App,
+                serde_json::json!({ "text": "go on" }),
+            );
+            w.rt.db().unwrap().append_event(&mut said).unwrap();
+            assigned
+        };
+        let f1 = go(&w.personal);
+        let f2 = go(&w.work);
+        let f3 = go(&w.personal);
+        assert_eq!(load_copies(&w.rt, &id).len(), 3);
+        assert!(w.copies(&w.personal).contains(&format!("C--proj/{V1}.jsonl")));
+        forget_chat(&w.rt, &id);
+        // What is left is each account's own: the first conversation and the CLI's forks.
+        let own = |ids: &[&str]| -> Vec<String> {
+            let mut out: Vec<String> = ids
+                .iter()
+                .flat_map(|v| [format!("C--proj/{v}.jsonl"), format!("C--proj/{v}/subagents/agent-1.jsonl")])
+                .collect();
+            out.sort();
+            out
+        };
+        assert_eq!(w.copies(&w.personal), own(&[&f1, &f3]));
+        assert_eq!(w.copies(&w.work), own(&[V1, &f2]));
+    }
+
+    /// A picture of the chat open in another program holds its folder: the move and its undo
+    /// wait for it, and neither changes anything meanwhile.
+    #[cfg(windows)]
+    #[test]
+    fn a_picture_that_is_open_holds_the_move_and_its_undo() {
+        let w = world();
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let s1 = w.chat("s1", &w.work, V1, true);
+        let paths = &w.rt.adapter.config().paths;
+        let here = monolith_adapter_claude::attachments::session_dir(paths, &w.work.id, &s1.id).unwrap();
+        let there = monolith_adapter_claude::attachments::session_dir(paths, &w.personal.id, &s1.id).unwrap();
+        std::fs::create_dir_all(&here).unwrap();
+        let name = "a".repeat(64);
+        std::fs::write(here.join(&name), b"png").unwrap();
+
+        let held = std::fs::File::open(here.join(&name)).unwrap();
+        let err = w.continue_to("s1", &w.personal).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("picturesOpen"));
+        assert_eq!(w.session("s1").profile_id, w.work.id);
+        assert!(w.copies(&w.personal).is_empty() && load_record(&w.rt, &s1.id).is_none());
+        assert!(here.join(&name).is_file());
+        drop(held);
+
+        w.continue_to("s1", &w.personal).unwrap();
+        let held = std::fs::File::open(there.join(&name)).unwrap();
+        let err = undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("picturesOpen"));
+        let s = w.session("s1");
+        assert_eq!((&s.profile_id, s.moves.len()), (&w.personal.id, 1));
+        assert!(there.join(&name).is_file() && w.copies(&w.personal).len() == 2);
+        assert!(load_record(&w.rt, &s1.id).is_some());
+        drop(held);
+        undo_blocking(&w.rt, &s1.id, Undo::Pending).unwrap();
+        assert_eq!(w.session("s1").profile_id, w.work.id);
+        assert!(here.join(&name).is_file() && !there.exists());
     }
 
     #[test]
@@ -1675,6 +1973,7 @@ mod tests {
                 to: w.personal.id.clone(),
                 source: Some(V1.into()),
                 staged: Some(staged),
+                planned: None,
                 options: ChatOptions { model: Some("opus".into()), ..Default::default() },
                 bypass: false,
                 attachments: true,
@@ -1711,6 +2010,49 @@ mod tests {
             ],
             "s1's copy went"
         );
+    }
+
+    /// A run that died while it copied: its record named what the copy would write and the
+    /// pictures before they moved. The next start removes what it left; a continue then works.
+    #[test]
+    fn the_next_start_removes_what_a_copy_cut_short_left() {
+        let w = world();
+        set_rule(&w.rt, &w.work.id, &w.personal.id, true).unwrap();
+        let s1 = w.chat("s1", &w.work, V1, true);
+        let src = w.work.home_dir.clone().unwrap();
+        let dst = w.personal.home_dir.clone().unwrap();
+        let paths = &w.rt.adapter.config().paths;
+        let pictures = monolith_adapter_claude::attachments::session_dir(paths, &w.work.id, &s1.id).unwrap();
+        std::fs::create_dir_all(&pictures).unwrap();
+        // What the copy wrote; what it made was never recorded.
+        let mut planned = None;
+        stage::stage_recorded(&src, &dst, V1, |p| {
+            planned = Some(p.clone());
+            Ok(())
+        })
+        .unwrap();
+        let half = dst.join("projects").join("C--proj").join(V1).join("subagents").join(".monolith-stage-9-0.tmp");
+        std::fs::write(&half, "half a copy").unwrap();
+        let record = MoveRecord {
+            from: w.work.id.clone(),
+            to: w.personal.id.clone(),
+            source: Some(V1.into()),
+            staged: None,
+            planned,
+            options: ChatOptions::default(),
+            bypass: false,
+            // Recorded before the pictures moved; they never did.
+            attachments: true,
+        };
+        save_record(&w.rt, &s1.id, &record).unwrap();
+
+        recover(&w.rt);
+        assert!(w.copies(&w.personal).is_empty());
+        assert!(!dst.join("projects").exists(), "the folders it made went too");
+        assert!(pictures.is_dir(), "the pictures stay where they are");
+        assert!(load_record(&w.rt, &s1.id).is_none());
+        w.continue_to("s1", &w.personal).unwrap();
+        assert_eq!(w.copies(&w.personal).len(), 2);
     }
 
     #[test]
@@ -1757,12 +2099,13 @@ mod tests {
     #[test]
     fn staging_needs_a_click() {
         let source = include_str!("continue_in.rs").split("#[cfg(test)]").next().unwrap().to_string();
-        let stages: Vec<&str> = source.lines().filter(|l| l.contains("stage::stage(")).collect();
+        let stages: Vec<&str> =
+            source.lines().filter(|l| l.contains("stage::stage(") || l.contains("stage::stage_recorded(")).collect();
         assert_eq!(stages.len(), 1, "one place copies: {stages:?}");
-        let callers: Vec<&str> = source.lines().filter(|l| l.contains("stage_conversation(")).collect();
-        assert!(
-            callers.iter().all(|l| l.contains("by") || l.contains("fn stage_conversation(by: &UserAction")),
-            "{callers:?}"
-        );
+        assert!(source.contains("fn stage_conversation(\n    by: &UserAction,"), "it takes the click first");
+        let callers: Vec<&str> =
+            source.lines().filter(|l| l.contains("stage_conversation(") && !l.starts_with("fn ")).collect();
+        assert_eq!(callers.len(), 2, "the dialog's Continue and the first message: {callers:?}");
+        assert!(callers.iter().all(|l| l.contains("stage_conversation(by,")), "{callers:?}");
     }
 }

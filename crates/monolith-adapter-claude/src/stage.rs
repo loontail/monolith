@@ -10,14 +10,20 @@
 //! `.claude.json`, settings, memory, mods and history are never touched (hard constraint 2), and a
 //! brief §3.2 name anywhere refuses the copy.
 //!
-//! Rules: regular files only and no reparse point in any component; at most 512 MiB for the
-//! transcript and 1 GiB and 5,000 files for the side folders, 3 levels deep; each file goes
+//! Rules: regular files only and no reparse point in any component; every file is read through a
+//! handle opened on the name itself (a link is never followed) that names a file with one name
+//! only, so a hard link to an account's credentials is refused like any link; at most 512 MiB for
+//! the transcript and 1 GiB and 5,000 files for the side folders, 3 levels deep; each file goes
 //! through a temporary name in its target folder, flushed, then linked to its name without
 //! replacing anything. A target file that is there already with the same bytes counts as staged
 //! (and is not this staging's to remove); with other bytes it is a conflict. Each source file is
 //! hashed while it is copied and again after: a writer meanwhile refuses the copy
 //! (`sourceBusy`). Whatever a failed staging made is removed again. [`unstage`] removes only the
 //! files a staging made, and only while they are unchanged.
+//!
+//! Before it writes anything a staging says what it will write ([`Planned`], given to the caller
+//! of [`stage_recorded`] to keep): what a run that died during the copy left in the target is
+//! found by it and removed again ([`discard`]).
 
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -27,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::detect::is_reparse_point;
+use crate::platform::{OpenedFile, open_plain_file};
 use crate::profiles::is_protected_entry;
 use crate::vendor;
 
@@ -39,6 +46,8 @@ pub const MAX_SIDE_FILES: usize = 5_000;
 pub const MAX_DEPTH: usize = 3;
 /// The folders beside a transcript that belong to it.
 const SIDE_FOLDERS: [&str; 2] = ["subagents", "tool-results"];
+/// How the temporary file of a copy under way starts (`<prefix><pid>-<n>.tmp`).
+const TEMP_PREFIX: &str = ".monolith-stage-";
 /// Whether a fork's transcript resumes without the file it was forked from (the S4 run decides;
 /// `spikes/s3-s4/run-s4.ps1` step 3). Until then a staged copy stays as long as its chat.
 pub const STAGED_COPY_SELF_CONTAINED: bool = false;
@@ -62,6 +71,9 @@ pub enum StageError {
     SourceBusy,
     #[error("{0} is a link")]
     Link(String),
+    /// A file with another name too: its bytes may be any other file's.
+    #[error("{0} has more than one name (a hard link)")]
+    HardLink(String),
     #[error("{0} is no regular file")]
     NotFile(String),
     #[error("{0} is a name Monolith never copies")]
@@ -118,6 +130,21 @@ impl Staged {
     }
 }
 
+/// What a staging is about to write, known before it writes anything: what is not in the target
+/// yet. A run that dies during the copy leaves at most these files, its temporary files beside
+/// them and these folders.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Planned {
+    /// The folder below `projects\` (the same name in both accounts).
+    pub folder: String,
+    /// Files below `projects\<folder>\` that are not there yet (`/`-separated).
+    pub files: Vec<String>,
+    /// Folders below the target's config folder that are not there yet, outermost first
+    /// (`/`-separated).
+    pub dirs: Vec<String>,
+}
+
 /// What [`unstage`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnstageReport {
@@ -161,6 +188,36 @@ fn plain_file(path: &Path) -> Result<u64, StageError> {
         return Err(StageError::NotFile(display(path)));
     }
     Ok(m.len())
+}
+
+/// Opens a regular file with one name, reached without a link, for reading; its size.
+fn open_plain(path: &Path) -> Result<(std::fs::File, u64), StageError> {
+    match open_plain_file(path).map_err(|e| StageError::Io(format!("{}: {e}", display(path))))? {
+        OpenedFile::Plain { file, len } => Ok((file, len)),
+        OpenedFile::Link => Err(StageError::Link(display(path))),
+        OpenedFile::HardLinked => Err(StageError::HardLink(display(path))),
+        OpenedFile::NotFile => Err(StageError::NotFile(display(path))),
+    }
+}
+
+/// The SHA-256 of what a reader gives.
+fn hash_reader(mut input: impl Read) -> std::io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// The SHA-256 of a regular file with one name, read without following a link.
+fn hash_plain(path: &Path) -> Result<String, StageError> {
+    let (file, _) = open_plain(path)?;
+    hash_reader(file).map_err(|e| StageError::Io(format!("{}: {e}", display(path))))
 }
 
 /// The transcript of conversation `id` in an account's config folder:
@@ -257,10 +314,10 @@ fn rel_text(rel: &Path) -> Result<String, StageError> {
 fn copy_new(src: &Path, dst: &Path) -> Result<(String, u64), StageError> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = dst.parent().ok_or_else(|| StageError::Io(format!("{} has no folder", display(dst))))?;
-    let tmp = dir.join(format!(".monolith-stage-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let tmp = dir.join(format!("{TEMP_PREFIX}{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     let io = |e: std::io::Error| StageError::Io(format!("{}: {e}", display(dst)));
     let result = (|| {
-        let mut input = std::fs::File::open(src).map_err(|e| StageError::Io(format!("{}: {e}", display(src))))?;
+        let (mut input, _) = open_plain(src)?;
         let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(io)?;
         let mut hasher = Sha256::new();
         let mut bytes = 0u64;
@@ -290,19 +347,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The SHA-256 of a file's bytes.
+/// The SHA-256 of a file's bytes: a regular file with one name, read without following a link.
 pub fn hash_file(path: &Path) -> std::io::Result<String> {
-    let mut input = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = input.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(hex(&hasher.finalize()))
+    hash_plain(path).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))
 }
 
 /// Makes the folders of `rel` below `base` that are missing (none may be a link); records the
@@ -325,11 +372,16 @@ fn make_dirs(base: &Path, rel: &[String], made: &mut Vec<String>) -> Result<Path
     Ok(dir)
 }
 
-/// Copies conversation `id` from the `source` account's config folder into `target`'s (module
-/// docs). On any failure what it made is removed again and nothing is left.
-pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageError> {
-    let id = vendor::session_id(id).ok_or(StageError::Find(FindError::None))?;
-    let transcript = find_transcript(source, &id)?;
+/// The files of conversation `id` in the `source` account's config folder, checked (module docs):
+/// its folder below `projects\`, that folder's path, and each file below it with its size.
+struct Survey {
+    folder: String,
+    folder_path: PathBuf,
+    files: Vec<(PathBuf, u64)>,
+}
+
+fn survey(source: &Path, id: &str) -> Result<Survey, StageError> {
+    let transcript = find_transcript(source, id)?;
     let folder_path = transcript.parent().ok_or(StageError::Find(FindError::None))?.to_path_buf();
     let folder =
         folder_path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or(StageError::Find(FindError::None))?;
@@ -338,7 +390,7 @@ pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageErro
         return Err(StageError::TooLarge("the transcript is larger than 512 MiB".into()));
     }
     let mut files: Vec<(PathBuf, u64)> = vec![(PathBuf::from(format!("{id}.jsonl")), size)];
-    files.extend(side_files(&folder_path, &id)?);
+    files.extend(side_files(&folder_path, id)?);
     // Never a §3.2 name, wherever it is.
     for (rel, _) in &files {
         let below_config = Path::new("projects").join(&folder).join(rel);
@@ -346,27 +398,76 @@ pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageErro
             return Err(StageError::Protected(display(rel)));
         }
     }
+    Ok(Survey { folder, folder_path, files })
+}
+
+/// Where a surveyed file goes below the target's config folder: its folders and its name.
+fn target_parts(folder: &str, rel: &Path) -> Result<(Vec<String>, String), StageError> {
+    let text = rel_text(rel)?;
+    let mut parts: Vec<String> = vec!["projects".into(), folder.to_string()];
+    parts.extend(text.split('/').map(str::to_string));
+    let (name, dirs) = parts.split_last().ok_or_else(|| StageError::Io("an empty name".into()))?;
+    Ok((dirs.to_vec(), name.clone()))
+}
+
+/// What a staging of `survey` into `target` writes that is not there now (nothing is written).
+fn plan_of(survey: &Survey, target: &Path) -> Result<Planned, StageError> {
+    let missing = |path: &Path| link_at(path).map(|l| l.is_none()).map_err(|e| StageError::Io(e.to_string()));
+    let mut planned = Planned { folder: survey.folder.clone(), files: Vec::new(), dirs: Vec::new() };
+    for (rel, _) in &survey.files {
+        let (dirs, name) = target_parts(&survey.folder, rel)?;
+        let mut dir = target.to_path_buf();
+        let mut below = String::new();
+        for part in &dirs {
+            dir.push(part);
+            below = if below.is_empty() { part.clone() } else { format!("{below}/{part}") };
+            if !planned.dirs.contains(&below) && missing(&dir)? {
+                planned.dirs.push(below.clone());
+            }
+        }
+        if missing(&dir.join(&name))? {
+            planned.files.push(rel_text(rel)?);
+        }
+    }
+    Ok(planned)
+}
+
+/// Copies conversation `id` from the `source` account's config folder into `target`'s (module
+/// docs). On any failure what it made is removed again and nothing is left.
+pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageError> {
+    stage_recorded(source, target, id, |_| Ok(()))
+}
+
+/// [`stage`], which first hands `record` what it will write; a refusal of `record` stops it before
+/// anything is written. The caller keeps it, so a run that dies during the copy leaves nothing
+/// unknown behind ([`discard`]).
+pub fn stage_recorded(
+    source: &Path,
+    target: &Path,
+    id: &str,
+    record: impl FnOnce(&Planned) -> Result<(), StageError>,
+) -> Result<Staged, StageError> {
+    let id = vendor::session_id(id).ok_or(StageError::Find(FindError::None))?;
+    let survey = survey(source, &id)?;
     plain_dir(target)?;
+    record(&plan_of(&survey, target)?)?;
+    let Survey { folder, folder_path, files } = survey;
     let mut staged = Staged { folder: folder.clone(), files: Vec::new(), dirs: Vec::new() };
     let result = (|| -> Result<(), StageError> {
         for (rel, _) in &files {
             let text = rel_text(rel)?;
-            let mut parts: Vec<String> = vec!["projects".into(), folder.clone()];
-            parts.extend(text.split('/').map(str::to_string));
-            let (name, dirs) = parts.split_last().ok_or_else(|| StageError::Io("an empty name".into()))?;
-            let dst_dir = make_dirs(target, dirs, &mut staged.dirs)?;
+            let (dirs, name) = target_parts(&folder, rel)?;
+            let dst_dir = make_dirs(target, &dirs, &mut staged.dirs)?;
             let dst = dst_dir.join(name);
             let src = folder_path.join(rel);
             let file = match link_at(&dst).map_err(|e| StageError::Io(e.to_string()))? {
                 Some(true) => return Err(StageError::Link(display(&dst))),
                 Some(false) => {
-                    plain_file(&dst)?;
-                    let there = hash_file(&dst).map_err(|e| StageError::Io(e.to_string()))?;
-                    let want = hash_file(&src).map_err(|e| StageError::Io(e.to_string()))?;
-                    if there != want {
+                    let (_, bytes) = open_plain(&dst)?;
+                    let there = hash_plain(&dst)?;
+                    if there != hash_plain(&src)? {
                         return Err(StageError::Conflict(display(&dst)));
                     }
-                    let bytes = plain_file(&dst)?;
                     StagedFile { rel: text, sha256: there, bytes, created: false }
                 }
                 None => {
@@ -374,8 +475,7 @@ pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageErro
                     let file = StagedFile { rel: text, sha256, bytes, created: true };
                     // Recorded before the check, so a writer's copy is removed with the rest.
                     staged.files.push(file.clone());
-                    let after = hash_file(&src).map_err(|e| StageError::Io(e.to_string()))?;
-                    if after != file.sha256 {
+                    if hash_plain(&src)? != file.sha256 {
                         return Err(StageError::SourceBusy);
                     }
                     continue;
@@ -397,6 +497,11 @@ pub fn stage(source: &Path, target: &Path, id: &str) -> Result<Staged, StageErro
     }
 }
 
+/// Whether `path` is a regular file with one name whose bytes hash to `sha256`.
+fn same_bytes(path: &Path, sha256: &str) -> bool {
+    hash_plain(path).is_ok_and(|h| h == sha256)
+}
+
 /// Removes what a staging made in `target`: its files while they are unchanged (one the CLI
 /// wrote to since is its own now and stays), then its folders when they are empty.
 pub fn unstage(target: &Path, staged: &Staged) -> UnstageReport {
@@ -404,8 +509,7 @@ pub fn unstage(target: &Path, staged: &Staged) -> UnstageReport {
     let base = vendor::projects_dir(target).join(&staged.folder);
     for f in staged.files.iter().filter(|f| f.created) {
         let path = f.rel.split('/').fold(base.clone(), |p, part| p.join(part));
-        let unchanged = plain_file(&path).is_ok() && hash_file(&path).is_ok_and(|h| h == f.sha256);
-        if !unchanged {
+        if !same_bytes(&path, &f.sha256) {
             if path.exists() {
                 report.kept.push(f.rel.clone());
             }
@@ -416,23 +520,74 @@ pub fn unstage(target: &Path, staged: &Staged) -> UnstageReport {
             Err(_) => report.kept.push(f.rel.clone()),
         }
     }
-    for dir in staged.dirs.iter().rev() {
+    remove_empty(target, &staged.dirs);
+    report
+}
+
+/// Removes the folders `dirs` (below `target`, outermost first) that are empty and no link,
+/// innermost first.
+fn remove_empty(target: &Path, dirs: &[String]) {
+    for dir in dirs.iter().rev() {
         let path = dir.split('/').fold(target.to_path_buf(), |p, part| p.join(part));
-        // Only an empty folder that is no link goes.
         if plain_dir(&path).is_ok() {
             let _ = std::fs::remove_dir(&path);
         }
     }
+}
+
+/// Removes what a staging that a run did not finish left in `target` (its [`Planned`]): each
+/// planned file whose bytes are still the source's (a copy gets its name only once it is
+/// complete; one that differs from the source now may hold what came after it, so it stays), the
+/// temporary files of a copy cut short beside them, and the planned folders once empty. Without
+/// the source's folder (`source: None`: its account went) nothing proves a file is a copy, so only
+/// the temporary files and the empty folders go.
+pub fn discard(source: Option<&Path>, target: &Path, planned: &Planned) -> UnstageReport {
+    let mut report = UnstageReport::default();
+    let base = vendor::projects_dir(target).join(&planned.folder);
+    let origin = source.map(|s| vendor::projects_dir(s).join(&planned.folder));
+    let under = |root: &Path, rel: &str| rel.split('/').fold(root.to_path_buf(), |p, part| p.join(part));
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for rel in &planned.files {
+        let path = under(&base, rel);
+        if let Some(parent) = path.parent().filter(|p| !folders.iter().any(|f| f == p)) {
+            folders.push(parent.to_path_buf());
+        }
+        if !matches!(link_at(&path), Ok(Some(_))) {
+            continue;
+        }
+        let copy = origin.as_ref().and_then(|o| hash_plain(&under(o, rel)).ok()).is_some_and(|h| same_bytes(&path, &h));
+        if copy && std::fs::remove_file(&path).is_ok() {
+            report.removed += 1;
+        } else {
+            report.kept.push(rel.clone());
+        }
+    }
+    for folder in folders {
+        if plain_dir(&folder).is_err() {
+            continue;
+        }
+        let Ok(read) = std::fs::read_dir(&folder) else { continue };
+        for entry in read.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.path();
+            let temporary = name.starts_with(TEMP_PREFIX) && name.ends_with(".tmp");
+            if temporary && plain_file(&path).is_ok() && std::fs::remove_file(&path).is_ok() {
+                report.removed += 1;
+            }
+        }
+    }
+    remove_empty(target, &planned.dirs);
     report
 }
 
 /// Whether the copy `staged` made for conversation `id` is still the one in `target`, and the
-/// source still has the same transcript: the first launch can use it as it is.
-pub fn still_staged(source: &Path, target: &Path, staged: &Staged, id: &str) -> bool {
+/// source (while its account has a folder) still has the same transcript: the first launch can use
+/// it as it is. A source without the transcript any more changed nothing.
+pub fn still_staged(source: Option<&Path>, target: &Path, staged: &Staged, id: &str) -> bool {
     let Some(copy) = staged.transcript(id) else { return false };
     let path = vendor::projects_dir(target).join(&staged.folder).join(&copy.rel);
-    let here = plain_file(&path).is_ok() && hash_file(&path).is_ok_and(|h| h == copy.sha256);
-    let there = find_transcript(source, id).ok().is_none_or(|src| hash_file(&src).is_ok_and(|h| h == copy.sha256));
+    let here = same_bytes(&path, &copy.sha256);
+    let there = source.and_then(|s| find_transcript(s, id).ok()).is_none_or(|src| same_bytes(&src, &copy.sha256));
     here && there
 }
 
@@ -512,7 +667,7 @@ mod tests {
         );
         assert_eq!(hash_file(&folder.join(format!("{ID}.jsonl"))).unwrap(), before, "the source is unchanged");
         assert_eq!(staged.transcript(ID).unwrap().sha256, before);
-        assert!(still_staged(&w.a, &w.b, &staged, ID));
+        assert!(still_staged(Some(&w.a), &w.b, &staged, ID));
 
         // Again: the same bytes count as staged, and are not this staging's to remove.
         let again = stage(&w.a, &w.b, ID).unwrap();
@@ -534,7 +689,7 @@ mod tests {
         let staged = stage(&w.a, &w.b, ID).unwrap();
         let copy = w.b.join("projects").join("C--proj").join(format!("{ID}.jsonl"));
         std::fs::write(&copy, "the CLI wrote here").unwrap();
-        assert!(!still_staged(&w.a, &w.b, &staged, ID));
+        assert!(!still_staged(Some(&w.a), &w.b, &staged, ID));
         let report = unstage(&w.b, &staged);
         assert_eq!(report.kept, vec![format!("{ID}.jsonl")]);
         assert!(copy.is_file(), "the CLI's file stays");
@@ -556,6 +711,103 @@ mod tests {
         assert_eq!(find_transcript(&w.a, ID), Err(FindError::Many));
         assert_eq!(stage(&w.a, &w.b, ID).unwrap_err().code(), "ambiguousTranscript");
         assert!(tree(&w.b).is_empty());
+    }
+
+    /// A hard link has no reparse attribute, yet its bytes are another file's: one to the
+    /// account's credentials under a conversation's folder is never read or copied (hard
+    /// constraint 2).
+    #[test]
+    fn a_hard_link_anywhere_refuses_the_copy() {
+        let w = world();
+        let folder = conversation(&w.a);
+        write(&w.a.join(".credentials.json"), "canary");
+        let note = folder.join(ID).join("tool-results").join("note.txt");
+        std::fs::hard_link(w.a.join(".credentials.json"), &note).unwrap();
+        let err = stage(&w.a, &w.b, ID).unwrap_err();
+        assert!(matches!(err, StageError::HardLink(_)), "{err}");
+        assert_eq!(err.code(), "stageFailed");
+        assert!(tree(&w.b).is_empty(), "nothing was written");
+        assert!(hash_file(&note).is_err(), "nor read");
+        std::fs::remove_file(&note).unwrap();
+        // The transcript itself, too.
+        let transcript = folder.join(format!("{ID}.jsonl"));
+        let other = folder.join("elsewhere.txt");
+        std::fs::hard_link(&transcript, &other).unwrap();
+        assert!(matches!(stage(&w.a, &w.b, ID).unwrap_err(), StageError::HardLink(_)));
+        std::fs::remove_file(&other).unwrap();
+        // A copy in the target that became a second name of something is no copy any more.
+        let staged = stage(&w.a, &w.b, ID).unwrap();
+        let copy = w.b.join("projects").join("C--proj").join(format!("{ID}.jsonl"));
+        std::fs::hard_link(&copy, w.b.join("held.jsonl")).unwrap();
+        assert!(!still_staged(Some(&w.a), &w.b, &staged, ID));
+        assert_eq!(unstage(&w.b, &staged).kept, vec![format!("{ID}.jsonl")], "it is not removed blind");
+    }
+
+    /// A run that died during the copy: what its plan named is found and removed again, the
+    /// source and what was there before stay.
+    #[test]
+    fn what_a_copy_cut_short_left_is_discarded() {
+        let w = world();
+        let folder = conversation(&w.a);
+        // An earlier copy of this conversation's subagent file is there already: not this plan's.
+        write(&w.b.join("projects").join("C--proj").join("keep.txt"), "the target's own");
+        let mut planned = None;
+        let staged = stage_recorded(&w.a, &w.b, ID, |p| {
+            planned = Some(p.clone());
+            Ok(())
+        })
+        .unwrap();
+        let planned = planned.unwrap();
+        assert_eq!(planned.folder, "C--proj");
+        assert_eq!(
+            planned.files,
+            vec![
+                format!("{ID}.jsonl"),
+                format!("{ID}/subagents/agent-1.jsonl"),
+                format!("{ID}/tool-results/r/out.txt")
+            ]
+        );
+        assert!(!planned.dirs.contains(&"projects/C--proj".to_string()), "it was there");
+        assert!(planned.dirs.contains(&format!("projects/C--proj/{ID}/tool-results/r")));
+        // As the run left it: the files, one temporary file of the next copy, and no record of
+        // what the staging made.
+        drop(staged);
+        let tmp = w.b.join("projects").join("C--proj").join(ID).join("subagents").join(".monolith-stage-7-3.tmp");
+        std::fs::write(&tmp, "half a copy").unwrap();
+        let report = discard(Some(&w.a), &w.b, &planned);
+        assert_eq!((report.removed, report.kept.len()), (4, 0));
+        assert_eq!(tree(&w.b), vec!["projects/C--proj/keep.txt".to_string()]);
+        assert!(folder.join(format!("{ID}.jsonl")).is_file(), "the source stays");
+        // A planned file that differs from the source now stays (it may hold what came after).
+        let again = stage(&w.a, &w.b, ID).unwrap();
+        let copy = w.b.join("projects").join("C--proj").join(format!("{ID}.jsonl"));
+        std::fs::write(&copy, "the CLI wrote here").unwrap();
+        let report = discard(Some(&w.a), &w.b, &planned);
+        assert_eq!(report.kept, vec![format!("{ID}.jsonl")]);
+        assert!(copy.is_file());
+        // Without the source's folder nothing proves a file is a copy.
+        std::fs::remove_file(&copy).unwrap();
+        unstage(&w.b, &again);
+        let staged = stage(&w.a, &w.b, ID).unwrap();
+        assert_eq!(discard(None, &w.b, &planned).kept.len(), 3);
+        unstage(&w.b, &staged);
+        // A refused record writes nothing.
+        let err = stage_recorded(&w.a, &w.b, ID, |_| Err(StageError::Io("no record".into()))).unwrap_err();
+        assert_eq!(err, StageError::Io("no record".into()));
+        assert_eq!(tree(&w.b), vec!["projects/C--proj/keep.txt".to_string()]);
+    }
+
+    /// A source account whose folder went changes nothing of a copy that is intact.
+    #[test]
+    fn a_copy_without_its_source_is_still_staged() {
+        let w = world();
+        conversation(&w.a);
+        let staged = stage(&w.a, &w.b, ID).unwrap();
+        std::fs::remove_dir_all(&w.a).unwrap();
+        assert!(still_staged(None, &w.b, &staged, ID));
+        assert!(still_staged(Some(&w.a), &w.b, &staged, ID));
+        std::fs::remove_file(w.b.join("projects").join("C--proj").join(format!("{ID}.jsonl"))).unwrap();
+        assert!(!still_staged(None, &w.b, &staged, ID));
     }
 
     #[test]

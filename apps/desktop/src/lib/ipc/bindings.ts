@@ -2404,6 +2404,11 @@ export type ContinuePreview = ContinuePreview_Serialize | ContinuePreview_Deseri
 
 /**  What the dialog shows before the user's click (a read). */
 export type ContinuePreview_Deserialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
 	allowed: boolean,
 	block?: ContinueBlock | null,
 	kind: ContinueKind,
@@ -2415,6 +2420,11 @@ export type ContinuePreview_Deserialize = {
 
 /**  What the dialog shows before the user's click (a read). */
 export type ContinuePreview_Serialize = {
+	/**
+	 *  The account the chat continues from: a pending move's source, which the continue takes back
+	 *  first (its gate, its lines, its conversation), else the chat's own.
+	 */
+	from: ProfileId,
 	allowed: boolean,
 	block: ContinueBlock | null,
 	kind: ContinueKind,

@@ -674,7 +674,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile: Profile, op: OpGuard) -> Res
             include_archived: true,
             ..SessionFilter::default()
         })?;
-        crate::accounts::forget_account(&rt2, &profile_id)?;
+        crate::accounts::forget_account(&rt2, &profile_id, !sessions.is_empty())?;
         if sessions.is_empty() {
             db.delete_profile(&profile_id)?;
             crate::attachments::remove_profile(&rt2.adapter.config().paths, &profile_id);
