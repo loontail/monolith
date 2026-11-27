@@ -39,6 +39,20 @@ export function openers(): HTMLElement[] {
 }
 
 /**
+ * A control went with its own action and `to` stands in its place (what "Show all" opened): it takes
+ * the focus, so it never falls to the page. One that takes none of its own takes it this once, until
+ * it loses it.
+ */
+export function focusInstead(to: HTMLElement | null | undefined): void {
+  if (!to?.isConnected) return;
+  if (!to.hasAttribute('tabindex') && to.tabIndex < 0) {
+    to.tabIndex = -1;
+    to.addEventListener('blur', () => to.removeAttribute('tabindex'), { once: true });
+  }
+  to.focus({ preventScroll: true });
+}
+
+/**
  * A press outside an overlay closed it: the control it pressed gets the focus, as it would have
  * without the overlay's trap, which held it while the press closed the overlay. False where what was
  * pressed takes no focus.

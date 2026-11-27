@@ -222,6 +222,27 @@ export const scenes = {
     const at = await page.evaluate(() => document.activeElement?.getAttribute('role') ?? 'the page');
     if (at !== 'log') throw new Error(`the focus went to ${at}, not the conversation`);
   }),
+  // "Show all" under a long message goes with its click: the keys go to the message it opened.
+  'chat-show-all-keys': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('textarea[aria-label="Message"]').click();
+    for (let i = 1; i <= 16; i++) {
+      await page.keyboard.type(`Line ${i} of a long message`);
+      if (i < 16) await page.keyboard.press('Shift+Enter');
+    }
+    await page.keyboard.press('Enter');
+    const more = page.locator('[data-user-message] [data-show-all]').last();
+    await more.waitFor();
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await more.waitFor({ state: 'detached' });
+    await pause(page, 300);
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.hasAttribute('data-message') ? el.textContent?.includes('Line 16') : (el?.tagName ?? 'the page');
+    });
+    if (at !== true) throw new Error(`the focus went to ${at}, not the message`);
+  }),
   // The view is the user's (2.20): the wheel, the scrollbar and the keys move it, and it stays where
   // it was left while the rows that come into view are measured. Alt+Up and Alt+Down go from message
   // to message, answers among them, and bring each into view; Shift+F10 opens the focused one's menu.

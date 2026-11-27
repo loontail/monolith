@@ -1,7 +1,8 @@
 <script lang="ts">
   // The user's message: a quiet surface at the right, its files above it. A long one is cut until it
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
-  import { Button, ContextMenu, Tip } from '$lib/components/ui';
+  import { tick } from 'svelte';
+  import { Button, ContextMenu, focusInstead, Tip } from '$lib/components/ui';
   import { File as FileIcon } from '$lib/components/ui/icons';
   import { formatDateTime } from '$lib/chat/format';
   import type { UserItem } from '$lib/chat/timeline.svelte';
@@ -24,8 +25,16 @@
   /** Lines shown before "Show all". */
   const LINES = 12;
   let text = $state<HTMLElement | null>(null);
+  let bubble = $state<HTMLElement | null>(null);
   let cut = $state(false);
   let all = $state(false);
+
+  /** "Show all" goes, and the keys go to the message it opened. */
+  async function showAll(): Promise<void> {
+    all = true;
+    await tick();
+    focusInstead(bubble);
+  }
 
   $effect(() => {
     const el = text;
@@ -86,6 +95,7 @@
           <Tip text={when} side="left">
             {#snippet children({ props: tip })}
               <div
+                bind:this={bubble}
                 {...props}
                 {...tip}
                 class={[
@@ -121,7 +131,7 @@
       </ContextMenu.Content>
     </ContextMenu.Root>
     {#if cut && !all}
-      <Button variant="ghost" size="sm" onclick={() => (all = true)}>{t('ui.showAll')}</Button>
+      <Button variant="ghost" size="sm" onclick={showAll} data-show-all>{t('ui.showAll')}</Button>
     {/if}
   {/if}
   {#if item.notSent}
