@@ -310,6 +310,20 @@ describe('GitProfilesStore', () => {
     expect(store.profiles.at(-1)?.label).toBe('Client');
   });
 
+  it('gives a profile made for Clone to Clone, which shows no Settings', async () => {
+    const { port } = fake();
+    const tell = shell();
+    const store = new GitProfilesStore(() => port, tell);
+    await store.ensure();
+    const made: string[] = [];
+    store.openNew(undefined, (id) => made.push(id));
+    expect(store.dialog).toMatchObject({ kind: 'new', name: 'Sam Reed', email: 'sam@home.example' });
+    expect(await store.create('Client', 'Sam Reed', 'sam@client.example')).toBeNull();
+    expect(made).toEqual(['new']);
+    expect(store.dialog).toBeNull();
+    expect(tell.openSettings).not.toHaveBeenCalled();
+  });
+
   it('asks the core which profile a clone of an address gets, and knows none when it cannot say', async () => {
     const { port } = fake();
     const store = new GitProfilesStore(() => port, shell());

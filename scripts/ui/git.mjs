@@ -608,6 +608,29 @@ export const scenes = {
     const chip = page.locator('[data-clone-profile] [data-identity-picker]');
     same('the profile', await chip.getAttribute('aria-label'), 'Commit and push as Work');
   }),
+  // Add a Git profile over Clone: New profile stands over it, and the profile made is the pick.
+  'git-dialog-clone-new-profile': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
+    await pause(page, 300);
+    await page.locator('[data-clone-profile] [data-identity-picker]').click();
+    await page.getByRole('menuitem', { name: 'Add a Git profile' }).click();
+    await page.locator('[data-new-profile="label"]').first().waitFor();
+    await pause(page, 400);
+    const top = await page.evaluate(() =>
+      document.elementFromPoint(720, 450)?.closest('[role="dialog"]')?.getAttribute('aria-labelledby'),
+    );
+    const title = top ? await page.locator(`[id="${top}"]`).textContent() : null;
+    same('the dialog on top', title?.trim(), 'New Git profile');
+    await page.keyboard.type('Client');
+    await press(page, 'Enter');
+    await pause(page, 600);
+    same(
+      'the profile',
+      await page.locator('[data-clone-profile] [data-identity-picker]').getAttribute('aria-label'),
+      'Commit and push as Client',
+    );
+  }),
   'git-dialog-cloning': tab('git-none,git-running', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');

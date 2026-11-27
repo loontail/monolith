@@ -3,7 +3,7 @@
   // the commit card with the profile of the repository in view, and a menu over it to pick another.
   // A pick is written into the repository's own settings by the core; it shows at once and goes
   // back when it could not be written. Without a repository (`value`: Clone, git.md 2.9) it only
-  // picks a profile for what is made.
+  // picks a profile for what is made, and a profile made from its menu is picked.
   import { Button, Menu } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import { chipFace, drifted, menuRows, type ChipFace, type MenuRow } from '$lib/git-profiles/model';
@@ -95,6 +95,8 @@
 
   function add(): void {
     open = false;
+    // Over Clone, which stays: the new profile is its pick.
+    if (!repo) return gitProfiles.openNew(undefined, (id) => onpick?.(id));
     if (face.kind === 'own' && identity) gitProfiles.openNew({ name: identity.name, email: identity.email });
     else gitProfiles.openNew();
     gitProfiles.openSettings(null, 'newGitProfile');
