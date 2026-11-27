@@ -79,3 +79,15 @@ Deviations added: the two "Nothing was replaced" notices (the spec has only "Rep
 | `node --test scripts/ui-debt.test.mjs` | pass (`max` 133 after the merge) |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | Scenes over Vite 1580 with `--focus`: `ref:files`, `files-menu`, `files-keys`, `files-problems`, `files-references`, `find-keys`, `find-esc`, `find-replace`, `find-replaced`, `find-confirm`, `find-filter`, `find-context`, `find-recent`, `find-limit`, `find-perf` | all get there with no hidden or cut focus ring; five-digit line numbers keep their gap; `find-perf`: first batch 5 ms, scroll p95 9.2 ms |
+
+## Integration gate on main 5314e26a
+
+`main` was already merged (899faebd); `git merge main` is up to date. The store migrations (0001, 0003 to 0007) and ADR numbers have no doubles. The old product name does not appear in the tree.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 11 passed, 1 failed: `js-test`, `settings/sections.test.ts > load the page of general` timed out at 30 s on the cold import while ten agents built |
+| `vitest run src/lib/components/settings/sections.test.ts` alone, three times | 13 pass each time (4 to 5 s) |
+| `check.ps1 -Only js-test` | pass (2573 tests in 204 files, viewers 92) |
+
+The timeout is recorded as a flake under load (SH-1's test, not touched by this package); the test is not changed.
