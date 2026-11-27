@@ -15,8 +15,6 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { openFile } from '$lib/workspace/open';
-  import BlameView from './BlameView.svelte';
-  import DiffView from './DiffView.svelte';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -88,7 +86,11 @@
     else onclose();
   }
 
+  // Each view is a chunk of its own, loaded when a file first shows in it (the start loads none). Like
+  // the views themselves, a moment without a picture shows nothing.
   const conflictView = () => import('./ConflictView.svelte');
+  const diffView = () => import('./DiffView.svelte');
+  const blameView = () => import('./BlameView.svelte');
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width} data-git-file={source.path}>
@@ -143,7 +145,9 @@
       {/if}
     </Bar>
     {#if mode === 'blame'}
-      <BlameView repoId={repo.id} path={source.path} {rev} {target} {visible} onopen={edit} />
+      {#await blameView() then { default: BlameView }}
+        <BlameView repoId={repo.id} path={source.path} {rev} {target} {visible} onopen={edit} />
+      {/await}
     {:else}
       {#if mode === 'history'}
         <!-- Kept while a commit's diff shows: back again, its pages, its place and its row are there. -->
@@ -160,17 +164,19 @@
         />
       {/if}
       {#if mode !== 'history' || picked}
-        <DiffView
-          repoId={repo.id}
-          source={shownSource}
-          {layout}
-          tools="strip"
-          {visible}
-          {target}
-          onopen={edit}
-          onsource={(next) => repo.open(next)}
-          bind:what
-        />
+        {#await diffView() then { default: DiffView }}
+          <DiffView
+            repoId={repo.id}
+            source={shownSource}
+            {layout}
+            tools="strip"
+            {visible}
+            {target}
+            onopen={edit}
+            onsource={(next) => repo.open(next)}
+            bind:what
+          />
+        {/await}
       {/if}
     {/if}
   {/if}
