@@ -1,0 +1,108 @@
+<script lang="ts" module>
+  /** What a right click in the tree is on. */
+  export type TreeMenuTarget =
+    | { kind: 'file'; path: string; asText: boolean }
+    | { kind: 'folder'; path: string }
+    | { kind: 'ghost'; path: string }
+    | { kind: 'several'; paths: readonly string[] }
+    | { kind: 'empty' };
+
+  export interface TreeMenuActions {
+    open(path: string): void;
+    openAsText(path: string): void;
+    newEntry(mode: 'newFile' | 'newFolder', parent: string): void;
+    rename(path: string): void;
+    duplicate(path: string): void;
+    findIn(folder: string): void;
+    /** Null while no chat is open: the item is left out. */
+    addToMessage: ((paths: readonly string[]) => void) | null;
+    copyPaths(paths: readonly string[], relative: boolean): void;
+    reveal(path: string): void;
+    remove(paths: readonly string[]): void;
+    collapseAll(): void;
+    refresh(): void;
+  }
+</script>
+
+<script lang="ts">
+  // The menu of a right click in the Files tree (files-editor.md 2.1): on a file, a folder, several
+  // rows, a deleted file, or the empty area. Every item works on the user's click only; Delete asks
+  // first.
+  import { ContextMenu } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { parentOf } from '$lib/workspace/tree';
+
+  let { target, actions: a }: { target: TreeMenuTarget | null; actions: TreeMenuActions } = $props();
+  const t = i18n.t;
+</script>
+
+<ContextMenu.Content label={t('files.menu')}>
+  {#if target?.kind === 'file'}
+    {@const path = target.path}
+    <ContextMenu.Item onselect={() => a.open(path)}>{t('files.open')}</ContextMenu.Item>
+    {#if target.asText}
+      <ContextMenu.Item onselect={() => a.openAsText(path)}>{t('files.openAsText')}</ContextMenu.Item>
+    {/if}
+    <ContextMenu.Item onselect={() => a.newEntry('newFile', parentOf(path))}>
+      {t('files.newFile')}
+    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.newEntry('newFolder', parentOf(path))}>
+      {t('files.newFolder')}
+    </ContextMenu.Item>
+    <ContextMenu.Item keys="F2" onselect={() => a.rename(path)}>{t('files.rename')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.duplicate(path)}>{t('files.duplicate')}</ContextMenu.Item>
+    {#if a.addToMessage}
+      {@const add = a.addToMessage}
+      <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
+    {/if}
+    <ContextMenu.Divider />
+    <ContextMenu.Item keys="Ctrl C" onselect={() => a.copyPaths([path], false)}>
+      {t('files.copyPath')}
+    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.reveal(path)}>{t('files.reveal')}</ContextMenu.Item>
+    <ContextMenu.Divider />
+    <ContextMenu.Item danger keys="Del" onselect={() => a.remove([path])}>
+      {t('files.delete')}
+    </ContextMenu.Item>
+  {:else if target?.kind === 'folder'}
+    {@const path = target.path}
+    <ContextMenu.Item onselect={() => a.newEntry('newFile', path)}>{t('files.newFile')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.newEntry('newFolder', path)}>{t('files.newFolder')}</ContextMenu.Item>
+    <ContextMenu.Item keys="F2" onselect={() => a.rename(path)}>{t('files.rename')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.findIn(path)}>{t('files.findInFolder')}</ContextMenu.Item>
+    {#if a.addToMessage}
+      {@const add = a.addToMessage}
+      <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
+    {/if}
+    <ContextMenu.Divider />
+    <ContextMenu.Item keys="Ctrl C" onselect={() => a.copyPaths([path], false)}>
+      {t('files.copyPath')}
+    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.reveal(path)}>{t('files.reveal')}</ContextMenu.Item>
+    <ContextMenu.Divider />
+    <ContextMenu.Item danger keys="Del" onselect={() => a.remove([path])}>
+      {t('files.delete')}
+    </ContextMenu.Item>
+  {:else if target?.kind === 'ghost'}
+    {@const path = target.path}
+    <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
+  {:else if target?.kind === 'several'}
+    {@const paths = target.paths}
+    {#if a.addToMessage}
+      {@const add = a.addToMessage}
+      <ContextMenu.Item onselect={() => add(paths)}>{t('files.addToMessage')}</ContextMenu.Item>
+    {/if}
+    <ContextMenu.Item onselect={() => a.copyPaths(paths, false)}>{t('files.copyPaths')}</ContextMenu.Item>
+    <ContextMenu.Divider />
+    <ContextMenu.Item danger keys="Del" onselect={() => a.remove(paths)}>
+      {t('files.delete')}
+    </ContextMenu.Item>
+  {:else if target?.kind === 'empty'}
+    <ContextMenu.Item onselect={() => a.newEntry('newFile', '')}>{t('files.newFile')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.newEntry('newFolder', '')}>{t('files.newFolder')}</ContextMenu.Item>
+    <ContextMenu.Item onselect={() => a.collapseAll()}>{t('files.collapse')}</ContextMenu.Item>
+    <ContextMenu.Item keys="F5" onselect={() => a.refresh()}>{t('files.refresh')}</ContextMenu.Item>
+  {/if}
+</ContextMenu.Content>

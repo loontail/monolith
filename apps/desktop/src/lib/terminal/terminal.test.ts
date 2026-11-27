@@ -59,7 +59,7 @@ describe('terminal keys (brief 8.7)', () => {
     expect(action(key({ code: 'Tab', ctrlKey: true }))).toBe('app');
     expect(action(key({ code: 'PageUp', ctrlKey: true }))).toBe('app');
     // A chord no action has goes to the program, like every key of a terminal without the app's.
-    expect(action(key({ code: 'KeyM', ctrlKey: true, shiftKey: true }))).toBe('pty');
+    expect(action(key({ code: 'KeyU', ctrlKey: true, shiftKey: true }))).toBe('pty');
     const none = () => false;
     expect(terminalKeyAction(key({ code: 'KeyP', ctrlKey: true, shiftKey: true }), false, none)).toBe('pty');
     expect(terminalKeyAction(key({ code: 'Backquote', ctrlKey: true }), false, none)).toBe('pty');
