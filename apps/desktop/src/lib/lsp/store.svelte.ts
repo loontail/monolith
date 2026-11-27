@@ -1,38 +1,18 @@
-// Settings › Editor and terminal and the first-open prompt (W4-12): what the manager reports,
-// installs in flight with their progress, and the user's actions.
+// The languages of Settings, Editor and terminal: what the manager reports, what is being installed
+// and how far it is, and the user's actions. The editor follows it too: a language that was switched
+// or whose server changed has its files looked at again (`listen`).
 //
-// C12: every action that reaches the network (Download, Reinstall, Install update, Check for
-// updates) takes the click's event and refuses one the browser did not mark as the user's
-// (`isTrusted`): a script cannot start a download by calling the store. `load()` and the
-// prompt's `fileOpened()` are local reads.
+// C12: what reaches the network or lets a program run takes the click's event and refuses one the
+// browser did not mark as the user's (`isTrusted`): a script cannot start a download by calling the
+// store. `load()` is a local read.
 
-import { SvelteSet } from 'svelte/reactivity';
-import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { CommandError, Result } from '$lib/runtime/types';
-import { languageName, sizeLabel } from './languages';
-import type {
-  Choice,
-  Found,
-  LspOverview,
-  LspPort,
-  LspProgress,
-  LspPrompt,
-  LspServer,
-  PromptAnswer,
-} from './port';
+import type { UserEvent } from '$lib/gate.svelte';
+import { clicked } from '$lib/gate.svelte';
+import type { CommandError } from '$lib/runtime/types';
+import type { LspLanguage, LspOverview, LspPort, LspProgress } from './port';
 
-/** What a click hands the store (a DOM event; tests pass `{ isTrusted: true }`). */
-export interface UserEvent {
-  readonly isTrusted: boolean;
-}
-
-type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
-type Notify = (kind: 'info' | 'error', text: string) => void;
-
-/** The user's click, or nothing. */
-export function clicked(event: UserEvent | null | undefined): boolean {
-  return event?.isTrusted === true;
-}
+/** An install nobody here follows (the page was loaded anew) is looked at this often, ms. */
+const FOLLOW_MS = 1000;
 
 /** A copy of `record` without `key`. */
 function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
@@ -43,229 +23,124 @@ export function errorText(error: CommandError): string {
   return error.message || error.code || error.kind;
 }
 
+/** Hears what the languages were before and are now. */
+export type LspListener = (before: LspOverview | null, now: LspOverview) => void;
+
 export class LspStore {
   overview = $state.raw<LspOverview | null>(null);
   error = $state.raw<CommandError | null>(null);
   loading = $state(false);
-  checking = $state(false);
-  /** Installs in flight, by server id. */
+  /** Installs in flight, by server: languages share one. */
   progress = $state.raw<Readonly<Record<string, LspProgress>>>({});
-  /** The last failure per server (shown in its row until the next action). */
-  failures = $state.raw<Readonly<Record<string, CommandError>>>({});
+  /** Why the last action on a language failed, until the next one. */
+  failures = $state.raw<Readonly<Record<string, { what: 'install' | 'switch' | 'remove'; reason: string }>>>(
+    {},
+  );
+  /** Switches on their way. */
+  switching = $state.raw<Readonly<Record<string, boolean>>>({});
 
   readonly #port: () => LspPort;
-  readonly #notify: Notify;
-  readonly #t: Translate;
-  /** Hear each fresh overview (W4-10: the editor looks again for a server after an install). */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<LspListener>();
+  #reading: Promise<void> | null = null;
+  #follow: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(port: () => LspPort, notify: Notify, t: Translate) {
+  constructor(port: () => LspPort) {
     this.#port = port;
-    this.#notify = notify;
-    this.#t = t;
   }
 
-  get available(): boolean {
-    return this.#port().available;
+  language(id: string): LspLanguage | null {
+    return this.overview?.languages.find((l) => l.id === id) ?? null;
   }
 
-  server(id: string): LspServer | null {
-    return this.overview?.servers.find((s) => s.id === id) ?? null;
+  /** Reads the languages. Local only: no request leaves Monolith. */
+  load(): Promise<void> {
+    this.#reading ??= this.#read().finally(() => (this.#reading = null));
+    return this.#reading;
   }
 
-  /** The servers (runtimes after them), in catalog order. */
-  get servers(): LspServer[] {
-    const all = this.overview?.servers ?? [];
-    return [...all.filter((s) => s.kind === 'server'), ...all.filter((s) => s.kind !== 'server')];
+  /** The languages are known: read once. */
+  async ensure(): Promise<void> {
+    if (!this.overview) await this.load();
   }
 
-  /** Reads the overview. Local only: no request leaves Monolith. */
-  async load(): Promise<void> {
-    if (!this.available || this.loading) return;
+  async #read(): Promise<void> {
     this.loading = true;
-    try {
-      const result = await this.#port().overview();
-      if (result.status === 'ok') {
-        this.overview = result.data;
-        this.error = null;
-      } else this.error = result.error;
-    } finally {
-      this.loading = false;
-    }
-    if (this.error === null) for (const l of this.#listeners) l();
+    const result = await this.#port().overview();
+    this.loading = false;
+    if (result.status === 'ok') this.#take(result.data);
+    else this.error = result.error;
   }
 
-  /** Calls `listener` after every overview read (installs, removals and choices end in one). */
-  listen(listener: () => void): () => void {
+  #take(now: LspOverview): void {
+    const before = this.overview;
+    this.overview = now;
+    this.error = null;
+    for (const l of this.#listeners) l(before, now);
+    // One that runs without its progress here ends unseen.
+    const unseen = now.languages.some((l) => l.installing && !(l.server in this.progress));
+    if (unseen && this.#follow === null)
+      this.#follow = setTimeout(() => {
+        this.#follow = null;
+        void this.load();
+      }, FOLLOW_MS);
+  }
+
+  /** Calls `listener` with every state of the languages that was read. */
+  listen(listener: LspListener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
 
-  #fail(id: string, error: CommandError): void {
-    this.failures = { ...this.failures, [id]: error };
+  #fail(language: string, what: 'install' | 'switch' | 'remove', error: CommandError): void {
+    this.failures = { ...this.failures, [language]: { what, reason: errorText(error) } };
   }
 
-  #clear(id: string): void {
-    if (id in this.failures) this.failures = without(this.failures, id);
+  #clear(language: string): void {
+    if (language in this.failures) this.failures = without(this.failures, language);
   }
 
-  #setProgress(id: string, p: LspProgress | null): void {
-    this.progress = p ? { ...this.progress, [id]: p } : without(this.progress, id);
-  }
-
-  async #install(id: string, update: boolean, event: UserEvent): Promise<boolean> {
-    if (!clicked(event) || id in this.progress) return false;
-    this.#clear(id);
-    this.#setProgress(id, { phase: 'downloading', received: 0, total: this.server(id)?.downloadSize ?? 0 });
-    const port = this.#port();
-    const onProgress = (p: LspProgress) => this.#setProgress(id, p);
-    let result: Result<unknown>;
-    try {
-      result = await (update ? port.installUpdate(id, onProgress) : port.install(id, onProgress));
-    } finally {
-      this.#setProgress(id, null);
+  /** Install, Update and "Try again" (a click). */
+  async install(language: string, event: UserEvent): Promise<boolean> {
+    const view = this.language(language);
+    if (!clicked(event) || !view || view.server in this.progress) return false;
+    const server = view.server;
+    const show = (p: LspProgress) => (this.progress = { ...this.progress, [server]: p });
+    this.#clear(language);
+    show({ phase: 'downloading', received: 0, total: view.offer.size });
+    const result = await this.#port().install(language, show);
+    this.progress = without(this.progress, server);
+    if (result.status === 'ok') this.#take(result.data);
+    else {
+      if (result.error.code !== 'cancelled') this.#fail(language, 'install', result.error);
+      await this.load();
     }
-    const name = this.server(id)?.name ?? id;
-    if (result.status === 'ok') this.#notify('info', this.#t('lsp.installed', { name }));
-    else if (result.error.code !== 'cancelled') {
-      this.#fail(id, result.error);
-      this.#notify('error', this.#t('lsp.installFailed', { name, message: errorText(result.error) }));
-    }
-    await this.load();
     return result.status === 'ok';
   }
 
-  /** "Download" / "Reinstall" (a click). */
-  install(id: string, event: UserEvent): Promise<boolean> {
-    return this.#install(id, false, event);
+  /** "Cancel" while it installs (a click). */
+  async cancel(language: string, event: UserEvent): Promise<void> {
+    if (clicked(event)) await this.#port().cancel(language);
   }
 
-  /** "Install <version>" after a check (a click). */
-  installUpdate(id: string, event: UserEvent): Promise<boolean> {
-    return this.#install(id, true, event);
-  }
-
-  async cancel(id: string, event: UserEvent): Promise<void> {
+  /** "Remove" (a click). */
+  async remove(language: string, event: UserEvent): Promise<void> {
     if (!clicked(event)) return;
-    await this.#port().cancel(id);
+    this.#clear(language);
+    const result = await this.#port().remove(language);
+    if (result.status === 'ok') this.#take(result.data);
+    else this.#fail(language, 'remove', result.error);
   }
 
-  async remove(id: string, event: UserEvent): Promise<void> {
-    if (!clicked(event)) return;
-    this.#clear(id);
-    const result = await this.#port().remove(id);
-    const name = this.server(id)?.name ?? id;
-    if (result.status === 'ok')
-      this.#notify('info', this.#t('lsp.removed', { name, size: sizeLabel(result.data) }));
-    else {
-      this.#fail(id, result.error);
-      this.#notify('error', errorText(result.error));
-    }
-    await this.load();
+  /** A language's switch (a click): shown at once, back when it could not be. */
+  async set(language: string, on: boolean, event: UserEvent): Promise<boolean> {
+    if (!clicked(event)) return false;
+    this.#clear(language);
+    this.switching = { ...this.switching, [language]: on };
+    const result = await this.#port().set(language, on);
+    this.switching = without(this.switching, language);
+    if (result.status === 'ok') this.#take(result.data);
+    else this.#fail(language, 'switch', result.error);
+    return result.status === 'ok';
   }
-
-  /** "Check for updates" (a click): every entry with an update source. */
-  async checkUpdates(event: UserEvent): Promise<void> {
-    if (!clicked(event) || this.checking) return;
-    this.checking = true;
-    try {
-      const result = await this.#port().checkUpdates(null);
-      if (result.status === 'error') this.#notify('error', errorText(result.error));
-      else {
-        const newer = result.data.filter((u) => u.status.kind === 'available').length;
-        this.#notify('info', newer ? this.#t('lsp.updatesFound', { count: newer }) : this.#t('lsp.upToDate'));
-      }
-    } finally {
-      this.checking = false;
-    }
-    await this.load();
-  }
-
-  async setCheckOnStart(enabled: boolean, event: UserEvent): Promise<void> {
-    if (!clicked(event)) return;
-    const result = await this.#port().setCheckOnStart(enabled);
-    if (result.status === 'error') this.#notify('error', errorText(result.error));
-    await this.load();
-  }
-
-  /** "Use installed" for every language the server serves (a click). */
-  async useInstalled(server: LspServer, found: Found, event: UserEvent): Promise<void> {
-    if (!clicked(event)) return;
-    for (const language of server.languages) {
-      const choice: Choice = { kind: 'installed', server: server.id, path: found.path };
-      const result = await this.#port().setChoice(language, choice);
-      if (result.status === 'error') {
-        this.#notify('error', errorText(result.error));
-        break;
-      }
-    }
-    await this.load();
-  }
-
-  /** Whether `server`'s languages run the installed copy at `path`. */
-  usesInstalled(server: LspServer, path: string): boolean {
-    const langs = this.overview?.languages ?? [];
-    return server.languages.some((l) => {
-      const c = langs.find((x) => x.id === l)?.choice;
-      return c?.kind === 'installed' && c.server === server.id && c.path === path;
-    });
-  }
-}
-
-/** The first-open prompt (W3-14 calls `fileOpened` when a file of a language opens). */
-export class LspPromptStore {
-  pending = $state.raw<LspPrompt | null>(null);
-  busy = $state(false);
-  /** Closed without an answer in this run (asked again after a restart). */
-  readonly #dismissed = new SvelteSet<string>();
-
-  readonly #port: () => LspPort;
-  readonly #lsp: LspStore;
-
-  constructor(port: () => LspPort, lsp: LspStore) {
-    this.#port = port;
-    this.#lsp = lsp;
-  }
-
-  /** A file of `language` opened: asks the manager whether to prompt. Local only. */
-  async fileOpened(language: string): Promise<void> {
-    if (!this.#port().available || this.pending || this.#dismissed.has(language)) return;
-    const result = await this.#port().prompt(language);
-    if (result.status === 'ok' && result.data.ask && result.data.server) this.pending = result.data;
-  }
-
-  /** One of the prompt's buttons (a click). "Download and use" also starts the download. */
-  async answer(answer: PromptAnswer, event: UserEvent, installedPath: string | null = null): Promise<void> {
-    const prompt = this.pending;
-    if (!prompt || !clicked(event) || this.busy) return;
-    this.busy = true;
-    try {
-      const result = await this.#port().answerPrompt(prompt.language, answer, installedPath);
-      if (result.status === 'error') return;
-      this.pending = null;
-      if (answer === 'download' && prompt.server) await this.#lsp.install(prompt.server.id, event);
-      else await this.#lsp.load();
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  /** The close button: no answer is recorded; it asks again after a restart. */
-  dismiss(): void {
-    if (this.pending) this.#dismissed.add(this.pending.language);
-    this.pending = null;
-  }
-}
-
-/** "Install the Rust language server (rust-analyzer, MIT OR Apache-2.0, 17 MB)?" */
-export function promptTitle(t: Translate, prompt: LspPrompt): string {
-  const s = prompt.server;
-  if (!s) return '';
-  return t('lsp.prompt.title', {
-    language: languageName(prompt.language),
-    name: s.name,
-    licence: s.licence,
-    size: sizeLabel(s.downloadSize),
-  });
 }

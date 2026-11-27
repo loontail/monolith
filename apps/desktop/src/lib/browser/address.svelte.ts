@@ -114,6 +114,8 @@ export function addressKey(e: KeyFacts): AddressKey {
 export class AddressState {
   /** Esc closed the list; typing opens it again. */
   closed = $state(false);
+  /** The field has the focus: what is typed in it stays whatever the page does. */
+  editing = false;
 
   /** Something was typed: the list shows what fits. */
   typed(): void {

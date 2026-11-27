@@ -466,20 +466,23 @@ export function downloadShare(d: Pick<DownloadInfo, 'received' | 'total'>): numb
 }
 
 const MB = 1024 * 1024;
+const GB = 1024 * MB;
 
-/** Megabytes with one decimal, without a decimal that says nothing: "2.4", "18". */
-const megabytes = (bytes: number) => (bytes / MB).toFixed(1).replace(/\.0$/u, '');
+/** In `unit`s with one decimal, without a decimal that says nothing: "2.4", "18". */
+const inUnit = (bytes: number, unit: number) => (bytes / unit).toFixed(1).replace(/\.0$/u, '');
 
-/** A size as the strips say it: "2.4 MB", "18 MB", "88 KB", "512 B". */
+/** A size as the strips say it: "4.4 GB", "2.4 MB", "18 MB", "88 KB", "512 B". */
 export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < MB) return `${Math.round(bytes / 1024)} KB`;
-  return `${megabytes(bytes)} MB`;
+  if (bytes < GB) return `${inUnit(bytes, MB)} MB`;
+  return `${inUnit(bytes, GB)} GB`;
 }
 
 /** What has arrived of a download, in the unit of its whole size: "1.2" of "2.4 MB". */
 export function sizeDone(received: number, total: number): string {
-  if (total >= MB) return megabytes(received);
+  if (total >= GB) return inUnit(received, GB);
+  if (total >= MB) return inUnit(received, MB);
   if (total >= 1024) return String(Math.round(received / 1024));
   return String(received);
 }
@@ -493,4 +496,15 @@ export function paneHasKeys(beside: boolean, fromPage: boolean): boolean {
   if (fromPage || !beside) return true;
   const at = typeof document === 'undefined' ? null : document.activeElement;
   return at instanceof Element && at.closest('[data-browser-view]') !== null;
+}
+
+/**
+ * Whether an Esc of the app's own stops the loading page of the view `id` (browser.md 2.12): the
+ * focus is in that view, or nowhere, as after going from the address. An Esc on a control elsewhere,
+ * the side bar's or the tabs', is that control's.
+ */
+export function escInView(id: string): boolean {
+  const at = typeof document === 'undefined' ? null : document.activeElement;
+  if (!at || at === at.ownerDocument.body) return true;
+  return at.closest<HTMLElement>('[data-browser-view]')?.dataset.browserView === id;
 }

@@ -32,12 +32,14 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   userId: '1',
   credentialUser: 'sreed',
   commitEmail: null,
+  accountEmail: null,
   ssh: null,
   api: 'full',
   state: 'connected',
   checkedAt: null,
   position: 0,
   name: 'GitHub',
+  commitEmails: [],
   ...over,
 });
 
@@ -70,6 +72,28 @@ const identity = (over: Partial<RepoIdentity> = {}): RepoIdentity => ({
   ...over,
 });
 
+/** Host commands that answer nothing unless a test says what. */
+const noHosts = (over: Partial<HostsPort> = {}): HostsPort => {
+  const none = () => no<never>('unexpected');
+  return {
+    options: vi.fn(none),
+    connect: vi.fn(none),
+    again: vi.fn(none),
+    answer: vi.fn(none),
+    cancel: vi.fn(none),
+    update: vi.fn(none),
+    check: vi.fn(none),
+    disconnectPlan: vi.fn(none),
+    disconnect: vi.fn(none),
+    signingKeys: vi.fn(none),
+    setSigning: vi.fn(none),
+    sshKeys: vi.fn(none),
+    createSshKey: vi.fn(none),
+    publicKey: vi.fn(none),
+    ...over,
+  };
+};
+
 function fake(over: Partial<GitProfilesPort> = {}) {
   let tell: (change: GitProfilesChanged) => void = () => {};
   const profiles = [
@@ -94,7 +118,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
     retry: vi.fn((id: string) =>
       ok({ profile: profiles.find((p) => p.id === id) as GitProfileView, pending: [] }),
     ),
-    removePlan: vi.fn(() => ok({ repos: [{ name: 'infra', path: 'C:\\src\\infra' }] })),
+    removePlan: vi.fn(() => ok({ repos: [{ name: 'infra', path: 'C:\\src\\infra' }], signOut: [] })),
     remove: vi.fn(() => ok({ kept: [] })),
     identity: vi.fn(() => ok(identity())),
     setIdentity: vi.fn((_repo: string, choice) =>
@@ -108,7 +132,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
       tell = onchange;
       return () => {};
     }),
-    hosts: null,
+    hosts: noHosts(),
     ...over,
   };
   return { port, tell: (change: GitProfilesChanged) => tell(change) };
@@ -184,23 +208,90 @@ describe('GitProfilesStore', () => {
     const r = repo();
     expect(await store.setIdentity(r, { kind: 'profile', id: 'work' })).toBe(false);
     expect(store.identityOf(r)?.profileId).toBe('home');
-    expect(store.pickFailed.get('r1')?.message).toBe('refused: configLocked');
+    expect(store.pickFailed.get('r1')?.error).toMatchObject({ code: 'configLocked' });
     expect(port.identity).toHaveBeenCalledWith('r1');
     // "Try again" picks the same once more.
     await store.again(r);
     expect(port.setIdentity).toHaveBeenLastCalledWith('r1', { kind: 'profile', id: 'work' });
   });
 
-  it('reads the identity again of a repository the core says changed', async () => {
+  it('reads again every repository the window shows that the core says changed, and shows the answer', async () => {
     const { port, tell } = fake();
     const store = new GitProfilesStore(() => port, shell());
     await store.ensure();
+    // Shown, never picked here: a profile's e-mail changed and the repository could not be written.
     const r = repo();
-    await store.setIdentity(r, { kind: 'profile', id: 'work' });
-    vi.mocked(port.identity).mockClear();
-    tell({ profiles: false, repos: ['r1', 'other'] });
-    await vi.waitFor(() => expect(port.identity).toHaveBeenCalledWith('r1'));
+    expect(store.identityOf(r)?.drift).toBeNull();
+    vi.mocked(port.identity).mockImplementation(() => ok(identity({ drift: 'notWritten' })));
+    tell({ profiles: true, repos: ['r1', 'other'] });
+    await vi.waitFor(() => expect(store.identityOf(r)?.drift).toBe('notWritten'));
+    expect(port.identity).toHaveBeenCalledWith('r1');
+    // One the window does not show is nobody's to read.
     expect(port.identity).not.toHaveBeenCalledWith('other');
+    // A newer read of the Git view wins over it.
+    const fresh: RepoLike = { ...r, detail: { identity: identity() } };
+    expect(store.identityOf(fresh)?.drift).toBeNull();
+  });
+
+  it('keeps the newest answer about a repository', async () => {
+    const answers: ((value: Result<RepoIdentity>) => void)[] = [];
+    const { port, tell } = fake({
+      identity: vi.fn(() => new Promise<Result<RepoIdentity>>((resolve) => answers.push(resolve))),
+    });
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    const r = repo();
+    store.identityOf(r);
+    tell({ profiles: false, repos: ['r1'] });
+    tell({ profiles: false, repos: ['r1'] });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.({ status: 'ok', data: identity({ drift: 'changed' }) });
+    answers[0]?.({ status: 'ok', data: identity({ drift: 'notWritten' }) });
+    await vi.waitFor(() => expect(store.identityOf(r)?.drift).toBe('changed'));
+    await Promise.resolve();
+    expect(store.identityOf(r)?.drift).toBe('changed');
+  });
+
+  it('shows a pick with the e-mail of the new profile’s host the repository pushes to', async () => {
+    const noReply = '1+sreed@users.noreply.github.com';
+    const { port } = fake({
+      list: vi.fn(() =>
+        ok({
+          profiles: [
+            profile('home', 'Personal', 'sam@home.example'),
+            profile('work', 'Work', 's.reed@work.example', [host({ commitEmail: noReply })]),
+          ],
+          tools: {
+            git: null,
+            credentialManager: null,
+            githubCli: null,
+            gitlabCli: null,
+            ssh: null,
+            gpg: null,
+          },
+          importing: false,
+          problem: null,
+        }),
+      ),
+      setIdentity: vi.fn(() => new Promise<Result<IdentityChanged>>(() => {})),
+    });
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    const remote = {
+      name: 'origin',
+      protocol: 'https' as const,
+      host: 'github.com',
+      pushHost: null,
+      rewritten: false,
+      hostId: null,
+    };
+    const r = repo('r1', identity({ remote }));
+    void store.setIdentity(r, { kind: 'profile', id: 'work' });
+    expect(store.identityOf(r)).toMatchObject({
+      profileId: 'work',
+      email: noReply,
+      remote: { hostId: 'h1' },
+    });
   });
 
   it('shows a profile it made, and prefills New profile with the first author or the repository’s own', async () => {
@@ -229,7 +320,7 @@ describe('GitProfilesStore', () => {
     expect(store.dialog).toEqual({
       kind: 'remove',
       id: 'home',
-      plan: { repos: [{ name: 'infra', path: 'C:\\src\\infra' }] },
+      plan: { repos: [{ name: 'infra', path: 'C:\\src\\infra' }], signOut: [] },
       failed: null,
     });
     expect(await store.remove('home', false, (names) => `kept ${names.join()}`)).toBeNull();
@@ -238,7 +329,7 @@ describe('GitProfilesStore', () => {
     expect(tell.notice).toHaveBeenCalledWith('kept infra');
   });
 
-  it('opens Settings at a profile, and a failure’s Sign in there without host commands', async () => {
+  it('opens Settings at a profile with a dialog', async () => {
     const { port } = fake();
     const tell = shell();
     const store = new GitProfilesStore(() => port, tell);
@@ -246,9 +337,86 @@ describe('GitProfilesStore', () => {
     store.openSettings('work', 'newGitProfile');
     expect(tell.openSettings).toHaveBeenCalledWith('work', 'newGitProfile');
     expect(store.selected).toBe('work');
-    store.signIn('home', { kind: 'gitlab', address: 'gitlab.com' });
-    expect(tell.openSettings).toHaveBeenLastCalledWith('home', null);
-    expect(store.flow.open).toBe(false);
+  });
+
+  it('opens a failure’s Sign in over the window: a host the profile has signs in again, another connects', async () => {
+    const { port } = fake();
+    const tell = shell();
+    const store = new GitProfilesStore(() => port, tell);
+    await store.ensure();
+    store.signIn('home', { kind: 'gitlab', address: 'gitlab.com', repo: 'r1' });
+    expect(tell.openSettings).not.toHaveBeenCalled();
+    expect([store.flow.open, store.flow.againHost, store.flow.profileId]).toEqual([true, null, 'home']);
+    expect([store.flow.kind, store.flow.address, store.flow.repo]).toEqual(['gitlab', 'gitlab.com', 'r1']);
+    // The address of a remote may be written otherwise; a sign-in that cannot list pull requests
+    // starts on an access token.
+    store.signIn('work', { address: 'GitHub.com', method: 'token' });
+    expect(store.flow.againHost?.id).toBe('h1');
+    expect(store.flow.method).toBe('token');
+  });
+
+  it('signs in to a remote’s host as the core finds it: SSH on an unknown host, Azure’s organization', async () => {
+    const { port } = fake();
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    // A remote over SSH on a host of no known kind is one of "Other, over SSH", its key asked for.
+    store.signIn('home', { address: 'git@git.corp.example:team/app.git', repo: 'r1', step: 'hostKey' });
+    expect([store.flow.kind, store.flow.address, store.flow.method]).toEqual([
+      'ssh',
+      'git@git.corp.example',
+      'sshKey',
+    ]);
+    expect([store.flow.fixed, store.flow.fixedName, store.flow.readAddress]).toEqual([
+      true,
+      'git.corp.example',
+      'git@git.corp.example',
+    ]);
+    // Over https the same host is a server of no known kind, and its default way is the computer's.
+    store.signIn('home', { address: 'https://git.corp.example/team/app.git', repo: 'r1' });
+    expect([store.flow.kind, store.flow.address, store.flow.addressProblem, store.flow.method]).toEqual([
+      'https',
+      'git.corp.example',
+      null,
+      null,
+    ]);
+    store.signIn('home', {
+      kind: 'azureDevops',
+      address: 'git@ssh.dev.azure.com:v3/contoso/app/app',
+      repo: 'r1',
+    });
+    expect([store.flow.kind, store.flow.readAddress, store.flow.method]).toEqual([
+      'azureDevops',
+      'dev.azure.com/contoso',
+      'sshKey',
+    ]);
+    // A host the profile has, reached over SSH, signs in again and starts on a key; the sign-in it
+    // has stays until a new one is made.
+    store.signIn('work', { kind: 'github', address: 'git@github.com:org/repo.git', repo: 'r1' });
+    expect([store.flow.againHost?.id, store.flow.method]).toEqual(['h1', 'sshKey']);
+    // A way asked for wins (a sign-in that cannot list pull requests).
+    store.signIn('work', { kind: 'github', address: 'git@github.com:org/repo.git', method: 'token' });
+    expect(store.flow.method).toBe('token');
+  });
+
+  it('asks Disconnect with what the core says goes, and says why it cannot be said', async () => {
+    const plan = vi.fn(() => ok('forget' as const));
+    const { port } = fake({ hosts: noHosts({ disconnectPlan: plan }) });
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    const github = store.view('work')?.hosts[0] as GitHostView;
+    const asked = store.askDisconnect(github);
+    // The question waits for the plan.
+    expect(store.dialog).toMatchObject({ kind: 'disconnect', host: github, plan: null, failed: null });
+    await asked;
+    expect(store.dialog).toMatchObject({ kind: 'disconnect', plan: 'forget', failed: null });
+    plan.mockImplementationOnce(() => no('notFound'));
+    await store.askDisconnect(github);
+    expect(store.dialog).toMatchObject({ kind: 'disconnect', plan: null, failed: { code: 'notFound' } });
+    // A dialog closed meanwhile stays closed.
+    const late = store.askDisconnect(github);
+    store.dialog = null;
+    await late;
+    expect(store.dialog).toBeNull();
   });
 
   it('checks a host when its row opens, at most every five minutes', async () => {
@@ -274,12 +442,35 @@ describe('GitProfilesStore', () => {
     expect(hosts.check).toHaveBeenCalledTimes(2);
   });
 
-  it('answers the host commands with a refusal where the core has none', async () => {
-    const { port } = fake();
-    const store = new GitProfilesStore(() => port, shell());
+  it('disconnects a host and checks it anew if it comes back', async () => {
+    let now = 1_000_000;
+    const work = profile('work', 'Work', 's.reed@work.example');
+    const hosts = noHosts({
+      check: vi.fn(() => ok(host())),
+      disconnect: vi.fn(() => ok({ profile: work, pending: [] })),
+    });
+    const { port } = fake({ hosts });
+    const store = new GitProfilesStore(
+      () => port,
+      shell(),
+      () => now,
+    );
     await store.ensure();
-    expect(store.hosts).toBe(false);
-    expect((await store.sshKeys()).status).toBe('error');
-    expect(await store.setSigning('work', true, null)).toMatchObject({ code: 'noCore' });
+    const github = store.view('work')?.hosts[0] as GitHostView;
+    await store.checkHost(github);
+    await store.askDisconnect(github);
+    expect(await store.disconnect(github)).toBeNull();
+    expect([store.view('work')?.hosts, store.dialog]).toEqual([[], null]);
+    now += 1000;
+    await store.checkHost(github);
+    expect(hosts.check).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes an SSH key for the profile it is made from', async () => {
+    const createSshKey = vi.fn(() => no<never>('keyExists'));
+    const { port } = fake({ hosts: noHosts({ createSshKey }) });
+    const store = new GitProfilesStore(() => port, shell());
+    expect(await store.createSshKey('id_work', 'work')).toMatchObject({ status: 'error' });
+    expect(createSshKey).toHaveBeenCalledWith('id_work', 'work');
   });
 });

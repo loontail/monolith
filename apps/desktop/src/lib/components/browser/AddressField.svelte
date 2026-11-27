@@ -18,7 +18,16 @@
   import type { Page } from '$lib/browser/store.svelte';
   import { Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
   import type { IconComponent } from '$lib/components/ui';
-  import { Ban, File, Laptop, Lock, Search, TriangleAlert, Wifi, WifiOff } from '$lib/components/ui/icons';
+  import {
+    Ban,
+    File,
+    LaptopMinimal,
+    Lock,
+    Search,
+    TriangleAlert,
+    Wifi,
+    WifiOff,
+  } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, browser, layout, win } from '$lib/stores';
   import { cn } from '$lib/utils';
@@ -32,6 +41,13 @@
   let box = $state<HTMLElement | null>(null);
   let editing = $state(false);
   let siteOpen = $state(false);
+  /** The mark or chip that opened the site popover: a press on it closes it, as a trigger's would. */
+  let siteFrom = $state<HTMLElement | null>(null);
+
+  function toggleSite(e: MouseEvent & { currentTarget: EventTarget & HTMLElement }): void {
+    siteFrom = e.currentTarget;
+    siteOpen = !siteOpen;
+  }
 
   let info = $derived(page.info);
   let local = $derived(page.target !== null || info?.local === true);
@@ -63,10 +79,14 @@
     https: { icon: Lock, text: 'browser.state.encrypted' },
     http: { icon: TriangleAlert, text: 'browser.state.plain' },
     certificate: { icon: TriangleAlert, text: 'browser.state.certificate' },
-    loopback: { icon: Laptop, text: 'browser.state.computer' },
+    loopback: { icon: LaptopMinimal, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
   };
-  let mark = $derived(site === 'none' ? null : MARK[site]);
+  /**
+   * The mark tells of the page under the field: it stands only while the field names that page, not
+   * beside what is typed or was refused.
+   */
+  let mark = $derived(site === 'none' || editing || page.draft !== null ? null : MARK[site]);
   let markText = $derived(site === 'file' && !web ? t('browser.state.offline') : mark ? t(mark.text) : '');
 
   // The servers are read while a blank tab is on screen in a visible window, and only then.
@@ -86,14 +106,20 @@
     if (input && visible && browser.question(page) !== null) untrack(() => input?.focus());
   });
 
+  // A view that goes while the field has the focus hears no blur.
+  $effect(() => {
+    const field = page.field;
+    return () => (field.editing = false);
+  });
+
   function onfocus(): void {
-    editing = true;
+    editing = page.field.editing = true;
     page.field.closed = false;
     if (page.draft === null) input?.select();
   }
 
   function onblur(): void {
-    editing = false;
+    editing = page.field.editing = false;
     page.field.closed = false;
   }
 
@@ -151,7 +177,7 @@
   data-browser-field={site}
   data-measure="browser-field"
 >
-  {#if mark && !editing}
+  {#if mark}
     {@const Icon = mark.icon}
     <Tip text={markText} side="top">
       {#snippet children({ props })}
@@ -164,7 +190,7 @@
           aria-label={t('browser.bar.site')}
           aria-haspopup="dialog"
           aria-expanded={siteOpen}
-          onclick={() => (siteOpen = !siteOpen)}
+          onclick={toggleSite}
           data-browser-site={site}
         >
           <Icon size={15} />
@@ -227,7 +253,7 @@
       )}
       aria-haspopup="dialog"
       aria-expanded={siteOpen}
-      onclick={() => (siteOpen = !siteOpen)}
+      onclick={toggleSite}
       data-browser-web={web ? 'web' : 'offline'}
     >
       {#if web}<Wifi size={14} />{t('browser.chip.web')}{:else}<WifiOff size={14} />{t(
@@ -243,7 +269,7 @@
           aria-label={t('browser.bar.blocked')}
           aria-haspopup="dialog"
           aria-expanded={siteOpen}
-          onclick={() => (siteOpen = !siteOpen)}
+          onclick={toggleSite}
           data-browser-blocked={page.blocked.length}
         >
           <Ban size={15} />
@@ -291,7 +317,7 @@
         value={row.value}
         label={row.host}
         hint={row.project}
-        icon={Laptop}
+        icon={LaptopMinimal}
         onselect={() => pick(row)}
       />
     {:else if row.kind === 'engine'}
@@ -308,4 +334,4 @@
   {/each}
 {/snippet}
 
-<SitePopover {page} bind:open={siteOpen} anchor={box} />
+<SitePopover {page} bind:open={siteOpen} anchor={box} opener={siteFrom} />

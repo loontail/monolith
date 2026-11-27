@@ -3,6 +3,7 @@
   import { overlay } from '$lib/overlays.svelte';
   import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
   import { PANEL_RADIUS } from '../menu/place';
+  import { oldClose } from '../old-close';
   import DropdownMenuPortal from './dropdown-menu-portal.svelte';
   import type { ComponentProps } from 'svelte';
 
@@ -16,6 +17,9 @@
   }: DropdownMenuPrimitive.ContentProps & {
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DropdownMenuPortal>>;
   } = $props();
+
+  /** Its root's close: a page that takes the focus closes it (overlays.closeFloating). */
+  const close = oldClose();
 </script>
 
 <DropdownMenuPortal {...portalProps}>
@@ -23,7 +27,7 @@
     bind:ref
     data-slot="dropdown-menu-content"
     data-overlay="menu"
-    {@attach overlay('menu', PANEL_RADIUS)}
+    {@attach overlay('menu', PANEL_RADIUS, close)}
     {sideOffset}
     {align}
     class={cn(

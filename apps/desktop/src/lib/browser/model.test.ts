@@ -156,6 +156,22 @@ describe('what was blocked', () => {
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
   });
+
+  it('says an error in one sentence without a full stop: it can be the heading of a page (5.4)', () => {
+    // The two that say what happens next, and the lines under a profile's name field, are sentences.
+    const SENTENCES = new Set([
+      'notCleared',
+      'notStored',
+      'profileLabel',
+      'profileLabelHidden',
+      'profileLabelTaken',
+    ]);
+    const headings = Object.entries(en).filter(
+      ([key]) => key.startsWith('browser.error.') && !SENTENCES.has(key.slice('browser.error.'.length)),
+    );
+    expect(headings.length).toBeGreaterThan(10);
+    for (const [key, text] of headings) expect(text, key).not.toMatch(/\.$/u);
+  });
 });
 
 describe('keys in a page', () => {
@@ -380,7 +396,13 @@ describe('downloads, identities, search', () => {
     expect(sizeText(88 * 1024)).toBe('88 KB');
     expect(sizeText(2.4 * 1024 * 1024)).toBe('2.4 MB');
     expect(sizeText(18 * 1024 * 1024)).toBe('18 MB');
+    // From 1024 MB on, gigabytes: a 4.7 GB disk image, and 123 456 789 012 bytes.
+    expect(sizeText(1024 * 1024 * 1024)).toBe('1 GB');
+    expect(sizeText(4.7e9)).toBe('4.4 GB');
+    expect(sizeText(123_456_789_012)).toBe('115 GB');
     expect(sizeDone(1.2 * 1024 * 1024, 2.4 * 1024 * 1024)).toBe('1.2');
+    expect(sizeDone(2.2e9, 4.7e9)).toBe('2');
+    expect(sizeDone(1.5 * 1024 ** 3, 4.7e9)).toBe('1.5');
     expect(sizeDone(44 * 1024, 88 * 1024)).toBe('44');
     expect(sizeDone(100, 512)).toBe('100');
   });

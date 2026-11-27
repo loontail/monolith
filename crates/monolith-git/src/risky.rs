@@ -20,6 +20,8 @@ pub enum RiskUse {
     Commit,
     /// What writes files: stage, switch, merge, rebase, revert, cherry-pick, stash.
     Files,
+    /// `submodule update`: a command the settings run in place of a checkout there.
+    Submodules,
 }
 
 /// A key of the repository's own settings with everything it has there.
@@ -54,9 +56,9 @@ impl RiskyKey {
     }
 }
 
-/// Why a key is on the list: `Some(pinned)`.
-fn risky(key: &str, use_: RiskUse) -> Option<bool> {
-    let (section, sub, name) = key_parts(key)?;
+/// Why an entry is on the list: `Some(pinned)`.
+fn risky(entry: &ConfigEntry, use_: RiskUse) -> Option<bool> {
+    let (section, sub, name) = key_parts(&entry.key)?;
     let name = name.as_str();
     let filter = |names: &[&str]| section == "filter" && sub.is_some() && names.contains(&name);
     match use_ {
@@ -99,17 +101,65 @@ fn risky(key: &str, use_: RiskUse) -> Option<bool> {
             let driver = section == "merge" && sub.is_some() && name == "driver";
             (driver || filter(&["clean", "smudge", "process"])).then_some(false)
         }
+        // `!<command>`; the other values name a way of git's own.
+        RiskUse::Submodules => {
+            let command = entry.value.as_deref().is_some_and(|v| v.trim_start().starts_with('!'));
+            (section == "submodule" && sub.is_some() && name == "update" && command).then_some(false)
+        }
     }
+}
+
+/// `lfs.extension.<name>.clean` and `.smudge`: Git LFS runs them for every file it keeps.
+fn lfs_runs(key: &str, use_: RiskUse) -> bool {
+    let Some((section, Some(sub), name)) = key_parts(key) else { return false };
+    let extension = sub.get(..10).is_some_and(|s| s.eq_ignore_ascii_case("extension."));
+    section == "lfs"
+        && extension
+        && match use_ {
+            RiskUse::Files => matches!(name.as_str(), "clean" | "smudge"),
+            RiskUse::Commit => name == "clean",
+            RiskUse::Network | RiskUse::Submodules => false,
+        }
+}
+
+/// `hook.<name>.command`: a hook in the settings (newer gits).
+fn is_hook(key: &str) -> bool {
+    key_parts(key).is_some_and(|(section, sub, name)| section == "hook" && sub.is_some() && name == "command")
 }
 
 impl Config {
     /// What the repository's own settings (files they include counted) hold of `use_`, without
     /// what Monolith wrote there itself.
     pub fn risky(&self, roots: &RepoRoots, use_: RiskUse, written: &Written) -> Vec<RiskyKey> {
+        self.risky_where(roots, written, &|entry| risky(entry, use_))
+    }
+
+    /// The programs an operation would run: those of `uses`, what Git LFS would run on its own for
+    /// files, and hooks the settings name with `hooks`.
+    pub(crate) fn risky_programs(
+        &self,
+        roots: &RepoRoots,
+        uses: &[RiskUse],
+        hooks: bool,
+        written: &Written,
+    ) -> Vec<RiskyKey> {
+        self.risky_where(roots, written, &|entry| {
+            let key = entry.key.as_str();
+            let pinned = uses.iter().filter_map(|use_| risky(entry, *use_)).reduce(|a, b| a && b);
+            pinned.or_else(|| (hooks && is_hook(key) || uses.iter().any(|u| lfs_runs(key, *u))).then_some(false))
+        })
+    }
+
+    fn risky_where(
+        &self,
+        roots: &RepoRoots,
+        written: &Written,
+        which: &dyn Fn(&ConfigEntry) -> Option<bool>,
+    ) -> Vec<RiskyKey> {
         let without = self.without_ours(roots, written);
         let mut out: Vec<RiskyKey> = Vec::new();
         for e in without {
-            let Some(pinned) = risky(&e.key, use_) else { continue };
+            let Some(pinned) = which(e) else { continue };
             let value = e.value.clone().unwrap_or_else(|| "true".to_string());
             match out.iter_mut().find(|k| same_key(&k.key, &e.key)) {
                 Some(known) => {
@@ -159,6 +209,8 @@ mod tests {
             ("gpg.ssh.defaultKeyCommand", "evil"),
             ("filter.lfs.clean", "evil"),
             ("merge.x.driver", "evil"),
+            ("submodule.a.update", "!evil"),
+            ("submodule.b.update", "rebase"),
             ("include.path", &extra.display().to_string()),
             // Nothing of it runs anything or goes anywhere.
             ("user.email", "x@y"),
@@ -202,6 +254,8 @@ mod tests {
             of(RiskUse::Files, &none),
             list(&[("filter.a.b.smudge", false), ("filter.lfs.clean", false), ("merge.x.driver", false)])
         );
+        // A command in place of a submodule's checkout; git's own ways are none.
+        assert_eq!(of(RiskUse::Submodules, &none), list(&[("submodule.a.update", false)]));
         // What Monolith wrote is its own, until something else changes it.
         let mine =
             |value: &str| Written { applied: vec![KeyValues::one("core.sshCommand", value)], ..Written::default() };

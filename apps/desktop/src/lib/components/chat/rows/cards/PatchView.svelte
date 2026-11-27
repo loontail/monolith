@@ -1,15 +1,15 @@
 <script lang="ts">
   // An Edit's or a Write's change as the CLI reported it (W3-06b; ide §8.1): its own patch
   // (`structuredPatch`, kept up to 256 KiB) with the old and new line numbers, the file as a
-  // link, "Review" (this chat's edits of the file as a diff tab) and "Open" (the file at the
-  // first line the edit added). Text only; hidden characters show as tokens (BT-06).
+  // link, "Diff" (the file against the last commit, or Edit where git shows no change of it) and
+  // "Open" (the file at the first line the edit added). Text only; hidden characters show as
+  // tokens (BT-06).
   import FilePen from '@lucide/svelte/icons/file-pen';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import { firstChangedLine, patchCounts, patchRows, type EditFacts, type Hunk } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/strip';
-  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { hasDiff } from '$lib/workspace/gitFile.svelte';
   import VisibleText from '../../../cards/VisibleText.svelte';
   import PathLink from '../../PathLink.svelte';
   import { chatPaths, clickOptions } from '../../paths';
@@ -19,9 +19,7 @@
     facts,
     path,
     shownPath,
-    sessionId,
-  }: { hunks: Hunk[]; facts: EditFacts; path: string; shownPath: string; sessionId: string | null } =
-    $props();
+  }: { hunks: Hunk[]; facts: EditFacts; path: string; shownPath: string } = $props();
   const t = i18n.t;
   const paths = chatPaths();
 
@@ -34,28 +32,18 @@
   let shown = $derived(all ? rows : rows.slice(0, CAP));
   let width = $derived(Math.max(3, String(Math.max(...hunks.map((h) => h.newStart + h.newLines), 1)).length));
 
-  async function open(event: MouseEvent): Promise<void> {
+  /**
+   * The file at the first line the edit added, or in Diff against the last commit; where git shows
+   * no change of it (no repository, committed since), Diff is Edit at that line.
+   */
+  async function open(event: MouseEvent, diff = false): Promise<void> {
     if (!paths) return;
     event.stopPropagation();
+    const how = clickOptions(event);
     const resolved = await paths.resolve(path);
-    if (resolved) paths.open(resolved, line, clickOptions(event));
-  }
-
-  /** This chat's edits of the file as a diff tab (W3-13's view; W4-03 deepens it). */
-  function review(): void {
-    if (!sessionId) return;
-    const full = path.replaceAll('/', '\\');
-    const at = full.lastIndexOf('\\');
-    const target = {
-      scope: { kind: 'chat' as const, id: sessionId },
-      base: at > 0 ? full.slice(0, at) : full,
-      path: at > 0 ? full.slice(at + 1) : '',
-    };
-    const title = at > 0 ? full.slice(at + 1) : full;
-    layout.open(
-      { id: targetId('diff', target), kind: 'diff', title, chatId: sessionId, target },
-      { keep: true },
-    );
+    if (!resolved) return;
+    const shows = diff && (await hasDiff(resolved.root, resolved.target.path));
+    paths.open(resolved, shows ? null : line, { ...how, mode: shows ? 'diff' : diff ? 'edit' : undefined });
   }
 </script>
 
@@ -73,20 +61,15 @@
       <span class="text-ok">+{counts.added}</span>
       {#if counts.removed > 0}<span class="text-error">−{counts.removed}</span>{/if}
     </span>
-    {#if sessionId && /^[A-Za-z]:[\\/]/u.test(path)}
+    {#if paths}
       <button
         type="button"
         class="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-ground hover:text-fg"
-        data-patch-review
-        onclick={(e) => {
-          e.stopPropagation();
-          review();
-        }}
+        data-patch-diff
+        onclick={(e) => void open(e, true)}
       >
-        {t('toolCard.patch.review')}
+        {t('toolCard.patch.diff')}
       </button>
-    {/if}
-    {#if paths}
       <button
         type="button"
         class="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-ground hover:text-fg"

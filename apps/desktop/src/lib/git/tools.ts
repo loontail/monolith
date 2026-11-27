@@ -58,6 +58,13 @@ function pullTip(d: RepoDetail, pull: ToolFacts['pull']): string {
   return t('git.tool.pullOf', { upstream });
 }
 
+/** Undo or Redo can go: there is a step, nothing is unfinished, and the core holds nothing against it. */
+export function undoable(d: RepoDetail | null, way: 'undo' | 'redo'): boolean {
+  if (!d) return false;
+  const [step, off] = way === 'undo' ? [d.undo, d.undoOff] : [d.redo, d.redoOff];
+  return step !== null && d.op === null && off === null;
+}
+
 /** The tools of a checkout whose state is read; before that they wait. */
 export function toolsOf({
   name,
@@ -81,11 +88,11 @@ export function toolsOf({
   return {
     undo: state(
       d.undo ? t('git.tool.undoOf', { what: undoWhat(d.undo) }) : '',
-      d.undo && !d.op ? undefined : undoWhy(d.undoOff, 'undo', d.op),
+      undoable(d, 'undo') ? undefined : undoWhy(d.undoOff, 'undo', d.op),
     ),
     redo: state(
       d.redo ? t('git.tool.redoOf', { what: undoWhat(d.redo) }) : '',
-      d.redo && !d.op ? undefined : undoWhy(d.redoOff, 'redo', d.op),
+      undoable(d, 'redo') ? undefined : undoWhy(d.redoOff, 'redo', d.op),
     ),
     fetch: state(
       d.remotes.length === 1

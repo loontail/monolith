@@ -5,7 +5,10 @@
 
 mod guard;
 mod list;
+mod net;
+mod ops;
 mod reads;
+mod undo;
 mod watching;
 mod writes;
 
@@ -23,7 +26,7 @@ use monolith_git::launch::{Exit, Launcher, Proc, ProcSpec};
 use super::folders;
 pub use super::launcher::launcher;
 use super::registry::{self, GitView, Opened};
-use super::views::{RepoDetail, RepoKind, RepoLevel, RepoList, RepoView};
+use super::views::{GitOp, OpAnswer, OpResult, RepoDetail, RepoKind, RepoLevel, RepoList, RepoView};
 use super::{lock, read, state};
 use crate::runtime::{CommandError, Runtime};
 use crate::store::StoreHandle;
@@ -75,7 +78,12 @@ pub struct Runs {
     count: Arc<AtomicUsize>,
     hold: Arc<Mutex<Option<&'static str>>>,
     held: Arc<AtomicUsize>,
+    /// The arguments and the environment of every process started.
+    started: Arc<Mutex<Vec<Started>>>,
 }
+
+/// A process's arguments and environment.
+pub type Started = (Vec<String>, Vec<(String, String)>);
 
 impl Runs {
     pub fn count(&self) -> usize {
@@ -103,6 +111,18 @@ impl Runs {
         let _ = f();
         self.count() - before
     }
+
+    /// The arguments of the processes started while `f` ran (also by anything else then).
+    pub fn args_of<T>(&self, f: impl FnOnce() -> T) -> Vec<Vec<String>> {
+        self.started_of(f).into_iter().map(|(args, _)| args).collect()
+    }
+
+    /// The same with the environment of each.
+    pub fn started_of<T>(&self, f: impl FnOnce() -> T) -> Vec<Started> {
+        let before = lock(&self.started).len();
+        let _ = f();
+        lock(&self.started)[before..].to_vec()
+    }
 }
 
 struct Counting(Runs, Box<dyn Launcher>);
@@ -110,6 +130,8 @@ struct Counting(Runs, Box<dyn Launcher>);
 impl Launcher for Counting {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
         self.0.count.fetch_add(1, Ordering::SeqCst);
+        let args = spec.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        lock(&self.0.started).push((args, spec.env.clone()));
         if lock(&self.0.hold).is_some_and(|command| spec.args.iter().any(|a| a == command)) {
             self.0.held.fetch_add(1, Ordering::SeqCst);
             return Ok(Box::new(Held(Arc::clone(&self.0.hold))));
@@ -254,6 +276,45 @@ impl Fixture {
         read::detail(&self.rt, &self.view, &self.open(id)?, level)
     }
 
+    /// An operation on the user's click.
+    pub fn op(&self, id: &str, op: GitOp) -> Result<OpResult, CommandError> {
+        super::ops::run_op(&self.rt, &self.view, id, &op, None, &quiet())
+    }
+
+    /// The same operation with the user's answer to its question.
+    pub fn answer(&self, id: &str, op: GitOp, answer: OpAnswer) -> Result<OpResult, CommandError> {
+        super::ops::run_op(&self.rt, &self.view, id, &op, Some(&answer), &quiet())
+    }
+
+    /// The version of a file of the project's repository, as a read gives it.
+    pub fn version(&self, rel: &str) -> monolith_core::workspace::FileVersion {
+        use sha2::Digest;
+        let bytes = std::fs::read(self.repo.join(rel)).unwrap();
+        let sha = sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        monolith_core::workspace::FileVersion {
+            size: bytes.len() as u64,
+            mtime_ms: 0,
+            tag: String::new(),
+            sha256: Some(sha),
+        }
+    }
+
+    /// What went to the Recycle Bin, as it was.
+    pub fn binned(&self) -> Vec<(String, Vec<u8>)> {
+        let bin = self.tmp.path().join("bin");
+        let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(bin)
+            .map(|d| {
+                d.flatten()
+                    .map(|e| {
+                        (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap_or_default())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
+    }
+
     /// The project's trust for what it runs now.
     pub fn trust(&self) {
         let s = crate::trust::status_of(&self.rt, &self.project.id, None, None).unwrap();
@@ -316,6 +377,11 @@ impl Fixture {
     }
 }
 
+/// What hears no event of an operation.
+pub fn quiet() -> super::ops::Sink {
+    Arc::new(|_| {})
+}
+
 /// `None` when the machine has no usable git.
 pub fn fixture() -> Option<Fixture> {
     fixture_with(&[], StoreHandle::sqlite_in_memory().unwrap())
@@ -341,6 +407,18 @@ pub fn fixture_with(more: &[(&str, &str)], store: StoreHandle) -> Option<Fixture
     let rt = Runtime::for_tests(&paths, Arc::new(store));
     rt.git.set_git(git);
     let view = Arc::new(GitView::new(crate::workspace::create(&paths, &[])));
+    // What would go to the Recycle Bin goes into a folder of the test.
+    let bin = tmp.path().join("bin");
+    #[cfg(windows)]
+    view.ws.use_bin(move |paths| {
+        std::fs::create_dir_all(&bin).map_err(|_| monolith_core::workspace::FsErrorCode::Unavailable)?;
+        for path in paths {
+            let path = PathBuf::from(path);
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            std::fs::rename(&path, bin.join(name)).map_err(|_| monolith_core::workspace::FsErrorCode::Unavailable)?;
+        }
+        Ok(())
+    });
     let project = Project { id: ProjectId::new("p1"), name: "proj".into(), path: repo.clone(), repo: None };
     let f = Fixture { tmp, rt, view, project, repo, runs, env, exe };
     f.rt.store.upsert_project(&f.project).unwrap();

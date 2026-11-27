@@ -42,10 +42,12 @@ const PAGE = {
   },
 };
 const DIALOG = {
+  // The picture's 364 plus the row "Sign in with" (spec 2.2): every computer has more than one way
+  // to sign in to gitlab.com, the picture draws the address alone.
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
     w: 520,
-    h: 364,
+    h: 364 + 49,
     radius: 14,
   },
   "a tile": {
@@ -136,6 +138,8 @@ const chip = (p) =>
 const openMenu = async (p) => {
   await chip(p).click();
   await p.locator('[data-overlay="menu"]').waitFor();
+  // The pointer leaves the chip, as drawn: under its open menu the chip is at rest (2.3).
+  await p.mouse.move(1250, 450);
   await pause(p, 400);
 };
 /** Throws unless `check` in the page says true. */
@@ -213,7 +217,6 @@ export const scenes = {
       () => !document.querySelector("[data-master-add]") || "it is there",
     );
   }),
-  "sgp-nohosts": mock(`${SETTINGS},git-profiles-nohosts`, ready),
   "sgp-edit-email": mock(SETTINGS, async (p) => {
     await ready(p);
     await page(p).locator('[data-setting-row="git-profile-email"]').click();
@@ -298,6 +301,35 @@ export const scenes = {
       .locator('[data-setting-row="git-profile-signing"] [role="switch"]')
       .click();
     await pause(p, 600);
+  }),
+  // Esc closes the key menu without a choice: the switch is off again and has the focus.
+  "sgp-signing-esc": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    const toggle = page(p).locator(
+      '[data-setting-row="git-profile-signing"] [role="switch"]',
+    );
+    await toggle.focus();
+    await press(p, "Space");
+    await p.locator('[data-overlay="menu"]').waitFor();
+    await pause(p, 300);
+    await press(p, "Escape");
+    await pause(p, 300);
+    await expectThat(
+      p,
+      "the switch is off and has the focus",
+      () => {
+        const at = document.activeElement;
+        return (
+          (at?.getAttribute("role") === "switch" &&
+            at.getAttribute("aria-checked") === "false" &&
+            !document.querySelector(
+              '[data-setting-row="git-profile-signing-key"]',
+            )) ||
+          `focus on ${at?.outerHTML.slice(0, 120)}`
+        );
+      },
+    );
   }),
   "sgp-sign-failed": mock(`${SETTINGS},git-sign-failed`, async (p) => {
     await ready(p);
@@ -434,6 +466,47 @@ export const scenes = {
         : `focus on ${document.activeElement?.textContent}`,
     );
   }),
+  "shost-checking": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "Gitea, Forgejo");
+    await p.locator("[data-host-address]").fill("codeberg.org");
+    await pause(p, 400);
+    await p.getByRole("button", { name: /^Sign in with/u }).click();
+    await p.getByRole("menuitemradio", { name: "Access token" }).click();
+    await p.locator("[data-host-token]").fill("tok_example");
+    await p.locator("[data-connect-primary]").click();
+    // The mock checks a token for 900 ms.
+    await pause(p, 450);
+    await expectThat(
+      p,
+      "the dialog checks the sign-in",
+      () =>
+        document.querySelector("[data-connect-host]")?.dataset.connectHost ===
+          "checking" || "it does not",
+    );
+  }),
+  "shost-hostkey-codeberg": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await connect(p, "Other, over SSH");
+    await p.locator("[data-host-address]").fill("git@codeberg.org");
+    await pause(p, 400);
+    await signIn(p);
+    await expectThat(
+      p,
+      "the key is named by its host and read whole",
+      () => {
+        const row = document.querySelector("[data-host-key]");
+        const said = row?.closest("[data-connect-host]")?.textContent ?? "";
+        return (
+          (said.includes("Published by codeberg.org") &&
+            row.scrollWidth <= row.clientWidth &&
+            row.textContent.includes("UvCOqU")) ||
+          said
+        );
+      },
+    );
+  }),
   "shost-keys": mock(SETTINGS, async (p) => {
     await ready(p);
     await connect(p);
@@ -512,6 +585,62 @@ export const scenes = {
     await press(p, "Escape");
     if (!(await focused(p)).startsWith("Commit and push as"))
       throw new Error(`focus on ${await focused(p)}`);
+  }),
+  // A write runs in the repository: the chip cannot be opened.
+  "gitm-busy": mock(`${GIT},git-running`, async (p) => {
+    await drafted(p);
+    await p.locator('[data-git-tool="fetch"]').click();
+    await pause(p, 400);
+    await expectThat(
+      p,
+      "the chip is off while it runs",
+      () =>
+        document
+          .querySelector('[data-git-pane="tab"] [data-identity-picker]')
+          ?.hasAttribute("disabled") || "it is not",
+    );
+  }),
+  // A failure's "Sign in" over the window: atlas pushes to github.com, Work has no such host, so
+  // the dialog signs in to that host with its address fixed and no grid.
+  "gitr-signin": mock(`${GIT},git-error:authNeeded`, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+    await p.getByRole("menuitemradio", { name: /^Work/u }).click();
+    await pause(p, 900);
+    await p.locator('[data-git-tool="fetch"]').click();
+    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p
+      .locator('[data-git-strip="failed"]')
+      .getByRole("button", { name: "Sign in", exact: true })
+      .click();
+    await p.locator("[data-connect-host]").waitFor();
+    await pause(p, 500);
+    await expectThat(p, "Sign in to GitHub, the address fixed", () => {
+      const dialog = document.querySelector("[data-connect-host]");
+      const field = dialog?.querySelector("[data-host-address]");
+      const title = document.getElementById(
+        dialog?.getAttribute("aria-labelledby") ?? "",
+      );
+      return (
+        (title?.textContent?.trim() === "Sign in to GitHub" &&
+          !dialog.querySelector('[data-measure="host-tiles"]') &&
+          field?.disabled === true &&
+          field.value === "github.com") ||
+        dialog?.textContent
+      );
+    });
+  }),
+  // An unknown host key: "Connect" signs in again to the host at its key.
+  "gitr-hostkey": mock(`${GIT},git-error:hostKeyUnknown`, async (p) => {
+    await drafted(p);
+    await p.locator('[data-git-tool="fetch"]').click();
+    await p.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await p
+      .locator('[data-git-strip="failed"]')
+      .getByRole("button", { name: "Connect", exact: true })
+      .click();
+    await p.locator("[data-connect-host]").waitFor();
+    await pause(p, 600);
   }),
   "gitm-panel": mock(
     `ref,open:done,tabs:git=atlas+chat,panel:changes`,

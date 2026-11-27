@@ -17,8 +17,10 @@
     items = [],
     groups,
     placeholder = '',
+    tone,
     empty,
     width,
+    menuWidth,
     disabled = false,
     why,
     busy = false,
@@ -33,6 +35,7 @@
 
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
+  let shown = $derived(current?.label ?? (tone && placeholder ? placeholder : null));
 
   function set(next: string): void {
     if (next === value) return;
@@ -69,7 +72,7 @@
         chevron
         {why}
         {busy}
-        aria-label={current ? `${label}: ${current.label}` : label}
+        aria-label={shown === null ? label : `${label}: ${shown}`}
         class={cn(
           'max-w-full min-w-0 shrink gap-2 font-normal',
           width !== undefined && 'justify-start',
@@ -81,7 +84,7 @@
           class={cn(
             'min-w-0 truncate leading-normal',
             width !== undefined && 'flex-1 text-left',
-            !current && 'text-faint',
+            tone === 'attention' ? 'text-attention' : !current && 'text-faint',
           )}
           use:fullText
         >
@@ -94,7 +97,10 @@
     {label}
     align="end"
     maxPicks={ROWS}
-    class="max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))]"
+    width={menuWidth}
+    class={menuWidth === undefined
+      ? 'max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))]'
+      : 'max-w-[calc(100vw-16px)]'}
   >
     {#if all.length === 0}
       <Menu.Empty text={empty} />

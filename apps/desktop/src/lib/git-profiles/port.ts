@@ -2,7 +2,8 @@
 // generated bindings behind a swappable target, so tests and the dev mocks can stand in. Nothing
 // here names a folder for the core to open: repositories are the ids the Git view handed out.
 
-import { commands, events } from '$lib/ipc/bindings';
+import { gitChannel } from '$lib/git/api';
+import { commands, events, type SignInEvent_Deserialize } from '$lib/ipc/bindings';
 import type {
   CommandError,
   GitProfilesChanged,
@@ -17,6 +18,7 @@ import type {
   RemovePlan,
   RepoIdentity,
   Result,
+  SignInEvent,
 } from './contract';
 
 export interface GitProfilesPort {
@@ -26,14 +28,14 @@ export interface GitProfilesPort {
   /** Writes again what is pending. */
   retry(id: string): Promise<Result<ProfileSaved>>;
   removePlan(id: string): Promise<Result<RemovePlan>>;
-  /** `signOut`: its own sign-ins go too (only with hosts). */
+  /** `signOut`: the sign-ins it keeps on its own end too. */
   remove(id: string, signOut: boolean): Promise<Result<RemoveDone>>;
   identity(repoId: string): Promise<Result<RepoIdentity>>;
   setIdentity(repoId: string, choice: IdentityChoice): Promise<Result<IdentityChanged>>;
   /** `git-profiles-changed`; the answer stops listening. */
   listen(onchange: (change: GitProfilesChanged) => void): Promise<() => void>;
-  /** Hosts, sign-ins and keys; null where the core has none of them. */
-  readonly hosts: HostsPort | null;
+  /** Hosts, sign-ins and keys. */
+  readonly hosts: HostsPort;
 }
 
 /** A failure of the call itself (no core, a broken channel) as a command's refusal. */
@@ -48,6 +50,34 @@ async function call<T>(run: () => Promise<Result<T>>): Promise<Result<T>> {
     return { status: 'error', error: failure(e) };
   }
 }
+
+/** The channel a sign-in's events come on. */
+function signInChannel(onEvent: (event: SignInEvent) => void) {
+  const channel = gitChannel<SignInEvent_Deserialize>();
+  // The core sends every field of a connected host: it is the host as the page lists it.
+  channel.onmessage = (event) => onEvent(event as SignInEvent);
+  return channel;
+}
+
+/** The core's host and key commands. */
+const liveHosts: HostsPort = {
+  options: (profileId, kind, address) => call(() => commands.gitHostOptions(profileId, kind, address)),
+  connect: (profileId, request, onEvent) =>
+    call(() => commands.gitHostConnect(profileId, request, signInChannel(onEvent))),
+  again: (hostId, request, onEvent) =>
+    call(() => commands.gitHostAgain(hostId, request, signInChannel(onEvent))),
+  answer: (flowId, answer) => call(() => commands.gitHostFlowAnswer(flowId, answer)),
+  cancel: (flowId) => call(() => commands.gitHostFlowCancel(flowId)),
+  update: (hostId, patch) => call(() => commands.gitHostUpdate(hostId, patch)),
+  check: (hostId) => call(() => commands.gitHostCheck(hostId)),
+  disconnectPlan: (hostId) => call(() => commands.gitHostDisconnectPlan(hostId)),
+  disconnect: (hostId) => call(() => commands.gitHostDisconnect(hostId)),
+  signingKeys: (profileId) => call(() => commands.gitSigningKeys(profileId)),
+  setSigning: (profileId, on, keyId) => call(() => commands.gitSigningSet(profileId, on, keyId)),
+  sshKeys: () => call(() => commands.gitSshKeys()),
+  createSshKey: (name, profileId) => call(() => commands.gitSshKeyCreate(name, profileId)),
+  publicKey: (keyId) => call(() => commands.gitSshPublicKey(keyId)),
+};
 
 /** The core's commands. */
 export const livePort: GitProfilesPort = {
@@ -64,13 +94,7 @@ export const livePort: GitProfilesPort = {
     ),
   retry: (id) => call(() => commands.gitProfileRetry(id)),
   removePlan: (id) => call(() => commands.gitProfileRemovePlan(id)),
-  remove: (id, signOut) =>
-    signOut
-      ? Promise.resolve({
-          status: 'error',
-          error: { kind: 'refused', code: 'notBuilt', message: 'signing out is not built' },
-        })
-      : call(() => commands.gitProfileRemove(id)),
+  remove: (id, signOut) => call(() => commands.gitProfileRemove(id, signOut)),
   identity: (repoId) => call(() => commands.gitIdentity(repoId)),
   setIdentity: (repoId, choice) => call(() => commands.gitIdentitySet(repoId, choice)),
   listen: async (onchange) => {
@@ -81,7 +105,7 @@ export const livePort: GitProfilesPort = {
       return () => {};
     }
   },
-  hosts: null,
+  hosts: liveHosts,
 };
 
 let target: GitProfilesPort = livePort;

@@ -8,7 +8,6 @@ import { commands } from '$lib/ipc/bindings';
 import type {
   ChangeEntry_Serialize,
   CommandError_Serialize,
-  CommitDone_Serialize,
   CommitView_Serialize,
   ConflictView_Serialize,
   DiffLine_Serialize,
@@ -19,7 +18,6 @@ import type {
   GitFailure_Serialize,
   GitOp_Deserialize,
   HeadView_Serialize,
-  HookPlan_Serialize,
   Hunk_Serialize,
   InProgress_Serialize,
   LocalRef_Serialize,
@@ -62,6 +60,7 @@ export type GitApi = Pick<
   | 'gitOp'
   | 'gitOpCancel'
   | 'gitOutput'
+  | 'gitPromptAnswer'
   | 'gitInit'
   | 'gitClone'
   | 'gitTrustFolder'
@@ -130,8 +129,6 @@ export type OpNeed = OpNeed_Serialize;
 export type OpResult = OpResult_Serialize;
 export type GitFailure = GitFailure_Serialize;
 export type GitEvent = GitEvent_Deserialize;
-export type HookPlan = HookPlan_Serialize;
-export type CommitDone = CommitDone_Serialize;
 export type {
   Author,
   BlameCommit,
@@ -143,7 +140,6 @@ export type {
   DiffLineKind,
   DiffWhat,
   FolderState,
-  GitWrite,
   GraphChunk,
   GraphEnd,
   GraphRow,
@@ -161,6 +157,7 @@ export type {
   PrItemState,
   PrLabel,
   PrState,
+  PromptKind,
   PublishHost,
   PublishOptions,
   PublishTo,

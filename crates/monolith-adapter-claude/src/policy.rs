@@ -36,7 +36,7 @@ use std::sync::Arc;
 use monolith_core::mcp_library::McpBlock;
 use monolith_core::{
     PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView, ProfileId,
-    ProjectId,
+    ProjectId, RuleBehavior,
 };
 use serde_json::Value;
 
@@ -678,6 +678,50 @@ pub fn managed_hook_events(config: &PolicyConfig, wanted: &[&'static str]) -> st
         .filter_map(|d| d.value.get("hooks"))
         .flat_map(|hooks| crate::hooks_config::handled(hooks, wanted))
         .collect()
+}
+
+/// The permission rules of one managed document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManagedRuleDoc {
+    pub source: PolicySource,
+    /// Each rule with its list and its place in it, in the lists' order.
+    pub rules: Vec<crate::rules::Rule>,
+}
+
+/// The organization's permission rules.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ManagedRules {
+    /// The documents in force, the highest-ranked first; those without a rule are kept, so a
+    /// document's place says which it is.
+    pub docs: Vec<ManagedRuleDoc>,
+    /// `allowManagedPermissionRulesOnly`.
+    pub only: bool,
+    pub notes: Vec<PolicyNote>,
+}
+
+/// The permission rules of the managed sources in force, read like [`read_view`]. The view keeps
+/// values back; these are meant to be seen: the user's own CLI lists them.
+pub fn managed_rules(config: &PolicyConfig) -> ManagedRules {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader).applied;
+    let only = managed.iter().rev().find_map(|d| d.value.get("allowManagedPermissionRulesOnly"));
+    let only = only.and_then(Value::as_bool) == Some(true);
+    let docs =
+        managed.iter().rev().map(|d| ManagedRuleDoc { source: d.source.clone(), rules: rules_of(&d.value) }).collect();
+    ManagedRules { docs, only, notes: reader.notes }
+}
+
+/// The rules of a settings document; what is not a text is none.
+fn rules_of(doc: &Value) -> Vec<crate::rules::Rule> {
+    let permissions = doc.get("permissions");
+    let mut out = Vec::new();
+    for list in RuleBehavior::ALL {
+        let rules = permissions.and_then(|p| p.get(list.key())).and_then(Value::as_array);
+        for (index, rule) in rules.into_iter().flatten().enumerate() {
+            out.extend(rule.as_str().map(|raw| (list, index, raw.to_string())));
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_COLORS } from './identity';
+import { AVATAR_COLORS } from './identity';
 import {
   ANSI,
   codeMetrics,
@@ -15,8 +15,6 @@ import {
   parseHex,
   readable,
   REFS,
-  terminalFindTheme,
-  terminalSearch,
   terminalTheme,
   toHex,
   TOKENS,
@@ -208,7 +206,7 @@ describe('contrast', () => {
       for (const lane of LANES[theme]) expectReadable(lane, rows, 4.5, `lane ${lane} (${theme})`);
     }
     const ink = rgb(REFS.ink);
-    for (const color of [REFS.head, REFS.local, REFS.worktree, ...ACCOUNT_COLORS])
+    for (const color of [REFS.head, REFS.local, REFS.worktree, ...AVATAR_COLORS])
       expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -285,23 +283,6 @@ describe('the terminal', () => {
       // xterm.js parses #rrggbb and rgba(), nothing else.
       for (const value of Object.values(t))
         expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [0-9.]+\))$/);
-      for (const value of Object.values(terminalSearch(theme))) expect(value).toMatch(/^#[0-9a-f]{6}$/);
-    }
-  });
-
-  it('draws find’s current match, its selection, in that match’s colour', () => {
-    for (const theme of themes) {
-      const { matchBackground, activeMatchBackground } = terminalSearch(theme);
-      const current = {
-        selectionBackground: activeMatchBackground,
-        selectionInactiveBackground: activeMatchBackground,
-        selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
-      };
-      expect(terminalFindTheme(theme)).toEqual({ ...terminalTheme(theme), ...current });
-      const on = rgb(activeMatchBackground as string);
-      expect(contrast(rgb(current.selectionForeground), on)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(rgb(TOKENS[theme].fg), rgb(matchBackground as string))).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(on, rgb(TOKENS[theme].side))).toBeGreaterThan(1.3);
     }
   });
 

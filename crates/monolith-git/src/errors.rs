@@ -194,6 +194,20 @@ impl FailureCode {
             FailureCode::Failed => "failed",
         }
     }
+
+    /// What a failed run that reached a remote says of its sign-in: `Some(false)` it was missing
+    /// or refused, `Some(true)` the remote answered after it signed in (it refused a ref, or a
+    /// hook failed after the transfer), `None` nothing: it never got that far, or cannot tell. A
+    /// host answers "not found" also to a sign-in that may not see the repository.
+    pub fn signed_in(self) -> Option<bool> {
+        match self {
+            FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied => Some(false),
+            FailureCode::Behind | FailureCode::StaleLease | FailureCode::RefusedByRemote | FailureCode::HookFailed => {
+                Some(true)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What a run printed, and what its operation knows.
@@ -450,10 +464,14 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
         let left = ran.lock_age.is_some_and(|age| age >= LOCK_LEFT_AFTER);
         return fail(if left { FailureCode::LockLeft } else { FailureCode::IndexLocked }, None);
     }
-    if has(&text, &["would be overwritten by", "not uptodate. Cannot"]) {
+    if has(&text, &["would be overwritten by", "not uptodate. Cannot", " already exists, no checkout"]) {
         let mut files = listed(&text, &["local changes to the following files", "would be overwritten by"]);
         let mut untracked = listed(&text, &["untracked working tree files", "would be overwritten by"]);
         for l in text.lines() {
+            // A stash that holds a file nobody tracks.
+            if let Some(p) = l.strip_suffix(" already exists, no checkout") {
+                untracked.push(p.to_string());
+            }
             if let Some(p) = between(l, "Entry '", "' not uptodate") {
                 files.push(p.to_string());
             } else if let Some(p) = between(l, "Untracked working tree file '", "' would be overwritten") {
@@ -521,7 +539,15 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
     }
     if has(
         &text,
-        &["bad object", "unknown revision", "bad revision", "Not a valid object name", "Not a valid commit name"],
+        &[
+            "bad object",
+            "unknown revision",
+            "bad revision",
+            "Not a valid object name",
+            "Not a valid commit name",
+            "not something we can merge",
+            "did not match any file",
+        ],
     ) {
         return fail(FailureCode::Gone, None);
     }
@@ -542,6 +568,16 @@ mod tests {
             Verdict::Failed(f) => f,
             v => panic!("{v:?}"),
         }
+    }
+
+    #[test]
+    fn a_refusal_of_the_remote_after_the_sign_in_counts_as_signed_in() {
+        use FailureCode as C;
+        let of = |codes: &[C]| codes.iter().map(|c| c.signed_in()).collect::<Vec<_>>();
+        assert_eq!(of(&[C::AuthNeeded, C::AuthDenied, C::SshDenied]), [Some(false); 3]);
+        assert_eq!(of(&[C::Behind, C::StaleLease, C::RefusedByRemote, C::HookFailed]), [Some(true); 4]);
+        let unknown = [C::RepoNotFound, C::HostUnreachable, C::TlsFailed, C::Timeout, C::HostKeyUnknown, C::Failed];
+        assert_eq!(of(&unknown), [None; 6], "never got that far, or cannot tell");
     }
 
     #[test]

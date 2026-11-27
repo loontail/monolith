@@ -1157,8 +1157,12 @@ dependencies = [
 name = "fake-git-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
@@ -2672,6 +2676,7 @@ dependencies = [
  "monolith-bridge",
  "monolith-core",
  "monolith-pty",
+ "monolith-workspace",
  "saphyr-parser",
  "serde",
  "serde_json",
@@ -2740,13 +2745,16 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "fake-git-tools",
  "futures-util",
  "monolith-adapter-claude",
  "monolith-browser",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
  "monolith-lsp-manager",
  "monolith-pty",
+ "monolith-relay",
  "monolith-store",
  "monolith-workspace",
  "serde",
@@ -2776,10 +2784,27 @@ dependencies = [
  "ignore",
  "monolith-core",
  "notify",
+ "serde",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "monolith-hosts"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "fake-git-tools",
+ "monolith-core",
+ "monolith-git",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
 ]
 
 [[package]]
@@ -2791,6 +2816,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "minisign-verify",
+ "monolith-core",
  "monolith-pty",
  "rcgen",
  "ring",
@@ -2837,6 +2863,10 @@ dependencies = [
  "tracing",
  "windows",
 ]
+
+[[package]]
+name = "monolith-relay"
+version = "0.1.0"
 
 [[package]]
 name = "monolith-store"

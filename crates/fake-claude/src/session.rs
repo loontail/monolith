@@ -32,9 +32,18 @@ pub struct Auth {
 }
 
 impl Auth {
+    /// `FAKE_CLAUDE_AUTH`; with `folder`, what `auth login` left in this account's folder
+    /// ([`crate::paths::sign_in_file`]): the method's name, never a credential.
     pub fn from_env() -> Auth {
         let method = std::env::var("FAKE_CLAUDE_AUTH").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        Auth { method: method.unwrap_or_else(|| "claude.ai".into()) }
+        let method = match method.as_deref() {
+            Some("folder") => crate::paths::sign_in_file()
+                .and_then(|file| std::fs::read_to_string(file).ok())
+                .map_or_else(|| "none".into(), |text| text.trim().to_string()),
+            Some(method) => method.to_string(),
+            None => "claude.ai".into(),
+        };
+        Auth { method }
     }
     pub fn logged_in(&self) -> bool {
         self.method != "none"

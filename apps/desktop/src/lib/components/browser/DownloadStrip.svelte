@@ -4,7 +4,7 @@
   // file's name is the page's word. It shows in whichever browser tab is on screen.
   import { downloadShare, sizeDone, sizeText, type DownloadInfo } from '$lib/browser/model';
   import { Button, QuestionStrip, Strip } from '$lib/components/ui';
-  import { Check, CircleX, Download } from '$lib/components/ui/icons';
+  import { ArrowDownToLine, Check, CircleX } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
 
@@ -17,7 +17,7 @@
 </script>
 
 {#if download.state === 'running'}
-  <QuestionStrip icon={Download} progress={downloadShare(download)} data-browser-download="running">
+  <QuestionStrip icon={ArrowDownToLine} progress={downloadShare(download)} data-browser-download="running">
     <span>
       <span class="font-semibold select-text" data-page-words>{download.fileName}</span>
       <span class="text-muted tabular-nums">

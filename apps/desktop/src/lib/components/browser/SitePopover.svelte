@@ -14,7 +14,7 @@
     Clipboard,
     File,
     Globe,
-    Laptop,
+    LaptopMinimal,
     Lock,
     MapPin,
     Mic,
@@ -24,12 +24,21 @@
   } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
+  import { cn } from '$lib/utils';
 
   let {
     page,
     open = $bindable(false),
     anchor,
-  }: { page: Page; open: boolean; anchor: HTMLElement | null } = $props();
+    opener,
+  }: {
+    page: Page;
+    open: boolean;
+    /** The field: it hangs from its left edge. */
+    anchor: HTMLElement | null;
+    /** The mark or chip that opened it, which closes it again. */
+    opener: HTMLElement | null;
+  } = $props();
   const t = i18n.t;
 
   let info = $derived(page.info);
@@ -38,9 +47,11 @@
     siteState({ local, url: info?.url ?? null, certificate: info?.error === 'certificate' }),
   );
   let web = $derived(info?.web ?? []);
+  /** The site's origin; none for a file, nor for a page without one (`about:blank` has "null"). */
   let origin = $derived.by(() => {
     try {
-      return local || !info ? null : new URL(info.url).origin;
+      const at = local || !info ? null : new URL(info.url).origin;
+      return at && at !== 'null' ? at : null;
     } catch {
       return null;
     }
@@ -67,13 +78,14 @@
   let host = $derived(origin ? new URL(origin).host : null);
   let managed = $derived(browser.status?.managed.blockExternal === true);
 
-  const STATE: Readonly<Record<SiteState, { icon: IconComponent; text: MessageKey }>> = {
+  /** How the page is connected; for nothing that arrived yet, no word: it would not be true. */
+  const STATE: Readonly<Record<SiteState, { icon: IconComponent; text: MessageKey | null }>> = {
     https: { icon: Lock, text: 'browser.state.encrypted' },
     http: { icon: TriangleAlert, text: 'browser.state.plain' },
     certificate: { icon: TriangleAlert, text: 'browser.state.certificate' },
-    loopback: { icon: Laptop, text: 'browser.state.computer' },
+    loopback: { icon: LaptopMinimal, text: 'browser.state.computer' },
     file: { icon: File, text: 'browser.state.file' },
-    none: { icon: Globe, text: 'browser.state.plain' },
+    none: { icon: Globe, text: null },
   };
   const FEATURE: Readonly<Record<SiteFeature, { icon: IconComponent; text: MessageKey }>> = {
     camera: { icon: Video, text: 'browser.feature.camera' },
@@ -82,9 +94,13 @@
     clipboardRead: { icon: Clipboard, text: 'browser.feature.clipboardRead' },
   };
   let Icon = $derived(STATE[site].icon);
-  let stateText = $derived(
-    site === 'file' && web.length === 0 ? t('browser.state.offline') : t(STATE[site].text),
-  );
+  let stateText = $derived.by(() => {
+    if (site === 'file' && web.length === 0) return t('browser.state.offline');
+    const text = STATE[site].text;
+    return text ? t(text) : null;
+  });
+  /** A warning is in the attention tone, as on the field's mark. */
+  let warns = $derived(site === 'http' || site === 'certificate');
 
   // What this profile answered for the site is read when the popover opens.
   $effect(() => {
@@ -98,6 +114,8 @@
     icon={X}
     size="sm"
     iconSize={14}
+    class="-mr-1.5"
+    tip="top"
     onclick={() => void browser.forgetSite(page.identity, rule)}
   />
 {/snippet}
@@ -106,6 +124,7 @@
   <Popover.Content
     label={t('browser.bar.site')}
     {anchor}
+    keep={opener}
     width={330}
     pad="info"
     offset={6}
@@ -113,10 +132,10 @@
     data-measure="browser-site"
   >
     <div class="flex items-center gap-3">
-      <Icon size={17} class="shrink-0" />
+      <Icon size={17} class={cn('shrink-0', warns && 'text-attention')} />
       <div class="grid min-w-0 leading-snug">
         <span class="truncate font-semibold" data-browser-site-title>{title}</span>
-        <span class="text-muted">{stateText}</span>
+        {#if stateText}<span class="text-muted" data-browser-site-state>{stateText}</span>{/if}
       </div>
     </div>
 
@@ -139,7 +158,7 @@
         <CardList>
           {#each allowed as rule (rule.feature)}
             <ItemRow
-              size="compact"
+              size="popover"
               icon={FEATURE[rule.feature].icon}
               title={t(FEATURE[rule.feature].text)}
               data-browser-site-row
@@ -157,16 +176,17 @@
         <CardList>
           <div class="max-h-[240px] overflow-y-auto [&>*+*]:border-t" data-measure="browser-site-blocked">
             {#each never as rule (rule.feature)}
-              <ItemRow size="compact" icon={Ban} title={t(FEATURE[rule.feature].text)} data-browser-site-row>
+              <ItemRow size="popover" icon={Ban} title={t(FEATURE[rule.feature].text)} data-browser-site-row>
                 {#snippet trailing()}{@render forget(rule)}{/snippet}
               </ItemRow>
             {/each}
             {#each refused as b (`${b.what}|${b.reason}|${b.host}`)}
-              <Tip text={b.reason ? t(REASON_LABEL[b.reason]) : ''} side="right">
+              <!-- The reason opens over the row, inside the popover: beside it a live page would cover it. -->
+              <Tip text={b.reason ? t(REASON_LABEL[b.reason]) : ''} side="top">
                 {#snippet children({ props })}
                   <ItemRow
                     {...props}
-                    size="compact"
+                    size="popover"
                     icon={Ban}
                     title={t(REFUSED_LABEL[b.what])}
                     source={b.host && b.host !== host ? b.host : undefined}
@@ -186,7 +206,7 @@
         <p class="pt-3.5 pb-1.5 text-row font-semibold" aria-hidden="true">{t('browser.site.loads')}</p>
         <CardList>
           {#each web as name (name)}
-            <ItemRow size="compact" icon={Globe} title={name} data-browser-site-row />
+            <ItemRow size="popover" icon={Globe} title={name} data-browser-site-row />
           {/each}
         </CardList>
       </section>
@@ -197,7 +217,7 @@
         <p class="pt-3.5 pb-1.5 text-row font-semibold" aria-hidden="true">{t('browser.site.wants')}</p>
         <CardList>
           {#each wanted as name (name)}
-            <ItemRow size="compact" icon={Globe} title={name} data-browser-site-row />
+            <ItemRow size="popover" icon={Globe} title={name} data-browser-site-row />
           {/each}
         </CardList>
       </section>

@@ -311,7 +311,6 @@ pub struct UndoView {
 }
 
 /// Why Undo or Redo is off.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by Undo and Redo (gt-1b)"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum UndoOff {
@@ -708,7 +707,6 @@ pub enum Located {
 
 // ---- Pull requests ----
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the pull requests (gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PrState {
@@ -734,7 +732,6 @@ pub enum PrLabel {
     MergeRequests,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the pull requests (gt-3)"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PrItemState {
@@ -757,6 +754,11 @@ pub struct PrItem {
     pub branch: String,
     pub same_repository: bool,
     pub remote: String,
+    /// Of the second remote of the list (`upstream`): its row says so.
+    pub second: bool,
+    /// Its head can be checked out here: a branch of this repository, or one the host keeps a
+    /// ref of in it (GitHub, GitLab, Gitea).
+    pub can_check_out: bool,
     pub updated: Timestamp,
 }
 
@@ -800,11 +802,24 @@ pub struct Picks {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SwitchTarget {
-    Local { name: String },
-    Remote { remote: String, name: String },
-    Commit { id: Oid },
-    Tag { name: String },
-    Pr { number: u32 },
+    Local {
+        name: String,
+    },
+    Remote {
+        remote: String,
+        name: String,
+    },
+    Commit {
+        id: Oid,
+    },
+    Tag {
+        name: String,
+    },
+    /// A listed pull request of a remote: each repository numbers its own.
+    Pr {
+        remote: String,
+        number: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
@@ -1043,15 +1058,42 @@ pub enum GitOp {
     Redo,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpEvent {
-    Started { id: OpId, cancellable: bool },
-    Progress { phase: Option<String>, percent: Option<u8>, line: Option<String> },
+    Started {
+        id: OpId,
+        cancellable: bool,
+    },
+    Progress {
+        phase: Option<String>,
+        percent: Option<u8>,
+        line: Option<String>,
+    },
+    /// SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+    /// is `git_prompt_answer(id, …)`.
+    Prompt {
+        id: u64,
+        prompt: PromptKind,
+    },
+    /// The question went: answered, or its operation ended.
+    PromptEnded {
+        id: u64,
+    },
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the programs gate (gt-1b)"))]
+/// What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PromptKind {
+    /// The passphrase of an SSH key (its file name).
+    Passphrase { key: Option<String> },
+    /// The PIN of a security key.
+    Pin { key: Option<String> },
+    /// A host SSH does not know: trust it from now on? `key`: its type and fingerprint.
+    HostKey { host: String, key: String },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ProgramKind {
@@ -1073,7 +1115,6 @@ pub struct RepoProgram {
 }
 
 /// A question; nothing has changed yet.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b, gt-3)"))]
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpNeed {
@@ -1141,15 +1182,25 @@ pub enum OpAnswer {
 }
 
 /// What a finished operation left to say.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b, gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpNote {
+    /// Changes that were brought along did not fit back: they wait in a stash.
     CarryConflict,
     AutostashConflict,
-    KeptOut { files: Vec<String> },
-    Submodules { paths: Vec<String> },
+    /// Files that hold an AI sign-in stayed out.
+    KeptOut {
+        files: Vec<String>,
+    },
+    Submodules {
+        paths: Vec<String>,
+    },
+    /// It stopped on conflicts.
     Stopped,
+    /// An undone commit's message, for an empty draft.
+    Draft {
+        message: String,
+    },
 }
 
 /// A failed operation.
@@ -1168,7 +1219,6 @@ pub struct GitFailure {
     pub op: OpId,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the operations (gt-1b)"))]
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpResult {
@@ -1194,7 +1244,6 @@ pub enum RepoChange {
 }
 
 /// What a watch sends.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the background fetch (gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum GitEvent {
@@ -1398,6 +1447,25 @@ mod tests {
             value(&OpEvent::Progress { phase: Some("Receiving objects".into()), percent: Some(45), line: None }),
             json!({ "kind": "progress", "phase": "Receiving objects", "percent": 45, "line": null })
         );
+        assert_eq!(
+            value(&OpEvent::Prompt {
+                id: 2,
+                prompt: PromptKind::HostKey { host: "h".into(), key: "ED25519 k".into() }
+            }),
+            json!({ "kind": "prompt", "id": 2, "prompt": { "kind": "hostKey", "host": "h", "key": "ED25519 k" } })
+        );
+        assert_eq!(value(&OpEvent::PromptEnded { id: 2 }), json!({ "kind": "promptEnded", "id": 2 }));
+        assert_eq!(
+            tags(
+                "kind",
+                &[
+                    PromptKind::Passphrase { key: None },
+                    PromptKind::Pin { key: None },
+                    PromptKind::HostKey { host: String::new(), key: String::new() },
+                ]
+            ),
+            ["passphrase", "pin", "hostKey"]
+        );
     }
 
     #[test]
@@ -1477,8 +1545,8 @@ mod tests {
         }));
         assert!(matches!(lines.unwrap(), GitOp::StageLines { picks, .. } if picks.new == [2, 3]));
         assert_eq!(
-            op(json!({ "op": "switch", "to": { "kind": "pr", "number": 7 } })).unwrap(),
-            GitOp::Switch { to: SwitchTarget::Pr { number: 7 } }
+            op(json!({ "op": "switch", "to": { "kind": "pr", "remote": "upstream", "number": 7 } })).unwrap(),
+            GitOp::Switch { to: SwitchTarget::Pr { remote: "upstream".into(), number: 7 } }
         );
         assert!(op(json!({ "op": "format" })).is_err());
         let answer: OpAnswer =

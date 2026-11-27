@@ -6,13 +6,17 @@ import { mock, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
-// The row's own padding: its 13 px at the left are its button's (DS-3's FileRow).
+// The row is its button: the letter stands 13 px in, the action 4 px from the edge (DS's FileRow).
 const FILE = { h: 38, pad: '0px 4px 0px 0px' };
+const LETTER = {
+  'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 13 },
+};
 const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
   'git-file': { ...FILE, w: 361 },
+  ...LETTER,
   'git-message': { w: 361, h: 92 },
   'git-commit': { w: 363, h: 32, radius: 8 },
 };
@@ -29,7 +33,7 @@ const GRAPH = {
   'git-graph-head': { w: 576, h: 32, pad: '0px 14px 0px 6px' },
   'git-row': { w: 576, h: 30, pad: '0px 14px 0px 6px' },
 };
-const PANE = { 'git-pane': { w: 363, pad: '14px 14px 0px' }, 'git-file': { ...FILE, w: 333 }, ...COMMIT };
+const PANE = { 'git-pane': { w: 363, pad: '14px 14px 0px' }, 'git-file': { ...FILE, w: 333 }, ...LETTER, ...COMMIT };
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
 
 // ---- Helpers ----
@@ -228,6 +232,12 @@ export const scenes = {
       ...COLUMNS,
       ...GRAPH,
       'git-file': { w: 333, h: 38, pad: '0px' },
+      ...LETTER,
+      'a file’s counts': {
+        at: '[data-measure="git-file"] .whitespace-nowrap',
+        of: '[data-measure="git-file"]',
+        right: 14,
+      },
       'a fact': { at: '[data-git-details] > section:first-of-type [data-card] > *', w: 333, h: 36 },
     },
   }),
@@ -282,6 +292,11 @@ export const scenes = {
   'git-prs-loading': tab('git-prs:loading'),
   'git-prs-error': tab('git-prs:error'),
   'git-prs-none': tab('git-prs:none'),
+  'git-prs-signin': tab('git-prs:signin'),
+  'git-prs-scope': tab('git-prs:scope', async (page) => {
+    await page.locator('[data-ref-row="prsSignIn"]').hover();
+    await pause(page, 900);
+  }),
   'git-clean-panel': panel('git-clean'),
   'git-local-panel': panel('git-local'),
   'git-worktree-panel': panel('git-worktree'),
@@ -296,9 +311,60 @@ export const scenes = {
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
+  // A file of the panel opens beside the chat; the panel stays, with the row selected (2.1).
+  'git-panel-file': panel('', async (page) => {
+    const file = fileRow(page, 'panel', 'session.rs');
+    await file.locator('button').first().click();
+    await page
+      .locator('[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])')
+      .first()
+      .waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    same('the panel', await page.locator('[data-panel="changes"]').count(), 1);
+    same('the Git tab stays behind', await page.locator('[data-git-tab]:visible').count(), 0);
+    same('the row', await file.getAttribute('aria-selected'), 'true');
+  }),
   'git-amend': tab('git-clean', async (page) => {
     await page.getByRole('checkbox', { name: 'Amend' }).click();
     await pause(page, 300);
+  }),
+  // The core holds Undo back: the tool says why, and neither it nor Ctrl+Z runs anything.
+  ...Object.fromEntries(
+    [
+      ['pushed', 'This commit is already pushed. Revert it instead.'],
+      ['changed', 'Files changed since'],
+    ].map(([off, why]) => [
+      `git-undo-${off}`,
+      tab(`git-undo-${off}`, async (page) => {
+        await ready(page);
+        const undo = tool(page, 'undo');
+        same('Undo is off', await undo.getAttribute('aria-disabled'), 'true');
+        same('its reason', await undo.getAttribute('aria-description'), why);
+        const before = await row(page, 1).innerText();
+        await row(page, 0).click();
+        await press(page, 'Control+KeyZ');
+        await pause(page, 400);
+        same('nothing was undone', await row(page, 1).innerText(), before);
+        same('nothing failed', await page.locator('[data-git-strip="failed"]').count(), 0);
+        await undo.hover();
+        await pause(page, 600);
+      }),
+    ]),
+  ),
+  // A tab that opens again shows the graph with the uncommitted changes selected (2.5).
+  'git-reopen': tab('', async (page) => {
+    const selected = () => page.locator('[data-git-rows] [aria-selected="true"]').getAttribute('data-git-row');
+    await ready(page);
+    await row(page, 2).click();
+    await pause(page, 300);
+    same('a commit', (await selected())?.length, 40);
+    await press(page, 'Control+KeyW');
+    await page.locator('[data-git-tab]').waitFor({ state: 'detached', timeout: 5000 });
+    await press(page, 'Control+Shift+KeyG');
+    await ready(page);
+    await pause(page, 300);
+    same('the uncommitted changes', await selected(), 'work');
+    same('the graph', await page.locator('[data-git-rows]').count(), 1);
   }),
   'git-stash-details': tab('', async (page) => {
     await page.locator('[data-ref-row^="stash"]').click();
@@ -317,6 +383,36 @@ export const scenes = {
     await pause(page, 300);
   }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
+  // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
+  'git-widths': tab('', async (page) => {
+    await ready(page);
+    // A row without a name, and the first commit's, whose name stands before the message where it is
+    // narrow: the room for the words of both.
+    const widths = {};
+    for (const width of [1440, 1280, 1180, 1100, 1000, 900]) {
+      await page.setViewportSize({ width, height: 820 });
+      await pause(page, 300);
+      widths[width] = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('[data-git-rows] [data-git-row]')];
+        const room = (row) => {
+          const subject = row?.querySelector('[data-git-subject]')?.getBoundingClientRect().width ?? 0;
+          const pill = row?.querySelector('[data-ref]');
+          const lanes = row?.querySelector('[data-git-lanes]')?.getBoundingClientRect().left ?? 0;
+          const inline = pill && pill.getBoundingClientRect().left > lanes;
+          return Math.round(subject + (inline ? pill.getBoundingClientRect().width : 0));
+        };
+        return [room(rows.find((r) => r.querySelector('[data-git-subject]') && !r.querySelector('[data-ref]'))), room(rows[1])];
+      });
+    }
+    console.log(`ui-snapshot: git-widths: ${JSON.stringify(widths)}`);
+    const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
+    if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
+  }),
+  'git-partial': tab('git-repos,git-partial', async (page) => {
+    await page.locator('[data-git-tab] [data-git-repository]').click();
+    await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
+    await pause(page, 300);
+  }),
 
   // ---- Failures, questions, dialogs ----
   ...each('git-fail', FAILURES, (code) =>
@@ -387,6 +483,17 @@ export const scenes = {
   'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-new-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'resize.rs'))),
+  'git-menu-ignore': tab('', async (page) => {
+    await menuOf(page, fileRow(page, 'tab', 'resize.rs'));
+    await page.getByRole('menuitem', { name: 'Ignore' }).hover();
+    await page.locator('[role="menu"]').nth(1).waitFor();
+    await pause(page, 300);
+    same('its choices', await page.locator('[role="menu"]').nth(1).getByRole('menuitem').allInnerTexts(), [
+      'This file',
+      '*.rs',
+      'This folder',
+    ]);
+  }),
   'git-menu-staged': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'README.md'))),
   'git-menu-conflict': tab('git-conflict', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-commit-file': tab('', async (page) => {
@@ -418,18 +525,29 @@ export const scenes = {
     await press(page, 'F2');
     await pause(page, 300);
   }),
+  // Delete branch asks once: the core's question, which names commits only when some would go.
   'git-dialog-delete': tab('', async (page) => {
-    await page.locator('[data-ref-row="local task/git-hunks"]').click();
+    await page.locator('[data-ref-row="local task/portability"]').click();
     await press(page, 'Delete');
+    await page.locator('[role="alertdialog"]').waitFor();
     await pause(page, 300);
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
+    same('no lost commits', await page.getByText('These commits are only on this branch.').count(), 0);
   }),
   'git-dialog-unmerged': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
     await press(page, 'Delete');
-    await pause(page, 300);
-    await page.getByRole('button', { name: 'Delete' }).click();
     await page.getByText('These commits are only on this branch.').waitFor();
     await pause(page, 300);
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
+  }),
+  'git-delete-branch': tab('', async (page) => {
+    await page.locator('[data-ref-row="local task/portability"]').click();
+    await press(page, 'Delete');
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete' }).click();
+    await page.locator('[role="alertdialog"]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 500);
+    same('the branch is gone', await page.locator('[data-ref-row="local task/portability"]').count(), 0);
   }),
   'git-dialog-discard': tab('', async (page) => {
     await menuOf(page, row(page, 0));
@@ -472,16 +590,79 @@ export const scenes = {
     await page.getByRole('button', { name: 'Clone', exact: true }).click();
     await pause(page, 600);
   }),
+  // ---- What reaches a remote ----
+  ...each('git-prompt', ['passphrase', 'pin', 'host'], (kind) =>
+    tab(`git-prompt:${kind}`, async (page) => {
+      await tool(page, 'fetch').click();
+      await page.locator('[role="dialog"], [role="alertdialog"]').waitFor({ timeout: 5000 });
+      await pause(page, 900);
+    }),
+  ),
+  'git-prompt-answered': tab('git-prompt:passphrase', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.locator('[data-git-prompt]').fill('correct horse');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.locator('[data-git-prompt]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 600);
+  }),
+  'git-prompt-cancelled': tab('git-prompt:host', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await pause(page, 300);
+  }),
+  'git-dialog-publish-hosts': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-owner': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Owner' }).click();
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-none': tab('git-local,git-publish:none', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-failed': tab('git-local,git-publish:failed', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-taken': tab('git-local,git-error:repoExists', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+    await page.getByText('There is already a repository with this name').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
   'git-dialog-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await pause(page, 600);
   }),
   'git-dialog-remove-worktree': tab('', async (page) => {
-    await menuOf(page, page.locator('[data-ref-row^="worktree"]').first());
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
     await choose(page, 'Remove');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
+  }),
+  // A worktree Monolith did not make: the core asks with its checks, and the click answers them.
+  'git-remove-worktree': tab('', async (page) => {
+    const rows = page.locator('[data-ref-row^="worktree"]');
+    same('two worktrees', await rows.count(), 2);
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
+    await choose(page, 'Remove');
+    await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
+    await page.locator('[data-worktree-remove]').waitFor();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator('[data-worktree-remove]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 500);
+    same('one worktree left', await rows.count(), 1);
   }),
 
   // ---- What the controls do ----
@@ -602,6 +783,28 @@ export const scenes = {
     same('the next tool', await focus(), 'pull');
     await press(page, 'End');
     same('the last tool', await focus(), 'pop');
+  }),
+
+  // The focus stays in the pane when its row or its group goes (2.13).
+  'git-focus-moves': tab('', async (page) => {
+    const focused = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        const pane = el?.closest('[data-git-pane]');
+        return pane ? (el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? '') : 'nowhere';
+      });
+    await ready(page);
+    await fileRow(page, 'tab', 'session.rs').getByRole('button', { name: 'Stage', exact: true }).focus();
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('the next file’s Stage', await focused(), 'Stage');
+    await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).focus();
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('the other group', await focused(), 'Unstage all');
+    await press(page, 'Enter');
+    await pause(page, 200);
+    same('and back', await focused(), 'Stage all');
   }),
 
   // ---- How long it takes (6.18) ----

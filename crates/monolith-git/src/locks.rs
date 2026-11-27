@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::RepoRoots;
 use crate::errors::FailureCode;
-use crate::run::GitError;
+use crate::run::{CancelToken, GitError};
 
 /// Files below `refs` looked through at most.
 const MAX_REFS: usize = 20_000;
@@ -62,6 +62,17 @@ pub fn sweep(roots: &RepoRoots, since: SystemTime) -> Vec<PathBuf> {
     candidates.into_iter().filter(|lock| remove(lock, since)).collect()
 }
 
+/// Waits, as [`retry`] would, while another process holds the index of the checkout whose git
+/// folder is `git_dir`: for what must not run twice, such as a pull, which reaches the remote
+/// before it takes the index.
+pub fn wait_for_index(git_dir: &Path, cancel: &CancelToken) {
+    let mut left = RETRIES;
+    while left > 0 && git_dir.join("index.lock").exists() && !cancel.is_cancelled() {
+        left -= 1;
+        std::thread::sleep(RETRY_PAUSE);
+    }
+}
+
 /// How long `index.lock` has stood untouched, when there is one.
 pub fn index_lock_age(git_dir: &Path) -> Option<Duration> {
     let written = std::fs::symlink_metadata(git_dir.join("index.lock")).and_then(|m| m.modified()).ok()?;
@@ -74,11 +85,11 @@ pub fn is_locked(e: &GitError) -> bool {
 }
 
 /// Runs an index operation again while another process holds the index, for a short while.
-pub fn retry<T>(mut f: impl FnMut() -> Result<T, GitError>) -> Result<T, GitError> {
+pub fn retry<T>(cancel: &CancelToken, mut f: impl FnMut() -> Result<T, GitError>) -> Result<T, GitError> {
     let mut left = RETRIES;
     loop {
         match f() {
-            Err(e) if left > 0 && is_locked(&e) => {
+            Err(e) if left > 0 && is_locked(&e) && !cancel.is_cancelled() => {
                 left -= 1;
                 std::thread::sleep(RETRY_PAUSE);
             }
@@ -143,22 +154,31 @@ mod tests {
             stderr: "fatal: Unable to create 'x/.git/index.lock': File exists.".into(),
         };
         let mut calls = 0;
-        let done = retry(|| {
+        let go = CancelToken::new();
+        let done = retry(&go, || {
             calls += 1;
             if calls < 3 { Err(held()) } else { Ok(calls) }
         });
         assert_eq!(done.unwrap(), 3);
         let mut calls = 0;
-        let err = retry(|| -> Result<(), GitError> {
+        let err = retry(&go, || -> Result<(), GitError> {
             calls += 1;
             Err(held())
         });
         assert!(is_locked(&err.unwrap_err()) && calls == 6);
         // Anything else is not tried again.
         let mut calls = 0;
-        let _ = retry(|| -> Result<(), GitError> {
+        let _ = retry(&go, || -> Result<(), GitError> {
             calls += 1;
             Err(GitError::Missing)
+        });
+        assert_eq!(calls, 1);
+        // Nor once the user stopped it.
+        go.cancel();
+        let mut calls = 0;
+        let _ = retry(&go, || -> Result<(), GitError> {
+            calls += 1;
+            Err(held())
         });
         assert_eq!(calls, 1);
     }

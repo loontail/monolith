@@ -40,12 +40,14 @@
     {#snippet child({ props })}
       <Tip text={t('browser.bar.identity')} side="top">
         {#snippet children({ props: tip })}
+          <!-- Open, it keeps the look it has at rest (webp, browser.md 2.1). -->
           <Button
             {...props}
             {...tip}
             variant="ghost"
             size="strip"
             chevron
+            steady
             class="max-w-[170px] min-w-0"
             aria-label={name}
             onfocus={focusAddress}
@@ -73,13 +75,18 @@
         {#if browser.profiles.length > 0}<Menu.Divider />{/if}
         <Menu.Pick value={identityKey(PRIVATE)}>
           {#snippet leading()}
-            <span class="grid size-6 shrink-0 place-items-center"><EyeOff size={22} /></span>
+            <!-- As drawn: the eye is 22 wide, so its name starts 2 px before the profiles'. -->
+            <span class="grid h-6 w-[22px] shrink-0 place-items-center"><EyeOff size={22} /></span>
           {/snippet}
           {t('browser.identity.private')}
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Divider />
-      <Menu.Item icon={Sliders} onselect={() => ui.openSettings('browserProfiles')}>
+      <Menu.Item onselect={() => ui.openSettings('browserProfiles')}>
+        {#snippet leading()}
+          <!-- In the profiles' column of 24: its words start where their names do. -->
+          <span class="grid size-6 shrink-0 place-items-center text-muted"><Sliders size={17} /></span>
+        {/snippet}
         {t('browser.identity.manage')}
       </Menu.Item>
     </div>

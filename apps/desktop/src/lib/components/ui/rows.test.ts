@@ -175,6 +175,13 @@ describe('an item', () => {
     expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-[38px]', 'px-[13px]', 'py-[9px]']));
     expect(classes(item({ detail: 'x' }))).not.toContain('min-h-[38px]');
     expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-[38px]');
+    // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is.
+    expect(classes(item({ size: 'popover' }))).toEqual(
+      expect.arrayContaining(['h-[38px]', 'px-3', 'text-row']),
+    );
+    expect(classes(item({ size: 'popover' }))).not.toContain('px-[13px]');
+    expect(item({ size: 'popover', icon: Clock })).toContain('w-[15px]');
+    expect(item({ size: 'compact', icon: Clock })).toContain('w-4');
   });
 
   it('has an icon or a mark of its own in the place of the state', () => {

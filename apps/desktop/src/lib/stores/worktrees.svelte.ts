@@ -74,8 +74,13 @@ export interface RemovalPrompt {
 /** Git's side of worktrees Monolith did not make; it joins in itself (`$lib/git`). */
 export interface ListedWorktrees {
   check(repoId: string, path: string): Promise<Result<RemovalCheck>>;
-  /** The checks again when they are others than those that were shown. */
-  remove(repoId: string, path: string, confirmed: readonly string[]): Promise<Result<RemovalCheck | null>>;
+  /** The checks again when they are others than those `shown`. */
+  remove(
+    repoId: string,
+    path: string,
+    confirmed: readonly string[],
+    shown: RemovalCheck,
+  ): Promise<Result<RemovalCheck | null>>;
 }
 
 export interface WorktreeDeps {
@@ -238,16 +243,20 @@ export class WorktreesStore {
   async confirmCreate(branch: WorktreeBranch, base: string): Promise<boolean> {
     const prompt = this.create;
     if (!prompt?.plan || prompt.busy || prompt.plan.problem !== null || !prompt.plan.trusted) return false;
-    const { request } = prompt;
+    const { request, plan } = prompt;
     this.create = { ...prompt, busy: true, error: null };
+    // The click accepts the hooks the dialog shows, as they are now.
+    const hooks = plan.hooks.map((h) => h.sha);
     const result = await call(() =>
-      this.#rt().worktrees.create(request.projectId, request.repoId, branch, base),
+      this.#rt().worktrees.create(request.projectId, request.repoId, branch, base, hooks),
     );
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
       this.create = { ...this.create, busy: false, error: result.error };
-      // Not trusted any more, or the name was taken meanwhile: a fresh plan.
-      if (needsTrust(result.error) || result.error.code === 'worktreeExists') await this.#refreshPlan();
+      // Not trusted (any more), a hook changed, or the name was taken meanwhile: a fresh plan.
+      const code = result.error.code ?? '';
+      if (needsTrust(result.error) || code === 'hooksChanged' || code === 'worktreeExists')
+        await this.#refreshPlan();
       return false;
     }
     const { worktree, warning } = result.data;
@@ -326,7 +335,7 @@ export class WorktreesStore {
     const result: Result<unknown> =
       'worktreeId' in target
         ? await call(() => this.#rt().worktrees.remove(target.worktreeId, [...confirmed]))
-        : await this.#removeListed(target, confirmed);
+        : await this.#removeListed(target, confirmed, prompt.check);
     if (this.removal?.target !== target) return false;
     if (result.status === 'error') {
       // What the dialog showed was stale: show the fresh checks with the refusal.
@@ -347,9 +356,10 @@ export class WorktreesStore {
   #removeListed(
     { repoId, path }: { repoId: string; path: string },
     confirmed: readonly string[],
+    shown: RemovalCheck,
   ): Promise<Result<RemovalCheck | null>> {
     const gone: Result<never> = { status: 'error', error: { kind: 'notFound', code: 'gone', message: path } };
-    return this.listed?.remove(repoId, path, confirmed) ?? Promise.resolve(gone);
+    return this.listed?.remove(repoId, path, confirmed, shown) ?? Promise.resolve(gone);
   }
 
   cancelRemoval(): void {

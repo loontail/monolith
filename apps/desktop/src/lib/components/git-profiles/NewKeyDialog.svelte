@@ -1,18 +1,21 @@
 <script lang="ts">
   // "New SSH key" (docs/design/redesign/git-profiles.md 6.12): a name, and the key is made in the
-  // user's ~/.ssh by ssh-keygen, which asks for its passphrase itself. Never over a file.
+  // user's ~/.ssh by ssh-keygen, which asks for its passphrase itself. Never over a file. Made for a
+  // profile, the key's comment is the profile's e-mail.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
-  import { codeWords } from '$lib/git-profiles/model';
+  import { refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
     open: boolean;
+    /** The profile the key is made for. */
+    profileId: string | null;
     onmade: (keyId: string) => void;
     onclose: () => void;
   }
 
-  let { open, onmade, onclose }: Props = $props();
+  let { open, profileId, onmade, onclose }: Props = $props();
   const t = i18n.t;
   const form = $props.id();
 
@@ -27,11 +30,10 @@
     event.preventDefault();
     if (busy || problem !== null || name.trim() === '') return;
     busy = true;
-    const made = await gitProfiles.createSshKey(name.trim());
+    const made = await gitProfiles.createSshKey(name.trim(), profileId);
     busy = false;
     if (made.status === 'ok') return onmade(made.data.id);
-    const words = codeWords(made.error.code);
-    refused = words ? t(words) : made.error.message;
+    refused = refusalText(t, made.error);
   }
 </script>
 

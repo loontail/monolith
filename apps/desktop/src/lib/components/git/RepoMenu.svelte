@@ -71,5 +71,9 @@
         </Menu.Pick>
       {/each}
     </Menu.Picks>
+    {#if git.project(projectId).partial}
+      <!-- The look through the folder stopped at its cap. -->
+      <Menu.Empty text={t('git.state.partial')} />
+    {/if}
   </Menu.Content>
 </Menu.Root>

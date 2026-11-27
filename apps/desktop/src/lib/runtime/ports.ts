@@ -12,9 +12,7 @@
 import type { InputCause } from '$lib/ipc/bindings';
 import type { ExtensionChoices, SkillState } from '$lib/chat/events/extensions';
 import type {
-  AccountKind,
-  AccountSettings,
-  FolderRule,
+  AccountLimits,
   TerminalCommand,
   ApplyOutcome,
   AutostartView,
@@ -22,7 +20,6 @@ import type {
   ChatOptions,
   ChatSendResult,
   CliInfo,
-  DefaultLoginView,
   EffortSettings,
   IdleChat,
   InteractionAnswer,
@@ -37,11 +34,16 @@ import type {
   NotifyKind,
   NotifyOutcome,
   OutgoingMessage,
-  PermissionRules,
-  PlanWindow,
+  PendingLinkView,
   PolicyView,
   ProfileId,
   ProfileView,
+  RuleRef,
+  RuleRemoved,
+  RuleRestored,
+  RulesView,
+  SettingsPlace,
+  ShownFile,
   ProjectId,
   QuitAnswer,
   QuitOutcome,
@@ -107,11 +109,29 @@ export interface TerminalSource {
   close(): void;
 }
 
-/** A running browser sign-in (`claude auth login` without a console). */
+/** A running sign-in without a console (an MCP server's). */
 export interface SignInHandle {
-  /** Ends the login process ([Cancel], or the switch to the console). */
+  /** Ends the login process. */
   cancel(): void;
 }
+
+/** How the CLI's sign-in runs: in the browser, or in a console of this size. */
+export type SignInMode = { mode: 'browser' } | ({ mode: 'console' } & TerminalSize);
+
+/** A sign-in of the CLI that runs. */
+export interface SignInRun {
+  /** Its console, where it has one. */
+  readonly terminal: TerminalSource | null;
+  /** Ends the login process. */
+  cancel(): void;
+}
+
+/** The sign-in of a link that runs. */
+export interface LinkRun extends SignInRun {
+  readonly linkId: string;
+}
+
+export type SignInHandler = (event: SignInEvent) => void;
 
 /** Session events arrive in batches (one channel per session). */
 export type EventsHandler = (batch: SessionEvent[]) => void;
@@ -119,60 +139,50 @@ export type EventsHandler = (batch: SessionEvent[]) => void;
 export interface ProfilePort {
   /** -> `profiles_list` */
   list(): Promise<Result<ProfileView[]>>;
-  /** -> `profile_create(label, color)`: state `needsSignIn`. */
-  create(label: string, color: string): Promise<Result<ProfileView>>;
   /**
-   * The sign-in without a console (chat-structured.md 6): `claude auth login` with the
-   * profile's environment; the CLI opens the browser itself. When it ends the runtime runs
-   * `auth status` and reports `signIn`. Nothing reads or relays codes or tokens.
+   * Links an account (`profile_link_start`): the CLI's own sign-in for a new folder; the account
+   * exists once it worked. `exited`, then `linked` or `linkEnded`. Nothing reads or relays codes or
+   * tokens.
    */
-  signIn(profileId: ProfileId, onEvent: (event: SignInEvent) => void): Promise<Result<SignInHandle>>;
-  /** Joins a browser sign-in still running after a UI reload (`terminal_attach`). */
-  signInAttach(terminalId: string, onEvent: (event: SignInEvent) => void): Promise<Result<SignInHandle>>;
-  /** Whether an open login (after a UI reload) runs in the browser or in a console. */
-  loginMode(terminalId: string): Promise<Result<'browser' | 'console' | null>>;
-  /** The fallback: the CLI's sign-in in an embedded console (`profile_login_start`). */
-  loginStart(profileId: ProfileId, size: TerminalSize): Promise<Result<TerminalSource>>;
-  /** -> `terminal_attach` for a login console still open after a UI reload. */
-  loginAttach(terminalId: string): Promise<Result<TerminalSource>>;
+  linkStart(label: string, mode: SignInMode, onEvent: SignInHandler): Promise<Result<LinkRun>>;
+  /** -> `profile_link_retry`: its sign-in again; one that still runs ends first. */
+  linkRetry(linkId: string, mode: SignInMode, onEvent: SignInHandler): Promise<Result<LinkRun>>;
+  /** -> `profile_link_cancel`: no account, no signed-in folder. */
+  linkCancel(linkId: string): Promise<Result<null>>;
+  /** -> `profile_link_status`: the link in progress (after a UI reload). */
+  linkStatus(): Promise<Result<PendingLinkView | null>>;
   /**
-   * -> `profile_check_sign_in`. `confirm` is the user's explicit "use the new account" on an
+   * An account's sign-in again (`profile_login_start`): `exited`, then `signIn`, or `linkEnded` when
+   * its check could not run. `stopChats`: the account's running chats end first.
+   */
+  signIn(
+    profileId: ProfileId,
+    mode: SignInMode,
+    stopChats: boolean,
+    onEvent: SignInHandler,
+  ): Promise<Result<SignInRun>>;
+  /** Joins a sign-in that still runs after a UI reload (`terminal_attach`). */
+  signInAttach(terminalId: string, onEvent: SignInHandler): Promise<Result<SignInRun>>;
+  /**
+   * -> `profile_check_sign_in`. `confirm` is the user's explicit "Use it" on an
    * `identityChanged` view (null otherwise).
    */
   checkSignIn(profileId: ProfileId, confirm: IdentityConfirm | null): Promise<Result<ProfileView>>;
-  /** -> `profile_adopt_default_detect()`: stores nothing. */
-  adoptDefaultDetect(): Promise<Result<DefaultLoginView>>;
-  /** -> `profile_adopt_default(label, color)`: only on the user's click. */
-  adoptDefault(label: string, color: string): Promise<Result<ProfileView>>;
-  /** -> `profile_update(profileId, label, color)` */
-  update(profileId: ProfileId, label: string, color: string): Promise<Result<ProfileView>>;
-  /** -> `profile_logout(profileId)` */
-  logout(profileId: ProfileId): Promise<Result<ProfileView>>;
-  /** -> `profile_remove(profileId)` */
-  remove(profileId: ProfileId): Promise<Result<null>>;
+  /** -> `profile_rename(profileId, label)`: `labelInvalid`, `labelTaken`. */
+  rename(profileId: ProfileId, label: string): Promise<Result<ProfileView>>;
+  /** -> `profile_logout(profileId, stopChats)` */
+  logout(profileId: ProfileId, stopChats: boolean): Promise<Result<ProfileView>>;
+  /** -> `profile_remove(profileId, stopChats)` */
+  remove(profileId: ProfileId, stopChats: boolean): Promise<Result<null>>;
   /**
    * -> `profile_models(profileId)`: the model catalog the profile's CLI last reported (a
    * read; empty before any chat of the profile ran).
    */
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
-  /**
-   * -> `account_settings_get()`: the folder rules and the project defaults (W3-04). A read.
-   */
-  accountSettings(): Promise<Result<AccountSettings>>;
-  /**
-   * -> `project_set_default_profile(projectId, profileId)`: only on the user's click on "Use
-   * <account> for every new chat in <project>" (null clears it). Never the global default.
-   */
-  setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
-  /** -> `account_rules_set(rules)`: Settings › AI accounts › Folder rules, on Save. */
-  setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
-  /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
-  setKind(
-    profileId: ProfileId,
-    kind: AccountKind,
-    zdr: boolean | null,
-    hipaa: boolean | null,
-  ): Promise<Result<ProfileView>>;
+  /** -> `project_accounts()`: the account the last chat of each project started under. A read. */
+  projectAccounts(): Promise<Result<Partial<Record<ProjectId, ProfileId>>>>;
+  /** Follows `account-changed` until the returned function is called. */
+  onChanged(handler: (profileId: ProfileId) => void): () => void;
 }
 
 export interface SessionPort {
@@ -354,6 +364,8 @@ export interface TrustPort {
     sessionId?: SessionId | null,
     worktreeId?: WorktreeId | null,
   ): Promise<Result<TrustStatus>>;
+  /** -> `project_trust_revoke(projectId)`: only on "Stop trusting". */
+  revoke(projectId: ProjectId): Promise<Result<null>>;
 }
 
 /**
@@ -366,15 +378,18 @@ export interface WorktreePort {
    * make, in a listed repository (null: the one the project folder is in). */
   plan(projectId: ProjectId, repo: string | null): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, repo, branch, base)`: refused with `trustRequired` until the
-   * project folder is trusted (git runs the repository's hooks), `worktreeExists` when a new
-   * branch is there already, `branchInUse` when an existing one is checked out somewhere.
+   * -> `worktree_create(projectId, repo, branch, base, hooks)`, `hooks` the `sha` of each hook the
+   * plan showed: refused with `trustRequired` until the project folder is trusted (git runs the
+   * repository's hooks), `hooksChanged` when a hook is new or another one since the plan,
+   * `worktreeExists` when a new branch is there already, `branchInUse` when an existing one is
+   * checked out somewhere.
    */
   create(
     projectId: ProjectId,
     repo: string | null,
     branch: WorktreeBranch,
     base: string,
+    hooks: string[],
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
   list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;
@@ -419,11 +434,9 @@ export interface PolicyPort {
 }
 
 /**
- * Context and plan usage (W3-05; ADR 0009 D1). `view` is the call of a Usage view the user
- * opened and that is on screen (the panel's Usage tab, the context ring's popover): when it
- * opens and at most once after each finished turn while it stays open; never from an
- * always-visible chip, a hidden chat or a timer. The runtime bounds it anyway.
- * `checkPlan` runs only on the "Check plan usage" click. Limits only inform (C5).
+ * Context usage of a chat and the plan limits of accounts (ADR 0009 D1). `view` is the call of a
+ * Usage view the user opened and that is on screen: when it opens and at most once after each
+ * finished turn; the runtime bounds it. Limits only inform (C5).
  */
 export interface UsagePort {
   /**
@@ -431,10 +444,18 @@ export interface UsagePort {
    * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
    */
   view(sessionId: SessionId): Promise<Result<string[]>>;
-  /** -> `session_check_plan_usage(sessionId)`: the account's plan windows after the answer. */
-  checkPlan(sessionId: SessionId): Promise<Result<PlanWindow[]>>;
-  /** -> `profile_plan_limits(profileId)`: the account's plan windows as last reported (a read). */
-  limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
+  /** -> `profiles_limits()`: what is kept of every account's plan windows. A read. */
+  limits(): Promise<Result<Partial<Record<ProfileId, AccountLimits>>>>;
+  /**
+   * -> `profiles_limits_refresh(profileIds)`: the account menu or the accounts' page the user opened.
+   * A chat of the account that runs is asked, at most once a minute; nothing is started. What it
+   * answers arrives through `onChanged`.
+   */
+  refresh(profileIds: readonly ProfileId[]): Promise<Result<null>>;
+  /** -> `profile_limits_check(profileId)`: only from the user's "Check". */
+  check(profileId: ProfileId): Promise<Result<AccountLimits>>;
+  /** Follows `limits-changed` until the returned function is called. */
+  onChanged(handler: (profileId: ProfileId) => void): () => void;
 }
 
 /** An Extensions view's read, or an MCP click's answer (W3-02a; ADR 0009 D1). */
@@ -556,17 +577,24 @@ export interface ExtensionsPort {
 }
 
 /**
- * The Permissions view (W3-07; docs/design/permissions.md; ADR 0009 D1). `rules` is the call
- * of a Permissions view the user opened and that is on screen (the panel's Permissions tab,
- * Settings › Permissions): when it opens, and on its Refresh click; never from a chip, a
- * hidden chat or a timer. Read-only (roadmap L2): there is no call that writes a rule.
+ * Settings, Permissions (docs/design/permissions.md; ADR 0032): the rules of an account's settings
+ * files, and one of them taken out or put back, on a click. There is no call that adds a rule.
  */
 export interface PermissionsPort {
+  /** -> `permission_rules_list(profileId)`: reads files; no chat has to run. */
+  list(profileId: ProfileId): Promise<Result<RulesView>>;
   /**
-   * -> `session_permission_rules(sessionId)`: the rules the chat's CLI applies now; null when
-   * the chat has no ready process (nothing was asked). `tooSoon`: asked less than a second ago.
+   * -> `permission_rule_remove(profileId, rule, ownSetupConfirmed)`: that entry of that file, if the
+   * file is still what the page saw (`settingsChanged`).
    */
-  rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
+  remove(profileId: ProfileId, rule: RuleRef, ownSetupConfirmed: boolean): Promise<Result<RuleRemoved>>;
+  /** -> `permission_rule_restore(profileId, undo, ownSetupConfirmed)`: a removal of this run back. */
+  restore(profileId: ProfileId, undo: string, ownSetupConfirmed: boolean): Promise<Result<RuleRestored>>;
+  /**
+   * -> `tools_show_file(profileId, file)`: where the editor opens a project's file; null for the
+   * account's, which the core shows in its folder.
+   */
+  showFile(profileId: ProfileId, file: SettingsPlace): Promise<Result<ShownFile | null>>;
 }
 
 /**

@@ -48,6 +48,8 @@ export interface MatchContext {
   modal: boolean | 'search';
   /** The focus is in the column of the chat on screen, and the key did not come from a page. */
   chat: boolean;
+  /** A file's tab is on screen. */
+  file?: boolean;
 }
 
 export type SetResult = { ok: true } | { conflict: BindableId } | { invalid: 'needsModifier' | 'reserved' };
@@ -156,6 +158,7 @@ export class KeymapStore {
     if (ctx.modal === true) return null;
     if (ctx.modal === 'search' && id !== 'search' && id !== 'commands') return null;
     if (ctx.terminal && !isTerminalChord(pressed)) return null;
+    if (FIXED.get(id)?.file && !ctx.file) return null;
     if (BY_ID.get(id)?.group !== 'chat') return id;
     return ctx.chat && this.#deps.fromPage?.(e) !== true ? id : null;
   }
@@ -247,7 +250,7 @@ export class KeymapStore {
         this.#keyOf(a),
         ...(a.aliases ?? []),
       ]),
-      ...FIXED_ACTIONS.filter((a) => !a.pageKeeps).flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
+      ...FIXED_ACTIONS.filter((a) => !a.file).flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
     ];
     return keys
       .filter((key, i): key is string => key !== null && keys.indexOf(key) === i)

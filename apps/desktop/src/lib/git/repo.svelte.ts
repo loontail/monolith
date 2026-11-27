@@ -121,6 +121,8 @@ export class RepoState implements OpTarget {
   #dirty = true;
   #readAt = 0;
   #prsAt = 0;
+  /** Operations that ended: a read that began before one of them is older than its answer. */
+  #ends = 0;
   readonly #commits = new SvelteMap<string, CommitRead>();
   /** Commits that are asked for, or were not asked for since a name moved. */
   readonly #asking = new Map<string, Promise<CommitView | null>>();
@@ -275,7 +277,7 @@ export class RepoState implements OpTarget {
       try {
         while (read.again) {
           read.again = false;
-          await this.#once(kind, fresh);
+          if (await this.#once(kind, fresh)) read.again = true;
         }
       } finally {
         this.#reads.delete(kind);
@@ -286,11 +288,15 @@ export class RepoState implements OpTarget {
     return read.done;
   }
 
-  async #once(kind: Read, fresh: boolean): Promise<void> {
+  /** One read; true when what it read is older than what an operation said meanwhile. */
+  async #once(kind: Read, fresh: boolean): Promise<boolean> {
     if (kind === 'detail') {
       this.loading = true;
+      const ends = this.#ends;
       const r = await this.#ask(() => this.#deps.api.gitRepo(this.id, 'full'));
       this.loading = false;
+      // An operation ended while git was read: its answer is newer, and this read is done again.
+      if (ends !== this.#ends) return true;
       if (r.status === 'ok') this.take(r.data);
       else if (r.error.code !== 'cancelled') this.error = r.error;
     } else if (kind === 'refs') {
@@ -317,6 +323,7 @@ export class RepoState implements OpTarget {
           items: this.prs?.items ?? [],
         };
     }
+    return false;
   }
 
   /** A read; the core ends what it reads with the last view that looks, so who still looks asks again. */
@@ -419,6 +426,7 @@ export class RepoState implements OpTarget {
   }
 
   ended(run: RunningOp, result: OpResult): void {
+    this.#ends++;
     this.running = this.running.filter((r) => r !== run);
     const held = [...this.#held];
     const last = this.running.length === 0;
@@ -448,6 +456,16 @@ export class RepoState implements OpTarget {
 
   stale(): void {
     this.#deps.onstale();
+  }
+
+  dismissed(): void {
+    this.failure = null;
+  }
+
+  /** A fetch in the background brought something: names, and the pull requests with them. */
+  fetched(): void {
+    this.changed(['fetch', 'refs']);
+    if (this.#tabs > 0) void this.#read('prs', true);
   }
 
   /** The strip's close mark. */
@@ -583,13 +601,13 @@ export class RepoState implements OpTarget {
   }
 
   async undo(): Promise<void> {
-    const { undo, headMessage } = this.detail ?? {};
     const result = await this.act({ op: 'undo' });
     this.#restored = null;
-    // The message of a commit that was taken back is not lost.
-    if (result?.kind === 'done' && undo?.kind === 'commit' && this.draft.trim() === '' && headMessage) {
-      this.draft = headMessage;
-      this.#restored = headMessage;
+    // The message of a commit that was taken back is not lost: the core reads it from that commit.
+    const note = result?.kind === 'done' ? result.note : null;
+    if (note?.kind === 'draft' && this.draft.trim() === '') {
+      this.draft = note.message;
+      this.#restored = note.message;
     }
   }
 

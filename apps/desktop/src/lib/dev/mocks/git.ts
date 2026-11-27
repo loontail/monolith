@@ -5,7 +5,7 @@
 //
 // With `ref` the project has one repository; `git-repos` adds five. The flags put it into each state.
 // `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
-// `git-prs:<state>` says what the pull requests are like.
+// `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for`n// what reaches a remote, and `git-publish:<none|failed>` says where a repository can be published.
 
 import { useGitApi } from '$lib/git/api';
 import type {
@@ -25,9 +25,11 @@ import type {
   OpAnswer,
   OpEvent,
   OpNeed,
+  OpNote,
   OpResult,
   PrList,
   RefsView,
+  RemovalCheck,
   RemoteView,
   RepoDetail,
   RepoIdentity,
@@ -223,6 +225,8 @@ const pull = (number: number, title: string, state: PrList['items'][number]['sta
   branch: 'task/git-hunks',
   sameRepository: true,
   remote: 'origin',
+  second: false,
+  canCheckOut: true,
   updated: 0,
 });
 
@@ -437,8 +441,11 @@ const big = (now: number, count: number): Commit[] =>
     };
   });
 
-/** Values of `git-error:<code>`, `git-need:<kind>` and `git-prs:<state>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '' };
+/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and`n * `git-publish:<state>`, per load. */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish: '' };
+
+/** The operations that reach a remote, where SSH may ask something. */
+const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish'];
 
 /** The repositories of the running mock, for the Git profiles mock: who commits in each. */
 let running: MockGit | null = null;
@@ -461,6 +468,9 @@ class MockGit {
   #watch = 0;
   #op = 0;
   #running = new Map<number, (result: 'cancelled') => void>();
+  /** What SSH asks, waiting for the dialog's answer. */
+  #asking = new Map<number, (answer: string | null) => void>();
+  #prompt = 0;
   #outputs = new Map<number, string>();
 
   constructor(world: MockWorld) {
@@ -529,8 +539,8 @@ class MockGit {
       main.content.tags = [];
       main.content.worktrees = [];
     }
-    // The reference draws Undo and Redo as ready.
-    if (on('git-undo') || on('ref')) {
+    // The reference draws Undo and Redo as ready; before the first commit there is nothing to undo.
+    if ((on('git-undo') || on('ref')) && !on('git-unborn')) {
       main.undo.push({ kind: 'commit', label: 'Add a resize test', before: structuredClone(main.content) });
       main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
     }
@@ -607,6 +617,12 @@ class MockGit {
     const [origin] = c.remotes;
     const inOrder = (g: ChangeEntry['group']) => c.files.filter((f) => f.group === g);
     const unfinished = c.op ? ('unfinished' as const) : null;
+    // What the core holds against the last step: it was pushed, or its files changed since.
+    const held = this.#world.flags.has('git-undo-pushed')
+      ? ('pushed' as const)
+      : this.#world.flags.has('git-undo-changed')
+        ? ('changed' as const)
+        : null;
     return {
       brief: {
         head: {
@@ -647,11 +663,11 @@ class MockGit {
       undo: repo.undo.at(-1)
         ? { kind: repo.undo.at(-1)?.kind ?? '', label: repo.undo.at(-1)?.label ?? '' }
         : null,
-      undoOff: repo.undo.length > 0 ? unfinished : 'nothing',
+      undoOff: repo.undo.length > 0 ? (unfinished ?? held) : 'nothing',
       redo: repo.redo.at(-1)
         ? { kind: repo.redo.at(-1)?.kind ?? '', label: repo.redo.at(-1)?.label ?? '' }
         : null,
-      redoOff: repo.redo.length > 0 ? unfinished : 'nothing',
+      redoOff: repo.redo.length > 0 ? (unfinished ?? (held === 'changed' ? held : null)) : 'nothing',
       pushedHead: up ? ahead === 0 : false,
       headMessage: head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null,
       pendingMessage: c.pending,
@@ -735,7 +751,7 @@ class MockGit {
       folder: this.#folder,
       repos: this.repos.map((r) => ({ ...r.view, brief: this.detail(r).brief })),
       scanning: this.#world.flags.has('git-load'),
-      partial: false,
+      partial: this.#world.flags.has('git-partial'),
     };
   }
 
@@ -877,12 +893,44 @@ class MockGit {
   ): Promise<OpResult> {
     const id = ++this.#op;
     send({ kind: 'started', id, cancellable: true });
-    const { need, error } = gitMockValues;
+    const { need, error, prompt } = gitMockValues;
     if (need && answer === null && op.op !== 'stage') {
       const asked = this.#need(need, repo);
       if (asked) return { kind: 'need', need: asked };
     }
-    if (error) {
+    if (prompt && NETWORK.includes(op.op) && (op.op !== 'publish' || answer !== null)) {
+      const asked = ++this.#prompt;
+      const kind =
+        prompt === 'host'
+          ? {
+              kind: 'hostKey' as const,
+              host: 'github.com',
+              key: 'ED25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
+            }
+          : { kind: prompt === 'pin' ? ('pin' as const) : ('passphrase' as const), key: 'id_ed25519' };
+      send({ kind: 'prompt', id: asked, prompt: kind });
+      const given = await new Promise<string | null>((resolve) => this.#asking.set(asked, resolve));
+      this.#asking.delete(asked);
+      send({ kind: 'promptEnded', id: asked });
+      if (given === null) {
+        this.#outputs.set(id, 'git@github.com: Permission denied (publickey).\n');
+        return {
+          kind: 'failed',
+          failure: {
+            code: prompt === 'host' ? 'hostKeyUnknown' : 'sshDenied',
+            subject: 'github.com',
+            files: [],
+            line: 'git@github.com: Permission denied (publickey).',
+            output: true,
+            op: id,
+          },
+          detail: this.detail(repo),
+        };
+      }
+    }
+    // What a host refuses of a new repository is said of Publish's answer only.
+    const ofHost = error === 'repoExists' || error === 'cannotCreate';
+    if (error && (!ofHost || (op.op === 'publish' && answer !== null))) {
       this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
       await wait(60);
       return {
@@ -909,17 +957,51 @@ class MockGit {
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
     const step = this.#apply(repo, op);
+    // As the core does, an undone commit's message comes back for the draft.
+    const undone = step === 'undo' && repo.undo.at(-1)?.kind === 'commit' ? this.#message(repo) : null;
     if (step === 'undo' || step === 'redo') this.#back(repo, step);
     else if (step) {
       repo.undo.push({ ...step, before });
       repo.redo = [];
     }
-    return { kind: 'done', detail: this.detail(repo), refsMoved: true, note: null };
+    const note: OpNote | null = undone === null ? null : { kind: 'draft', message: undone };
+    return { kind: 'done', detail: this.detail(repo), refsMoved: true, note };
+  }
+
+  /** The message of the commit HEAD is at. */
+  #message(repo: Repo): string | null {
+    const c = repo.content;
+    const head = c.commits.find((x) => x.id === c.head);
+    return head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null;
+  }
+
+  /** The checks before a worktree Monolith did not make goes: what it holds that nothing else has. */
+  #removal(repo: Repo, path: string): RemovalCheck {
+    const tree = repo.content.worktrees.find((w) => w.path === path);
+    const dirty = tree?.branch === 'task/portability';
+    return {
+      path,
+      branch: tree?.branch ?? null,
+      worktree: null,
+      checks: [
+        { id: 'changes', state: 'ok', count: 0, items: [], detail: null },
+        dirty
+          ? { id: 'untracked', state: 'blocks', count: 1, items: ['notes/plan.md'], detail: null }
+          : { id: 'untracked', state: 'ok', count: 0, items: [], detail: null },
+        { id: 'unpushed', state: dirty ? 'warns' : 'ok', count: dirty ? 2 : 0, items: [], detail: null },
+        { id: 'outsideSessions', state: 'unknown', count: 0, items: [], detail: null },
+      ],
+      canRemove: !dirty,
+      needsConfirm: ['outsideSessions'],
+      cliWorktrees: [],
+    };
   }
 
   /** What the core asks before it loses something. */
   #ask(repo: Repo, op: GitOp, answer: OpAnswer | null): OpNeed | null {
     if (answer !== null) return null;
+    // As the core does, every time: the checks, which the click of Remove answers.
+    if (op.op === 'worktreeRemove') return { kind: 'worktreeChecks', ...this.#removal(repo, op.path) };
     if (op.op === 'discard' || op.op === 'discardAll') {
       const files = op.op === 'discard' ? op.files : repo.content.files;
       return {
@@ -933,18 +1015,19 @@ class MockGit {
     if (op.op === 'forcePush') return this.#need('forcePush', repo);
     if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };
     if (op.op === 'branchDelete') {
+      // As the core does, every time: the commits only this branch has, maybe none.
       const c = repo.content;
       const b = c.locals.find((x) => x.name === op.name);
-      const lost = b ? this.#count(c, b.oid, c.head) : 0;
-      if (b && lost > 0)
-        return {
-          kind: 'unmerged',
-          branch: op.name,
-          subjects: c.commits
-            .filter((x) => this.#reach(c, [b.oid]).has(x.id) && !this.#reach(c, [c.head]).has(x.id))
-            .map((x) => x.subject),
-          more: false,
-        };
+      return {
+        kind: 'unmerged',
+        branch: op.name,
+        subjects: b
+          ? c.commits
+              .filter((x) => this.#reach(c, [b.oid]).has(x.id) && !this.#reach(c, [c.head]).has(x.id))
+              .map((x) => x.subject)
+          : [],
+        more: false,
+      };
     }
     return null;
   }
@@ -1315,16 +1398,36 @@ class MockGit {
       gitPrs: async (id) => {
         const { prs } = gitMockValues;
         if (prs === 'loading') await wait(60_000);
-        return at(id, (repo) =>
-          prs === 'error'
-            ? {
-                ...NO_PRS,
-                state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
-              }
-            : prs === 'none'
-              ? NO_PRS
-              : repo.prs,
-        );
+        return at(id, (repo): PrList => {
+          if (prs === 'error')
+            return {
+              ...NO_PRS,
+              state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
+            };
+          if (prs === 'signin') return { ...NO_PRS, state: { kind: 'signIn', host: 'GitHub' } };
+          if (prs === 'scope')
+            return { ...NO_PRS, label: 'mergeRequests', state: { kind: 'scope', host: 'GitLab' } };
+          return prs === 'none' ? NO_PRS : repo.prs;
+        });
+      },
+      gitPublishOptions: async (id) => {
+        await wait(60);
+        const { publish } = gitMockValues;
+        if (publish === 'failed') return refused('hostUnreachable', 'github.com could not be reached');
+        return at(id, (repo) => ({
+          hosts:
+            publish === 'none'
+              ? []
+              : [
+                  { hostId: 'h-github', name: 'GitHub', login: 'sreed', owners: ['sreed', 'atlas-dev'] },
+                  { hostId: 'h-gitlab', name: 'GitLab', login: 'sam.reed', owners: ['sam.reed'] },
+                ],
+          name: repo.view.name,
+        }));
+      },
+      gitPromptAnswer: async (asked, answer) => {
+        this.#asking.get(asked)?.(answer);
+        return ok(null);
       },
       gitOp: async (id, op, answer, channel) => {
         const repo = this.#find(id);
@@ -1385,22 +1488,9 @@ class MockGit {
         this.#channels.delete(id);
         return ok(null);
       },
-      gitWorktreeCheck: async (_repo, path) => {
+      gitWorktreeCheck: async (repo, path) => {
         await wait(120);
-        return ok({
-          path,
-          branch: 'task/portability',
-          worktree: null,
-          checks: [
-            { id: 'changes', state: 'ok' as const, count: 0, items: [], detail: null },
-            { id: 'untracked', state: 'blocks' as const, count: 1, items: ['notes/plan.md'], detail: null },
-            { id: 'unpushed', state: 'warns' as const, count: 2, items: [], detail: null },
-            { id: 'outsideSessions', state: 'unknown' as const, count: 0, items: [], detail: null },
-          ],
-          canRemove: false,
-          needsConfirm: ['outsideSessions'],
-          cliWorktrees: [],
-        });
+        return at(repo, (r) => this.#removal(r, path));
       },
     });
   }
@@ -1409,6 +1499,7 @@ class MockGit {
 export const git: MockArea = {
   flags: {
     'git-repos': 'six repositories in the first project of the picture',
+    'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
     'git-foreign': 'the folder belongs to another Windows user',
     'git-load': 'the folder is being looked through',
@@ -1430,6 +1521,8 @@ export const git: MockArea = {
     'git-rewritten': 'the branch was rewritten after a push',
     'git-submodules': 'a submodule is behind',
     'git-undo': 'there is something to undo',
+    'git-undo-pushed': 'the commit Undo would take back is pushed',
+    'git-undo-changed': 'the files changed since the step Undo and Redo would take back',
     'git-running': 'operations go on until they are cancelled',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
@@ -1444,6 +1537,8 @@ export const git: MockArea = {
     gitMockValues.error = '';
     gitMockValues.need = '';
     gitMockValues.prs = '';
+    gitMockValues.prompt = '';
+    gitMockValues.publish = '';
     if (!world.flags.has('ref')) {
       useGitApi(
         fakeGitApi({

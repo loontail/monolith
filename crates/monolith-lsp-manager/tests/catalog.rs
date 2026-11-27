@@ -7,7 +7,8 @@
 use std::collections::BTreeSet;
 
 use monolith_lsp_manager::catalog::{
-    Catalog, Check, NPM_LOCKFILES, Platform, ServerKind, UpdateSource, banned_host, https_host, official_hosts,
+    Catalog, Check, NPM_LOCKFILES, Platform, ServerKind, UpdateSource, banned_host, https_host, lock_packages,
+    official_hosts,
 };
 use monolith_lsp_manager::licence;
 
@@ -26,7 +27,8 @@ fn every_url(s: &monolith_lsp_manager::catalog::Server) -> Vec<String> {
         urls.push(match u {
             UpdateSource::GithubLatest { url, .. }
             | UpdateSource::NpmLatest { url }
-            | UpdateSource::NodeIndex { url } => url.clone(),
+            | UpdateSource::NodeIndex { url }
+            | UpdateSource::GoProxy { url } => url.clone(),
         });
     }
     if let Some(n) = &s.npm {
@@ -53,6 +55,37 @@ fn the_shipped_catalog_uses_official_hosts_only() {
             assert!(s.source.hosts.contains(&https_host(&a.url).unwrap()), "{}: {}", s.id, a.url);
         }
     }
+    // So does every package of a lockfile.
+    for (id, _, lock) in NPM_LOCKFILES {
+        let hosts = &c.get(id).unwrap().source.hosts;
+        for p in lock_packages(lock).unwrap() {
+            assert!(hosts.contains(&https_host(&p.url).unwrap()), "{id}: {}", p.url);
+        }
+    }
+}
+
+/// A language has one server: its row in Settings is the only place that chooses.
+#[test]
+fn a_second_server_for_a_language_is_refused() {
+    let c = Catalog::embedded().unwrap();
+    for language in c.languages() {
+        let servers = c.servers.iter().filter(|s| s.languages.contains(&language)).count();
+        assert_eq!(servers, 1, "{language}");
+        assert_eq!(c.for_language(&language).map(|s| s.languages.contains(&language)), Some(true));
+    }
+    let text = monolith_lsp_manager::catalog::EMBEDDED;
+    let twice = text.replacen(r#"languages = ["zig"]"#, r#"languages = ["zig", "rust"]"#, 1);
+    assert!(Catalog::parse(&twice).unwrap_err().to_string().contains("rust has a server already"));
+    // An entry is installed in one way.
+    let both = text.replacen(
+        r#"go = { module = "golang.org/x/tools/gopls" }"#,
+        r#"go = { module = "golang.org/x/tools/gopls" }
+npm = { package = "svelte-language-server", registry = "https://proxy.golang.org/", size = 1 }"#,
+        1,
+    );
+    assert!(Catalog::parse(&both).is_err());
+    let option = text.replacen(r#"module = "golang.org/x/tools/gopls""#, r#"module = "-toolexec=x""#, 1);
+    assert!(Catalog::parse(&option).unwrap_err().to_string().contains("not a module path"));
 }
 
 #[test]
@@ -107,6 +140,7 @@ fn shipped_lockfiles_are_reviewed_and_match_their_entries() {
         assert_eq!(lock["lockfileVersion"], 3, "{id}");
         let packages = lock["packages"].as_object().unwrap();
         assert_eq!(packages[&format!("node_modules/{}", npm.package)]["version"], s.version, "{id}");
+        assert_eq!(lock_packages(lock.to_string().as_str()).unwrap().len(), packages.len() - 1, "{id}");
         let mut off_list = BTreeSet::new();
         for (path, p) in packages.iter().filter(|(k, _)| !k.is_empty()) {
             let resolved = p["resolved"].as_str().unwrap_or_else(|| panic!("{id}: {path} has no resolved URL"));
@@ -133,7 +167,7 @@ fn shipped_lockfiles_are_reviewed_and_match_their_entries() {
 fn every_language_has_a_server_on_windows_x64_and_npm_servers_have_node() {
     let c = Catalog::embedded().unwrap();
     for language in c.languages() {
-        assert!(c.for_language(&language).any(|s| s.available_on(Platform::WindowsX64)), "{language}");
+        assert!(c.for_language(&language).is_some_and(|s| s.available_on(Platform::WindowsX64)), "{language}");
     }
     let node = c.get("node").unwrap();
     assert_eq!(node.kind, ServerKind::Runtime);
@@ -149,22 +183,18 @@ fn every_language_has_a_server_on_windows_x64_and_npm_servers_have_node() {
             }
         }
     }
-    // The design's first entries are all here.
-    for id in [
-        "rust-analyzer",
-        "clangd",
-        "basedpyright",
-        "pyright",
-        "ruff",
-        "typescript-language-server",
-        "lua-language-server",
-        "marksman",
-        "zls",
-        "tinymist",
-        "texlab",
-        "jdtls",
-        "node",
+    // The drawn languages, and the others.
+    for (language, server) in [
+        ("rust", "rust-analyzer"),
+        ("typescript", "typescript-language-server"),
+        ("svelte", "svelte-language-server"),
+        ("python", "basedpyright"),
+        ("go", "gopls"),
+        ("cpp", "clangd"),
     ] {
+        assert_eq!(c.for_language(language).map(|s| s.id.as_str()), Some(server));
+    }
+    for id in ["lua-language-server", "marksman", "zls", "tinymist", "texlab", "jdtls", "node"] {
         assert!(c.get(id).is_some(), "{id}");
     }
 }

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use monolith_core::{KeyValues, Written};
 
 use crate::invocation::Kind;
+use crate::risky::RiskUse;
 use crate::run::{Git, GitError};
 use crate::settings_file::now_written;
 use crate::{RepoRoots, native_path, reach, same_folder, same_path};
@@ -158,6 +159,20 @@ pub(crate) fn key_parts(key: &str) -> Option<(String, Option<&str>, String)> {
 impl Config {
     pub fn entries(&self) -> &[ConfigEntry] {
         &self.entries
+    }
+
+    /// The same settings with a remote of the command line: what a clone of `url` reads before
+    /// the repository is there.
+    pub fn with_remote(&self, name: &str, url: &str) -> Config {
+        let mut entries = self.entries.clone();
+        entries.push(ConfigEntry {
+            scope: ConfigScope::Command,
+            origin: None,
+            key: format!("remote.{name}.url"),
+            value: Some(url.to_string()),
+            exact: true,
+        });
+        Config { entries }
     }
 
     /// The entries of the user's own setup only.
@@ -335,19 +350,46 @@ impl Config {
         None
     }
 
-    /// What a read sets so that it uses no program and no far file of the repository's own
-    /// settings: keys and values for the command scope.
-    pub fn pins(&self, top: &Path, home: Option<&Path>) -> Vec<(String, String)> {
-        let mut pins = self.filter_pins();
-        pins.extend(self.path_pins(top, home));
+    /// What a read sets so that it uses no program of the repository's own settings the user did
+    /// not accept (`programs`, by name), and no far file of them: keys and values for the command
+    /// scope.
+    pub fn pins(
+        &self,
+        roots: &RepoRoots,
+        home: Option<&Path>,
+        programs: &BTreeMap<String, String>,
+    ) -> Vec<(String, String)> {
+        let mut pins = self.filter_pins(&self.accepted_filters(roots, programs));
+        pins.extend(self.path_pins(&roots.top_level, home));
         pins
     }
 
+    /// The filter drivers the repository's own settings name.
+    pub(crate) fn own_filters(&self) -> BTreeSet<String> {
+        self.own().filter_map(ConfigEntry::filter).map(|(driver, _)| driver.to_string()).collect()
+    }
+
+    /// The filter drivers of which the user accepted everything the repository's settings name.
+    fn accepted_filters(&self, roots: &RepoRoots, programs: &BTreeMap<String, String>) -> BTreeSet<String> {
+        if programs.is_empty() {
+            return BTreeSet::new();
+        }
+        let mut drivers: BTreeMap<String, bool> = BTreeMap::new();
+        for key in self.risky(roots, RiskUse::Files, &Written::default()) {
+            let Some((section, Some(driver), _)) = key_parts(&key.key) else { continue };
+            if section == "filter" {
+                *drivers.entry(driver.to_string()).or_insert(true) &= key.accepted(programs);
+            }
+        }
+        drivers.into_iter().filter(|(_, accepted)| *accepted).map(|(driver, _)| driver).collect()
+    }
+
     /// Filter drivers (`status` and `diff` run clean filters): for every driver the repository
-    /// names, the user's own definition of it, or nothing. Git LFS runs for no read: it takes
-    /// programs and folders from the repository's settings (`lfs.extension.*`, `lfs.storage`)
-    /// and writes into the git folder. [`crate::lfs`] does what a read needs of it.
-    fn filter_pins(&self) -> Vec<(String, String)> {
+    /// names, the user's own definition of it, or nothing; `accepted` ones stay as they are. Git
+    /// LFS runs for no read: it takes programs and folders from the repository's settings
+    /// (`lfs.extension.*`, `lfs.storage`) and writes into the git folder. [`crate::lfs`] does what
+    /// a read needs of it.
+    fn filter_pins(&self, accepted: &BTreeSet<String>) -> Vec<(String, String)> {
         // What the user's own settings say of each driver, the last word of each.
         let mut own: BTreeMap<(&str, String), &ConfigEntry> = BTreeMap::new();
         let mut repository: BTreeSet<(&str, String)> = BTreeSet::new();
@@ -363,7 +405,7 @@ impl Config {
         let lfs = self.lfs_drivers();
         let drivers: BTreeSet<&str> = repository.iter().map(|(d, _)| *d).chain(lfs.iter().copied()).collect();
         let mut pins = Vec::new();
-        for driver in drivers {
+        for driver in drivers.into_iter().filter(|d| lfs.contains(d) || !accepted.contains(*d)) {
             let own = |name: &str| own.get(&(driver, name.to_string())).filter(|e| e.exact);
             // A process takes the place of clean and smudge, and one the repository names cannot
             // be unset: where the user has none, the whole driver is off.
@@ -394,7 +436,7 @@ impl Config {
 
     /// Files every read opens because the settings name them: where the repository names one on
     /// another computer, the user's own.
-    fn path_pins(&self, top: &Path, home: Option<&Path>) -> Vec<(String, String)> {
+    pub(crate) fn path_pins(&self, top: &Path, home: Option<&Path>) -> Vec<(String, String)> {
         let mut pins = Vec::new();
         for key in ["core.excludesfile", "core.attributesfile", "mailmap.file", "diff.orderfile"] {
             let last = self.entries.iter().rev().find(|e| same_key(&e.key, key));
@@ -559,7 +601,7 @@ mod tests {
             ("local", "file:.git/config", "filter..clean", Some("evil")),
             ("worktree", "file:.git/config.worktree", "filter.deep.er.smudge", Some("evil")),
         ]);
-        let pins = c.filter_pins();
+        let pins = c.filter_pins(&BTreeSet::new());
         let pin = |k: &str| pin(&pins, k);
         // The user's own; git takes no clean from a driver that has a process, even an empty one.
         assert_eq!(pin("filter.nb.clean").as_deref(), Some("strip"));
@@ -575,7 +617,9 @@ mod tests {
         assert_eq!(pin("filter..clean").as_deref(), Some(""), "nor one without a name");
         assert_eq!(pin("filter.deep.er.smudge").as_deref(), Some(""));
         // Only the user's own: nothing to pin.
-        assert!(config(&[("global", "file:x", "filter.nb.clean", Some("strip"))]).filter_pins().is_empty());
+        assert!(
+            config(&[("global", "file:x", "filter.nb.clean", Some("strip"))]).filter_pins(&BTreeSet::new()).is_empty()
+        );
     }
 
     #[test]
@@ -586,7 +630,7 @@ mod tests {
             let key = format!("filter.{driver}.clean");
             let c = config(&[("system", "file:x", &key, Some(value))]);
             assert_eq!(c.lfs_drivers().into_iter().collect::<Vec<_>>(), [driver]);
-            let pins = c.filter_pins();
+            let pins = c.filter_pins(&BTreeSet::new());
             assert_eq!(pins.len(), 4);
             assert_eq!(pin(&pins, &key).as_deref(), Some(""));
             assert_eq!(pin(&pins, &format!("filter.{driver}.required")).as_deref(), Some("false"));
@@ -597,7 +641,7 @@ mod tests {
             ("local", "file:.git/config", "filter.nb.smudge", Some("git-lfs smudge")),
         ]);
         assert!(c.lfs_drivers().is_empty());
-        assert_eq!(pin(&c.filter_pins(), "filter.nb.clean").as_deref(), Some("strip"));
+        assert_eq!(pin(&c.filter_pins(&BTreeSet::new()), "filter.nb.clean").as_deref(), Some("strip"));
     }
 
     #[test]
@@ -613,7 +657,7 @@ mod tests {
         let names: Vec<String> = (0..=MAX_DRIVERS).map(|n| format!("filter.d{n}.clean")).collect();
         let many: Vec<_> = names.iter().map(|n| ("local", "file:.git/config", n.as_str(), Some("x"))).collect();
         assert!(config(&many).refusal().is_some() && config(&many[1..]).refusal().is_none());
-        let pins = config(&many[1..]).filter_pins();
+        let pins = config(&many[1..]).filter_pins(&BTreeSet::new());
         assert_eq!(pins.len(), 3 * MAX_DRIVERS);
         let entry = ("local", "file:.git/config", "a.b", Some("c"));
         assert!(config(&vec![entry; MAX_ENTRIES + 1]).refusal().is_some());

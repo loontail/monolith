@@ -9,6 +9,9 @@
 //! the webview is invisible too (`set_webview_visible`, tray.rs), and every new taskbar button gets
 //! its overlay again (`taskbar_button`). A page whose process ended is loaded again (`page_process`):
 //! the app may be in the tray for days, and a page that is gone would say nothing any more.
+//!
+//! The window is built hidden, put where it was (window_state.rs), given the user's theme and its
+//! ground, with a page that starts in that theme (look.rs), and then shown: nothing of it flashes.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,8 +20,10 @@ use anyhow::Context;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
+use crate::ipc::AppState;
+use crate::look::Look;
 use crate::shells::ShellHost;
-use crate::{fsproto, navigation, notifications, viewproto};
+use crate::{fsproto, navigation, notifications, viewproto, window_state};
 
 pub const MAIN_LABEL: &str = "main";
 /// The main window's title (tauri.conf.json); a second instance finds the window by it.
@@ -39,7 +44,14 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     let pages = Arc::new(viewproto::Pages::embedded(&fsproto::origins(app.config().build.dev_url.as_ref())));
     let viewers = Arc::clone(viewers);
 
-    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let store = Arc::clone(&app.state::<AppState>().store);
+    let look = Look::read(&store);
+    let kept = window_state::load(&store, &window_state::screens(app.handle()));
+
+    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .visible(false)
+        .theme(look.theme())
+        .initialization_script(look.script());
     #[cfg(windows)]
     let builder = builder.with_environment(main_environment::create(&data_dir)?);
     let window = builder
@@ -82,6 +94,10 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         .context("cannot reach the main webview")?;
     #[cfg(windows)]
     taskbar_button::follow(&window);
+    let restored = window_state::restore(&window, kept).context("cannot place the main window")?;
+    look.paint(&window);
+    window.show().context("cannot show the main window")?;
+    window_state::shown(&window, restored);
     Ok(())
 }
 

@@ -32,6 +32,33 @@ pub struct GitHostView {
     pub host: GitHost,
     /// What it is called.
     pub name: String,
+    /// The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+    /// for the account, its no-reply ones.
+    pub commit_emails: Vec<String>,
+}
+
+impl GitHostView {
+    pub fn of(host: &GitHost) -> GitHostView {
+        let mut emails: Vec<String> = Vec::new();
+        let named = host.account_email.iter().cloned();
+        let gitea =
+            host.account_email.as_ref().filter(|_| host.kind == monolith_core::HostKind::Gitea).and_then(|email| {
+                let found = monolith_core::HostUser {
+                    login: host.username.clone().unwrap_or_default(),
+                    id: None,
+                    email: Some(email.clone()),
+                    api: host.api,
+                    flavour: None,
+                };
+                monolith_hosts::gitea_no_reply(&found, &host.address)
+            });
+        for email in named.chain(host.no_reply()).chain(gitea) {
+            if !emails.iter().any(|e| e.eq_ignore_ascii_case(&email)) {
+                emails.push(email);
+            }
+        }
+        GitHostView { name: host.name(), commit_emails: emails, host: host.clone() }
+    }
 }
 
 /// A profile as the page shows it.
@@ -113,6 +140,9 @@ pub struct RepoName {
 pub struct RemovePlan {
     /// The repositories that go back to their own settings.
     pub repos: Vec<RepoName>,
+    /// The addresses of the sign-ins the profile keeps on its own, which "Sign out of" ends
+    /// (never the user's own ones).
+    pub sign_out: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -199,7 +229,7 @@ impl GitIdentities {
         });
         GitProfileView {
             initials: ring_letters(&act.profile.label),
-            hosts: act.hosts.iter().map(|h| GitHostView { name: h.name(), host: h.clone() }).collect(),
+            hosts: act.hosts.iter().map(GitHostView::of).collect(),
             pending: pending.collect(),
             used_by: u32::try_from(own().count()).unwrap_or(u32::MAX),
             profile: act.profile.clone(),
@@ -252,7 +282,7 @@ impl GitIdentities {
         self.acts()?.into_iter().find(|a| a.profile.id == *id).ok_or_else(|| gone(id))
     }
 
-    fn saved(
+    pub(super) fn saved(
         &self,
         id: &GitProfileId,
         pending: Vec<PendingRepo>,
@@ -360,20 +390,36 @@ impl GitIdentities {
     }
 
     pub(super) fn remove_plan(&self, id: &GitProfileId) -> Result<RemovePlan, CommandError> {
-        self.act(id)?;
+        let act = self.act(id)?;
         let rows = self.store.database()?.git_repos_of(id)?;
         let repos = rows.iter().filter(|r| r.state.assigned()).map(|r| {
             let (name, path) = name_of(r);
             RepoName { name, path }
         });
-        Ok(RemovePlan { repos: repos.collect() })
+        let own = act.hosts.iter().filter(|h| !act.profile.machine && h.own_sign_in());
+        let mut sign_out: Vec<String> = Vec::new();
+        for host in own {
+            let address = host.address.split('/').next().unwrap_or(&host.address).to_string();
+            if !sign_out.contains(&address) {
+                sign_out.push(address);
+            }
+        }
+        Ok(RemovePlan { repos: repos.collect(), sign_out })
     }
 
-    pub(super) fn remove(&self, git: Option<&Git>, id: &GitProfileId) -> Result<RemoveDone, CommandError> {
-        self.act(id)?;
+    pub(super) fn remove(
+        &self,
+        git: Option<&Git>,
+        id: &GitProfileId,
+        sign_out: bool,
+    ) -> Result<RemoveDone, CommandError> {
+        let act = self.act(id)?;
         let db = self.store.database()?;
         let rows: Vec<GitRepoRow> = db.git_repos_of(id)?.into_iter().filter(|r| r.state.assigned()).collect();
         let kept = self.release_all(git, &rows);
+        if sign_out && !act.profile.machine {
+            self.sign_out_all(git, &act);
+        }
         db.delete_git_profile(id)?;
         let dir = self.paths.git_profile_dir(id);
         if id.is_valid()
@@ -462,23 +508,22 @@ pub async fn git_profile_remove_plan(
     blocking(move || rt.git_identities.remove_plan(&id)).await
 }
 
-/// Removes a profile and takes it out of its repositories, on the user's click.
+/// Removes a profile and takes it out of its repositories, on the user's click; `sign_out`
+/// ends the sign-ins it keeps on its own.
 #[tauri::command]
 #[specta::specta]
-pub async fn git_profile_remove(rt: State<'_, Arc<Runtime>>, id: GitProfileId) -> Result<RemoveDone, CommandError> {
+pub async fn git_profile_remove(
+    rt: State<'_, Arc<Runtime>>,
+    id: GitProfileId,
+    sign_out: bool,
+) -> Result<RemoveDone, CommandError> {
     let by = UserAction::clicked("git_profile_remove");
     let held = Arc::clone(&rt);
     let done = blocking(move || {
         let git = held.git.find(&held).ok();
-        held.git_identities.remove(git.as_deref(), &id)
+        held.git_identities.remove(git.as_deref(), &id, sign_out)
     })
     .await?;
-    let chats = rt.sessions.all();
-    // A chat that is starting lets this wait.
-    tauri::async_runtime::spawn(async move {
-        for live in chats {
-            live.chat.follow_tool_env(&by).await;
-        }
-    });
+    super::follow_chats(&rt, by);
     Ok(done)
 }

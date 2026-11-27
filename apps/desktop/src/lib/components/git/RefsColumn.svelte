@@ -10,6 +10,7 @@
   import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { ui } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
@@ -30,7 +31,8 @@
     loading: repo.prsLoading,
     connected: repo.detail?.remotes.some((r) => r.hostId !== null) ?? false,
   });
-  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open) : []);
+  let unborn = $derived(repo.head?.kind === 'unborn' ? repo.head.branch : null);
+  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open, unborn) : []);
   let rows = $derived(groups.flatMap((g) => g.rows));
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
@@ -63,16 +65,18 @@
   }
 
   /** Rows that do something at once, instead of being selected. */
-  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'more'].includes(row.kind);
+  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'prsSignIn', 'more'].includes(row.kind);
 
   function press(row: Row) {
     list?.focus({ preventScroll: true });
     if (row.kind === 'prsLoading') return;
     if (!acts(row)) return select(row);
     cursor = row.key;
-    if (row.kind === 'pr') openPr(row.pr);
+    if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
+    // The sign-in is made in Settings, Git profiles.
+    else if (row.kind === 'prsSignIn') ui.openSettings();
     else if (row.kind === 'more') open = new Set([...open, row.group]);
   }
 
@@ -98,8 +102,9 @@
   }
 
   function remove(row: Row) {
+    // The core asks before a branch goes (2.9 Delete branch).
     if (row.kind === 'local' && !row.branch.current)
-      gitDialogs.open({ kind: 'deleteBranch', repo, name: row.branch.name });
+      void repo.act({ op: 'branchDelete', name: row.branch.name });
     else if (row.kind === 'remote')
       void repo.act({ op: 'remoteBranchDelete', remote: row.remote, name: row.branch.name });
     else if (row.kind === 'stash') gitDialogs.open({ kind: 'dropStash', repo, stash: row.stash });
@@ -158,7 +163,7 @@
     const key = on?.closest<HTMLElement>('[data-ref-row]')?.dataset.refRow;
     // The menu key asks for the row the keys are at.
     const row = rows.find((r) => r.key === key) ?? (on === list ? rows[at] : undefined);
-    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading') {
+    if (row && (row.kind === 'pr' || !acts(row)) && row.kind !== 'prsLoading' && row.kind !== 'unborn') {
       menu = row;
       cursor = row.key;
     } else if (on?.closest('[data-ref-group="remote"]')) menu = 'remotes';
@@ -171,7 +176,7 @@
 </script>
 
 <div
-  class="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[1000px]/content:w-[200px] @max-[860px]/content:hidden"
+  class="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[1100px]/content:w-[200px] @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
 >
@@ -228,6 +233,7 @@
                       {row}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
+                      merges={repo.prs?.label === 'mergeRequests'}
                       onclick={() => press(row)}
                       ondblclick={() => {
                         if (!acts(row)) act(row);

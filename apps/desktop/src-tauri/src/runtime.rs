@@ -42,6 +42,11 @@ const DEV_ELICITATION_HOOK: &str = "MONOLITH_DEV_ELICITATION_HOOK";
 #[cfg(any(debug_assertions, test))]
 const DEV_FAKE_KNOB_PREFIX: &str = "FAKE_CLAUDE_";
 
+/// SSH's prompt for an operation the user started (plan R7a), next to `monolith.exe` (bundle
+/// `externalBin`; `pnpm dev` and `cargo build` put the workspace build there). At start it is
+/// copied to `<MONOLITH_HOME>\bin\` ([`install_relay`]) and git's SSH is given that copy.
+pub const RELAY_FILE: &str = "monolith-relay.exe";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum CommandErrorKind {
@@ -149,9 +154,10 @@ impl From<AdapterError> for CommandError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeWarning {
-    /// "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
-    /// "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
-    /// "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
+    /// "bridgeUnavailable", "bundledConptyMissing", "relayMissing", "relayNotInstalled",
+    /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+    /// "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
+    /// "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -179,6 +185,14 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// When each account's plan usage was last asked for (sessions/usage.rs).
+    pub usage_reads: crate::sessions::usage::UsageReads,
+    /// The account being linked (link.rs).
+    pub links: crate::link::Links,
+    /// What the UI is told of accounts and their limits (accounts.rs).
+    pub account_events: crate::accounts::AccountEvents,
+    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
+    pub rule_undos: crate::permission_rules::RuleUndos,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -268,6 +282,7 @@ impl Runtime {
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         crate::settings::hand_to_chats(&store, &adapter);
+        adapter.set_project_folders(crate::project_settings::for_launches(&store));
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -282,7 +297,25 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
+        let shipped = exe_dir.join(RELAY_FILE);
+        let relay = if shipped.is_file() {
+            match install_relay(&shipped, &paths.bin()) {
+                Ok(installed) => Some(installed),
+                Err(e) => {
+                    warn(&mut warnings, "relayNotInstalled", Some(e.to_string()));
+                    None
+                }
+            }
+        } else {
+            warn(&mut warnings, "relayMissing", Some(shipped.display().to_string()));
+            None
+        };
+
         let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
+        // Without it SSH asks nothing: an unknown host key is a failure, a passphrase git's own
+        // window's.
+        git_identities.set_prompt(relay);
         Arc::new(Runtime {
             store,
             adapter,
@@ -297,6 +330,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -304,7 +341,13 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
-        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
+        Runtime::for_tests_with(paths, store, Arc::new(adapter))
+    }
+
+    /// A runtime over `paths`, `store` and an adapter of the test's own (unit tests).
+    #[cfg(test)]
+    pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
         let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
@@ -320,6 +363,10 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -514,6 +561,56 @@ fn is_salt(s: &str) -> bool {
     s.len() >= 32 && s.len() <= 256 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 << 10];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
+
+/// Copies the shipped relay to `<bin>\monolith-relay.exe`, the protected folder git's SSH starts
+/// it from. An existing copy is kept only when its SHA-256 equals the shipped file's; otherwise it
+/// is replaced (written next to it, checked, then renamed over it).
+pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
+    let want = sha256_file(shipped)?;
+    std::fs::create_dir_all(bin)?;
+    let target = bin.join(RELAY_FILE);
+    let is_plain_file = std::fs::symlink_metadata(&target).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink());
+    if is_plain_file && sha256_file(&target).ok() == Some(want) {
+        return Ok(target);
+    }
+    let tmp = bin.join(format!("{RELAY_FILE}.{}.tmp", std::process::id()));
+    let result = (|| {
+        std::fs::copy(shipped, &tmp)?;
+        if sha256_file(&tmp)? != want {
+            return Err(std::io::Error::other("the copied relay does not match the shipped one"));
+        }
+        if std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
+            std::fs::remove_file(&target)?;
+        }
+        std::fs::rename(&tmp, &target)?;
+        if sha256_file(&target)? != want {
+            return Err(std::io::Error::other("the installed relay does not match the shipped one"));
+        }
+        Ok(target.clone())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    } else {
+        tracing::info!(relay = %target.display(), "relay installed");
+    }
+    result
+}
+
 // ---------------------------------------------------------------------------------------
 // Status commands
 // ---------------------------------------------------------------------------------------
@@ -529,6 +626,9 @@ pub struct CliInfo {
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
+    /// The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+    /// `detectionFailed` when the search itself could not run.
+    pub problem_code: Option<String>,
     /// Every install found, in detection order (path, version, source, gate result).
     pub candidates: Vec<monolith_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
@@ -551,6 +651,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         gate: s.gate,
         meets_gate: s.meets_gate,
         problem: s.problem,
+        problem_code: s.problem_code.map(str::to_string),
         candidates: s.installation.candidates,
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
@@ -591,6 +692,33 @@ pub async fn runtime_status(rt: State<'_, Arc<Runtime>>) -> Result<RuntimeStatus
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The relay runs from `<MONOLITH_HOME>\bin`; a copy that differs from the shipped file is
+    /// replaced, an equal one kept.
+    #[test]
+    fn the_relay_is_installed_into_bin_and_verified_by_hash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let shipped = tmp.path().join("app dir with spaces").join(RELAY_FILE);
+        std::fs::create_dir_all(shipped.parent().unwrap()).unwrap();
+        std::fs::write(&shipped, b"MZ relay v1").unwrap();
+        let bin = tmp.path().join("home").join("bin");
+        let installed = install_relay(&shipped, &bin).unwrap();
+        assert_eq!(installed, bin.join(RELAY_FILE));
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
+        let stamp = std::fs::metadata(&installed).unwrap().modified().unwrap();
+        // Same bytes: kept as it is.
+        assert_eq!(install_relay(&shipped, &bin).unwrap(), installed);
+        assert_eq!(std::fs::metadata(&installed).unwrap().modified().unwrap(), stamp);
+        // A tampered or older copy is replaced.
+        std::fs::write(&installed, b"MZ tampered").unwrap();
+        install_relay(&shipped, &bin).unwrap();
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
+        std::fs::write(&shipped, b"MZ relay v2").unwrap();
+        install_relay(&shipped, &bin).unwrap();
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v2");
+        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1, "no temporary file left");
+        assert!(install_relay(&tmp.path().join("missing.exe"), &bin).is_err());
+    }
 
     #[test]
     fn core_errors_keep_their_codes() {

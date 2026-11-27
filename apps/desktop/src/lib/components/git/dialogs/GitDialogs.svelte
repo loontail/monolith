@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The dialogs of Git, mounted once over the window (docs/design/redesign/git.md 2.9): the core's
-  // question stands first, then the dialog a click asked for. One that closes stays for the end of its
-  // motion.
+  // The dialogs of Git, mounted once over the window (docs/design/redesign/git.md 2.9): what SSH asks for a
+  // running operation stands over everything, then the core's question, then the dialog a click asked for.
+  // One that closes stays for the end of its motion.
   import { ConfirmDialog } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs, gitOps } from '$lib/git';
   import type { GitDialog } from '$lib/git/dialogs.svelte';
   import { validName } from '$lib/git/names';
-  import type { Ask } from '$lib/git/ops.svelte';
+  import type { Ask, Prompt } from '$lib/git/ops.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import NewWorktreeDialog from '../worktrees/NewWorktreeDialog.svelte';
   import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
@@ -15,17 +15,21 @@
   import CloneDialog from './CloneDialog.svelte';
   import MoveDialog from './MoveDialog.svelte';
   import OutputDialog from './OutputDialog.svelte';
+  import PromptDialog from './PromptDialog.svelte';
   import RemoteDialog from './RemoteDialog.svelte';
   import TagDialog from './TagDialog.svelte';
   import TextDialog from './TextDialog.svelte';
 
   const t = i18n.t;
 
+  let prompt = $derived(gitOps.prompt);
   let ask = $derived(gitOps.ask);
   let shown = $derived(gitDialogs.shown);
+  let lastPrompt = $state.raw<Prompt | null>(null);
   let lastAsk = $state.raw<Ask | null>(null);
   let last = $state.raw<GitDialog | null>(null);
   $effect.pre(() => {
+    if (prompt) lastPrompt = prompt;
     if (ask) lastAsk = ask;
     if (shown) last = shown;
   });
@@ -43,11 +47,18 @@
 </script>
 
 {#if lastAsk}
-  {#key lastAsk}<AskDialog ask={lastAsk} open={ask === lastAsk} />{/key}
+  {#key lastAsk}<AskDialog ask={lastAsk} open={ask === lastAsk && prompt === null} />{/key}
+{/if}
+
+{#if lastPrompt}
+  {#key lastPrompt}<PromptDialog prompt={lastPrompt} open={prompt === lastPrompt} />{/key}
 {/if}
 
 {#if last}
-  {#key last}{@render dialog(last, shown === last && ask === null)}{/key}
+  {#key last}{@render dialog(
+      last,
+      shown === last && ask === null && (prompt === null || last.kind === 'clone'),
+    )}{/key}
 {/if}
 
 <NewWorktreeDialog />
@@ -97,17 +108,6 @@
         void d.repo.act({ op: 'branchRename', from: d.name, to });
       }}
       onclose={close}
-    />
-  {:else if d.kind === 'deleteBranch'}
-    <ConfirmDialog
-      {open}
-      title={t('git.dialog.deleteBranch', { name: visibleText(d.name) })}
-      confirm={{ label: t('git.dialog.delete'), danger: true }}
-      onconfirm={() => {
-        close();
-        void d.repo.act({ op: 'branchDelete', name: d.name });
-      }}
-      oncancel={close}
     />
   {:else if d.kind === 'deleteTag'}
     <ConfirmDialog

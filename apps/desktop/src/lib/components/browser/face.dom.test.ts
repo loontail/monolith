@@ -3,7 +3,7 @@
 // blank tab. No state, strip or menu offers another account (C5).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { paneHasKeys, type BrowserStatus, type Prompt } from '$lib/browser/model';
+import { escInView, paneHasKeys, type BrowserStatus, type Prompt, type TabInfo } from '$lib/browser/model';
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type BrowserProfile } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -14,6 +14,7 @@ import AskStrip from './AskStrip.svelte';
 import IdentityMenu from './IdentityMenu.svelte';
 import MoreMenu from './MoreMenu.svelte';
 import PageState from './PageState.svelte';
+import SitePopover from './SitePopover.svelte';
 
 const PROFILES: BrowserProfile[] = [
   { id: 'b1', label: 'Personal', color: '#8457c9', keepData: false },
@@ -76,6 +77,25 @@ async function settled(): Promise<void> {
   for (let i = 0; i < 100 && ($('[data-answer="accept"]') as HTMLButtonElement).disabled; i++) await wait(20);
 }
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+
+/** A page of tab 7 at `url`, there. */
+const tabInfo = (url: string): TabInfo => ({
+  id: 7,
+  identity: { kind: 'private' },
+  opener: null,
+  local: false,
+  web: [],
+  url,
+  title: '',
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  error: null,
+  crashed: false,
+  zoom: 100,
+  ready: true,
+  document: 1,
+});
 
 beforeEach(() => {
   useBrowserPort({ ...notConnectedBrowser, available: true });
@@ -366,6 +386,23 @@ describe('the address', () => {
     expect(pick.mock.calls).toEqual([['browser:1', 'google', 'svelte runes']]);
   });
 
+  it('shows the site’s mark only beside the page’s own address', async () => {
+    page.tab = 7;
+    page.info = tabInfo('http://localhost:3000/issues');
+    // A new tab starts in the field; at rest it shows the page.
+    field().blur();
+    await settle();
+    expect($('[data-browser-site]').dataset.browserSite).toBe('loopback');
+    // Typed and left, or refused: the field names another site than the page under it.
+    page.draft = 'claude.ai';
+    await settle();
+    expect(document.querySelector('[data-browser-site]')).toBeNull();
+    expect(field().value).toBe('claude.ai');
+    page.draft = null;
+    await settle();
+    expect($('[data-browser-site]').dataset.browserSite).toBe('loopback');
+  });
+
   it('closes the list with Esc, and puts the address back with the next one', async () => {
     await type('svelte runes');
     const drop = vi.spyOn(browser, 'drop');
@@ -377,6 +414,39 @@ describe('the address', () => {
     await press('Escape');
     expect(drop).toHaveBeenCalledWith('browser:1');
     expect(document.activeElement).not.toBe(field());
+  });
+});
+
+describe('what is known of the site (2.3)', () => {
+  function popover(url: string, change: (page: Page) => void = () => {}): void {
+    const page = new Page('browser:1', { kind: 'private' }, null);
+    page.tab = 7;
+    page.info = tabInfo(url);
+    change(page);
+    show(SitePopover, { page, open: true, anchor: null, opener: null });
+  }
+  const head = () => $('[data-browser-site-popover] svg');
+
+  it('warns of a plain connection in the tone of the field’s mark', async () => {
+    popover('http://plain.example.org/path');
+    await settle();
+    expect(text($('[data-browser-site-title]'))).toBe('plain.example.org');
+    expect(text($('[data-browser-site-state]'))).toBe('Not encrypted');
+    expect(head().classList.contains('text-attention')).toBe(true);
+  });
+
+  it('says nothing of a connection where nothing has arrived', async () => {
+    // Refused on its way from a blank tab: only what was blocked is known.
+    popover('about:blank', (p) => {
+      p.fresh = true;
+      p.last = 'https://example.org/';
+      p.blocked = [{ what: 'navigation', reason: 'vendor', host: 'claude.ai', count: 1 }];
+    });
+    await settle();
+    expect(text($('[data-browser-site-title]'))).toBe('example.org');
+    expect(document.querySelector('[data-browser-site-state]')).toBeNull();
+    expect(text($('[data-browser-site-popover]'))).not.toMatch(/encrypted/iu);
+    expect(head().classList.contains('text-attention')).toBe(false);
   });
 });
 
@@ -392,5 +462,26 @@ describe('the keys of the pane beside a chat (2.12)', () => {
     expect(paneHasKeys(true, true)).toBe(true);
     own.focus();
     expect(paneHasKeys(true, false)).toBe(true);
+  });
+
+  it('stop a loading page with Esc only from its own view, or from nowhere', () => {
+    const view = document.body.appendChild(document.createElement('div'));
+    view.dataset.browserView = 'browser:1';
+    const field = view.appendChild(document.createElement('input'));
+    const other = document.body.appendChild(document.createElement('div'));
+    other.dataset.browserView = 'browser:2';
+    const there = other.appendChild(document.createElement('input'));
+    const side = document.body.appendChild(document.createElement('button'));
+    // After a go from the address nothing has the focus.
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(escInView('browser:1')).toBe(true);
+    field.focus();
+    expect(escInView('browser:1')).toBe(true);
+    there.focus();
+    expect(escInView('browser:1')).toBe(false);
+    // A row of the side bar, a tab: the Esc is theirs.
+    side.focus();
+    expect(escInView('browser:1')).toBe(false);
   });
 });

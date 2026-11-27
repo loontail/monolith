@@ -11,16 +11,15 @@
 //! helper there is, so this is what keeps a token from a helper somebody planted.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use monolith_core::{GitProfileId, RemoteProtocol, Written};
 
 use crate::config::{Config, ConfigScope, key_parts, same_key};
 use crate::hosts::{RemoteHost, remote_hosts};
-use crate::keys::{ActAs, is_open_ssh, signing_keys};
+use crate::keys::{ActAs, SshProgram, is_open_ssh, signing_keys};
 use crate::remote_url::{self, RemoteUrl};
 use crate::risky::{RiskUse, RiskyKey};
-use crate::tools::{Tools, quoted, slashed};
+use crate::tools::Tools;
 use crate::{Git, RepoRoots};
 
 /// What one git run gets on top of the user's default environment block.
@@ -282,13 +281,14 @@ impl Run<'_> {
         accepted: &dyn Fn(&str) -> bool,
     ) {
         let variable = self.git.variable("GIT_SSH_COMMAND").map(str::to_string);
-        let configured = || self.config.protected("core.sshCommand").map(str::to_string);
-        let program = || self.git.variable("GIT_SSH").and_then(|p| quoted(&slashed(Path::new(p))));
-        let base = variable.clone().or_else(configured).or_else(program).unwrap_or_else(|| "ssh".to_string());
+        let base = SshProgram::configured(self.git, self.config).map_or_else(|| "ssh".to_string(), |p| p.command);
         let command = act.and_then(|a| a.ssh_command(&base, remotes, self.git.home().as_deref())).unwrap_or(base);
-        // A host nobody knows is an answer, never a question in a window of somebody else.
+        // A host nobody knows is asked about in Monolith's own prompt, else it is an answer:
+        // never a question in a window of somebody else.
         let command = match use_ {
-            ProcessUse::Network if is_open_ssh(&command) => format!("{command} -o StrictHostKeyChecking=yes"),
+            ProcessUse::Network if is_open_ssh(&command) && self.tools.prompt.is_none() => {
+                format!("{command} -o StrictHostKeyChecking=yes")
+            }
             ProcessUse::Background if is_open_ssh(&command) => {
                 format!("{command} -o StrictHostKeyChecking=yes -o BatchMode=yes")
             }
@@ -309,7 +309,7 @@ impl Run<'_> {
         }
         match use_ {
             ProcessUse::Network => {
-                if let Some(window) = self.tools.askpass() {
+                if let Some(window) = self.tools.prompt.clone().or_else(|| self.tools.askpass()) {
                     b.env("SSH_ASKPASS", window.to_string_lossy());
                     b.env("SSH_ASKPASS_REQUIRE", "force");
                 }
@@ -380,10 +380,12 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
+    use crate::commit::NewCommit;
     use crate::invocation::Kind;
     use crate::keys::tests::{act, host};
-    use crate::run::{CancelToken, HookConsent, WriteRun};
+    use crate::run::{CancelToken, WriteRun};
     use crate::testing::{git, git_ok, init_repo, with_env};
+    use crate::tools::slashed;
     use monolith_core::{HostKind, SignInMethod, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef};
 
     /// A repository and what its runs take.
@@ -441,10 +443,10 @@ mod tests {
         fn commit(&self, identity: &ProcessIdentity) -> Result<String, crate::GitError> {
             std::fs::write(self.repo.join("n.txt"), format!("{:?}", std::time::Instant::now())).unwrap();
             let cancel = CancelToken::new();
-            let run = WriteRun { identity, cancel: &cancel };
-            let consent = HookConsent::none_present();
-            self.git.stage(&self.repo, &["n.txt".to_string()], &consent, &run)?;
-            self.git.commit(&self.repo, "x", false, &consent, &run)?;
+            let run = WriteRun::new(identity, &cancel);
+            self.git.stage(&self.repo, &["n.txt".to_string()], &run)?;
+            let new = NewCommit { message: "x", amend: false, skip_hooks: false };
+            self.git.commit(&self.repo, &new, &run)?;
             Ok(git_ok(&self.git, &self.repo, &["log", "-1", "--format=%an|%ae|%cn|%ce|%G?"]))
         }
     }
@@ -695,6 +697,17 @@ mod tests {
         let sign_in = b.identity(None, ProcessUse::SignIn);
         assert!(pair(&sign_in, "credential.interactive").is_empty());
         assert!(variable(&sign_in, "GCM_INTERACTIVE").is_none());
+        // With Monolith's own prompt a host nobody knows is asked about there, and a passphrase
+        // too; a run nobody started still asks nothing.
+        b.tools.prompt = Some(std::path::PathBuf::from(r"C:\home\bin\monolith-relay.exe"));
+        let asked = b.identity(None, ProcessUse::Network);
+        assert_eq!(pair(&asked, "core.sshCommand"), ["ssh"]);
+        assert_eq!(variable(&asked, "SSH_ASKPASS"), Some(r"C:\home\bin\monolith-relay.exe"));
+        assert_eq!(variable(&asked, "SSH_ASKPASS_REQUIRE"), Some("force"));
+        let quiet = b.identity(None, ProcessUse::Background);
+        assert_eq!(pair(&quiet, "core.sshCommand"), ["ssh -o StrictHostKeyChecking=yes -o BatchMode=yes"]);
+        assert!(variable(&quiet, "SSH_ASKPASS").is_none() && quiet.unset.contains(&"SSH_ASKPASS".to_string()));
+        b.tools.prompt = None;
         // With the profile's key.
         let mut ssh = host(HostKind::Ssh, "git.example.com", SignInMethod::SshKey);
         ssh.ssh = Some(SshAuth {

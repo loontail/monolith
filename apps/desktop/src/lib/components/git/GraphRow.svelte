@@ -63,12 +63,20 @@
   data-git-row={commit?.id ?? 'work'}
   data-measure="git-row"
 >
-  <span class="flex w-[126px] shrink-0 justify-end overflow-hidden">
+  <!-- Narrower, the cell of the names gives way to the message; at the narrowest the name stands after
+       the lanes, before the message. -->
+  <span
+    class={cn(
+      'flex w-[126px] shrink-0 justify-end overflow-hidden @max-[560px]/graph:w-[90px] @max-[480px]/graph:order-1 @max-[480px]/graph:w-auto @max-[480px]/graph:max-w-[90px]',
+      !first && '@max-[480px]/graph:hidden',
+    )}
+  >
     {#if first}
       <Tip text={tips.length > 1 ? names : ''}>
         {#snippet children({ props })}
           <RefPill
             {...props}
+            class="max-w-[min(124px,100%)]"
             kind={first.kind}
             name={first.full === 'HEAD' ? 'HEAD' : visibleText(first.name)}
             onclick={(e: MouseEvent) => {
@@ -85,25 +93,29 @@
     <GraphCell pieces={cells.pieces} lane={cells.lane} {lanes} work={commit === null} />
   </span>
   {#if commit}
-    <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(commit.subject)}</span>
-    <span class="grid w-5 shrink-0 place-items-center @max-[700px]/content:hidden">
+    <span class="min-w-0 flex-1 truncate @max-[480px]/graph:order-2" use:fullText data-git-subject>
+      {visibleText(commit.subject)}
+    </span>
+    <span class="grid w-5 shrink-0 place-items-center @max-[700px]/content:hidden @max-[560px]/graph:hidden">
       <AuthorMark name={commit.author.name} email={commit.author.email} />
     </span>
     <Tip text={fullTime(commit.at)}>
       {#snippet children({ props })}
         <span
           {...props}
-          class="w-[52px] shrink-0 whitespace-nowrap text-faint tabular-nums @max-[700px]/content:hidden"
+          class="w-[52px] shrink-0 whitespace-nowrap text-faint tabular-nums @max-[700px]/content:hidden @max-[480px]/graph:order-2"
         >
           {shortAge(commit.at, minute.now)}
         </span>
       {/snippet}
     </Tip>
   {:else}
-    <span class="min-w-0 flex-1 truncate font-semibold">
+    <span class="min-w-0 flex-1 truncate font-semibold @max-[480px]/graph:order-2">
       {t(dirty ? 'git.graph.uncommitted' : 'git.files.none')}
     </span>
-    <span class="w-5 shrink-0 @max-[700px]/content:hidden"></span>
-    <span class="w-[52px] shrink-0 text-faint @max-[700px]/content:hidden">{t('git.age.now')}</span>
+    <span class="w-5 shrink-0 @max-[700px]/content:hidden @max-[560px]/graph:hidden"></span>
+    <span class="w-[52px] shrink-0 text-faint @max-[700px]/content:hidden @max-[480px]/graph:order-2">
+      {t('git.age.now')}
+    </span>
   {/if}
 </div>

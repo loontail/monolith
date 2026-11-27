@@ -46,8 +46,6 @@ export interface SettingValues {
   'ui.textSize': TextSize;
   'ui.codeFont': CodeFont;
   'ui.keymap': KeymapSetting;
-  /** The account new chats start with (an identity choice; brief 3.5). */
-  'ui.defaultProfile': string | null;
   'chat.defaultPermission': StartMode;
   'chat.thinkingSummaries': boolean;
   'chat.checklist': boolean;
@@ -55,8 +53,8 @@ export interface SettingValues {
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
   'terminal.defaultShell': ShellSetting;
-  /** Read and written by workspace/lsp/settings.svelte.ts. */
-  'editor.languages': Value;
+  'editor.autosave': boolean;
+  'editor.formatOnSave': boolean;
   'notifications.needsYou': boolean;
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
@@ -70,7 +68,6 @@ function oneOf<T>(allowed: readonly T[]): (value: Value) => T | null {
   return (value) => ((allowed as readonly unknown[]).includes(value) ? (value as T) : null);
 }
 const flag = (value: Value): boolean | null => (typeof value === 'boolean' ? value : null);
-const text = (value: Value): string | null => (typeof value === 'string' ? value : null);
 function record<T>(value: Value): T | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as T) : null;
 }
@@ -86,7 +83,6 @@ const SETTINGS: {
   'ui.textSize': { unset: DEFAULT_TEXT_SIZE, read: oneOf(TEXT_SIZES) },
   'ui.codeFont': { unset: DEFAULT_CODE_FONT, read: oneOf(CODE_FONTS) },
   'ui.keymap': { unset: {}, read: (value) => record<KeymapSetting>(value) },
-  'ui.defaultProfile': { unset: null, read: text },
   'chat.defaultPermission': { unset: 'default', read: oneOf(START_MODES) },
   'chat.thinkingSummaries': { unset: false, read: flag },
   'chat.checklist': { unset: true, read: flag },
@@ -94,7 +90,8 @@ const SETTINGS: {
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
-  'editor.languages': { unset: {}, read: (value) => record<Value>(value) },
+  'editor.autosave': { unset: true, read: flag },
+  'editor.formatOnSave': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
   'notifications.finished': { unset: false, read: flag },
   'notifications.limitResets': { unset: true, read: flag },
@@ -124,6 +121,11 @@ export class SettingsStore {
   known = $state(false);
   /** Why the last change of a setting was not saved, until the next one. */
   readonly failed = new SvelteMap<SettingKey, string>();
+  /** How many changes were not saved so far. */
+  failures = $state(0);
+  /** The changes in `failed`. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #tried = new Map<SettingKey, SettingValues[SettingKey]>();
 
   #values = $state.raw<Partial<SettingValues>>({});
   /** What the core has: where a change goes back to that was not saved. */
@@ -200,9 +202,17 @@ export class SettingsStore {
       if (!saved.ok) {
         this.#values = { ...this.#values, [key]: this.#kept[key] };
         this.failed.set(key, saved.reason);
+        this.failures += 1;
+        this.#tried.set(key, value);
       }
     }
     return saved.ok;
+  }
+
+  /** The user's "Try again": saves the changes that were not saved; false when one was not again. */
+  async retry(): Promise<boolean> {
+    const again = [...this.failed.keys()].map((key) => this.set(key, this.#tried.get(key) as never));
+    return (await Promise.all(again)).every((saved) => saved);
   }
 
   async #save<K extends SettingKey>(key: K, value: SettingValue<K>): Promise<Saved> {
@@ -229,9 +239,6 @@ export class SettingsStore {
   }
   get codeFont(): CodeFont {
     return this.get('ui.codeFont');
-  }
-  get defaultProfile(): string | null {
-    return this.get('ui.defaultProfile');
   }
   get defaultShell(): ShellSetting {
     return this.get('terminal.defaultShell');

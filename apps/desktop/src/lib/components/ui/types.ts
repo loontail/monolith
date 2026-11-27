@@ -75,6 +75,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
+  steady?: boolean;
 }
 
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
@@ -88,6 +90,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   variant?: 'ghost' | 'outline' | 'primary';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
+  /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
+  steady?: boolean;
   tip?: Side | false;
 }
 
@@ -109,7 +113,8 @@ export interface SwitchProps extends RootButton {
   describedby?: string;
   why?: string;
   busy?: boolean;
-  onchange?: (on: boolean) => void;
+  /** `event`: the click or key that moved it (one a script made is not `isTrusted`). */
+  onchange?: (on: boolean, event: UserEvent) => void;
 }
 
 export interface CheckboxProps extends RootButton {
@@ -165,6 +170,8 @@ export interface ChipsProps<V extends string> extends Root {
   /** `tabs` switch what is shown (`controls` is its id), `radio` picks a value. */
   role?: 'tabs' | 'radio';
   controls?: string;
+  /** No room for the row: the chosen one alone, with `down`, opens a pick menu of all of them. */
+  one?: boolean;
   onchange?: (value: V) => void;
 }
 
@@ -185,10 +192,14 @@ export interface SelectProps<V extends string> extends RootButton {
   items?: readonly Choice<V>[];
   groups?: readonly { label: string; items: readonly Choice<V>[] }[];
   placeholder?: string;
+  /** What it shows is a problem ("Not found": the chosen one is gone): said in that tone, and named. */
+  tone?: 'attention';
   /** What the menu says when there is nothing to choose. */
   empty?: string;
   /** The button's width in px, where there is room. */
   width?: number;
+  /** The menu's width in px, where the design gives one; else it fits its rows. */
+  menuWidth?: number;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -239,7 +250,8 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  size?: 'md' | 'pop';
+  /** 30, 34 (popovers), 48 px over the whole width (Search). */
+  size?: 'md' | 'pop' | 'bar';
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
@@ -280,6 +292,8 @@ export interface TipProps {
   text: string;
   keys?: readonly string[];
   side?: Side;
+  /** Its line breaks are kept (a text that the caller made, never one from data alone). */
+  lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
   /** Spread `props` on the element that has the tooltip. */
@@ -438,6 +452,11 @@ export interface MenuItemProps {
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
   busy?: boolean;
+  /**
+   * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
+   * line. Unlike `busy` the row stays usable: it leads there.
+   */
+  working?: boolean;
   onselect: (event: Event) => void;
 }
 
@@ -507,8 +526,13 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   label: string;
   /** `none`: the focus stays where it is (a field outside that the rows belong to). */
   initialFocus?: 'first' | 'none';
-  /** What it hangs from, where that is not the trigger. */
+  /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /**
+   * What a press does not close it from: the field its rows belong to (with `initialFocus="none"`
+   * that is the anchor), or a button that opens and closes it and is not its trigger.
+   */
+  keep?: HTMLElement | null;
   ref?: HTMLElement | null;
   children: Snippet;
 }
@@ -536,6 +560,8 @@ export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'tit
 export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'type' | 'value'> {
   ref?: HTMLInputElement | null;
   placeholder: string;
+  /** `bar`: the first row of a dialog (Search). */
+  size?: 'pop' | 'bar';
   toggles?: Snippet;
   busy?: boolean;
 }
@@ -543,6 +569,8 @@ export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'titl
 export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
   /** It scrolls from this height, px; null: as high as there is room. */
   max?: number | null;
+  /** In a dialog, which has no padding of its own (Search). */
+  inset?: boolean;
   children: Snippet;
 }
 
@@ -574,8 +602,23 @@ export interface PickItemProps {
   right?: Snippet;
   /** It leads to a next step. */
   more?: boolean;
+  /** It is no match ("Show more"). */
+  muted?: boolean;
   disabled?: boolean;
   onselect: () => void;
+}
+
+export interface PickEmptyProps {
+  text?: string;
+  /** Nothing matches, though rows of another kind stand there; without it, while there are none. */
+  shown?: boolean;
+}
+
+export interface PickFailedProps {
+  /** Must differ from the rows' values and from that of another failure in the list. */
+  value?: string;
+  text: string;
+  onretry: () => void;
 }
 
 export interface PickAddProps {
@@ -601,6 +644,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
   /**
+   * Centred when it opens, then its top stays where it is while its content grows or shrinks (an
+   * error under a field comes and goes); a new `size` centres it again.
+   */
+  steady?: boolean;
+  /**
    * The first control of the content; the safe button (`data-safe`, else the footer's first), also
    * where the content has no control; or the footer's last.
    */
@@ -614,6 +662,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** Left in the footer. */
   aside?: Snippet;
   onclose: (reason: CloseReason) => void;
+  /**
+   * Asked as it closes: false where the caller gives the focus to what it opened; otherwise the focus
+   * goes back to where it was.
+   */
+  focusBack?: () => boolean;
 }
 
 export interface ConfirmDialogProps {
@@ -668,6 +721,15 @@ export interface CardListProps extends Plain {
 
 export interface SettingRowProps extends Plain {
   label: string;
+  /**
+   * What the name's tooltip says, when that is more than the name. Its line breaks are kept: the
+   * caller makes it of visible text (`visibleLine`), one line per part.
+   */
+  tip?: string;
+  /** `error`: the name is a reason, and wraps instead of being cut. */
+  tone?: Tone | 'faint';
+  /** The name of what was taken out. */
+  struck?: boolean;
   detail?: string | Snippet;
   detailTone?: Tone;
   /** Its two lines close together, as a host of a Git profile has them. */
@@ -684,7 +746,7 @@ export interface SettingRowProps extends Plain {
 }
 
 export interface ItemRowProps extends Plain {
-  size?: 'two' | 'one' | 'compact';
+  size?: 'two' | 'one' | 'compact' | 'popover';
   mark?: MarkState;
   icon?: IconComponent;
   iconSize?: number;

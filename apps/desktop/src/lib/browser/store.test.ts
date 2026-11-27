@@ -1535,8 +1535,6 @@ describe('searching', () => {
     await store.go(over.id, 'rust');
     over.draft = 'other words';
     expect(store.question(over)).toBe('rust');
-    store.dropQuestion(over.id);
-    expect(over).toMatchObject({ search: null, draft: 'other words' });
     // Entered again over the page's own address, the words wait in the address field.
     over.draft = null;
     await store.go(over.id, 'rust');
@@ -1546,11 +1544,6 @@ describe('searching', () => {
     expect(over.draft).toBe('rust');
     e.emit({ kind: 'tab', tab: info(over.tab ?? 0, { url: 'https://www.google.com/search?q=rust' }) });
     expect(over.draft, 'the page moved').toBeNull();
-    // The question is put away: so are the words of a blank tab.
-    const away = await open('two words');
-    away.draft = 'three words';
-    store.dropQuestion(away.id);
-    expect(away).toMatchObject({ search: null, draft: null });
     // Typed while the entered words waited for the settings.
     await store.setSettings({ search: 'ask' });
     const early = make().store;
@@ -1586,12 +1579,14 @@ describe('local pages', () => {
     await tick();
     expect(tabs()).toHaveLength(1);
     expect(e.calls).toHaveLength(1);
-    // An address typed there opens beside it: the page stays a local page.
-    await store.go(id, 'example.org');
+    // An address typed there opens beside it: the page stays a local page, its field shows its path.
+    const page = store.page(id) as Page;
+    page.draft = 'example.org';
+    await store.go(id, page.draft);
     await tick();
     expect(e.calls.at(-1)).toBe('open private example.org');
     expect(tabs()).toHaveLength(2);
-    expect(store.page(id)?.tab).toBe(1);
+    expect(page).toMatchObject({ tab: 1, draft: null });
   });
 
   it('open nothing when their tab was closed before their folder was found', async () => {
@@ -2011,6 +2006,84 @@ describe("the pane's face (BR-3)", () => {
     // Without the ask, the keys stay where they are.
     await store.go(id, 'c.example');
     expect(focus).toHaveLength(1);
+  });
+
+  it('leaves the keys where the user put them while the page was on its way', async () => {
+    const focus: (number | null)[] = [];
+    let next = 1;
+    // A slow server: the tab stays blank until the test says the page came.
+    const e = engine({
+      open: async (identity) => ({
+        status: 'ok',
+        data: info(next++, { identity, url: 'about:blank', ready: false, loading: true, document: 0 }),
+      }),
+      focus: async (tab) => (focus.push(tab), { status: 'ok', data: null }),
+    });
+    const { store } = make();
+    const body = { ownerDocument: null } as unknown as Element;
+    Object.assign(body, { ownerDocument: { body } });
+    const field = { ownerDocument: { body } } as unknown as Element;
+    const focused = (el: Element) => vi.stubGlobal('document', { activeElement: el, body });
+    /** A new tab goes to `host` from its address; it is on screen. */
+    const going = async (host: string) => {
+      const id = store.newTab();
+      await store.go(id, host, { focus: true });
+      const page = store.page(id) as Page;
+      store.shown(page.tab);
+      return page.tab ?? 0;
+    };
+    const came = (tab: number, host: string) =>
+      e.emit({ kind: 'tab', tab: info(tab, { url: `https://${host}/`, loading: true }) });
+    try {
+      // The field let the keys go, and nothing has them: the page takes them when it comes.
+      focused(body);
+      const a = await going('a.example');
+      expect(focus).toEqual([]);
+      came(a, 'a.example');
+      expect(focus).toEqual([a]);
+      // Put back into the address field, or into the chat beside it, before it came: they stay there.
+      const b = await going('b.example');
+      focused(field);
+      came(b, 'b.example');
+      expect(focus).toEqual([a]);
+      // Asked once: what comes next does not take them either.
+      focused(body);
+      e.emit({ kind: 'tab', tab: info(b, { url: 'https://b.example/', document: 2 }) });
+      expect(focus).toEqual([a]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows the page’s address again where what was typed went nowhere else', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    const tab = page.tab ?? 0;
+    // An empty Enter.
+    page.draft = '  ';
+    await store.go(id, page.draft);
+    expect(page.draft).toBeNull();
+    // The address it is at: it loads again, and does not move.
+    page.draft = 'a.example';
+    await store.go(id, page.draft);
+    expect(page.draft, 'while it loads').toBe('a.example');
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://a.example/', document: 2 }) });
+    expect(page.draft).toBeNull();
+    // A refused address stays in the field, with the note that says why.
+    engine({ navigate: async () => failed('blockedVendor') });
+    page.draft = 'vendor.example';
+    await store.go(id, page.draft);
+    expect(page).toMatchObject({ draft: 'vendor.example', note: { code: 'blockedVendor' } });
+    // Typed while the page moves: it stays, as the user is still at it.
+    page.field.editing = true;
+    page.draft = 'b.exa';
+    e.emit({ kind: 'tab', tab: info(tab, { url: 'https://moved.example/', document: 3 }) });
+    expect(page.draft).toBe('b.exa');
+    page.field.editing = false;
   });
 
   it('reads what a profile allowed a site, again after a rule is forgotten', async () => {

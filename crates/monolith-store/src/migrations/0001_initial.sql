@@ -81,7 +81,8 @@ CREATE INDEX interactions_state ON interactions (state, created_at);
 
 -- Search: one text per event. The FTS5 index uses this table as external content, so
 -- snippet() works; rows go away with their event (purge) or session (delete) by cascade,
--- and the triggers keep the index in step.
+-- and the triggers keep the index in step. A search runs while a word is typed: its first
+-- letters, which match nearly every text, have an index of their own.
 CREATE TABLE search_docs (
     id         INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -97,7 +98,8 @@ CREATE VIRTUAL TABLE search_fts USING fts5 (
     event_seq UNINDEXED,
     content = 'search_docs',
     content_rowid = 'id',
-    tokenize = 'unicode61 remove_diacritics 2'
+    tokenize = 'unicode61 remove_diacritics 2',
+    prefix = '1 2'
 );
 
 CREATE TRIGGER search_docs_ai AFTER INSERT ON search_docs BEGIN

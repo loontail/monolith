@@ -193,6 +193,8 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'agent.background.stopped': 'Stopped',
 
   'turn.copy': 'Copy the answer',
+  'turn.changed': 'Changed files',
+  'turn.changed.deleted': 'deleted',
   'turn.tokens': '{input} in · {output} out',
   'turn.tokensTitle':
     'Input {input}, cache read {cacheRead}, cache write {cacheWrite}, output {output} tokens',

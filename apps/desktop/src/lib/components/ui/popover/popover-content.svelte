@@ -3,6 +3,7 @@
   import { overlay } from '$lib/overlays.svelte';
   import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
   import { PANEL_RADIUS } from '../menu/place';
+  import { oldClose } from '../old-close';
   import PopoverPortal from './popover-portal.svelte';
   import type { ComponentProps } from 'svelte';
 
@@ -16,6 +17,9 @@
   }: PopoverPrimitive.ContentProps & {
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof PopoverPortal>>;
   } = $props();
+
+  /** Its root's close: a page that takes the focus closes it (overlays.closeFloating). */
+  const close = oldClose();
 </script>
 
 <PopoverPortal {...portalProps}>
@@ -23,7 +27,7 @@
     bind:ref
     data-slot="popover-content"
     data-overlay="popover"
-    {@attach overlay('popover', PANEL_RADIUS)}
+    {@attach overlay('popover', PANEL_RADIUS, close)}
     {sideOffset}
     {align}
     class={cn(

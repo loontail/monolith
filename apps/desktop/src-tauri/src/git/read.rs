@@ -13,29 +13,32 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
-use monolith_core::{HostKind, RootId, Timestamp};
+use monolith_core::{RootId, Timestamp};
 use monolith_git::blame::BlameError;
 use monolith_git::checks::{is_commit_id, plain_path};
 use monolith_git::conflicts::side_names;
 use monolith_git::diff::{self, LineKind, Source, What};
 use monolith_git::graph::{GraphCommit, GraphQuery};
+use monolith_git::links::{EntryKind, kind_of};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
 use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
+use monolith_git::undo::Head;
 use monolith_git::{BranchHeader, Checkout, Git, GitError, Probe, blob, discover, native_path, path_within, same_path};
 use monolith_store::CommitOrder;
 use monolith_workspace::{Below, RootSpec, Workspace, kinds};
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 
+use super::journal;
 use super::registry::{self, Access, GitView, Opened, access, folder_state, read_for_views, without_git};
 use super::state::{options, set_options};
 use super::views::{
     Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
     ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
-    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PrLabel, PrList,
-    PrState, PublishOptions, PushInfo, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
-    StashRef, SubState, TagRef, Tip, TipKind, UndoOff, Upstream, WorktreeRef,
+    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PushInfo,
+    RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel, StashRef, SubState, TagRef, Tip,
+    TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -71,29 +74,43 @@ fn count(n: usize) -> u32 {
 // ---- What is never shown ----
 
 /// Which files of a checkout are never shown.
-struct Hidden<'a> {
+pub(super) struct Hidden<'a> {
     ws: &'a Workspace,
     below: Below,
     top: PathBuf,
+    /// Folders of the work tree, and whether each is a link to a folder.
+    links: std::sync::Mutex<HashMap<String, bool>>,
 }
 
 impl<'a> Hidden<'a> {
-    fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
-        Hidden { ws, below: ws.below(top), top: top.to_path_buf() }
+    pub(super) fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
+        Hidden { ws, below: ws.below(top), top: top.to_path_buf(), links: std::sync::Mutex::default() }
+    }
+
+    /// Git reaches it through a link to a folder (git for Windows follows junctions): it is a file
+    /// of another folder, not of the repository, and nothing of it is shown, staged or discarded.
+    pub(super) fn through_link(&self, path: &str) -> bool {
+        let mut links = lock(&self.links);
+        path.match_indices('/').any(|(at, _)| {
+            let folder = &path[..at];
+            *links.entry(folder.to_string()).or_insert_with(|| {
+                kind_of(&self.top.join(native_path(folder))).is_ok_and(|kind| kind == EntryKind::DirLink)
+            })
+        })
     }
 
     /// By its name or its place. No IO.
-    fn named(&self, path: &str) -> bool {
+    pub(super) fn named(&self, path: &str) -> bool {
         protected(path) || self.below.denies(path)
     }
 
     /// Also through a link, or as a folder that holds a denied place.
-    fn touched(&self, path: &str) -> bool {
+    pub(super) fn touched(&self, path: &str) -> bool {
         protected(path) || self.below.touches_denied(path)
     }
 
     /// Also as another name (a hard link) of a denied file: for what is read from the work tree.
-    fn on_disk(&self, path: &str) -> bool {
+    pub(super) fn on_disk(&self, path: &str) -> bool {
         if self.touched(path) {
             return true;
         }
@@ -105,16 +122,6 @@ impl<'a> Hidden<'a> {
         };
         matches!(self.ws.refusal(&file), Some(RootRefusal::Denied | RootRefusal::DataRoot))
     }
-}
-
-/// Refuses files that may not go into the index: in a denied place, through a link or another
-/// name of one, or a folder that holds one.
-pub fn stageable(view: &GitView, top: &Path, paths: &[String]) -> Result<(), CommandError> {
-    let hidden = Hidden::of(&view.ws, top);
-    if paths.iter().any(|p| hidden.on_disk(p)) {
-        return Err(CommandError::refused("denied", "this file is in a place Monolith does not open"));
-    }
-    Ok(())
 }
 
 fn refuse_protected() -> CommandError {
@@ -354,7 +361,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         let mut kept_out: Vec<String> = Vec::new();
         let mut changes: Vec<Change> = Vec::new();
         for c in status.changes {
-            if c.untracked && inside(&c.path) {
+            if c.untracked && (inside(&c.path) || hidden.through_link(&c.path)) {
                 continue;
             }
             if hidden.named(&c.path) || c.from.as_deref().is_some_and(|f| hidden.named(f)) {
@@ -419,6 +426,14 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             RepoLevel::Brief => None,
             _ => o.git.in_progress(&o.checkout.roots)?.map(|op| in_progress(op, conflicts)),
         };
+        let pushed_head = pushed?;
+        let (undo, undo_off, redo, redo_off) = match full {
+            true => {
+                let head = Head { branch: header.head.clone(), oid: header.oid.clone() };
+                journal::state(rt, &o.git, &o.checkout, &head, op.is_some(), pushed_head)
+            }
+            false => (None, None, None, None),
+        };
         // A hint, which must not take the state with it.
         let submodules_behind = match o.git.submodules_behind(&o.checkout, if full { &behind } else { &[] }) {
             Ok(behind) => behind,
@@ -438,11 +453,11 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             op,
             stashes: header.stashes,
             identity: rt.git_identities.identity(&o.git, &o.checkout, header.head.as_deref()),
-            undo: None,
-            undo_off: Some(UndoOff::Nothing),
-            redo: None,
-            redo_off: Some(UndoOff::Nothing),
-            pushed_head: pushed?,
+            undo,
+            undo_off,
+            redo,
+            redo_off,
+            pushed_head,
             head_message: head_text?,
             pending_message: if full { pending_message(&view.ws, o) } else { None },
             submodules_behind,
@@ -1273,41 +1288,4 @@ pub async fn git_locate(
 ) -> Result<Located, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || locate(&rt, &view, &root, &path)).await
-}
-
-/// The open pull requests. Without a connected host there are none to list.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_prs(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-    refresh: bool,
-) -> Result<PrList, CommandError> {
-    let _ = refresh;
-    opened(rt, view, repo, |_, _, o| {
-        let gitlab = |r: &remote_url::Remote| RemoteUrl::parse(&r.fetch.url).kind() == Some(HostKind::Gitlab);
-        let merge_requests = remote_url::remotes(&o.checkout.config).iter().any(gitlab);
-        Ok(PrList {
-            state: PrState::None,
-            label: if merge_requests { PrLabel::MergeRequests } else { PrLabel::PullRequests },
-            host_id: None,
-            items: Vec::new(),
-        })
-    })
-    .await
-}
-
-/// Where the repository can be published, and its name there.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_publish_options(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-) -> Result<PublishOptions, CommandError> {
-    opened(rt, view, repo, |_, _, o| {
-        Ok(PublishOptions { hosts: Vec::new(), name: crate::projects::folder_name(o.dir()) })
-    })
-    .await
 }

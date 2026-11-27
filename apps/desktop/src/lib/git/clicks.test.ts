@@ -143,6 +143,12 @@ describe('what only a click starts', () => {
     }
   });
 
+  it('a repository is made only on a click, wherever it is offered', () => {
+    const offered = sources.filter(([, code]) => callsOf(code, 'createRepository').length > 0);
+    expect(offered.length, 'the store and a file tab').toBeGreaterThan(1);
+    for (const [file, code] of offered) expect(strayCalls(code, ['createRepository']), file).toEqual([]);
+  });
+
   it('the scan finds what it looks for', () => {
     const names = ['gitOp'];
     for (const bad of [
@@ -172,7 +178,9 @@ describe('what only a click starts', () => {
     expect(list.status === 'ok' && list.data.repos[0]?.id).toBe(REPO_ID);
     const channel = { onmessage: () => {} } as never;
     const op = await api.gitOp(REPO_ID, { op: 'pull' }, null, channel);
-    expect(op.status === 'error' && op.error.code).toBe('notBuilt');
+    expect(op.status === 'ok' && op.data.kind === 'done' && op.data.detail.brief.head.label).toBe('main');
+    const cloned = await api.gitClone('p', 'https://github.com/o/r.git', null, channel);
+    expect(cloned.status === 'ok' && cloned.data.kind).toBe('done');
     for (const name of CLICK_ONLY) expect(typeof api[name], name).toBe('function');
   });
 });

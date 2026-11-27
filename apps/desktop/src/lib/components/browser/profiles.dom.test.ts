@@ -165,7 +165,7 @@ describe('a page whose profile is gone', () => {
 
   it('offers nothing that would open it as that profile again', async () => {
     await state(made('gone', (p) => (p.error = { code: 'profileGone', message: 'x' })));
-    expect(text('[data-browser-state]')).toEqual(['This profile was removed.']);
+    expect(text('[data-browser-state]')).toEqual(['This profile was removed']);
     expect(all('[data-browser-state] button')).toEqual([]);
     await unmount(mounted.pop() as Record<string, unknown>);
     await state(made('gone', (p) => (p.ended = 'host')));
