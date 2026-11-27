@@ -103,3 +103,20 @@ Found on the way: a row that only moves in its keyed list loses the focus in Chr
 | Scenes over the mocks (Vite 1550) | `ref:inbox`, `ref-light:inbox`, every `inbox-*` (with the new `inbox-read-again`), `side-keys`, `needs-you-next`, `tray-inbox`, `start-failed`, `window-loading`, `ref:files`, `files-keys`, `find-esc` pass. The card opened from "Two questions about currency" reads "Question Currency" |
 
 Deviation: the first group's "Loading…" and "No chat needs you" rows can hold the focus (`tabindex=-1`, the inset focus ring), so the focus of Try again stays in the Inbox.
+
+## Integration on main 0291fb77
+
+`main` 0291fb77 merged (AI-2 landed, with CH-4, BR-4, AS-3, GP-4, GT-4, FE-4 and GP-3 before it). Two conflicts:
+
+- `i18n/en/app.ts`: BR-4 moved the link dialog's words out (`link.` is gone from the area), and this branch had moved the Inbox's to `i18n/en/inbox.ts`. The area keeps `app.`, `window.` and `common.` only.
+- `ui-debt.json`: this branch had deleted nothing from the list, so main's 55 entries stand (`max` 55).
+
+Adapted to what came: AI-2's panel, `StopAllDialog` with `focusBack`, the cards and the app store are as this branch had them (it held AI-2's tips). CH-4's archive (it stops the work first, after its own question) and AS-3's moves to another account (the chat list is read again, so a Needs you row shows the account the chat is in now) need nothing of the Inbox. Found on the way: the dev mock of a project's removal still counted a `background` status, which went with `SessionStatus::Background` here; its set of what runs now has the core's states as its type. No Rust or IPC change of this package; `bindings.ts` is up to date. Nothing of this package had waited for a dependency.
+
+| What | Result |
+|---|---|
+| `scripts\check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-core -p monolith-store -p monolith-desktop` | 47, 55 and 659 passed (`bindings_are_up_to_date` among them) |
+| `pnpm -C apps/desktop test` | 2964 and 93 passed |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| Scenes over the mocks (Vite 1580) | `ref:inbox`, `ref-light:inbox`, every `inbox-*`, `window-loading`, `side-keys`, `needs-you-next`, `start-failed`, `tray-inbox` pass. `inbox-idle-agent` failed once while Vite re-optimized its dependencies (504 "Outdated Optimize Dep"), then passed. Looked at beside the reference in both themes and at the Stop all question: the same but the 1 px window border |
