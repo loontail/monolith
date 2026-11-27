@@ -295,7 +295,7 @@ Success says nothing: the arrow, the dot or the row changes. A strip of another 
 
 | On | Items |
 |---|---|
-| Local branch | Check out; Pull (current) or Fast-forward; Push or Publish; – ; Merge into {current}; Rebase {current} onto this; – ; New branch here; New worktree; Rename; Copy name; – ; Delete |
+| Local branch | Check out; Pull (current) or Fast-forward; Push or Publish (current: the push operation sends HEAD's branch); – ; Merge into {current}; Rebase {current} onto this; – ; New branch here; New worktree; Rename; Copy name; – ; Delete |
 | Remote branch | Check out; Merge into {current}; Rebase {current} onto this; New branch here; Copy name; – ; Delete from {remote} |
 | Remote label | Fetch {remote}; Prune {remote}; Add a remote; per remote a submenu: Edit address, Rename, Remove |
 | Pull request | Open; Check out; Open in system browser; Copy link |
@@ -619,7 +619,7 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 | Discard | snapshot (6.7), then tracked `restore --worktree`, from Staged `restore --source=HEAD --staged --worktree` (unborn: `rm --cached` + Recycle Bin), untracked to the Recycle Bin | never `clean`, never `checkout -f` |
 | Commit, Amend | `commit --quiet --cleanup=whitespace -F - [--amend] [--no-verify]` | message over stdin; a merge in progress is concluded by it; protected staged files refuse it; `--no-verify` only from "Commit anyway" |
 | Fetch | `fetch --all --progress` or `fetch --progress <remote>` | `fetch.prune` and submodule settings are the user's |
-| Pull | `pull --progress --autostash --no-edit (--rebase=merges \| --no-rebase --ff)` | setting `git.pull` (default `rebase`); when `branch.<n>.rebase` is set nothing is passed (the branch's own rule wins). `merges` keeps the user's local merge commits. Autostash conflict: "Applying autostash resulted in conflicts" and a new stash |
+| Pull | `stash push --include-untracked -m "Before {upstream}" --pathspec-from-file=-` (the changed tracked files, without protected ones), `pull --progress --autostash --no-edit (--rebase=merges \| --no-rebase --ff)`, `stash pop --index` | setting `git.pull` (default `rebase`); when `branch.<n>.rebase` is set nothing is passed (the branch's own rule wins). `merges` keeps the user's local merge commits. The changes are put aside by Monolith, not by git's autostash, which brings them back unstaged; untracked files stay for git's "would be overwritten" (need `overwritten`). A change that does not fit back stays in its stash (`carryConflict`) |
 | Push | `push --progress --porcelain [--set-upstream] <remote> refs/heads/<b>:refs/heads/<rb>` | remote = `branch.<n>.pushRemote`, `remote.pushDefault`, `branch.<n>.remote`, the only remote, else need `chooseRemote`; without an upstream `--set-upstream` and `<rb>` = `<b>`; upstream with another name = need `pushTarget`; per-ref flags of `--porcelain` decide the failure |
 | Publish | `remote add origin <address>`, then Push | only without a remote: need `publish` (a new repository on a connected host, 6.13, or an address) |
 | Force push | `push … --force-with-lease=refs/heads/<rb>:<seen oid> --force-if-includes` | need `forcePush` first; offered only when the upstream's tip is in this branch's reflog; otherwise `behind` |
@@ -627,7 +627,7 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 | Bring them along | `stash push --include-untracked -m "Before {op}"`, the operation, `stash pop --index` | a conflict on pop keeps the stash and reports `carryConflict` |
 | Stash them | `stash push --include-untracked -m "Before {op}"`, the operation | |
 | Branch | create `switch --no-track -c <n> <oid>`; rename `branch -m`; delete `branch -d`, after the dialog `-D`; fast-forward `fetch . refs/remotes/<u>:refs/heads/<b>`; remote delete `push --porcelain <remote> --delete refs/heads/<n>` | delete keeps `branch.<n>.*` and the oid in the journal |
-| Merge, Rebase | `merge --no-edit --ff <ref>`; `rebase --autostash --rebase-merges <onto>` | stops on conflicts: state, not an error |
+| Merge, Rebase | `merge --no-edit --ff <ref>`; `rebase --autostash --rebase-merges <onto>` | stops on conflicts: state, not an error. A rebase puts the changed tracked files aside first as Pull does |
 | Cherry-pick, Revert | `cherry-pick [-m n] <oid>` (onto another branch: switch first); `revert --no-edit [-m n] <oid>` | a merge commit without `n` = need `mergeParent` |
 | Continue, Skip, Abort | by state: `rebase --continue\|--skip\|--abort`, `cherry-pick --…`, `revert --…`, `merge --continue\|--abort`, `am --…`, `bisect reset` | Continue with unmerged paths: `conflictsLeft`; with markers left in a staged file: need `markers` |
 | Reset | `reset --soft\|--mixed -q\|--hard -q <oid>` | `--hard` only after its dialog and a snapshot (changed tracked files and untracked files the target holds) |
@@ -777,6 +777,7 @@ git_publish_options(repo) -> PublishOptions { hosts: Vec<PublishHost { host_id, 
 git_op(repo, op: GitOp, answer: Option<OpAnswer>, on_event: Channel<OpEvent>) -> OpResult                    // [click]
 git_op_cancel(op: OpId) ; git_output(op: OpId) -> String                                                     // [click]
 git_init(project) -> RepoList ; git_clone(project, url, profile: Option<GitProfileId>, on_event) -> OpResult // [click]
+git_clone_profile(project, url) -> Option<GitProfileId>             // the profile a clone gets unless one is picked (GP 6.6), shown in the Clone dialog
 git_trust_folder(project, path) -> RepoList ; git_untrust_folder(project, path) ; git_trusted_folders(project) -> Vec<String>
 git_watch(project, on_event: Channel<GitEvent>) -> u64 ; git_unwatch(id: u64)
 git_worktree_check(repo, path) -> RemovalCheck                        // for worktrees without a row; Monolith's keep worktree_removal_check
