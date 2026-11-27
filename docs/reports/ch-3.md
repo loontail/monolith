@@ -61,3 +61,26 @@ Adapted to what landed:
 Still open:
 - `@` in New chat lists the project's folder also with a worktree picked: `ws_*` has no scope for a worktree that has no chat yet (a project's scope lists its worktrees as roots, but not a worktree's subfolder for a project below the repository's top).
 - The live scenes with fake-claude were not run in this step (no Tauri dev app).
+
+## Review fixes (2026-11-27)
+
+`task/ch-1` merged again at its tip `340ff556` (with main `a3a44263`, GT-3), cleanly. Sixteen findings of the review; fourteen fixed, two of them the same (the row at 374 and at 360 px), none rejected:
+
+| Finding | What changed |
+|---|---|
+| Typing after Edit of a queued message came out reversed | The box's focus request is taken once and let go (`onFocused`); the effect no longer reads the draft |
+| Stop stayed a busy no-op, then "Stop now" | `SessionView.stopAt` is `{ at, what: 'turn' \| 'agents' }`: set when the interrupt or the agents' Stop goes out (or "Stop all" of the question), cleared when refused, when the turn ends (`#setState`) or when what Stop would stop now is another thing (`stopTarget`); after a turn's Stop, Stop stops the agents that run on |
+| Send left the box at 374 and 360 px | Under 560 px the context figure is "12%" with the sentence as tooltip (`composer.contextLeft.short`); chips with a name shown give way (`shrink`), icon-only ones never; a cut name is in the tooltip (`composer/cut.svelte.ts`); scenes `composer-split-context` and `composer-360-context` check that nothing leaves the box (`checkComposer` in `sizes.mjs`) |
+| New chat read the catalog in a loop | `loadProfileModels` untracks its own state; New chat reads once per account; an empty catalog offers "Default model" as a row |
+| Effort chip named the pick | It names the applied level; the tooltip says "{picked}, capped" |
+| New chat's `/` offered terminal commands | `chatCommands(session)` (items, terminal-only, skills) for both composers |
+| Defaults came back after a setting changed | `useDefaults` applies once per draft (again after a start); the drop also follows the draft's model |
+| Ask first without the reason | `startModeOff`; the permission chip's tooltip names policy or model |
+| Worktrees' read without states; New worktree never disabled; search fell on New worktree; project chip without tooltip | Worktrees store keeps `listState`; the menu shows Loading or the reason with Try again; New worktree and Add project are one sticky block of `PickList.Add` rows (the DS row takes `disabled` and `why`), only with an empty query, New worktree disabled with "No repository in this folder" when Git's look (read as the menu opens) finds none; a cut project name is in the chip's tooltip |
+| Drag look | Card in its hover tint with the words alone, dashed `lineStrong` also over the focus colour |
+| `/` list over the tab strip in New chat | The lists open below New chat's box (`lists="bottom"`) and stay inside the tab's view (`Popover.Content boundary`) |
+| `/` list stayed after Tab | The box's blur closes an open list for its word (not on a window switch); a press in a list keeps the focus |
+
+Also: the dev mocks' Git finds a repository in the worktree flags' project (its plan had one), so `new-worktree` gets there.
+
+Checked: `check.ps1 -Fast` on fe93fb6d 8 passed, 0 failed, 0 skipped (534 s); vitest over components, stores, chat, sessions, activity, worktrees, git and dev (107 files, 1457 tests), `node --test scripts/*.test.mjs` (79), every scene of `composer.mjs` and the new ones over the Vite mocks on 1520; mock probes: typing after Edit keeps its order, Stop after a turn's Stop is free and stops the agents, "Stop now" after 8 s with `stop-hangs`, `/lo` in New chat lists nothing, the project menu's states. `design:focus` fails on the gallery's bare input on this branch without these changes too (not CH-3's).
