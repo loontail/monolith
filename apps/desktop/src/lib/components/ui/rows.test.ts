@@ -384,8 +384,8 @@ describe('a tree row', () => {
   });
 
   it('shows what a name hides as tokens, so a name cannot reorder or hide its letters', () => {
-    expect(text(row({ name: 'invoice‮txt.exe' }))).toBe('invoice⟨U+202E⟩txt.exe');
-    expect(text(row({ name: 'a​b' }))).toBe('a⟨U+200B⟩b');
+    expect(text(row({ name: 'invoice\u202etxt.exe' }))).toBe('invoice⟨U+202E⟩txt.exe');
+    expect(text(row({ name: 'a\u200bb' }))).toBe('a⟨U+200B⟩b');
   });
 });
 

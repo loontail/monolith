@@ -213,11 +213,11 @@ describe('the results by the mouse and as they stream', () => {
 
   it('shows what a file’s name or a found line hides as tokens', async () => {
     const s = session();
-    const hidden = { ...line(3), preview: 'let size = 1; /*‮ } if (admin) { */' };
-    s.files = [{ ...found('src/invoice‮txt.rs', 0), lines: [hidden] }];
+    const hidden = { ...line(3), preview: 'let size = 1; /*\u202e } if (admin) { */' };
+    s.files = [{ ...found('src/invoice\u202etxt.rs', 0), lines: [hidden] }];
     results(s);
     await settle();
-    expect($('[data-find-file="src/invoice‮txt.rs"]').textContent).toContain('invoice⟨U+202E⟩txt.rs');
+    expect($('[data-find-file="src/invoice\u202etxt.rs"]').textContent).toContain('invoice⟨U+202E⟩txt.rs');
     const shown = $('[data-find-line="3"]').querySelector('span.flex-1')?.textContent;
     expect(shown).toBe('let size = 1; /*⟨U+202E⟩ } if (admin) { */');
   });
