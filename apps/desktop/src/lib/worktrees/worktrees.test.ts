@@ -463,7 +463,6 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
       items: [],
       blocking: false,
       changed: false,
-      gateUpdated: false,
       folder: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
     });
     const start = vi

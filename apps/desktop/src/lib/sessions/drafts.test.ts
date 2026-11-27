@@ -46,7 +46,6 @@ const trust = (trusted: boolean): TrustStatus => ({
   fingerprint: 'fp-1',
   items: [],
   changed: true,
-  gateUpdated: false,
   blocking: false,
   folder: 'C:\\src\\p1',
 });

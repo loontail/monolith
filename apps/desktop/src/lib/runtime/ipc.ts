@@ -235,7 +235,6 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
     items,
     blocking: status.blocking === true,
     changed: !status.trusted && status.acceptedAt !== null && status.acceptedAt !== undefined,
-    gateUpdated: !status.trusted && status.gateUpdated === true,
     folder: status.folder || null,
   };
 }

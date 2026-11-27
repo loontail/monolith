@@ -144,7 +144,6 @@ function trustStatus(
     trusted,
     fingerprint: `fp-${key}`,
     changed: world.flags.has('trust-changed') && !trusted,
-    gateUpdated: false,
     blocking,
     folder: world.folders.get(key) ?? world.project(projectId)?.path ?? null,
     items,
