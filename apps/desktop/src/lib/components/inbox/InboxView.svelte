@@ -39,6 +39,8 @@
 
   /** The lists are read: what they say is so. */
   let read = $derived(app.loaded && app.chatsRead);
+  /** What both groups show: their rows, or that the chats are read, or that they did not load. */
+  let phase = $derived(read ? 'read' : !app.loaded || app.loading ? 'loading' : 'failed');
   let waiting = $derived(visible && read ? needRows(app.sessions, (id) => sessions.get(id)) : []);
   let running = $derived(
     visible && read ? runRows(app.sessions, app.projects, (id) => sessions.get(id)) : [],
@@ -138,17 +140,34 @@
     row?.focus({ preventScroll: true });
   }
 
-  // A row or Stop all that has the focus may go: a card answered in its chat, a turn that ends, all
-  // of it stopping. The focus stays in the Inbox, on the row that takes its place. Before the DOM
-  // changes, while what goes still has it.
+  /**
+   * What stands for the rows took the place of what had the focus (Try again, the chats are read,
+   * they did not load again): the first row, else Try again, else what the first group says.
+   */
+  function focusState(): void {
+    const target =
+      rowsNow()[0] ??
+      root?.querySelector<HTMLElement>('[data-inbox-state] button') ??
+      root?.querySelector<HTMLElement>('[data-inbox-state]');
+    target?.focus({ preventScroll: true });
+  }
+
+  // A row, Stop all or Try again that has the focus may go: a card answered in its chat, a turn that
+  // ends, all of it stopping, the chats read again. The focus stays in the Inbox, on what takes its
+  // place. A row that only moves (its chat waits longer now) loses it too, and gets it back. Before
+  // the DOM changes, while what goes still has it.
   $effect.pre(() => {
-    void [waiting, running, stoppable];
+    void [waiting, running, stoppable, phase];
     const had = document.activeElement;
     if (!(had instanceof HTMLElement) || !root?.contains(had)) return;
     const at = rowsNow().indexOf(had);
+    const row = at >= 0 || had.hasAttribute('data-inbox-stop-all');
     void tick().then(() => {
       const now = document.activeElement;
-      if (!had.isConnected && (now === null || now === document.body)) focusRow(at);
+      if (now !== null && now !== document.body) return;
+      if (had.isConnected && root?.contains(had)) had.focus({ preventScroll: true });
+      else if (row) focusRow(at);
+      else focusState();
     });
   });
 
@@ -160,14 +179,24 @@
   }
 </script>
 
+<!-- Why a group has no rows yet. Said once: the second group's row is no live region. The first
+     group's row can hold the focus that its Try again had. -->
 {#snippet unread(first: boolean)}
-  {#if !app.loaded}
-    <LoadingState scale="row" />
+  {#if phase === 'loading'}
+    <LoadingState
+      scale="row"
+      live={first}
+      class={first ? 'focus-inset' : undefined}
+      tabindex={first ? -1 : undefined}
+      data-inbox-state={first ? '' : undefined}
+    />
   {:else}
     <ErrorState
       scale="row"
+      live={first}
       text={t('inbox.failed')}
-      actions={first ? [{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }] : []}
+      actions={first ? [{ label: t('ui.tryAgain'), onclick: () => void readAgain() }] : []}
+      data-inbox-state={first ? '' : undefined}
     />
   {/if}
 {/snippet}
@@ -207,7 +236,13 @@
             {/snippet}
           </ItemRow>
         {:else}
-          <EmptyState scale="row" text={t('inbox.empty')} />
+          <EmptyState
+            scale="row"
+            text={t('inbox.empty')}
+            class="focus-inset"
+            tabindex={-1}
+            data-inbox-state
+          />
         {/each}
       {/if}
     </CardList>

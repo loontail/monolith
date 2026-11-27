@@ -185,6 +185,28 @@ const page = () =>
     visible: true,
   });
 
+/** "Try again" reads by hand: the read is on its way until `end` says how it went. */
+function readsByHand() {
+  let done = () => {};
+  load = vi.spyOn(app, 'load').mockImplementation(() => {
+    app.loading = true;
+    return new Promise<void>((resolve) => (done = resolve));
+  });
+  return {
+    async end(ok: boolean, chats: typeof app.sessions = [], projects?: typeof app.projects) {
+      if (ok) {
+        app.sessions = chats;
+        if (projects) app.projects = projects;
+        app.chatsRead = app.projectsRead = true;
+      }
+      app.loading = false;
+      done();
+      await settle();
+    },
+  };
+}
+let load: { mockRestore(): void } | null = null;
+
 const text = (selector: string) => $(selector).textContent?.replace(/\s+/gu, ' ').trim() ?? '';
 const rows = (selector: string) => all(selector).map((el) => el.textContent?.replace(/\s+/gu, ' ').trim());
 
@@ -194,6 +216,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await cleanup();
+  load?.mockRestore();
+  load = null;
   ui.agentKey = null;
   app.sessions = [];
   app.projects = [];
@@ -251,11 +275,14 @@ describe('the Inbox', () => {
       'The chats did not load Try again',
       'The chats did not load',
     ]);
-    // Read again: Try again says so, the rows keep what the last read said.
+    // Told once: only the first group's row is an alert.
+    expect(rows('[data-inbox] [role="alert"]')).toEqual(['The chats did not load Try again']);
+    // Read again: both groups load, and nothing else spins.
     const label = '[data-inbox-group="needsYou"] > :first-child .spinner';
     app.loading = true;
     await settle();
-    expect($('[data-inbox-group="needsYou"] button').getAttribute('aria-busy')).toBe('true');
+    expect(rows('[data-inbox-group] [data-card]')).toEqual(['Loading…', 'Loading…']);
+    expect(all('[data-inbox] [role="status"]')).toHaveLength(1);
     expect(document.querySelector(label)).toBeNull();
     app.chatsRead = true;
     app.loading = false;
@@ -267,6 +294,63 @@ describe('the Inbox', () => {
     app.loading = true;
     await settle();
     expect(document.querySelector(label)).not.toBeNull();
+  });
+
+  it('keeps the focus on a row that moves', async () => {
+    app.projects = [project('p1', 'atlas')];
+    const waitsSince = (a: number, b: number) => {
+      const status = { state: 'blocked', kind: 'permission' } as const;
+      app.sessions = [chat('a', 'p1', { title: 'A', status }, a), chat('b', 'p1', { title: 'B', status }, b)];
+    };
+    waitsSince(10, 20);
+    app.loaded = app.chatsRead = true;
+    page();
+    await settle();
+    const order = () => all('[data-inbox-row]').map((el) => el.dataset.inboxRow);
+    expect(order()).toEqual(['a', 'b']);
+    for (const [focus, a, b] of [
+      ['a', 30, 20],
+      ['a', 10, 20],
+      ['b', 30, 20],
+      ['b', 10, 20],
+    ] as const) {
+      $(`[data-inbox-row="${focus}"]`).focus();
+      waitsSince(a, b);
+      await settle();
+      expect(order()).toEqual(a < b ? ['a', 'b'] : ['b', 'a']);
+      expect(document.activeElement?.getAttribute('data-inbox-row')).toBe(focus);
+    }
+  });
+
+  it('keeps the focus of Try again while the chats are read, and gives it to the first row', async () => {
+    const reads = readsByHand();
+    app.projects = [project('p1', 'atlas')];
+    app.sessions = [];
+    app.loaded = true;
+    app.chatsRead = false;
+    page();
+    await settle();
+    const retry = () => $('[data-inbox-group="needsYou"] button');
+    retry().focus();
+    await click(retry());
+    // While it reads, the focus is on what the first group says.
+    expect(document.activeElement?.textContent?.trim()).toBe('Loading…');
+    expect(document.activeElement?.closest('[data-inbox-group]')?.getAttribute('data-inbox-group')).toBe(
+      'needsYou',
+    );
+    // It fails again: Try again has it again.
+    await reads.end(false);
+    expect(document.activeElement).toBe(retry());
+    await click(retry());
+    await reads.end(true, [
+      chat(
+        'waits',
+        'p1',
+        { title: 'Review hook responses', status: { state: 'blocked', kind: 'permission' } },
+        5,
+      ),
+    ]);
+    expect(document.activeElement?.getAttribute('data-inbox-row')).toBe('waits');
   });
 });
 

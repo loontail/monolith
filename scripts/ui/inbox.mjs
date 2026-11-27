@@ -121,22 +121,25 @@ export const scenes = {
   }),
 
   // The chats are read again after they did not load (while the window itself loads there is no tab:
-  // shell.md 2.17): Try again is busy until they come, as in the side bar, and nothing else spins;
-  // the rows still say why there is nothing.
+  // shell.md 2.17): both groups say "Loading…" until they come, nothing else spins, and the focus of
+  // Try again stays in the Inbox, on what the first group says.
   ...both('inbox-loading', 'lists-locked,reread-slow', async (page) => {
     await openInbox(page);
-    const again = page.locator(PAGE).getByRole('button', { name: 'Try again' });
-    await again.click();
+    await page.locator(PAGE).getByRole('button', { name: 'Try again' }).focus();
+    await page.keyboard.press('Enter');
     await pause(page, 400);
-    if ((await again.getAttribute('aria-busy')) !== 'true') fail('Try again does not say it reads');
-    if ((await page.locator(`${PAGE} [data-inbox-group] > :first-child .spinner`).count()) !== 0)
-      fail('a label spins beside the busy Try again');
     for (const group of ['needsYou', 'running'])
-      if (!(await groupText(page, group)).startsWith('The chats did not load'))
-        fail(`${group} lost what the last read said`);
+      if ((await groupText(page, group)) !== 'Loading…') fail(`${group} does not say the chats load`);
+    if ((await page.locator(`${PAGE} [data-inbox-group] > :first-child .spinner`).count()) !== 0)
+      fail('a label spins beside the rows that load');
+    if ((await page.locator(`${PAGE} [role="status"]`).count()) !== 1) fail('"Loading…" is told twice');
+    const at = await page.evaluate(() =>
+      document.activeElement?.closest('[data-inbox-group]')?.getAttribute('data-inbox-group'),
+    );
+    if (at !== 'needsYou') fail(`the focus of Try again went to ${at ?? 'the page'}`);
   }),
 
-  // The chats cannot be read: both groups say so, and "Try again" reads them again.
+  // The chats did not load: each group says so, once to a screen reader, with one Try again.
   ...both('inbox-error', 'lists-locked', async (page) => {
     await openInbox(page);
     for (const group of ['needsYou', 'running'])
@@ -144,6 +147,7 @@ export const scenes = {
         fail(`${group} does not say the chats did not load`);
     if ((await page.locator(PAGE).getByRole('button', { name: 'Try again' }).count()) !== 1)
       fail('there is not one Try again');
+    if ((await page.locator(`${PAGE} [role="alert"]`).count()) !== 1) fail('the failure is told twice');
   }),
 
   // "Stop all": the question lists each turn and each agent with its project; nothing is written
