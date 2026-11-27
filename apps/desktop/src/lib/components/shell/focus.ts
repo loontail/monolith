@@ -101,11 +101,15 @@ export function trackKeys(): () => void {
   };
 }
 
-/** The keys were in what gave way to tab `id`: another tab's view, another tab of the strip, or gone. */
+/**
+ * The keys were in what gave way to tab `id`: another tab's view that went off screen (the centre
+ * makes it inert), another tab of the strip, or something gone. The chat beside a page stays on
+ * screen while the pages switch: its keys stay.
+ */
 function gaveWay(at: Element, id: string): boolean {
   if (!at.isConnected) return true;
   const view = at.closest('[data-tab-view]');
-  if (view) return view.getAttribute('data-tab-view') !== id;
+  if (view) return view.getAttribute('data-tab-view') !== id && view.hasAttribute('inert');
   const tab = at.closest('[data-tab-strip]') ? at.closest<HTMLElement>('[data-tab-id]') : null;
   return tab !== null && tab.dataset.tabId !== id;
 }

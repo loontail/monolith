@@ -110,11 +110,22 @@ describe('the keys of a chat that comes on screen', () => {
     document.body.append(other);
     const fetch = other.querySelector('button') as HTMLElement;
     fetch.focus();
-    // The view went: its button lost the keys to the page.
+    // The view went off screen: the centre makes it inert, and its button lost the keys to the page.
+    other.inert = true;
     fetch.blur();
     followTab('chat');
     await settle();
     expect(document.activeElement).toBe(view.querySelector('textarea'));
+  });
+
+  it('stay in the chat beside a page while the pages switch', async () => {
+    const view = chatView('<div data-composer><textarea></textarea></div>');
+    const box = view.querySelector('textarea') as HTMLElement;
+    box.focus();
+    // The chat stays on screen beside the page that came: not inert, it gave way to nothing.
+    followTab('browser:2');
+    await settle();
+    expect(document.activeElement).toBe(box);
   });
 
   it('never go into the column of the chat on its way out', async () => {
