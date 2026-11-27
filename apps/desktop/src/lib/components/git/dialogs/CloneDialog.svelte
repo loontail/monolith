@@ -22,12 +22,14 @@
   let address = $state('');
   /** The profile the user picked; until then the one the core gives a new repository of the host. */
   let picked = $state<string | null>(null);
-  let suggested = $state<string | null | undefined>(undefined);
-  let profile = $derived(picked ?? suggested);
+  /** What the core gives the address it was asked for: it shows only while that is the address. */
+  let suggested = $state.raw<{ url: string; profile: string | null } | null>(null);
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   let folder = $derived(app.project(projectId)?.path ?? '');
   let valid = $derived(address.trim() !== '' && addressProblem(address) === null);
+  let url = $derived(valid ? address.trim() : '');
+  let profile = $derived(picked ?? (suggested?.url === url ? suggested.profile : undefined));
 
   /** There is nothing in the folder; null: not known yet. */
   let empty = $state<boolean | null>(null);
@@ -45,11 +47,11 @@
   });
   // Who the clone is made as follows the address's host, a moment after the typing stops.
   $effect(() => {
-    const url = valid ? address.trim() : '';
+    const asked = url;
     let ended = false;
     const timer = setTimeout(async () => {
-      const r = await gitApi.gitCloneProfile(projectId, url).catch(() => null);
-      if (!ended) suggested = r?.status === 'ok' ? r.data : null;
+      const r = await gitApi.gitCloneProfile(projectId, asked).catch(() => null);
+      if (!ended) suggested = { url: asked, profile: r?.status === 'ok' ? r.data : null };
     }, 250);
     return () => {
       ended = true;
@@ -75,7 +77,8 @@
     const run = new Progress();
     progress = run;
     failure = null;
-    const result = await gitOps.clone(projectId, address.trim(), profile ?? null, run);
+    // Without a pick the core decides by the address it clones, as it did for the button.
+    const result = await gitOps.clone(projectId, address.trim(), picked, run);
     progress = null;
     if (result.kind === 'done') {
       git.cloned(projectId);

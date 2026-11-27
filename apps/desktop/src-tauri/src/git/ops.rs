@@ -18,8 +18,8 @@ use monolith_core::{GitProfileId, ProjectId};
 use monolith_git::checks::{is_commit_id, plain_path, plain_ref_name};
 use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::progress::Progress;
-use monolith_git::remote_url::{AddressProblem, RemoteUrl, check_address};
-use monolith_git::{GitError, Listener, ProcessUse, RemoteHost, RunOut, locks};
+use monolith_git::remote_url::{AddressProblem, check_address};
+use monolith_git::{GitError, Listener, ProcessUse, RunOut, locks};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -847,11 +847,7 @@ pub async fn git_clone_profile(
     url: String,
 ) -> Result<Option<GitProfileId>, CommandError> {
     let rt = Arc::clone(&rt);
-    blocking(move || {
-        let host = RemoteHost::of(&RemoteUrl::parse(url.trim()), &|_| None);
-        Ok(rt.git_identities.for_new_repo(&project, host.as_ref()).map(|act| act.profile.id))
-    })
-    .await
+    blocking(move || Ok(rt.git_identities.for_clone_of(&project, &url).map(|act| act.profile.id))).await
 }
 
 #[cfg(test)]

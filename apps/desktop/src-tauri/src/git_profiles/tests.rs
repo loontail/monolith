@@ -870,6 +870,23 @@ fn a_new_repository_gets_a_profile() {
     assert_eq!(of().as_ref(), Some(&two));
 }
 
+/// What the Clone dialog shows and the clone is made as without a pick (`git_clone_profile`):
+/// the only profile connected to the address's host, whoever was chosen last.
+#[test]
+fn a_clone_is_made_as_the_only_profile_of_its_host() {
+    let Some(f) = fixture() else { return };
+    let project = f.store_project("p2", &f.tmp.path().join("fresh"));
+    let of = |url: &str| f.ids().for_clone_of(&project.id, url).map(|a| a.profile.id);
+    assert_eq!(of("https://gitlab.corp.example/team/x.git"), None, "no profile yet");
+    let (work, personal) = (add(&f, "work", "w@corp.example", false), add(&f, "personal", "p@x.example", false));
+    f.rt.store.setting_set(super::LAST, &"personal".into()).unwrap();
+    f.connect(&work, HostKind::Gitlab, "gitlab.corp.example");
+    assert_eq!(of(" https://gitlab.corp.example/team/x.git ").as_ref(), Some(&work));
+    assert_eq!(of("git@gitlab.corp.example:team/x.git").as_ref(), Some(&work));
+    assert_eq!(of("https://github.com/o/r.git").as_ref(), Some(&personal), "another host: the last chosen");
+    assert_eq!(of("").as_ref(), Some(&personal), "no address yet");
+}
+
 #[test]
 fn a_projects_repositories_and_what_its_end_forgets() {
     let Some(f) = fixture() else { return };

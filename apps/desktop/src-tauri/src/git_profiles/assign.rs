@@ -525,6 +525,13 @@ impl GitIdentities {
         of_host().or_else(of_project).or_else(last).or_else(|| acts.first().cloned())
     }
 
+    /// The profile a clone of `url` into a project is made as when the user picks none: that of
+    /// a new repository of the address's host. The Clone dialog shows it, and the clone uses it.
+    pub fn for_clone_of(&self, project: &ProjectId, url: &str) -> Option<ActAs> {
+        let url = monolith_git::remote_url::RemoteUrl::parse(url.trim());
+        self.for_new_repo(project, RemoteHost::of(&url, &|_| None).as_ref())
+    }
+
     /// A repository was made here: it gets its profile at once.
     pub fn new_repo(&self, git: &Git, project: &ProjectId, dir: &Path) {
         let Some(act) = self.for_new_repo(project, None) else { return };
