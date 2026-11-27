@@ -18,12 +18,21 @@
       out.push({ kind: 'del', old: row.line, new: null, text: row.before });
       out.push({ kind: 'add', old: null, new: row.line, text: row.after });
     }
-    if (file.edits.length > file.preview.length && file.preview.length >= PREVIEW_ROWS)
+    const more = file.edits.length - file.preview.length;
+    if (more > 0 && file.preview.length >= PREVIEW_ROWS)
       out.push({
         kind: 'note',
-        text: t('intel.preview.more', { count: file.edits.length - file.preview.length }),
+        text: more === 1 ? t('intel.preview.moreOne') : t('intel.preview.more', { count: more }),
       });
     return out;
+  }
+
+  /** How much changes where, in words that fit one change too. */
+  function summary(count: number, files: number): string {
+    if (files > 1) return t('intel.preview.summary', { edits: count, files });
+    return count === 1
+      ? t('intel.preview.summaryOneChange')
+      : t('intel.preview.summaryOne', { edits: count });
   }
 </script>
 
@@ -34,11 +43,7 @@
   data-lsp-preview
 >
   {#if plan}
-    <p class="text-muted">
-      {plan.files.length === 1
-        ? t('intel.preview.summaryOne', { edits: plan.count })
-        : t('intel.preview.summary', { edits: plan.count, files: plan.files.length })}
-    </p>
+    <p class="text-muted" data-lsp-summary>{summary(plan.count, plan.files.length)}</p>
     <div class="flex max-h-[50vh] min-h-0 flex-col gap-3 overflow-y-auto" data-lsp-preview-files>
       {#each plan.files as file (file.uri)}
         <section class="flex min-w-0 flex-col gap-1.5">
