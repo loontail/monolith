@@ -60,3 +60,27 @@ Fixed: one agent's, command's or schedule's view showed "Stop all" in the header
 | `pnpm -C apps/desktop test` (after the merges) | 2579 and 92 passed |
 | `components/agents` after the fix | 7 passed |
 | `agents-*`, `ref:work`, `ref:one`, `ref-light:work`, `ref-light:one` (Vite dev mocks, 1590) | all pass; looked at beside the pictures: as before the merge, `one` now without "Stop all" |
+
+## Review fixes
+
+Merged the newer `task/ch-1` (with `main` up to `a3a44263`, then a docs commit); no conflicts. 15 findings checked against the code and the reference, all confirmed; 14 fixed as proposed, one (Stop and Cancel keeping the focus) the other way the finding offered:
+
+- "Cancel this schedule" works again after its minute: the store ends an ask after `CANCEL_ASKED_MS` (a later ask keeps its own minute); the view reads the store and has no clock.
+- The 10 s Stop fallback says "It did not stop" for a task only the live set names while the set still lists it.
+- `agentsBusy` counts a subagent a task stands for by its task alone, and no page fetch: the Agents button spins only for what the panel lists. One rule (`listed`) serves both.
+- Plain words: "Running" only for Bash and PowerShell, "Searching for" only for Grep; TaskOutput, KillShell, Monitor, ToolSearch, LSP read "Using <name>".
+- "Stop all" leaves out what stops already (it goes once everything stops) and its dialog lists the panel's order; `stopOrder` keeps children first for the Stops.
+- A step is 36 px with its divider; the state line's ring stands at the title's edge, the words 8 px after it; a stopping command keeps 38 px ("Stopping…" where the number stands).
+- An agent that ended without calls has no Steps card.
+- The focus stays in the panel: Stop and Cancel hand it to "All agents" before they disable or go, a vanished item returns to the list with the focus on a row, "Show all" focuses the first row or step it shows (the Task its text).
+- `TaskOutputState.at` and `.final` are gone. The `both()` scenes resize to 1440 x 900; `one` now measures the second step and the state's words.
+
+Deviation: Stop and "Cancel this schedule" keep the real `disabled` (the design system's disabled look) and move the focus to "All agents", instead of `aria-disabled`: the primitives take no look classes from outside (`monolith/ui-classes`), and neither `why` (a tooltip) nor `busy` (a spinner over the words) is "Stopping…".
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1 -Fast` (final tree) | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` | up to date |
+| vitest `activity`, `agents`, `components/agents`, `components/shell`, `stores`, `chat/activity`, `quit` | 30 files, 429 passed (then 12 of `components/agents` with the Finished test) |
+| `ref:one`, `ref:work`, `ref-light:*`, `agents-*` both themes, `agents-stop-all-done`, `agents-stop`, `agents-keys` (Vite dev mocks, 1590) | all pass their sizes; looked at beside the pictures |
+| Edge, keys on Stop this agent, Stop this command, Cancel this schedule | the focus is on "All agents" at 80 ms and after; Esc shows the list |
