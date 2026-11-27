@@ -227,6 +227,8 @@ export const scenes = {
     run: drafted('tab', async (page) => {
       await page.locator('[data-git-tab] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
+      // The picture has no pointer: it leaves the selector, which shows no ground while open.
+      await page.mouse.move(900, 760);
       await pause(page, 400);
     }),
     sizes: {
