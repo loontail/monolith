@@ -827,6 +827,8 @@ describe('fields', () => {
     const rows = one(show(Textarea, { rows: 3, maxHeight: 200 }), 'textarea');
     expect(rows.style.minHeight).toContain('3lh');
     expect(rows.style.maxHeight).toBe('200px');
+    const lines = one(show(Textarea, { rows: 5, maxRows: 10 }), 'textarea');
+    expect(lines.style.maxHeight).toContain('10lh');
     const bare = one(show(Textarea, { bare: true }), 'textarea');
     expect(bare.style.minHeight).toBe('');
   });

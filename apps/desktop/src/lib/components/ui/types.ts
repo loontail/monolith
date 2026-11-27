@@ -276,6 +276,8 @@ export interface TextareaProps extends Omit<HTMLTextareaAttributes, 'title' | 'c
   /** It grows with its text between these heights in px. */
   minHeight?: number;
   maxHeight?: number;
+  /** It grows to this many lines, then scrolls (where `maxHeight` is not given). */
+  maxRows?: number;
   invalid?: boolean;
 }
 
