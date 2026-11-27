@@ -82,7 +82,7 @@ function core(files: Record<string, string>) {
       if (code) return fail(code);
       const meta = {
         encoding: encoding ?? knobs.detects[path] ?? 'UTF-8',
-        source: encoding ? 'requested' : 'utf8',
+        source: encoding ? 'requested' : knobs.detects[path] ? 'guess' : 'utf8',
         bom: false,
         eol: 'lf',
         finalNewline: true,
@@ -495,6 +495,34 @@ describe('drafts', () => {
     expect(await a.buffer.save({ format: true, byUser: true })).toBe('saved');
     expect(await b.buffer.keepMine()).toBe('saved');
     expect(c.encodings).toEqual(['windows-1251', 'windows-1251']);
+  });
+
+  it('of a file that changed meanwhile show its disk side in their encoding when its own is a guess', async () => {
+    const c = core({ 'a.txt': 'one\n' });
+    // The detection guesses windows-1252; the user reopened it with windows-1251.
+    c.knobs.detects = { 'a.txt': 'windows-1252' };
+    const one = run(false);
+    const tab = fileTab('a.txt');
+    one.tabs.push(tab);
+    const doc = one.store.open(tab) as FileDoc;
+    await loadDoc(doc, one.store, 'windows-1251');
+    type(doc.buffer as Buffer, 'new ');
+    await later();
+    one.stop();
+    c.outside('a.txt', 'theirs\n');
+    const two = run(false);
+    const a = await two.open(fileTab('a.txt'));
+    expect([stripOf(a.doc), a.buffer.pending?.text, a.buffer.pending?.meta.encoding]).toEqual([
+      'changed',
+      'theirs\n',
+      'windows-1251',
+    ]);
+    // Use the disk version keeps the encoding the user picked.
+    a.buffer.takeDisk();
+    expect([a.doc.conflict, a.doc.meta?.encoding]).toEqual([null, 'windows-1251']);
+    type(a.buffer, 'more ');
+    expect(await a.buffer.save({ format: true, byUser: true })).toBe('saved');
+    expect(c.encodings).toEqual(['windows-1251']);
   });
 
   it('of a file that was deleted meanwhile come back to be saved again', async () => {
