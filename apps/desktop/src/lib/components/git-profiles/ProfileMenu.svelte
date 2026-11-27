@@ -39,7 +39,7 @@
     </Menu.Pick>
   {/each}
   {#if own}
-    <Menu.Divider />
+    {#if rows.length > 0}<Menu.Divider />{/if}
     <Menu.Pick value="own" onselect={() => onpick('own')}>{own}</Menu.Pick>
   {/if}
 </Menu.Picks>

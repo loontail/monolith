@@ -768,6 +768,22 @@ export const scenes = {
   "sproj-worktree-loading": mock(`${PROJECTS},worktree-setup-slow`, (p) =>
     pause(p, 900),
   ),
+  "sproj-profiles-waiting": mock(`${PROJECTS},git-profiles-slow`, async (p) => {
+    await page(p)
+      .locator('[data-profile-select="unknown"][aria-busy="true"]')
+      .waitFor({ timeout: 10_000 });
+    await pause(p, 400);
+  }),
+  "sproj-profiles-failed": mock(`${PROJECTS},git-profiles-failed`, async (p) => {
+    await page(p)
+      .locator('[data-profile-select="unknown"]:not([aria-busy])')
+      .waitFor({ timeout: 10_000 });
+    await openSelect(p);
+  }),
+  "sproj-profiles-empty": mock(`${PROJECTS},git-profiles-empty`, async (p) => {
+    await projectReady(p);
+    await openSelect(p);
+  }),
   "sproj-worktree-failed": mock(
     `${PROJECTS},worktree-setup-failed`,
     async (p) => {

@@ -6,6 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { mockRepoIdentity } from '$lib/dev/mocks/git';
+import { gitProfiles } from '$lib/git-profiles';
 import { gitProfilesPort, useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
 import { api, bindings, useApi, type Api } from '$lib/ipc/client';
 import { app, browser, cli, settings, ui } from '$lib/stores';
@@ -42,6 +43,12 @@ const pick = async (name: string) => {
 /** The dialog over Settings (the window is a dialog too). */
 const dialog = () => all('[role="dialog"]').at(-1) as HTMLElement;
 const select = () => there('[data-settings-group="git-profile"] [data-measure="profile-select"]');
+/** The select of atlas once it names its profile (a list read before may still show). */
+const assigned = async () => {
+  const chip = () => all('[data-settings-group="git-profile"] [data-measure="profile-select"]')[0];
+  await until(() => chip()?.getAttribute('data-profile-select') === 'profile', 'atlas has a profile');
+  return chip() as HTMLElement;
+};
 const typeIn = async (field: HTMLTextAreaElement | HTMLInputElement, text: string) => {
   field.value = text;
   field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -187,6 +194,60 @@ describe('the card "Git profile"', () => {
     expect(off.disabled).toBe(true);
     expect(off.getAttribute('aria-busy')).toBeNull();
     expect($('[data-settings-group="git-profile"]').textContent).not.toContain('Choose a Git profile');
+    expect(port.setIdentity).not.toHaveBeenCalled();
+  });
+
+  it('waits for the profile it names while the profiles are not read, and never offers to clear it', async () => {
+    const chip = await assigned();
+    const named = chip.getAttribute('aria-label');
+    const { profiles } = gitProfiles;
+    try {
+      // On their way: the repository's profile is not known yet, so neither is its face.
+      gitProfiles.loaded = false;
+      gitProfiles.profiles = [];
+      await until(() => chip.getAttribute('data-profile-select') === 'unknown', 'it waits');
+      expect(chip.getAttribute('aria-busy')).toBe('true');
+      expect((chip as HTMLButtonElement).disabled).toBe(true);
+      expect(chip.getAttribute('aria-label')).toBe('Git profile of atlas');
+      expect(chip.textContent?.trim()).toBe('');
+      // They failed: it opens on the failure and its Try again, with nothing to pick.
+      gitProfiles.loaded = true;
+      gitProfiles.failed = { kind: 'storage', code: 'databaseUnavailable', message: 'no database' };
+      await until(() => chip.getAttribute('aria-busy') === null, 'it waits no more');
+      expect((chip as HTMLButtonElement).disabled).toBe(false);
+      expect(chip.getAttribute('data-profile-select')).toBe('unknown');
+      await click(chip);
+      const menu = await there('[data-overlay="menu"]');
+      expect(menu.textContent).toContain('Git profiles could not be read');
+      expect(all('[data-overlay="menu"] [role="menuitemradio"]')).toHaveLength(0);
+      await press('Escape');
+      await gone('[data-overlay="menu"]');
+    } finally {
+      gitProfiles.failed = null;
+      gitProfiles.profiles = profiles;
+    }
+    await until(() => chip.getAttribute('aria-label') === named, 'its profile again');
+    expect(port.setIdentity).not.toHaveBeenCalled();
+  });
+
+  it('opens a menu without a line over Git’s own settings where there is no profile', async () => {
+    const chip = await assigned();
+    const named = chip.getAttribute('aria-label');
+    const { profiles } = gitProfiles;
+    try {
+      gitProfiles.profiles = [];
+      await until(() => chip.getAttribute('data-profile-select') === 'own', 'git’s own identity');
+      await click(chip);
+      const menu = await there('[data-overlay="menu"]');
+      const picks = all('[data-overlay="menu"] [role="menuitemradio"]').map((el) => el.textContent?.trim());
+      expect(picks).toEqual(['Git’s own settings']);
+      expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(0);
+      await press('Escape');
+      await gone('[data-overlay="menu"]');
+    } finally {
+      gitProfiles.profiles = profiles;
+    }
+    await until(() => chip.getAttribute('aria-label') === named, 'its profile again');
     expect(port.setIdentity).not.toHaveBeenCalled();
   });
 });
