@@ -206,14 +206,15 @@ try {
   page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}`));
   mkdirSync(outDir, { recursive: true });
 
-  // In the page before its own scripts. The world of the reference is at its time of day; in a
+  // In the page before its own scripts. The world of the reference is at its day and time; in a
   // browser of our own every scene over the mocks starts without what the last one left.
   await page.addInitScript(
     ([clock, own]) => {
       const flags = (new URLSearchParams(location.search).get('devMocks') ?? '').split(',');
       if (flags.includes('ref')) {
         const Real = Date;
-        const ahead = new Real().setHours(clock.hours, clock.minutes, 0, 0) - Real.now();
+        const at = new Real(clock.year, clock.month - 1, clock.day, clock.hours, clock.minutes);
+        const ahead = at.getTime() - Real.now();
         // Once per document, so its time goes on from there.
         const now = () => Real.now() + ahead;
         globalThis.Date = new Proxy(Real, {
