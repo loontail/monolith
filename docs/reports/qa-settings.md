@@ -29,6 +29,7 @@ Date: 2026-11-27. Branch `task/qa-settings` on `main` a9426121 (all 43 packages)
 - **Reach**: an organization's rule with sources and a program's version (path tooltip) are stops of Tab showing their tooltip; the account menu puts Remove after a divider; the X is "Close settings" (DS `Window` gained `closeLabel`).
 - **ref world**: the runner pins the day as well as the time (Tuesday, Nov 24, 19:30), so ref:sai reads "Resets on Friday" on any day.
 - **a11y**: a list's loading bars were inside its tablist (axe, `accounts-loading`).
+- **Search's project for a card** (found by the full gate): the project shown lost to another one whose New worktree had been read before it, so "Copy files" on billing-api (a repository) opened atlas or stayed, by which read came back first. The walk now goes in order, the one shown first, and reads a project not read yet before it takes any after it (unit and DOM tests; the DOM test fails against the old code).
 - Needless exports of `accounts/*` dropped; the page-import test warms the stores first (it ran out of 30 s once in a full run); spec lines made true (menu gap, dates, index, the old worktree dialog).
 
 ## Deviations kept
@@ -42,6 +43,10 @@ Date: 2026-11-27. Branch `task/qa-settings` on `main` a9426121 (all 43 packages)
 ## Leftovers
 
 The one of this area (accounts-settings.md still named the old worktree dialog as staying) is fixed. Not this area's: the hand-off row with a limit and the chat's account chip (qa-chat), "Connect a host" (qa-changes), ProfileRing letters (DS C7, deliberate).
+
+## Flaky, recorded
+
+- `file.dom.test.ts` "an unsaved new file > has the caret as it opens, and keeps it in Edit when Ctrl+S makes it a Markdown file" failed once in the full gate (its `vi.waitFor` of one second, with up to ten agents building); not this area's, it passes alone three times of three.
 
 ## Not verified
 
