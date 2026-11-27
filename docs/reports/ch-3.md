@@ -32,3 +32,32 @@ Branch `task/ch-3` (worktree s3), on main `ccfbb606` (gp-1, bp-1, br-2 landed; b
 - No Tauri dev app with fake-claude; the live scenes changed here (`live-worktree`, `live-queue-edit`, `live-fable`, `live-interrupt`, `live-preview-at`) were not run.
 - "Stop now" against a CLI that really ignores an interrupt (only the `stop-hangs` mock).
 - A 360 px column (the narrowest seen is the split at 422 px).
+
+## Early review, step 1: CH-1 and main merged (2026-11-27)
+
+`task/ch-1` merged at 0ed986e9 (in caad5665) and again at its tip 0ea6fddc (0369a745, its report only), main 5314e26a in a52500d7. CH-1's tip carries main with GT-2, AS-4, FE-1, SH-3 and SH-4. Eleven files conflicted:
+- `i18n/en/worktrees.ts` takes GT-2's `worktree.new.*`; the old create dialog's, the home chip's and the base menu's words go (their components are gone on both sides). `previews.ts` drops `mention.` (gone here) and the four preview keys FE-1 removed.
+- `worktrees.test.ts` follows the merged store: `askCreate(request)`, `confirmCreate(branch, base)` with the plan's hooks, a refused Create for a changed hook reads the plan again; the home chip's tests (`begin`, `homeOf`, a start after Create) go with the chip. `shortBranch` (the project chip's "atlas, cedar-3f2") is back in `worktrees/model.ts`, with a test.
+- `chatActions.test.ts` keeps both sides' notice records (the Undo action and its run); `settings.svelte.ts` takes main's Try again of unsaved settings beside `chat.defaults.claude`; `open.ts` takes main's (`openChatDiff` went with FE-1); `activity.md`, `browser.mjs` and `live.mjs` take main's.
+- `rules.test.ts`: the focus list is what the merged tree holds; the primary-button scan now finds ten strings (the old composers' went), so it checks that the primitives are among them and that there are more than five. `c5.test.ts`: Sign in again is `ChatView`'s (CH-1 passes it to the dock).
+- `ui-debt.json` recomputed from both lists: 89 files that exist and still break a rule.
+- `bindings.ts` regenerated: `chat.defaults.claude` is a `SettingKey` again (the merge had taken main's bindings).
+
+Adapted to what landed:
+- New chat's "New worktree" opens GT-2's `NewWorktreeDialog` through `git.newWorktree` (Git's list is read again after Create); Create picks the worktree for the draft. The old create dialog and `CliWorktrees` are gone (GT-2), so the deviation "the old create dialog in create and pick form" is over.
+- Git's "New chat here" on a Monolith worktree's row picks that worktree in New chat (`sessions.home.pickWorktree`, in place of the home chip's `worktrees.chatIn`).
+- New chat shows SH's `FirstSteps` in place of its own missing-step notice; Add project is the shell's `addProject`.
+- The message box keeps main's autofocus fix (untracked, never behind a modal); its test passes the composer's props.
+- Locate (AS-4's `project_relocate`): New chat's line "The folder of {project} was moved or deleted" offers Locate (chat.md 2.1) through `projectSettings.locate`; a refused move says "Not located: {reason}" in a line of its own, closing it brings the folder's line back; a closed picker changes nothing. `newChat.dom.test.ts`. The chat's bar keeps "Open settings" (2.14 draws it so).
+- `docs/design/worktrees.md` names the dialogs of git.md 2.9; `live-worktree-remove` ticks the unknown check by its words and clicks "Remove".
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` on c9642ba9 | 8 passed, 0 failed, 0 skipped (590 s) |
+| `pnpm -C apps/desktop test`; `node --test scripts/*.test.mjs` | 2577 and 92 pass; 79 pass |
+| `cargo test -p monolith-desktop -p monolith-adapter-claude` | 590 and 380 passed; `git::tests::undo::every_operation_is_taken_back_to_the_byte_and_done_again` (GT's) failed once under load ("this commit is already pushed") and passed alone (377 s) |
+| Vite mocks on 1520: `ref:new`, `ref:work`, `ref:limit` (dark and light), `new-missing`, `-located`, `-refused`, `new-worktree`, `-picked`, `git-worktree-new-chat` | all get there and pass `sizes.mjs`; the dialog of a new worktree opens over New chat and its Create shows "monolith, aspen-41c" on the project chip; Git's New chat here shows "atlas, cedar-3f2" |
+
+Still open:
+- `@` in New chat lists the project's folder also with a worktree picked: `ws_*` has no scope for a worktree that has no chat yet (a project's scope lists its worktrees as roots, but not a worktree's subfolder for a project below the repository's top).
+- The live scenes with fake-claude were not run in this step (no Tauri dev app).
