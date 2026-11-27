@@ -23,7 +23,7 @@ The twelve `docs/reports/qa-*.md`, plan.md (rulings R1-R29), quality.md, the hea
 | files-editor.md, shell.md, git.md, context-tools.md, git-profiles.md | `migrate.ts`, the stored-tab conversion, the v2 strip migration, the `gitRepo` conversion and old extension JSON are void; the parked hooks table as its SQL makes it; `library.officialOffered` cleanup gone; Codex env and Open in terminal marked; git.md says the SSH prompt goes through `monolith-relay` (ADR 0028), there is no `monolith-askpass` |
 | agents-inbox.md | "Keep working in the tray" is off only for a debug build with `MONOLITH_DEV_PORT` (R4, `settings.rs`), not for every debug build |
 | `crates/monolith-adapter-claude/README.md`, `session-runtime.md` | No card expiry (qa-core-a removed the 60-minute timer), no `archive` deny rule (the folders are `runtime`, `db`, `browser`, `git`, `bin`), the sign-in calls that exist (`detect_default_login`, `default_profile` are gone) |
-| brief.md 5.6 | Amended: the archive, its pass and its restore are not built; the `cleanupPeriodDays` pin is |
+| brief.md | Amended: 5.4 no archive and no "Delete profile data"; 5.5 no folder rules, "Continue elsewhere" void (R29); 5.6 one head note (qa-core-a's moved up): only the `cleanupPeriodDays` pin is built; 6.4 and 9.4 no `archive\`, the folders of `Paths::protected_dirs` and the rules of `plugin::deny_rules`; 8.2 Stop is Ctrl+., Esc never stops a turn (R3), and Settings has no Project → profile rules |
 | Deleted | `docs/design/workspace.md`: its UI half named components that no longer exist (`components/workspace/*`, the footer), its open questions were answered (drafts, the watches of a reloaded page), its contract is files-editor.md and ADRs 0012, 0017, 0018, 0035, and no code cites it; `chat-structured.md` points to files-editor.md instead. `ide-program.md` says its packages landed or were superseded |
 
 Kept: every `docs/reports/*`, `docs/research/*`, `docs/perf/*`; the older design docs that code comments cite (`activity`, `attention`, `browser`, `chat-structured`, `extensions`, `ide-layout`, `lsp`, `permissions`, `policy`, `portability`, `session-runtime`, `settings`, `ui-sessions`, `ui-v2`, `worktrees`, `accounts`): each is a live contract or already says what supersedes it.
@@ -32,8 +32,8 @@ Kept: every `docs/reports/*`, `docs/research/*`, `docs/perf/*`; the older design
 
 - plan.md R7a still names a crate `monolith-askpass`; GT-3 built the prompt on `monolith-relay` (ADR 0028). R23's numbers: 0026 unused (pc-1), 0034 now R29's.
 - CLAUDE.md's layout list misses `monolith-hosts`, `-workspace`, `-lsp-manager`, `-preview`, `fake-lsp`, `fake-git-tools`, `runtime-tests` (not mine to edit).
-- Code comments outside this package's reach: `structured/lifecycle.rs` line 3 still names "card expiry" among the timers; `scripts/check-dev-mocks.mjs` cites `ui-sessions.md` "Dev mocks" (why that file stays).
-- ADR 0003 is still "proposed" and written for the PTY era; a revision is a task of its own. brief 5.4 still says the archive stays after a profile's removal.
+- Code comments outside this package's reach: `structured/lifecycle.rs` line 3 still names "card expiry" among the timers, and `structured/interactions.rs` lines 3 and 10 still name refusals and declines "on expiry"; `scripts/check-dev-mocks.mjs` cites `ui-sessions.md` "Dev mocks" (why that file stays).
+- ADR 0003 is still "proposed" and written for the PTY era; a revision is a task of its own.
 
 ## Checks
 
