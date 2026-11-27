@@ -8441,9 +8441,7 @@ export type SessionStatus =
 /**  No turn runs. */
 { state: "idle" } | { state: "working" } | 
 /**  Waiting on the user (approval, question). */
-{ state: "blocked"; kind: BlockKind } | 
-/**  Running in the vendor's background supervisor. */
-{ state: "background" } | { state: "exited" } | { state: "failed" };
+{ state: "blocked"; kind: BlockKind } | { state: "exited" } | { state: "failed" };
 
 export type Session_Deserialize = {
 	id: SessionId,

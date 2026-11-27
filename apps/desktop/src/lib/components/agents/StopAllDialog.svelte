@@ -22,9 +22,11 @@
     rows: readonly StopRow[];
     onstop: () => Promise<StopResult>;
     onclose: () => void;
+    /** As it closes: false where the caller gives the focus elsewhere (its "Stop all" is gone). */
+    focusBack?: () => boolean;
   }
 
-  let { open, title, rows, onstop, onclose }: Props = $props();
+  let { open, title, rows, onstop, onclose, focusBack }: Props = $props();
   const t = i18n.t;
 
   let busy = $state(false);
@@ -49,7 +51,16 @@
   }
 </script>
 
-<Dialog {open} {title} size="lg" initialFocus="safe" {busy} onclose={() => onclose()} data-stop-all>
+<Dialog
+  {open}
+  {title}
+  size="lg"
+  initialFocus="safe"
+  {busy}
+  onclose={() => onclose()}
+  {focusBack}
+  data-stop-all
+>
   <CardList>
     <div class="max-h-[280px] overflow-y-auto [&>*+*]:border-t [&>*+*]:border-line" data-stop-all-rows>
       {#each rows as row (row.key)}

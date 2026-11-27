@@ -1,6 +1,8 @@
 // What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards,
-// the chats that still run after a reload, and the unsaved text kept from last time. Reads only.
+// the chats that still run after a reload, the unsaved text kept from last time, and how its tabs
+// follow the lists. Reads only.
 
+import { untrack } from 'svelte';
 import { gitProfiles } from '$lib/git-profiles';
 import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
@@ -12,6 +14,18 @@ import { drafts } from '$lib/workspace/files';
  */
 export function ready(): boolean {
   return layout.restored || (app.loaded && app.lists === null);
+}
+
+/**
+ * The window's tabs follow the lists: as they were left once the chats and projects are read (nothing
+ * of them loads before it shows), from then on without the chats and projects that are gone. The
+ * window runs it before the DOM updates (`$effect.pre`): lists that come after a "Try again" find
+ * the tabs restored in the same update, so `ready` never drops and the strip and the centre keep the
+ * views they show, with their focus and their scroll.
+ */
+export function followLists(): void {
+  const lists = app.lists;
+  if (lists) untrack(() => layout.follow(lists));
 }
 
 /** What is read beside the chats and projects. */

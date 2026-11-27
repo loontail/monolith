@@ -47,6 +47,7 @@
     text,
     details,
     actions = [],
+    live = true,
     class: className,
     ...rest
   }: StateViewProps & { of: 'empty' | 'error' | 'loading' } = $props();
@@ -57,7 +58,7 @@
 
   let s = $derived(look({ scale }));
   let unfolded = $state(false);
-  let role = $derived(of === 'error' ? ('alert' as const) : ('status' as const));
+  let role = $derived(!live ? undefined : of === 'error' ? ('alert' as const) : ('status' as const));
   let words = $derived(text ?? (of === 'loading' ? t('ui.loading') : undefined));
   /** The first button does the one thing; a lone one on a page is quiet. */
   function variant(i: number): 'primary' | 'quiet' | 'ghost' {
