@@ -14,29 +14,35 @@ import {
   LogOut,
   Moon,
   Plus,
+  Replace,
   ScrollText,
   Shield,
   SideBar,
   Sliders,
   Sun,
   SunMoon,
+  TriangleAlert,
   Undo2,
   UserPlus,
   X,
 } from '$lib/components/ui/icons';
 import { GIT_COMMANDS } from '$lib/git/commands';
-import type { MessageKey } from '$lib/i18n/index.svelte';
+import { ADD_GIT_PROFILE, profileCommands } from '$lib/git-profiles/commands';
+import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { ThemeSetting } from '$lib/theme.svelte';
+import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
 import { PANELS } from './registry';
 
 export interface Command {
   readonly id: string;
   readonly label: MessageKey;
+  /** What the label's placeholders are filled with (a profile's name). */
+  readonly params?: Params;
   readonly icon: IconComponent;
   /** The action whose chord its row shows. */
   readonly action?: ActionId;
@@ -90,7 +96,25 @@ export const COMMANDS: readonly Command[] = [
     action: 'findInFiles',
     words: 'search text',
     shown: () => layout.projectId !== null,
-    run: () => layout.openPanel('files', { find: '' }),
+    run: () => filesPanel.findIn(),
+  },
+  {
+    id: 'replace-in-files',
+    label: 'shell.command.replaceInFiles',
+    icon: Replace,
+    action: 'replaceInFiles',
+    words: 'search text',
+    shown: () => layout.projectId !== null,
+    run: () => filesPanel.findIn({ replace: true }),
+  },
+  {
+    id: 'problems',
+    label: 'shell.command.problems',
+    icon: TriangleAlert,
+    action: 'problems',
+    words: 'errors warnings diagnostics',
+    shown: () => layout.projectId !== null,
+    run: () => filesPanel.show('problems'),
   },
   {
     id: 'git',
@@ -161,6 +185,7 @@ export const COMMANDS: readonly Command[] = [
   theme('dark', 'shell.command.themeBlack', Moon),
   theme('light', 'shell.command.themeFog', Sun),
   theme('system', 'shell.command.themeSystem', SunMoon),
+  ADD_GIT_PROFILE,
   {
     id: 'link-account',
     label: 'shell.command.linkAccount',
@@ -195,7 +220,10 @@ export const COMMANDS: readonly Command[] = [
   },
 ];
 
-/** The commands that apply now. */
+/** The commands that apply now, with one for each Git profile. */
 export function shownCommands(): readonly Command[] {
-  return COMMANDS.filter((command) => command.shown?.() ?? true);
+  return [...COMMANDS.filter((command) => command.shown?.() ?? true), ...profileCommands()];
 }
+
+/** A command's label as it is shown and found (a profile's command names the profile). */
+export const commandLabel = (command: Command): string => i18n.t(command.label, command.params);

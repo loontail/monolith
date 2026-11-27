@@ -20,6 +20,7 @@
     tone,
     empty,
     width,
+    menuWidth,
     disabled = false,
     why,
     busy = false,
@@ -96,7 +97,10 @@
     {label}
     align="end"
     maxPicks={ROWS}
-    class="max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))]"
+    width={menuWidth}
+    class={menuWidth === undefined
+      ? 'max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))]'
+      : 'max-w-[calc(100vw-16px)]'}
   >
     {#if all.length === 0}
       <Menu.Empty text={empty} />

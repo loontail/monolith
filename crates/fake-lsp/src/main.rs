@@ -13,6 +13,7 @@
 //!   VS Code spells them, so the client's URI matching is exercised);
 //! - rename: every whole-word occurrence in the open documents and the root's files; the new
 //!   name `outside_the_roots` adds an edit to a file beside the root (the client must refuse);
+//! - references: every whole-word occurrence of the word in the same files, as locations;
 //! - formatting: trailing whitespace removed, a final line break added;
 //! - code actions: "Replace `bad` with `good`" (an edit) and "Insert a header comment" (a
 //!   command that answers with a `workspace/applyEdit` request, i.e. a solicited edit).
@@ -385,6 +386,7 @@ impl Server {
                         "definitionProvider": true,
                         "signatureHelpProvider": { "triggerCharacters": ["("] },
                         "renameProvider": true,
+                        "referencesProvider": true,
                         "documentFormattingProvider": true,
                         "codeActionProvider": { "codeActionKinds": ["quickfix", "source"] },
                         "executeCommandProvider": { "commands": ["fake.insertHeader"] },
@@ -506,6 +508,18 @@ impl Server {
                         }
                     }
                     found
+                }
+                None => Value::Null,
+            }),
+            "textDocument/references" => Ok(match self.word_at_params(&params) {
+                Some((_, word, _, _)) => {
+                    let mut found = Vec::new();
+                    for (uri, text) in self.corpus() {
+                        for (from, to) in occurrences(&text, &word) {
+                            found.push(json!({ "uri": uri, "range": range_of(&text, from, to) }));
+                        }
+                    }
+                    Value::Array(found)
                 }
                 None => Value::Null,
             }),

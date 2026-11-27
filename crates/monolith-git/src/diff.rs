@@ -650,7 +650,7 @@ impl Git {
     }
 
     /// A file git does not track and does not ignore.
-    fn is_untracked(&self, top: &Path, path: &str) -> Result<bool, GitError> {
+    pub(crate) fn is_untracked(&self, top: &Path, path: &str) -> Result<bool, GitError> {
         let args = ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", "--", path];
         let out = self.read(top, &args)?;
         Ok(out.split(|b| *b == 0).any(|p| p == path.as_bytes()))
