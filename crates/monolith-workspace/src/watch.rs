@@ -373,22 +373,20 @@ impl Watchers {
         }
     }
 
-    /// Ends every subscription and stops every watcher: what they told went to a page that is gone.
-    pub fn clear(&self) {
+    /// Stops the watchers of these roots (their scope was forgotten) and returns the
+    /// subscriptions that ended with them.
+    pub fn forget(&self, roots: &[RootId]) -> Vec<WatchId> {
+        let mut ended = Vec::new();
         if let Ok(mut r) = self.roots.lock() {
-            let n = r.len();
-            r.clear();
-            if n > 0 {
-                tracing::debug!(roots = n, "stopped watching every root");
-            }
+            r.retain(|id, w| {
+                let keep = !roots.contains(id);
+                if !keep && let Ok(s) = w.sinks.lock() {
+                    ended.extend(s.iter().map(|(i, _)| *i));
+                }
+                keep
+            });
         }
-    }
-
-    /// Stops the watchers of these roots (their scope was forgotten).
-    pub fn forget(&self, roots: &[RootId]) {
-        if let Ok(mut r) = self.roots.lock() {
-            r.retain(|id, _| !roots.contains(id));
-        }
+        ended
     }
 
     /// Roots with a running watcher.
