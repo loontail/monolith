@@ -35,7 +35,7 @@ Chosen option: **A**.
 * **Code has four syntax colours**: keywords, strings, numbers, comments. Names are plain text, in the chat and in the editor.
 * **Identity colours are data** (`lib/identity.ts`): the same in both themes, 4.5:1 under white letters, 20 degrees of hue away from the states.
 * **Held by machines.** `monolith/ui-tokens` (ESLint) refuses fixed colours, pixel sizes, old names and text under 12 px, without exceptions but the dev mocks and generated bindings. `palette.test.ts` compares the copy with the stylesheet and asserts every contrast; `rules.test.ts` covers stylesheets and editor themes and finds variables nobody defines; `ui-snapshot.mjs` counts text under 12 px on every capture and lists low contrast with `--contrast`.
-* **Moved by a codemod**, `scripts/codemods/ui-tokens.mjs`, one pass over each class string. It stays until the last old name is gone (DS-4).
+* **Moved by a codemod**, one pass over each class string, run once (DS-1). It was deleted with the last old name (DS-4); `monolith/ui-tokens` keeps the old names out.
 
 ### Consequences
 
@@ -47,7 +47,7 @@ Chosen option: **A**.
 
 ### Confirmation
 
-* `palette.test.ts`, `theme.test.ts`, `identity.test.ts`, `utils.test.ts`, `rules.test.ts`, `scripts/ui-rules.test.mjs`, `scripts/codemod-ui-tokens.test.mjs`.
+* `palette.test.ts`, `theme.test.ts`, `identity.test.ts`, `utils.test.ts`, `rules.test.ts`, `scripts/ui-rules.test.mjs`.
 * Every dev-mock scene of the snapshot runner in Black, in Fog, in Large and in Small, and the running app switched live: [reports/ds-1.md](../reports/ds-1.md).
 
 ## Pros and Cons of the Options
