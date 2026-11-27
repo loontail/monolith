@@ -14,7 +14,7 @@ vi.mock('$lib/git-profiles', () => ({
   },
 }));
 
-const { connectHost, listRemote, pushRemote, signIn } = await import('./signin');
+const { connectHost, pushRemote, signIn } = await import('./signin');
 
 const remote = (name: string, address: string, over: Partial<RemoteView> = {}): RemoteView => ({
   name,
@@ -38,21 +38,17 @@ describe('the remote it is about', () => {
   const fork = remote('fork', 'https://github.com/sam/atlas.git');
   const remotes = [fork, remote('origin', 'https://github.com/team/atlas.git')];
 
-  it('is the push target for a push, the upstream for the pull requests', () => {
+  it('is the push target for a push', () => {
     const repo = repoWith({
       remotes,
       upstream: { name: 'origin/main', remote: 'origin', branch: 'main', gone: false },
       push: { remote: 'fork', branch: 'main', name: 'fork/main', ahead: 1, rewritten: false, new: false },
     });
     expect(pushRemote(repo)?.name).toBe('fork');
-    expect(listRemote(repo)?.name).toBe('origin');
   });
 
-  it('is origin without an upstream, else the only one, else none for the list', () => {
-    expect(listRemote(repoWith({ remotes }))?.name).toBe('origin');
-    expect(listRemote(repoWith({ remotes: [fork] }))?.name).toBe('fork');
-    expect(listRemote(repoWith({ remotes: [fork, remote('up', 'x')] }))).toBeUndefined();
-    expect(pushRemote(repoWith({ remotes }))?.name, 'a push without a target: the first').toBe('fork');
+  it('is the first without a push target', () => {
+    expect(pushRemote(repoWith({ remotes }))?.name).toBe('fork');
   });
 });
 

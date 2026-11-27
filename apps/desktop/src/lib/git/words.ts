@@ -2,6 +2,7 @@
 // one action, what runs, what Undo takes back, what a tool will do and why it cannot.
 
 import type { FileStatus } from '$lib/components/ui';
+import { gitProfiles } from '$lib/git-profiles';
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type {
   ConflictKind,
@@ -11,7 +12,6 @@ import type {
   InProgress,
   PrItemState,
   RemoteView,
-  RepoIdentity,
   RootRefusal,
   UndoOff,
   UndoView,
@@ -135,77 +135,57 @@ const REFUSALS: Readonly<Record<string, MessageKey>> = {
   filtered: 'git.fail.filtered',
 };
 
-/** The Git profiles a failure may name: by their label. */
-export type NamedProfile = { readonly id: string; readonly label: string };
-
-/**
- * A failure in one sentence, with what the checkout knows of it. `{profile}` is the Git profile the
- * checkout commits and signs in as, by its label (one of `profiles`); only a checkout that commits as
- * Git says, without a profile, is named by its name.
- */
+/** A failure in one sentence, with what the checkout knows of it. */
 export function failureText(
   failure: GitFailure,
   op: GitOp | null,
   repo: Pick<RepoState, 'detail' | 'view'> | null,
-  profiles: readonly NamedProfile[] = [],
 ): string {
   const own = REFUSALS[failure.code];
   if (own) return t(own);
   const code = failureCode(failure.code);
   const { subject, files, line } = failure;
   const detail = repo?.detail ?? null;
-  // What is not known has words of its own, in lower case: a sentence that starts with one gets its
-  // capital at the end.
-  const used = new Set<string>();
-  const standIn = (key: MessageKey): string => {
-    const word = t(key);
-    used.add(word);
-    return word;
-  };
-  const branch = branchOf(op) ?? detail?.brief.head.branch ?? standIn('git.fail.theBranch');
   const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? op.onto : null;
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
   if (code === 'hookFailed' && !subject) return t('git.fail.hookFailed.unnamed');
-  const remote = detail?.remotes.find((r) => r.name === (detail.push?.remote ?? detail.upstream?.remote));
   // A rebase can neither leave a changed file with an AI sign-in where it is nor put it in a stash.
   const rebases = op?.op === 'pull' || op?.op === 'rebase';
   const key = code === 'protected' && rebases ? 'git.fail.protected.changed' : FAILURES[code].text;
-  const text = t(key, {
-    profile: profileName(detail?.identity ?? null, profiles) || standIn('git.fail.thisProfile'),
+  const template = t(key);
+  const remote = detail?.remotes.find((r) => r.name === (detail.push?.remote ?? detail.upstream?.remote));
+  /** The words for what is not known, as the sentence's first word or within it. */
+  const unknown = (of: MessageKey, name: string): string => {
+    const words = t(of);
+    return template.startsWith(`{${name}}`) ? words : words.charAt(0).toLowerCase() + words.slice(1);
+  };
+  const theBranch = branchOf(op) ?? detail?.brief.head.branch;
+  return t(key, {
+    // A host is connected to a Git profile, not to the person its commits name.
+    profile:
+      gitProfiles.view(detail?.identity.profileId)?.label || unknown('git.fail.thisProfile', 'profile'),
     host:
       subject ??
       detail?.identity.remote?.host ??
       remote?.host ??
       detail?.remotes[0]?.host ??
-      standIn('git.fail.theHost'),
+      unknown('git.fail.theHost', 'host'),
     remote:
       detail?.push?.remote ??
       detail?.upstream?.remote ??
       detail?.remotes[0]?.name ??
-      standIn('git.fail.theRemote'),
-    upstream: detail?.push?.name ?? detail?.upstream?.name ?? standIn('git.fail.theRemote'),
+      unknown('git.fail.theRemote', 'remote'),
+    upstream: detail?.push?.name ?? detail?.upstream?.name ?? unknown('git.fail.theRemote', 'upstream'),
     reason: subject ?? line,
     repo: repo?.view.name ?? '',
     hook: subject ?? '',
-    branch,
+    branch: theBranch ?? unknown('git.fail.theBranch', 'branch'),
     name: subject ? last(subject) : '',
-    file: files[0] ?? subject ?? standIn('git.fail.aFile'),
-    a: branch,
-    b: merged ?? detail?.upstream?.name ?? standIn('git.fail.theBranch'),
+    file: files[0] ?? subject ?? unknown('git.fail.aFile', 'file'),
+    a: theBranch ?? unknown('git.fail.theBranch', 'a'),
+    b: merged ?? detail?.upstream?.name ?? unknown('git.fail.theBranch', 'b'),
   });
-  return [...used].some((word) => text.startsWith(word))
-    ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1)
-    : text;
-}
-
-function profileName(
-  identity: Pick<RepoIdentity, 'profileId' | 'name'> | null,
-  profiles: readonly NamedProfile[],
-): string {
-  if (!identity) return '';
-  if (identity.profileId === null) return identity.name;
-  return profiles.find((p) => p.id === identity.profileId)?.label ?? '';
 }
 
 // ---- What runs ----

@@ -215,10 +215,15 @@ export class GitOps {
   }
 
   /**
-   * Clones into a project's folder as the Git profile `profile` (null: the one the core picks for a
-   * new repository); its failure is the dialog's to say.
+   * Clones into a project's folder as a Git profile (null: the one the core gives a clone of the
+   * address, git-profiles.md 6.6); its failure is the dialog's to say.
    */
-  async clone(projectId: string, url: string, profile: string | null, progress: Progress): Promise<OpResult> {
+  async clone(
+    projectId: string,
+    url: string,
+    progress: Progress,
+    profile: string | null = null,
+  ): Promise<OpResult> {
     const channel = this.#deps.channel();
     channel.onmessage = (event) => this.#heard(progress, event);
     try {

@@ -14,7 +14,7 @@
   } from '$lib/components/ui';
   import { Check, Minus, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
-  import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
+  import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
   import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -55,10 +55,15 @@
   let empty = $derived(order.length === 0);
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
 
+  /** The diff the centre shows, as the checkout is now (an untracked file may be tracked since). */
+  let shownSource = $derived(
+    repo.centre ? liveSource(repo.centre.source, repo.detail ? repo.files : null) : null,
+  );
+
   const selected = (entry: ChangeEntry): boolean =>
     picked.has(entry) ||
     (where === 'tab'
-      ? repo.centre !== null && sameSource(sourceOf(entry), repo.centre.source)
+      ? shownSource !== null && sameSource(sourceOf(entry), shownSource)
       : diffShown(projectId, repo, entry));
 
   function open(entry: ChangeEntry, event: MouseEvent) {
@@ -114,6 +119,76 @@
     (buttons[which] ?? buttons[0])?.focus();
   }
 
+  /**
+   * The row the focus was on last while it was in the lists: its file's key, where it stood among the
+   * drawn rows and on which of its buttons. When that file leaves the lists later (a discard after its
+   * question, a stash or an ignore from the menu, a change on disk), the focus goes to the row that
+   * takes its place, else to the message: it never falls to the page. A long list that only stops
+   * drawing the row as it scrolls away moves nothing: the row takes the focus back once it is drawn
+   * again (`away` meanwhile).
+   */
+  let held: { el: Element; key: string; at: number; which: number; away: boolean } | null = null;
+  let keys = $derived(new Set(order.map(entryKey)));
+
+  function onfocusout(event: FocusEvent) {
+    const to = event.relatedTarget;
+    const from = event.target;
+    // A row's menu or question gives the focus back to it.
+    if (to instanceof Element && !lists?.contains(to) && !to.closest('[data-overlay]')) held = null;
+    else if (to === null && from instanceof Element)
+      // The page or another window took it, while the row stays.
+      requestAnimationFrame(() => {
+        if (held?.el === from && from.isConnected) held = null;
+      });
+  }
+
+  /** The focus on a drawn row's button, without scrolling the pane. */
+  function focusRow(row: HTMLElement | undefined, which: number): boolean {
+    const buttons = [...(row?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const to = buttons[which] ?? buttons[0];
+    to?.focus({ preventScroll: true });
+    return to !== undefined;
+  }
+
+  $effect(() => {
+    const el = body;
+    if (!el) return;
+    const observer = new MutationObserver(() => {
+      if (held === null) return;
+      if (held.el.isConnected) {
+        // A long list draws other rows above it as it scrolls.
+        const row = held.el.closest<HTMLElement>('[data-file-row]');
+        if (row) held.at = rows().indexOf(row);
+        return;
+      }
+      const now = document.activeElement;
+      if (now !== null && now !== document.body && now.isConnected) {
+        // Somewhere else took the focus meanwhile; the row's own menu or question keeps it.
+        if (!now.closest('[data-overlay]')) held = null;
+        return;
+      }
+      const key = held.key;
+      if (keys.has(key)) {
+        held.away = true;
+        focusRow(
+          rows().find((row) => row.dataset.fileRow === key),
+          held.which,
+        );
+        return;
+      }
+      // It left while it was not drawn: nothing in the pane stands in its place.
+      if (held.away) {
+        held = null;
+        return;
+      }
+      const left = rows();
+      if (!focusRow(left[Math.min(held.at, left.length - 1)], held.which))
+        el.querySelector<HTMLElement>('textarea[data-git-message]')?.focus({ preventScroll: true });
+    });
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  });
+
   /** Stage all, Unstage all: when their group goes, the focus goes to the other one. */
   async function moveAll(run: () => void, other: string) {
     const on = document.activeElement;
@@ -168,10 +243,13 @@
 
   /** Tab comes back to the row that had the focus last. */
   function onfocusin(event: FocusEvent) {
-    const on = event.target instanceof Element ? event.target.closest('[data-file-row]') : null;
+    const on = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
     if (!on) return;
-    for (const row of rows())
-      for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+    const all = rows();
+    for (const row of all) for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+    const which = [...on.querySelectorAll('button')].indexOf(event.target as HTMLButtonElement);
+    const key = on.dataset.fileRow ?? '';
+    held = { el: event.target as Element, key, at: all.indexOf(on), which: Math.max(0, which), away: false };
   }
 
   // ---- The menu ----
@@ -212,6 +290,7 @@
             {oncontextmenucapture}
             {onkeydown}
             {onfocusin}
+            {onfocusout}
           >
             {#if groups.conflicts.length > 0}
               <FileList

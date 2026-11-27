@@ -1079,11 +1079,6 @@ export const commands = {
 	/**  Clones a repository into the project's folder, on the user's click. */
 	gitClone: (project: ProjectId, url: string, profile: GitProfileId | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_clone", { project, url, profile, onEvent }, options)),
 	/**
-	 *  The Git profile a clone of `url` into the project is made as when the user picks none
-	 *  (git-profiles.md 6.6): the Clone dialog shows it on its profile button. None: no profile yet.
-	 */
-	gitCloneProfile: (project: ProjectId, url: string, options?: InvokeOptions) => typedError<GitProfileId | null, CommandError_Serialize>(__TAURI_INVOKE("git_clone_profile", { project, url }, options)),
-	/**
 	 *  Lets Monolith's git work in a folder of another Windows user, on the user's click. Only a
 	 *  folder git refuses for that reason right now.
 	 */
@@ -1096,6 +1091,11 @@ export const commands = {
 	gitIdentity: (repo: string, options?: InvokeOptions) => typedError<RepoIdentity_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity", { repo }, options)),
 	/**  Who commits in each repository of a project. */
 	gitProjectIdentities: (project: ProjectId, options?: InvokeOptions) => typedError<ProjectRepo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_project_identities", { project }, options)),
+	/**
+	 *  The profile a clone of `url` into the project gets unless the user picks another (git-profiles.md
+	 *  6.6): Clone's profile button shows it while the address is typed. None without a profile.
+	 */
+	gitCloneProfile: (project: ProjectId, url: string, options?: InvokeOptions) => typedError<GitProfileId | null, CommandError_Serialize>(__TAURI_INVOKE("git_clone_profile", { project, url }, options)),
 	/**  What removing a profile would change. */
 	gitProfileRemovePlan: (id: GitProfileId, options?: InvokeOptions) => typedError<RemovePlan, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove_plan", { id }, options)),
 	/**  The ways to sign in to a host that work on this computer. */

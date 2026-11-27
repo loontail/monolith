@@ -11,12 +11,25 @@ const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const LETTER = {
   'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 13 },
 };
+// A pane's counts stand 4 px inside the row's button, clear of its focus ring, before the 30 px action.
+const COUNTS = {
+  'a file’s counts': {
+    at: '[data-git-pane] [data-measure="git-file"] .whitespace-nowrap',
+    of: '[data-measure="git-file"]',
+    right: 38,
+  },
+  'a file’s button': {
+    at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
+    pad: '0px 4px 0px 13px',
+  },
+};
 const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
   'git-file': { ...FILE, w: 361 },
   ...LETTER,
+  ...COUNTS,
   'git-message': { w: 361, h: 92 },
   'git-commit': { w: 363, h: 32, radius: 8 },
 };
@@ -33,7 +46,13 @@ const GRAPH = {
   'git-graph-head': { w: 576, h: 32, pad: '0px 14px 0px 6px' },
   'git-row': { w: 576, h: 30, pad: '0px 14px 0px 6px' },
 };
-const PANE = { 'git-pane': { w: 363, pad: '14px 14px 0px' }, 'git-file': { ...FILE, w: 333 }, ...LETTER, ...COMMIT };
+const PANE = {
+  'git-pane': { w: 363, pad: '14px 14px 0px' },
+  'git-file': { ...FILE, w: 333 },
+  ...LETTER,
+  ...COUNTS,
+  ...COMMIT,
+};
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
 
 // ---- Helpers ----
@@ -185,6 +204,8 @@ export const scenes = {
     run: drafted('panel', async (page) => {
       await page.locator('[data-git-panel-top] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
+      // The pointer leaves the button, as in the picture.
+      await page.mouse.move(700, 600);
       await pause(page, 400);
     }),
     sizes: {
@@ -300,6 +321,15 @@ export const scenes = {
   'git-prs-scope': tab('git-prs:scope', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').hover();
     await pause(page, 900);
+  }),
+  // The row signs in to the host of the requests for the repository's profile (git-profiles.md 2.2).
+  'git-prs-signin-click': tab('git-prs:signin', async (page) => {
+    await page.locator('[data-ref-row="prsSignIn"]').click();
+    const dialog = page.locator('[role="dialog"]');
+    await dialog.waitFor({ timeout: 5000 });
+    await pause(page, 500);
+    const text = await dialog.innerText();
+    if (!/Sign in to GitHub/u.test(text)) throw new Error(`the dialog says ${text}`);
   }),
   'git-clean-panel': panel('git-clean'),
   'git-local-panel': panel('git-local'),
@@ -592,6 +622,46 @@ export const scenes = {
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
     await pause(page, 400);
   }),
+  // The profile button shows the profile the core gives a clone of the address: only Work is
+  // connected to the company's GitHub. Its ring stands in the column of Address.
+  'git-dialog-clone-work': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.work.example/team/infra.git');
+    await pause(page, 400);
+    const chip = page.locator('[data-clone-profile] [data-identity-picker]');
+    same('the profile', await chip.getAttribute('aria-label'), 'Commit and push as Work');
+    const edges = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('[role="dialog"] label')].find(
+        (l) => l.textContent?.trim() === 'Address',
+      );
+      const ring = document.querySelector('[data-clone-profile] [data-identity]');
+      return [label, ring].map((el) => Math.round(el?.getBoundingClientRect().left ?? -1));
+    });
+    same('the ring’s left edge', edges[1], edges[0]);
+  }),
+  // Add a Git profile over Clone: New profile stands over it, and the profile made is the pick.
+  'git-dialog-clone-new-profile': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
+    await pause(page, 300);
+    await page.locator('[data-clone-profile] [data-identity-picker]').click();
+    await page.getByRole('menuitem', { name: 'Add a Git profile' }).click();
+    await page.locator('[data-new-profile="label"]').first().waitFor();
+    await pause(page, 400);
+    const top = await page.evaluate(() =>
+      document.elementFromPoint(720, 450)?.closest('[role="dialog"]')?.getAttribute('aria-labelledby'),
+    );
+    const title = top ? await page.locator(`[id="${top}"]`).textContent() : null;
+    same('the dialog on top', title?.trim(), 'New Git profile');
+    await page.keyboard.type('Client');
+    await press(page, 'Enter');
+    await pause(page, 600);
+    same(
+      'the profile',
+      await page.locator('[data-clone-profile] [data-identity-picker]').getAttribute('aria-label'),
+      'Commit and push as Client',
+    );
+  }),
   'git-dialog-cloning': tab('git-none,git-running', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
@@ -839,6 +909,9 @@ export const scenes = {
       for (let i = 0; i < 240; i++) {
         box.scrollTop += 100;
         const start = performance.now();
+        // The page's own scroll event comes before the next frame: here at once, so that what it
+        // costs (the rows that come in, their layout) is measured.
+        box.dispatchEvent(new Event('scroll'));
         await Promise.resolve();
         void box.offsetHeight;
         times.push(performance.now() - start);

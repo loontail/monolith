@@ -10,11 +10,15 @@
   import { continueWhy } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
+  import { keepsClear } from '../shell/notices';
 
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
 
   let box = $state<HTMLTextAreaElement | null>(null);
+  let foot = $state<HTMLElement | null>(null);
+  /** The card: the profile menu's right edge stands on its own (git-profiles.md 2.3). */
+  let card = $derived(foot?.closest<HTMLElement>('[data-card]') ?? null);
   let busy = $derived(repo.runs('commit') !== null);
   let given = $derived(repo.given);
   /** Git has no identity here: nobody to commit as until a profile is picked. */
@@ -68,7 +72,11 @@
 
 <CardList label={t('git.commit.label')}>
   <!-- The box's own padding is the text's: a press anywhere in the cell is one in the box. -->
-  <label class="block min-h-[92px] cursor-text px-3.5 py-[11px]" data-measure="git-message" data-keep-clear>
+  <label
+    class="block min-h-[92px] cursor-text px-3.5 py-[11px]"
+    data-measure="git-message"
+    {@attach keepsClear}
+  >
     <span class="sr-only">{t('git.commit.message')}</span>
     {#if given === null}
       <Textarea
@@ -85,8 +93,8 @@
       <Textarea value={given} bare readonly minHeight={70} maxHeight={218} data-git-message />
     {/if}
   </label>
-  <div class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
-    <span class="flex min-w-0 flex-1"><IdentityPicker {repo} /></span>
+  <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
+    <span class="flex min-w-0 flex-1"><IdentityPicker {repo} anchor={card} /></span>
     {#if repo.canAmend}
       <Checkbox size="sm" checked={repo.amend} onchange={(on) => (repo.amend = on)}>
         {t('git.commit.amend')}
@@ -114,7 +122,7 @@
   onclick={commit}
   data-measure="git-commit"
   data-git-commit
-  data-keep-clear
+  {@attach keepsClear}
 >
   {repo.amend ? t('git.commit.amend') : t('git.commit.label')}
 </Button>

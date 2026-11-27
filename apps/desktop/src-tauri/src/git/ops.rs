@@ -837,19 +837,6 @@ pub async fn git_clone(
     done
 }
 
-/// The Git profile a clone of `url` into the project is made as when the user picks none
-/// (git-profiles.md 6.6): the Clone dialog shows it on its profile button. None: no profile yet.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_clone_profile(
-    rt: State<'_, Arc<Runtime>>,
-    project: ProjectId,
-    url: String,
-) -> Result<Option<GitProfileId>, CommandError> {
-    let rt = Arc::clone(&rt);
-    blocking(move || Ok(rt.git_identities.for_clone_of(&project, &url).map(|act| act.profile.id))).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

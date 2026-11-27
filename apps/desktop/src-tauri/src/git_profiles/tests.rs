@@ -862,6 +862,12 @@ fn a_new_repository_gets_a_profile() {
     let host = monolith_git::RemoteHost::of(&url, &|_| None).unwrap();
     let by_host = f.ids().for_new_repo(&project.id, Some(&host)).unwrap();
     assert_eq!(by_host.profile.id, one);
+    // What Clone's button shows as the address is typed.
+    let cloned = |url: &str| f.ids().for_clone_of(&project.id, url).map(|a| a.profile.id);
+    assert_eq!(cloned("https://gitlab.com/o/r.git").as_ref(), Some(&one), "the host's only profile");
+    assert_eq!(cloned("git@gitlab.com:o/r.git").as_ref(), Some(&one), "over SSH too");
+    assert_eq!(cloned("https://elsewhere.example/o/r").as_ref(), Some(&two), "another host: the last");
+    assert_eq!(cloned("").as_ref(), Some(&two), "nothing typed yet");
     f.make_repository(&project.id);
     assert_eq!(f.git(&folder, &["config", "user.email"]), "two@x.example");
     assert_eq!(f.row_of(&folder).unwrap().data.source, AssignmentSource::Clone);

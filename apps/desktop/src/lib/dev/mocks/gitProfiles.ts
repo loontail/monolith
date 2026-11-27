@@ -37,6 +37,7 @@ import {
   profileLetters,
   pushHostOf,
   readAddress,
+  remoteHost,
   sshKeyDetail,
 } from '$lib/git-profiles/model';
 import { useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
@@ -435,12 +436,38 @@ class MockProfiles {
         this.#tell({ profiles: false, repos: [repoId] });
         return ok({ identity, also: [], kept: [] });
       },
+      cloneProfile: async (projectId, url) => {
+        await wait(40);
+        return ok(this.#cloneProfile(projectId, url));
+      },
       listen: async (onchange) => {
         this.#listeners.add(onchange);
         return () => this.#listeners.delete(onchange);
       },
       hosts: this.#hosts(),
     };
+  }
+
+  /**
+   * As the core's `for_new_repo`: the only profile connected to the address's host, else the one of
+   * the project's repositories, else the first.
+   */
+  #cloneProfile(projectId: string, url: string): string | null {
+    const only = (ids: readonly string[]): string | null => (ids.length === 1 ? (ids[0] ?? null) : null);
+    const server = (address: string) => address.toLowerCase().split(/[/:]/u)[0] ?? '';
+    const to = remoteHost(url);
+    const ofHost = to
+      ? this.profiles.filter((p) => p.hosts.some((h) => server(h.address) === server(to.address)))
+      : [];
+    const ofProject = new Set(
+      mockProjectRepos(projectId).flatMap((r) => (r.identity?.profileId ? [r.identity.profileId] : [])),
+    );
+    return (
+      only(ofHost.map((p) => p.id)) ??
+      only([...ofProject].filter((id) => this.profiles.some((p) => p.id === id))) ??
+      this.profiles[0]?.id ??
+      null
+    );
   }
 
   #identity(before: RepoIdentity, choice: IdentityChoice): RepoIdentity {

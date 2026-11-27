@@ -218,7 +218,7 @@
 
 {#snippet words()}
   {#if strip?.kind === 'failed'}
-    <span>{visibleText(failureText(strip.failure, strip.op, repo, gitProfiles.profiles))}</span>
+    <span>{visibleText(failureText(strip.failure, strip.op, repo))}</span>
   {:else if strip?.kind === 'running'}
     <span>{runText(strip.run.op, repo)}</span>
     {#if phase(strip.run)}<span class="text-muted">{phase(strip.run)}</span>{/if}

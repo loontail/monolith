@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { longAge, shortAge } from '$lib/age';
+import { gitProfiles } from '$lib/git-profiles';
+import type { GitProfileView } from '$lib/git-profiles/contract';
 import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { GitFailure, GitOp, RepoDetail } from './api';
@@ -55,6 +57,25 @@ describe('the lists of changed files', () => {
     expect(joined.staged.map((e) => [e.path, e.added, e.removed])).toEqual([['x.rs', 5, 5]]);
     const gone = [change('y.rs', { group: 'staged', letter: 'A' }), change('y.rs', { letter: 'D' })];
     expect(withMoves(gone, [{ to: 'staged', paths: ['y.rs'] }])).toEqual([]);
+  });
+
+  it('moves five thousand files at once, each at its place among the ones that are there', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => change(`d${Math.floor(i / 100)}/f${i % 100}.rs`));
+    const there = [change('d0/f0.rs', { group: 'staged' }), change('d9/zz.rs', { group: 'staged' })];
+    const all = [...there, ...many];
+    const paths = many.map((e) => e.path);
+    const staged = groupsOf(withMoves(all, [{ to: 'staged', paths }])).staged.map((e) => e.path);
+    expect(staged).toHaveLength(5001);
+    expect(staged).toEqual([...staged].sort());
+    expect(staged.indexOf('d9/zz.rs')).toBe(staged.indexOf('d9/f99.rs') + 1);
+    const back = groupsOf(
+      withMoves(all, [
+        { to: 'staged', paths },
+        { to: 'unstaged', paths },
+      ]),
+    );
+    expect(back.changes).toHaveLength(5000);
+    expect(names(back.staged)).toEqual(['d9/zz.rs']);
   });
 
   it('is what the core said again once the move is taken back', () => {
@@ -252,42 +273,32 @@ describe('the words of Git (5.6)', () => {
     expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
   });
 
-  it('names the remote’s host, and words what is not known as a sentence would', () => {
-    const view = repoView();
+  it('names what it does not know with a capital only where the sentence starts with it', () => {
+    const repo = { detail: repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) }), view: repoView() };
+    expect(failureText(fail('authNeeded'), { op: 'push' }, repo)).toBe(
+      'This Git profile is not signed in to the host.',
+    );
+    expect(failureText(fail('hostUnreachable'), { op: 'fetch', remote: null }, repo)).toBe(
+      'The host could not be reached.',
+    );
+    expect(failureText(fail('authDenied'), { op: 'push' }, null)).toBe(
+      'The host did not accept the sign-in of this Git profile.',
+    );
+    expect(failureText(fail('readOnly'), null, null)).toBe('A file cannot be written.');
+  });
+
+  it('names the remote’s host where the failure does not', () => {
     const remote = { pushAddress: null, kind: null, hostId: null, web: null };
-    const signedOut = repoDetail({
-      identity: repoIdentity({ name: 'Sam Reed' }),
-      remotes: [
-        { ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' },
-      ],
+    const detail = repoDetail({
+      remotes: [{ ...remote, name: 'origin', address: 'https://git.corp.example/a.git', host: 'git.corp.example' }],
     });
-    expect(failureText(fail('authNeeded'), { op: 'push' }, { view, detail: signedOut })).toBe(
-      'Sam Reed is not signed in to git.corp.example.',
-    );
-    const nothing = repoDetail({ identity: repoIdentity({ name: 'Sam Reed' }) });
-    expect(failureText(fail('authNeeded'), { op: 'push' }, { view, detail: nothing })).toBe(
-      'Sam Reed is not signed in to the host.',
-    );
-    expect(failureText(fail('authDenied'), { op: 'push' }, { view, detail: nothing })).toBe(
-      'The host did not accept the sign-in of Sam Reed.',
-    );
-    // A profile is named by its label: Personal and Work may both be Sam Reed.
-    const work = repoDetail({
-      ...signedOut,
-      identity: repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' }),
-    });
-    const profiles = [
-      { id: 'personal', label: 'Personal' },
-      { id: 'work', label: 'Work' },
-    ];
-    expect(failureText(fail('authNeeded'), { op: 'fetch' }, { view, detail: work }, profiles)).toBe(
-      'Work is not signed in to git.corp.example.',
-    );
-    expect(failureText(fail('hostNotConnected'), { op: 'fetch' }, { view, detail: work }, [])).toBe(
-      'git.corp.example is not connected to this Git profile.',
+    expect(failureText(fail('authNeeded'), { op: 'push' }, { detail, view: repoView() })).toBe(
+      'This Git profile is not signed in to git.corp.example.',
     );
     const origin = repoDetail({ remotes: [{ ...remote, name: 'origin', address: 'x', host: null }] });
-    expect(failureText(fail('repoNotFound'), { op: 'push' }, { view, detail: origin })).toMatch(/^origin /u);
+    expect(failureText(fail('repoNotFound'), { op: 'push' }, { detail: origin, view: repoView() })).toMatch(
+      /^origin /u,
+    );
   });
 
   it('says why a rebase refuses a changed file with an AI sign-in', () => {
@@ -298,6 +309,23 @@ describe('the words of Git (5.6)', () => {
       );
     expect(failureText(file, { op: 'stashPush', message: null, paths: null, staged: true }, null)).toBe(
       'cfg/.credentials.json holds an AI sign-in and stays out.',
+    );
+  });
+
+  it('names the Git profile a sign-in belongs to, not the author of its commits', () => {
+    gitProfiles.profiles = [{ id: 'work', label: 'Work' } as GitProfileView];
+    const identity = repoIdentity({ profileId: 'work', source: 'assigned', name: 'Sam Reed' });
+    const repo = { detail: repoDetail({ identity }), view: repoView() };
+    const host = { subject: 'github.work.example' };
+    expect(failureText(fail('authNeeded', host), { op: 'push' }, repo)).toBe(
+      'Work is not signed in to github.work.example.',
+    );
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to Work.',
+    );
+    gitProfiles.profiles = [];
+    expect(failureText(fail('hostNotConnected', host), { op: 'push' }, repo)).toBe(
+      'github.work.example is not connected to this Git profile.',
     );
   });
 

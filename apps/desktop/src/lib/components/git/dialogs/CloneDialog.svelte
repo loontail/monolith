@@ -1,10 +1,12 @@
 <script lang="ts">
   // "Clone into this folder" (docs/design/redesign/git.md 2.9, 6.12): the folder itself while it is empty,
-  // else a new one in it, called as the repository.
+  // else a new one in it, called as the repository. Its button shows the Git profile the core gives a
+  // clone of the address typed (git-profiles.md 6.6) until another is picked.
   import { Button, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
-  import { gitApi, type GitFailure } from '$lib/git/api';
+  import { gitProfiles } from '$lib/git-profiles';
+  import type { GitFailure } from '$lib/git/api';
   import { addressProblem, cloneName } from '$lib/git/names';
   import { Progress } from '$lib/git/ops.svelte';
   import { failureText } from '$lib/git/words';
@@ -20,16 +22,34 @@
   const form = $props.id();
 
   let address = $state('');
-  /** The profile the user picked; until then the one the core gives a new repository of the host. */
-  let picked = $state<string | null>(null);
-  /** What the core gives the address it was asked for: it shows only while that is the address. */
-  let suggested = $state.raw<{ url: string; profile: string | null } | null>(null);
+  /** The user's pick of a Git profile. */
+  let chosen = $state<string | null>(null);
+  /** The profile the core gives a clone of `url`; the last answer stays while the next is asked. */
+  let given = $state.raw<{ url: string; id: string | null } | null>(null);
+  $effect(() => {
+    const url = address.trim();
+    // A profile made or connected to a host meanwhile may be the answer now.
+    void gitProfiles.profiles;
+    let ended = false;
+    void gitProfiles.cloneProfile(projectId, url).then((id) => {
+      if (!ended) given = { url, id };
+    });
+    return () => {
+      ended = true;
+    };
+  });
+  /** What the button shows: the pick, else the core's answer; undefined until it has one. */
+  let shown = $derived(
+    gitProfiles.view(chosen)?.id ?? (given ? (gitProfiles.view(given.id)?.id ?? null) : undefined),
+  );
+  /** What the clone is made as: an answer for another address is asked again by the core. */
+  let profile = $derived(
+    gitProfiles.view(chosen)?.id ?? (given?.url === address.trim() ? (shown ?? null) : null),
+  );
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   let folder = $derived(app.project(projectId)?.path ?? '');
   let valid = $derived(address.trim() !== '' && addressProblem(address) === null);
-  let url = $derived(valid ? address.trim() : '');
-  let profile = $derived(picked ?? (suggested?.url === url ? suggested.profile : undefined));
 
   /** There is nothing in the folder; null: not known yet. */
   let empty = $state<boolean | null>(null);
@@ -43,19 +63,6 @@
     })();
     return () => {
       ended = true;
-    };
-  });
-  // Who the clone is made as follows the address's host, a moment after the typing stops.
-  $effect(() => {
-    const asked = url;
-    let ended = false;
-    const timer = setTimeout(async () => {
-      const r = await gitApi.gitCloneProfile(projectId, asked).catch(() => null);
-      if (!ended) suggested = { url: asked, profile: r?.status === 'ok' ? r.data : null };
-    }, 250);
-    return () => {
-      ended = true;
-      clearTimeout(timer);
     };
   });
   let into = $derived.by(() => {
@@ -77,8 +84,7 @@
     const run = new Progress();
     progress = run;
     failure = null;
-    // Without a pick the core decides by the address it clones, as it did for the button.
-    const result = await gitOps.clone(projectId, address.trim(), picked, run);
+    const result = await gitOps.clone(projectId, address.trim(), run, profile);
     progress = null;
     if (result.kind === 'done') {
       git.cloned(projectId);
@@ -105,10 +111,13 @@
     {#if into}
       <p class="truncate text-label text-faint">{t('git.dialog.cloneTo', { path: visibleText(into) })}</p>
     {/if}
-    <div class="-ml-1.5 flex">
-      <IdentityPicker value={profile} onpick={(id) => (picked = id)} disabled={progress !== null} />
-    </div>
   </form>
+  {#if gitProfiles.profiles.length > 0}
+    <!-- The ring stands in the column of the address: the chip's border and padding go out to the left. -->
+    <div class="-ml-[9px] flex min-w-0" data-clone-profile>
+      <IdentityPicker value={shown} onpick={(id) => (chosen = id)} disabled={progress !== null} />
+    </div>
+  {/if}
   {#if progress}
     <div class="grid gap-2" role="status">
       <p class="truncate text-label text-muted">{phase}</p>

@@ -63,7 +63,6 @@ export type GitApi = Pick<
   | 'gitPromptAnswer'
   | 'gitInit'
   | 'gitClone'
-  | 'gitCloneProfile'
   | 'gitTrustFolder'
   | 'gitUntrustFolder'
   | 'gitTrustedFolders'

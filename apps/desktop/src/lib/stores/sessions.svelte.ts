@@ -533,6 +533,10 @@ export class SessionsStore {
    * ones follow (one channel per chat and run). Reads only; nothing reaches the CLI.
    */
   async open(id: SessionId): Promise<void> {
+    // Views ask while they run; the chat's state is made after that. A derived made while a
+    // component runs holds that component's context, and so the whole view, for as long as the
+    // derived lives: the state, with its deriveds, lives as long as the app.
+    await Promise.resolve();
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;

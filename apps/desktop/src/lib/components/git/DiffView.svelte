@@ -19,7 +19,6 @@
   import { Ban, Maximize2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
-  import { gitProfiles } from '$lib/git-profiles';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
   import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
@@ -544,7 +543,7 @@
   {#if failed}
     <div class="shrink-0 px-[18px] pt-2.5">
       <Notice icon={Ban} tone="error" role="alert" onclose={() => repo?.dismiss()} data-git-lines-failed>
-        {visibleText(failureText(failed.failure, failed.op, repo, gitProfiles.profiles))}
+        {visibleText(failureText(failed.failure, failed.op, repo))}
       </Notice>
     </div>
   {/if}

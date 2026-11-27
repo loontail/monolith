@@ -15,20 +15,6 @@ export function pushRemote(repo: Pick<RepoState, 'detail'>): RemoteView | undefi
 }
 
 /**
- * The remote of the pull request list (6.13): the upstream's remote, else `origin`, else the only
- * one.
- */
-export function listRemote(repo: Pick<RepoState, 'detail'>): RemoteView | undefined {
-  const remotes = repo.detail?.remotes ?? [];
-  const upstream = repo.detail?.upstream?.remote;
-  return (
-    remotes.find((r) => r.name === upstream) ??
-    remotes.find((r) => r.name === 'origin') ??
-    (remotes.length === 1 ? remotes[0] : undefined)
-  );
-}
-
-/**
  * Opens the sign-in of `repo`'s profile to the host of `remote`. `how.method`: a sign-in that cannot
  * list pull requests starts on an access token; `how.step`: an unknown SSH host key stops there.
  */
