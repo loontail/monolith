@@ -15,7 +15,8 @@
 // first profile alone), `browser-stale` (open pages keep an old setting), `browser-slow` (the profiles
 // are read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no site
 // answer read), `browser-unread` (the status cannot be read), `browser-silent` (no site answers),
-// `browser-flat` (an engine without holes: a picture under menus too).
+// `browser-flat` (an engine without holes: a picture under menus too), `browser-system-fails` (the
+// link dialog's system browser cannot be started).
 
 import {
   identityKey,
@@ -41,7 +42,7 @@ import {
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
 import { ATLAS, BILLING } from './reference';
-import { later, type MockArea } from './registry';
+import { later, okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 const ok = <T>(data: T): BrowserResult<T> => ({ status: 'ok', data });
@@ -864,7 +865,21 @@ export const browserMocks: MockArea = {
     'browser-guard': 'the start guard refuses',
     'browser-two': 'a second browser tab as a profile',
     'browser-flat': 'an engine without holes: a picture under menus and popovers too',
+    'browser-system-fails': 'the system browser cannot be started for a link',
   },
+  // The system browser of the link dialog: nothing opens in the mocks, and it may fail as Windows does
+  // where no program opens web addresses.
+  api: (world) => ({
+    openExternalUrl: async () => {
+      await new Promise<void>((done) => later(300, done));
+      return world.flags.has('browser-system-fails')
+        ? {
+            status: 'error' as const,
+            error: { kind: 'platform' as const, message: 'No application is associated with this address.' },
+          }
+        : okData(null);
+    },
+  }),
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;

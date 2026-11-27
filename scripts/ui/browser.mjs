@@ -601,6 +601,33 @@ export const scenes = {
     await page.locator('[data-link-dialog="refused"]').waitFor();
     await pause(page, 300);
   }),
+  // The system browser opens the link, and the dialog goes; where it cannot start, the dialog says why.
+  'browser-link-system': checked(
+    'browser-link-system',
+    'ref,open:done,tabs:git=atlas+chat,link:https://tracker.example.org/issues/214',
+    async (page) => {
+      await page.locator('[data-link-pane]:not([disabled])').waitFor();
+      await page.locator('[data-link-system]').click();
+      await page.locator('[data-link-dialog]').waitFor({ state: 'detached' });
+      await pause(page, 300);
+    },
+  ),
+  'browser-link-failed': checked(
+    'browser-link-failed',
+    'ref,open:done,tabs:git=atlas+chat,browser-system-fails,link:https://tracker.example.org/issues/214',
+    async (page) => {
+      await page.locator('[data-link-pane]:not([disabled])').waitFor();
+      await page.locator('[data-link-system]').click();
+      await page.locator('[data-link-dialog] [role="alert"]').waitFor();
+      await pause(page, 300);
+      same(
+        'what it says',
+        (await page.locator('[data-link-dialog] [role="alert"]').textContent())?.trim(),
+        'The system browser could not be started: No application is associated with this address.',
+      );
+      same('what has the focus', await focused(page), 'System browser');
+    },
+  ),
   // Settings, Browser profiles in the reference's world, in both themes.
   'browser-profiles-section': mock(
     'ref,open:working,tabs:git=atlas+chat,panel:agents,settings:browserProfiles',
