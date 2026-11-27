@@ -42,6 +42,18 @@ This section wins over every other line of this file and of the other specs that
 
 **BP-1 Browser profiles (M).** All of the above but the final menu face (BR-3), the settings section (BR-4) and the project row (GP-4); in today's look, with mocks, `ref` and gallery entries of the mark, docs (ADR 0023 amended, `docs/design/browser.md`, brief 9.6) and tests. Accept: two profiles keep separate cookies (live); a profile made, renamed, reordered and removed in one window shows so in another; removing one closes its pages and deletes its folder, also after a crash in between; the last one cannot go; a project's choice decides a new tab and goes with the profile; nothing in the tree connects the browser with Git profiles (grep); gate green.
 
+### 0.2 What is true after the quality round (2026-11-27)
+
+These lines win over the rest of this file where they differ (`docs/reports/qa-browser.md`, `br-3.md`, `br-4.md`).
+
+- **Void** (plan R10, R20): B3, 2.11 item 5 ("From an AI account"), 6.2 "Migration of old data", `browser_legacy_move`, `browser_legacy_delete`, `BrowserStatus.legacy` and the search-template migration. None of them exists; an unknown stored value is its default.
+- **Settings** (2.11): "Stay signed in" is the card of Settings › Browser profiles (0.1). Before the status a row shows its spinner, then "… could not be read" with Try again (`RowState`); lists show Settings' three skeleton bars, not a muted "Loading".
+- **Tabs** (2.6, 2.13): the amber dot stands in the chat's 12 px mark column, as drawn, not in the 15 px icon column.
+- **Bar** (2.1): the identity chip is the design system's strip button (padding 8). The address field's edge is in `text` while its input has the focus (CSS, not a state). The zoom value of More is named "125%, Reset zoom".
+- **Failures** that no row or strip says (an answer, Show in folder, a profile change whose row is gone) are the corner's error notices. A folder still held by the browser that just stopped (`0x800700AA`) is `browserFolderInUse`, with Try again.
+- **Sites** (2.3, 2.6): a dialog or a download names its site with the port where it is not the scheme's own ("localhost:8765 says"), as the feature questions do. A refused request's host comes without its port, so the site popover names it only when its hostname is not the page's.
+- **Icons** follow `design-system.md` 2.9: `arrow-down-to-line` for downloads, `laptop-minimal` for this computer and the servers.
+
 ---
 
 ## 1. Current state
