@@ -556,14 +556,18 @@ export class ActivityStore implements SessionPart {
     activity.stopErrors = next;
   }
 
-  /** No end of a task came after its Stop: the live set says whether it still runs. */
+  /**
+   * No end of a task came after its Stop: the live set says whether it still runs. A task only the
+   * live set names runs while the set lists it.
+   */
   #stopUnconfirmed(session: LiveSession, taskId: string): void {
     const activity = session.parts.activity;
     if (!activity.stopping.includes(taskId)) return;
     activity.stopping = activity.stopping.filter((t) => t !== taskId);
     const task = activity.tasks.get(taskId);
-    if (!task || task.status !== 'running') return;
-    if (task.background && !activity.live.ids.includes(taskId))
+    const listed = activity.live.ids.includes(taskId);
+    if (task ? task.status !== 'running' : !listed) return;
+    if (task?.background && !listed)
       activity.put({ ...task, status: 'ended', retry: null, endedAt: Date.now() });
     else
       this.#stopError(activity, taskId, {

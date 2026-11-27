@@ -654,6 +654,32 @@ describe('Stop', () => {
     }
   });
 
+  it('gives up after 10 s on a task only the live set names: why, while the set still lists it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, calls, emit } = await opened();
+      const activity = session.parts.activity;
+      const live = (ids: string[]) =>
+        ev('backgroundTasksChanged', { tasks: ids.map((taskId) => ({ taskId, kind: 'agent' })), ambient: 0 });
+      emit([live(['a5c2', 'x1', 'x2'])]);
+      expect(agentsView(session).find('x1')).toMatchObject({ taskId: 'x1', startedAt: null });
+      await store.activity.stopMany(session, ['x1', 'x2']);
+      expect(calls).toEqual(['stopTask:x1', 'stopTask:x2']);
+      // The set drops the second: it is gone. The first runs on.
+      emit([live(['a5c2', 'x1'])]);
+      vi.advanceTimersByTime(STOP_CONFIRM_MS + 1);
+      expect(activity.stopping).toEqual([]);
+      expect(activity.stopErrors.get('x1')?.code).toBe('stopUnconfirmed');
+      expect(activity.stopErrors.has('x2')).toBe(false);
+      // The Stop works again.
+      expect(await store.activity.stopTask(session, 'x1')).toBe(true);
+      expect(calls).toEqual(['stopTask:x1', 'stopTask:x2', 'stopTask:x1']);
+      expect(activity.stopErrors.has('x1')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('an interrupt leaves background agents running; the chat’s Stop lists what ends first', async () => {
     const { store, session, calls, emit } = await opened();
     emit([ev('userPrompt', { text: 'and explain it' }), ev('statusChanged', { state: 'working' })]);
