@@ -12,6 +12,7 @@
 
 <script lang="ts">
   // A folder or a file of a tree. The tree has the keys; a row is pressed with the mouse.
+  import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { ChevronDown, ChevronRight, File, Folder } from './icons';
@@ -69,7 +70,7 @@
   {#if edit}
     {@render edit()}
   {:else}
-    <span class="min-w-0 flex-1 truncate" use:fullText>{name}</span>
+    <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(name)}</span>
     {@render trailing?.()}
     {#if dirty}
       <span class="mx-0.5 size-2 shrink-0 rounded-full bg-fg" role="img" aria-label={t('ui.unsaved')}></span>

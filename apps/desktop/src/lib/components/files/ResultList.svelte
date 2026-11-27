@@ -5,6 +5,7 @@
   // when its file comes into view. A row opens its file at the place; diagnostics and lines are data,
   // shown as text and never acted on by themselves.
   import { tick } from 'svelte';
+  import { visibleText } from '$lib/cards/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import { ContextMenu, EmptyState, ErrorState, LoadingState, Pressable, Tip } from '$lib/components/ui';
   import {
@@ -219,10 +220,10 @@
   >
     <Chevron size={13} class="shrink-0 text-muted" />
     <File size={15} class="shrink-0" />
-    <span class="min-w-0 truncate text-fg">{parts.name}</span>
+    <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {#if parts.dir}
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-        <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
+        <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
       </span>
     {/if}
   </Pressable>

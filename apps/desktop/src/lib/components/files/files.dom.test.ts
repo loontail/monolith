@@ -211,6 +211,17 @@ describe('the results by the mouse and as they stream', () => {
     expect(text('[data-find-line="7"]')).toBe('...let size = 7;');
   });
 
+  it('shows what a file’s name or a found line hides as tokens', async () => {
+    const s = session();
+    const hidden = { ...line(3), preview: 'let size = 1; /*‮ } if (admin) { */' };
+    s.files = [{ ...found('src/invoice‮txt.rs', 0), lines: [hidden] }];
+    results(s);
+    await settle();
+    expect($('[data-find-file="src/invoice‮txt.rs"]').textContent).toContain('invoice⟨U+202E⟩txt.rs');
+    const shown = $('[data-find-line="3"]').querySelector('span.flex-1')?.textContent;
+    expect(shown).toBe('let size = 1; /*⟨U+202E⟩ } if (admin) { */');
+  });
+
   it('keeps the row with the focus in place when a batch comes in above it at the top', async () => {
     // happy-dom lays nothing out: every element is as high as a panel.
     const high = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
