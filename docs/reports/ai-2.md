@@ -84,3 +84,22 @@ Deviation: Stop and "Cancel this schedule" keep the real `disabled` (the design 
 | vitest `activity`, `agents`, `components/agents`, `components/shell`, `stores`, `chat/activity`, `quit` | 30 files, 429 passed (then 12 of `components/agents` with the Finished test) |
 | `ref:one`, `ref:work`, `ref-light:*`, `agents-*` both themes, `agents-stop-all-done`, `agents-stop`, `agents-keys` (Vite dev mocks, 1590) | all pass their sizes; looked at beside the pictures |
 | Edge, keys on Stop this agent, Stop this command, Cancel this schedule | the focus is on "All agents" at 80 ms and after; Esc shows the list |
+
+## After the dependencies landed
+
+AI-1, SH-2 and CH-1 are on `main`. Merged `main` cc2d8ad7 (CH-1 as it landed, which adds nothing since this branch's last merge of `task/ch-1` but merges of main; FE-2, GP-3, GT-4), then 16cb2b64 (FE-4).
+
+- One conflict, `shell/registry.ts` (imports): the Files panel is FE-2's `files/FilesPanel`, `panels/marks` gives `contextMark` only (`agentsMark` stays deleted), the Agents line stays this package's beside FE-2's `tip`. The comments of `PANELS` and `panels/state.svelte.ts` name only CT-1 now: the Agents panel is its own area.
+- `ui-debt.json`: `main` lowered `max` to 73 with the four `components/activity` files still listed; they are deleted here, so `max` is 69 (`scripts/ui-debt.test.mjs`).
+- Nothing of the panel had to change: CH-1's `StepRow`/`StepDetails`, SH-2's panel host (`RightPanel` with FE-2's tooltip of the name; the Agents panel has none) and AI-1's fields fit as they are. No Rust or IPC change; `bindings.ts` is up to date.
+- Nothing of this package had waited for a dependency. CH-1's report lists "reveal from the Agents panel's own rows (AI-2)" as waiting: agents-inbox 2.1 and 2.2 draw no way from the panel into the transcript, and section 3 removes the Activity tab's "Show in chat" with `SessionActivity.reveal` and `ActivityStore.reveal`. The panel therefore calls no reveal, and `sessions.reveal(id, { key })` has no caller but `chat/reveal.dom.test.ts` (follow-up below).
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1 -Fast` (after both merges) | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` (after both merges) | up to date |
+| `pnpm -C apps/desktop test` | 2846 of 2847 with the gate running beside it: `browser/face.dom.test.ts` timed out at 5 s and passes alone (24); viewers 93 passed. Before `cargo build -p fake-lsp` the slot's stale binary failed `lsp/e2e.test.ts` (FE-2's references); rebuilt, 19 pass |
+| `node --test scripts/*.test.mjs` | 79 passed (after the `max` fix) |
+| `agents-*` both themes, `agents-stop-all-done`, `agents-stop`, `agents-keys`, `agents-started`, `ref:work`, `ref:one`, `ref-light:work`, `ref-light:one` (Vite dev mocks, 1590), after each merge | all pass their sizes; looked at beside the pictures: as before |
+
+Follow-ups added: `sessions.reveal(id, { key })` (CH-1) is for the chat area to keep as an API or remove; if the panel should lead into the transcript, the design has to draw where (agents-inbox 2.2).
