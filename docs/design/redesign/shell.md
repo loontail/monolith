@@ -143,7 +143,7 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 | `browser` | `browser:<uuid>` or `browser:<base>\|<path>` | `globe`; `file` for a local page; `eyeoff` for Private | page title, "New tab" while empty | yes | HTML file: yes; web page: none | no |
 
 - Tab: height 30, padding 0 11, gap 8, radius 6, max-width 230, min-width 96 (chat 120), one line with ellipsis. Colours: `textMuted`; hover `text`; active `selected` + `text`. Font 13.5 in all states.
-- Close mark: 20 x 20 at right 5, top 5, radius 5, icon `x` 13; on the active tab (padding-right 29) and on hover of any closable tab (there on a `selected` ground so the title does not show through). Its hover: `hover` + `text`. Label "Close <name>". Middle click and Delete (focused tab) close too.
+- Close mark (`TabClose`): 20 x 20 at right 5, top 5, radius 5, icon `x` 13, in the tab's colour; on the active tab (padding-right 29) and on hover of any closable tab (there on a `selected` ground so the title does not show through). Its hover: `hover` + `text`. It is for the pointer and has no name: the tab says that Delete closes it. Middle click and Delete (focused tab) close too.
 - **Marks.** Chat tab: its state mark. Browser tab: amber dot in place of the icon while its page asks something, on screen or not. File tab with unsaved edits: an 8 px `text` dot where the close mark is, the mark on hover (extension: without it edits are lost unseen). Preview tabs (a single click in Files): italic title, replaced by the next preview, kept by a double click, an edit or Enter (extension, existing behaviour). No other marks: the agent mark, favicons, identity dots, "diff" and repository hints go.
 - Two open file tabs with one name: the parent folder follows in `textFaint` ("lib.rs pty"). Extension.
 - Tooltips: chat "<title>, <project>"; git and file the full path; browser the address; none for new and inbox.
@@ -160,7 +160,7 @@ Nothing else lives in the title bar: no search, Inbox, warnings, bypass or runni
 - **Too many tabs:** tabs shrink to their minimum, then the strip scrolls (wheel, active tab into view) and a 30 x 30 button with icon `down` 15 ("All tabs") appears before the +. Its menu lists every tab with its icon. No number.
 - At most 60 tabs: past that the least recent clean file or preview tab closes; a tab with unsaved edits, Git and browser tabs never close by themselves.
 - A tab of a project that is removed closes (unsaved edits ask first).
-- Roving tabindex: Left/Right move, Home/End, Enter or Space activates, Delete closes, Shift+F10 opens the menu. The close mark is a `<button tabindex="-1">` inside a `div role="tab"`.
+- Roving tabindex: Left/Right move, Home/End, Enter or Space activates, Delete closes, Shift+F10 opens the menu. The close mark is no button: a `div role="tab"` is one control (a button in it would be a control in a control), so the mark is `aria-hidden`, never takes the focus, and the tab announces Delete (`aria-keyshortcuts`).
 
 ### 2.4 + menu (`plus`, `plusf`, `plusg`)
 

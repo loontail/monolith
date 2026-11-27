@@ -96,6 +96,8 @@ describe('a tab', () => {
     expect(tab('git:p1').querySelector('button')).toBeNull();
     expect(tab('git:p1').getAttribute('aria-keyshortcuts')).toBe('Delete');
     expect(tab('chat').hasAttribute('aria-keyshortcuts')).toBe(false);
+    // In the tab's colour: `fg` on the active tab and under the pointer, as drawn.
+    expect(close?.classList).toContain('text-current');
     await click(close as HTMLElement);
     expect(ids()).toEqual(['chat', A]);
     // It closed without coming on screen first.

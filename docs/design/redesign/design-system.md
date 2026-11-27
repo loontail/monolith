@@ -570,6 +570,8 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 
 `Divider { vertical? | label? }`: 1 px `line`; vertical 1 x 20, margin 0 6; with a label: 12.5 `muted` between two lines, gap 14 ("Continued in Claude Personal, 19:42").
 
+`TabClose { onclose }`: a closable tab's close mark (window tabs, terminal tabs): 20 x 20, radius 5, icon `x` 13, in the tab's own colour, hover `hover` + `fg`, pressed within a 24 px hit area. It is no button and is `aria-hidden`: a tab is one control (a button inside `role="tab"` is a control in a control, axe `nested-interactive`), and the keyboard and screen readers close it with Delete, which the tab announces (`aria-keyshortcuts`). It never takes the focus, and its press does not reach the tab.
+
 `ResizeHandle { axis; value; min; max; default; onchange }`: 6 px hit area on the edge, 1 px `line-strong` while hovered or dragged, 2 px `primary` (the focus ring's colour) while the keys have it; arrows move by 16, Home and End go to the ends, double click restores.
 
 #### Identity and marks
@@ -726,6 +728,7 @@ Added by the areas after this listing, in `ui/` beside the others (DS-4 recorded
 | `KidList` | The rows that hang off the row above (`KidRow`s), no line between them and it | DS-3 |
 | `Lightbox { open; label; src; failed?; onprev?; onnext?; onclose; actions? }` | A picture over the dimmed app, at most 92 % of the window; arrows step, Esc and a click outside close | CH-1 |
 | `PickList.Add`, `PickList.Failed` | The add row and the failed state of a pick list | DS-3 |
+| `TabClose { onclose }` | A closable tab's close mark, for the pointer only: no button, `aria-hidden` (Bars, tabs, dividers) | DS-4 |
 | `Tooltip.Provider` | The page's one tooltip layer (`TipLayer`) around the app | DS-2 |
 
 Every `AccountAvatar` takes `letterGround` too, so a stored colour of the rings (teal #12877d, 4.39:1 under white) carries its letter at 4.5:1.

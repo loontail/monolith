@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A tab's close mark (design-system.md 2.1 rule 10, 2.6): the 20 px icon button's look, pressed
-  // within 24 px, for the pointer only. A tab is one control to the keyboard and to a screen reader,
+  // A tab's close mark (design-system.md 2.1 rule 10, 2.6): the 20 px icon button's look in the
+  // tab's own colour, pressed within 24 px, for the pointer only. A tab is one control to the keyboard and to a screen reader,
   // which close it with Delete (`aria-keyshortcuts` on the tab): a button inside it would be a
   // control in a control (axe `nested-interactive`), so the mark is no button and no part of the
   // accessibility tree. It never takes the focus, and its press does not reach the tab.
@@ -15,7 +15,7 @@
   {...rest}
   aria-hidden="true"
   class={cn(
-    'relative inline-grid size-5 shrink-0 place-items-center rounded-sm text-muted transition-colors select-none hit-area hover:bg-hover hover:text-fg active:veil-pressed',
+    'relative inline-grid size-5 shrink-0 place-items-center rounded-sm text-current transition-colors select-none hit-area hover:bg-hover hover:text-fg active:veil-pressed',
     className,
   )}
   onpointerdown={(e) => e.stopPropagation()}
