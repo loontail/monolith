@@ -1,8 +1,9 @@
 <script lang="ts">
   // One agent, or one workflow (docs/design/redesign/agents-inbox.md 2.2): how it stands; its card
   // (tokens, time, model, who started it); what it was asked; a workflow's planned phases; its steps,
-  // newest first; its report once it ended; and Stop while the CLI knows it running. Esc goes back to
-  // the list and never reaches the chat.
+  // newest first ("No steps yet" only while an agent works, before its first call); its report once
+  // it ended; and Stop while the CLI knows it running. Esc goes back to the list and never reaches
+  // the chat.
   import { ticking } from '$lib/agents/clock.svelte';
   import {
     agentTime,
@@ -120,7 +121,7 @@
     </CardList>
   {/if}
 
-  {#if !workflow || steps.length > 0}
+  {#if steps.length > 0 || (working && !workflow)}
     <CardList label={t('agents.card.steps')} data-agent-steps>
       {#if steps.length === 0}
         <p class="flex min-h-9 items-center px-[13px] text-row text-muted">{t('agents.steps.none')}</p>

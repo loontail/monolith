@@ -245,6 +245,17 @@ describe('one agent', () => {
     expect(document.querySelector('[data-agent-stop]')).toBeNull();
   });
 
+  it('shows its steps while it works, "No steps yet" before the first, none once it ended without', async () => {
+    const { id, emit } = await panel();
+    ui.showAgent(id, 'a2');
+    await settle();
+    expect(text('[data-agent-steps]')).toContain('No steps yet');
+    emit([ev(id, 'taskEnded', { taskId: 'a2', toolUseId: 'c2', status: 'completed', summary: '' })]);
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Finished');
+    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+  });
+
   it('a command reads its output for the click, says where it is cut, and stops on the click', async () => {
     const { id } = await panel();
     ui.showAgent(id, 'b1');
