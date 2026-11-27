@@ -2,7 +2,7 @@
 // it, every state of the page and of a row, Remove, the question before the user's own setup, and Add
 // with each of its kinds.
 
-import { expectQuestionStays, expectSafeFocus, mock, pause, ref } from './lib.mjs';
+import { checked, expectQuestionStays, expectSafeFocus, mock, pause, ref, same } from './lib.mjs';
 
 const page_ = '[data-settings-page]';
 const row = (id) => `[data-tool-row="${id}"]`;
@@ -208,6 +208,37 @@ export const scenes = {
     await page.locator('[data-tools-entry]').first().waitFor();
     await pause(page, 300);
   }),
+
+  // The dialog is centred as it opens, then keeps its top: the segments stay under the pointer as
+  // the kind changes, and the field under the caret as the search asks and its results come.
+  'stools-add-steady': checked(
+    'stools-add-steady',
+    'ref,open:working,tabs:git=atlas+chat,panel:agents,settings:tools',
+    async (page) => {
+      await page.locator(row('server:browser')).waitFor();
+      await add(page);
+      const top = (at) => page.locator(at).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      const segments = `${ADD} [role="radiogroup"]`;
+      const field = '[data-tools-find] input';
+      const at = await top(segments);
+      for (const kind of ['Skill', 'Plugin', 'Hook', 'MCP server']) {
+        await page.locator(ADD).getByRole('radio', { name: kind, exact: true }).click();
+        await pause(page, 400);
+        same(`the segments on ${kind}`, await top(segments), at);
+      }
+      const fieldAt = await top(field);
+      await page.locator(field).fill('weather');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-tools-allow]').waitFor();
+      await pause(page, 300);
+      same('the field while the search asks', await top(field), fieldAt);
+      await page.locator('[data-tools-allow] button').click();
+      await page.locator('[data-tools-entry]').first().waitFor();
+      await pause(page, 300);
+      same('the field with the results', await top(field), fieldAt);
+      same('the segments with the results', await top(segments), at);
+    },
+  ),
 
   // Add, Skill and Hook: their forms.
   ...both('stools-add-skill', '', async (page) => {
