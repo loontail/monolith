@@ -5,9 +5,11 @@
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, cleanup, click, show } from '$lib/components/ui/dom';
+import { git } from '$lib/git';
 import { gitBindings, useGitApi } from '$lib/git/api';
 import { fakeGitApi, fileDiff, ok } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
+import { targetId } from '$lib/layout/strip';
 import { type EditLike, turnFiles } from '$lib/chat/turnFiles';
 import type { StructuredResult } from '$lib/chat/events';
 import type { Resolved } from '$lib/workspace/links';
@@ -88,12 +90,16 @@ afterEach(async () => {
 });
 
 describe('Changed files', () => {
-  it('opens the one file in Diff where git shows a change of it', async () => {
+  it('opens the one file in Diff against the last commit where git shows a change of it', async () => {
     changed();
+    // A row of the Changes panel opened this file's staged side before.
+    const tab = targetId('file', resolved('src/main.rs').target);
+    git.setDiffSource(tab, { kind: 'staged', from: null });
     const open = mount([edit('t1', MAIN, 12)], { [MAIN]: resolved('src/main.rs') });
     await click('[data-changed-files]');
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
     expect(open.mock.calls[0]).toEqual([resolved('src/main.rs'), null, { mode: 'diff', keep: true }]);
+    expect(git.diffSource(tab).kind).toBe('head');
   });
 
   it('opens it in Edit at the first line the turn changed where git shows none', async () => {

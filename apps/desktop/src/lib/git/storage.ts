@@ -1,6 +1,6 @@
 // What the Git views keep in the webview's storage (docs/design/redesign/git.md 5.1): the repository
-// picked in each project and the commit messages that were not used yet. One record, written 300 ms
-// after the last change; the entries that were used last are kept.
+// picked in each project, the commit messages that were not used yet, and whether diffs show split.
+// One record, written 300 ms after the last change; the entries that were used last are kept.
 
 export const GIT_KEY = 'monolith.git.v1';
 export const SAVE_MS = 300;
@@ -27,6 +27,7 @@ export class GitStorage {
   readonly #store: Store | null;
   readonly #picked: Map<string, string>;
   readonly #drafts: Map<string, string>;
+  #split: boolean;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(store: Store | null = GitStorage.#own()) {
@@ -34,6 +35,7 @@ export class GitStorage {
     const record = this.#read();
     this.#picked = texts(record.picked);
     this.#drafts = texts(record.drafts);
+    this.#split = record.split === true;
   }
 
   static #own(): Store | null {
@@ -74,6 +76,16 @@ export class GitStorage {
     this.#save();
   }
 
+  /** Diffs of the Git tab show the two sides beside each other. */
+  split(): boolean {
+    return this.#split;
+  }
+
+  setSplit(on: boolean): void {
+    this.#split = on;
+    this.#save();
+  }
+
   #save(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.flush(), SAVE_MS);
@@ -88,6 +100,7 @@ export class GitStorage {
       v: 1,
       picked: Object.fromEntries(this.#picked),
       drafts: Object.fromEntries(this.#drafts),
+      split: this.#split,
     };
     try {
       this.#store?.setItem(GIT_KEY, JSON.stringify(record));
