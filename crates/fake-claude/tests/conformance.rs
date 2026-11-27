@@ -26,7 +26,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use monolith_adapter_claude::stream::{ControlIn, StreamMapper};
-use monolith_core::{SessionId, Timestamp};
+use monolith_core::{EventKind, SessionId, Timestamp};
 use serde_json::{Value, json};
 
 /// Event kinds, and top-level fields, per frame key.
@@ -678,4 +678,33 @@ fn real_and_fake_frames_give_the_same_event_kinds() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// CH-1: the turns the API refuses, as the mapper reads them.
+#[test]
+fn a_refused_turn_says_why_and_its_sentence_is_marked() {
+    let mut c = Fake::start(&[], &[]);
+    c.initialize();
+    let mut mapper = StreamMapper::new(SessionId::new("conformance"));
+    let mut read = 0;
+    for (words, cause, window, code) in [
+        ("limit-hit", "limit", Some("five_hour"), "rate_limit"),
+        ("read limit-hit-weekly", "limit", Some("seven_day"), "rate_limit"),
+        ("auth-error", "auth", None, "authentication_failed"),
+        ("overloaded", "overloaded", None, "server_error"),
+    ] {
+        c.user(words);
+        c.result();
+        let events: Vec<_> = c.seen[read..].iter().flat_map(|f| mapper.map(f, Timestamp(0)).events).collect();
+        read = c.seen.len();
+        let failed = &events.iter().find(|e| e.kind == EventKind::TurnFailed).unwrap().payload;
+        assert_eq!(failed["cause"], cause, "{words}");
+        assert_eq!(failed["limit"]["window"].as_str(), window, "{words}");
+        assert_eq!(failed["limit"]["resetsAt"].is_i64(), window.is_some(), "{words}");
+        let sentence = events.iter().find(|e| e.payload.get("apiError").is_some()).unwrap();
+        assert_eq!((&sentence.kind, &sentence.payload["apiError"]), (&EventKind::AgentText, &json!(code)));
+        assert_eq!(sentence.payload["text"], failed["message"], "{words}");
+    }
+    c.user("hello");
+    assert_eq!(c.result()["is_error"], false, "the next turn runs");
 }

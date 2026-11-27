@@ -1,11 +1,11 @@
-// The Activity view's model (docs/design/activity.md, W3-01a): the activity line's state in
-// ux-audit P0-2's precedence, the Running tree of the CLI's tasks (by `parentTaskId`,
-// orchestration §4), the Finished list (the last 50), the foreground calls that may move to
-// the background, and the counts of background work (from the CLI's live set, never from
-// start and end pairs, brief §8.5). Pure functions over what the stores hold; the views
-// tick the clock. Nothing here writes anything.
+// The Activity view's model (docs/design/activity.md, W3-01a): the Running tree of the CLI's
+// tasks (by `parentTaskId`, orchestration §4), the Finished list (the last 50), the
+// foreground calls that may move to the background, and the counts of background work (from
+// the CLI's live set, never from start and end pairs, brief §8.5). Pure functions over what
+// the stores hold; the views tick the clock. Nothing here writes anything.
 
 import { agentFacts } from '$lib/chat/cards';
+import { MOVABLE_TOOLS } from '$lib/chat/live';
 import type { LiveTask, ScheduledJob, TaskKind } from '$lib/chat/events';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
@@ -42,102 +42,20 @@ export function commandStopsAt(startedAt: number, timeoutMs: number | null): num
   return startedAt + Math.min(BACKGROUND_LIMIT_MAX_MS, Math.max(BACKGROUND_LIMIT_MS, timeoutMs ?? 0));
 }
 
-/** "Run in background" shows once a foreground Bash or Agent call ran this long (ux-patterns §2). */
-export const RUN_IN_BACKGROUND_AFTER_MS = 2_000;
-
-/** The calls the CLI can move to the background (`background_tasks`, Ctrl+B). */
-const MOVABLE_TOOLS = new Set(['Bash', 'PowerShell']);
-
-/** What the activity line says, highest precedence first (ux-audit P0-2). */
-export type LineState =
-  /** A card waits for the user: "Waiting for you · Bash [Show]". */
-  | { kind: 'waiting'; tool: string; requestId: string; count: number }
-  /** A main-thread tool call runs: "Running cargo test · 41s". */
-  | { kind: 'tool'; item: ToolItem; since: number }
-  /** A foreground subagent runs: "Agent Explore · 3 tools · 12s". */
-  | { kind: 'agent'; item: SubagentItem; since: number }
-  /** "Thinking · 14s · ~2.3k tokens". */
-  | { kind: 'thinking'; since: number; tokens: number | null }
-  /** "Writing · ↓ 840 tokens". */
-  | { kind: 'writing'; tokens: number }
-  | { kind: 'compacting' }
-  /** "Retrying 2/10 in 8s". */
-  | { kind: 'retrying'; attempt: number | null; max: number | null; at: number | null }
-  /** "1 message queued". */
-  | { kind: 'queued'; count: number }
-  /** Nothing more specific: "Working 14s · ↓ 3.4k tokens" (wave 1's indicator). */
-  | { kind: 'working'; since: number | null; tokens: number };
-
-export interface LineFacts {
-  /** A turn runs (Send is Stop). */
-  working: boolean;
-  /** The open cards, oldest first: their request and the tool they ask about. */
-  cards: readonly { requestId: string; tool: string }[];
-  /** The timeline's top-level items. */
-  items: readonly ChatItem[];
-  turnStartedAt: number | null;
-  turnOutput: number;
-  retrying: { attempt: number | null; maxRetries: number | null; at?: number | null } | null;
-  queued: number;
-}
-
 /** The items of the turn that runs now: after the last user message, footer or failure. */
 export function currentTurn(items: readonly ChatItem[]): readonly ChatItem[] {
   for (let i = items.length - 1; i >= 0; i--) {
     const kind = items[i]?.kind;
-    if (kind === 'user' || kind === 'turn' || kind === 'failed') return items.slice(i + 1);
+    if (kind === 'user' || kind === 'turn' || kind === 'failed' || kind === 'stopped')
+      return items.slice(i + 1);
   }
   return items;
-}
-
-function findLast<T extends ChatItem>(items: readonly ChatItem[], test: (i: ChatItem) => i is T): T | null {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item && test(item)) return item;
-  }
-  return null;
 }
 
 const runningTool = (i: ChatItem): i is ToolItem =>
   i.kind === 'tool' && i.parent === null && i.phase === 'running' && !i.waiting && !i.provisional;
 const runningAgent = (i: ChatItem): i is SubagentItem =>
   i.kind === 'subagent' && i.phase === 'running' && !i.background;
-
-/** Compaction runs: the turn's last compaction notice is its start. */
-function compacting(turn: readonly ChatItem[]): boolean {
-  for (let i = turn.length - 1; i >= 0; i--) {
-    const item = turn[i];
-    if (item?.kind === 'notice' && (item.notice === 'compacting' || item.notice === 'compacted'))
-      return item.notice === 'compacting';
-  }
-  return false;
-}
-
-/** The line's state, or null when no turn runs and no card waits. */
-export function lineState(f: LineFacts): LineState | null {
-  const card = f.cards[0];
-  if (card) return { kind: 'waiting', tool: card.tool, requestId: card.requestId, count: f.cards.length };
-  if (!f.working) return null;
-  const turn = currentTurn(f.items);
-  const tool = findLast(turn, runningTool);
-  if (tool) return { kind: 'tool', item: tool, since: tool.startedAt };
-  const agent = findLast(turn, runningAgent);
-  if (agent) return { kind: 'agent', item: agent, since: agent.startedAt };
-  const last = turn.at(-1);
-  if (last?.kind === 'thinking' && last.streaming)
-    return { kind: 'thinking', since: last.startedAt, tokens: last.tokens };
-  if (last?.kind === 'text' && last.streaming) return { kind: 'writing', tokens: f.turnOutput };
-  if (compacting(turn)) return { kind: 'compacting' };
-  if (f.retrying)
-    return {
-      kind: 'retrying',
-      attempt: f.retrying.attempt,
-      max: f.retrying.maxRetries,
-      at: f.retrying.at ?? null,
-    };
-  if (f.queued > 0) return { kind: 'queued', count: f.queued };
-  return { kind: 'working', since: f.turnStartedAt, tokens: f.turnOutput };
-}
 
 /** Background work by kind, as the line and the tab header count it. */
 export interface Count {
@@ -261,11 +179,6 @@ export function foregroundCalls(
       out.push({ toolUseId: item.key, kind: 'agent', item, since: item.startedAt });
   }
   return out;
-}
-
-/** Whether "Run in background" applies to a running call now. */
-export function canMoveToBackground(since: number, now: number): boolean {
-  return now - since >= RUN_IN_BACKGROUND_AFTER_MS;
 }
 
 /** What a task row shows besides its name. */

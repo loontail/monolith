@@ -8,8 +8,10 @@ import {
   openChatMenu,
   openModeMenu,
   openSessionDetails,
+  openWork,
   pause,
   pickChip,
+  step,
   startFromHome,
   typeInComposer,
 } from './lib.mjs';
@@ -85,13 +87,12 @@ export const scenes = {
   'chat-attach-failed': mock('attach-failed,open:m1', (page) => pause(page, 900)),
   'chat-attach-reload': mock('attach-failed,open:m1', async (page) => {
     await pause(page, 900);
-    await page.getByRole('button', { name: 'Reload' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 900);
   }),
   'chat-queued': mock('demo,queued,open:m1', async (page) => {
     await pause(page, 1600);
-    await page.locator('[data-queued-actions]').first().scrollIntoViewIfNeeded();
-    await page.locator('[data-queued-actions] button').first().hover();
+    await page.locator('[data-queue-row] button').first().hover();
     await pause(page, 500);
   }),
   'chat-queued-taken-back': mock('demo,queued,open:m1', async (page) => {
@@ -303,7 +304,8 @@ export const scenes = {
   }),
   'ext-chips': mock('demo,ext,open:m1', async (page) => {
     await pause(page, 1200);
-    await page.locator('[data-subagent] button[aria-expanded]').last().click();
+    await openWork(page);
+    await step(page, 'agent').last().scrollIntoViewIfNeeded();
     await pause(page, 500);
   }),
   'home-chips': mock('demo', (page) => pause(page, 900)),

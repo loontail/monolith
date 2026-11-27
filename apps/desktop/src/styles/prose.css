@@ -14,14 +14,15 @@
 .md.md-muted {
   color: var(--fg-muted);
 }
+.md :is(p, ul, ol, blockquote, .md-table, .md-code) {
+  margin: 0 0 8px;
+}
+/* After the margins above, which weigh as much: nothing stands out of the text's box. */
 .md > :first-child {
   margin-top: 0;
 }
 .md > :last-child {
   margin-bottom: 0;
-}
-.md :is(p, ul, ol, blockquote, .md-table, .md-code) {
-  margin: 0 0 8px;
 }
 .md :is(li, blockquote) > :last-child {
   margin-bottom: 0;
@@ -85,34 +86,19 @@
   border-top: 1px solid var(--line);
   margin: 14px 0;
 }
-.md code.md-inline,
-.md .md-path {
-  font-family: var(--font-mono);
-  font-size: max(12px, 0.9em);
-  font-variant-ligatures: none;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--selected);
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-/* A code span that names a file of the chat: a link to its tab. */
-.md .md-path,
-.path-link {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--fg) 28%, transparent);
-  text-underline-offset: 3px;
+/* A code span that names a file of the chat, and any other path: a link to its tab. */
+:is(.md-path, .path-link) {
   cursor: pointer;
+  text-underline-offset: 3px;
 }
-.md .md-path:hover,
-.path-link:hover {
-  text-decoration-color: var(--fg);
+:is(.md-path, .path-link):is(:hover, :focus-visible) {
+  text-decoration: underline;
 }
 /* A local image in Markdown, and formulas (KaTeX draws them; until then, or when it refuses
    one, the source shows). */
 .md .md-image {
   display: inline-block;
-  max-width: min(100%, 560px);
+  max-width: 100%;
   max-height: 360px;
   border: 1px solid var(--line);
   border-radius: 8px;
