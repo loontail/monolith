@@ -4,7 +4,7 @@
 //! Paths go to git on stdin, as literal pathspecs; a folder's name would take everything in it
 //! along, so callers name files.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{is_commit_id, plain_path};
 use crate::invocation::Kind;
 use crate::locks;
-use crate::run::{Git, GitError, LONG_READ_TIMEOUT, WriteRun};
+use crate::native_path;
+use crate::run::{Git, GitError, LONG_READ_TIMEOUT, RunOut, WriteRun};
 
 /// Paths named on one command line, and their bytes (the whole index is listed otherwise).
 const NAMED_PATHS: usize = 300;
@@ -56,6 +57,28 @@ pub(crate) fn check_paths(paths: &[String]) -> Result<(), GitError> {
 
 const FROM_STDIN: [&str; 2] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
 
+/// Git's own lines of an `add` that left out a path too long for Windows and went on (it ends with
+/// 0): `<path>: Filename too long` of a file, `warning: could not open directory '<folder>/':
+/// Filename too long` of what is in a folder. Only the lines about one of `paths` (or what is in or
+/// around one of them) count: a hook's own git says the same of other files, and a warning that
+/// quotes a name holding the words says nothing of what was left out.
+fn left_out(said: &str, paths: &[String]) -> bool {
+    let under = |inner: &str, outer: &str| inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('/'));
+    let about = |named: &str, folder: bool| {
+        let named = named.trim_end_matches('/');
+        paths.iter().map(|p| p.trim_end_matches('/')).any(|p| {
+            // A folder git could not open makes every path in it too long as well.
+            named == p || under(named, p) || folder && under(p, named)
+        })
+    };
+    said.lines().filter_map(|l| l.trim_end_matches('\r').strip_suffix(": Filename too long")).any(|named| {
+        match named.strip_prefix("warning: could not open directory '") {
+            Some(folder) => folder.strip_suffix('\'').is_some_and(|f| about(f, true)),
+            None => about(named, false),
+        }
+    })
+}
+
 /// `ls-files --stage -z`.
 fn entries(bytes: &[u8]) -> Vec<IndexEntry> {
     let entry = |record: &[u8]| {
@@ -92,15 +115,73 @@ fn index_info<'a>(
 impl Git {
     /// A command that takes `paths` on stdin.
     fn with_paths(&self, dir: &Path, args: &[&str], paths: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
+        self.run_with_paths(dir, args, paths, run).map(drop)
+    }
+
+    /// [`Git::with_paths`] with what git said.
+    fn run_with_paths(
+        &self,
+        dir: &Path,
+        args: &[&str],
+        paths: &[String],
+        run: &WriteRun<'_>,
+    ) -> Result<RunOut, GitError> {
         check_paths(paths)?;
         let args: Vec<&str> =
             ["--literal-pathspecs"].into_iter().chain(args.iter().copied()).chain(FROM_STDIN).collect();
-        self.write_locked(dir, &args, Some(&nul_list(paths)), run).map(drop)
+        self.write_locked(dir, &args, Some(&nul_list(paths)), run)
     }
 
-    /// Stages files (a deleted one as deleted).
+    /// Stages files (a deleted one as deleted). A file `add` left out because its path is too long
+    /// for Windows is the failure `longPath` (git only warns of it): the user allows long paths, and
+    /// stages again.
     pub fn stage(&self, dir: &Path, paths: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
-        self.with_paths(dir, &["add", "-A"], paths, run)
+        let out = self.run_with_paths(dir, &["add", "-A"], paths, run)?;
+        if !self.long_paths(dir) && left_out(&out.stderr, paths) {
+            return Err(out.refusal());
+        }
+        self.stage_clashing(dir, paths, run)
+    }
+
+    /// A repository made where case counts can track names that differ only in case (`README.md`
+    /// and `readme.md`), and a folder that ignores case holds one file for both. Git that ignores
+    /// case too (`core.ignorecase`) takes such a name for the other one and stages nothing, with
+    /// exit 0: each of `paths` among them takes what the file holds, by its own name.
+    fn stage_clashing(&self, dir: &Path, paths: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
+        if self.checkout(dir)?.config.bool("core.ignorecase") != Some(true) {
+            return Ok(());
+        }
+        let args = ["ls-files", "--stage", "-z"];
+        let all = entries(&self.execute(self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT))?.ok()?.stdout);
+        let mut names: HashMap<String, usize> = HashMap::new();
+        for e in all.iter().filter(|e| e.stage == 0) {
+            *names.entry(e.path.to_lowercase()).or_default() += 1;
+        }
+        let asked: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let there: Vec<&IndexEntry> = all
+            .iter()
+            .filter(|e| e.stage == 0 && names.get(&e.path.to_lowercase()).is_some_and(|n| *n > 1))
+            // A file's content: a link or a submodule is no file to hash.
+            .filter(|e| matches!(e.mode.as_str(), "100644" | "100755"))
+            .filter(|e| asked.contains(e.path.as_str()) && dir.join(native_path(&e.path)).is_file())
+            .collect();
+        if there.is_empty() {
+            return Ok(());
+        }
+        // One path per line: a name of the repository has no line break.
+        let list: String = there.iter().map(|e| format!("{}\n", e.path)).collect();
+        let out = self.write(dir, &["hash-object", "-w", "--stdin-paths"], Some(list.as_bytes()), run)?;
+        let text = out.text();
+        let oids: Vec<&str> = text.lines().collect();
+        if oids.len() != there.len() || !oids.iter().all(|o| is_commit_id(o)) {
+            return Err(GitError::Parse { command: "hash-object".into(), detail: "expected an id per file".into() });
+        }
+        let change: Vec<(String, Option<IndexEntry>)> = there
+            .into_iter()
+            .zip(oids)
+            .map(|(e, oid)| (e.path.clone(), Some(IndexEntry { oid: oid.to_string(), ..e.clone() })))
+            .collect();
+        self.put_index(dir, &change, run)
     }
 
     /// Stages the removal of files whose names are folders now (`add` would take what is in the
@@ -522,5 +603,118 @@ mod tests {
         git.stage(&repo, &path, &go().run()).unwrap();
         freed.join().unwrap();
         assert_eq!(code(&git, &repo, "x.txt").as_deref(), Some("A."));
+    }
+
+    #[test]
+    fn only_gits_own_words_of_a_path_it_left_out_fail_a_stage() {
+        let tracked = "deep/folder/f.txt: Filename too long";
+        let folder = "warning: could not open directory 'deep/folder/': Filename too long";
+        let cases: &[(&str, &[&str], bool)] = &[
+            (tracked, &["deep/folder/f.txt"], true),
+            ("deep/folder/f.txt: Filename too long\r", &["deep/"], true),
+            (folder, &["deep"], true),
+            (folder, &["deep/folder"], true),
+            (folder, &["deep/folder/new/u.txt"], true),
+            ("Filename too long.txt: Filename too long", &["Filename too long.txt"], true),
+            // Of other files: a hook's own git says the same.
+            (tracked, &["short.txt"], false),
+            (tracked, &["deep/folder/f"], false),
+            (folder, &["deeper.txt", "dee", "deep/folder2/x.txt"], false),
+            ("warning: unable to access 'deep/.gitignore': Filename too long", &["deep"], false),
+            ("echo deep/folder/f.txt: Filename too long!", &["deep"], false),
+            // A name that holds the words.
+            (
+                concat!(
+                    "warning: in the working copy of 'Filename too long.txt', ",
+                    "LF will be replaced by CRLF the next time Git touches it"
+                ),
+                &["Filename too long.txt"],
+                false,
+            ),
+        ];
+        for (said, paths, expected) in cases {
+            let paths: Vec<String> = paths.iter().map(|p| (*p).to_string()).collect();
+            assert_eq!(left_out(said, &paths), *expected, "{said} of {paths:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_whose_name_holds_the_words_of_a_long_path_stages() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        // Git for Windows' own default: it warns of the line ends it will change, by the name.
+        git_ok(&git, &repo, &["config", "core.autocrlf", "true"]);
+        let name = "Filename too long.txt".to_string();
+        std::fs::write(repo.join(&name), "one\n").unwrap();
+        git.stage(&repo, std::slice::from_ref(&name), &go().run()).unwrap();
+        assert_eq!(code(&git, &repo, &name).as_deref(), Some("A."));
+    }
+
+    /// A repository with a file whose path is over 260 characters in its last commit: the file,
+    /// and the folders to it.
+    #[cfg(windows)]
+    fn deep_repo(git: &Git, repo: &Path) -> (String, Vec<String>) {
+        init_repo(git, repo);
+        git_ok(git, repo, &["config", "core.fscache", "true"]);
+        let deep: Vec<String> = (1..=12).map(|n| format!("a-very-long-folder-name-number-{n}")).collect();
+        let file = format!("{}/f.txt", deep.join("/"));
+        std::fs::create_dir_all(repo.join(deep.join("/"))).unwrap();
+        std::fs::write(repo.join(&file), "one\n").unwrap();
+        git_ok(git, repo, &["-c", "core.longpaths=true", "add", "-A"]);
+        git_ok(git, repo, &["-c", "core.longpaths=true", "commit", "-q", "-m", "deep"]);
+        (file, deep)
+    }
+
+    /// Git for Windows' file system cache takes a path over 260 characters for a missing file
+    /// unless long paths are on: it would show as deleted, and staging it would delete it.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_too_long_for_windows_is_never_taken_for_a_deleted_one() {
+        use crate::FailureCode;
+        use crate::run::FolderRules;
+        use crate::status::Group;
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let (file, _) = deep_repo(&git, &repo);
+        let changes = |git: &Git| -> Vec<(String, char, Group)> {
+            git.status_read(&repo, false).unwrap().changes.into_iter().map(|c| (c.path, c.letter, c.group)).collect()
+        };
+        let tracked =
+            |git: &Git| !git_ok(git, &repo, &["-c", "core.longpaths=true", "ls-files", "--", &file]).is_empty();
+        assert_eq!(changes(&git), [], "it is there and unchanged");
+        // Changed: seen as changed, and too long to stage until long paths are allowed.
+        std::fs::write(repo.join(&file), "two\n").unwrap();
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Unstaged)]);
+        let refused = git.stage(&repo, std::slice::from_ref(&file), &go().run()).unwrap_err();
+        assert_eq!(refused.cause(), Some(FailureCode::LongPath), "{refused}");
+        assert!(tracked(&git), "staging it did not delete it");
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Unstaged)]);
+        let common = git.checkout(&repo).unwrap().roots.common_dir.clone();
+        git.set_folder_rules(FolderRules { long_paths: vec![common], ..FolderRules::default() });
+        git.checkout(&repo).unwrap();
+        git.stage(&repo, std::slice::from_ref(&file), &go().run()).unwrap();
+        assert_eq!(changes(&git), [(file.clone(), 'M', Group::Staged)]);
+    }
+
+    /// What `add` leaves out of a folder is the failure too; a file beside such a path stages.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_that_holds_a_path_too_long_for_windows_is_not_staged_in_part() {
+        use crate::FailureCode;
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let (_, deep) = deep_repo(&git, &repo);
+        let new = repo.join(deep.join("/")).join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("u.txt"), "u\n").unwrap();
+        std::fs::write(repo.join("README.md"), "# changed\n").unwrap();
+        git.stage(&repo, &["README.md".to_string()], &go().run()).unwrap();
+        assert_eq!(code(&git, &repo, "README.md").as_deref(), Some("M."));
+        // A folder is named without its `/`, as the Changes list has it.
+        let refused = git.stage(&repo, &deep[..1], &go().run()).unwrap_err();
+        assert_eq!(refused.cause(), Some(FailureCode::LongPath), "{refused}");
     }
 }

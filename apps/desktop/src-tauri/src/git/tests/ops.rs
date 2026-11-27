@@ -398,6 +398,46 @@ fn changes_in_the_way_are_carried_along_or_stashed() {
     assert_eq!((read(&f, "f.txt").as_str(), d.stashes), ("1\n2\n3\n4\n5\n6\n7\nEIGHT\n", 0));
 }
 
+/// A file another program holds open stops git's stash half way, after it stored the entry and
+/// removed other untracked files: the switch does not happen, and the files, the index and the
+/// stash are as they were, whichever the answer.
+#[cfg(windows)]
+#[test]
+fn changes_that_cannot_all_be_put_aside_stay_where_they_are() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "f");
+    f.git(&f.repo, &["switch", "-q", "-c", "other"]);
+    f.write("f.txt", "ONE\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "other");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\nEIGHT\n");
+    f.write("notes.txt", "notes\n");
+    f.write("server.log", "log\n");
+    // As a running server holds its log: others may read and write it, not delete it.
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1 | 2).open(f.repo.join("server.log")).unwrap();
+    let state = || {
+        let git = |args: &[&str]| f.git(&f.repo, args);
+        let files = (read(&f, "f.txt"), read(&f, "notes.txt"));
+        (git(&["branch", "--show-current"]), git(&["status", "--porcelain"]), git(&["stash", "list"]), files)
+    };
+    let before = state();
+    let op = GitOp::Switch { to: SwitchTarget::Local { name: "other".into() } };
+    for answer in [OpAnswer::Carry, OpAnswer::Stash] {
+        need(f.op(&id, op.clone()));
+        let failed = f.answer(&id, op.clone(), answer.clone()).unwrap();
+        assert!(matches!(failed, OpResult::Failed { .. }), "{answer:?}: {failed:?}");
+        assert_eq!(state(), before, "{answer:?}");
+    }
+    drop(held);
+    need(f.op(&id, op.clone()));
+    let (_, note) = done(f.answer(&id, op, OpAnswer::Carry));
+    assert_eq!(note, None);
+    assert_eq!((read(&f, "f.txt"), read(&f, "notes.txt")), ("ONE\n2\n3\n4\n5\n6\n7\nEIGHT\n".into(), "notes\n".into()));
+}
+
 #[test]
 fn a_file_that_holds_a_sign_in_is_never_put_aside() {
     let Some(f) = fixture() else { return };

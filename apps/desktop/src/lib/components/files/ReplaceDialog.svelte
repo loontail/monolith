@@ -2,6 +2,7 @@
   // "Replace in 12 files?" (files-editor.md 2.2): what is replaced by what, the first six files with
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
+  import { visibleText } from '$lib/cards/visibleText';
   import { Button, CardList, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
@@ -100,14 +101,14 @@
       {@const line = lines[pathKey(file.path)]}
       <div class="flex min-w-0 flex-col gap-0.5 px-[13px] py-2" data-replace-file={file.path}>
         <span class="flex min-w-0 items-center gap-2">
-          <span class="min-w-0 truncate">{parts.name}</span>
+          <span class="min-w-0 truncate">{visibleText(parts.name)}</span>
           <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-            <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
+            <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
           </span>
         </span>
         {#if regex && line !== undefined}
           <span class="truncate font-mono text-code whitespace-pre text-muted" data-replace-line>
-            {#if line.cut}<span class="text-faint">...</span>{/if}{line.text}
+            {#if line.cut}<span class="text-faint">...</span>{/if}{visibleText(line.text)}
           </span>
         {/if}
       </div>

@@ -390,6 +390,11 @@ describe('a tree row', () => {
   it('has a field in the place of its name while it is renamed', () => {
     expect(text(row({ edit: children, status: 'M' }))).toBe('child');
   });
+
+  it('shows what a name hides as tokens, so a name cannot reorder or hide its letters', () => {
+    expect(text(row({ name: 'invoice\u202etxt.exe' }))).toBe('invoice⟨U+202E⟩txt.exe');
+    expect(text(row({ name: 'a\u200bb' }))).toBe('a⟨U+200B⟩b');
+  });
 });
 
 describe('a card', () => {

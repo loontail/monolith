@@ -8,11 +8,12 @@ pub fn is_commit_id(id: &str) -> bool {
 /// A relative path git printed: no drive, no leading slash, no `..`, no control
 /// characters, and, as git's own `verify_path` has it, nothing that names the top folder itself
 /// (`.`) or a git folder (`.git`, also as Windows reads `.git.`, `.git ` and `git~1`). The only
-/// paths diffs and writes take.
+/// paths diffs and writes take. A name may start with `-`: every command takes paths after `--`,
+/// as `<rev>:<path>` or on stdin, never where git reads options.
 pub fn plain_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 4096
-        && !path.starts_with(['/', '\\', '-'])
+        && !path.starts_with(['/', '\\'])
         && !path.contains(':')
         && !path.chars().any(char::is_control)
         && path.split(['/', '\\']).all(plain_part)
@@ -62,10 +63,13 @@ mod tests {
             "a.git",
             "..git",
             "git~2",
+            "-x",
+            "--all",
+            "sub/-p",
         ] {
             assert!(plain_path(ok), "{ok}");
         }
-        for bad in ["", "-x", "/abs", "C:/x", "a/../b", "..", "a//b", "a\nb", "\\\\server\\x"] {
+        for bad in ["", "/abs", "C:/x", "a/../b", "..", "a//b", "a\nb", "\\\\server\\x"] {
             assert!(!plain_path(bad), "{bad:?}");
         }
         // The top folder itself, and git's own folders, in every spelling Windows reads.

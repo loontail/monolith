@@ -856,6 +856,8 @@ mod tests {
         let picked = |old: Vec<u32>, new: Vec<u32>| Picks { old, new };
         for op in [
             GitOp::Stage { paths: vec!["src/a.rs".into(), "new folder/".into()] },
+            // A file's name, never an option: paths go after `--`, in `<rev>:<path>` or on stdin.
+            GitOp::Stage { paths: vec!["-x".into()] },
             GitOp::StageAll,
             GitOp::StageLines { source: unstaged(), rev: "ab12".into(), picks: picked(vec![1], vec![]) },
             GitOp::Discard {
@@ -882,7 +884,6 @@ mod tests {
         for op in [
             GitOp::Stage { paths: vec![] },
             GitOp::Stage { paths: vec!["../outside".into()] },
-            GitOp::Stage { paths: vec!["-x".into()] },
             GitOp::Unstage { paths: vec!["a\nb".into()] },
             GitOp::StageLines { source: unstaged(), rev: "a b".into(), picks: picked(vec![1], vec![]) },
             GitOp::StageLines { source: unstaged(), rev: "ab".into(), picks: picked(vec![], vec![]) },

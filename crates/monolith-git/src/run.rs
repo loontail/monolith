@@ -791,7 +791,9 @@ impl Git {
         Ok(out)
     }
 
-    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`].
+    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`]. What a run with exit 0 printed is
+    /// never a failure here: stderr holds what its hooks said too (a path that `add` left out is
+    /// [`Git::stage`]'s own question).
     pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,

@@ -4,6 +4,7 @@
   // file, the active file first. References: where the symbol is used, by file, with each line read
   // when its file comes into view. A row opens its file at the place; diagnostics and lines are data,
   // shown as text and never acted on by themselves.
+  import { visibleText } from '$lib/cards/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     ContextMenu,
@@ -139,7 +140,7 @@
     const what = `${mention(mentionPath(uriPath(file.uri) ?? file.display, cwd))} line ${item.line}: ${item.message}`;
     const draft = session.draft;
     sessions.editDraft(chat.session.id, `${draft.trim() ? draft.replace(/\s*$/u, '\n') : ''}${what}\n`);
-    notices.push('info', t('file.added', { text: what }));
+    notices.push('info', t('file.added', { text: visibleText(what) }));
   }
 
   let menuFor = $state.raw<{ file: ProblemFile; item: ProblemItem } | null>(null);
@@ -190,6 +191,7 @@
     return { destroy: () => seen.disconnect() };
   }
 
+  /** The line as the file has it: the columns count in it, so its parts are cut before they are shown. */
   function lineText(key: string, item: ReferenceItem): string | null {
     if (item.text !== undefined) return item.text;
     return texts[key]?.[item.line - 1] ?? null;
@@ -216,7 +218,9 @@
   </Pressable>
   <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
     <span class="shrink-0">{title}</span>
-    {#if detail}<span class="min-w-0 truncate font-mono text-code font-normal text-faint">{detail}</span>{/if}
+    {#if detail}
+      <span class="min-w-0 truncate font-mono text-code font-normal text-faint">{visibleText(detail)}</span>
+    {/if}
   </h2>
 {/snippet}
 
@@ -232,10 +236,10 @@
   >
     <Chevron size={13} class="shrink-0 text-muted" />
     <File size={15} class="shrink-0" />
-    <span class="min-w-0 truncate text-fg">{parts.name}</span>
+    <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {#if parts.dir}
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-        <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
+        <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
       </span>
     {:else}
       <span class="min-w-0 flex-1"></span>
@@ -273,7 +277,7 @@
                   {#if open}
                     {#each file.items as item, i (i)}
                       {@const look = severityOf(item)}
-                      <Tip text={sourceOf(item)}>
+                      <Tip text={visibleText(sourceOf(item))}>
                         {#snippet children({ props: tip })}
                           <Pressable
                             {...tip}
@@ -284,7 +288,9 @@
                             data-problem={item.severity}
                           >
                             <look.Icon size={15} class={cn('mt-0.5 shrink-0', look.tone)} />
-                            <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{item.message}</span>
+                            <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
+                              {visibleText(item.message)}
+                            </span>
                             <span class="mt-0.5 shrink-0 font-mono text-caption text-faint tabular-nums">
                               {item.line}
                             </span>
@@ -361,9 +367,11 @@
                       {@const from = Math.min(item.columns[0], text.length)}
                       {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
                       {@const lead = text.length - text.trimStart().length}
-                      {text.slice(Math.min(lead, from), from)}<span class="rounded-xs bg-find text-fg">
-                        {text.slice(from, to)}
-                      </span>{text.slice(to)}
+                      {visibleText(text.slice(Math.min(lead, from), from))}<span
+                        class="rounded-xs bg-find text-fg"
+                      >
+                        {visibleText(text.slice(from, to))}
+                      </span>{visibleText(text.slice(to))}
                     {/if}
                   </span>
                 </Pressable>

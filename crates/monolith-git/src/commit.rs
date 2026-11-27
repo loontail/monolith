@@ -129,4 +129,24 @@ mod tests {
         git.commit(&repo, &new("anyway", false, true), &go().run()).unwrap();
         assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%s"]), "anyway");
     }
+
+    /// A hook's own git prints what it says of the work tree (husky and lint-staged run `git
+    /// status`): a commit that went through is no failure for it.
+    #[test]
+    fn what_a_hook_prints_is_no_failure_of_a_commit_that_was_made() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+        let said = "echo \"warning: could not open directory 'a/b/': Filename too long\" >&2\n\
+                    echo 'a/b/c.txt: Filename too long' >&2\necho 'fatal: Unable to process path a/b/c.txt' >&2\n";
+        for hook in ["pre-commit", "post-commit"] {
+            std::fs::write(repo.join(".git/hooks").join(hook), format!("#!/bin/sh\n{said}exit 0\n")).unwrap();
+        }
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git_ok(&git, &repo, &["add", "a.txt"]);
+        let id = git.commit(&repo, &new("Add a", false, false), &go().run()).unwrap();
+        assert_eq!(id, head(&git, &repo));
+        assert_eq!(git.subject(&repo, &id).unwrap().as_deref(), Some("Add a"));
+    }
 }

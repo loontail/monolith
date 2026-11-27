@@ -2,6 +2,7 @@
   // One row of the results (files-editor.md 2.2): a group's label, a name match, "Show more", a file,
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
+  import { visibleText } from '$lib/cards/visibleText';
   import { Button, IconButton, StatusLetter, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, File, Lock, Replace, ReplaceAll, X } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -68,7 +69,7 @@
 {#snippet folder(dir: string)}
   {#if dir}
     <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-      <bdi>{dir.replace(/\/$/u, '')}</bdi>
+      <bdi>{visibleText(dir.replace(/\/$/u, ''))}</bdi>
     </span>
   {:else}
     <span class="min-w-0 flex-1"></span>
@@ -126,7 +127,9 @@
     <File size={15} class="shrink-0" />
     <span class="min-w-0 truncate">
       {#each nameParts(parts.name, row.item.positions, parts.dir.length) as part, i (i)}
-        {#if part.hit}<span class="font-semibold text-fg">{part.text}</span>{:else}{part.text}{/if}
+        {#if part.hit}<span class="font-semibold text-fg">{visibleText(part.text)}</span>{:else}{visibleText(
+            part.text,
+          )}{/if}
       {/each}
     </span>
     {@render folder(parts.dir)}
@@ -140,7 +143,7 @@
   <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
     <Chevron size={13} class="shrink-0 text-muted" />
     <File size={15} class="shrink-0" />
-    <span class="min-w-0 truncate text-fg">{parts.name}</span>
+    <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {@render folder(parts.dir)}
     {@render lock()}
     {#if current}
@@ -163,7 +166,7 @@
     <!-- Nothing between the parts: the line is drawn as it is (`whitespace-pre`). -->
     <span class="min-w-0 flex-1 truncate">
       {#if row.kind === 'context'}
-        {row.line.text}
+        {visibleText(row.line.text)}
       {:else}
         {@const parts = lineParts(
           row.line.preview,
@@ -179,11 +182,11 @@
                 replacing && !blocked ? 'bg-diff-del line-through' : current ? 'bg-find-current' : 'bg-find',
               )}
             >
-              {part.text}
+              {visibleText(part.text)}
             </span>
           {:else if part.kind === 'insert'}
-            <span class="rounded-xs bg-diff-add text-fg">{part.text}</span>
-          {:else}{part.text}{/if}
+            <span class="rounded-xs bg-diff-add text-fg">{visibleText(part.text)}</span>
+          {:else}{visibleText(part.text)}{/if}
         {/each}
       {/if}
     </span>

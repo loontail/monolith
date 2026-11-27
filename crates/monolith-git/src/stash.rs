@@ -2,16 +2,20 @@
 //! commit: its place changes with every push and drop of anybody.
 
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::Path;
 
-use crate::RepoRoots;
 use crate::branch::gone;
 use crate::checks::is_commit_id;
 use crate::index::{check_paths, nul_list};
 use crate::invocation::Kind;
 use crate::porcelain;
 use crate::refs::Stash;
-use crate::run::{Git, GitError, LONG_READ_TIMEOUT, WriteRun};
+use crate::run::{CancelToken, Git, GitError, LONG_READ_TIMEOUT, WriteRun};
+use crate::{RepoRoots, native_path};
+
+const FROM_FILE: &str = "--pathspec-from-file=-";
+const FILE_NUL: &str = "--pathspec-file-nul";
 
 /// What to put aside.
 #[derive(Clone, Copy, Debug, Default)]
@@ -62,7 +66,11 @@ impl Git {
         self.ref_oid(dir, "refs/stash")
     }
 
-    /// Puts changes aside; the new entry, or `None` when there was nothing.
+    /// Puts changes aside; the new entry, or `None` when there was nothing. It does all of it or
+    /// nothing: git stores the entry first and then takes the changes out of the work tree, and it
+    /// stops at a file it cannot remove (one another program holds open, a path too long for
+    /// Windows) with the others gone already. Then what it took comes back and the entry goes
+    /// ([`Git::unpush`]), and the failure is git's.
     pub fn stash_push(&self, dir: &Path, new: &NewStash<'_>, run: &WriteRun<'_>) -> Result<Option<String>, GitError> {
         let before = self.stash_top(dir)?;
         // Not without paths: git means all of its own pathspec for the untracked files.
@@ -76,11 +84,92 @@ impl Git {
         let mut stdin = None;
         if let Some(paths) = new.paths {
             check_paths(paths)?;
-            args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+            args.extend([FROM_FILE, FILE_NUL]);
             stdin = Some(nul_list(paths));
         }
-        self.write_locked(dir, &args, stdin.as_deref(), run)?;
-        Ok(self.stash_top(dir)?.filter(|now| before.as_ref() != Some(now)))
+        let pushed = self.write_locked(dir, &args, stdin.as_deref(), run);
+        let made = match self.stash_top(dir) {
+            Ok(now) => now.filter(|now| before.as_ref() != Some(now)),
+            Err(e) => return pushed.and(Err(e)),
+        };
+        match (pushed, made) {
+            (Ok(_), made) => Ok(made),
+            (Err(failed), None) => Err(failed),
+            (Err(failed), Some(oid)) => Err(self.unpush(dir, &oid, new, failed, run)),
+        }
+    }
+
+    /// After a push that failed once git had stored entry `oid`: the work tree and the index hold
+    /// again what they held before, and the entry goes. Not stopped by the user's Cancel, which may
+    /// be what ended the push. When that fails too, the entry stays with what it holds, and the
+    /// failure names it.
+    fn unpush(&self, dir: &Path, oid: &str, new: &NewStash<'_>, failed: GitError, run: &WriteRun<'_>) -> GitError {
+        let go = CancelToken::new();
+        let back = WriteRun { cancel: &go, ..*run };
+        let undone = self.put_back(dir, oid, new, &back).and_then(|()| {
+            let roots = self.checkout(dir)?.roots.clone();
+            self.stash_drop(&roots, oid, &back).map(drop)
+        });
+        let Err(e) = undone else { return failed };
+        tracing::warn!(code = e.code(), "what a failed stash took out of the work tree did not come back");
+        let title = self.stash_own_title(dir, oid).ok().flatten().unwrap_or_else(|| oid.to_string());
+        match failed {
+            GitError::Failed { command, code, stderr } => GitError::Failed {
+                command,
+                code,
+                stderr: format!("the changes wait in the stash \"{title}\"\n{stderr}"),
+            },
+            other => other,
+        }
+    }
+
+    /// The index holds what entry `oid` kept of it, and the work tree the files the entry took (of
+    /// the paths it was asked for): tracked ones where they are not as it has them, untracked ones
+    /// that are gone. A push of what is staged keeps nothing of the work tree's other changes, so
+    /// the work tree is left as it is then.
+    fn put_back(&self, dir: &Path, oid: &str, new: &NewStash<'_>, run: &WriteRun<'_>) -> Result<(), GitError> {
+        let asked = |p: &String| {
+            new.paths.is_none_or(|named| {
+                named
+                    .iter()
+                    .map(|n| n.trim_end_matches('/'))
+                    .any(|n| p == n || p.strip_prefix(n).is_some_and(|rest| rest.starts_with('/')))
+            })
+        };
+        let restore = |source: &str, paths: &[String]| -> Result<(), GitError> {
+            if paths.is_empty() {
+                return Ok(());
+            }
+            let source = format!("--source={source}");
+            let args = ["--literal-pathspecs", "restore", &source, "--worktree", "--overlay", FROM_FILE, FILE_NUL];
+            self.write_locked(dir, &args, Some(&nul_list(paths)), run).map(drop)
+        };
+        if let Some(index) = self.parent(dir, oid, 2)? {
+            self.put_index_tree(dir, &index, run)?;
+        }
+        if new.staged {
+            return Ok(());
+        }
+        let files = self.stash_files(dir, oid)?;
+        let tracked: BTreeSet<&String> = files.tracked.iter().filter(|p| asked(p)).collect();
+        if !tracked.is_empty() {
+            let args = ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", oid, "--"];
+            let out = self.execute(self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT))?.ok()?.stdout;
+            let differ: Vec<String> = porcelain::nul_paths(&out).into_iter().filter(|p| tracked.contains(p)).collect();
+            // One the entry does not hold was not there before either; git's reset brought back
+            // HEAD's version of it, which stays.
+            let held = self.in_tree_all(dir, oid, &differ)?;
+            restore(oid, &differ.into_iter().filter(|p| held.contains(p)).collect::<Vec<_>>())?;
+        }
+        if let Some(untracked) = self.parent(dir, oid, 3)? {
+            let gone = |p: &&String| {
+                let there = std::fs::symlink_metadata(dir.join(native_path(p)));
+                there.is_err_and(|e| e.kind() == ErrorKind::NotFound)
+            };
+            let gone: Vec<String> = files.untracked.iter().filter(|p| asked(p)).filter(gone).cloned().collect();
+            restore(&untracked, &gone)?;
+        }
+        Ok(())
     }
 
     /// Brings an entry back and, with `drop`, takes it off the stash; on conflicts (`true`) it
@@ -352,5 +441,94 @@ mod tests {
         assert!(!git.stash_apply(&r, &oid, true, &go().run()).unwrap());
         assert_eq!(read(&repo, "f.txt"), "OTHER\nb\nc\nd\ne\nf\ng\nWORK\n");
         assert_eq!(codes(&git, &repo), [".M f.txt"]);
+    }
+
+    /// The index, the files and the stash as they are.
+    fn state(git: &Git, repo: &Path, names: &[&str]) -> (Vec<String>, String, Vec<Option<String>>, String) {
+        let files = names.iter().map(|n| std::fs::read_to_string(repo.join(n)).ok()).collect();
+        let stashes = git_ok(git, repo, &["stash", "list", "--format=%H %gs"]);
+        (codes(git, repo), git_ok(git, repo, &["ls-files", "--stage"]), files, stashes)
+    }
+
+    /// `add` takes in what it can of the named files and then refuses an ignored one: git stored
+    /// the entry before that.
+    #[test]
+    fn a_push_that_git_stops_after_storing_its_entry_leaves_everything_as_it_was() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        write(&repo, "src/lib.rs", "older\n");
+        let older = git.stash_push(&repo, &NewStash::default(), &go().run()).unwrap().unwrap();
+        write(&repo, "README.md", "# work\n");
+        write(&repo, "new.txt", "new\n");
+        write(&repo, "x.local", "ignored\n");
+        let names = ["README.md", "new.txt", "x.local", "src/lib.rs"];
+        let before = state(&git, &repo, &names);
+        let paths: Vec<String> = ["README.md", "new.txt", "x.local"].map(String::from).to_vec();
+        let new = NewStash { message: Some("Before x"), paths: Some(&paths), staged: false };
+        let refused = git.stash_push(&repo, &new, &go().run()).unwrap_err();
+        assert!(matches!(refused, GitError::Failed { .. }), "{refused}");
+        assert_eq!(state(&git, &repo, &names), before);
+        assert_eq!(git.stash_top(&repo).unwrap().as_deref(), Some(older.as_str()));
+    }
+
+    /// Git's own clean stops at a file another program holds open, after it removed the others and
+    /// before it reset the tracked ones.
+    #[cfg(windows)]
+    #[test]
+    fn a_push_that_cannot_remove_an_open_file_takes_nothing_out_of_the_work_tree() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        write(&repo, "README.md", "# staged\n");
+        git_ok(&git, &repo, &["add", "README.md"]);
+        write(&repo, "README.md", "# work\n");
+        write(&repo, "src/lib.rs", "work\n");
+        std::fs::create_dir_all(repo.join("sub")).unwrap();
+        write(&repo, "sub/notes.txt", "notes\n");
+        write(&repo, "a-notes.txt", "notes\n");
+        write(&repo, "server.log", "log\n");
+        let names = ["README.md", "src/lib.rs", "sub/notes.txt", "a-notes.txt", "server.log"];
+        let before = state(&git, &repo, &names);
+        // As a running server holds its log: others may read and write it, not delete it.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1 | 2).open(repo.join("server.log")).unwrap();
+        let new = NewStash { message: Some("Before x"), ..NewStash::default() };
+        let refused = git.stash_push(&repo, &new, &go().run()).unwrap_err();
+        assert!(matches!(refused, GitError::Failed { .. }), "{refused}");
+        assert_eq!(state(&git, &repo, &names), before);
+        assert_eq!(git.stash_top(&repo).unwrap(), None);
+        drop(held);
+        git.stash_push(&repo, &new, &go().run()).unwrap().unwrap();
+        assert_eq!(codes(&git, &repo), [""; 0]);
+    }
+
+    /// The same with a folder whose path is too long for Windows: the failure is `longPath`, and
+    /// after the user allows long paths the push takes everything.
+    #[cfg(windows)]
+    #[test]
+    fn a_push_that_meets_a_path_too_long_for_windows_takes_nothing_out_of_the_work_tree() {
+        use crate::FailureCode;
+        use crate::run::FolderRules;
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        write(&repo, "README.md", "# work\n");
+        write(&repo, "notes.txt", "notes\n");
+        let deep: Vec<String> = (1..=12).map(|n| format!("a-very-long-folder-name-number-{n}")).collect();
+        std::fs::create_dir_all(repo.join(deep.join("/"))).unwrap();
+        std::fs::write(repo.join(deep.join("/")).join("u.txt"), "u\n").unwrap();
+        let names = ["README.md", "notes.txt"];
+        let before = state(&git, &repo, &names);
+        let refused = git.stash_push(&repo, &NewStash::default(), &go().run()).unwrap_err();
+        assert_eq!(refused.cause(), Some(FailureCode::LongPath), "{refused}");
+        assert_eq!(state(&git, &repo, &names), before);
+        assert_eq!(git.stash_top(&repo).unwrap(), None);
+        let common = git.checkout(&repo).unwrap().roots.common_dir.clone();
+        git.set_folder_rules(FolderRules { long_paths: vec![common], ..FolderRules::default() });
+        git.checkout(&repo).unwrap();
+        let oid = git.stash_push(&repo, &NewStash::default(), &go().run()).unwrap().unwrap();
+        assert_eq!(git.stash_files(&repo, &oid).unwrap().untracked.len(), 2);
+        assert!(!repo.join(&deep[0]).exists());
     }
 }

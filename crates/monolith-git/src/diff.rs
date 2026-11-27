@@ -973,9 +973,11 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
         assert_eq!(r.git.diff(&c, &Source::Unstaged { path: "f.txt", from: None }, 3).unwrap(), only);
         git_ok(&r.git, &r.dir, &["add", "src"]);
         assert!(r.git.diff(&c, &Source::Staged { path: "src", from: None }, 3).is_err());
-        for bad in ["../x", "C:/x", "-p"] {
+        for bad in ["../x", "C:/x", ".git/config"] {
             assert!(r.git.diff(&c, &Source::Unstaged { path: bad, from: None }, 3).is_err(), "{bad}");
         }
+        // A name, never an option.
+        assert_eq!(r.diff(Source::Unstaged { path: "-p", from: None }).what, What::Empty);
         assert!(r.git.diff(&c, &Source::Commit { id: "HEAD", path: "f.txt", from: None }, 3).is_err());
         assert!(r.git.diff(&c, &Source::Stash { oid: "stash@{0}", path: "f.txt", from: None }, 3).is_err());
         assert_eq!(r.diff(Source::Untracked { path: "gone.txt" }).what, What::Empty);
