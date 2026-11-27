@@ -27,6 +27,8 @@
     '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
     '&.cm-merge-a .cm-changedText': { background: 'var(--diff-del-strong)' },
     '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
+    // The disk's side has no caret: the keys find it by the ring `focus-inset` draws.
+    '&.cm-merge-a .cm-content:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: '-2px' },
     '.cm-gapGutter': { width: '10px' },
     '.cm-collapsedLines': {
       background: 'var(--hover)',
