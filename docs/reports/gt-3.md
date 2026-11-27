@@ -96,3 +96,15 @@ Deviations from the spec:
 - git.md 6.4 Switch names `refs/heads/pr/<n>`: a request of a remote other than origin goes into `pr/<remote>/<n>`.
 - git.md 6.2 retries every index operation on a held `index.lock`: a pull waits before it starts instead, so the remote is reached once.
 - git.md 6.13 opens a page "as the repository's profile": Git and browser profiles are independent (plan R27), so it opens as the project's pages do.
+
+## Integration gate (2026-11-27)
+
+main 5314e26 was already merged (3922c67); nothing was uncommitted, no migration or ADR number is shared, `bindings.ts` is current (its test passed in cargo-test), and `git grep -i` for the old product name is empty.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 11 PASS (fmt, clippy, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331); cargo-test FAIL, a load flake below |
+| `check.ps1 -Only cargo-test`, first rerun | FAIL, another test of the same family |
+| `check.ps1 -Only cargo-test`, second rerun | PASS (855 s) |
+
+A load flake, recorded and not changed (the family BP-1, BR-2, CT-3, FE-1 and SH-4 list): `monolith-browser`'s live `identities_are_apart_and_wiped_at_exit` (the last open on the freed folder got `0x800700AA` busy) and `the_browser_ends_with_a_crashed_app` (the sweep wiped 0, the folder still held), on a machine shared with other builds. This branch changes nothing under `crates/monolith-browser`. Each passed alone three times out of three, and in the second cargo-test rerun.
