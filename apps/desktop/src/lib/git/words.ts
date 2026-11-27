@@ -128,12 +128,20 @@ function branchOf(op: GitOp | null): string | null {
   return null;
 }
 
+/** Refusals of the core's own (6.15) that a line operation meets, in words of their own. */
+const REFUSALS: Readonly<Record<string, MessageKey>> = {
+  stale: 'git.fail.stale',
+  filtered: 'git.fail.filtered',
+};
+
 /** A failure in one sentence, with what the checkout knows of it. */
 export function failureText(
   failure: GitFailure,
   op: GitOp | null,
   repo: Pick<RepoState, 'detail' | 'view'> | null,
 ): string {
+  const own = REFUSALS[failure.code];
+  if (own) return t(own);
   const code = failureCode(failure.code);
   const { subject, files, line } = failure;
   const detail = repo?.detail ?? null;
