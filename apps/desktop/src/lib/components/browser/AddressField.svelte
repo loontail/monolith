@@ -224,20 +224,27 @@
       data-browser-address
     />
     {#if parts}
-      <!-- The site stands out from the rest of the address; a file's name from its folder. -->
+      <!--
+        The site stands out from the rest of the address; a file's name from its folder. What is
+        too long gives way with an ellipsis: the rest of the address, or the folder, first. The site
+        or the name never shrinks while that has room; it is cut only where it alone is too long.
+      -->
       <span
-        class="pointer-events-none absolute inset-0 flex items-center truncate text-base whitespace-pre"
+        class="pointer-events-none absolute inset-0 flex items-center text-base whitespace-pre"
         aria-hidden="true"
         data-browser-shown-address
       >
         {#if local}
-          <span class="text-faint">{file.dir}</span><span class="font-semibold text-fg">{file.name}</span>
-        {:else}
-          {#if shown.scheme}<span class="text-attention">{shown.scheme}</span>{/if}<span
-            class="font-semibold text-fg"
+          <span class="min-w-0 truncate text-faint">{file.dir}</span><span
+            class="max-w-full shrink-0 truncate font-semibold text-fg"
+            data-browser-shown-site
           >
-            {shown.host}
-          </span><span class="truncate text-faint">{shown.rest}</span>
+            {file.name}
+          </span>
+        {:else}
+          <span class="max-w-full shrink-0 truncate font-semibold text-fg" data-browser-shown-site>
+            {#if shown.scheme}<span class="font-normal text-attention">{shown.scheme}</span>{/if}{shown.host}
+          </span><span class="min-w-0 truncate text-faint">{shown.rest}</span>
         {/if}
       </span>
     {/if}

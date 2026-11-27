@@ -382,6 +382,33 @@ export const scenes = {
       await pause(page, 500);
     },
   ),
+  // An address longer than the field beside the chat (browser.md 2.2): the rest of it gives way
+  // first, then the site, each with an ellipsis, in the field.
+  'browser-long-address': checked(
+    'browser-long-address',
+    'ref,open:done,split,tabs:git=atlas+chat+browser=feature-branch-name-preview-1234-myteam.vercel.app/dashboard/settings',
+    async (page) => {
+      await arrived(page);
+      await pause(page, 300);
+      const parts = () =>
+        page.locator('[data-browser-shown-address]').evaluate((shown) => {
+          const end = shown.getBoundingClientRect().right;
+          return [...shown.children].map((el) => ({
+            cut: el.scrollWidth > el.clientWidth,
+            ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+            inside: el.getBoundingClientRect().right <= end + 0.5,
+            shown: el.clientWidth > 0,
+          }));
+        });
+      const whole = { cut: false, ellipsis: true, inside: true, shown: true };
+      const cut = { ...whole, cut: true };
+      same('a long site', await parts(), [cut, { ...cut, shown: false }]);
+      await page.locator('[data-browser-address]').fill(`localhost:5173/sessions/${'long/'.repeat(20)}`);
+      await page.keyboard.press('Enter');
+      await pause(page, 600);
+      same('a long path', await parts(), [whole, cut]);
+    },
+  ),
   // More over a live page: it is a hole, and Larger makes the page grow while the menu stays.
   'browser-holes': checked(
     'browser-holes',
