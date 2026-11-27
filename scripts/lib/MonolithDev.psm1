@@ -21,8 +21,12 @@ $script:RemoveNames = @(
     # telemetry outside Monolith's control; CCR_* hosting variables (above) carry identity.
     'ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'ENABLE_ENHANCED_TELEMETRY_BETA', 'TRACEPARENT', 'TRACESTATE'
 )
-# B2 (SET-20): the user's or organization's choice to keep no transcripts is passed on.
-$script:KeepFromBase = @('CLAUDE_CODE_SKIP_PROMPT_HISTORY')
+# Kept from the user's own environment (the app's env.rs KEEP_FROM_BASE): the choice to keep no
+# transcripts (B2 SET-20), where Git Bash is, and a corporate proxy's mTLS files (B2 ENV-59, ENV-86).
+$script:KeepFromBase = @(
+    'CLAUDE_CODE_SKIP_PROMPT_HISTORY', 'CLAUDE_CODE_GIT_BASH_PATH',
+    'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE'
+)
 
 # Appendix B.4: must never be present in a child environment. DISABLE_AUTOUPDATER is
 # the only one B.2's prefixes do not already strip, so it is stripped explicitly

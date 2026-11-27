@@ -49,8 +49,18 @@ pub const REMOVE_NAMES: &[&str] = &[
     "DISABLE_AUTOUPDATER",
 ];
 
-/// The user's or organization's choice to keep no transcripts is passed on (B2 SET-20).
-pub const KEEP_FROM_BASE: &[&str] = &["CLAUDE_CODE_SKIP_PROMPT_HISTORY"];
+/// Names of the B.2 families the user's own environment keeps: the user's (or organization's)
+/// choice to keep no transcripts (B2 SET-20), where Git Bash is when it is in no default place
+/// (the CLI's own `shell_tool_missing` refusal says to set it; cli-features.md), and the mTLS
+/// certificate, key and key passphrase of a corporate proxy (B2 ENV-59, ENV-86). They are the
+/// user's own settings and say nothing about the client; Monolith never sets them.
+pub const KEEP_FROM_BASE: &[&str] = &[
+    "CLAUDE_CODE_SKIP_PROMPT_HISTORY",
+    "CLAUDE_CODE_GIT_BASH_PATH",
+    "CLAUDE_CODE_CLIENT_CERT",
+    "CLAUDE_CODE_CLIENT_KEY",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+];
 
 /// B.4 (with the B2 additions): never present in a child environment.
 pub const NEVER_SET: &[&str] = &[
@@ -723,6 +733,11 @@ mod tests {
             ("BETA_TRACING_ENDPOINT", "https://collector.example"),
             ("CLAUDE_CONFIG_DIR", r"C:\Users\u\.claude-work"),
             ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"),
+            // The user's own settings the CLI needs: kept (a portable Git, a corporate proxy's mTLS).
+            ("claude_code_git_bash_path", r"D:\tools\git\bin\bash.exe"),
+            ("CLAUDE_CODE_CLIENT_CERT", r"C:\Users\u\certs\client.pem"),
+            ("CLAUDE_CODE_CLIENT_KEY", r"C:\Users\u\certs\client.key"),
+            ("CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "as-the-user-set-it"),
             ("MONOLITH_BRIDGE_TOKEN", "stale-token-from-a-parent"),
             // A parent's value for a structured chat's own switch never passes through.
             ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "0"),
@@ -753,6 +768,10 @@ mod tests {
             ("HTTPS_PROXY", "http://proxy.example:8080"),
             ("IS_DEMO", "0"),
             ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"),
+            ("claude_code_git_bash_path", r"D:\tools\git\bin\bash.exe"),
+            ("CLAUDE_CODE_CLIENT_CERT", r"C:\Users\u\certs\client.pem"),
+            ("CLAUDE_CODE_CLIENT_KEY", r"C:\Users\u\certs\client.key"),
+            ("CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "as-the-user-set-it"),
             ("CLAUDE_CONFIG_DIR", r"D:\dh\profiles\ab12cd34\claude"),
             ("CLAUDE_CODE_TMPDIR", r"D:\dh\profiles\ab12cd34\tmp"),
             ("TERM", "xterm-256color"),
