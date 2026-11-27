@@ -75,7 +75,7 @@ describe('what SSH asks', () => {
     });
     const ops = new GitOps({ api, channel });
     const { Progress } = await import('./ops.svelte');
-    void ops.clone('p1', 'git@h.example:o/r.git', new Progress());
+    void ops.clone('p1', 'git@h.example:o/r.git', null, new Progress());
     await settle();
     made[0]?.onmessage({
       kind: 'prompt',
@@ -86,6 +86,23 @@ describe('what SSH asks', () => {
     await ops.answerPrompt(9, null);
     expect(answers).toEqual([null]);
     expect(ops.prompt).toBeNull();
+  });
+});
+
+describe('a clone', () => {
+  it('is made as the profile the dialog shows, or as the core picks without one', async () => {
+    const asked: (string | null)[] = [];
+    const api = fakeGitApi({
+      gitClone: (_project, _url, profile) => {
+        asked.push(profile);
+        return ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: true, note: null });
+      },
+    });
+    const ops = new GitOps({ api, channel: channels().channel });
+    const { Progress } = await import('./ops.svelte');
+    await ops.clone('p1', 'https://h.example/o/r.git', 'work', new Progress());
+    await ops.clone('p1', 'https://h.example/o/r.git', null, new Progress());
+    expect(asked).toEqual(['work', null]);
   });
 });
 

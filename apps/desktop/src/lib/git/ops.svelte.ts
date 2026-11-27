@@ -214,12 +214,15 @@ export class GitOps {
     first?.resolve(value);
   }
 
-  /** Clones into a project's folder; its failure is the dialog's to say. */
-  async clone(projectId: string, url: string, progress: Progress): Promise<OpResult> {
+  /**
+   * Clones into a project's folder as the Git profile `profile` (null: the one the core picks for a
+   * new repository); its failure is the dialog's to say.
+   */
+  async clone(projectId: string, url: string, profile: string | null, progress: Progress): Promise<OpResult> {
     const channel = this.#deps.channel();
     channel.onmessage = (event) => this.#heard(progress, event);
     try {
-      const r = await this.#deps.api.gitClone(projectId, url, null, channel);
+      const r = await this.#deps.api.gitClone(projectId, url, profile, channel);
       return r.status === 'ok' ? r.data : { kind: 'failed', failure: failureOf(r.error), detail: null };
     } catch (e) {
       return { kind: 'failed', failure: failureOf(errorOf(e)), detail: null };

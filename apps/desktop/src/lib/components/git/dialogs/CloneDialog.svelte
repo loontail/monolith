@@ -4,7 +4,7 @@
   import { Button, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
-  import type { GitFailure } from '$lib/git/api';
+  import { gitApi, type GitFailure } from '$lib/git/api';
   import { addressProblem, cloneName } from '$lib/git/names';
   import { Progress } from '$lib/git/ops.svelte';
   import { failureText } from '$lib/git/words';
@@ -12,6 +12,7 @@
   import { app } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { rootOf } from '$lib/workspace/roots';
+  import IdentityPicker from '../../git-profiles/IdentityPicker.svelte';
   import AddressField from './AddressField.svelte';
 
   let { open, projectId, onclose }: { open: boolean; projectId: string; onclose: () => void } = $props();
@@ -19,6 +20,10 @@
   const form = $props.id();
 
   let address = $state('');
+  /** The profile the user picked; until then the one the core gives a new repository of the host. */
+  let picked = $state<string | null>(null);
+  let suggested = $state<string | null | undefined>(undefined);
+  let profile = $derived(picked ?? suggested);
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   let folder = $derived(app.project(projectId)?.path ?? '');
@@ -36,6 +41,19 @@
     })();
     return () => {
       ended = true;
+    };
+  });
+  // Who the clone is made as follows the address's host, a moment after the typing stops.
+  $effect(() => {
+    const url = valid ? address.trim() : '';
+    let ended = false;
+    const timer = setTimeout(async () => {
+      const r = await gitApi.gitCloneProfile(projectId, url).catch(() => null);
+      if (!ended) suggested = r?.status === 'ok' ? r.data : null;
+    }, 250);
+    return () => {
+      ended = true;
+      clearTimeout(timer);
     };
   });
   let into = $derived.by(() => {
@@ -57,7 +75,7 @@
     const run = new Progress();
     progress = run;
     failure = null;
-    const result = await gitOps.clone(projectId, address.trim(), run);
+    const result = await gitOps.clone(projectId, address.trim(), profile ?? null, run);
     progress = null;
     if (result.kind === 'done') {
       git.cloned(projectId);
@@ -84,6 +102,9 @@
     {#if into}
       <p class="truncate text-label text-faint">{t('git.dialog.cloneTo', { path: visibleText(into) })}</p>
     {/if}
+    <div class="-ml-1.5 flex">
+      <IdentityPicker value={profile} onpick={(id) => (picked = id)} disabled={progress !== null} />
+    </div>
   </form>
   {#if progress}
     <div class="grid gap-2" role="status">

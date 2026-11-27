@@ -1644,6 +1644,11 @@ class MockGit {
         this.repos.push(main);
         return ok({ kind: 'done' as const, detail: this.detail(main), refsMoved: true, note: null });
       },
+      // A new repository of the pictures' project is made as Personal, as atlas is.
+      gitCloneProfile: async () => {
+        await wait(60);
+        return ok<string | null>('personal');
+      },
       gitWatch: async (_project, channel) => {
         const id = ++this.#watch;
         this.#channels.set(id, channel.onmessage);

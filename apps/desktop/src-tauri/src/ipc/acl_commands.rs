@@ -273,6 +273,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_prompt_answer",
     "git_init",
     "git_clone",
+    "git_clone_profile",
     "git_trust_folder",
     "git_untrust_folder",
     // ---- Git profiles (git_profiles/) ----

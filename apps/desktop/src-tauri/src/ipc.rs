@@ -442,6 +442,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::ops::git_prompt_answer,
             crate::git::folders::git_init,
             crate::git::ops::git_clone,
+            crate::git::ops::git_clone_profile,
             crate::git::folders::git_trust_folder,
             crate::git::folders::git_untrust_folder,
             // ---- Git profiles (git_profiles/): reads, then what only a click starts ----

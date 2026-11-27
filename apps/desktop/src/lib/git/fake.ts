@@ -219,6 +219,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitPromptAnswer: () => ok(null),
     gitInit: () => ok(repoList()),
     gitClone: () => ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: true, note: null }),
+    gitCloneProfile: () => ok(null),
     gitTrustFolder: () => ok(repoList()),
     gitUntrustFolder: () => ok(repoList()),
     gitTrustedFolders: () => ok([]),

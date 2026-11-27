@@ -1079,6 +1079,11 @@ export const commands = {
 	/**  Clones a repository into the project's folder, on the user's click. */
 	gitClone: (project: ProjectId, url: string, profile: GitProfileId | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_clone", { project, url, profile, onEvent }, options)),
 	/**
+	 *  The Git profile a clone of `url` into the project is made as when the user picks none
+	 *  (git-profiles.md 6.6): the Clone dialog shows it on its profile button. None: no profile yet.
+	 */
+	gitCloneProfile: (project: ProjectId, url: string, options?: InvokeOptions) => typedError<GitProfileId | null, CommandError_Serialize>(__TAURI_INVOKE("git_clone_profile", { project, url }, options)),
+	/**
 	 *  Lets Monolith's git work in a folder of another Windows user, on the user's click. Only a
 	 *  folder git refuses for that reason right now.
 	 */
