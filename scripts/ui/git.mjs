@@ -11,12 +11,25 @@ const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const LETTER = {
   'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 13 },
 };
+// A pane's counts stand 4 px inside the row's button, clear of its focus ring, before the 30 px action.
+const COUNTS = {
+  'a file’s counts': {
+    at: '[data-git-pane] [data-measure="git-file"] .whitespace-nowrap',
+    of: '[data-measure="git-file"]',
+    right: 38,
+  },
+  'a file’s button': {
+    at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
+    pad: '0px 4px 0px 13px',
+  },
+};
 const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
   'git-file': { ...FILE, w: 361 },
   ...LETTER,
+  ...COUNTS,
   'git-message': { w: 361, h: 92 },
   'git-commit': { w: 363, h: 32, radius: 8 },
 };
@@ -33,7 +46,13 @@ const GRAPH = {
   'git-graph-head': { w: 576, h: 32, pad: '0px 14px 0px 6px' },
   'git-row': { w: 576, h: 30, pad: '0px 14px 0px 6px' },
 };
-const PANE = { 'git-pane': { w: 363, pad: '14px 14px 0px' }, 'git-file': { ...FILE, w: 333 }, ...LETTER, ...COMMIT };
+const PANE = {
+  'git-pane': { w: 363, pad: '14px 14px 0px' },
+  'git-file': { ...FILE, w: 333 },
+  ...LETTER,
+  ...COUNTS,
+  ...COMMIT,
+};
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
 
 // ---- Helpers ----
