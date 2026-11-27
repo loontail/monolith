@@ -6,6 +6,15 @@ import type { FileAccess } from '$lib/ipc/bindings';
 import type { FileMode } from '$lib/layout/strip';
 import type { DocStatus } from './store.svelte';
 
+/** What the file's language server needs from the user, in Edit (2.7, strips 12 to 14). */
+export type ServerStrip =
+  /** It crashed twice, or could not start. */
+  | { kind: 'stopped'; name: string }
+  /** The folder has no Monolith trust, and a server is on for the language. */
+  | { kind: 'untrusted' }
+  /** Its program lies in the folder itself. */
+  | { kind: 'review'; name: string };
+
 /** What a strip is decided from; `FileDoc` is one. */
 export interface StripState {
   status: DocStatus;
@@ -30,6 +39,8 @@ export interface StripState {
   defaultApp: boolean;
   /** What the tab shows. */
   mode: FileMode;
+  /** The language server's want, where it has one. */
+  server?: ServerStrip | null;
 }
 
 export type StripAction =
@@ -45,7 +56,11 @@ export type StripAction =
   | 'reopen'
   | 'reveal'
   | 'openDefault'
-  | 'save';
+  | 'save'
+  | 'output'
+  | 'restart'
+  | 'trust'
+  | 'review';
 
 export interface FileStripModel {
   id:
@@ -59,6 +74,9 @@ export interface FileStripModel {
     | 'linked'
     | 'root'
     | 'large'
+    | 'serverStopped'
+    | 'untrusted'
+    | 'review'
     | 'unsaved';
   tone: 'attention' | 'error' | null;
   text: MessageKey;
@@ -143,5 +161,31 @@ export function fileStrip(s: StripState): FileStripModel | null {
       text: s.fileRoot ? 'file.strip.rootFile' : 'file.strip.root',
       actions: [],
     };
-  return null;
+  return serverStrip(s.server ?? null);
+}
+
+/** Strips 12 to 14: what the file's language server waits for. */
+function serverStrip(server: ServerStrip | null): FileStripModel | null {
+  switch (server?.kind) {
+    case 'stopped':
+      return {
+        id: 'serverStopped',
+        tone: null,
+        text: 'file.strip.serverStopped',
+        params: { server: server.name },
+        actions: ['output', 'restart'],
+      };
+    case 'untrusted':
+      return { id: 'untrusted', tone: null, text: 'file.strip.untrusted', actions: ['trust'] };
+    case 'review':
+      return {
+        id: 'review',
+        tone: null,
+        text: 'file.strip.review',
+        params: { server: server.name },
+        actions: ['review'],
+      };
+    default:
+      return null;
+  }
 }
