@@ -318,7 +318,10 @@ async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream)
             batch.into_iter().map(|e| persist(&rt2, &live2, e)).collect::<Vec<_>>()
         })
         .await
-        .unwrap_or_default();
+        .unwrap_or_else(|e| {
+            tracing::error!(session = %live.id, error = %e, "a batch of the chat's events was lost");
+            Vec::new()
+        });
         live.send_timeline(&stored);
         // A move the CLI refused at its first launch is taken back (6.6.5, plan R11).
         if stored.iter().any(|e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed") {
