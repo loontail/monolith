@@ -23,7 +23,7 @@
     win,
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
-  import { files, untitled } from '$lib/workspace/files';
+  import { files } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
   import { APP_DIALOGS } from './dialogs';
@@ -84,7 +84,7 @@
     attention.sync(
       waitingChats().length,
       anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
-      files.unsafe + untitled.unsafe,
+      files.unsafe,
     );
   });
 

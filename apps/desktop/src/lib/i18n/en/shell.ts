@@ -88,12 +88,6 @@ export const shell = area(['shell.'], {
   'shell.plus.noScreen': 'No file is on screen',
   'shell.plus.noSymbols': 'No symbol matches',
 
-  // An unsaved new file, until the editor takes it (FE-3).
-  'shell.untitled.name': 'Name',
-  'shell.untitled.discardTitle': 'Discard the new file?',
-  'shell.untitled.discardText': 'The text of {names} is in no file.',
-  'shell.untitled.discard': 'Discard',
-
   // The chat's header (2.1a; its menu's items are the lifecycle's).
   'shell.chat.title': 'Chat title',
   'shell.chat.menu': 'Chat menu',

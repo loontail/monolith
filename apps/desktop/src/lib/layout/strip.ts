@@ -349,8 +349,9 @@ export function patchTab(
 }
 
 /**
- * Points tab `id` at another file (a rename or move): it takes `next`'s id, title and target
- * and keeps its place. Nothing happens when `next` is open already.
+ * Points tab `id` at another file (a rename or move, an unsaved new file saved): it takes `next`'s
+ * id, title and target, and its mode when it names one, and keeps its place. Nothing happens when
+ * `next` is open already.
  */
 export function retargetTab(s: Strip, id: string, next: TabRef): Strip {
   if (!s.open.some((t) => t.id === id) || (next.id !== id && s.open.some((t) => t.id === next.id))) return s;
@@ -359,7 +360,14 @@ export function retargetTab(s: Strip, id: string, next: TabRef): Strip {
     ...s,
     open: s.open.map((t) =>
       t.id === id
-        ? { ...t, id: next.id, title: next.title, target: next.target, untitled: next.untitled }
+        ? {
+            ...t,
+            id: next.id,
+            title: next.title,
+            target: next.target,
+            untitled: next.untitled,
+            ...(next.mode ? { mode: next.mode } : {}),
+          }
         : t,
     ),
     active: swap(s.active),

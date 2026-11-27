@@ -5,6 +5,7 @@ import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/
 import { app, browser, layout, projects, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { useWorkspace } from '$lib/workspace';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import { rememberFile } from '$lib/workspace/quickOpen';
 import PlusMenu from './PlusMenu.svelte';
@@ -277,13 +278,15 @@ describe('File', () => {
     expect($('[data-plus-step]').textContent).toContain('No file is on screen');
   });
 
-  it('makes a new file, named as typed when no file has the name', async () => {
+  it('makes a new file, named as typed when no file has the name, with the caret in it', async () => {
     ui.openPlus('file');
     await settle();
     await type('notes.md');
     expect($('[data-plus-step]').textContent).toContain('No file matches');
     await press('Enter');
     expect(layout.active).toMatchObject({ kind: 'file', untitled: 1, title: 'notes.md', projectId: 'p1' });
+    // Its editor takes the focus as soon as it stands (CodeEditor).
+    expect(editorFocus.take(layout.active.id)).toBe(true);
   });
 
   it('says what is on its way and what failed, and reads it again', async () => {

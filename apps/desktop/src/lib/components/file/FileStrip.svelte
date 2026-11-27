@@ -58,10 +58,10 @@
       deleted: doc.deleted,
       askOverwrite: doc.askOverwrite,
       saveError: doc.saveError,
+      restored: doc.draft?.restored ?? false,
       lossy: doc.lossy,
       access: doc.access,
       comparing: doc.comparing && mode === 'edit',
-      name: doc.name,
       encoding: doc.meta?.encoding ?? '',
       tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
@@ -86,14 +86,21 @@
     if (keep && mine !== undefined) buffer?.applyText(mine);
   }
 
-  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
+  /** A Save clicked in the strip is the user's own, as Ctrl+S is. */
+  const BY_USER = { format: true, byUser: true } as const;
+
+  /**
+   * Over the read-only attribute: the save that met it, in the encoding it was in. The click is the
+   * user's own save, so a guarded file that has the attribute is written too.
+   */
   async function overwrite(): Promise<void> {
-    if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
+    if ((await buffer?.retrySave({ ...BY_USER, overwriteReadOnly: true })) === 'saved')
+      buffer?.refreshAccess();
   }
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ format: true });
+    else await buffer?.save(BY_USER);
   }
 
   function away(target: 'explorer' | 'default'): void {
@@ -123,11 +130,12 @@
       doc.triedEncoding = null;
     },
     overwrite: () => void overwrite(),
-    retry: () => void buffer?.retrySave({ format: true }),
+    retry: () => void buffer?.retrySave(BY_USER),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
-    save: () => void buffer?.save({ format: true }),
+    discard: () => void buffer?.discardRestored(),
+    save: () => void buffer?.save(BY_USER),
     output: (e) => {
       if (entry) void activeLsp.clients?.showOutput(entry, e);
     },

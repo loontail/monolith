@@ -118,7 +118,11 @@
     if (!Number.isFinite(n) || n < 1) return;
     open = false;
     if (tab.target) openFile(tab.target, null, { mode: 'edit', line: n, focus: 'editor' });
+    else buffer?.reveal({ line: n });
   }
+
+  /** An unsaved new file has no place yet: no path, nothing that opens it elsewhere, no server. */
+  let unsaved = $derived(doc.untitled !== null);
 
   // ---- The text's choices ----
 
@@ -333,7 +337,9 @@
         <File size={17} class="mt-px shrink-0 text-muted" />
         <div class="min-w-0 flex-1">
           <div class="font-semibold wrap-anywhere">{name}</div>
-          <div class="text-label wrap-anywhere text-muted select-text" data-file-path>{path}</div>
+          {#if !unsaved}
+            <div class="text-label wrap-anywhere text-muted select-text" data-file-path>{path}</div>
+          {/if}
         </div>
       </div>
 
@@ -419,13 +425,15 @@
                 {/snippet}
               </Menu.Trigger>
               <Menu.Content align="end" width={200} label={t('file.pop.encoding')}>
-                <Menu.Item
-                  more
-                  why={doc.isDirty ? t('file.pop.reopenDirty') : undefined}
-                  onselect={() => void goTo('reopen')}
-                >
-                  {t('file.pop.reopen')}
-                </Menu.Item>
+                {#if !unsaved}
+                  <Menu.Item
+                    more
+                    why={doc.isDirty ? t('file.pop.reopenDirty') : undefined}
+                    onselect={() => void goTo('reopen')}
+                  >
+                    {t('file.pop.reopen')}
+                  </Menu.Item>
+                {/if}
                 <Menu.Item
                   more
                   why={doc.writable ? undefined : t('file.pop.readOnly')}
@@ -469,7 +477,7 @@
               onchange={(on) => buffer?.setWhitespace(on)}
             />
           </KeyValueRow>
-          {#if serverText !== null}
+          {#if serverText !== null && !unsaved}
             <FactRow
               name={t('file.pop.server')}
               value={serverText}
@@ -489,45 +497,47 @@
         </CardList>
       {/if}
 
-      <div class="-mx-2 -mb-2 grid pt-2" role="group" aria-label={t('file.pop.actions')}>
-        <ActionRow icon={Copy} label={t('file.pop.copyPath')} onclick={() => copy(path)} data-do="path" />
-        {#if relative !== null}
-          {@const text = relative}
-          <ActionRow
-            icon={Copy}
-            label={t('file.pop.copyRelative')}
-            onclick={() => copy(text)}
-            data-do="relative"
-          />
-        {/if}
-        {#if doc.root}
-          <ActionRow
-            icon={FolderOpen}
-            label={t('file.pop.reveal')}
-            onclick={() => away('explorer')}
-            data-do="explorer"
-          />
-          {#each APPS.filter((app) => installed.includes(app.target)) as app (app.target)}
+      {#if !unsaved}
+        <div class="-mx-2 -mb-2 grid pt-2" role="group" aria-label={t('file.pop.actions')}>
+          <ActionRow icon={Copy} label={t('file.pop.copyPath')} onclick={() => copy(path)} data-do="path" />
+          {#if relative !== null}
+            {@const text = relative}
             <ActionRow
-              icon={ExternalLink}
-              label={t('file.pop.openIn', { app: app.name })}
-              onclick={() => away(app.target)}
-              data-do={app.target}
-            />
-          {/each}
-          {#if defaultApp}
-            <ActionRow
-              icon={ExternalLink}
-              label={t('file.pop.openDefault')}
-              onclick={() => away('default')}
-              data-do="default"
+              icon={Copy}
+              label={t('file.pop.copyRelative')}
+              onclick={() => copy(text)}
+              data-do="relative"
             />
           {/if}
-          {#if !doc.isDirty}
-            <ActionRow icon={RotateCcw} label={t('file.pop.reload')} onclick={reload} data-do="reload" />
+          {#if doc.root}
+            <ActionRow
+              icon={FolderOpen}
+              label={t('file.pop.reveal')}
+              onclick={() => away('explorer')}
+              data-do="explorer"
+            />
+            {#each APPS.filter((app) => installed.includes(app.target)) as app (app.target)}
+              <ActionRow
+                icon={ExternalLink}
+                label={t('file.pop.openIn', { app: app.name })}
+                onclick={() => away(app.target)}
+                data-do={app.target}
+              />
+            {/each}
+            {#if defaultApp}
+              <ActionRow
+                icon={ExternalLink}
+                label={t('file.pop.openDefault')}
+                onclick={() => away('default')}
+                data-do="default"
+              />
+            {/if}
+            {#if !doc.isDirty}
+              <ActionRow icon={RotateCcw} label={t('file.pop.reload')} onclick={reload} data-do="reload" />
+            {/if}
           {/if}
-        {/if}
-      </div>
+        </div>
+      {/if}
     {/if}
   </Popover.Content>
 </Popover.Root>

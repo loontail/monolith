@@ -117,8 +117,9 @@ function editBuffer(b: Buffer): EditBuffer {
     get text() {
       return b.state.doc;
     },
+    // A language server never edits a file agents read as they start (files-editor.md 2.13).
     get writable() {
-      return b.doc.writable;
+      return b.doc.writable && !b.doc.guarded;
     },
     change: (changes, userEvent) => b.apply({ changes: [...changes], userEvent }),
   };
@@ -497,7 +498,9 @@ export class LspClients {
   /** Before a save that formats: the server formats the file (Settings, Format on save). */
   async beforeSave(buffer: Buffer): Promise<void> {
     const a = this.#attached.get(buffer);
-    if (!a?.entry || !settings.get('editor.formatOnSave') || !buffer.doc.writable) return;
+    // A guarded file is written only as the user typed it: no server edit reaches it.
+    if (!a?.entry || !settings.get('editor.formatOnSave') || !buffer.doc.writable || buffer.doc.guarded)
+      return;
     const state = this.states.get(a.entry);
     if (state?.kind !== 'server' || !state.server.running) return;
     const server = state.server;
@@ -556,7 +559,8 @@ export class LspClients {
       diagnostics: (uri) => problems.raw(uri),
       pickAction: (view, actions) => this.#pick(view, actions),
       writable: (view) => {
-        for (const [buffer] of this.#attached) if (buffer.view === view) return buffer.doc.writable;
+        for (const [buffer] of this.#attached)
+          if (buffer.view === view) return buffer.doc.writable && !buffer.doc.guarded;
         return false;
       },
       mark: () => jumps.mark(),
@@ -634,6 +638,7 @@ export class LspClients {
           text,
           { encoding: meta.encoding, bom: meta.bom },
           expected,
+          false,
           false,
         );
         return r.status === 'ok' ? null : (r.error.code ?? r.error.kind);

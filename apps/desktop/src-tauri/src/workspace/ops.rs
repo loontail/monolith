@@ -1,23 +1,28 @@
-//! The workspace write commands (W3-14): the editor's save and the Files view's New, Rename
-//! and move, Duplicate and Delete. Each takes a root id and relative paths and goes through
-//! `monolith-workspace`'s write path, which never follows a link, refuses protected and
-//! view-only names in Rust, and checks the version a save was edited from. They run only
+//! The workspace write commands (W3-14): the editor's save, the save of an unsaved new file
+//! (the system's save dialog, then a place in the project), and the Files view's New, Rename
+//! and move, Duplicate and Delete. Each goes through `monolith-workspace`'s write path, which
+//! never follows a link, refuses protected and managed names and writes a guarded one only
+//! for the user's own save, and checks the version a save was edited from. They run only
 //! from the user's own action in the window: a save of the user's edits (Ctrl+S, autosave
 //! of those edits, Keep mine) or a click in Files. Nothing here writes to a chat (C4).
 
+use std::path::Path;
 use std::sync::Arc;
 
-use monolith_core::RootId;
-use monolith_core::workspace::{FileAccess, FileVersion, SaveEncoding};
+use monolith_core::workspace::{FileAccess, FileVersion, SaveEncoding, SavedAs};
+use monolith_core::{ProjectId, RootId};
 use monolith_workspace::Workspace;
 use tauri::State;
 
-use super::{blocking, fs_error};
-use crate::runtime::CommandError;
+use super::{WsScope, blocking, build_roots, fs_error};
+use crate::external;
+use crate::ipc::AppState;
+use crate::ipc::folders::window_handle;
+use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 /// Whether the editor may save the file: writable, read-only by its attribute (a save asks
-/// first), in a read-only root, view-only (it changes what Claude runs), or reached through
-/// a link (writes never pass links).
+/// first), in a read-only root, guarded (agents read it as they start: only the user's own
+/// save), managed (never), or reached through a link (writes never pass links).
 #[tauri::command]
 #[specta::specta]
 pub async fn fs_access(ws: State<'_, Arc<Workspace>>, root: RootId, path: String) -> Result<FileAccess, CommandError> {
@@ -28,9 +33,12 @@ pub async fn fs_access(ws: State<'_, Arc<Workspace>>, root: RootId, path: String
 /// Saves `text` with the file's encoding and BOM, line breaks exactly as the text carries
 /// them. `expected` is the version the text was edited from (null: the file must not exist);
 /// another version on disk is `conflict` and nothing is written. `overwriteReadOnly` only
-/// after the user agreed to overwrite a read-only file. Returns the version now on disk.
+/// after the user agreed to overwrite a read-only file; `guardedOk` only for the user's own
+/// save (Ctrl+S, a Save they clicked), never autosave, replace or a language server: a
+/// guarded file is `denied` without it. Returns the version now on disk.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn fs_write_text(
     ws: State<'_, Arc<Workspace>>,
     root: RootId,
@@ -39,12 +47,67 @@ pub async fn fs_write_text(
     encoding: SaveEncoding,
     expected: Option<FileVersion>,
     overwrite_read_only: bool,
+    guarded_ok: bool,
 ) -> Result<FileVersion, CommandError> {
     let ws = Arc::clone(&ws);
     blocking(move || {
-        ws.write_text(&root, &path, &text, &encoding, expected.as_ref(), overwrite_read_only).map_err(fs_error)
+        ws.save_text(&root, &path, &text, &encoding, expected.as_ref(), overwrite_read_only, guarded_ok)
+            .map_err(fs_error)
     })
     .await
+}
+
+/// Saves an unsaved new file (files-editor.md 2.13): the system's save dialog, modal to the
+/// window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
+/// before it replaces a file. The place must lie in a writable folder of the project
+/// (`outside` otherwise; nothing is written and the text stays in its tab); then the normal
+/// write path. Null when the user cancels. Only the user's Ctrl+S or Save starts it.
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub async fn ws_save_as(
+    window: tauri::WebviewWindow,
+    rt: State<'_, Arc<Runtime>>,
+    ws: State<'_, Arc<Workspace>>,
+    state: State<'_, AppState>,
+    project: ProjectId,
+    root: RootId,
+    name: String,
+    text: String,
+    encoding: SaveEncoding,
+) -> Result<Option<SavedAs>, CommandError> {
+    let owner = window_handle(&window);
+    let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
+    blocking(move || {
+        let scope = WsScope::Project(project);
+        let roots = build_roots(&rt, &ws, &paths, &scope)?;
+        let start = roots
+            .iter()
+            .find(|r| r.id == root)
+            .ok_or_else(|| CommandError::new(CommandErrorKind::InvalidValue, None, "the root is not the project's"))?;
+        let picked = external::platform::save_file(owner, Path::new(&start.path), suggested(&name)).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::Unsupported {
+                return CommandError::new(CommandErrorKind::Platform, Some("unsupported"), "not on this system yet");
+            }
+            tracing::warn!(error = %e, "the save dialog failed");
+            CommandError::new(CommandErrorKind::Platform, None, "the save dialog failed")
+        })?;
+        let Some(place) = picked else { return Ok(None) };
+        let (root, path, version) = ws.save_as(&scope.key(), &place, &text, &encoding).map_err(fs_error)?;
+        Ok(Some(SavedAs { root, path, version }))
+    })
+    .await
+}
+
+/// The name the save dialog suggests: the one the tab was given, without folders or
+/// characters a file name cannot have; empty when nothing is left.
+fn suggested(name: &str) -> &str {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    if last.is_empty() || last.chars().any(|c| c.is_control() || r#"<>:"|?*"#.contains(c)) || last.len() > 255 {
+        ""
+    } else {
+        last
+    }
 }
 
 /// New File or New Folder (`exists` when the name is taken).
@@ -105,4 +168,20 @@ pub async fn fs_trash(
     };
     let ws = Arc::clone(&ws);
     blocking(move || ws.trash(&root, &paths, owner).map_err(fs_error)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_suggested_name_is_a_plain_file_name() {
+        assert_eq!(suggested("notes.md"), "notes.md");
+        assert_eq!(suggested("  src/lib/new.ts "), "new.ts");
+        assert_eq!(suggested(r"C:\Users\x\evil.txt"), "evil.txt");
+        for none in ["", "   ", "a/", "what?.txt", "a\u{7}b", "<x>"] {
+            assert_eq!(suggested(none), "", "{none:?}");
+        }
+        assert_eq!(suggested(&"x".repeat(256)), "");
+    }
 }
