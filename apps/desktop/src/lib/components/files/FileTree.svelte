@@ -530,7 +530,7 @@
    */
   function keepPanel(closing: readonly string[]): void {
     if (!closing.includes(layout.active.id)) return;
-    const back = layout.set.recent.find(
+    const back = layout.recent.find(
       (id) => !closing.includes(id) && layout.tabs.some((tab) => tab.id === id && hasPanels(tab.kind)),
     );
     if (back !== undefined) layout.activate(back);
