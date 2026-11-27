@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use monolith_core::{EventKind, InteractionAnswer, SendOutcome, SessionHandle};
+use monolith_core::{Event, EventKind, InteractionAnswer, SendOutcome, SessionHandle};
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -42,7 +42,7 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
     assert_eq!(
         answered.payload["record"],
-        json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "scope": null, "note": null })
+        json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "mode": null, "scope": null, "note": null })
     );
     rec.next_kind(from, EventKind::ToolCallFinished).await;
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -82,7 +82,7 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
     assert_eq!(
         answered.payload["record"],
-        json!({ "kind": "permission", "outcome": "deny", "rule": null, "scope": null, "note": "not now" })
+        json!({ "kind": "permission", "outcome": "deny", "rule": null, "mode": null, "scope": null, "note": "not now" })
     );
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
     assert_eq!(failed.payload["error"], "not now");
@@ -243,6 +243,37 @@ async fn a_plan_card_without_suggestions_is_approved_and_the_mode_follows_on_the
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// A plain approve leaves plan mode for the mode before it, not for Ask first: a chat that went
+/// from Accept edits into plan mode is in Accept edits again. So "then Ask first" is the host's own
+/// `set_permission_mode default` on the click (chat.md 2.18), never the approve alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plain_approve_goes_back_to_the_mode_before_the_plan() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("acceptEdits"), Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let mode_is = |mode: &'static str| {
+        move |e: &Event| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == mode
+    };
+    let from = rec.mark();
+    chat.set_permission_mode("plan").await.unwrap();
+    rec.wait_from(from, "plan mode", mode_is("plan")).await;
+    let from = rec.mark();
+    chat.send(text("plan it")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    chat.answer(request_id(&opened), pick("approve")).await.unwrap();
+    // The CLI's own way back, without a word from the host.
+    rec.wait_from(from, "the mode before the plan", mode_is("acceptEdits")).await;
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(chat.permission_mode(), "acceptEdits");
+    let from = rec.mark();
+    chat.set_permission_mode("default").await.unwrap();
+    rec.wait_from(from, "Ask first", mode_is("default")).await;
+    assert_eq!(chat.permission_mode(), "default");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
     let h = Harness::new(Options::default()).await;
@@ -393,8 +424,8 @@ async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     chat.send(text("hidden please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let p = &opened.payload["request"]["payload"];
-    assert_eq!(p["hiddenCharacters"], true);
-    assert_eq!(p["defaultToNo"], true, "hidden characters open the card on Deny");
+    assert_eq!(p["hiddenCharacters"], true, "hidden characters open the card on Deny");
+    assert_eq!(p["defaultToNo"], false, "the CLI did not advise it: no line says it did");
     assert_eq!(p["toolInput"]["command"], "echo fake\u{202e}-claude", "the input stays as the CLI sent it");
     chat.answer(request_id(&opened), pick("deny")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;

@@ -12,7 +12,10 @@ export type AnswerRecord =
   | {
       kind: 'permission';
       outcome: 'allowOnce' | 'allowSession' | 'allowAlways' | 'deny';
+      /** The rules or folders an "always" answer saved. */
       rule: string | null;
+      /** The permission mode it switched to instead (`acceptEdits`). */
+      mode: string | null;
       scope: string | null;
       note: string | null;
     }
@@ -46,7 +49,16 @@ function recordOf(v: Value | undefined): AnswerRecord | null {
   switch (str(r?.kind)) {
     case 'permission': {
       const outcome = oneOf(str(r?.outcome), ['allowOnce', 'allowSession', 'allowAlways', 'deny'] as const);
-      return outcome && { kind: 'permission', outcome, rule: str(r?.rule), scope: str(r?.scope), note };
+      return (
+        outcome && {
+          kind: 'permission',
+          outcome,
+          rule: str(r?.rule),
+          mode: str(r?.mode),
+          scope: str(r?.scope),
+          note,
+        }
+      );
     }
     case 'question':
       return {

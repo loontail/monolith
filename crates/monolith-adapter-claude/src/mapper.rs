@@ -644,11 +644,11 @@ fn record_note(message: Option<&str>) -> Option<String> {
     message.map(|m| record_text(m, RECORD_TEXT)).filter(|m| !m.is_empty())
 }
 
-/// What a suggestion saves, in a few words: its rules (`Bash(npm test:*)`), its folders, its mode.
+/// What a suggestion saves, in a few words: its rules (`Bash(npm test:*)`) or its folders; a mode
+/// is [`suggestion_mode`].
 fn suggestion_text(sugg: &Value) -> Option<String> {
     let text = match s(sugg, "type")? {
         "addRules" | "replaceRules" | "removeRules" => rules_text(sugg),
-        "setMode" => s(sugg, "mode")?.to_string(),
         "addDirectories" | "removeDirectories" => sugg
             .get("directories")
             .and_then(Value::as_array)?
@@ -659,6 +659,15 @@ fn suggestion_text(sugg: &Value) -> Option<String> {
         _ => return None,
     };
     Some(record_text(&text, RECORD_TEXT)).filter(|t| !t.is_empty())
+}
+
+/// The permission mode a `setMode` suggestion switches to (`acceptEdits`), for the record to say in
+/// the words the card used.
+fn suggestion_mode(sugg: &Value) -> Option<String> {
+    if s(sugg, "type")? != "setMode" {
+        return None;
+    }
+    Some(record_text(s(sugg, "mode")?, RECORD_SERVER)).filter(|m| !m.is_empty())
 }
 
 /// What the user answered on `pending`, for the conversation (docs/design/redesign/chat.md 6.1):
@@ -675,9 +684,9 @@ pub fn answer_record(pending: &PendingInteraction, answer: &InteractionAnswer) -
     let note = record_note(answer.message.as_deref());
     match &pending.origin {
         Origin::Permission { suggestions } => {
-            let (outcome, rule, scope) = match option {
-                None | Some("deny") => (PermissionOutcome::Deny, None, None),
-                Some("allow-once") => (PermissionOutcome::AllowOnce, None, None),
+            let (outcome, rule, mode, scope) = match option {
+                None | Some("deny") => (PermissionOutcome::Deny, None, None, None),
+                Some("allow-once") => (PermissionOutcome::AllowOnce, None, None, None),
                 Some(id) => {
                     let sugg = suggestions.iter().find(|(o, _)| o == id).map(|(_, s)| s)?;
                     let offered = pending.request.options.iter().find(|o| o.id == id);
@@ -692,11 +701,11 @@ pub fn answer_record(pending: &PendingInteraction, answer: &InteractionAnswer) -
                     } else {
                         PermissionOutcome::AllowAlways
                     };
-                    (outcome, suggestion_text(sugg), scope)
+                    (outcome, suggestion_text(sugg), suggestion_mode(sugg), scope)
                 }
             };
             let note = if outcome == PermissionOutcome::Deny { note } else { None };
-            Some(AnswerRecord::Permission { outcome, rule, scope, note })
+            Some(AnswerRecord::Permission { outcome, rule, mode, scope, note })
         }
         Origin::Question { questions, .. } => {
             let values = answer.form_values.as_ref().and_then(Value::as_object);
@@ -921,7 +930,8 @@ mod tests {
     fn a_permission_record_says_how_it_was_answered_and_what_an_always_answer_saved() {
         let sugg = json!([
             { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": "localSettings" },
-            { "type": "addDirectories", "directories": ["C:\\notes"], "destination": "session" }
+            { "type": "addDirectories", "directories": ["C:\\notes"], "destination": "session" },
+            { "type": "setMode", "mode": "acceptEdits", "destination": "session" }
         ]);
         let p = card(
             "PermissionRequest",
@@ -930,11 +940,11 @@ mod tests {
         let record = |a: &InteractionAnswer| serde_json::to_value(answer_record(&p, a).unwrap()).unwrap();
         assert_eq!(
             record(&pick("allow-once")),
-            json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "scope": null, "note": null })
+            json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "mode": null, "scope": null, "note": null })
         );
         assert_eq!(
             record(&pick("always-0")),
-            json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "scope": "localSettings", "note": null })
+            json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "mode": null, "scope": "localSettings", "note": null })
         );
         // The scope the user picked, when the card offered it; another one is not believed.
         let to = |d: &str| InteractionAnswer { destination: Some(d.into()), ..pick("always-0") };
@@ -943,6 +953,11 @@ mod tests {
         assert_eq!(record(&to("cliArg"))["scope"], "localSettings");
         assert_eq!(record(&pick("always-1"))["rule"], "C:\\notes");
         assert_eq!(record(&pick("always-1"))["outcome"], "allowSession");
+        // A mode is the mode, for the step to say in the card's words; it saved no rule.
+        assert_eq!(
+            record(&pick("always-2")),
+            json!({ "kind": "permission", "outcome": "allowSession", "rule": null, "mode": "acceptEdits", "scope": "session", "note": null })
+        );
         // A deny keeps its reason; an allow never carries one.
         let deny = InteractionAnswer { message: Some("  run only the unit tests\u{7} ".into()), ..pick("deny") };
         assert_eq!(record(&deny)["note"], "run only the unit tests");

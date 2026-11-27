@@ -103,10 +103,16 @@ impl InteractionAnswer {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum AnswerRecord {
-    /// A permission card: how it was answered, the rule an "always" answer saved and where, the
-    /// reason a deny gave.
+    /// A permission card: how it was answered, what an "always" answer saved and where (its rules
+    /// or folders as `rule`, or the permission `mode` it switched to), the reason a deny gave.
     #[serde(rename_all = "camelCase")]
-    Permission { outcome: PermissionOutcome, rule: Option<String>, scope: Option<String>, note: Option<String> },
+    Permission {
+        outcome: PermissionOutcome,
+        rule: Option<String>,
+        mode: Option<String>,
+        scope: Option<String>,
+        note: Option<String>,
+    },
     /// A question card: each question with what was chosen (none: skipped); `skipped` when none
     /// was answered.
     #[serde(rename_all = "camelCase")]
@@ -181,12 +187,13 @@ mod tests {
         let r = AnswerRecord::Permission {
             outcome: PermissionOutcome::AllowAlways,
             rule: Some("Bash(npm test:*)".into()),
+            mode: None,
             scope: Some("localSettings".into()),
             note: None,
         };
         assert_eq!(
             serde_json::to_value(&r).unwrap(),
-            serde_json::json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "scope": "localSettings", "note": null })
+            serde_json::json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "mode": null, "scope": "localSettings", "note": null })
         );
         let q = AnswerRecord::Question {
             answers: vec![QuestionAnswer {

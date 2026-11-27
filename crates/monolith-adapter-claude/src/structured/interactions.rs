@@ -604,8 +604,8 @@ fn text(v: Option<&Value>, max: usize) -> Option<Value> {
 
 /// The card payload fields a `can_use_tool` request adds (spec §3, protocol.md §1.7): the
 /// CLI's own wording and reason, cleaned and capped; the tool name and the full input stay
-/// the card's primary content (mapper). `defaultToNo` also holds for an input with hidden
-/// characters (BT-06).
+/// the card's primary content (mapper). `defaultToNo` is the CLI's advice alone; an input with
+/// hidden characters says so in `hiddenCharacters`, which opens the card on Deny of its own (BT-06).
 pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String, Value> {
     let mut p = serde_json::Map::new();
     let flag = |a: &str, b: &str| req.get(a).or_else(|| req.get(b)).and_then(Value::as_bool);
@@ -658,7 +658,7 @@ pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String,
     if hidden {
         p.insert("hiddenCharacters".into(), json!(true));
     }
-    p.insert("defaultToNo".into(), json!(flag("defaultToNo", "default_to_no").unwrap_or(false) || hidden));
+    p.insert("defaultToNo".into(), json!(flag("defaultToNo", "default_to_no").unwrap_or(false)));
     p.insert("deniedWhenUnanswered".into(), json!(true));
     p
 }
@@ -1025,8 +1025,8 @@ mod tests {
         assert!(f.get("parentToolUseId").is_none(), "absent stays absent");
 
         let bare = card_fields(&json!({}), &json!({ "command": "echo a\u{202e}b" }));
-        assert_eq!(bare["hiddenCharacters"], true);
-        assert_eq!(bare["defaultToNo"], true, "hidden characters open the card on Deny (BT-06)");
+        assert_eq!(bare["hiddenCharacters"], true, "hidden characters open the card on Deny (BT-06)");
+        assert_eq!(bare["defaultToNo"], false, "the CLI's advice alone: the card does not put words in its mouth");
         assert_eq!(bare["requiresUserInteraction"], false);
         assert!(bare.get("matchedAskRule").is_none() && bare.get("mcpServer").is_none());
         assert_eq!(strip_ansi("a\u{1b}]0;title\u{7}b\u{1b}]8;;x\u{1b}\\c\u{1b}Md"), "abcd");

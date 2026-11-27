@@ -86,6 +86,9 @@ pub struct Session {
     pub source: &'static str,
     /// Hook-facing mode: `manual` arrives as `default`.
     pub permission_mode: String,
+    /// The mode before plan mode: an ExitPlanMode allow without a `setMode` goes back to it, as
+    /// the CLI does (its `prePlanMode`).
+    pub pre_plan_mode: String,
     /// Bypass may be entered: `--allow-dangerously-skip-permissions`, or a launch that
     /// starts in it (`--dangerously-skip-permissions`, `--permission-mode
     /// bypassPermissions`); `set_permission_mode bypassPermissions` needs it.
@@ -289,6 +292,7 @@ impl Session {
             transcript,
             source,
             permission_mode,
+            pre_plan_mode: "default".into(),
             bypass_allowed,
             model,
             effort: p.value("effort").map(str::to_string),
