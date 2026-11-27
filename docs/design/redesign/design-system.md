@@ -153,6 +153,7 @@ CSS variable, Tailwind name (`bg-`, `text-`, `border-`, ...), values. C1-C5 mark
 | `--edge-attention` | - | transparent | #b0770e C3 | 1 px inner edge of the amber dot |
 | `--edge-ok` | - | transparent | #1f8049 C3 | 1 px inner edge of the green dot |
 | `--scrim` | `scrim` | rgb(0 0 0/55%) | rgb(0 0 0/55%) | Behind dialogs and the settings window |
+| `--scrim-picture` | `scrim-picture` | rgb(0 0 0/80%) | rgb(0 0 0/80%) | Behind a picture shown over the app (`Lightbox`) |
 | `--paper`, `--paper-ink` | `paper`, `paper-ink` | #ffffff, #14181c | same | Documents, PDF pages, SVG previews |
 | `--thumb`, `--thumb-hover` | - | rgb(255 255 255/18%), /30% | rgb(0 0 0/20%), /34% | Scroll bars |
 

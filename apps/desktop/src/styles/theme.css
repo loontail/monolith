@@ -34,6 +34,7 @@
   --color-error: var(--error-text);
   --color-error-fill: var(--error-fill);
   --color-scrim: var(--scrim);
+  --color-scrim-picture: var(--scrim-picture);
   --color-paper: var(--paper);
   --color-paper-ink: var(--paper-ink);
   --color-diff-add: var(--diff-add);
