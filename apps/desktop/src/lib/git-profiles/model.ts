@@ -258,7 +258,7 @@ export const hostLine = (host: Pick<GitHostView, 'username' | 'address'>): strin
   host.username ? `${host.username}, ${host.address}` : host.address;
 
 // eslint-disable-next-line no-control-regex
-const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
 export type AddressProblem = 'empty' | 'addressInvalid' | 'httpsOnly';
 
