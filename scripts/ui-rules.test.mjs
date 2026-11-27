@@ -79,7 +79,7 @@ test('a colour class has to build: the colours are the tokens and nothing else',
     ),
     [],
   );
-  // In expressions and scripts: what goes into a class, not every word with a dash.
+  // In expressions and scripts: a word of a colour class's form is a class wherever it stands.
   assert.deepEqual(
     found(
       `<script lang="ts">let on = true;</script><p class:text-fg={on} class:bg-nope={on} class={[on && 'text-mutd']}>x</p>`,
@@ -87,12 +87,25 @@ test('a colour class has to build: the colours are the tokens and nothing else',
     ['unknown', 'unknown'],
   );
   assert.deepEqual(
-    found(
-      `import { cn } from '$lib/utils'; export const a = cn('p-1', true && 'bg-hovr'); ` +
-        `export const row = 'text-size'; export const groups = { 'bg-color': ['surface-card'] };`,
-      'x.ts',
-    ),
+    found(`import { cn } from '$lib/utils'; export const a = cn('p-1', true && 'bg-hovr');`, 'x.ts'),
     ['unknown'],
+  );
+  // A tone held in a constant or a map, and the keys of an object of classes.
+  const held = [
+    `<script lang="ts">const TONE: Record<string, string> = { error: 'text-eror', ok: 'text-ok' }; let k = 'error';</script><p class={TONE[k]}>x</p>`,
+    `<script lang="ts">const tone = 'text-eror';</script><p class={tone}>x</p>`,
+    `<script lang="ts">let on = true;</script><p class={{ 'bg-hovr': on, 'text-fg': on }}>x</p>`,
+    `<script lang="ts">let on = true;</script><p class={[{ 'bg-hovr': on }]}>x</p>`,
+  ];
+  for (const source of held) assert.deepEqual(found(source), ['unknown'], source);
+  assert.deepEqual(
+    found(`import { clsx } from 'clsx'; export const a = clsx({ 'bg-hovr': true, 'bg-hover': true });`, 'x.ts'),
+    ['unknown'],
+  );
+  // The words of that form that are no class: a row of Settings, tailwind-merge's group of grounds.
+  assert.deepEqual(
+    found(`export const row = 'text-size'; export const groups = { 'bg-color': ['surface-card'] };`, 'x.ts'),
+    [],
   );
 });
 
