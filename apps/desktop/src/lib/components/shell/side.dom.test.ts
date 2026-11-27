@@ -113,3 +113,26 @@ describe('Show all', () => {
     expect([ui.allShown.has('p1'), box.scrollTop]).toEqual([true, 0]);
   });
 });
+
+describe('a chat in the list', () => {
+  it('opens to write in: its composer takes the keys from the row', async () => {
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
+    // The chat tab's view, as the centre draws it.
+    const view = document.createElement('div');
+    view.dataset.tabView = 'chat';
+    view.innerHTML = '<div data-composer><textarea aria-label="Message"></textarea></div>';
+    document.body.append(view);
+    try {
+      show(SideBar, {});
+      await settle();
+      const row = $('[data-chat-row="b"]');
+      row.focus();
+      row.click();
+      await settle();
+      expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
+      expect(document.activeElement).toBe(view.querySelector('textarea'));
+    } finally {
+      view.remove();
+    }
+  });
+});
