@@ -360,7 +360,7 @@ Left of Stop and Send, only when 20 % or less of the auto-compact threshold (els
 
 In place of the composer (draft, files, queue stay and come back). The oldest open card shows; with several, `IconButton sm` previous and next (chevrons 13) stand left of the context word, no number. The dock's goal, checklist and queue stay above the card.
 
-Frame: title bold, spacer, context word (project name, `textMuted`). Lines under the title only when true, 12.5: "Asked by {agent title}" (`textMuted`); "In {folder}" (runs outside the chat's folder); "Outside the project: {path}" (`attentionText`); "Server {name}, from {source}"; "Asked because of a rule {where}: {rule}" / the CLI's reason; guards in `attentionText`: "Holds hidden characters, shown as codes", "{agent} asks you to decide this yourself", "{agent} suggests denying this". Countdown in the last 10 min: "9:59 left" right of the context word, tabular.
+Frame: title bold, spacer, context word (project name, `textMuted`). Lines under the title only when true, 12.5: "Asked by {agent title}" (`textMuted`); "In {folder}" (runs outside the chat's folder); "Outside the project: {path}" (`attentionText`); "Server {name}, from {source}"; "Asked because of a rule {where}: {rule}" / the CLI's reason; guards in `attentionText`: "Holds hidden characters, shown as codes", "{agent} asks you to decide this yourself", "{agent} suggests denying this". Countdown in the last 10 min: "9:59 left" right of the context word, tabular; only an elicitation the bridge's hook holds has a time (it then goes back to Claude Code unanswered); a card of Claude Code's own requests has none and waits for the user (hard constraint 4).
 
 | Kind (`payload.toolKind`; by name only for old stored cards) | Title | Body |
 |---|---|---|

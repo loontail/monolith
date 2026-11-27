@@ -1732,6 +1732,12 @@ mod tests {
             // The view grant: only the desktop's click handlers create the proof; the adapter
             // only converts it (D1 (a)).
             ("ReadGrant::from(*view)", &["grant"]),
+            // Answers to the CLI's own requests (hard constraint 4: never on a timer): the
+            // user's click, a refusal of a request that cannot be shown, and the refusal of every
+            // open card once the runtime files changed or the chat faulted. No timer path.
+            ("stream::control_success(", &["answer_card", "refuse_card", "on_permission", "on_elicitation"]),
+            (".refuse_card(", &["deny_all"]),
+            (".deny_all(", &["check_files", "fault"]),
         ];
         for (path, code) in &production_sources() {
             assert!(!code.contains(concat!("ViewOpen", "::visible(")), "only the desktop creates a ViewOpen ({path})");

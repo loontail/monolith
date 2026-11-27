@@ -38,7 +38,6 @@ pub(super) struct Card {
     pub(super) pending: PendingInteraction,
     pub(super) route: Route,
     pub(super) generation: u64,
-    pub(super) expires_at: Option<Timestamp>,
 }
 
 /// How often a card's traffic re-checks the generated runtime files (ADR 0003 T2).
@@ -157,13 +156,13 @@ impl ChatShared {
         });
         // Unique across app runs: the store keeps cards by id.
         let request = RequestId::new(format!("card-{}", uuid::Uuid::new_v4()));
-        let timeout = i64::try_from(self.options.chat_decision_timeout.as_millis()).unwrap_or(i64::MAX);
-        let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
         let version = lock(&self.cli_version).clone();
+        // No expiry: the card waits for the user's answer, or for the process to end (hard
+        // constraint 4: no timer answers a dialog of the CLI).
         let ctx = DecisionContext {
             map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
             request: &request,
-            expires_at,
+            expires_at: None,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
         };
@@ -201,7 +200,6 @@ impl ChatShared {
                 pending,
                 route: Route::Control { control_id: control_id.to_string(), input },
                 generation: proc.generation,
-                expires_at,
             },
         );
         self.refresh(&mut st, &mut out);
@@ -232,13 +230,12 @@ impl ChatShared {
         };
         let ts = now();
         let request = RequestId::new(format!("card-{}", uuid::Uuid::new_v4()));
-        let timeout = i64::try_from(self.options.chat_decision_timeout.as_millis()).unwrap_or(i64::MAX);
-        let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
         let version = lock(&self.cli_version).clone();
+        // No expiry, as for a permission card.
         let ctx = DecisionContext {
             map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
             request: &request,
-            expires_at,
+            expires_at: None,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
         };
@@ -259,7 +256,6 @@ impl ChatShared {
                 pending,
                 route: Route::Elicitation { control_id: control_id.to_string(), server, elicitation_id },
                 generation: proc.generation,
-                expires_at,
             },
         );
         self.refresh(&mut st, &mut out);
@@ -322,6 +318,9 @@ impl ChatShared {
                     return;
                 }
                 let ts = now();
+                // The bridge holds the hook this long, then hands it back to the CLI without an
+                // answer (its `elicitation` control request follows, a card of its own); nothing
+                // here answers it on a timer.
                 let timeout = i64::try_from(self.adapter.config().hook_hold.as_millis()).unwrap_or(i64::MAX);
                 let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
                 let version = lock(&self.cli_version).clone();
@@ -336,10 +335,7 @@ impl ChatShared {
                     Some(pending) => {
                         let mut out = vec![pending.opened_event(&ctx.map)];
                         let mut st = lock(&self.state);
-                        st.pending.insert(
-                            request,
-                            Card { pending, route: Route::Hook, generation: proc.generation, expires_at },
-                        );
+                        st.pending.insert(request, Card { pending, route: Route::Hook, generation: proc.generation });
                         self.refresh(&mut st, &mut out);
                         drop(st);
                         self.publish(out);

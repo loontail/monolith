@@ -1042,11 +1042,6 @@ impl ChatShared {
         let st = lock(&self.state);
         let mut next: Option<Timestamp> = None;
         let mut consider = |t: Timestamp| next = Some(next.map_or(t, |n| n.min(t)));
-        for c in st.pending.values().filter(|c| c.generation == proc.generation) {
-            if let Some(t) = c.expires_at {
-                consider(t);
-            }
-        }
         // The idle ceiling only while the close predicate holds (what `on_timer` closes on);
         // otherwise a past deadline would wake the loop at once, over and over (BT-02).
         // While background work holds a quiet chat, the ceiling's time brings its note once
@@ -1138,28 +1133,13 @@ impl ChatShared {
         Some(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})))
     }
 
+    /// The chat's timer: progress frames, folded lists, hook counts, expired jobs and the idle
+    /// ceiling. It never answers an open card (hard constraint 4): a card waits for the user,
+    /// or ends with the process.
     pub(super) async fn on_timer(&self, proc: &Arc<Proc>) {
         self.timer_wakeups.fetch_add(1, Ordering::Relaxed);
         let ts = now();
-        let expired: Vec<(RequestId, Card)> = {
-            let mut st = lock(&self.state);
-            let ids: Vec<RequestId> = st
-                .pending
-                .iter()
-                .filter(|(_, c)| c.generation == proc.generation && c.expires_at.is_some_and(|t| t <= ts))
-                .map(|(k, _)| k.clone())
-                .collect();
-            ids.into_iter().filter_map(|k| st.pending.remove(&k).map(|c| (k, c))).collect()
-        };
         let mut out = Vec::new();
-        for (id, card) in expired {
-            self.refuse_card(proc, &card, "Denied: no answer in time.");
-            out.push(app_event(
-                &self.id,
-                EventKind::InteractionClosed,
-                json!({ "requestId": id, "reason": "expired" }),
-            ));
-        }
         // Progress whose frame is due.
         out.extend(lock(&self.progress).flush_due(ts));
         out.extend(lock(&self.commands).flush_due(ts));

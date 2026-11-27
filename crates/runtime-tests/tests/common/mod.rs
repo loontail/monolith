@@ -47,8 +47,6 @@ pub struct Options {
     pub no_salt: bool,
     /// How long one `auth status` may run before the adapter stops waiting.
     pub auth_timeout: Option<Duration>,
-    /// Chats: how long a card stays open before the call is denied.
-    pub chat_decision_timeout: Option<Duration>,
     /// Chats: the idle ceiling (off unless set).
     pub chat_idle_exit: Option<Duration>,
     /// How long the CLI has to exit after its input closed (15 s unless set).
@@ -67,7 +65,6 @@ impl Default for Options {
             cap: 4,
             no_salt: false,
             auth_timeout: None,
-            chat_decision_timeout: None,
             chat_idle_exit: None,
             stop_grace: None,
             chat_input_wait: None,
@@ -156,9 +153,6 @@ impl Harness {
             chat_idle_exit: options.chat_idle_exit,
             ..SessionOptions::default()
         };
-        if let Some(t) = options.chat_decision_timeout {
-            config.session.chat_decision_timeout = t;
-        }
         if let Some(t) = options.chat_input_wait {
             config.session.chat_input_wait = t;
         }

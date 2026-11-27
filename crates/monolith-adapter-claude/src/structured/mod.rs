@@ -11,8 +11,9 @@
 //! Approvals use the stdio control protocol (`--permission-prompt-tool stdio`): the CLI
 //! sends `can_use_tool` control requests and Monolith answers with a `control_response`
 //! only from [`ChatSession::answer`], the user's click on the full card (hard constraints
-//! 4, 9 and 11). A card that expires, or that is open when the process ends, is closed
-//! and the call denied; nothing is ever approved by the app. MCP elicitations arrive as
+//! 4, 9 and 11). A card has no expiry: it waits for the user's answer, and one that is open
+//! when the process ends is closed (the CLI denies the call); nothing is ever answered on a
+//! timer, and nothing is ever approved by the app. MCP elicitations arrive as
 //! `elicitation` control requests (W3-07), or, while the plugin still registers it, as its
 //! `Elicitation` hook, and are answered the same way.
 //!
@@ -25,8 +26,10 @@
 //! `mcp_status` on open and every 5 s while a server is pending, [`ChatSession::mcp_view`]). A
 //! model, mode or effort change made while a launch runs waits inside the same call until the
 //! process is ready and then goes out (BT-04); the launch also re-reads the mode and model just
-//! before it builds its arguments. The only other writes are refusals: the denial of a card whose
-//! time ran out and an error reply to a control request Monolith does not serve. The idle
+//! before it builds its arguments. The only other writes are refusals: an error reply to a
+//! control request Monolith does not serve, and the denial of a request that cannot be shown in
+//! full or that arrives (or is open) once the chat's runtime files changed or it hit an
+//! internal error. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
 

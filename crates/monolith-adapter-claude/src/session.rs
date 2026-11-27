@@ -18,9 +18,6 @@ pub struct SessionOptions {
     /// How long a program has to exit after its input closed (Stop, the idle ceiling, "Stop
     /// idle chats", eviction, a restart) before the job ends it.
     pub stop_grace: Duration,
-    /// How long a permission, question or plan card stays open before it is closed and the
-    /// call denied (the control protocol itself never times out, B2 SDK-81).
-    pub chat_decision_timeout: Duration,
     /// After this long with nothing running (no turn, card, control request or background
     /// task), the program's input is closed and the process ends; the next message resumes
     /// the conversation. `None` keeps the process until Stop or app exit.
@@ -47,7 +44,6 @@ impl Default for SessionOptions {
     fn default() -> Self {
         SessionOptions {
             stop_grace: Duration::from_secs(8),
-            chat_decision_timeout: Duration::from_secs(3600),
             chat_idle_exit: Some(Duration::from_secs(15 * 60)),
             chat_ready_wait: Duration::from_secs(15),
             chat_control_timeout: Duration::from_secs(10),

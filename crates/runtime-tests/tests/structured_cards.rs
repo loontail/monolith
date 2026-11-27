@@ -1,5 +1,6 @@
-//! Chats on the structured transport end to end: the stdio permission host (allow, deny,
-//! expiry, the scope picker, AskUserQuestion, ExitPlanMode) and elicitations.
+//! Chats on the structured transport end to end: the stdio permission host (allow, deny, a
+//! card nothing answers but the user, the scope picker, AskUserQuestion, ExitPlanMode) and
+//! elicitations.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,9 +14,8 @@ use monolith_core::{Event, EventKind, InteractionAnswer, SendOutcome, SessionHan
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn permission_cards_allow_deny_and_expire_into_a_denial() {
-    let h =
-        Harness::new(Options { chat_decision_timeout: Some(Duration::from_millis(1500)), ..Options::default() }).await;
+async fn permission_cards_allow_deny_and_wait_for_the_user() {
+    let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
 
@@ -96,19 +96,22 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     rec.next_kind(from, EventKind::ToolCallFailed).await;
     rec.next_kind(from, EventKind::TurnCompleted).await;
 
-    // No answer in time: the card closes and the call is denied.
+    // No answer: the card has no expiry and nothing answers it but the user (hard constraint
+    // 4). Stop's interrupt withdraws it (the CLI's cancel) or the process end closes it.
     let from = rec.mark();
     chat.send(text("perm and wait")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
-    assert!(opened.payload["request"]["expiresAt"].is_number());
-    let closed = rec.next_kind(from, EventKind::InteractionClosed).await;
-    assert_eq!(closed.payload["reason"], "expired");
-    rec.next_kind(from, EventKind::ToolCallFailed).await;
-    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(opened.payload["request"]["expiresAt"].is_null());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(chat.open_interactions().len(), 1, "the card waits for the user");
     let answers = h.log_events("permission_answer");
-    assert_eq!(answers.iter().filter(|a| a["behavior"] == "deny").count(), 3);
+    assert_eq!(answers.iter().filter(|a| a["behavior"] == "deny").count(), 2, "only the user's denials");
     assert_eq!(answers.iter().filter(|a| a["behavior"] == "allow").count(), 2, "nothing approved by the app");
+    let stopped = rec.mark();
     stop_and_check(&h, &chat, &mut rec).await;
+    let closed = rec.next_kind(stopped, EventKind::InteractionClosed).await;
+    assert!(["cancelled", "sessionEnded"].contains(&closed.payload["reason"].as_str().unwrap()), "{}", closed.payload);
+    assert_eq!(h.log_events("permission_answer").len(), 4, "no answer written for the open card");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
