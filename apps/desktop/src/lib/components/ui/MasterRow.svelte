@@ -32,7 +32,7 @@
   aria-current={selected ? 'page' : undefined}
   class={cn(
     'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left',
-    add ? 'h-10 text-muted' : 'h-12',
+    add ? 'h-10 text-nav' : 'h-12',
     !add &&
       (tone === 'nav'
         ? 'text-nav'
@@ -47,7 +47,8 @@
   {...rest}
 >
   {#if add}
-    <span class="grid size-[17px] shrink-0 place-items-center">
+    <!-- The plus is muted, its words are the list's (2.1). -->
+    <span class="grid size-[17px] shrink-0 place-items-center text-muted">
       {#if busy}<Spinner />{:else}<Plus size={17} />{/if}
     </span>
   {:else if leading}
