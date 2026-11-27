@@ -1,6 +1,6 @@
 # QA-browser: the browser pane, its profiles, the link dialog, Settings › Browser (report)
 
-Date: 2026-11-27. Branch `task/qa-browser` from `main` a9426121 (main did not move). Acceptance: [quality.md](../design/redesign/quality.md) 1 and its row qa-browser; design: [browser.md](../design/redesign/browser.md), now with a section 0.2 that says what is true after this round.
+Date: 2026-11-27. Branch `task/qa-browser` from `main` a9426121, with `main` 32c3bb3 (qa-changes) merged in after the review round. Acceptance: [quality.md](../design/redesign/quality.md) 1 and its row qa-browser; design: [browser.md](../design/redesign/browser.md), now with a section 0.2 that says what is true after this round.
 
 ## Fixed
 
