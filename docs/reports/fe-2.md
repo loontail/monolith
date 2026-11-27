@@ -57,3 +57,25 @@ Every dependency is on `main` now. The merge had 18 conflicts; FE-1's final vers
 | `node --test scripts/*.test.mjs` | 79 pass |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 | Scenes over a dev build (`--launch=build`): `ref:files`, `ref-light:files`, `ref:file`, `ref-light:file`, `ref:changes`, `files-*` (8), `find*` (15), `file-findbar` | all get there; `ref:` sizes pass; looked at beside `files.png`: the same letters and dots from GT-2's mock; `find-perf` first batch 4 ms, scroll p95 7.9 ms |
+
+## Review round on main 5314e26a
+
+Independent reviewers found 22 problems. Each was checked against the code (and against the scenes for the visual ones). All 22 were real and are fixed; none was rejected. Commits 81e9cd3c, 0c936561, f36a9cc3, f00e91b6 and 7f7b92b7; `main` 5314e26a (SH-3, SH-4) merged in 899faebd.
+
+- **Replace.** Replace all of a large search wrote nothing and said "Replaced, except n files...". `ws_replace` now takes as many files as a search shows lines (100,000), and the session sends bigger plans in parts with one undo for all. A replace that wrote nothing says "Nothing was replaced: the file(s) changed meanwhile." or "... could not be written.". A clean editor is replaced in place only while it holds the disk version the search read; otherwise its file is searched again, as the core does with its own conflict. Ctrl Alt Enter and the button ask only with Replace on, results left in the list and no search running. With a regular expression, the question shows each file's first new line as the core makes it of the whole line, not of the cut result text. Copy line copies the whole line as the file has it now.
+- **Globs.** Find in folder and the results' Search only in / Leave out put each glob character of the folder into a class of its own (`app/[slug]` matches only itself). A filter field splits at commas outside classes and braces only. A filter the core cannot use opens the filter row, so its reason shows. The Filter chip shows and folds its row while a filter is set too (`aria-expanded`), and stays on while folded.
+- **Search model.** Unsaved texts are counted in UTF-8 bytes against the core's 8 MiB (`find/overlays.ts`). "Open files only" results are up to date after their search. Names show 5 again for a new text after Show more. Only the newest Shift F12 fills References.
+- **Panel.** The Git tab's checkout is the folder when it is a root of the project (2.1 (2)). A tab of the folder on screen keeps it, with no new listing and no new watch (`keepPlace`).
+- **Rows.** A batch keeps the row with the focus or under the pointer in place, at the top too. Match lines no longer start with a space. Long names ellipsize in results, Problems and References, and no list scrolls sideways. Line numbers take the width of the list's largest number (`numberWidth`). A note's action runs once per click. The focused result row draws the ring as the tree's rows do. The rings of Problems and References rows are drawn inside their lists. The tree and the results list show the ring on themselves for the moment they hold the focus, so `rules.test.ts` no longer excuses them.
+- **Words.** The clear button says "Clear Esc" (`SearchField clearKeys`), and the unused `find.clear` is gone. Recent shows its queries in mono (`PickList.Item mono`). `i18n/used.test.ts` now also checks every word of the Files panel's dictionary.
+
+Deviations added: the two "Nothing was replaced" notices (the spec has only "Replaced." and "Replaced, except ..."). A bad filter opens its row. Replace all stays off while every result is dismissed.
+
+| What | Result |
+|---|---|
+| `cargo test -p monolith-workspace -p monolith-core` | pass (new: a folder escaped into classes); `cancel_stops_a_search_within_100_ms` failed once under load and passed when run again |
+| `cargo test -p monolith-desktop --lib` | 590 pass, 1 ignored (bindings up to date after the merge) |
+| vitest: `components/files`, `workspace/find`, `filesPanel`, `lsp`, `i18n`, `rules`, `controls`, marks | 232 pass in 18 files (new: chunks with one undo, nothing written, clean editor version, Replace all guard, up to date with open files, names reset, filter error, Filter chip, Clear Esc, note click, line start, anchor at the top, the question's new lines, globs, UTF-8 overlays, References of the newest request, Git tab folder, `keepPlace`, number width) |
+| `node --test scripts/ui-debt.test.mjs` | pass (`max` 133 after the merge) |
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| Scenes over Vite 1580 with `--focus`: `ref:files`, `files-menu`, `files-keys`, `files-problems`, `files-references`, `find-keys`, `find-esc`, `find-replace`, `find-replaced`, `find-confirm`, `find-filter`, `find-context`, `find-recent`, `find-limit`, `find-perf` | all get there with no hidden or cut focus ring; five-digit line numbers keep their gap; `find-perf`: first batch 5 ms, scroll p95 9.2 ms |
