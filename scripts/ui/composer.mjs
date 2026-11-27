@@ -5,9 +5,7 @@ import {
   attachImage,
   chatBox,
   mock,
-  openChatMenu,
   openModeMenu,
-  openSessionDetails,
   openWork,
   pause,
   pickChip,
@@ -121,11 +119,6 @@ export const scenes = {
     await pause(page, 700);
   }),
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
-  'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
-    await pause(page, 900);
-    await openSessionDetails(page);
-    await pause(page, 800);
-  }),
   'home-ready': mock('demo', (page) => pause(page, 300)),
   'home-typed': mock('demo', async (page) => {
     await page.getByRole('textbox', { name: 'Task description' }).click();
@@ -206,12 +199,6 @@ export const scenes = {
   'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
   'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
-  'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
-    await pause(page, 500);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
-    await pause(page, 800);
-  }),
 
   // W2-07a: honest chips, the Fable confirmation, the Session popover, the account chip,
   // the BT-05 banner, the `/` menu and the home chips' labels.
@@ -248,11 +235,6 @@ export const scenes = {
     await page.keyboard.type('Refactor the session store into sub-stores.');
     await pickChip(page, 'Model', '[data-model="fable"]');
     await pause(page, 300);
-  }),
-  'session-popover': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await openSessionDetails(page);
-    await pause(page, 400);
   }),
   'slash-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 700);

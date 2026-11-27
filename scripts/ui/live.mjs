@@ -9,6 +9,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   chatBox,
+  chatMenuItem,
   clickAfterWord,
   findInChat,
   hoverWord,
@@ -57,6 +58,15 @@ const LIVE_MODELS = [
   'models/crate.fbx',
   'models/plate.3mf',
 ];
+
+/** The Git tab of the data root's only project (Ctrl+Shift+G; again it goes back), with its first rows. */
+async function gitTabOfOne(page) {
+  const tab = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+  if ((await tab.count()) === 0) await page.keyboard.press('Control+Shift+KeyG');
+  await tab.locator('[data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
+  return tab;
+}
 
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
@@ -143,17 +153,11 @@ export const scenes = {
 
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
   // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
-  // PC). The first file shows the L16 card; Start runs the server; then diagnostics,
-  // hover, completion, go to definition and the Problems panel, each a capture.
-  'live-lsp-confirm': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-confirm]').waitFor({ timeout: 15_000 });
-  },
+  // PC). The project is trusted, so the first file starts the server without a question (FE-4);
+  // then diagnostics, hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-start': async (page) => {
     await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-start]').click();
     await waitForServer(page);
-    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
     await pause(page, 600);
   },
   'live-lsp-diagnostics': async (page) => {
@@ -418,20 +422,6 @@ export const scenes = {
     await page.getByRole('button', { name: 'Trust this folder' }).click();
     await pause(page, 5000);
   },
-  'live-worktree-remove': async (page) => {
-    await openLatestChat(page);
-    // A running chat blocks the removal: stop it first (the user's click).
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 2500);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
-    await pause(page, 1500);
-    await page.getByRole('checkbox', { name: /Checked/ }).click();
-    await pause(page);
-    await page.getByRole('button', { name: 'Remove worktree' }).click();
-    await pause(page, 2500);
-  },
 
   // W3-08 live (chat-structured.md 15), after live-start: a rename while the CLI runs
   // (rename_session; the sidebar row follows), a queued message taken back
@@ -458,16 +448,16 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
-  // chat opens with the parent's history above the divider; live-branch-top shows its start.
+  // W3-12, CH-4 live (fake-claude), after live-start: Branch in the chat menu runs on the click; the
+  // new chat opens with the parent's history above the divider and takes a first message;
+  // live-branch-top shows its start.
   'live-branch': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 500);
-    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
-    await page.locator('[data-branch-confirm]').click();
+    await page.getByRole('menuitem', { name: /^Branch/ }).click();
     await pause(page, 6000);
+    await typeInComposer(page, 'hello from the branch');
+    await pause(page, 3000);
   },
   'live-branch-top': async (page) => {
     await pause(page, 800);
@@ -479,7 +469,7 @@ export const scenes = {
   'live-export': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Export as Markdown/ }).click();
+    await page.getByRole('menuitem', { name: /^Export/ }).click();
     await pause(page, 1500);
   },
 
@@ -534,8 +524,10 @@ export const scenes = {
   },
   'live-mode-launch': async (page) => {
     await openLatestChat(page);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    // Archive ends the idle process, and Undo brings the chat back without one.
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 1500);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await pause(page, 2500);
     // The send resumes the chat; the mode is picked while that launch runs.
     await typeInComposer(page, 'hello again');
@@ -645,12 +637,6 @@ export const scenes = {
     await openLatestChat(page);
     await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 5000);
-  },
-  'live-stop': async (page) => {
-    await openLatestChat(page);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
-    await pause(page, 4000);
   },
 
   // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
@@ -866,6 +852,120 @@ export const scenes = {
     await allow('live-git-7-programs');
     await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
+    await redactUser(page);
+  },
+
+  // GT-4 live (after live-project, the data root's one project: Ctrl+Shift+G opens its Git tab, no chat
+  // needed). A file's diff in the Git tab (UI_SNAPSHOT_STAGE, default src/render.rs, changed in two
+  // places), its first added line picked by its number and staged by real git, then the file's Blame and
+  // history. What git staged is checked outside (`git diff --cached`).
+  'live-git-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = (group) => tab.locator(`[data-git-files="${group}"] [data-file-row]`, { hasText: file });
+    await row('Changes').first().click();
+    const diff = tab.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-lines-0-picked');
+    await tab.locator('[data-git-lines="stage"]').click();
+    await row('Staged').waitFor({ timeout: 20_000 });
+    // The file keeps its other change: it is in both groups.
+    await row('Changes').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-1-staged');
+    await tab.locator('[data-git-centre="blame"]').click();
+    await tab.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-lines-2-blame');
+    await tab.locator('[data-git-centre="history"]').click();
+    await tab.locator('[data-git-history-row]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // The same in the file's own tab (files-editor.md 2.9): Open file from the row's menu in the Git tab,
+  // the Diff chip, the first added line picked, the bar's Stage, Show unstaged; then the Blame chip.
+  'live-git-file-lines': async (page, { shot }) => {
+    const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
+    const tab = await gitTabOfOne(page);
+    const row = tab.locator('[data-git-files="Changes"] [data-file-row]', { hasText: file });
+    await row.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open file', exact: true }).click();
+    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
+    await body.getByRole('tab', { name: 'Diff' }).click();
+    const diff = body.locator('[data-git-diff]');
+    await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
+    await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
+    await pause(page, 400);
+    await redactUser(page);
+    await shot('live-git-file-lines-0-picked');
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    // Against the last commit the file shows both runs still; with a part of it staged, lines picked
+    // there offer the unstaged side, where they can be staged.
+    const lastAdded = diff.locator('[data-diff="add"] [data-diff-number="new"]').last();
+    await lastAdded.click();
+    await body.locator('[data-git-lines="unstaged"]').click();
+    // The unstaged side, where the staged line differs no more: the other run is picked again and staged.
+    await diff.locator('[data-diff="del"]').nth(1).waitFor({ timeout: 20_000 });
+    await lastAdded.click();
+    await body.locator('[data-git-lines="stage"]').click();
+    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-file-lines-1-staged');
+    await body.getByRole('tab', { name: 'Blame' }).click();
+    await body.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+  },
+
+  // GT-4's conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
+  // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main, take what
+  // comes in in render.rs's first block by a click and both sides of its second by the keys, Mark
+  // resolved; crlf.rs opens next, F7 and Alt+2 take what comes in; commit the merge. The files' text
+  // is checked outside.
+  'live-git-conflict-view': async (page, { shot }) => {
+    const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
+    const tab = await gitTabOfOne(page);
+    await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
+    const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
+    await conflict('render.rs').first().waitFor({ timeout: 20_000 });
+    await conflict('render.rs').first().locator('button').first().click();
+    const block = tab.locator('[data-git-conflict-block]');
+    await block.first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-0-cards');
+    await block.first().getByRole('button', { name: 'Take', exact: true }).last().click();
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Shift+F7');
+    await page.keyboard.press('Alt+3');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await tab.locator('[data-git-conflict$="crlf.rs"]').waitFor({ timeout: 20_000 });
+    await block.first().waitFor({ timeout: 20_000 });
+    await tab.locator('.cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('F7');
+    await page.keyboard.press('Alt+2');
+    await pause(page, 300);
+    await tab.locator('[data-git-resolve]').click();
+    await conflict('crlf.rs').first().waitFor({ state: 'detached', timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await shot('live-git-conflict-view-1-resolved');
+    // The box holds git's own message of the merge.
+    await tab.locator('[data-git-commit]').click();
+    await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
+    await pause(page, 800);
     await redactUser(page);
   },
 
@@ -1142,5 +1242,78 @@ export const scenes = {
       await shot(`live-model-${name}`);
       console.log(`ui-snapshot: ${file}: ${facts}`);
     }
+  },
+
+  // BR-4 live: Settings › Browser profiles against the real core (a data root of its own: the list
+  // starts with "Default"). A profile is made, kept, renamed, moved and removed; nothing says it
+  // could not. Writes live-browser-profiles-<step>.png.
+  'live-browser-profiles': async (page, { shot }) => {
+    await openSettings(page, 'Browser profiles');
+    const rows = page.locator('[data-profile-row]');
+    await rows.first().waitFor();
+    const names = () => rows.evaluateAll((all) => all.map((r) => r.querySelector('.truncate')?.textContent));
+    const before = await names();
+    await page.locator('[data-profile-add]').click();
+    await page.keyboard.type('Live work');
+    await page.keyboard.press('Enter');
+    await page.getByText('Live work', { exact: true }).waitFor();
+    const made = await page
+      .locator('[data-profile-row]')
+      .filter({ hasText: 'Live work' })
+      .getAttribute('data-profile-row');
+    await page.locator(`[data-profile-keep="${made}"]`).click();
+    await pause(page, 500);
+    if ((await page.locator(`[data-profile-keep="${made}"]`).getAttribute('aria-checked')) !== 'true')
+      throw new Error('Stay signed in did not stay');
+    await shot('live-browser-profiles-1-made');
+    await page.locator(`[data-profile-menu="${made}"]`).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.keyboard.press('Control+KeyA');
+    await page.keyboard.type('Live job');
+    await page.keyboard.press('Enter');
+    await page.getByText('Live job', { exact: true }).waitFor();
+    await page.locator(`[data-profile-handle="${made}"]`).focus();
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 600);
+    const moved = await names();
+    if (moved.indexOf('Live job') !== before.length - 1)
+      throw new Error(`not moved: ${moved.join(', ')}`);
+    await shot('live-browser-profiles-2-moved');
+    await page.locator(`[data-profile-menu="${made}"]`).click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
+    await pause(page, 800);
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator(`[data-profile-row="${made}"]`).waitFor({ state: 'detached' });
+    if ((await page.locator('[data-browser-profiles] [role="alert"]').count()) > 0)
+      throw new Error('a change was refused');
+    console.log(`ui-snapshot: profiles ${before.join(', ')} -> ${(await names()).join(', ')}`);
+  },
+
+  // BR-4 live: Settings › Browser against the real core: the search engine and what goes to
+  // Microsoft are stored, and read back after a reload. Writes live-browser-settings-<step>.png.
+  'live-browser-settings': async (page, { shot }) => {
+    const open = async () => {
+      await openSettings(page, 'Browser');
+      await page.locator('[data-browser-search]').waitFor();
+    };
+    await open();
+    await page.locator('[data-browser-search]').click();
+    await page.getByRole('menuitemradio', { name: 'DuckDuckGo' }).click();
+    await page.locator('[data-browser-choice="smartScreen"]').click();
+    await pause(page, 800);
+    await shot('live-browser-settings-1-changed');
+    if ((await page.locator('[data-settings-page] [role="alert"]').count()) > 0)
+      throw new Error('a change was refused');
+    await page.reload({ waitUntil: 'load' });
+    await open();
+    const search = (await page.locator('[data-browser-search]').textContent())?.trim();
+    const smart = await page.locator('[data-browser-choice="smartScreen"]').getAttribute('aria-checked');
+    if (search !== 'DuckDuckGo' || smart !== 'true') throw new Error(`read back: ${search}, ${smart}`);
+    // Back to the defaults (L14: no engine before the user picks one; SmartScreen off).
+    await page.locator('[data-browser-search]').click();
+    await page.getByRole('menuitemradio', { name: 'Ask' }).click();
+    await page.locator('[data-browser-choice="smartScreen"]').click();
+    await pause(page, 800);
+    await shot('live-browser-settings-2-back');
   },
 };

@@ -58,7 +58,9 @@
           kind: 'error',
           title: t('browser.page.vendor', { host }),
           text: t('browser.page.vendorBody'),
-          action: to ? { label: t('browser.page.system'), onclick: () => links.request(to) } : undefined,
+          action: to
+            ? { label: t('browser.page.system'), onclick: () => links.request(to, { pane: false }) }
+            : undefined,
         };
       }
       // An address that is refused is refused again, and a file that is gone stays gone.

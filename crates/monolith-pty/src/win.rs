@@ -244,10 +244,12 @@ pub(crate) fn quote_arg(arg: &str) -> String {
     out
 }
 
-/// The NUL-terminated command line: the quoted program path, then the quoted arguments.
-pub(crate) fn command_line(program: &Path, args: &[String]) -> Result<Vec<u16>> {
+/// The NUL-terminated command line: the quoted program path, the quoted arguments, then `raw_tail`
+/// as it is.
+pub(crate) fn command_line(program: &Path, args: &[String], raw_tail: Option<&str>) -> Result<Vec<u16>> {
     let line = std::iter::once(quote_arg(&program.to_string_lossy()))
         .chain(args.iter().map(|a| quote_arg(a)))
+        .chain(raw_tail.map(str::to_string))
         .collect::<Vec<_>>()
         .join(" ");
     let wide: Vec<u16> = line.encode_utf16().chain(std::iter::once(0)).collect();
@@ -389,9 +391,21 @@ mod tests {
 
     #[test]
     fn command_line_quotes_program_and_args_and_is_bounded() {
-        let line = command_line(Path::new(r"C:\Program Files\x.exe"), &["a b".into(), "c".into()]).unwrap();
+        let line = command_line(Path::new(r"C:\Program Files\x.exe"), &["a b".into(), "c".into()], None).unwrap();
         assert_eq!(String::from_utf16(&line).unwrap(), "\"C:\\Program Files\\x.exe\" \"a b\" c\0");
         let long = vec!["x".repeat(MAX_COMMAND_LINE)];
-        assert!(matches!(command_line(Path::new(r"C:\x.exe"), &long), Err(PtyError::Config(_))));
+        assert!(matches!(command_line(Path::new(r"C:\x.exe"), &long, None), Err(PtyError::Config(_))));
+        let tail = "x".repeat(MAX_COMMAND_LINE);
+        assert!(matches!(command_line(Path::new(r"C:\x.exe"), &[], Some(&tail)), Err(PtyError::Config(_))));
+    }
+
+    #[test]
+    fn a_raw_tail_follows_the_arguments_as_it_is() {
+        let cmd = Path::new(r"C:\Windows\System32\cmd.exe");
+        let line = command_line(cmd, &["/d".into()], Some(r#"/s /k "echo "a b" && dir""#)).unwrap();
+        assert_eq!(
+            String::from_utf16(&line).unwrap(),
+            "C:\\Windows\\System32\\cmd.exe /d /s /k \"echo \"a b\" && dir\"\0"
+        );
     }
 }

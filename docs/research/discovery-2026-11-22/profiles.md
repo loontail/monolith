@@ -4,6 +4,8 @@ Discovery wave 2026-11-22, user priority 5: "in each chat's text field I must be
 
 Inputs: brief §3, §5, §8.2-§8.6; amendments.md §5.x; B2 `cli.md`, `headless.md`, `hooks.md`; cached docs snapshot 2026-11-22 (`pages/…`, `external/…`); the code at 6ddf7e7; the dev store (structure only). No real `claude` was started. Spike S4 has a script (`spikes/s3-s4/run-s4.ps1`) but has never run, so every fork mechanic below is **[verify S4]** until it does.
 
+Superseded in part (2026-11-25): a chat now continues in another account in place, not as a new linked chat; §0 item 2 and the `ForkKind::Account` of §4.1 give way to [ADR 0033](../../adr/0033-a-chat-continues-in-another-account-in-place.md). Mechanism B, the staging rules and the init guard below are what was built.
+
 ## 0. Decisions in one screen
 
 1. **New chat:** the composer's account chip chooses the account for **this draft only**. Today it changes the global default. Preselection order: project default, then the longest matching folder rule, then the account of the project's latest chat, then the global default, then the first signed-in account. Usage, limits and errors never affect it. A signed-out preselection stays selected and offers "Sign in"; it never falls over to another account.

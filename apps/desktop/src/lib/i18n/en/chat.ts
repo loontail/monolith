@@ -8,9 +8,6 @@ export const chat = area(
   ['chat.', 'user.', 'tool.', 'work.', 'live.', 'record.', 'line.', 'divider.', 'todo.', 'queue.', 'stop.'],
   {
     'chat.list': 'Conversation',
-    'chat.rename': 'Rename',
-    'chat.stop': 'Stop Claude Code',
-    'chat.stopHint': 'Ends the process. Your next message resumes the chat.',
     'chat.actionError': 'That did not work: {message}',
     'chat.toEnd': 'To the end',
     'chat.failed': 'This chat did not load',
@@ -215,12 +212,14 @@ export const chat = area(
     'line.action.compact': 'Compact',
     'line.action.model': 'Choose a model',
     'line.action.newChat': 'New chat',
+    'line.action.handOff': 'New chat with a summary',
 
     'divider.compacted': 'Context compacted',
     'divider.moved': 'Continued in {account}, {time}',
     'divider.undo': 'Undo',
     'divider.branched': 'Branched from {title}, {time}',
     'divider.handedOff': 'Handed off to {title}, {time}',
+    'divider.handedFrom': 'Handed off from {title}',
     'divider.failed': '{title} could not be read: {reason}',
 
     'todo.title': 'Checklist',

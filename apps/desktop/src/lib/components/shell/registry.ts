@@ -194,7 +194,7 @@ export interface PanelEntry {
   tip?(): string | null;
 }
 
-/** In the order of their buttons. A panel area replaces its line (AI-2, CT-1). */
+/** In the order of their buttons. A panel area replaces its line (CT-1). */
 export const PANELS: readonly PanelEntry[] = [
   {
     id: 'agents',

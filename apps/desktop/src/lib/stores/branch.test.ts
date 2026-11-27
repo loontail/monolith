@@ -61,6 +61,8 @@ describe('Branch chat (W3-12)', () => {
     expect(live?.running).toBe(true);
     expect(live?.attached).toBe(true);
     expect(live?.state).toBe('starting');
+    // Nothing stored to read: the new chat shows its column and composer, not "Loading…".
+    expect(live?.loaded).toBe(true);
     // Blank text is no message either.
     await store.branch(request('   '));
     expect(sessions.send).not.toHaveBeenCalled();

@@ -28,6 +28,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_trust_revoke",
     "project_remove",
     "project_running",
+    // ---- New worktrees of a project (worktree_setup.rs) ----
+    "project_worktree_get",
+    "project_worktree_set",
+    "shell_open_setup",
     // ---- Folders and dialogs (ipc/folders.rs) ----
     "open_logs_folder",
     "open_data_folder",
@@ -81,10 +85,16 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_archive",
     "session_delete",
     "session_export_markdown",
+    "session_export_show",
     "session_send_now",
     "session_branch",
     "session_lineage",
     "session_lineage_events",
+    "session_continue_preview",
+    "session_continue",
+    "session_continue_undo",
+    "account_continue_set",
+    "session_handoff_draft",
     // ---- Search (chats_search.rs) ----
     "chats_search",
     // ---- Attachments (attachments.rs) ----
@@ -146,15 +156,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_list",
     "worktree_removal_check",
     "worktree_remove",
-    "worktree_open_folder",
     // ---- Accounts (accounts.rs) ----
     "project_accounts",
     "profile_rename",
-    "session_terminal_command",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_refused_roots",
-    "ws_pick_file",
     "ws_watch",
     "ws_unwatch",
     "fs_list",

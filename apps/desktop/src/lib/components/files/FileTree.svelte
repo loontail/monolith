@@ -449,12 +449,12 @@
     void workspace.openExternal(root.id, path, 'explorer', null, null);
   }
 
-  /** The open chat, while one is: Add to message writes into its draft. */
+  /** The open chat, while one is: Add to message writes into its draft, unless it is archived. */
   let chat = $derived(layout.chatId ? app.chat(layout.chatId) : undefined);
   let session = $derived(layout.chatId ? sessions.get(layout.chatId) : undefined);
 
   function addToMessage(paths: readonly string[]): void {
-    if (!chat || !session) return;
+    if (!chat || !session || chat.session.archived) return;
     const cwd = session.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null;
     const what = paths.map((p) => mention(mentionPath(joinPath(root.path, p), cwd))).join(' ');
     const draft = session.draft;
@@ -585,7 +585,7 @@
     rename: (path) => void startRename(path),
     duplicate: (path) => void duplicate(path),
     findIn: (folder) => onfind(folder),
-    addToMessage: chat && session ? addToMessage : null,
+    addToMessage: chat && session && !chat.session.archived ? addToMessage : null,
     copyPaths,
     reveal,
     remove: (paths) => askDelete([...paths]),

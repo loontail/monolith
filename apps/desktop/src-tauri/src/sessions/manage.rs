@@ -1,12 +1,12 @@
-//! The chat menu's lifecycle actions (W3-08; docs/design/chat-structured.md §15): archive
-//! and unarchive, delete, export as Markdown, and Send now on a queued message. Each
-//! command runs only on the user's click. Archive, delete and export reach no CLI; Send now
-//! is a control request and a message to the chat's running process
-//! ([`ChatSession::send_now`]). Take back is W2-10's `session_cancel_queued` (tasks.rs):
-//! both use the one `cancel_async_message` path.
+//! The chat menu's lifecycle actions (W3-08; docs/design/redesign/chat.md 2.3, 2.15): archive and
+//! unarchive, delete, export as Markdown, and Send now on a queued message. Each command runs only
+//! on the user's click. Export writes nothing to a CLI; Archive ends an idle process quietly, and
+//! work only after "Stop and archive?" (`stop`). Send now is a control request and a message to the
+//! chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
+//! `session_cancel_queued` (tasks.rs): both use the one `cancel_async_message` path.
 //!
-//! Delete removes the chat from Monolith: its process ends first (as Stop does), then its
-//! row with its events, cards, search text and attachments, and its stored options. The
+//! Delete removes the chat from Monolith: its process ends first (as Stop does), then its row
+//! with its events, cards, search text and attachments, and its stored options. The
 //! CLI's own transcript is not touched: it follows the profile's retention
 //! (`cleanupPeriodDays`), which the dialog says. W6-01's archive copy of a transcript joins
 //! this delete when it exists.
@@ -16,31 +16,73 @@ use crate::ipc::folders::{PickerSlot, window_handle};
 use crate::platform;
 use export::{ExportMeta, MarkdownExport, file_name};
 use lifecycle::{SendResult, send_result};
+use monolith_adapter_claude::structured::UserAction;
 use options::options_key;
 
 use super::export;
 
 /// Stored events read per page while exporting.
 const EXPORT_PAGE: u32 = 2000;
+/// The exports of this run that "Show in Explorer" may show, the newest last.
+const EXPORTS_KEPT: usize = 32;
 
-/// Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
-/// Archived section, or comes back. Its process, if one runs, is not touched.
+/// The files this run's exports wrote: the only ones [`session_export_show`] opens Explorer on.
+static EXPORTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
+
+/// Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
+/// leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
+/// process ends quietly. Work that would stop (a turn, an open card, background tasks, a watcher, a
+/// schedule) is refused with `chatWorking` unless `stop`, the answer of "Stop and archive?": then
+/// it stops first, as Stop does ([`ChatSession::archive`]). An archived chat takes no message.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_archive(
     rt: State<'_, Arc<Runtime>>,
     session_id: SessionId,
     archived: bool,
+    stop: bool,
 ) -> Result<(), CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = rt.db()?;
-        db.get_session(&session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-        db.set_session_archived(&session_id, archived)?;
+    {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+            rt.db()?.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            Ok(())
+        })
+        .await
+        .map_err(CommandError::join)??;
+    }
+    let live = rt.sessions.find(&session_id);
+    if archived
+        && let Some(live) = &live
+        && let Err(work) = live.chat.archive(&UserAction::clicked("session_archive"), stop).await
+    {
+        return Err(working(&work));
+    }
+    let rt2 = Arc::clone(&rt);
+    let id = session_id.clone();
+    let stored = tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+        rt2.db()?.set_session_archived(&id, archived)?;
         Ok(())
     })
     .await
-    .map_err(CommandError::join)?
+    .map_err(CommandError::join)
+    .and_then(|r| r);
+    // The chat takes messages as the store says: an archive that was not stored is undone, an
+    // unarchive comes into force once it is.
+    let unarchive = if archived { stored.is_err() } else { stored.is_ok() };
+    if unarchive && let Some(live) = &live {
+        live.chat.unarchive();
+    }
+    stored?;
+    tracing::info!(session = %session_id, archived, "chat archive changed");
+    Ok(())
+}
+
+/// The refusal of an action that would stop work the user did not agree to stop: `chatWorking`,
+/// with what runs (`turn`, `background`, `watcher`, `schedule`, `cliBusy`).
+fn working(what: &[&str]) -> CommandError {
+    CommandError::refused("chatWorking", format!("work runs in this chat: {}", what.join(", ")))
 }
 
 /// Delete…: the chat leaves Monolith (module docs). A running process is stopped first,
@@ -85,9 +127,12 @@ pub(crate) async fn end(rt: &Runtime, id: &SessionId) {
 }
 
 /// Removes a chat from the store with everything kept about it: its events, cards, search text and
-/// attachments, its options, its bypass opt-in and the trust of its mods.
+/// attachments, its options, its bypass opt-in, the trust of its mods, and what its moves copied
+/// into other accounts' folders (accounts-settings.md 6.6.4).
 pub(crate) fn forget(rt: &Runtime, profile: &ProfileId, id: &SessionId) -> Result<(), CommandError> {
-    crate::attachments::delete_chat(&rt.adapter.config().paths, rt.db()?, profile, id)?;
+    let db = rt.db()?;
+    super::continue_in::forget_chat(rt, id);
+    crate::attachments::delete_chat(&rt.adapter.config().paths, db, profile, id)?;
     for key in [options_key(id), super::bypass::bypass_key(id), crate::trust::mods_key(id)] {
         if let Err(e) = rt.store.setting_delete(&key) {
             tracing::warn!(error = %e, "cannot delete what is kept about a chat");
@@ -157,7 +202,31 @@ pub async fn session_export_markdown(
     .await
     .map_err(CommandError::join)??;
     tracing::info!(session = %session_id, "chat exported");
+    {
+        let mut kept = lock(&EXPORTED);
+        kept.retain(|p| p != &path);
+        kept.push(path.clone());
+        let over = kept.len().saturating_sub(EXPORTS_KEPT);
+        kept.drain(..over);
+    }
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
+/// with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_export_show(path: String) -> Result<(), CommandError> {
+    let path = std::path::PathBuf::from(path);
+    if !lock(&EXPORTED).contains(&path) {
+        return Err(CommandError::refused("notExported", "only a file an export wrote can be shown"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::external::open(crate::external::ExternalTarget::Explorer, &path, false, None, None)
+    })
+    .await
+    .map_err(CommandError::join)?
+    .map_err(|e| CommandError::new(crate::runtime::CommandErrorKind::Platform, None, e.to_string()))
 }
 
 /// Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
@@ -224,6 +293,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         db.upsert_session(&session).unwrap();
         session
@@ -265,6 +335,15 @@ mod tests {
         for key in &kept {
             assert!(rt.store.setting_get(key).unwrap().is_none(), "{key} is gone");
         }
+    }
+
+    #[test]
+    fn explorer_shows_only_what_an_export_wrote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tmp.path().join("notes.md");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let shown = tauri::async_runtime::block_on(session_export_show(elsewhere.display().to_string()));
+        assert_eq!(shown.unwrap_err().code.as_deref(), Some("notExported"));
     }
 
     #[test]

@@ -518,30 +518,59 @@ export const chat: MockArea = {
   },
   runtime: (world) => ({
     sessions: {
-      start: async (projectId, profileId, options, onEvents, worktreeId) => {
+      start: async (projectId, profileId, options, onEvents, worktreeId, handoffFrom) => {
         await wait(200);
         const refused = world.gate(worktreeId ?? projectId);
         if (refused) return refused;
+        const source = handoffFrom ? world.chats.find((c) => c.id === handoffFrom) : undefined;
         const chat: MockChat = {
           id: `mnew${world.nextId()}`,
           projectId,
           profileId,
-          title: 'New chat',
+          // A hand-off goes on under its source's name.
+          title: source?.title ?? 'New chat',
           status: { state: 'starting' },
           minutesAgo: 0,
           ...(worktreeId ? { worktreeId } : {}),
+          // A hand-off names its source only (accounts-settings.md 6.7).
+          ...(source
+            ? {
+                fork: {
+                  parent: source.id,
+                  parentProfile: source.profileId,
+                  parentVendorSession: '',
+                  forkPointSeq: 0,
+                  parentTitle: source.title,
+                  kind: 'handOff' as const,
+                  at: Date.now(),
+                  failed: false,
+                },
+              }
+            : {}),
         };
         world.chats = [chat, ...world.chats];
+        if (source) {
+          const name = world.viewOf(profileId)?.profile.label ?? '';
+          world.session(source).emit('handedOff', { to: { sessionId: chat.id, name } });
+        }
         const s = world.session(chat);
         s.options = { ...options };
         s.handlers.push(onEvents);
         s.boot();
-        return ok({ sessionId: chat.id });
+        // The first chat of a worktree made while its project had a command: its setup is due, while
+        // the project still has one (else it never is).
+        const owed = worktreeId && world.setupsOwed.has(worktreeId) ? worktreeId : null;
+        const due = owed && world.runs.has(projectId) ? owed : null;
+        if (owed && !due) world.setupsOwed.delete(owed);
+        if (due) world.setupsDue.push(due);
+        return ok({ sessionId: chat.id, setup: due });
       },
       send: async (sessionId, message) => {
         const s = world.sessions.get(sessionId);
         if (!s) return fail('notFound', 'No such chat.', 'notFound');
         await wait(120);
+        // As the core: an archived chat takes no message.
+        if (s.chat.archived) return fail('chatArchived', 'this chat is archived; unarchive it to continue');
         const refused = world.gate(s.chat.worktreeId ?? s.chat.projectId);
         if (refused) return refused;
         const resumed = !s.running;

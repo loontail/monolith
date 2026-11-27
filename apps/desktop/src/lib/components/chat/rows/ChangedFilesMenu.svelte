@@ -8,7 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { baseName, relativePath } from '$lib/chat/tools';
   import { firstAdded, firstLine, type TurnFile } from '$lib/chat/turnFiles';
-  import { hasDiff } from '$lib/workspace/gitFile.svelte';
+  import { againstHead, hasDiff } from '$lib/git/diff/changed';
   import type { Resolved } from '$lib/workspace/links';
   import { chatPaths } from '../paths';
 
@@ -33,6 +33,7 @@
     const at = known === undefined ? ((await find()).get(file.key) ?? null) : known;
     if (!paths || !at || at.isDir) return;
     if (await hasDiff(at.root, at.target.path)) {
+      againstHead(at.target);
       paths.open(at, null, { mode: 'diff', keep: true });
       return;
     }

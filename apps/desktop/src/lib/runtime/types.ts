@@ -5,9 +5,9 @@
 import type {
   AutostartView_Serialize,
   LinkEnd,
-  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
+  ContinuePreview_Serialize,
   Event_Serialize,
   InstallCandidate_Serialize,
   InteractionAnswer_Serialize,
@@ -37,13 +37,16 @@ export type {
   AccountPlan,
   LinkEnd,
   LinkPhase,
-  Shell,
-  ShellCommand,
   BackgroundResult,
   Busy,
   BusySession,
   BypassResult,
   CommandErrorKind,
+  ContinueBlock,
+  ContinueKind,
+  ContinueResult,
+  ContinueWarning,
+  HandOffDraft,
   EventKind,
   EventSource,
   ForkKind,
@@ -107,6 +110,8 @@ export type TerminalEvent = TerminalEvent_Serialize;
 export type SessionEvent = Event_Serialize;
 /** One page of a parent's events above a branch's divider (W3-12). */
 export type LineagePage = LineagePage_Serialize;
+/** What "Continue in <account>" would do and say (accounts-settings.md 2.11, 6.6). */
+export type ContinuePreview = ContinuePreview_Serialize;
 export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
@@ -141,9 +146,6 @@ export type FileProblem = FileProblem_Serialize;
 export type AutostartView = AutostartView_Serialize;
 /** A limit of an account has reset; it names that account only (C5). */
 export type LimitReset = LimitReset_Serialize;
-
-/** "Continue in a terminal…": the command lines and whether Monolith holds the chat. */
-export type TerminalCommand = TerminalCommand_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.

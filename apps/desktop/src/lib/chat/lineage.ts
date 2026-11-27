@@ -68,7 +68,8 @@ export function lineageRows(
       key: `lineage:${link.sessionId}`,
       space: out.length === 0 ? 'none' : 'block',
       divider: {
-        kind: 'branched',
+        // A hand-off names its source only: none of its history is shown above it.
+        kind: link.kind === 'handOff' ? 'handedFrom' : 'branched',
         sessionId: link.sessionId,
         title: link.title,
         exists: link.exists,
@@ -82,19 +83,6 @@ export function lineageRows(
 /** The first row of a later parent stands under the divider before it. */
 const spaceIn = (out: readonly ViewRow[], row: ViewRow): ViewRow['space'] =>
   row.space === 'none' && out.length > 0 ? 'block' : row.space;
-
-/**
- * The chat menu's Branch chat: off without a runtime, and while the chat's turn runs or a
- * send or control is on its way (the runtime refuses a busy source, `sourceBusy`). The same
- * item in every other state of the chat; it never names an account (C5).
- */
-export function branchMenuItem(
-  live: { working: boolean; busy: boolean; starting: boolean } | null,
-  available: boolean,
-): { disabled: boolean; hint: 'branch.itemHint' | 'branch.afterTurn' } {
-  const waits = live !== null && (live.working || live.busy || live.starting);
-  return { disabled: !available || waits, hint: waits ? 'branch.afterTurn' : 'branch.itemHint' };
-}
 
 /**
  * The bubble that offers Branch from here: the chat's latest user message, once the

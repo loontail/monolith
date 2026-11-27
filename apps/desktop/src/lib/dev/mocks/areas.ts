@@ -15,8 +15,8 @@ import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
+import { continueIn } from './continue';
 import { extensions } from './extensions';
-import { fileGit } from './fileGit';
 import { git } from './git';
 import { gitProfilesMocks } from './gitProfiles';
 import { library } from './library';
@@ -41,12 +41,15 @@ import { trust } from './trust';
 import { usage } from './usage';
 import { workspace } from './workspace';
 import { worktrees } from './worktrees';
+import { worktreeSetup } from './worktreeSetup';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // First: with `ref` the other areas add to its projects and chats.
   reference,
   app,
   accounts,
+  // After accounts: Continue in another account, its gate and the hand-off.
+  continueIn,
   sidebar,
   session,
   composer,
@@ -64,6 +67,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   terminal,
   // After trust: a worktree's own folder is trusted apart from its project.
   worktrees,
+  // What a project gives its new worktrees: the files they copy, the command they run.
+  worktreeSetup,
   // After worktrees: its seeded bypass chat is the worktree chat.
   bypass,
   // After chat: it adds to m1's seeded history.
@@ -83,8 +88,6 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // The Git profiles of the pictures (their own port, $lib/git-profiles/port); after git: a pick
   // changes its repositories.
   gitProfiles: gitProfilesMocks,
-  // After git: where a file is in those repositories, and one file's changes and authors.
-  fileGit,
   // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
   previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.

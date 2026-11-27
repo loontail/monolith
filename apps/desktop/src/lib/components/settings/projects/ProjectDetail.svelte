@@ -9,7 +9,6 @@
   import type { SessionId } from '$lib/runtime/types';
   import { app, projects, projectSettings, sessions } from '$lib/stores';
   import type { Moved } from '$lib/stores/projectSettings.svelte';
-  import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import DetailHead from '../DetailHead.svelte';
   import RowState from '../RowState.svelte';
   import { PROJECT_CARDS, TRUST_ROWS } from './cards';
@@ -122,12 +121,10 @@
     }
   });
 
+  // The editor's language servers hear the trust given or taken back themselves (`sessions.onTrust`).
   function review(): void {
     const id = project.id;
-    sessions.askTrust(id, 'settings', async () => {
-      await projectSettings.load(id);
-      await activeLsp.clients?.trustChanged(id);
-    });
+    sessions.askTrust(id, 'settings', () => projectSettings.load(id));
   }
 </script>
 

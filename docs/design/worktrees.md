@@ -41,6 +41,8 @@ On the click in the create dialog, in this order:
 6. `.worktreeinclude` (BG-54): a file at the checkout root in .gitignore syntax. A file is copied when it matches a pattern **and** the repository ignores it (`ls-files --others --ignored --exclude-from`, then `--exclude-standard` over literal pathspecs). Never a §3.2 name (any path component `.credentials.json`, `.claude.json`, `.config.json`, `backups`, `remote-settings*`, `policy-limits*`, `.oauth_refresh.lock`, from `profiles::SKIP_PREFIXES`), never a link or a file reached through a linked folder, never over an existing file, at most 2000 files and 256 MiB.
 7. The registry row (`worktrees`, `0004_w2-11_worktrees.sql`).
 
+The patterns of `.worktreeinclude` and a command for new worktrees are a project's settings (Settings › Projects, card "New worktree"; `worktree_setup.rs`, redesign/git-profiles.md 2.5 and 6.16). `project_worktree_get` reads the file through the workspace service with its version; `project_worktree_set` writes the patterns only from that version (`conflict` otherwise), keeps the file's comments and line breaks, refuses absolute or `..` patterns, §3.2 names and more than 50 patterns, and sends the file to the Recycle Bin for an empty list. The command is `project.worktree.<projectId>` `{ run }`, one line of at most 500 characters, never read from the repository; the plan carries it (`WorktreePlan.run`, the dialog's "Runs"). `worktree_create` marks a new worktree of a project that has a command (`worktree.setup.<worktreeId>` = `"due"`); a worktree made before the command was set never runs it. `session_start` of a worktree chat answers `setup` while the worktree is due and the project still has a command (where the command went meanwhile, that first chat ends the wait); the window then asks for `shell_open_setup`, which checks the worktree's trust again and marks the setup started (a start that fails marks it due again). The mark goes with the worktree (Remove, and Forget in the Git view) and, once the project is gone, with the project. ADR 0013 says how the shell runs it, and that Windows PowerShell 5.1, which has no `&&`, gives way to PowerShell 7 or Command Prompt.
+
 Ports (BG-55, a Monolith design): blocks of 10 in 41000-48999, skipping blocks another live worktree holds and blocks with a port that cannot be bound on 127.0.0.1 now (Windows refuses excluded ports, such as Hyper-V and WinNAT reservations, with an access error). Chats get `PORT=<first>` and `MONOLITH_PORT_RANGE=<first>-<last>` (`env::worktree_port_env`; `PORT` joined `env::MONOLITH_ADDITIONS`).
 
 ## A chat in a worktree
@@ -86,7 +88,6 @@ git_worktree_check(repo, path) -> RemovalCheck               // a worktree Monol
 worktree_list(project_id: Option<ProjectId>) -> Vec<Worktree> // removed ones included
 worktree_removal_check(worktree_id) -> RemovalCheck
 worktree_remove(worktree_id, confirmed: Vec<String>) -> RemovalDone // worktreeNotClean, confirmationNeeded
-worktree_open_folder(worktree_id) -> ()
 // changed signatures
 session_start(project_id, profile_id, options, worktree_id: Option<WorktreeId>, on_events)
 project_trust_status(project_id, session_id, worktree_id: Option<WorktreeId>)
@@ -111,7 +112,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
 - **Create dialog** (`CreateWorktreeDialog.svelte`). It shows the branch and base, the folder, the ports, the git path and version, the hooks git will run with their resolved paths and `core.hooksPath`, the `.worktreeinclude` files, and the CLI's own worktrees (read-only, with the agent-view warning).
   - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
   - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
-- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
+- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. Open folder and Remove worktree… left the chat menu (CH-4): they are Git's (the worktree's menu in the refs: Show in Explorer, Remove) and the Files panel's; `worktree_open_folder` went with them.
 - **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the CLI's own worktrees of the repository with their branch and lock (V1, F18: EnterWorktree leaves `.claude\worktrees\<name>` on `worktree-<name>`, locked; `CliWorktrees.svelte`, shared with the create dialog; Monolith never unlocks or removes one), the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
 - Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
 
@@ -121,7 +122,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
   - `worktree`: a repository project with branches, a post-checkout hook through `core.hooksPath`, `.worktreeinclude` files, a CLI worktree and the seeded worktree chat `mw1`;
   - `worktree-untrusted`: the project folder not trusted yet, so creation is refused;
   - `worktree-dirty`: changed and untracked files, so removal refuses.
-- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`, `worktree-remove-refused`.
+- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`; the removal's are Git's (`git-dialog-remove-worktree`, `git-remove-worktree`).
 
 ## fake-claude and tests
 

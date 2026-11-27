@@ -289,6 +289,8 @@ export interface TextareaProps extends Omit<HTMLTextareaAttributes, 'title' | 'c
   /** It grows with its text between these heights in px. */
   minHeight?: number;
   maxHeight?: number;
+  /** It grows to this many lines, then scrolls (where `maxHeight` is not given). */
+  maxRows?: number;
   invalid?: boolean;
 }
 
@@ -434,6 +436,8 @@ export interface MenuTriggerProps {
 export interface MenuContentProps {
   /** Px; without it as wide as its rows, at least 200. */
   width?: number;
+  /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
+  at?: { x: number; y: number };
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -453,8 +457,8 @@ export interface MenuItemProps {
   /** A mark (an avatar, a ring): its row is higher. */
   leading?: Snippet;
   children: Snippet;
-  /** A second line, in `tone`. */
-  detail?: string;
+  /** A second line, in `tone`; a snippet gives parts of it a tone of their own. */
+  detail?: string | Snippet;
   tone?: Tone | 'faint';
   /** The keys that do the same: "Ctrl F". */
   keys?: string;
@@ -464,6 +468,8 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
+  /** Shown as off, though it still acts: it leads to where it is switched on. */
+  dim?: boolean;
   busy?: boolean;
   /**
    * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
@@ -1066,7 +1072,8 @@ export type DiffLine =
 
 export interface DiffRowProps {
   row: DiffLine;
-  gutter?: 'both' | 'none';
+  /** The numbers drawn: both, one side's (a half of a split diff), or none. */
+  gutter?: 'both' | 'old' | 'new' | 'none';
   selected?: boolean;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;

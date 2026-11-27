@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { LineageLink, SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { branchMenuItem, branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
+import { branchPoint, lineageRows, provisionalLink, type LineageSection } from './lineage';
 import { ChatTimeline, type ChatItem } from './timeline.svelte';
 
 let seq = 0;
@@ -84,6 +84,13 @@ describe('the lineage view (W3-12)', () => {
     expect(lineageRows([])).toEqual([]);
   });
 
+  it('names the chat a summary came from, without any of its history (accounts-settings.md 2.11)', () => {
+    const rows = lineageRows([section(link('src', { kind: 'handOff', upToSeq: 0 }))]);
+    expect(rows.map((r) => r.kind === 'divider' && r.divider)).toEqual([
+      { kind: 'handedFrom', sessionId: 'src', title: 'Chat src', exists: true, at: 1_800_000_000_000 },
+    ]);
+  });
+
   it('says a parent is read, or why it could not be', () => {
     const rows = lineageRows([
       { ...section(link('a')), loading: true },
@@ -157,20 +164,5 @@ describe('Branch from here (W3-12)', () => {
     const t = new ChatTimeline((run) => run());
     t.addLocal('not confirmed yet', []);
     expect(branchPoint(t.items, facts)).toBeNull();
-  });
-});
-
-describe('the chat menu’s Branch chat (W3-12)', () => {
-  it('is the same item in every state; it waits for a running turn and needs the runtime', () => {
-    const idle = { working: false, busy: false, starting: false };
-    expect(branchMenuItem(idle, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem(null, true)).toEqual({ disabled: false, hint: 'branch.itemHint' });
-    expect(branchMenuItem({ ...idle, working: true }, true)).toEqual({
-      disabled: true,
-      hint: 'branch.afterTurn',
-    });
-    expect(branchMenuItem({ ...idle, busy: true }, true).disabled).toBe(true);
-    expect(branchMenuItem({ ...idle, starting: true }, true).disabled).toBe(true);
-    expect(branchMenuItem(idle, false).disabled).toBe(true);
   });
 });

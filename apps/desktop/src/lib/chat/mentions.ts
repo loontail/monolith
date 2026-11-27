@@ -46,7 +46,7 @@ export function pickMention(
   return { text: next, caret: start + inserted.length };
 }
 
-/** Appends a mention to a draft ("Attach as context"), on a line of its own when needed. */
+/** Appends a mention to a draft ("Add to message"), on a line of its own when needed. */
 export function appendMention(draft: string, path: string): string {
   const m = mention(path);
   if (!draft.trim()) return `${m} `;

@@ -95,7 +95,7 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem of the app (the strip over the content or Settings â€º About); the UI words it
+/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
 /// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +172,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap Â§2.2). Each command
+        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
         // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
         // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
@@ -195,6 +195,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_trust_revoke,
             crate::project_settings::project_remove,
             crate::project_settings::project_running,
+            // ---- New worktrees of a project (worktree_setup.rs) ----
+            crate::worktree_setup::project_worktree_get,
+            crate::worktree_setup::project_worktree_set,
+            crate::worktree_setup::shell_open_setup,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
             folders::open_data_folder,
@@ -250,11 +254,19 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_archive,
             crate::sessions::manage::session_delete,
             crate::sessions::manage::session_export_markdown,
+            crate::sessions::manage::session_export_show,
             crate::sessions::manage::session_send_now,
             // W3-12: Branch chat and the lineage view (sessions/branch.rs).
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
+            // AS-3: Continue in another account, Undo, the hand-off and the organization gate
+            // (sessions/continue_in.rs, sessions/handoff.rs).
+            crate::sessions::continue_in::session_continue_preview,
+            crate::sessions::continue_in::session_continue,
+            crate::sessions::continue_in::session_continue_undo,
+            crate::sessions::continue_in::account_continue_set,
+            crate::sessions::handoff::session_handoff_draft,
             // ---- Search (chats_search.rs) ----
             crate::chats_search::chats_search,
             // ---- Attachments (attachments.rs) ----
@@ -316,15 +328,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_list,
             crate::worktrees::worktree_removal_check,
             crate::worktrees::worktree_remove,
-            crate::worktrees::worktree_open_folder,
             // ---- Accounts (accounts.rs) ----
             crate::accounts::project_accounts,
             crate::accounts::profile_rename,
-            crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_refused_roots,
-            crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
             crate::workspace::fs::fs_list,
@@ -609,6 +618,7 @@ mod tests {
             "sessionArchive",
             "sessionDelete",
             "sessionExportMarkdown",
+            "sessionExportShow",
             "sessionSendNow",
             "sessionBranch",
             "sessionLineage",
@@ -627,12 +637,9 @@ mod tests {
             "worktreeList",
             "worktreeRemovalCheck",
             "worktreeRemove",
-            "worktreeOpenFolder",
             "projectAccounts",
-            "sessionTerminalCommand",
             "wsRoots",
             "wsRefusedRoots",
-            "wsPickFile",
             "wsWatch",
             "wsUnwatch",
             "fsList",

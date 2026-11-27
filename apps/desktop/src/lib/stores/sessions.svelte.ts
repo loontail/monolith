@@ -227,6 +227,8 @@ export interface SessionHooks {
   started?(): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
+  /** The first chat of a worktree started, and the worktree's setup is due (git-profiles.md 6.16). */
+  setupDue?(worktreeId: WorktreeId, projectId: ProjectId): void;
 }
 
 /** Stored statuses of a chat whose process may still run (after a webview reload). */
@@ -267,6 +269,8 @@ export class SessionsStore {
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
+  /** Told when the user trusted a project's folder, or took the project's trust back (`onTrust`). */
+  readonly #trustListeners: ((projectId: ProjectId, trusted: boolean) => void)[] = [];
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -358,6 +362,33 @@ export class SessionsStore {
 
   start(request: StartRequest): Promise<SessionId | null> {
     return this.home.start(request);
+  }
+
+  /** Starts a chat and sends its first message on one click; the refusal is the caller's (the hand-off). */
+  launch(request: StartRequest): Promise<Result<SessionId>> {
+    return this.home.launch(request);
+  }
+
+  /**
+   * The chat went on in another account, or back (accounts-settings.md 6.6): what its view knew of
+   * the account it left goes (the model catalog, the process's extensions and commands), its stored
+   * options come again, and the chat list follows. The bypass opt-in follows the move's own events
+   * (none in the other account, the one it had after an undo: the bypass sub-store).
+   */
+  async moved(id: SessionId): Promise<void> {
+    const session = this.live.get(id);
+    if (session) {
+      session.models = [];
+      session.effective = null;
+      session.init = null;
+      session.refusal = null;
+      session.parts.extensions = new SessionExtensions();
+      session.parts.bypass.restartPending = false;
+      session.parts.bypass.flag = null;
+      const options = await call(() => this.#rt().sessions.options(id));
+      if (options.status === 'ok') session.options = options.data;
+    }
+    await this.#hooks.reloadSessions();
   }
 
   dismissStartError(): void {
@@ -976,13 +1007,27 @@ export class SessionsStore {
     const resume = this.#afterTrust;
     this.#afterTrust = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, true);
     await resume?.();
     return true;
   }
 
   /**
+   * Hears every "Trust this folder" and "Stop trusting" of the user, wherever it was clicked (the
+   * editor's language servers start, or end, then).
+   */
+  onTrust(listener: (projectId: ProjectId, trusted: boolean) => void): () => void {
+    this.#trustListeners.push(listener);
+    return () => {
+      const at = this.#trustListeners.indexOf(listener);
+      if (at >= 0) this.#trustListeners.splice(at, 1);
+    };
+  }
+
+  /**
    * "Stop trusting" (Settings, Projects): the trust of the project, its worktrees and its chats'
-   * mods goes. What runs goes on; the next start asks.
+   * mods goes. What runs goes on, except the editor's language servers (`onTrust`); the next start
+   * asks.
    */
   async revokeTrust(): Promise<boolean> {
     const prompt = this.trust;
@@ -996,6 +1041,7 @@ export class SessionsStore {
     const resume = this.#afterTrust;
     this.#afterTrust = null;
     this.trust = null;
+    for (const listener of this.#trustListeners) listener(prompt.projectId, false);
     await resume?.();
     return true;
   }
@@ -1119,6 +1165,11 @@ export class SessionsStore {
       case 'processStarted':
         if (!session.replaying) session.running = true;
         session.exitCode = null;
+        break;
+      case 'accountMoved':
+      case 'accountMoveUndone':
+        // A move the view did not make itself (the CLI refused it, another window).
+        if (!session.replaying) void this.moved(session.id);
         break;
       case 'turnCompleted':
         // News only when it happens, not when an opened chat replays its history.

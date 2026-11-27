@@ -381,15 +381,23 @@ export const ipcRuntime: Runtime = {
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
     projectAccounts: () => run(() => commands.projectAccounts()),
+    continueSet: (profileId, targetId, on) => run(() => commands.accountContinueSet(profileId, targetId, on)),
     onChanged: (handler) =>
       follow(() => events.accountChanged.listen((event) => handler(event.payload.profileId))),
   },
   sessions: {
-    start: (projectId, profileId, options, onEvents, worktreeId) =>
+    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom) =>
       map(
         () =>
-          commands.sessionStart(projectId, profileId, options, worktreeId ?? null, eventsChannel(onEvents)),
-        (started) => ({ sessionId: started.sessionId }),
+          commands.sessionStart(
+            projectId,
+            profileId,
+            options,
+            worktreeId ?? null,
+            handoffFrom ?? null,
+            eventsChannel(onEvents),
+          ),
+        (started) => ({ sessionId: started.sessionId, setup: started.setup }),
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
@@ -424,16 +432,20 @@ export const ipcRuntime: Runtime = {
       run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     sendNow: (sessionId, itemId) => map(() => commands.sessionSendNow(sessionId, itemId), sendResultOf),
-    archive: (sessionId, archived) => run(() => commands.sessionArchive(sessionId, archived)),
+    archive: (sessionId, archived, stop) => run(() => commands.sessionArchive(sessionId, archived, stop)),
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
+    exportShow: (path) => run(() => commands.sessionExportShow(path)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
-    terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
         () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),
         (started) => ({ sessionId: started.sessionId }),
       ),
+    continuePreview: (sessionId, target) => run(() => commands.sessionContinuePreview(sessionId, target)),
+    continueIn: (sessionId, target, token) => run(() => commands.sessionContinue(sessionId, target, token)),
+    continueUndo: (sessionId) => run(() => commands.sessionContinueUndo(sessionId)),
+    handOffDraft: (sessionId, target) => run(() => commands.sessionHandoffDraft(sessionId, target)),
     lineage: (sessionId) => run(() => commands.sessionLineage(sessionId)),
     lineageEvents: (sessionId, parentId, afterSeq) =>
       run(() => commands.sessionLineageEvents(sessionId, parentId, afterSeq)),
@@ -472,7 +484,6 @@ export const ipcRuntime: Runtime = {
     list: (projectId) => run(() => commands.worktreeList(projectId)),
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
-    openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
   },
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),

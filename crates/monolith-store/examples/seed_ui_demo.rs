@@ -80,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             archived,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         })?;
     }
 

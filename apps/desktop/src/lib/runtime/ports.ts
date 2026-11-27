@@ -13,14 +13,16 @@ import type { InputCause } from '$lib/ipc/bindings';
 import type { ExtensionChoices, SkillState } from '$lib/chat/events/extensions';
 import type {
   AccountLimits,
-  TerminalCommand,
   ApplyOutcome,
   AutostartView,
   BackgroundResult,
   ChatOptions,
   ChatSendResult,
   CliInfo,
+  ContinuePreview,
+  ContinueResult,
   EffortSettings,
+  HandOffDraft,
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
@@ -181,15 +183,23 @@ export interface ProfilePort {
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
   /** -> `project_accounts()`: the account the last chat of each project started under. A read. */
   projectAccounts(): Promise<Result<Partial<Record<ProjectId, ProfileId>>>>;
+  /**
+   * -> `account_continue_set(profileId, targetId, on)`: the user's switch "Chats may continue in"
+   * of an organization's account (`notOrganization` for any other). The targets on now.
+   */
+  continueSet(profileId: ProfileId, targetId: ProfileId, on: boolean): Promise<Result<ProfileId[]>>;
   /** Follows `account-changed` until the returned function is called. */
   onChanged(handler: (profileId: ProfileId) => void): () => void;
 }
 
 export interface SessionPort {
   /**
-   * -> `session_start(projectId, profileId, options, worktreeId, onEvents)`. Refused with
-   * code `trustRequired` while the folder is not trusted (TrustPort); with `worktreeId`
-   * the chat runs in that Monolith worktree, whose folder asks for its own trust.
+   * -> `session_start(projectId, profileId, options, worktreeId, handoffFrom, onEvents)`.
+   * Refused with code `trustRequired` while the folder is not trusted (TrustPort); with
+   * `worktreeId` the chat runs in that Monolith worktree, whose folder asks for its own trust.
+   * `handoffFrom`: the chat whose summary this one starts with (the hand-off dialog only; its
+   * own project and worktree, `continueNotAllowed` under the organization gate). `setup`: it is
+   * the worktree's first chat and its project's command for new worktrees is due there.
    */
   start(
     projectId: ProjectId,
@@ -197,7 +207,8 @@ export interface SessionPort {
     options: ChatOptions,
     onEvents: EventsHandler,
     worktreeId?: WorktreeId | null,
-  ): Promise<Result<{ sessionId: SessionId }>>;
+    handoffFrom?: SessionId | null,
+  ): Promise<Result<{ sessionId: SessionId; setup: WorktreeId | null }>>;
   /**
    * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the
    * CLI queues it; sent to a chat whose process ended, the runtime starts it again with
@@ -293,10 +304,12 @@ export interface SessionPort {
    */
   sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
   /**
-   * -> `session_archive(sessionId, archived)`: the chat moves to the sidebar's Archived
-   * section, or back (W3-08). Nothing reaches a CLI.
+   * -> `session_archive(sessionId, archived, stop)`: the chat leaves the side bar and the strip,
+   * or comes back (chat.md 2.15; only the user archives a chat). An idle process ends quietly; work
+   * that runs (a turn, an open card, background tasks, a schedule) is refused with `chatWorking`
+   * unless `stop`, the answer of "Stop and archive?".
    */
-  archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
+  archive(sessionId: SessionId, archived: boolean, stop: boolean): Promise<Result<null>>;
   /**
    * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
    * process is stopped first; the chat, its history and attachments leave Monolith. The
@@ -309,16 +322,15 @@ export interface SessionPort {
    */
   exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
+   * -> `session_export_show(path)`: "Show in Explorer" on the export's notice; only a file an
+   * export of this run wrote (`notExported`).
+   */
+  exportShow(path: string): Promise<Result<null>>;
+  /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
-  /**
-   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
-   * lines that resume the chat in the user's own terminal, and whether Monolith's process
-   * holds the conversation. A read; the UI shows the line, the user copies it.
-   */
-  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
   /**
    * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
    * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat
@@ -333,6 +345,25 @@ export interface SessionPort {
     fromItem: string | null,
     onEvents: EventsHandler,
   ): Promise<Result<{ sessionId: SessionId }>>;
+  /**
+   * -> `session_continue_preview(sessionId, target)`: whether the chat may go on in `target` and
+   * what the dialog says, with the token of what it saw. A read: nothing is copied or launched.
+   */
+  continuePreview(sessionId: SessionId, target: ProfileId): Promise<Result<ContinuePreview>>;
+  /**
+   * -> `session_continue(sessionId, target, token)`: only from the Continue dialog. The chat goes
+   * on in `target` in place; nothing is launched and nothing reaches a CLI until the user's next
+   * message. Refused with the codes of accounts-settings.md 6.6.6 (`continueStale` when the token
+   * is old).
+   */
+  continueIn(sessionId: SessionId, target: ProfileId, token: string): Promise<Result<ContinueResult>>;
+  /** -> `session_continue_undo(sessionId)`: Undo on the move's divider; `cannotUndo` after a message. */
+  continueUndo(sessionId: SessionId): Promise<Result<number>>;
+  /**
+   * -> `session_handoff_draft(sessionId, target)`: the summary a hand-off starts with, built from
+   * the chat's stored events (no model call). A read.
+   */
+  handOffDraft(sessionId: SessionId, target: ProfileId): Promise<Result<HandOffDraft>>;
   /** -> `session_lineage(sessionId)`: the parents a branch continues, oldest first. A read. */
   lineage(sessionId: SessionId): Promise<Result<LineageLink[]>>;
   /**
@@ -370,8 +401,8 @@ export interface TrustPort {
 
 /**
  * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
- * `create`, `remove` and `openFolder` run only on the user's click (C4). Monolith never
- * fetches, commits or pushes here.
+ * `create` and `remove` run only on the user's click (C4). Monolith never fetches, commits or
+ * pushes here.
  */
 export interface WorktreePort {
   /** -> `worktree_plan(projectId, repo)`: the branch, folder, hooks and copies a create would
@@ -400,8 +431,6 @@ export interface WorktreePort {
    * `worktreeNotClean` or `confirmationNeeded`. The branch stays.
    */
   remove(worktreeId: WorktreeId, confirmed: string[]): Promise<Result<RemovalDone>>;
-  /** -> `worktree_open_folder(worktreeId)`: Explorer on the worktree. */
-  openFolder(worktreeId: WorktreeId): Promise<Result<null>>;
 }
 
 export interface InteractionPort {

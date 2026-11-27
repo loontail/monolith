@@ -71,6 +71,7 @@ export const shell = area(['shell.'], {
   'shell.terminal.gitBash': 'Git Bash',
   'shell.terminal.wsl': 'WSL',
   'shell.terminal.unknown': 'Shell',
+  'shell.terminal.setup': 'Setup, {project}',
 
   // The + menu (2.4).
   'shell.plus.open': 'Open',
@@ -93,10 +94,9 @@ export const shell = area(['shell.'], {
   'shell.untitled.discardText': 'The text of {names} is in no file.',
   'shell.untitled.discard': 'Discard',
 
-  // The chat's header (2.1a), until CH-4 draws its menu.
+  // The chat's header (2.1a; its menu's items are the lifecycle's).
   'shell.chat.title': 'Chat title',
   'shell.chat.menu': 'Chat menu',
-  'shell.chat.details': 'Session details',
   'shell.chat.worktreeRemoved': 'The worktree was removed',
 
   // Settings, Keyboard (2.14): the words of the picture.

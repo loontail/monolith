@@ -1,27 +1,37 @@
+<script lang="ts" module>
+  import type { FolderState } from '$lib/git/api';
+
+  /** What a file's Diff or Blame knows of its repository before git's view shows. */
+  export type GitFileState =
+    | { kind: 'reading' }
+    /** The folder has no repository to read it from. */
+    | { kind: 'folder'; folder: FolderState }
+    /** The file's root is gone. */
+    | { kind: 'gone' }
+    | { kind: 'failed'; message: string };
+</script>
+
 <script lang="ts">
-  // What stands in a file's Diff or Blame while git has nothing to show of it, and why: the folder
-  // states of git.md 2.3, with "Create repository" where the file is in the project's own folder.
+  // What stands in a file's Diff or Blame while git has no view of it, and why: the folder states of
+  // git.md 2.3, with "Create repository" where the file is in the project's own folder.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import type { GitError } from '$lib/git/api';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { FolderState, GitError } from '$lib/git/api';
   import type { RootInfo } from '$lib/ipc/bindings';
-  import type { GitFileView } from '$lib/workspace/gitFile.svelte';
   import RefusedFolder from '../files/RefusedFolder.svelte';
 
   interface Props {
-    view: GitFileView<unknown>;
+    state: GitFileState;
     /** What is being read. */
     reading: string;
-    /** Words for a failure that has its own. */
-    failures?: Readonly<Record<string, MessageKey>>;
     /** The tab's project, and the root its file is in: `git init` makes the project's folder one. */
     projectId: string | null;
     root: Pick<RootInfo, 'kind'> | null;
     onretry: () => void;
   }
 
-  let { view, reading, failures = {}, projectId, root, onretry }: Props = $props();
+  let { state: shown, reading, projectId, root, onretry }: Props = $props();
   const t = i18n.t;
 
   /** A spinner only for what takes a moment. */
@@ -41,7 +51,7 @@
 
   let late = $state(false);
   $effect(() => {
-    if (view.kind !== 'reading') return;
+    if (shown.kind !== 'reading') return;
     const timer = setTimeout(() => (late = true), WAIT_MS);
     return () => clearTimeout(timer);
   });
@@ -53,7 +63,7 @@
   let creating = $state(false);
   let refusedInit = $state.raw<GitError | null>(null);
 
-  /** The user's click: the project's folder becomes a repository, and the file is read from it. */
+  /** The user's click: the project's folder becomes a repository, and the file is looked up in it. */
   async function create(project: string): Promise<void> {
     if (creating) return;
     creating = true;
@@ -71,12 +81,12 @@
   );
 </script>
 
-{#if view.kind === 'reading'}
+{#if shown.kind === 'reading'}
   {#if late}<LoadingState scale="page" text={reading} />{/if}
-{:else if view.kind === 'gone'}
+{:else if shown.kind === 'gone'}
   <EmptyState scale="page" text={t('file.state.gone')} />
-{:else if view.kind === 'folder'}
-  {@const folder = view.folder}
+{:else if shown.kind === 'folder'}
+  {@const folder = shown.folder}
   {#if folder.state === 'refused'}
     <div class="p-4"><RefusedFolder reason={folder.reason} /></div>
   {:else if folder.state === 'none' || folder.state === 'ok'}
@@ -89,11 +99,6 @@
       actions={again}
     />
   {/if}
-{:else if view.kind === 'failed'}
-  {@const own = view.code ? failures[view.code] : undefined}
-  {#if own}
-    <EmptyState scale="page" text={t(own)} />
-  {:else}
-    <ErrorState scale="page" text={t('file.git.failed')} details={view.message} actions={again} />
-  {/if}
+{:else}
+  <ErrorState scale="page" text={t('file.git.failed')} details={shown.message} actions={again} />
 {/if}

@@ -8,9 +8,9 @@
   import { DIFF_ROW_CAP, diffCounts, foldContext, type EditDiff } from '$lib/cards/diff';
   import { relativePath } from '$lib/chat/tools';
   import { refine } from '$lib/diff/refine';
+  import { againstHead, hasDiff } from '$lib/git/diff/changed';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { hasDiff } from '$lib/workspace/gitFile.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
   import PathLink from './PathLink.svelte';
   import { chatPaths } from './paths';
@@ -71,6 +71,7 @@
     const found = await paths?.resolve(path);
     if (!paths || !found || found.isDir) return;
     const shows = await hasDiff(found.root, found.target.path);
+    if (shows) againstHead(found.target);
     paths.open(found, shows ? null : line, { mode: shows ? 'diff' : 'edit', keep: true });
   }
 </script>

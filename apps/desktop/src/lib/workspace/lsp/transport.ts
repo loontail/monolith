@@ -10,6 +10,7 @@
 //   is answered `applied: false`, and nothing a server asks for runs without a click.
 
 import type { Transport } from '@codemirror/lsp-client';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { CommandError } from '$lib/runtime/types';
 import type { LspHostPort } from './port';
 import { REQUEST_FAILED, ResponseError } from './protocol';
@@ -40,6 +41,7 @@ export class HostTransport implements Transport {
   readonly #decoder = new TextDecoder();
   readonly #onRequest: ServerRequestHandler;
   readonly #onSendError: (error: CommandError) => void;
+  readonly #onSent: (message: string) => void;
   #queue: Promise<unknown> = Promise.resolve();
   #closed = false;
 
@@ -48,11 +50,14 @@ export class HostTransport implements Transport {
     port: LspHostPort,
     onRequest: ServerRequestHandler,
     onSendError: (error: CommandError) => void = () => undefined,
+    /** Hears every message that goes out (the diagnostics follow the files the server is told of). */
+    onSent: (message: string) => void = () => undefined,
   ) {
     this.hostId = hostId;
     this.#port = port;
     this.#onRequest = onRequest;
     this.#onSendError = onSendError;
+    this.#onSent = onSent;
   }
 
   get closed(): boolean {
@@ -60,7 +65,8 @@ export class HostTransport implements Transport {
   }
 
   send(message: string): void {
-    if (this.#closed) throw new Error('The language server is not running.');
+    if (this.#closed) throw new Error(i18n.t('lsp.msg.notRunning'));
+    this.#onSent(message);
     this.#queue = this.#queue
       .then(() => this.#port.send(this.hostId, message))
       .then((r) => {

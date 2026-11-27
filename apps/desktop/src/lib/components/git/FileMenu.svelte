@@ -3,8 +3,8 @@
   // it acts on every selected file where that makes sense.
   import { ContextMenu } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
-  import { split } from '$lib/git/changes';
-  import { fileTarget, fullPath, openDiff, openFile, showInExplorer } from '$lib/git/open';
+  import { sourceOf, split } from '$lib/git/changes';
+  import { fileTarget, fullPath, openCentre, openDiff, openFile, showInExplorer } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { copyText } from '$lib/workspace/external';
@@ -12,13 +12,14 @@
   interface Props {
     projectId: string;
     repo: RepoState;
+    where: 'panel' | 'tab';
     /** The file the menu was opened on. */
     entry: ChangeEntry;
     /** The selected files it is one of. */
     entries: readonly ChangeEntry[];
   }
 
-  let { projectId, repo, entry, entries }: Props = $props();
+  let { projectId, repo, where, entry, entries }: Props = $props();
   const t = i18n.t;
 
   let paths = $derived(entries.map((e) => e.path));
@@ -44,7 +45,9 @@
 </script>
 
 {#if entry.group === 'conflict'}
-  <ContextMenu.Item onselect={() => openDiff(projectId, repo, entry)}>{t('git.menu.open')}</ContextMenu.Item>
+  <ContextMenu.Item onselect={() => openDiff(projectId, repo, entry, where)}>
+    {t('git.menu.open')}
+  </ContextMenu.Item>
   <ContextMenu.Item onselect={() => void repo.act({ op: 'resolveAll', how: 'current', paths })}>
     {t('git.menu.takeCurrent')}
   </ContextMenu.Item>
@@ -62,7 +65,7 @@
     <ContextMenu.Item onselect={() => openFile(target)}>{t('git.menu.openFile')}</ContextMenu.Item>
   {/if}
   {#if !entry.folder}
-    <ContextMenu.Item keys="Enter" onselect={() => openDiff(projectId, repo, entry)}>
+    <ContextMenu.Item keys="Enter" onselect={() => openDiff(projectId, repo, entry, where)}>
       {t('git.menu.openDiff')}
     </ContextMenu.Item>
   {/if}
@@ -95,6 +98,12 @@
   {:else}
     <ContextMenu.Item keys="Space" onselect={() => repo.unstage(paths)}>
       {t('git.menu.unstage')}
+    </ContextMenu.Item>
+  {/if}
+  {#if !entry.folder && entry.submodule === null && !entry.untracked}
+    <ContextMenu.Divider />
+    <ContextMenu.Item onselect={() => openCentre(projectId, repo, sourceOf(entry), 'history')}>
+      {t('git.menu.history')}
     </ContextMenu.Item>
   {/if}
   <ContextMenu.Divider />

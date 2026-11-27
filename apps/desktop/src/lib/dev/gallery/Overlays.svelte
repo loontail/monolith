@@ -464,11 +464,11 @@
   onclose={(reason) => ((last = reason), (dialog = 'set'))}
 >
   <Select
-    value="30"
-    label="Archive after"
+    value="auto"
+    label="Default shell"
     items={[
-      { value: '30', label: '30 days' },
-      { value: '90', label: '90 days' },
+      { value: 'auto', label: 'PowerShell 7' },
+      { value: 'cmd', label: 'Command Prompt' },
     ]}
   />
   {#snippet actions()}<Button variant="ghost" onclick={() => (dialog = 'set')}>Cancel</Button>{/snippet}

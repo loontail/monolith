@@ -7,6 +7,7 @@ import {
   framesP95,
   longestFrame,
   mock,
+  chatMenuItem,
   openChatMenu,
   openWork,
   pause,
@@ -159,6 +160,13 @@ export const scenes = {
       }),
     ]),
   ),
+  // What the CLI no longer has goes on as a summary, in the chat's own account (Claude Work).
+  'chat-failed-start-act': mock('ref,chat-failed:start,open:limit', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-line-action]').last().click();
+    await page.locator('[data-handoff-dialog="refwork"] [data-handoff-text]').waitFor();
+    await pause(page, 600);
+  }),
 
   // The dock: the checklist line, opened; a message in the queue.
   'chat-todos': mock('ref,chat-todos,open:working', async (page) => {
@@ -287,33 +295,58 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // The menu, renaming, branching and the states of a chat (CH-4 restyles them).
+  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.15; plan R29).
   'chat-menu': mock('demo,open:m1', async (page) => {
-    await openChatMenu(page);
-  }),
-  'chat-delete': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Delete/ }).click();
-    await pause(page, 500);
   }),
-  'chat-compact': mock('demo,open:m1', async (page) => {
+  'chat-menu-light': mock('demo,theme:light,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Compact now/ }).click();
-    await pause(page, 400);
-    await page.locator('[data-compact-dialog] textarea').fill('the resize limits and the open questions');
-    await pause(page, 300);
+  }),
+  'chat-menu-archived': mock('demo,archived,open:m3', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
   }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await renameChat(page);
     await pause(page, 300);
   }),
-  'branch-dialog': mock('demo,open:m1', async (page) => {
+  // Archive at once: New chat of the project, the notice with Undo.
+  'chat-archive': mock('demo,open:m2', async (page) => {
     await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 400);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 900);
+  }),
+  // While a turn runs it asks first and lists what stops.
+  'chat-archive-ask': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  'chat-archive-ask-light': mock('demo,queued,theme:light,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  // Agents, a command and a wakeup: each is listed.
+  'chat-archive-ask-background': mock('act,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  // An archived chat opened from Search: the bar in place of the composer.
+  'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
+  'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
+  'chat-export': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Export/);
+    await pause(page, 900);
+  }),
+  'chat-delete': mock('demo,archived,open:m3', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Delete/);
+    await pause(page, 500);
   }),
   // Branch from here is in the menu of the chat's last message.
   'branch-here': mock('demo,open:m1', async (page) => {
@@ -323,6 +356,12 @@ export const scenes = {
     await pause(page, 400);
   }),
   'branch-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Branch in the chat menu: the new chat shows its parent's history and a composer, no "Loading…".
+  'chat-branch': mock('demo,open:m2', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Branch/);
+    await pause(page, 1500);
+  }),
   'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
     await pause(page, 1200);
     await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
