@@ -517,7 +517,6 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
 
   it('opens a setup that was due before anything could open it, once', () => {
     const store = new WorktreesStore(() => notConnected, {
-      start: async () => null,
       askTrust: () => {},
       notify: () => {},
       t: (key) => key,

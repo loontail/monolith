@@ -163,7 +163,7 @@ describe('New chat’s draft (chat.md 2.1)', () => {
   }
 
   it('starts with files only (bug N2), and they leave the draft once the chat started', async () => {
-    const { store, send } = starting(vi.fn(async () => ok({ sessionId: 'n1' })));
+    const { store, send } = starting(vi.fn(async () => ok({ sessionId: 'n1', setup: null })));
     const home = store.home;
     home.addAttachments([file]);
     expect(home.sendable).toBe(true);
