@@ -3,7 +3,12 @@
 //! they are set up. `.claude.json`, which holds the account's and the local ones, is never read. No
 //! command, address or value is kept. Settings, Tools lists them ([`known`]).
 //!
-//! Not kept: servers a file or a plugin says (they are read from there), and those of one chat.
+//! A report names every server its CLI has: the account's own and its connectors, and the local
+//! ones of the chat's project are what it says, so a server removed outside Monolith goes at the
+//! next chat start or "Check". Of a project's `.mcp.json` servers (the file says which there are)
+//! only those that ask for a sign-in are kept. Not kept: plugins' servers.
+
+use std::collections::BTreeSet;
 
 use super::*;
 use serde_json::Value;
@@ -16,10 +21,10 @@ const MAX_SERVERS: usize = 200;
 #[serde(rename_all = "camelCase")]
 struct KnownServer {
     name: String,
-    /// `user`, `local` or `claudeai`.
+    /// `user`, `local`, `claudeai`, or `project` (a `.mcp.json` server that asks for a sign-in).
     scope: String,
     source: Option<String>,
-    /// The project a `local` server belongs to.
+    /// The project a `local` or `project` server belongs to.
     project_id: Option<ProjectId>,
     transport: Option<String>,
     needs_auth: bool,
@@ -30,16 +35,18 @@ fn key(id: &ProfileId) -> String {
     format!("profile.knownServers.{id}")
 }
 
-/// The servers of an `mcpStatusChanged` that are the account's own.
+/// The servers of an `mcpStatusChanged` that are kept.
 fn servers_of(e: &Event, project: Option<&ProjectId>) -> Vec<KnownServer> {
     let text = |row: &Value, key: &str| row[key].as_str().map(str::to_string);
     let rows = e.payload["servers"].as_array().into_iter().flatten();
     rows.filter_map(|row| {
         let source = text(row, "source");
         let scope = text(row, "scope").or_else(|| source.clone())?;
+        let needs_auth = row["status"] == "needs-auth";
         let project_id = match scope.as_str() {
             "user" | "claudeai" => None,
             "local" => Some(project?.clone()),
+            "project" if needs_auth => Some(project?.clone()),
             _ => return None,
         };
         if source.as_deref() == Some("plugin") {
@@ -51,11 +58,29 @@ fn servers_of(e: &Event, project: Option<&ProjectId>) -> Vec<KnownServer> {
             source,
             project_id,
             transport: text(row, "transport"),
-            needs_auth: row["status"] == "needs-auth",
+            needs_auth,
             seen_at: e.ts,
         })
     })
     .collect()
+}
+
+/// `known` after a report of the account's servers (in `project`, or in none): the account's own,
+/// its connectors and that project's servers are what it says, the others stay; and so do those in
+/// `keep` (a chat's own "Turn off here" may leave one out of its report).
+fn replaced(
+    known: Vec<KnownServer>,
+    seen: Vec<KnownServer>,
+    project: Option<&ProjectId>,
+    keep: &BTreeSet<String>,
+) -> Vec<KnownServer> {
+    let reported = |k: &KnownServer| match k.scope.as_str() {
+        "user" | "claudeai" => true,
+        "local" | "project" => project.is_some() && k.project_id.as_ref() == project,
+        _ => false,
+    };
+    let kept = known.into_iter().filter(|k| !reported(k) || keep.contains(&k.name));
+    merged(kept.collect(), seen)
 }
 
 /// `known` with what was just seen.
@@ -91,16 +116,14 @@ fn store(rt: &Runtime, profile: &ProfileId, known: &[KnownServer]) {
     }
 }
 
-/// Keeps the account's servers that a chat's `mcpStatusChanged` reports. The first report of an
-/// account is kept even when it names none: its servers were seen.
+/// Keeps what a chat's `mcpStatusChanged` reports of the account's servers ([`replaced`]). A report
+/// that names none is kept too: its servers were seen.
 pub(super) fn remember(rt: &Runtime, profile: &ProfileId, chat: &SessionId, e: &Event) {
     let project = rt.db().ok().and_then(|db| db.get_session(chat).ok().flatten()).map(|s| s.project_id);
     let seen = servers_of(e, project.as_ref());
-    let known = stored(rt, profile);
-    if seen.is_empty() && known.is_some() {
-        return;
-    }
-    store(rt, profile, &merged(known.unwrap_or_default(), seen));
+    let off: BTreeSet<String> =
+        load_options(rt, chat).extensions.map(|c| c.servers_off.into_keys().collect()).unwrap_or_default();
+    store(rt, profile, &replaced(stored(rt, profile).unwrap_or_default(), seen, project.as_ref(), &off));
 }
 
 /// The account's servers as Settings, Tools lists them, and when they were seen last (`None`: never).
@@ -119,6 +142,7 @@ pub(crate) fn known(
                 "user" => ServerKind::Account,
                 "local" => ServerKind::Local,
                 "claudeai" => ServerKind::Connector,
+                "project" => ServerKind::Shared,
                 _ => return None,
             };
             Some(Row { name: k.name, kind, project_id: k.project_id, needs_auth: k.needs_auth })
@@ -127,8 +151,8 @@ pub(crate) fn known(
     (rows, Some(at))
 }
 
-/// What "Check" found of the account (in a project, or with none): the account's own servers, and
-/// that project's local ones, are what it says now; the others stay.
+/// What "Check" found of the account (in a project, or with none), as a chat's report is kept
+/// ([`replaced`]).
 pub(crate) fn checked(
     rt: &Runtime,
     profile: &ProfileId,
@@ -144,11 +168,7 @@ pub(crate) fn checked(
         serde_json::json!({ "servers": servers }),
     );
     let seen = servers_of(&e, project);
-    let kept = stored(rt, profile).unwrap_or_default().into_iter().filter(|k| match k.scope.as_str() {
-        "local" => k.project_id.as_ref() != project,
-        _ => false,
-    });
-    store(rt, profile, &merged(kept.collect(), seen));
+    store(rt, profile, &replaced(stored(rt, profile).unwrap_or_default(), seen, project, &BTreeSet::new()));
 }
 
 /// A server Settings, Tools added (`user` or `local`), or removed.
@@ -207,6 +227,7 @@ mod tests {
                     { "name": "scratch", "scope": "local", "source": "local", "status": "connected" },
                     { "name": "claude.ai Calendar", "source": "claudeai", "transport": "claudeai-proxy" },
                     { "name": "issues", "scope": "project", "source": "project" },
+                    { "name": "tracker", "scope": "project", "source": "project", "status": "needs-auth" },
                     { "name": "plugin:kit:tracker", "scope": "user", "source": "plugin" },
                     { "name": "managed", "scope": "managed" },
                     { "scope": "user" }
@@ -222,6 +243,7 @@ mod tests {
                 ("docs", "user", false, true),
                 ("scratch", "local", true, false),
                 ("claude.ai Calendar", "claudeai", false, false),
+                ("tracker", "project", true, true),
             ]
         );
         let text = serde_json::to_string(&seen).unwrap();
@@ -242,5 +264,35 @@ mod tests {
         }
         assert_eq!(known.len(), MAX_SERVERS);
         assert!(!known.iter().any(|k| k.name == "docs"), "seen longest ago");
+    }
+
+    /// A report says what the account has: a server removed outside Monolith goes, one the chat
+    /// turned off for itself stays, and other projects' stay.
+    #[test]
+    fn a_report_replaces_what_it_can_say() {
+        let (p1, p2) = (ProjectId::new("p1"), ProjectId::new("p2"));
+        let report = |ts: i64, rows: Value, project: Option<&ProjectId>| servers_of(&event(ts, rows), project);
+        let before = report(
+            1,
+            json!([
+                { "name": "docs", "scope": "user" },
+                { "name": "browser", "scope": "user" },
+                { "name": "claude.ai Calendar", "source": "claudeai" },
+                { "name": "scratch", "scope": "local" },
+                { "name": "tracker", "scope": "project", "status": "needs-auth" },
+            ]),
+            Some(&p1),
+        );
+        let elsewhere = report(1, json!([{ "name": "notes", "scope": "local" }]), Some(&p2));
+        let known = merged(merged(Vec::new(), before), elsewhere);
+        let names = |known: &[KnownServer]| -> BTreeSet<String> { known.iter().map(|k| k.name.clone()).collect() };
+        // docs was removed in a terminal; browser is turned off for this chat; tracker signed in.
+        let now = report(2, json!([{ "name": "claude.ai Calendar", "source": "claudeai" }]), Some(&p1));
+        let keep: BTreeSet<String> = ["browser".to_string()].into();
+        let after = replaced(known.clone(), now.clone(), Some(&p1), &keep);
+        assert_eq!(names(&after), ["browser", "claude.ai Calendar", "notes"].map(String::from).into());
+        // Without a project, the projects' servers stay.
+        let after = replaced(known, now, None, &BTreeSet::new());
+        assert_eq!(names(&after), ["claude.ai Calendar", "notes", "scratch", "tracker"].map(String::from).into());
     }
 }
