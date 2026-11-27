@@ -13,6 +13,7 @@
     rows,
     minHeight = bare || rows ? 0 : 84,
     maxHeight,
+    maxRows,
     invalid = false,
     class: className,
     ...rest
@@ -53,4 +54,8 @@
     : rows
       ? `calc(${rows}lh + ${bare ? 0 : 24}px)`
       : undefined}
-  style:max-height={maxHeight === undefined ? undefined : `${maxHeight}px`}></textarea>
+  style:max-height={maxHeight !== undefined
+    ? `${maxHeight}px`
+    : maxRows
+      ? `calc(${maxRows}lh + ${bare ? 0 : 24}px)`
+      : undefined}></textarea>

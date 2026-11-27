@@ -110,7 +110,7 @@ pub(crate) fn usable(rt: &Runtime, project: &Project, id: &WorktreeId) -> Result
 }
 
 /// True for a `.worktreeinclude` path with a brief §3.2 name in it (never copied).
-fn protected_include(rel: &str) -> bool {
+pub(crate) fn protected_include(rel: &str) -> bool {
     rel.split(['/', '\\']).any(|part| {
         let n = part.to_ascii_lowercase();
         monolith_adapter_claude::profiles::SKIP_PREFIXES.iter().any(|p| {
@@ -194,6 +194,16 @@ fn checkout_of(
     // Git names the real folder, the project perhaps a junction.
     let subdir = relative(&reach::real(&folder), &top);
     Ok(Checkout { folder, top, subdir })
+}
+
+/// The top of the repository the project folder is in; none when it is in none (reads only).
+pub(crate) fn project_top(rt: &Runtime, view: &GitView, project: &Project) -> Result<Option<PathBuf>, CommandError> {
+    let git = rt.git.git(rt)?;
+    match checkout_of(rt, view, &git, project, None) {
+        Ok(co) => Ok(Some(co.top)),
+        Err(e) if e.code.as_deref() == Some("notARepository") => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// The branch a worktree gets.
@@ -280,6 +290,8 @@ pub struct WorktreePlan {
     pub ports: Option<PortRange>,
     /// Worktrees the CLI created in this repository.
     pub cli_worktrees: Vec<ForeignWorktree>,
+    /// The command the worktree's first chat runs in a terminal (Settings › Projects).
+    pub run: Option<String>,
 }
 
 /// What `worktree_create` made.
@@ -355,7 +367,11 @@ pub(crate) fn plan_blocking(
     repo: Option<&str>,
 ) -> Result<WorktreePlan, CommandError> {
     let project = project_of(rt, project_id)?;
-    let mut plan = WorktreePlan { location: LOCATION.code().to_string(), ..WorktreePlan::default() };
+    let mut plan = WorktreePlan {
+        location: LOCATION.code().to_string(),
+        run: crate::worktree_setup::run_of(&rt.store, project_id),
+        ..WorktreePlan::default()
+    };
     let problem = |mut plan: WorktreePlan, e: CommandError| {
         plan.problem = e.code.clone().or(Some("gitFailed".into()));
         plan.problem_detail = Some(e.message);
@@ -579,6 +595,11 @@ fn create_blocking(
         removed_at: None,
     };
     rt.db()?.upsert_worktree(&worktree)?;
+    // Its first chat runs the project's command, as the plan said ("Runs …"). The worktree is made
+    // either way: without the mark it runs none.
+    if let Err(e) = crate::worktree_setup::mark_new(&rt.store, &project.id, &worktree.id) {
+        tracing::warn!(error = %e.message, "a new worktree's setup was not marked due");
+    }
     tracing::info!(
         worktree = %worktree.id,
         branch = %worktree.branch,
@@ -873,6 +894,7 @@ pub(crate) fn remove_blocking(
         // The folder is gone already: forget it in git and here.
         prune()?;
         rt.db()?.set_worktree_removed(&w.id, now())?;
+        crate::worktree_setup::forget_worktree(&rt.store, &w.id);
         return Ok(RemovalDone { links_removed: 0 });
     }
     // The checks run again at the click: what the dialog showed may be stale.
@@ -895,6 +917,7 @@ pub(crate) fn remove_blocking(
         let _ = std::fs::remove_dir(parent);
     }
     rt.db()?.set_worktree_removed(&w.id, now())?;
+    crate::worktree_setup::forget_worktree(&rt.store, &w.id);
     tracing::info!(worktree = %w.id, links = removed.len(), "worktree removed");
     Ok(RemovalDone { links_removed: u32::try_from(removed.len()).unwrap_or(u32::MAX) })
 }
@@ -1621,5 +1644,23 @@ mod tests {
         assert!(protected_include("backups/x"));
         assert!(protected_include(".claude.json"));
         assert!(!protected_include(".env"));
+    }
+
+    /// Run is for worktrees made from then on: one made before it never runs it (git-profiles.md 2.5).
+    #[test]
+    fn a_new_worktree_of_a_project_with_a_command_has_its_setup_due() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let before = create(&f).worktree;
+        f.rt.store
+            .setting_set(&format!("project.worktree.{}", f.project.id), &serde_json::json!({ "run": "make" }))
+            .unwrap();
+        let after = create(&f).worktree;
+        let due = |w: &Worktree| crate::worktree_setup::setup_due(&f.rt.store, &f.project.id, Some(&w.id));
+        assert_eq!(due(&before), None);
+        assert_eq!(due(&after), Some(after.id.clone()));
+        // Removed, it takes its mark along.
+        remove_blocking(&f.rt, &after.id, &["outsideSessions".into()]).unwrap();
+        assert_eq!(f.rt.store.setting_keys("worktree.setup.").unwrap(), Vec::<String>::new());
     }
 }

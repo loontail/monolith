@@ -3,6 +3,7 @@
 
 import { notices, ui } from '$lib/stores';
 import { gitProfilesPort } from './port';
+import { ProjectReposStore } from './projects.svelte';
 import { GitProfilesStore } from './store.svelte';
 
 export const gitProfiles = new GitProfilesStore(gitProfilesPort, {
@@ -13,3 +14,6 @@ export const gitProfiles = new GitProfilesStore(gitProfilesPort, {
     }),
   notice: (text) => void notices.push('info', text),
 });
+
+/** The repositories of each project with who commits in them (Settings › Projects). */
+export const projectRepos = new ProjectReposStore(gitProfilesPort);

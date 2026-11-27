@@ -41,6 +41,7 @@ import { trust } from './trust';
 import { usage } from './usage';
 import { workspace } from './workspace';
 import { worktrees } from './worktrees';
+import { worktreeSetup } from './worktreeSetup';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // First: with `ref` the other areas add to its projects and chats.
@@ -66,6 +67,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   terminal,
   // After trust: a worktree's own folder is trusted apart from its project.
   worktrees,
+  // What a project gives its new worktrees: the files they copy, the command they run.
+  worktreeSetup,
   // After worktrees: its seeded bypass chat is the worktree chat.
   bypass,
   // After chat: it adds to m1's seeded history.

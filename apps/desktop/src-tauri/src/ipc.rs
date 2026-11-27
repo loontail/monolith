@@ -195,6 +195,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_trust_revoke,
             crate::project_settings::project_remove,
             crate::project_settings::project_running,
+            // ---- New worktrees of a project (worktree_setup.rs) ----
+            crate::worktree_setup::project_worktree_get,
+            crate::worktree_setup::project_worktree_set,
+            crate::worktree_setup::shell_open_setup,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
             folders::open_data_folder,

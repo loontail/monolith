@@ -37,6 +37,7 @@ const STORE_WRITES = [
   'clone',
   'createRepository',
   'trust',
+  'untrust',
   'newWorktree',
   'removeWorktree',
   'cherryPick',
