@@ -13,6 +13,8 @@ import {
   type OpEvent,
   type OpNeed,
   type OpResult,
+  type PromptKind,
+  type PublishTo,
 } from './api';
 import { errorOf, failureOf, isStale } from './errors';
 
@@ -34,7 +36,7 @@ export class Progress {
     if (event.kind === 'started') {
       this.id = event.id;
       this.cancellable = event.cancellable;
-    } else {
+    } else if (event.kind === 'progress') {
       this.phase = event.phase ?? null;
       this.percent = event.percent ?? null;
       this.line = event.line ?? null;
@@ -60,6 +62,8 @@ export interface OpTarget {
   begun(run: RunningOp): void;
   ended(run: RunningOp, result: OpResult): void;
   failed(failure: GitFailure, op: GitOp): void;
+  /** A failure that is said elsewhere is not the strip's. */
+  dismissed(): void;
   /** The list it came from is out of date. */
   stale(): void;
 }
@@ -69,7 +73,18 @@ export interface Ask {
   readonly target: OpTarget;
   readonly op: GitOp;
   readonly need: OpNeed;
+  /** What was answered last time and why the host would not take it (Publish). */
+  readonly tried?: Tried | null;
 }
+
+/** A Publish the host refused: the dialog shows it again with what was chosen and why. */
+export interface Tried {
+  readonly to: PublishTo;
+  readonly problem: string;
+}
+
+/** What a host refuses of a new repository, said in the Publish dialog itself. */
+export const PUBLISH_PROBLEMS: readonly string[] = ['repoExists', 'cannotCreate'];
 
 interface Waiting extends Ask {
   readonly resolve: (answer: OpAnswer | null) => void;
@@ -81,6 +96,12 @@ interface Waiting extends Ask {
  */
 export type Answered = (need: OpNeed) => OpAnswer | 'dismiss' | null;
 
+/** What SSH asks for an operation, on screen until it is answered or its operation ends. */
+export interface Prompt {
+  readonly id: number;
+  readonly prompt: PromptKind;
+}
+
 export interface OpsDeps {
   api: GitApi;
   channel: () => ReturnType<typeof gitChannel<OpEvent>>;
@@ -88,6 +109,7 @@ export interface OpsDeps {
 
 export class GitOps {
   #asks = $state.raw<readonly Waiting[]>([]);
+  #prompts = $state.raw<readonly Prompt[]>([]);
   readonly #deps: OpsDeps;
 
   constructor(deps: Partial<OpsDeps> = {}) {
@@ -99,15 +121,49 @@ export class GitOps {
     return this.#asks[0] ?? null;
   }
 
+  /** What SSH asks on screen; the others wait behind it. */
+  get prompt(): Prompt | null {
+    return this.#prompts[0] ?? null;
+  }
+
+  /** An event of a running operation: its progress, or what SSH asks for it. */
+  #heard(progress: Progress, event: OpEvent): void {
+    if (event.kind === 'prompt') this.#prompts = [...this.#prompts, { id: event.id, prompt: event.prompt }];
+    else if (event.kind === 'promptEnded') this.#prompts = this.#prompts.filter((p) => p.id !== event.id);
+    else progress.heard(event);
+  }
+
+  /** The user's answer to what SSH asks; null: Cancel. */
+  async answerPrompt(id: number, answer: string | null): Promise<void> {
+    this.#prompts = this.#prompts.filter((p) => p.id !== id);
+    try {
+      await this.#deps.api.gitPromptAnswer(id, answer);
+    } catch {
+      // The question went meanwhile: its operation says how it ended.
+    }
+  }
+
   /** Runs an operation; null when the user dismissed its question. */
   async run(target: OpTarget, op: GitOp, answered: Answered = () => null): Promise<OpResult | null> {
     let answer: OpAnswer | null = null;
+    let tried: Tried | null = null;
     for (;;) {
       const result = await this.#once(target, op, answer);
+      // A name the host has, or a sign-in that may not make one: the dialog asks again, with it.
+      if (
+        result?.kind === 'failed' &&
+        answer?.kind === 'publish' &&
+        PUBLISH_PROBLEMS.includes(result.failure.code)
+      ) {
+        target.dismissed();
+        tried = { to: answer.to, problem: result.failure.code };
+        answer = null;
+        continue;
+      }
       if (result === null || result.kind !== 'need') return result;
       const own = answered(result.need);
       if (own === 'dismiss') return null;
-      answer = own ?? (await this.#asked(target, op, result.need));
+      answer = own ?? (await this.#asked(target, op, result.need, tried));
       if (answer === null) return null;
     }
   }
@@ -115,7 +171,7 @@ export class GitOps {
   async #once(target: OpTarget, op: GitOp, answer: OpAnswer | null): Promise<OpResult | null> {
     const run = new RunningOp(op);
     const channel = this.#deps.channel();
-    channel.onmessage = (event) => run.heard(event);
+    channel.onmessage = (event) => this.#heard(run, event);
     const timer = setTimeout(() => (run.slow = true), SLOW_MS);
     target.begun(run);
     let result: OpResult;
@@ -136,9 +192,9 @@ export class GitOps {
     return result;
   }
 
-  #asked(target: OpTarget, op: GitOp, need: OpNeed): Promise<OpAnswer | null> {
+  #asked(target: OpTarget, op: GitOp, need: OpNeed, tried: Tried | null = null): Promise<OpAnswer | null> {
     return new Promise((resolve) => {
-      this.#asks = [...this.#asks, { target, op, need, resolve }];
+      this.#asks = [...this.#asks, { target, op, need, tried, resolve }];
     });
   }
 
@@ -161,7 +217,7 @@ export class GitOps {
   /** Clones into a project's folder; its failure is the dialog's to say. */
   async clone(projectId: string, url: string, progress: Progress): Promise<OpResult> {
     const channel = this.#deps.channel();
-    channel.onmessage = (event) => progress.heard(event);
+    channel.onmessage = (event) => this.#heard(progress, event);
     try {
       const r = await this.#deps.api.gitClone(projectId, url, null, channel);
       return r.status === 'ok' ? r.data : { kind: 'failed', failure: failureOf(r.error), detail: null };
