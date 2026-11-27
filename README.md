@@ -50,7 +50,7 @@ pnpm build   # a release build and its installer
 pnpm check   # the gate (scripts\check.ps1): format, lint, tests, licences, secret scans
 ```
 
-The product brief is [docs/brief.md](docs/brief.md), the design of each area is in [docs/design/redesign/](docs/design/redesign/), and the decisions are in [docs/adr/](docs/adr/).
+A map of the code is in [docs/code-map.md](docs/code-map.md), and the rules Monolith keeps toward the CLI and your accounts are in [docs/constraints.md](docs/constraints.md).
 
 ## License
 

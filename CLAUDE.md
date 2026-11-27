@@ -1,16 +1,16 @@
 # Monolith: agent guide
 
-Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude.exe` in a PTY and observes it through documented extension points. Spec and plan: [docs/brief.md](docs/brief.md). Current state: [docs/STATUS.md](docs/STATUS.md).
+Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude.exe` and observes it through documented extension points. Where things live: [docs/code-map.md](docs/code-map.md). The hard constraints in full: [docs/constraints.md](docs/constraints.md).
 
-## Session start
-1. Read this file, then `docs/STATUS.md`, then only the brief sections STATUS names.
-2. Talk to the user in Russian. Code, comments, commits, docs and ADRs (MADR, `docs/adr/`) in English.
-3. Update `docs/STATUS.md` before every commit and before ending a turn.
+## Working mode
+- The product is built and the user works in the installed release build (`%LOCALAPPDATA%\Programs\Monolith`, data in `%LOCALAPPDATA%\Monolith`). The user finds bugs and asks for improvements; you fix them. The code is the source of truth.
+- Talk to the user in Russian. Code, comments and commits in English.
+- No status file, reports, ADRs or design docs. Do not add documentation unless the user asks; keep `docs/code-map.md` true when a change moves what it names. Comments explain the code itself and never cite documents.
 
-## Hard constraints (one-line summary; the full text in docs/brief.md §3 wins)
+## Hard constraints (one-line summary; the full text in docs/constraints.md wins)
 1. Unmodified binary: spawn the installed `claude.exe` by absolute path; never patch, bundle, download-and-run it or hide its login methods.
-2. Credentials: never read, copy, store, proxy or parse `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; profile file ops skip the §3.2 list.
-3. Honest identity: child env per brief Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Monolith`.
+2. Credentials: never read, copy, store, proxy or parse `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; profile file ops skip the list in constraints.md item 2.
+3. Honest identity: child env per constraints.md Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Monolith`.
 4. Human-initiated input: PTY writes only from a user action in the window; no timers, retries, auto-continue or app-chosen dialog answers.
 5. Accounts are identities, not capacity: no auto-rotation; never offer "move to another account" on limit or error UI.
 6. Branding: no vendor names or logos in product name, icons or UI chrome; non-affiliation notice in About and README.
@@ -28,16 +28,16 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 11. Same-user rule: nothing arriving on a bridge endpoint can approve, prompt, write to a PTY or change settings.
 12. Network: no telemetry or update checks without opt-in; never call Anthropic or OpenAI endpoints.
 
-## Agent rules (brief §0.2-§0.4, §10.1)
+## Agent rules
 - Never run `claude auth login` or `/login`, never touch credential files, never script prompts or keystrokes into an interactive real `claude`.
-- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Monolith-dev\scratch\`, never in this repo; log each run in `docs/research/spikes.md`.
+- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Monolith-dev\scratch\`, never in this repo.
 - Dev and test data: `%LOCALAPPDATA%\Monolith-dev\` (`MONOLITH_HOME` in debug builds); automated tests use a temp dir.
 - Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Monolith data.
 - Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
-- Research notes and fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
+- Fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
 - In a worktree, .NET file calls in PowerShell (`[IO.File]::ReadAllText`, `WriteAllText` and the like) take absolute paths only: a relative path resolves against the process directory (this checkout), not `cd`/`Set-Location`, and edits the wrong tree.
 - Portability (the app will be ported to macOS and Linux):
-  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `monolith-platform` (once it exists, P-06) or the allowlisted files in `docs/design/portability.md` §2.
+  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in the files listed under "OS-specific code" in `docs/code-map.md`.
   - Never compare paths by `cfg!(windows)`.
   - A non-Windows function without a real implementation returns a typed error, never an empty or default value.
 
@@ -46,7 +46,7 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only; `FAKE_CLAUDE_*` knobs pass only when `MONOLITH_DEV_CLAUDE_EXE` is the workspace-built fake-claude.
 - Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
 - Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
-- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
+- `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
 - Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
 - Logs: stdout in debug builds and `<MONOLITH_HOME>\logs\`; filter with `RUST_LOG`.
 - UI check (debug builds only): `MONOLITH_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/`; `--launch=http://127.0.0.1:<vite>/` captures dev-mock scenarios without Tauri.
@@ -58,11 +58,10 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Raw chat capture (debug builds only): `MONOLITH_DEV_CAPTURE=1` writes each chat's stdin/stdout stream-json lines to `<MONOLITH_HOME>\captures\<session>.ndjson` (local only, never commit; fixtures only via `crates/scrub-fixtures`).
 - Before rebuilding: `Get-Process monolith* -ErrorAction SilentlyContinue | Stop-Process`.
 
-## Layout (brief §6.1; most of it arrives in Phase 1)
+## Layout
 - `crates/`: monolith-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay (the SSH prompt helper), -git, -hosts, -workspace, -preview, -lsp-manager, -browser, -adapter-claude, fake-claude, fake-git-tools, fake-lsp, runtime-tests, scrub-fixtures
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
-- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, `lib/MonolithDev.psm1`; later build-relay, perf, ui-snapshot
-- `spikes/`: throwaway standalone Cargo projects (own empty `[workspace]`)
-- `docs/`: brief.md, STATUS.md, adr/, research/, perf/
+- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, ui-snapshot (scenes in `scripts/ui/`), `lib/MonolithDev.psm1`
+- `docs/`: code-map.md, constraints.md
