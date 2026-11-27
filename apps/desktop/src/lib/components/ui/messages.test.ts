@@ -49,6 +49,12 @@ describe('a state', () => {
     }
   });
 
+  it('that repeats one beside it is told once: the second is no live region', () => {
+    expect(tag(show(ErrorState, { scale: 'row', text: 'Broken', live: false })).role).toBeUndefined();
+    expect(tag(show(LoadingState, { scale: 'row', live: false })).role).toBeUndefined();
+    expect(text(show(LoadingState, { scale: 'row', live: false }))).toBe('Loading…');
+  });
+
   it('that loads says so at once, with a spinner', () => {
     for (const scale of SCALES) {
       const html = show(LoadingState, { scale });

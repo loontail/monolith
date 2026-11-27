@@ -995,6 +995,8 @@ export interface StateViewProps extends Plain {
   /** The raw message, unfolded on request. */
   details?: string;
   actions?: readonly { label: string; busy?: boolean; why?: string; onclick: () => void }[];
+  /** False: it repeats a state beside it that is told already, so it is no live region. */
+  live?: boolean;
 }
 
 export interface NoticeProps extends Plain {

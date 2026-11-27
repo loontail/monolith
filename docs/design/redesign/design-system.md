@@ -596,7 +596,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 
 #### States and messages
 
-`EmptyState`, `ErrorState`, `LoadingState` share `{ scale?: 'page' | 'panel' | 'row'; title?; text?; actions?: { label; onclick; busy? }[] }`.
+`EmptyState`, `ErrorState`, `LoadingState` share `{ scale?: 'page' | 'panel' | 'row'; title?; text?; actions?: { label; onclick; busy? }[]; live? }`.
 
 | Scale | Looks |
 |---|---|
@@ -604,7 +604,7 @@ Card: `surface-card`, 1 px `line`, radius 8, overflow hidden, rows split by 1 px
 | `panel` | padding 16, left; title base 600; text `muted`, margin 4 0 12; buttons `sm`: first `quiet`, second `ghost`; loading: spinner 12 + text `muted` |
 | `row` | one 38 px row `muted`, padding 0 13 in a card ("Nothing is running"); a plain line elsewhere ("No changes"); error: the reason `error`, "Try again" ghost `sm`; loading: spinner 12 + "Loading…" |
 
-The title says what is the case, the text why, the button does the one thing. `ErrorState` text is plain, red only in rows and marks; its raw message may be unfolded ("Details") and copied. Loading appears at once, with words; a list that keeps its old rows while it reloads shows a 12 px spinner in its label row instead. `role="status"` / `alert`.
+The title says what is the case, the text why, the button does the one thing. `ErrorState` text is plain, red only in rows and marks; its raw message may be unfolded ("Details") and copied. Loading appears at once, with words; a list that keeps its old rows while it reloads shows a 12 px spinner in its label row instead. `role="status"` / `alert`; `live: false` drops the role of a state that repeats one beside it (the Inbox's second group), so it is told once.
 
 `Skeleton { lines }`: bars `selected`, radius 4, 12 high, opacity .5-1 in 1.6 s. Only where the shape is known and the wait is under a second (transcript, tree); never as decoration.
 
@@ -677,7 +677,7 @@ interface CountBadgeProps { value: number; label: string }
 interface RefPillProps { kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree'; name: string }
 interface KeysProps { keys: readonly string[]; look?: 'caps' | 'plain' }
 interface ProgressBarProps { value: number; tone?: 'muted' | 'attention'; width?: 46 | 110 | 120 | 'full'; label: string }
-interface StateViewProps { scale?: 'page' | 'panel' | 'row'; title?: string; text?: string | Snippet; details?: string; actions?: { label: string; busy?: boolean; onclick: () => void }[] }
+interface StateViewProps { scale?: 'page' | 'panel' | 'row'; title?: string; text?: string | Snippet; details?: string; actions?: { label: string; busy?: boolean; onclick: () => void }[]; live?: boolean }
 interface NoticeProps { icon: IconComponent; tone?: Tone; action?: { label: string; onclick: () => void }; onclose?: () => void; children: Snippet }
 interface StripProps { icon: IconComponent; tone?: Tone; role?: 'status' | 'alert' | 'alertdialog'; actions?: Snippet; onclose?: () => void; children: Snippet }
 interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'> { $remember?: boolean; settleMs?: number; progress?: number | null; actions: Snippet<[Gate]> }
