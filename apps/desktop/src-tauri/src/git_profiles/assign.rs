@@ -15,6 +15,7 @@ use monolith_core::{AssignmentSource, AssignmentState, GitAssignment, GitProfile
 use monolith_git::hosts::remote_hosts;
 use monolith_git::identity::{branch_of, push_host};
 use monolith_git::keys::{Where, keys_for};
+use monolith_git::remote_url::RemoteUrl;
 use monolith_git::{
     ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, folder_within, native_path, reach, same_folder,
 };
@@ -523,6 +524,13 @@ impl GitIdentities {
         };
         let last = || self.last().and_then(|id| acts.iter().find(|a| a.profile.id == id).cloned());
         of_host().or_else(of_project).or_else(last).or_else(|| acts.first().cloned())
+    }
+
+    /// The profile a clone of `url` into a project gets unless the user picks another: that of a
+    /// new repository there, by the address's host (6.6). What Clone's profile button shows.
+    pub fn for_clone_of(&self, project: &ProjectId, url: &str) -> Option<ActAs> {
+        let host = RemoteHost::of(&RemoteUrl::parse(url), &|_| None);
+        self.for_new_repo(project, host.as_ref())
     }
 
     /// A repository was made here: it gets its profile at once.
