@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, parseHex, TOKENS, type Rgb } from '$lib/palette';
 import { ansiInk, ansiLine, ansiStart, color256 } from './ansi';
-import { asciiOf, hex, inspect, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
+import { asciiOf, hex, inspect, keepPage, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
 import { handle } from './json.worker';
-import { childrenOf, lineColumn, parseJson, stripJsonc, summarize } from './jsonTree';
+import {
+  childrenOf,
+  EXPAND_CAP,
+  expandAll,
+  FILTER_CAP,
+  filterTree,
+  lineColumn,
+  parseJson,
+  pathId,
+  stripJsonc,
+  summarize,
+  type JsonPath,
+  type TreeView,
+} from './jsonTree';
 import { columnWidths } from './table';
 
 describe('hex view (W3-06b)', () => {
@@ -19,6 +32,19 @@ describe('hex view (W3-06b)', () => {
     expect(asciiOf(0x0a)).toBe('.');
     expect(asciiOf(0x7f)).toBe('.');
     expect(pageOf(PAGE_BYTES + 1)).toBe(1);
+  });
+
+  it('keeps each page read once, newest last, and lets the oldest go', () => {
+    const order: number[] = [];
+    expect([0, 1, 2].flatMap((n) => keepPage(order, n, 3))).toEqual([]);
+    // Page 0 read again (a new version of the file) is the newest now, not there twice.
+    expect(keepPage(order, 0, 3)).toEqual([]);
+    expect(order).toEqual([1, 2, 0]);
+    expect(keepPage(order, 3, 3)).toEqual([1]);
+    expect(order).toEqual([2, 0, 3]);
+    // A page that is read over and over is never the one that goes.
+    for (let i = 0; i < 100; i++) expect(keepPage(order, 0, 3)).toEqual([]);
+    expect(order).toEqual([2, 3, 0]);
   });
 
   it('the inspector reads integers, floats and UTF-8 in both orders', () => {
@@ -167,6 +193,59 @@ describe('JSON tree', () => {
     expect(summarize('k', [])).toMatchObject({ preview: '[]', size: 0 });
     // A key that is not the object's own (the prototype) is never followed.
     expect(childrenOf({ a: 1 }, ['__proto__'], 0, 10)).toEqual({ items: [], total: 0 });
+  });
+
+  /** The keys listed under the node at `path`. */
+  const keysAt = (view: TreeView, path: JsonPath) => view.kids[pathId(path)]?.items.map((i) => i.key);
+
+  it('Expand all opens every container, breadth first, until its cap', () => {
+    const value = { a: { b: { c: 1 } }, list: [1, [2, 3]], s: 'x' };
+    const all = expandAll(value);
+    expect(all).toMatchObject({ count: 9, cut: false });
+    expect(Object.keys(all.kids)).toEqual(
+      [[], ['a'], ['list'], ['a', 'b'], ['list', 1]].map((p) => pathId(p)),
+    );
+    expect(keysAt(all, ['list', 1])).toEqual(['0', '1']);
+
+    // What fits is listed; the next container stays folded, and the view says it was cut.
+    const capped = expandAll(value, 5);
+    expect(capped).toMatchObject({ count: 4, cut: true });
+    expect(Object.keys(capped.kids)).toEqual([pathId([]), pathId(['a'])]);
+
+    // A large file: never more than the cap.
+    const rows = Array.from({ length: 30 }, () => Array.from({ length: 200 }, (_, i) => i));
+    const big = expandAll({ rows });
+    expect(big.cut).toBe(true);
+    expect(big.count).toBe(1 + 30 + 24 * 200);
+    expect(big.count).toBeLessThanOrEqual(EXPAND_CAP);
+  });
+
+  it('a filter lists the keys and values that hold it, any case, with the way to them, in file order', () => {
+    const value = {
+      name: 'notes',
+      deps: { svelte: '5.1', vite: '7' },
+      list: [{ id: 1, tag: 'deep' }, 'DEEP end'],
+      deepKey: true,
+    };
+    const view = filterTree(value, ' Deep ');
+    expect(view).toMatchObject({ count: 3, cut: false });
+    expect(keysAt(view, [])).toEqual(['list', 'deepKey']);
+    expect(keysAt(view, ['list'])).toEqual(['0', '1']);
+    expect(keysAt(view, ['list', 0])).toEqual(['tag']);
+    // A container matches by its key; its value is not text.
+    const deps = filterTree(value, 'deps');
+    expect([deps.count, keysAt(deps, [])]).toEqual([1, ['deps']]);
+    expect(keysAt(filterTree(value, '5.1'), ['deps'])).toEqual(['svelte']);
+    expect(filterTree(value, '  ')).toEqual({ kids: {}, count: 0, cut: false });
+    expect(filterTree(value, 'nothing here').count).toBe(0);
+  });
+
+  it('a filter lists at most its cap of matches, and says so only when there were more', () => {
+    const many = (n: number) => ({ many: Array.from({ length: n }, (_, i) => `deep ${i}`) });
+    const capped = filterTree(many(FILTER_CAP + 100), 'deep');
+    expect(capped).toMatchObject({ count: FILTER_CAP, cut: true });
+    expect(keysAt(capped, ['many'])?.at(-1)).toBe(String(FILTER_CAP - 1));
+    expect(filterTree(many(FILTER_CAP), 'deep')).toMatchObject({ count: FILTER_CAP, cut: false });
   });
 });
 
