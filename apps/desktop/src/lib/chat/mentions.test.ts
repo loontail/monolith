@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FsEntry, RootInfo } from '$lib/ipc/bindings';
+import type { FsEntry, RootInfo, WsScope } from '$lib/ipc/bindings';
 import { notConnected, useRuntime, runtime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
@@ -12,6 +12,7 @@ import {
   listFolder,
   projectMentions,
   splitQuery,
+  worktreeMentions,
 } from './mentionSource';
 
 describe('the @ picker (W3-06b)', () => {
@@ -125,6 +126,28 @@ describe('the @ picker (W3-06b)', () => {
     expect((await projectMentions('p1').suggest('READ')).map((m) => [m.path, m.from])).toEqual([
       ['README.md', 'folder'],
     ]);
+  });
+
+  it('lists the picked worktree’s folder in New chat: the place its chat runs in', async () => {
+    const scopes: WsScope[] = [];
+    const tree = { ...root, id: 'w1', kind: 'worktree', path: 'C:\\trees\\aspen' } as RootInfo;
+    const cwd = { ...root, id: 'w1-app', kind: 'chatCwd', path: 'C:\\trees\\aspen\\app' } as RootInfo;
+    const roots: string[] = [];
+    useWorkspace({
+      ...fake,
+      wsRoots: async (scope: WsScope) => {
+        scopes.push(scope);
+        return { status: 'ok', data: [tree, cwd] };
+      },
+      fsList: async (id: string, path: string) => {
+        roots.push(id);
+        return fake.fsList(id, path);
+      },
+    } as unknown as WorkspaceApi);
+    expect((await worktreeMentions('wt1').suggest('')).map((m) => m.path)).toEqual(['src/', 'README.md']);
+    expect(scopes).toEqual([{ kind: 'worktree', id: 'wt1' }]);
+    // A project below the repository's top: its folder inside the worktree, not the worktree's top.
+    expect(roots).toEqual(['w1-app']);
   });
 
   it('asks the index only, never the chat’s CLI (F7), also for a running chat', async () => {

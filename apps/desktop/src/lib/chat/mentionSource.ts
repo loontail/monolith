@@ -137,7 +137,12 @@ export function chatMentions(sessionId: string): MentionSource {
   return { suggest: (query) => folderMatches({ kind: 'chat', id: sessionId }, query) };
 }
 
-/** The home composer's source: the chosen project's folder. */
+/** New chat's source: the chosen project's folder. */
 export function projectMentions(projectId: string): MentionSource {
   return { suggest: (query) => folderMatches({ kind: 'project', id: projectId }, query) };
+}
+
+/** New chat's source with a worktree picked: the folder its chat will run in. */
+export function worktreeMentions(worktreeId: string): MentionSource {
+  return { suggest: (query) => folderMatches({ kind: 'worktree', id: worktreeId }, query) };
 }

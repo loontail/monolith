@@ -131,6 +131,17 @@ export const scenes = {
     await page.keyboard.type('Look at @src');
     await pause(page, 900);
   }),
+  // With a worktree picked, `@` lists the folder its chat will run in (chat.md 2.1).
+  'new-worktree-mention': mock('worktree', async (page) => {
+    await openChip(page, 'Project');
+    await page.getByRole('option', { name: /cedar-3f2/u }).click();
+    await pause(page, 400);
+    await homeBox(page).click();
+    await page.keyboard.type('Look at @');
+    await pause(page, 900);
+    if ((await page.locator('[data-mention-list] [role="option"]').count()) === 0)
+      throw new Error('the @ list of the worktree is empty');
+  }),
   'new-slash': mock(NEW_CHAT, async (page) => {
     await pause(page, 700);
     await homeBox(page).click();

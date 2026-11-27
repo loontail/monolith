@@ -12,7 +12,7 @@
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
   import { composerProject, lastActivity } from '$lib/chats';
-  import { projectMentions } from '$lib/chat/mentionSource';
+  import { projectMentions, worktreeMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
@@ -133,7 +133,10 @@
     }
     return null;
   });
-  let mentions = $derived(projectId ? projectMentions(projectId) : null);
+  // `@` lists the folder the chat will run in: the picked worktree's, else the project's.
+  let mentions = $derived(
+    worktree ? worktreeMentions(worktree.id) : projectId ? projectMentions(projectId) : null,
+  );
 
   // ---- Send ----
 

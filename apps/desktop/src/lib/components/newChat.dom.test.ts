@@ -1,11 +1,14 @@
-// New chat's project whose folder is missing (docs/design/redesign/chat.md 2.1): its line says so,
-// "Locate" moves the project to the folder the user picks, and a move that was refused says why.
+// New chat (docs/design/redesign/chat.md 2.1): a project whose folder is missing says so, "Locate"
+// moves the project to the folder the user picks, and a move that was refused says why; `@` lists the
+// folder the chat will run in.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { i18n } from '$lib/i18n/index.svelte';
-import { app, projectSettings, ui } from '$lib/stores';
+import type { WsScope } from '$lib/ipc/bindings';
+import { app, projectSettings, sessions, ui, worktrees } from '$lib/stores';
 import { project } from '$lib/testing';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import NewChat from './NewChat.svelte';
 
 const t = i18n.t;
@@ -22,6 +25,9 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   vi.restoreAllMocks();
+  useWorkspace(workspaceBindings);
+  sessions.home.pickWorktree('atlas', null);
+  worktrees.byId.clear();
   app.projects = [];
   app.projectsRead = false;
   ui.composerProjectId = null;
@@ -69,5 +75,50 @@ describe('New chat in a project whose folder is missing', () => {
     expect(moved).toHaveBeenCalledTimes(1);
     expect(locate()).not.toBeNull();
     expect(text()).toHaveLength(1);
+  });
+});
+
+describe('New chat’s `@` list', () => {
+  it('lists the picked worktree’s folder after `@`, else the project’s', async () => {
+    app.projects = [project('atlas', 'atlas')];
+    const asked: WsScope[] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async (scope: WsScope) => {
+        asked.push(scope);
+        return { status: 'ok', data: [] };
+      },
+    } as unknown as WorkspaceApi);
+    worktrees.byId.set('wt1', {
+      id: 'wt1',
+      projectId: 'atlas',
+      path: 'C:\\trees\\cedar-3f2',
+      branch: 'monolith/cedar-3f2',
+      base: 'main',
+      baseCommit: null,
+      mainCheckout: 'C:\\src\\atlas',
+      subdir: '',
+      ports: null,
+      createdAt: 0,
+      removedAt: null,
+    });
+    sessions.home.pickWorktree('atlas', 'wt1');
+    show(NewChat, {});
+    await settle();
+    const at = async (text: string) => {
+      const box = $('[data-new-chat] textarea') as HTMLTextAreaElement;
+      box.focus();
+      box.value = text;
+      box.setSelectionRange(text.length, text.length);
+      box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+    };
+    await at('see @');
+    expect(asked).toEqual([{ kind: 'worktree', id: 'wt1' }]);
+    sessions.home.pickWorktree('atlas', null);
+    await settle();
+    await at('see @s');
+    expect(asked.at(-1)).toEqual({ kind: 'project', id: 'atlas' });
   });
 });
