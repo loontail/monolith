@@ -4,6 +4,12 @@
 
 import { mock, pause, ref, scrollToTop, startFromHome, typeInComposer } from './lib.mjs';
 
+/** Throws unless the window looks as `what` says. */
+const expectThat = async (page, what, check, arg) => {
+  const said = await page.evaluate(check, arg);
+  if (said !== true) throw new Error(`${what}: ${said}`);
+};
+
 /** A card takes a click or a key only after it was on screen this long (chat.md H6). */
 const SETTLED = 800;
 /** The card is there, and was on screen long enough to take an answer. */
@@ -54,10 +60,26 @@ export const scenes = {
     await page.locator('[data-card-reason]').fill('Run only the unit tests of the bridge');
     await pause(page);
   }),
-  // The smallest window with a panel beside the chat: the reason takes a row of its own.
-  'card-narrow': mock('ref,bare,open:decide,panel:changes', async (page, { resize }) => {
-    await resize(900, 560);
+  // The chat beside a page in a window 1200 wide (chat.md 2.21): the reason takes a row of its own,
+  // and Deny stays at the right where its row wraps.
+  'card-narrow': mock('ref,open:decide,split,tabs:git=atlas+browser=localhost:5173', async (page, { resize }) => {
+    await resize(1200, 800);
+    await page.getByRole('tab', { name: /Sessions/u }).click();
     await settled(page);
+    await expectThat(page, 'the reason has its own row and Deny is at the right', () => {
+      const card = document.querySelector('[data-dock] [data-decision]');
+      const allow = card?.querySelector('[data-card-allow]');
+      const deny = card?.querySelector('[data-card-deny]');
+      const reason = card?.querySelector('[data-card-reason]');
+      if (!card || !allow || !deny || !reason) return 'no card with its buttons';
+      const width = card.getBoundingClientRect().width;
+      if (width >= 520) return `the card is ${width} wide`;
+      const a = allow.getBoundingClientRect();
+      const d = deny.getBoundingClientRect();
+      if (reason.getBoundingClientRect().top < a.bottom) return "the reason shares the buttons' row";
+      const right = deny.parentElement?.getBoundingClientRect().right ?? 0;
+      return Math.abs(d.right - right) <= 1 || `Deny ends at ${d.right}, its row at ${right}`;
+    });
   }),
   'card-answered': mock('ref,open:decide', async (page) => {
     await settled(page);
@@ -115,9 +137,13 @@ export const scenes = {
     await pause(page);
   }),
   'card-elicitation-url': mock('card-elicitation-stdio,open:m2', (page) => settled(page)),
+  // Open hands the address to the link dialog; the card is answered once the user opened it there.
   'card-elicitation-waiting': mock('card-elicitation-stdio,open:m2', async (page) => {
     await settled(page);
     await page.locator('[data-card-allow]').click();
+    await page.locator('[data-link-pane]').click();
+    // Back from the page to the chat, which waits for the server.
+    await page.getByRole('tab', { name: /Review the bridge plugin/u }).click();
     await pause(page, 900);
   }),
 

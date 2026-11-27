@@ -989,6 +989,13 @@ function histories(world: MockWorld): void {
   firstTurn(review);
   review.user('Review the hook responses and run the bridge tests.');
   review.status('working', 30);
+  // The picture's "Worked" line above the text: the responses were read first.
+  review.tool(
+    'Read',
+    'read',
+    { file_path: file('crates/bridge/src/hooks.rs') },
+    'pub fn respond(event: &HookEvent) -> HookResponse {',
+  );
   review.text('The responses match the documented shapes. I will run the bridge tests to be sure.');
   hookCard(world, review);
   review.status('needsYou');
