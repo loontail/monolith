@@ -305,7 +305,12 @@ impl Running {
         let ended = self.job.empty_within(END_WITHIN)
             && (members.iter().chain(self.apart.iter().map(|(_, h)| h)).chain([&self.process]))
                 .all(|h| ended_within(h, until.saturating_duration_since(Instant::now())));
-        tracing::debug!(clean, ended, ms = start.elapsed().as_millis() as u64, "browser: process stopped");
+        let ms = start.elapsed().as_millis() as u64;
+        if ended {
+            tracing::debug!(clean, ms, "browser: process stopped");
+        } else {
+            tracing::warn!(clean, ms, "browser: processes of a stopped browser still run; its folder may be held");
+        }
         clean
     }
 
@@ -332,8 +337,10 @@ impl Drop for Running {
 }
 
 /// How long the processes of a browser that was ended may take to go: what they hold is let go
-/// of only then, and under load that can be more than a moment.
-const END_WITHIN: Duration = Duration::from_secs(5);
+/// of only then. Usually that is well under a second, but on a machine at full load it took up
+/// to 13 s, and a start on the folder before that failed with ERROR_BUSY. The bound is there only
+/// for a process that never goes.
+const END_WITHIN: Duration = Duration::from_secs(30);
 
 fn ended_within(process: &Handle, within: Duration) -> bool {
     let ms = u32::try_from(within.as_millis()).unwrap_or(u32::MAX - 1);
