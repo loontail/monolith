@@ -36,6 +36,11 @@ export class BranchStore {
   branching = $state(false);
 
   readonly #ctx: SessionsContext;
+  /**
+   * Every branch's events, for the life of its channel. Made once: a closure made in `branch` would
+   * share that call's scope and keep its request for as long as the channel lives.
+   */
+  readonly #onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
 
   constructor(ctx: SessionsContext) {
     this.#ctx = ctx;
@@ -49,7 +54,7 @@ export class BranchStore {
     if (this.branching) return null;
     this.branching = true;
     try {
-      const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
+      const onEvents = this.#onEvents;
       const result = await call(() =>
         this.#ctx.rt().sessions.branch(request.sourceId, request.fromItem, onEvents),
       );

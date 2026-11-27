@@ -27,7 +27,8 @@
 
   /** What a new shell starts with; its view measures again. */
   function measure(): void {
-    if (body && body.clientWidth > 0) panel.size = sizeFor(body.clientWidth, body.clientHeight, PANEL_INSET);
+    if (body && body.clientWidth > 0)
+      panel.measured(sizeFor(body.clientWidth, body.clientHeight, PANEL_INSET));
   }
 
   $effect(() => {
@@ -37,6 +38,14 @@
         void panel.opened();
       });
     else panel.wantsFocus = false;
+  });
+
+  // On screen, the size stays the panel's while it is dragged or the window changes.
+  $effect(() => {
+    if (!visible || !body) return;
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(body);
+    return () => sizes.disconnect();
   });
 
   // The user went on to something else while a shell started: the focus stays there.
