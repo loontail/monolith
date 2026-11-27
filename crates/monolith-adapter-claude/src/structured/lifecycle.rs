@@ -1,6 +1,6 @@
 //! The chat's processes: opening a chat, the launch (trust gate, flags, spawn, the
 //! `initialize` handshake), the stdout and stderr readers, the per-process task with its
-//! timers (card expiry, the idle ceiling), the exit cleanup, and the user's send, Stop
+//! timers (progress frames, expired jobs, the idle ceiling), the exit cleanup, and the user's send, Stop
 //! and process end.
 
 use super::*;
