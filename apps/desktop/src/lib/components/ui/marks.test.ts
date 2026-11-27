@@ -5,6 +5,7 @@ import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { AVATAR_COLORS, RING_COLORS } from '$lib/identity';
+import { contrast, parseHex } from '$lib/palette';
 import {
   AccountAvatar,
   BrandMark,
@@ -37,6 +38,7 @@ function tag(html: string): Record<string, string> {
   const open = /<[a-z]+((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/.exec(html)?.[1] ?? '';
   return Object.fromEntries([...open.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 }
+const rgb = (hex: string) => parseHex(hex) ?? [0, 0, 0];
 const text = (html: string) =>
   html
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -95,6 +97,15 @@ describe('identity', () => {
       'Claude Work',
       'Claude Work',
     ]);
+  });
+
+  it('an avatar keeps its letter readable on any stored colour', () => {
+    // The rings' teal, which the reference also gives an account: white on it is 4.39:1.
+    const style = tag(show(AccountAvatar, { letter: 'C', color: '#12877d' })).style ?? '';
+    const ground = /background: (#[0-9a-f]{6})/.exec(style)?.[1] ?? '';
+    expect(ground).not.toBe('#12877d');
+    expect(style).toContain('color: #ffffff');
+    expect(contrast(rgb('#ffffff'), rgb(ground))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('a browser profile draws the first letter of its name in a circle of its colour', () => {
