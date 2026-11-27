@@ -734,7 +734,10 @@ describe('an unsaved new file', () => {
     ]);
     expect(w.store.get(id)).toBe(doc);
     expect(w.store.get(tab.id)).toBeUndefined();
-    expect(layout.tabs.some((t) => t.id === id && t.untitled === undefined)).toBe(true);
+    // In Edit still, though a Markdown file opens in Preview.
+    expect(layout.tabs.filter((t) => t.id === id).map((t) => [t.untitled, t.mode])).toEqual([
+      [undefined, 'edit'],
+    ]);
     // It is a file like any other now: the next edit saves itself.
     type(buffer, 'more ');
     await later(3000);
@@ -751,6 +754,19 @@ describe('an unsaved new file', () => {
     await w.store.answer('save');
     expect([c.disk.get('notes.md'), closed]).toEqual(['notes', [fileTab('notes.md').id]]);
     expect(doc.key).toBe(fileTab('notes.md').id);
+  });
+
+  it('is not being saved while its dialog waits for the user, and opens no second one', async () => {
+    const { c, doc, buffer } = await untitled('notes.md');
+    type(buffer, 'notes');
+    c.knobs.dialogMs = 5000;
+    const first = buffer.save({ format: true, byUser: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(doc.saving, 'the header says Saving after 400 ms of it').toBe(false);
+    expect(await buffer.save({ format: true, byUser: true })).toBe('skipped');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await first).toBe('saved');
+    expect(c.saved.map((s) => s.path)).toEqual(['notes.md']);
   });
 
   it('keeps its text when the place is outside the project, or the dialog is cancelled', async () => {

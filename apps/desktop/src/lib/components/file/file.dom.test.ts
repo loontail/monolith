@@ -16,6 +16,7 @@ import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } fr
 import { type Buffer, loadDoc } from '$lib/workspace/editor/buffer';
 import { openFind } from '$lib/workspace/editor/find';
 import { findWords } from '$lib/workspace/editor/findWords.svelte';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import CodeEditor from './CodeEditor.svelte';
@@ -160,6 +161,46 @@ describe('a strip’s Overwrite', () => {
     ]);
     expect([doc.isDirty, doc.askOverwrite, doc.access, doc.guarded]).toEqual([false, false, 'guarded', true]);
     expect($('[data-file-strip]').dataset.fileStrip, 'strip 7 again').toBe('guarded');
+  });
+});
+
+describe('an unsaved new file', () => {
+  it('has the caret as it opens, and keeps it in Edit when Ctrl+S makes it a Markdown file', async () => {
+    const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
+    const version = { size: 6, mtimeMs: 1, tag: 't1', sha256: null };
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ok([ROOT]),
+      watchRoot: async () => 1,
+      wsUnwatch: async () => ok(null),
+      draftList: async () => ok([]),
+      draftPut: async (put) => ok({ id: '0000000000000001', savedAt: 1, of: put.of, bytes: 1 }),
+      draftDelete: async () => ok(null),
+      wsSaveAs: async () => ok({ root: ROOT, path: 'notes.md', version }),
+    } as WorkspaceApi);
+    const content = () => document.querySelector('[data-file-tab] .cm-content');
+    // As the + menu's New file opens it.
+    const tab = layout.openUntitled('p1', 'notes.md');
+    editorFocus.request(tab.id);
+    mountOf(FileTab, { tab, visible: true });
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    await settle();
+    expect(document.activeElement).toBe(content());
+    const doc = files.get(tab.id) as FileDoc;
+    (doc.buffer as Buffer).apply({ changes: { from: 0, insert: '# Plan' }, userEvent: 'input.type' });
+    await press('s', { code: 'KeyS', ctrlKey: true });
+    const id = targetId('file', target('notes.md'));
+    await vi.waitFor(() => expect(doc.key).toBe(id));
+    expect(layout.tabs.find((t) => t.id === id)?.mode).toBe('edit');
+    // The strip shows the tab again under its new id.
+    await cleanup();
+    mountOf(FileTab, { tab: layout.tabs.find((t) => t.id === id) as TabRef, visible: true });
+    await vi.waitFor(() => expect(content()).not.toBeNull());
+    await settle();
+    expect([$('[data-file-tab]').dataset.fileMode, document.activeElement === content()]).toEqual([
+      'edit',
+      true,
+    ]);
   });
 });
 

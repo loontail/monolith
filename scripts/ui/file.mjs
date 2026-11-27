@@ -215,6 +215,26 @@ export const scenes = {
     await page.locator("[data-tab-dirty]").waitFor({ state: "detached" });
     await pause(page, 300);
   }),
+  // The + menu's New file: what is typed goes into its text without a click, and Ctrl+S keeps the
+  // file it became in Edit (a Markdown file opens in Preview) with the caret.
+  "file-untitled-new": mock("ref,open:working,tabs:git=atlas,plus:file", async (page) => {
+    await pause(page, 700);
+    await page.keyboard.type("notes.md");
+    await page.locator("[data-pick-row]", { hasText: "New file" }).click();
+    await editor(page);
+    await page.keyboard.type("# Plan for the resize work");
+    await page.locator("[data-tab-dirty]").waitFor();
+    await page.keyboard.press("Control+KeyS");
+    await page
+      .locator('[data-file-tab] [data-measure="chips"]')
+      .waitFor({ timeout: 10_000 });
+    const mode = await page.locator("[data-file-tab]").getAttribute("data-file-mode");
+    if (mode !== "edit") throw new Error(`the saved file shows ${mode}`);
+    await page.locator("[data-tab-dirty]").waitFor({ state: "detached" });
+    await page.keyboard.type("\n\nResize first.");
+    await page.locator("[data-tab-dirty]").waitFor();
+    await pause(page, 300);
+  }),
   "file-untitled-outside": mock(`${UNTITLED},save-as-outside`, async (page) => {
     await editor(page);
     await type(page, "Notes for the resize work");

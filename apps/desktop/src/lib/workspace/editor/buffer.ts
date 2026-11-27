@@ -59,6 +59,7 @@ import type {
   SaveOptions,
   SaveOutcome,
 } from '../store.svelte';
+import { editorFocus } from '../editorFocus.svelte';
 import { findField } from './find';
 import { changedLines, FLASH_MS, flashLines } from './flash';
 import { outlineOf } from './outline';
@@ -252,6 +253,8 @@ export class Buffer implements BufferHandle {
   band: Band;
   indentation: Indentation;
   #saveAgain = false;
+  /** An unsaved new file's save dialog is open. */
+  #choosing = false;
   #checkAgain = false;
   #checking: Promise<void> | null = null;
   #disposed = false;
@@ -513,23 +516,26 @@ export class Buffer implements BufferHandle {
    */
   async #saveAs(options: SaveOptions): Promise<SaveOutcome> {
     const doc = this.doc;
-    if (this.#disposed || options.byUser !== true || doc.saving) return 'skipped';
-    const project = doc.projectId;
-    const root = defaultRoot(await this.store.roots({ kind: 'project', id: project }), placeOf(project));
-    if (!root) {
-      notices.push('error', i18n.t('file.notice.noPlace'));
-      return 'failed';
-    }
-    const state = this.state;
-    const text = serialize(state);
-    const savedDoc = state.doc;
-    const savedBreaks = state.field(eolField).breaks;
-    const encoding = { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom };
-    doc.saving = true;
-    doc.saveError = null;
+    if (this.#disposed || options.byUser !== true || this.#choosing) return 'skipped';
+    // The dialog is the user's until it closes: nothing is being written meanwhile, so the header
+    // does not say Saving; a second Ctrl+S opens no second one.
+    this.#choosing = true;
     try {
+      const project = doc.projectId;
+      const root = defaultRoot(await this.store.roots({ kind: 'project', id: project }), placeOf(project));
+      if (!root) {
+        notices.push('error', i18n.t('file.notice.noPlace'));
+        return 'failed';
+      }
+      const state = this.state;
+      const text = serialize(state);
+      const savedDoc = state.doc;
+      const savedBreaks = state.field(eolField).breaks;
+      const encoding = { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom };
+      // The caret goes back into the text when the tab remounts as the file's.
+      const focused = this.#hasFocus();
+      doc.saveError = null;
       const r = await workspace.wsSaveAs(project, root.id, doc.title, text, encoding);
-      doc.saving = false;
       if (this.#disposed) return 'skipped';
       if (r.status !== 'ok') {
         const code = r.error.code ?? 'unavailable';
@@ -539,17 +545,27 @@ export class Buffer implements BufferHandle {
       }
       // The dialog was cancelled.
       if (r.data === null) return 'skipped';
-      this.#became(r.data, savedDoc, savedBreaks);
+      this.#became(r.data, savedDoc, savedBreaks, focused);
       return 'saved';
     } catch {
-      doc.saving = false;
       doc.saveError = 'unavailable';
       return 'failed';
+    } finally {
+      this.#choosing = false;
     }
   }
 
-  /** The unsaved new file was saved: its tab becomes the file's tab, with its text and history. */
-  #became(saved: SavedAs, savedDoc: Text, savedBreaks: Uint8Array): void {
+  /** The focus is in this buffer's view (its text, or its find bar). */
+  #hasFocus(): boolean {
+    const now = typeof document === 'undefined' ? null : document.activeElement;
+    return !!this.view && now !== null && this.view.dom.contains(now);
+  }
+
+  /**
+   * The unsaved new file was saved: its tab becomes the file's tab, with its text and history, in
+   * Edit whatever the file's name would open in, and with the caret when the text had it.
+   */
+  #became(saved: SavedAs, savedDoc: Text, savedBreaks: Uint8Array, focused: boolean): void {
     const doc = this.doc;
     const oldKey = doc.key;
     const target: TabTarget = {
@@ -567,11 +583,12 @@ export class Buffer implements BufferHandle {
       this.#refreshDirty();
       layout.forceClose([oldKey]);
       layout.activate(id);
+      if (focused) editorFocus.request(id);
       void this.store.get(id)?.buffer?.diskChanged();
       return;
     }
     const title = saved.path.split('/').pop() ?? saved.path;
-    const tab: TabRef = { id, kind: 'file', title, projectId: doc.projectId, target };
+    const tab: TabRef = { id, kind: 'file', title, projectId: doc.projectId, target, mode: 'edit' };
     doc.untitled = null;
     doc.title = '';
     doc.root = saved.root;
@@ -582,6 +599,8 @@ export class Buffer implements BufferHandle {
     this.#refreshDirty();
     this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
     this.renamed(oldKey);
+    // The strip remounts the tab under its new id: its new editor takes the caret.
+    if (focused) editorFocus.request(id);
     // What follows a file's buffer (its language server) starts now that there is a file.
     for (const service of BUFFER_SERVICES) service.attach(this);
   }

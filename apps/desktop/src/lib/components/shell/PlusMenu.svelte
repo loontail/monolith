@@ -8,6 +8,7 @@
   import type { TabTarget } from '$lib/layout/strip';
   import { app, browser, layout, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
+  import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { openFile } from '$lib/workspace/open';
   import { addProject, worktreeOf } from './actions';
   import FilePicker from './FilePicker.svelte';
@@ -54,9 +55,10 @@
     openFile(target, null, { keep: true, line, background });
   }
 
+  /** An unsaved new file, with the caret in its one empty line (files-editor.md 2.13). */
   function newFile(name: string): void {
     ui.closePlus();
-    if (projectId !== null) layout.openUntitled(projectId, name);
+    if (projectId !== null) editorFocus.request(layout.openUntitled(projectId, name).id);
   }
 
   async function add(): Promise<void> {
