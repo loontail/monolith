@@ -134,7 +134,7 @@ export const textTheme = EditorView.theme({
   '.cm-lineNumbers .cm-gutterElement': { padding: '0', minWidth: `${NUMBERS_PX}px`, textAlign: 'right' },
 });
 
-/** The mark that closes a dialog of CodeMirror's (a new name), or the list of references. */
+/** The mark that closes a dialog of CodeMirror's (a new name). */
 const closeMark = (state = '') => `.cm-dialog-close${state}`;
 
 /** What only the editor itself has. */

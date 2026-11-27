@@ -271,7 +271,7 @@ describe('the focus', () => {
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
     // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the name box of the file tree and `Textarea` (their border is in the next string),
-    // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
+    // the panels of a dialog and of the settings window, a pick list
     // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'composer/PromptBox.svelte',
@@ -283,8 +283,6 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/FileTree.svelte',
-      'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.

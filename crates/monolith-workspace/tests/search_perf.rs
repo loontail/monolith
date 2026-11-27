@@ -1,6 +1,7 @@
-//! Quick open and find in files on a large tree (W4-05 Accept: first results under 300 ms on
-//! a synthetic 200k-file tree), and on any folder named by `MONOLITH_SEARCH_BENCH_ROOT` (the
-//! report's numbers for this repository). Ignored by default: run with
+//! Quick open and find in files on a large tree (W4-05 Accept: quick open under 300 ms on a
+//! synthetic 200k-file tree; files-editor.md 6.1: the first results under 60 ms and a cancel
+//! under 20 ms, with two lines of context), and on any folder named by
+//! `MONOLITH_SEARCH_BENCH_ROOT` (the report's numbers for this repository). Ignored by default: run with
 //! `cargo test --release -p monolith-workspace --test search_perf -- --ignored --nocapture`.
 
 #![cfg(windows)]
@@ -42,11 +43,11 @@ fn quick_open(ws: &Workspace, root: &monolith_core::RootId, query: &str) -> (Dur
 
 /// Searches once and prints it; returns when the first results arrived.
 fn search(ws: &Workspace, root: &monolith_core::RootId, pattern: &str, regex: bool) -> Option<Duration> {
-    let opts = SearchOptions { pattern: pattern.into(), regex, ..Default::default() };
+    let opts = SearchOptions { pattern: pattern.into(), regex, context: 2, ..Default::default() };
     let start = Instant::now();
     let mut first = None;
     let s = ws
-        .search(root, &opts, &AtomicBool::new(false), &mut |e| {
+        .search(root, &opts, &[], &AtomicBool::new(false), &mut |e| {
             if first.is_none() && matches!(e, SearchEvent::Files { .. }) {
                 first = Some(start.elapsed());
             }
@@ -63,6 +64,23 @@ fn search(ws: &Workspace, root: &monolith_core::RootId, pattern: &str, regex: bo
         s.skipped_large
     );
     first
+}
+
+/// From the cancel after the first batch to the search's end.
+fn cancel_latency(ws: &Workspace, root: &monolith_core::RootId) -> Duration {
+    let opts = SearchOptions { pattern: "file".into(), context: 2, ..Default::default() };
+    let cancel = AtomicBool::new(false);
+    let mut at = None;
+    let s = ws
+        .search(root, &opts, &[], &cancel, &mut |e| {
+            if at.is_none() && matches!(e, SearchEvent::Files { .. }) {
+                at = Some(Instant::now());
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        })
+        .unwrap();
+    assert!(s.cancelled, "{s:?}");
+    at.map_or(Duration::ZERO, |t| t.elapsed())
 }
 
 fn root_of(ws: &Workspace, path: &Path) -> monolith_core::RootId {
@@ -97,12 +115,18 @@ fn first_results_on_a_200k_file_tree() {
     let root = root_of(&ws, &base);
     let (first, all, n) = quick_open(&ws, &root, "item_1234_056");
     eprintln!("  quick open: first answer {:.0} ms, index complete {:.0} ms, {n} entries", ms(first), ms(all));
+    // The first search reads the tree cold; the timed ones find it in the system's cache, as
+    // a search typed after the tree showed does.
+    search(&ws, &root, "needle", false);
     let literal = search(&ws, &root, "needle", false);
     let regex = search(&ws, &root, r"needle \d+", true);
-    let limit = Duration::from_millis(300);
-    assert!(first < limit, "quick open: {first:?}");
+    let cancel = cancel_latency(&ws, &root);
+    eprintln!("  cancel: {:.1} ms", ms(cancel));
+    assert!(first < Duration::from_millis(300), "quick open: {first:?}");
+    let limit = Duration::from_millis(60);
     assert!(literal.is_some_and(|f| f < limit), "search: {literal:?}");
     assert!(regex.is_some_and(|f| f < limit), "regex search: {regex:?}");
+    assert!(cancel < Duration::from_millis(20), "cancel: {cancel:?}");
 }
 
 #[test]
