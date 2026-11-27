@@ -8,8 +8,15 @@
     del: `${ROW} bg-diff-del text-fg`,
     hunk: `${ROW} bg-diff-hunk text-faint`,
   };
-  /** The numbers are faint on every row, also on the tints (design-system.md 2.10). */
-  const NUMBER = 'w-(--diff-gutter,24px) shrink-0 text-right text-faint tabular-nums select-none';
+  /**
+   * The numbers are faint, and muted on the tints, where faint is under 4.5:1 on a card
+   * (design-system.md 2.3: 6.9 and 5.6).
+   */
+  const NUMBER = {
+    context: 'w-(--diff-gutter,24px) shrink-0 text-right text-faint tabular-nums select-none',
+    add: 'w-(--diff-gutter,24px) shrink-0 text-right text-muted tabular-nums select-none',
+    del: 'w-(--diff-gutter,24px) shrink-0 text-right text-muted tabular-nums select-none',
+  };
   const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
   /** Where the numbers do not say it, and where the tint is taken away. */
   const SIGN = {
@@ -50,10 +57,10 @@
     {#if selected}<span class="absolute inset-y-0 left-0 w-[3px] bg-fg" aria-hidden="true"></span>{/if}
     {#if 'old' in row}
       {#if gutter === 'both' || gutter === 'old'}
-        <span class={NUMBER} aria-hidden="true" data-diff-number="old">{row.old ?? ''}</span>
+        <span class={NUMBER[row.kind]} aria-hidden="true" data-diff-number="old">{row.old ?? ''}</span>
       {/if}
       {#if gutter === 'both' || gutter === 'new'}
-        <span class={NUMBER} aria-hidden="true" data-diff-number="new">{row.new ?? ''}</span>
+        <span class={NUMBER[row.kind]} aria-hidden="true" data-diff-number="new">{row.new ?? ''}</span>
       {/if}
       {#if row.kind !== 'context'}
         <span class={SIGN[gutter === 'none' ? 'none' : 'both']}>
