@@ -90,6 +90,20 @@ The fixer of the 27 findings was stopped after its commits (58082f3a, 1c756a4b, 
 | 56 scenes over Vite on 1540: `ref:`/`ref-light:sgp`, `ref:shost`, `ref:gitm`, `ref:gitr` (`--against`), `sgp-*`, `shost-*`, `gitm-*`, `gitr-*`; `gitr-*` and `shost-again` again after the fix | all captured, no console error but Vite's blocked HMR socket; the findings' states looked at |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 
+## Integration gate (2026-11-27)
+
+`main` a3a44263 (GT-3) merged without a conflict: `git_profiles/hosts.rs` and `host_tests.rs`, the Git dev mock, `projects.svelte.ts`, `bindings.ts` and `scripts/ui/git.mjs` merged on their own. `bindings.ts` is current (regenerated, unchanged); no migration or ADR number is shared; `git grep -i` for the old product name is empty. GT-3 touched the same crate and components, so the full gate ran.
+
+| What | Result |
+|---|---|
+| `check.ps1` (full) | 11 PASS (fmt, clippy, deny, lint, svelte-check, js-test with 204 files and 2601 tests plus the viewers' 92, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate with claude 2.1.331); cargo-test FAIL, the load flake below |
+| `cargo test --workspace --no-fail-fast` | 2244 pass, 9 ignored; one target failed, `monolith-browser`'s lib (3 live tests); `monolith-desktop` 618 pass, 1 ignored |
+| `cargo test -p monolith-browser` alone | 112 pass, 3 ignored |
+| `check.ps1 -Only cargo-test`, two reruns | FAIL both times, each on other live tests of `monolith-browser` |
+| 13 scenes over `--launch=build`: `ref:sgp`, `ref:gitm`, `ref:gitr`, `sgp-open`, `gitm-pick`, `gitm-signin`, `gitm-drift`, `gitr-signin`, `gitr-hostkey`, `git-profiles-search`, GT-3's `git-prs-signin`, `git-prs-scope`, `git-prompt-passphrase` | all captured; the only console line is the dev build's `history.replaceState` warning |
+
+The load flake, recorded and not changed (the family GT-3, BP-1, BR-2, CT-3, FE-1 and SH-4 list), on a machine at 100 % CPU with other builds: `monolith-browser`'s live `stopping_an_identity_ends_what_is_being_opened` and `choices_reach_what_is_being_opened` (an open right after a stop got `0x800700AA` busy), `a_clear_has_the_folder_alone` and `the_browser_ends_with_a_crashed_app` (the folder still held), `tabs_navigate_hide_and_stop` (a browser process still there). This branch changes nothing under `crates/` (`git diff main` there is empty). Each passed alone, the two busy ones three times out of three after a first failure, and the crate passed whole.
+
 ## Not verified
 
 - Any of it against the real core's host commands (GP-2), GCM, gh, glab, ssh or gpg.
@@ -97,7 +111,7 @@ The fixer of the 27 findings was stopped after its commits (58082f3a, 1c756a4b, 
 
 ## Follow-ups
 
-- GT-3: pull requests answer `hostScope` with "Sign in" as `gitProfiles.signIn(profile, { address, method: 'token' })` (the store and the dialog take it; nothing on main sends it yet); the Prompt dialog for passphrases.
+- GT-3 (landed): the Pull requests group's "Sign in to {host}" row, also when its sign-in cannot list them, opens Settings (`RefsColumn.svelte`, `ui.openSettings()`), not Connect a host as `gitProfiles.signIn(profile, { address, method: 'token' })`, which the store and the dialog take.
 - GP-4: `ProfileSelect` and the Projects cards (section 2.5).
 - The faces have not run against the real core's host commands in a dev app with the fake tools; GP-2's tests cover the core.
 - GT-2: an auth failure of a repository whose identity has no remote reads "Sam Reed is not signed in to The host." (`git.fail.theHost` mid-sentence); the Git mock's identities have `remote: null`, so `gitr-signin` shows it.
