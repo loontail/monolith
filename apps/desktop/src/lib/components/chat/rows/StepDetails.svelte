@@ -7,7 +7,7 @@
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
-  import { exitCode, stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
+  import { exitCode, stepAnswer, stepsOf, type Step, type WorkItem } from '$lib/chat/steps';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
   import {
     denialLabel,
@@ -59,6 +59,8 @@
   let results = $derived(tool?.result && isWebSearch(tool.name) ? webLinks(tool.result.text) : []);
   let denial = $derived(step.kind === 'denial' ? step.item.denial : (tool?.denial ?? null));
   let record = $derived(entry?.record?.kind === 'permission' ? entry.record : null);
+  /** Its card was denied: it never ran, and what the CLI returned in its place is no output. */
+  let refused = $derived(stepAnswer(entry) === 'deny');
 
   /** The address a page was fetched from. */
   let address = $derived.by(() => {
@@ -121,8 +123,8 @@
 {/snippet}
 
 {#snippet output(item: ToolItem)}
-  <!-- A denied call has no output: its denial says what happened. -->
-  {#if item.phase !== 'running' && !item.denial}
+  <!-- A denied call has no output: its denial or its card's answer says what happened. -->
+  {#if item.phase !== 'running' && !item.denial && !refused}
     {#if body.trim() === ''}
       <p class="px-[13px] py-2.5 text-label text-muted">{t('work.noOutput')}</p>
     {:else}
