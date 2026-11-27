@@ -43,6 +43,7 @@
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
   let Icon = $derived(icon ?? (folder ? Folder : File));
   let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav');
+  let marks = $derived(ignored ? 'text-faint' : 'text-nav');
 </script>
 
 <div
@@ -62,10 +63,11 @@
   style="padding-left: {8 + 15 * depth}px"
   {...rest}
 >
-  <span class="grid w-[13px] shrink-0 place-items-center text-muted">
+  <!-- The chevron and the icon in the row's own colour, not in its status's. -->
+  <span class={cn('grid w-[13px] shrink-0 place-items-center', marks)}>
     {#if busy}<Spinner />{:else if folder}<Chevron size={13} />{/if}
   </span>
-  <Icon size={15} class={cn('shrink-0', ignored ? 'text-faint' : 'text-nav')} />
+  <Icon size={15} class={cn('shrink-0', marks)} />
   {#if edit}
     {@render edit()}
   {:else}

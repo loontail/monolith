@@ -365,6 +365,20 @@ describe('a tree row', () => {
     expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
   });
 
+  it('draws its chevron and its icon in the colour of a row, not of its status', () => {
+    // The chevron's place is the first span; the icon is 15 px.
+    const marks = (html: string) => [classes(html, '<span'), classes(html, 'width="15"')];
+    for (const [chevron, icon] of [
+      marks(row({ kind: 'folder', status: 'M' })),
+      marks(row({ kind: 'folder' })),
+    ]) {
+      expect(chevron).toContain('text-nav');
+      expect(icon).toContain('text-nav');
+    }
+    const [chevron, icon] = marks(row({ kind: 'folder', ignored: true }));
+    expect([chevron, icon].map((c) => c.includes('text-faint'))).toEqual([true, true]);
+  });
+
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {
     expect(tag(row({ status: 'M' }), 'role="img"')['aria-label']).toBe('Modified');
     const folder = row({ kind: 'folder', status: 'A' });
