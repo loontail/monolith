@@ -301,6 +301,7 @@ export const git = area(['git.'], {
   'git.conflict.takeBoth': 'Take both',
   'git.conflict.edit': 'Edit',
   'git.conflict.deletedFile': '{file} was deleted on one side',
+  'git.conflict.deletedBoth': '{file} was deleted on both sides',
   'git.conflict.addedFile': 'Both sides added {file}',
   'git.conflict.notText': '{file} is not text',
   'git.conflict.keep': 'Keep',

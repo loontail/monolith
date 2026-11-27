@@ -72,8 +72,22 @@
   /** Marked resolved: what the view holds was written, nothing of it is kept. */
   let resolved = false;
   let turn = 0;
+  /** The checkout's read the conflict was read after. */
+  let seen = -1;
 
-  async function load(): Promise<void> {
+  /** The same file as it was read: what the editor holds of it stays. */
+  const same = (a: ConflictView, b: ConflictView) =>
+    a.kind === b.kind &&
+    a.text === b.text &&
+    a.markers === b.markers &&
+    versionOf(a.version) === versionOf(b.version) &&
+    a.current.exists === b.current.exists &&
+    a.incoming.exists === b.incoming.exists &&
+    a.current.label === b.current.label &&
+    a.incoming.label === b.incoming.label;
+
+  /** Reads the conflict; `following`: the checkout changed while it showed. */
+  async function load(following = false): Promise<void> {
     const mine = ++turn;
     const timer = setTimeout(() => {
       if (mine === turn && read === null) late = true;
@@ -82,8 +96,17 @@
       const r = await gitApi.gitConflict(repoId, path);
       if (mine !== turn) return;
       if (r.status === 'ok') {
-        read = r.data;
+        if (!read || !same(read, r.data)) {
+          // Another text on disk: what was typed into the last one is not this file's any more.
+          if (read) unsaved.delete(key);
+          read = r.data;
+        }
         error = null;
+      } else if (following && r.error.code === 'gone') {
+        // Resolved elsewhere (the row's menu, a terminal): the next one, or back.
+        resolved = true;
+        unsaved.delete(key);
+        onresolved?.();
       } else if (r.error.code !== 'cancelled') error = r.error;
     } catch (e) {
       if (mine === turn) error = errorOf(e);
@@ -99,9 +122,22 @@
       read = null;
       error = null;
       resolved = false;
+      seen = repo?.version ?? -1;
       void load();
     });
     return () => void turn++;
+  });
+
+  // The checkout was read again (a watch, the row's Take or Start over, an outside edit): the conflict may
+  // be another now. What is hidden is read when it shows.
+  $effect(() => {
+    const version = repo?.version ?? -1;
+    const shown = visible;
+    untrack(() => {
+      if (!shown || version === seen || busy || resolved) return;
+      seen = version;
+      void load(true);
+    });
   });
 
   let key = $derived(`${repoId}|${path}`);
@@ -133,6 +169,9 @@
       doc: text,
       extensions: [
         nonce ? EditorView.cspNonce.of(nonce) : [],
+        EditorView.contentAttributes.of({
+          'aria-label': t('git.conflict.label', { file: visibleText(path) }),
+        }),
         EditorState.lineSeparator.of(eolOf(breaks)),
         numbers(),
         // The numbers stand apart from the text as in the editor.
@@ -183,26 +222,60 @@
     return editor;
   }
 
+  /** The file the editor holds: what it was read as. */
+  let holds: { key: string; version: string; text: string } | null = null;
+
+  /** What was typed into the editor stays for this run (FE's draft), unless it was written. */
+  function keep(): void {
+    if (view && holds && !resolved) {
+      const text = view.state.sliceDoc();
+      if (text !== holds.text) unsaved.set(holds.key, { text, version: holds.version });
+      else unsaved.delete(holds.key);
+    }
+    view?.destroy();
+    view = null;
+    holds = null;
+  }
+
   /** The text of the last read; what the user typed meanwhile, when it is of the same version. */
   $effect(() => {
     const shown = read;
     const at = host;
-    if (!shown || shown.text === null || !at) return;
+    const on = editing;
     untrack(() => {
+      if (!on || !shown || shown.text === null || !at) {
+        if (!on) keep();
+        return;
+      }
+      const version = versionOf(shown.version);
       const kept = unsaved.get(key);
-      const text = kept && kept.version === versionOf(shown.version) ? kept.text : shown.text;
+      const text = kept && kept.version === version ? kept.text : shown.text;
       view?.destroy();
-      view = make(text ?? '');
+      view = make(text);
+      holds = { key, version, text: shown.text };
     });
   });
 
-  onMount(() => () => {
-    if (view && read?.text !== null && read && !resolved) {
-      const text = view.state.sliceDoc();
-      if (text !== read.text) unsaved.set(key, { text, version: versionOf(read.version) });
-      else unsaved.delete(key);
-    }
-    view?.destroy();
+  onMount(() => () => keep());
+
+  // The cards are as wide as what is seen of the text, after its numbers, wherever a long line scrolls it.
+  $effect(() => {
+    const editor = view;
+    if (!editor) return;
+    const measure = () => {
+      const numbers = editor.dom.querySelector<HTMLElement>('.cm-gutters')?.offsetWidth ?? 0;
+      editor.dom.style.setProperty('--conflict-numbers', `${numbers}px`);
+      editor.dom.style.setProperty(
+        '--conflict-width',
+        `${Math.max(0, editor.scrollDOM.clientWidth - numbers)}px`,
+      );
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(editor.scrollDOM);
+    const gutters = editor.dom.querySelector('.cm-gutters');
+    if (gutters) sizes.observe(gutters);
+    return () => sizes.disconnect();
   });
 
   // ---- What the strip and the keys do ----
@@ -258,16 +331,27 @@
     }
   }
 
-  /** The sentence of a file without markers, and its two ways out. */
+  /**
+   * The sentence of a file that has no text of two sides to edit, and its two ways out. A side that is
+   * not there (deleted, or only added on the other side) leaves the work tree with the other side's
+   * version, without markers: it is kept or deleted. Two sides that are no text are taken whole.
+   */
   let plain = $derived.by(() => {
-    if (!read || read.text !== null) return null;
+    if (!read) return null;
     const file = visibleText(place.name);
-    if (read.kind === 'deletedByUs' || read.kind === 'deletedByThem')
-      return { text: t('git.conflict.deletedFile', { file }), ways: ['keep', 'delete'] as const };
-    if (read.kind === 'bothAdded' || read.kind === 'addedByUs' || read.kind === 'addedByThem')
+    if (!read.current.exists || !read.incoming.exists) {
+      const text = t(read.kind === 'bothDeleted' ? 'git.conflict.deletedBoth' : 'git.conflict.deletedFile', {
+        file,
+      });
+      return { text, ways: ['keep', 'delete'] as const };
+    }
+    if (read.text !== null) return null;
+    if (read.kind === 'bothAdded')
       return { text: t('git.conflict.addedFile', { file }), ways: ['current', 'incoming'] as const };
     return { text: t('git.conflict.notText', { file }), ways: ['current', 'incoming'] as const };
   });
+  /** The text of both sides with its blocks, in the editor. */
+  let editing = $derived(read !== null && read.text !== null && plain === null);
   const WAY = {
     keep: 'git.conflict.keep',
     delete: 'git.conflict.delete',
@@ -290,7 +374,7 @@
       <span class="min-w-0 truncate font-semibold">{visibleText(place.name)}</span>
       <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
       <span class="flex-1"></span>
-      {#if read?.text !== null && read}
+      {#if editing}
         <IconButton
           label={t('git.conflict.previous')}
           keys={['Shift', 'F7']}
@@ -308,7 +392,7 @@
       {/if}
     </Bar>
   {/if}
-  {#if read && read.text !== null}
+  {#if editing}
     <LineStrip>
       <Button
         variant="ghost"
@@ -357,7 +441,7 @@
   {/if}
   <div
     bind:this={host}
-    class={['min-h-0 flex-1 overflow-hidden', !(read && read.text !== null) && 'hidden']}
+    class={['min-h-0 flex-1 overflow-hidden', !editing && 'hidden']}
     data-code-editor
   ></div>
 </div>
