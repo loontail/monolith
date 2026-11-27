@@ -291,11 +291,13 @@
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
+        <!-- Until the first commits are read the list is as high as its rows, and what it says of
+             them stands under it: a list box holds options only. -->
         <div
           {...props}
           bind:this={box}
           bind:clientHeight={height}
-          class="min-h-0 flex-1 overflow-y-auto focus-inset"
+          class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
           role="listbox"
           tabindex="0"
           aria-label={t('git.graph.list')}
@@ -327,19 +329,6 @@
               {/each}
             </div>
           </div>
-          {#if failure}
-            <div class="px-3.5 py-2">
-              <ErrorState
-                scale="row"
-                text={t('git.graph.failed', { reason: failure.message })}
-                actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
-              />
-            </div>
-          {:else if graph.commits.length === 0 && repo.head?.kind === 'unborn'}
-            <p class="px-3.5 py-2 text-row text-faint">{t('git.graph.none')}</p>
-          {:else if graph.commits.length === 0}
-            <div class="px-3.5 py-2"><LoadingState scale="row" text={t('git.graph.loading')} /></div>
-          {/if}
         </div>
       {/snippet}
     </ContextMenu.Trigger>
@@ -351,4 +340,19 @@
       {/if}
     </ContextMenu.Content>
   </ContextMenu.Root>
+  {#if failure}
+    <div class="shrink-0 px-3.5 py-2" data-git-graph-state="failed">
+      <ErrorState
+        scale="row"
+        text={t('git.graph.failed', { reason: failure.message })}
+        actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
+      />
+    </div>
+  {:else if graph.commits.length === 0 && repo.head?.kind === 'unborn'}
+    <p class="shrink-0 px-3.5 py-2 text-row text-faint" data-git-graph-state="none">{t('git.graph.none')}</p>
+  {:else if graph.commits.length === 0}
+    <div class="shrink-0 px-3.5 py-2" data-git-graph-state="loading">
+      <LoadingState scale="row" text={t('git.graph.loading')} />
+    </div>
+  {/if}
 </div>
