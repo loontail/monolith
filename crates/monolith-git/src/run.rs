@@ -791,9 +791,9 @@ impl Git {
         Ok(out)
     }
 
-    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`]. So is a path git left out because
-    /// it is too long, which `add`, `rm` and `stash` only warn of: the user allows long paths and
-    /// the operation is done again.
+    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`]. What a run with exit 0 printed is
+    /// never a failure here: stderr holds what its hooks said too (a path that `add` left out is
+    /// [`Git::stage`]'s own question).
     pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,
@@ -802,8 +802,7 @@ impl Git {
         run: &WriteRun<'_>,
     ) -> Result<RunOut, GitError> {
         let out = self.act(dir, args, stdin, run)?;
-        let left_out = out.stderr.contains("Filename too long") && !self.long_paths(dir);
-        if out.success() && !left_out { Ok(out) } else { Err(out.refusal()) }
+        if out.success() { Ok(out) } else { Err(out.refusal()) }
     }
 
     /// [`Git::write`] that waits a short while for another process's lock.

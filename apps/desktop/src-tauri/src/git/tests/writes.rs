@@ -243,6 +243,29 @@ fn a_cancelled_commit_leaves_anothers_lock_and_a_free_checkout() {
     done(f.op(&id, stage(&["y.txt"])));
 }
 
+/// What a hook's own git says of paths too long for Windows (husky and lint-staged run `git
+/// status`) is no failure of a commit that was made: it is done, and Undo takes it back.
+#[test]
+fn a_commit_whose_hooks_speak_of_long_paths_is_done_and_kept_for_undo() {
+    let Some(f) = fixture() else { return };
+    let said = "echo \"warning: could not open directory 'a/b/': Filename too long\" >&2\n\
+                echo 'x.txt: Filename too long' >&2";
+    f.hook("pre-commit", said);
+    f.hook("post-commit", said);
+    let id = f.root_id();
+    f.trust();
+    let before = f.head();
+    f.write("x.txt", "x\n");
+    done(f.op(&id, stage(&["x.txt"])));
+    let d = done(f.op(&id, commit("with hooks", false)));
+    assert_eq!(d.head_message.as_deref(), Some("with hooks"));
+    assert!(staged(&d).is_empty());
+    assert_eq!(d.undo.map(|u| u.kind).as_deref(), Some("commit"));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!(f.head(), before);
+    assert_eq!(staged(&f.detail(&id)), ["x.txt"]);
+}
+
 /// Acts as Sam, or as nobody.
 struct Sam {
     nobody: bool,
