@@ -65,7 +65,7 @@ export function limitText(state: LimitState, now: number, t: Translate): string 
   const near = nearness(until, now);
   if (near === 'today') return t('limit.until', { time: clock(until) });
   if (near === 'week') return t('limit.until', { time: `${weekday(until, 'short')} ${clock(until)}` });
-  return t('limit.until', { time: date(until) });
+  return t('limit.until', { time: date(until, now) });
 }
 
 // ---- The rows of Settings ----
@@ -114,7 +114,7 @@ function windowName(w: PlanWindow, t: Translate): string {
 function moment(ts: number, now: number, at: MessageKey, on: MessageKey, t: Translate): string {
   const near = nearness(ts, now);
   if (near === 'today') return t(at, { time: clock(ts) });
-  return t(on, { day: near === 'week' ? weekday(ts, 'long') : date(ts) });
+  return t(on, { day: near === 'week' ? weekday(ts, 'long') : date(ts, now) });
 }
 
 /** A figure that is not all never reads as all. */

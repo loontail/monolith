@@ -27,6 +27,13 @@ describe('the sign-in of an account (accounts-settings.md 2.5)', () => {
     expect(row.action).toBe('signInAgain');
   });
 
+  it('names the year of a date in another year: a sign-in that lasts a year never reads as passed', () => {
+    const now = new Date(2026, 10, 27, 19, 30).getTime();
+    const later = new Date(2027, 10, 27, 12, 0).getTime();
+    expect(signInRow(view({ loginExpiresAt: later }), now).params).toEqual({ date: 'Nov 24, 2027' });
+    expect(signInRow(view(), now).params).toEqual({ date: 'Dec 24' });
+  });
+
   it('points at the date from ten days before it', () => {
     const until = EXPIRES - EARLY_MS;
     expect(signInRow(view(), until - WARN_MS - 1).tone).toBe('fg');

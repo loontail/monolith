@@ -21,9 +21,14 @@ export const clock = (ts: number): string =>
 export const weekday = (ts: number, length: 'long' | 'short'): string =>
   new Date(ts).toLocaleDateString('en-US', { weekday: length });
 
-/** "Dec 24" */
-export const date = (ts: number): string =>
-  new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+/** "Dec 24"; in another year than `now`'s "Nov 24, 2027", so that a date a year away never reads as one
+ * that has passed. */
+export const date = (ts: number, now: number): string =>
+  new Date(ts).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(new Date(ts).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }),
+  });
 
 /** How a moment is said: by the clock today, by the weekday within six days, else by the date. */
 export function nearness(ts: number, now: number): 'today' | 'week' | 'far' {
