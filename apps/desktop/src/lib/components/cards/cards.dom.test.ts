@@ -107,11 +107,14 @@ describe('the keys of a card', { timeout: 20_000 }, () => {
     // It came while another tab was on screen, and waited there long enough.
     await settled();
     screen.visible = true;
-    await settle();
+    // The key and the click follow it at once: on a busy machine, waiting for the frames in
+    // between could take the whole 700 ms.
+    flushSync();
     $('#inside').focus();
-    await ctrl('Enter');
-    await trusted('[data-card-allow]');
+    const key = ctrl('Enter');
+    const pressed = trusted('[data-card-allow]');
     expect(($('[data-card-allow]') as HTMLButtonElement).disabled).toBe(true);
+    await Promise.all([key, pressed]);
     expect(answer).not.toHaveBeenCalled();
     await settled();
     await ctrl('Enter');
