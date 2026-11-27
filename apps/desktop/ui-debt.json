@@ -1,5 +1,5 @@
 {
-  "max": 73,
+  "max": 69,
   "files": [
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
