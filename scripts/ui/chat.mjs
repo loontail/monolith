@@ -5,6 +5,7 @@
 import {
   findInChat,
   framesP95,
+  framesWhile,
   longestFrame,
   mock,
   chatMenuItem,
@@ -13,9 +14,42 @@ import {
   pause,
   ref,
   renameChat,
+  scriptTime,
   scrollChat,
   step,
+  tasksOf,
 } from './lib.mjs';
+
+/** How far the scroll box of `locator` (itself or the nearest one around it) is scrolled, px. */
+const scrolledBy = (locator) =>
+  locator.evaluate((el) => {
+    let box = el;
+    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    return box?.scrollTop ?? 0;
+  });
+
+/** How fast the scroll scenes turn the wheel: a notch a frame, and a fling. */
+const SPEEDS = [
+  ['a notch a frame (100 px)', 100, 120],
+  ['a fling (900 px a frame)', 900, 30],
+];
+
+/** The frames while the wheel scrolls `scroller` by `by` px `steps` times; it must move. */
+async function wheelScroll(page, scroller, by, steps) {
+  const box = await scroller.boundingBox();
+  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const from = await scrolledBy(scroller);
+  const frames = await framesWhile(page, async () => {
+    for (let i = 0; i < steps; i++) {
+      await page.mouse.wheel(0, by);
+      await page.waitForTimeout(16);
+    }
+  });
+  if ((await scrolledBy(scroller)) === from) throw new Error('the wheel did not scroll the conversation');
+  await pause(page, 300);
+  return frames;
+}
+const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${max.toFixed(1)} ms (${frames} frames)`;
 
 // ---- The reference (chat.md 2.0, 2.4 to 2.7, 2.17) ----
 
@@ -176,7 +210,8 @@ export const scenes = {
   }),
   'chat-queue': mock('ref,chat-queue,open:working', (page) => pause(page, 700)),
 
-  // A turn of 2,000 steps is one line; it opens without a long frame and scrolls in budget.
+  // A turn of 2,000 steps is one line; it opens without a long frame, and its frames while it scrolls
+  // are told (docs/perf/qa-perf-2026-11-27.md).
   'chat-long': mock('ref,chat-long,open:done', async (page) => {
     await pause(page, 900);
     const line = page.locator(`${LOG} [data-work][aria-expanded="false"]`).last();
@@ -184,15 +219,33 @@ export const scenes = {
     const longest = await longestFrame(page, () => line.click());
     console.log(`ui-snapshot: opening 2,000 steps, longest frame ${longest.toFixed(1)} ms`);
     if (longest > 50) throw new Error(`opening 2,000 steps took a frame of ${longest.toFixed(1)} ms`);
+    // chat.md 2.22: no frame over 16 ms while it scrolls. Down: the opened work is at the top of the chat.
     const scroller = page.getByRole('log', { name: 'Conversation' });
-    const box = await scroller.boundingBox();
-    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const measuring = framesP95(page, 180);
-    for (let i = 0; i < 30; i++) {
-      await page.mouse.wheel(0, -900);
-      await page.waitForTimeout(16);
-    }
-    console.log(`ui-snapshot: scrolling 2,000 steps, rAF p95 ${(await measuring).toFixed(1)} ms`);
+    for (const [how, by, steps] of SPEEDS)
+      console.log(`ui-snapshot: scrolling 2,000 steps, ${how}: ${said(await wheelScroll(page, scroller, by, steps))}`);
+  }),
+
+  // chat.md 2.22: a chat of 5,000 items opens under 150 ms of script.
+  'chat-open-5k': mock('long-5k,open:m2', async (page) => {
+    await pause(page, 1200);
+    const row = page.locator('[data-side-list] [data-chat-row="m1"]');
+    let shown = 0;
+    const script = await scriptTime(page, async () => {
+      const at = Date.now();
+      await row.click();
+      await page.locator('[data-tab-view]:not([inert]) [role="log"] [data-key]').first().waitFor();
+      shown = Date.now() - at;
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    });
+    console.log(`ui-snapshot: opening 5,000 items, ${script.toFixed(0)} ms of script, shown in ${shown} ms`);
+  }),
+
+  // brief 11: a timeline of 10,000 items scrolls at 60 fps, up from its end.
+  'chat-scroll-10k': mock('long-10k,open:m1', async (page) => {
+    await pause(page, 1500);
+    const scroller = page.getByRole('log', { name: 'Conversation' });
+    for (const [how, by, steps] of SPEEDS)
+      console.log(`ui-snapshot: scrolling 10,000 items, ${how}: ${said(await wheelScroll(page, scroller, -by, steps))}`);
   }),
 
   // A fold never moves what is read: scrolled up while a reply streams and ends, nothing in view
@@ -418,10 +471,21 @@ export const scenes = {
     await scrollChat(page, 1);
   }),
 
-  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms).
+  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms), and what one event
+  // batch costs in a chat of 4,000 items (chat.md 2.22: under 4 ms over 2,000 items). The mocks deliver
+  // each delta as a batch of its own, from a timer; the timeline takes it there and applies what came
+  // in the next animation frame.
   perf: mock('perf,open:m1', async (page) => {
     await pause(page, 1200);
     const p95 = await framesP95(page, 300);
     console.log(`ui-snapshot: streaming rAF p95 ${p95.toFixed(1)} ms`);
+    const spread = (ms) => {
+      const at = (q) => ms[Math.min(ms.length - 1, Math.floor(ms.length * q))] ?? 0;
+      return `${ms.length}, p50 ${at(0.5).toFixed(2)} ms, p95 ${at(0.95).toFixed(2)} ms, longest ${at(1).toFixed(2)} ms`;
+    };
+    const batches = await tasksOf(page, () => pause(page, 3000), 'TimerFire');
+    console.log(`ui-snapshot: batches taken into 4,000 items: ${spread(batches)}`);
+    const frames = await tasksOf(page, () => pause(page, 3000), 'FireAnimationFrame');
+    console.log(`ui-snapshot: frames that apply them: ${spread(frames)}`);
   }),
 };
