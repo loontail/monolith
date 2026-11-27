@@ -172,7 +172,6 @@
     <NavRow
       icon={Sliders}
       label={t('shell.side.settings')}
-      selected={ui.settings.open}
       onclick={() => ui.openSettings()}
       data-side-row="settings"
       data-measure="side-row"
