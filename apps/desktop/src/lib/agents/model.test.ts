@@ -727,6 +727,34 @@ describe('a command', () => {
   });
 });
 
+describe('the Agents button spins', () => {
+  it('while the panel lists work: a task decides for its subagent, not the subagent’s end', async () => {
+    const { session, emit } = await opened();
+    expect(agentsBusy(session)).toBe(true);
+    // The live set drops both without their ends: they ended, though the subagent never said so.
+    emit([ev('backgroundTasksChanged', { tasks: [], ambient: 0 })]);
+    const view = agentsView(session);
+    expect(view.working).toEqual([]);
+    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped', 'bash_1:stopped']);
+    expect(session.timeline.agents.map((a) => `${a.key}:${a.phase}`)).toEqual(['task1:running']);
+    expect(agentsBusy(session)).toBe(false);
+    // An agent of the turn itself, which no task stands for, works while its call runs.
+    emit([
+      ev('userPrompt', { text: 'and look again' }),
+      ev('toolCallStarted', { toolUseId: 'f1', name: 'Agent', kind: 'task', input: { description: 'Look' } }),
+      ev('subagentStarted', { toolUseId: 'f1', agentType: 'Explore', description: 'Look' }),
+    ]);
+    expect(agentsView(session).working.map((n) => n.key)).toEqual(['f1']);
+    expect(agentsBusy(session)).toBe(true);
+  });
+
+  it('not for a page fetch, which the panel does not list', () => {
+    const fetch = source([task({ taskId: 'fetch', subagentType: 'web-fetch', background: false })]);
+    expect(agentsView(fetch).working).toEqual([]);
+    expect(agentsBusy(fetch)).toBe(false);
+  });
+});
+
 describe('turns the CLI started say why on their work line (G13)', () => {
   it('names a finished task, a scheduled run, or that it went on by itself; not the user', async () => {
     const { session } = await opened();

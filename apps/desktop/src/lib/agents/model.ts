@@ -180,6 +180,13 @@ const AGENT_KINDS: Readonly<Record<TaskKind, AgentNode['kind'] | null>> = {
 const ended = (status: BackgroundTask['status']): AgentState =>
   status === 'completed' ? 'done' : status === 'failed' ? 'failed' : 'stopped';
 
+/** A task the panel lists: not the CLI's own housekeeping, not a page fetch. */
+function listed(source: AgentsSource, task: BackgroundTask): boolean {
+  if (task.ambient || task.subagentType === 'web-fetch') return false;
+  const call = task.toolUseId ? source.timeline.get(task.toolUseId) : undefined;
+  return !(call?.kind === 'subagent' && isPage(call));
+}
+
 /** The open cards' agents: the task ids and calls they come from. */
 function askers(source: AgentsSource): Set<string> {
   const out = new Set<string>();
@@ -233,11 +240,9 @@ export function agentsView(source: AgentsSource): AgentsView {
   };
 
   for (const task of activity.tasks.values()) {
-    if (task.ambient) continue;
+    if (!listed(source, task)) continue;
     const call = task.toolUseId ? source.timeline.get(task.toolUseId) : undefined;
     const item = call?.kind === 'subagent' ? call : null;
-    if (item && isPage(item)) continue;
-    if (task.subagentType === 'web-fetch') continue;
     if (item) claimed.add(item.key);
     // The agent or command whose call started it.
     const owner = ownerOf(source, call && 'parent' in call ? call.parent : null);
@@ -548,17 +553,30 @@ export function stoppables(view: AgentsView): (AgentNode | CommandNode)[] {
 }
 
 /**
- * Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command. A
- * watcher alone waits for something to happen, and a schedule for its time: neither works.
+ * Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command, as
+ * the panel lists them. A watcher alone waits for something to happen, and a schedule for its time:
+ * neither works. A subagent a task stands for works as long as its task does (the CLI's live set,
+ * never its start and end, brief §8.5).
  */
 export function agentsBusy(source: AgentsSource): boolean {
   const activity = source.parts.activity;
   if (activity.liveTasks.some((t) => t.kind !== 'monitor')) return true;
+  const claimed = new Set<string>();
   for (const task of activity.tasks.values()) {
-    if (task.status !== 'running' || task.ambient || task.kind === 'monitor') continue;
+    if (!listed(source, task)) continue;
+    claimed.add(task.taskId);
+    if (task.toolUseId) claimed.add(task.toolUseId);
+    if (task.status !== 'running' || task.kind === 'monitor') continue;
     if (task.background || AGENT_KINDS[task.kind] !== null) return true;
   }
-  return source.timeline.agents.some((a) => a.phase === 'running' && !isPage(a));
+  // The agents of the turn itself, which no task stands for.
+  return source.timeline.agents.some(
+    (a) =>
+      a.phase === 'running' &&
+      !isPage(a) &&
+      !claimed.has(a.key) &&
+      !(a.taskId !== null && claimed.has(a.taskId)),
+  );
 }
 
 // ---- What an agent does now (its second line) ----
