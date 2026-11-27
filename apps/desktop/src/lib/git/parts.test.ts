@@ -57,6 +57,25 @@ describe('the lists of changed files', () => {
     expect(withMoves(gone, [{ to: 'staged', paths: ['y.rs'] }])).toEqual([]);
   });
 
+  it('moves five thousand files at once, each at its place among the ones that are there', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => change(`d${Math.floor(i / 100)}/f${i % 100}.rs`));
+    const there = [change('d0/f0.rs', { group: 'staged' }), change('d9/zz.rs', { group: 'staged' })];
+    const all = [...there, ...many];
+    const paths = many.map((e) => e.path);
+    const staged = groupsOf(withMoves(all, [{ to: 'staged', paths }])).staged.map((e) => e.path);
+    expect(staged).toHaveLength(5001);
+    expect(staged).toEqual([...staged].sort());
+    expect(staged.indexOf('d9/zz.rs')).toBe(staged.indexOf('d9/f99.rs') + 1);
+    const back = groupsOf(
+      withMoves(all, [
+        { to: 'staged', paths },
+        { to: 'unstaged', paths },
+      ]),
+    );
+    expect(back.changes).toHaveLength(5000);
+    expect(names(back.staged)).toEqual(['d9/zz.rs']);
+  });
+
   it('is what the core said again once the move is taken back', () => {
     expect(withMoves(files, [])).toEqual(files);
     // A move of what is not there changes nothing.
