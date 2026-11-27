@@ -50,6 +50,7 @@ export const win = new WindowStore();
 /** The window's tabs, its panels and their sizes (ADR 0030). */
 export const layout: LayoutStore = new LayoutStore({
   chatProject: (id) => app.chat(id)?.session.projectId ?? null,
+  worktreeProject: (id) => worktrees.get(id)?.projectId ?? null,
   composerProject: () => composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null,
   presetProject: (id) => (ui.composerProjectId = id),
   hasProject: (id) => app.project(id) !== undefined,

@@ -15,7 +15,7 @@ export type TempKind = 'new' | 'inbox';
 
 /** Where a file's tab points: a root by its folder (ids last one run) and a path in it. */
 export interface TabTarget {
-  /** The scope whose roots hold `base` (a chat's or a project's). */
+  /** The scope whose roots hold `base` (a chat's, a project's or a worktree's). */
   scope: WsScope;
   /** The root's folder as the system shows it. */
   base: string;
@@ -465,11 +465,13 @@ const record = (value: unknown): Raw | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : null;
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+const SCOPE_KINDS: readonly unknown[] = ['chat', 'project', 'worktree'] satisfies WsScope['kind'][];
+
 function readTarget(value: unknown): TabTarget | undefined {
   const v = record(value);
   const scope = record(v?.scope);
   if (!v || !scope || typeof v.base !== 'string' || typeof v.path !== 'string') return undefined;
-  if ((scope.kind !== 'chat' && scope.kind !== 'project') || typeof scope.id !== 'string') return undefined;
+  if (!SCOPE_KINDS.includes(scope.kind) || typeof scope.id !== 'string') return undefined;
   return { scope: { kind: scope.kind, id: scope.id } as WsScope, base: v.base, path: v.path };
 }
 

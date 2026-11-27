@@ -131,7 +131,7 @@ fn same(a: &str, b: &Path) -> bool {
     projects::same_path(Path::new(a), b)
 }
 
-fn add_folder(rt: &Runtime, ws: &Workspace, id: &ProjectId, raw: &str) -> Result<(), CommandError> {
+pub(crate) fn add_folder(rt: &Runtime, ws: &Workspace, id: &ProjectId, raw: &str) -> Result<(), CommandError> {
     let project = project_of(rt, id)?;
     let folder = checked_folder(rt, ws, raw)?;
     if projects::is_within(&folder, &project.path) {

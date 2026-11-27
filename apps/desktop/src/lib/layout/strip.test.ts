@@ -577,6 +577,15 @@ describe('storage', () => {
     expect(at('gone')?.target?.scope).toEqual({ kind: 'project', id: 'p1' });
   });
 
+  it('keeps a file of a worktree by its scope', () => {
+    const tree: TabRef = {
+      ...file('a.rs'),
+      target: { ...target('a.rs'), scope: { kind: 'worktree', id: 'wt1' } },
+    };
+    const back = tabsOf(round(openTab(showChat(emptyStrip(), 'm1'), tree, keep)))[1];
+    expect(back?.target?.scope).toEqual({ kind: 'worktree', id: 'wt1' });
+  });
+
   it('keeps unsaved new files by their number', () => {
     const fresh: TabRef = { id: untitledId(3), kind: 'file', title: 'notes', projectId: P, untitled: 3 };
     const back = round(openTab(showChat(emptyStrip(), 'm1'), fresh, keep));

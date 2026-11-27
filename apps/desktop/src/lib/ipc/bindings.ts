@@ -9416,8 +9416,8 @@ export type Worktree_Serialize = {
 	removedAt: Timestamp | null,
 };
 
-/**  Whose roots: a chat's or a project's. */
-export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId };
+/**  Whose roots: a chat's, a project's, or those a chat started in a worktree will have. */
+export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId } | { kind: "worktree"; id: WorktreeId };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

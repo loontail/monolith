@@ -6,7 +6,7 @@
 // Nothing loads before its tab shows: a restored strip is only names until a tab is activated.
 
 import { besideState } from '$lib/browser/split';
-import type { ProjectId } from '$lib/ipc/bindings';
+import type { ProjectId, WorktreeId, WsScope } from '$lib/ipc/bindings';
 import {
   activate,
   closable,
@@ -96,6 +96,8 @@ export interface LayoutDeps {
   storage: Store | null;
   /** A chat's project. */
   chatProject(id: SessionId): ProjectId | null;
+  /** A Monolith worktree's project. */
+  worktreeProject(id: WorktreeId): ProjectId | null;
   /** The project New chat starts a chat in. */
   composerProject(): ProjectId | null;
   /** New chat was asked for in this project. */
@@ -147,6 +149,7 @@ export class LayoutStore {
     this.#deps = {
       storage: deps.storage === undefined ? LayoutStore.#defaultStorage() : deps.storage,
       chatProject: deps.chatProject ?? (() => null),
+      worktreeProject: deps.worktreeProject ?? (() => null),
       composerProject: deps.composerProject ?? (() => null),
       presetProject: deps.presetProject ?? (() => {}),
       hasProject: deps.hasProject ?? (() => true),
@@ -205,6 +208,12 @@ export class LayoutStore {
   /** A chat's project, also of the open one while it just started and is not listed yet. */
   projectOfChat(id: SessionId): ProjectId | null {
     return this.#deps.chatProject(id) ?? (this.#chatProject?.id === id ? this.#chatProject.project : null);
+  }
+
+  /** The project whose folders a scope's roots are. */
+  projectOfScope(scope: WsScope): ProjectId | null {
+    if (scope.kind === 'project') return scope.id;
+    return scope.kind === 'chat' ? this.projectOfChat(scope.id) : this.#deps.worktreeProject(scope.id);
   }
 
   /**
@@ -293,8 +302,7 @@ export class LayoutStore {
 
   open(tab: TabInput, options?: OpenOptions): void {
     const scope = tab.target?.scope;
-    const own =
-      scope === undefined ? null : scope.kind === 'project' ? scope.id : this.projectOfChat(scope.id);
+    const own = scope === undefined ? null : this.projectOfScope(scope);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
     // The preview that would give way has unsaved edits: it is kept, and the new one comes beside it.
     const preview = this.#strip.open.find((t) => t.preview && t.id !== ref.id);

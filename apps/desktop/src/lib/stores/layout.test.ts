@@ -33,6 +33,7 @@ function make(storage = memory(), over: { picked?: string | null } = {}) {
   const store = new LayoutStore({
     storage,
     chatProject: (id) => CHATS.find((c) => c.session.id === id)?.session.projectId ?? null,
+    worktreeProject: (id) => (id === 'wt1' ? 'p2' : null),
     composerProject: () => composerProject(PROJECTS, CHATS, over.picked ?? null)?.id ?? null,
     presetProject: (id) => presets.push(id),
     hasProject: (id) => projects.some((p) => p.id === id),
@@ -72,13 +73,16 @@ describe('one strip per window (ADR 0030)', () => {
     expect(store.chatOnScreen).toBe('m2');
   });
 
-  it('gives a tab the project of its target: a project, or the chat it was opened from', () => {
+  it('gives a tab the project of its target: a project, the chat it was opened from, a worktree', () => {
     const { store } = make();
     store.open(file('a.rs', 'p2'));
     expect(store.active.projectId).toBe('p2');
     const target = { scope: { kind: 'chat', id: 'm1' } as const, base: 'C:\\wt\\1', path: 'b.rs' };
     store.open({ id: targetId('file', target), kind: 'file', title: 'b.rs', target });
     expect(store.active.projectId).toBe('p1');
+    const tree = { scope: { kind: 'worktree', id: 'wt1' } as const, base: 'C:\\wt\\2', path: 'c.rs' };
+    store.open({ id: targetId('file', tree), kind: 'file', title: 'c.rs', target: tree });
+    expect(store.active.projectId).toBe('p2');
     store.open(page(1));
     expect(store.active.projectId).toBeNull();
   });

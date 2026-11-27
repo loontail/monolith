@@ -21,6 +21,11 @@ export function repositoryProject(world: MockWorld, projectId: string): boolean 
   return projectId === 'mockp1' && FLAGS.some((f) => world.flags.has(f));
 }
 
+/** A mock worktree's project: its folder holds the project's files in the mocks. */
+export function worktreeProject(world: MockWorld, worktreeId: string): string | null {
+  return state(world).worktrees.find((w) => w.id === worktreeId && !w.removedAt)?.projectId ?? null;
+}
+
 interface State {
   worktrees: Worktree[];
   /** Plans made so far (each has a fresh name). */

@@ -79,6 +79,11 @@ export async function folderOf(scope: WsScope, root: RootInfo): Promise<LspFolde
       return session.worktreeId ? null : { projectId: session.projectId, worktreeId: null };
     return session.worktreeId ? { projectId: session.projectId, worktreeId: session.worktreeId } : null;
   }
+  if (scope.kind === 'worktree') {
+    await worktrees.ensure();
+    const w = worktrees.byId.get(scope.id);
+    return w ? { projectId: w.projectId, worktreeId: w.id } : null;
+  }
   if (root.kind === 'project') return { projectId: scope.id, worktreeId: null };
   await worktrees.ensure();
   const w = [...worktrees.byId.values()].find(
