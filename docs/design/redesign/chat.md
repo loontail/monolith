@@ -676,7 +676,7 @@ New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of
 
 ### 6.8 Tests
 
-`runtime-tests`: `structured_cards.rs` (records for every option kind, own words, notes, caps, elicitation without values, old events), `structured_actions.rs` (archive with stop, `chatWorking` with its work in the message), `sessions/mod.rs` guard list (no `archive.rs` and no `chat_terminal.rs`: plan R29), `ipc/acl_commands.rs`, `settings.rs`, `trust.rs`.
+`runtime-tests`: `structured_cards.rs` (records for every option kind, own words, notes, caps, elicitation without values; no test of events in an earlier shape, plan R20), `structured_actions.rs` (archive with stop, `chatWorking` with its work in the message), `sessions/mod.rs` guard list (no `archive.rs` and no `chat_terminal.rs`: plan R29), `ipc/acl_commands.rs`, `settings.rs`, `trust.rs`.
 
 ---
 
