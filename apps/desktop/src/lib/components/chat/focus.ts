@@ -31,6 +31,25 @@ export async function branchAndFocus(
   focusInto(tab);
 }
 
+/**
+ * The chat left the window (archived, deleted) from a menu or dialog that had the keys: once those
+ * let go of them, which leaves them on the page, they go into the tab that came in its place.
+ */
+export function focusAfterLeaving(): void {
+  let left = GONE_LOOKS;
+  const look = (): void => {
+    const at = document.activeElement;
+    const lost =
+      !(at instanceof HTMLElement) ||
+      at === document.body ||
+      !at.isConnected ||
+      at.closest('[inert], [data-overlay][data-state="closed"]') !== null;
+    if (lost) focusInto(layout.active.id);
+    else if (at.closest('[data-overlay]') !== null && left-- > 0) setTimeout(look, GONE_LOOK_MS);
+  };
+  void tick().then(look);
+}
+
 /** How long a control may wait for the runtime before it goes (a frame's look each time). */
 const GONE_LOOK_MS = 50;
 const GONE_LOOKS = 200;

@@ -9,7 +9,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { branchAndFocus } from '../focus';
+  import { branchAndFocus, focusAfterLeaving } from '../focus';
 
   interface Props {
     chat: SessionListItem;
@@ -62,7 +62,7 @@
         void chatActions.exportMarkdown(id);
         break;
       case 'archive':
-        void chatActions.archive(id);
+        void chatActions.archive(id).then((done) => done && focusAfterLeaving());
         break;
       case 'unarchive':
         void chatActions.unarchive(id);

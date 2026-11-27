@@ -3,6 +3,7 @@
   // stop (the turn, the agents and commands in the background, the watchers, the pending wakeups and
   // crons); nothing stops before the button.
   import { CardList, ConfirmDialog, ItemRow } from '$lib/components/ui';
+  import { focusAfterLeaving } from '../focus';
   import { formatClock } from '$lib/chat/format';
   import type { ChatWork } from '$lib/chat/menu';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -38,7 +39,7 @@
   open={prompt !== null}
   title={t('lifecycle.stopArchive.title')}
   confirm={{ label: t('lifecycle.stopArchive.confirm'), danger: true, busy: prompt?.busy === true }}
-  onconfirm={() => void chatActions.confirmAsking()}
+  onconfirm={() => void chatActions.confirmAsking().then((done) => done && focusAfterLeaving())}
   oncancel={() => chatActions.cancelAsking()}
 >
   {#if prompt && prompt.work.length > 0}
