@@ -112,8 +112,12 @@ Deviations: `addedByUs` / `addedByThem` (one side only) are Keep / Delete with "
 
 | Check | Result |
 |---|---|
-| `cargo test -p monolith-git --lib patch::` | 12 pass (2 new) |
-| `vitest` of `components/git`, `components/file`, `components/ui`, `lib/git` | 28 files, 607 tests pass |
-| Scenes over the dev mocks (Vite 1530): `git-conflict*`, `git-diff-*`, `git-blame`, `git-history`, `git-conflict-resolve`, `git-conflict-file`, `ref:chd`, `ref:gitd` | all pass; `git-diff-perf` p95 4.1 ms, at most 72 rows |
+| `check.ps1 -Fast` before and after merging main a3a4426 (GT-3 landed; one conflict of imports in `git/open.ts`, both sides kept) | 8 passed, 0 failed, 0 skipped, both times |
+| `cargo test -p monolith-git --lib patch::` after the merge | 10 pass (2 new) |
+| `cargo test -p monolith-desktop bindings` after the merge | passes: no IPC type changed here |
+| `vitest` of the whole app before the merge; of `lib/git`, `components/git`, `components/file` after it | 204 files, 2578 tests; 20 files, 137 tests: all pass |
+| Scenes over the dev mocks (Vite 1530): `git-conflict*`, `git-diff-*`, `git-blame`, `git-history`, `git-conflict-resolve`, `git-conflict-file`, `ref:chd`, `ref:gitd`, `ref-light:gitd`, again after the merge | all pass; `git-diff-perf` p95 4.1 ms, at most 72 rows |
+
+A last fix of the round, 8305dd8: a mapped source is the same object while the checkout is read again, so a picture's sides do not read again and flash on every read.
 
 Left for others: FE-2's Files panel reads the tree marks (`git.marks`, `letter`, `folderMark`, `ghosts`, `attach(project, 'tree')`), which nothing shows yet; FE-3 keeps a file tab's edits of a conflict as drafts (here they last the run); the owner of `scripts/ui/live.mjs` brings `live-signin-done` and `live-start` to AS-2's link flow.
