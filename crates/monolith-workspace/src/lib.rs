@@ -778,6 +778,12 @@ impl Workspace {
         self.watchers.unwatch(watch);
     }
 
+    /// Ends every watch: the page that asked for them is gone (reloaded, or its process ended), and
+    /// the next page asks for its own.
+    pub fn unwatch_all(&self) {
+        self.watchers.clear();
+    }
+
     /// Roots with a running watcher (for tests and diagnostics).
     pub fn watched_roots(&self) -> usize {
         self.watchers.watched()

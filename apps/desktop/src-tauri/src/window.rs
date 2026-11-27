@@ -102,11 +102,14 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
 }
 
 /// The page is gone (another is loaded, or its process ended), and what it held with it: the edits
-/// in its editors, the views of the shells.
+/// in its editors, the views of the shells, the folder watches of its trees and files.
 fn page_gone(app: &AppHandle) {
     notifications::page_gone(app);
     if let Some(shells) = app.try_state::<Arc<ShellHost>>() {
         shells.views_gone();
+    }
+    if let Some(ws) = app.try_state::<Arc<monolith_workspace::Workspace>>() {
+        ws.unwatch_all();
     }
 }
 

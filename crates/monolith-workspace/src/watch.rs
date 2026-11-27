@@ -373,6 +373,17 @@ impl Watchers {
         }
     }
 
+    /// Ends every subscription and stops every watcher: what they told went to a page that is gone.
+    pub fn clear(&self) {
+        if let Ok(mut r) = self.roots.lock() {
+            let n = r.len();
+            r.clear();
+            if n > 0 {
+                tracing::debug!(roots = n, "stopped watching every root");
+            }
+        }
+    }
+
     /// Stops the watchers of these roots (their scope was forgotten).
     pub fn forget(&self, roots: &[RootId]) {
         if let Ok(mut r) = self.roots.lock() {
