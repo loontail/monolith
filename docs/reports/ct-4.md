@@ -1,6 +1,6 @@
 # CT-4 Settings, Tools and Add
 
-Branch `task/ct-4`: main a3a44263 (GT-3 landed) and `task/ct-1` 04456ed1, `task/fe-3` 48685a28 merged in (both not on main yet). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.7, 2.8, 6.10 and the CT-4 package of section 8; plan R1, R2, R12, R20. Contracts: [extensions.md](../design/extensions.md) "Library", [permissions.md](../design/permissions.md).
+Branch `task/ct-4`: main a3a44263 (GT-3 landed) and `task/ct-1` 04456ed1, `task/fe-3` 03ff4708 merged in (both not on main yet). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.7, 2.8, 6.10 and the CT-4 package of section 8; plan R1, R2, R12, R20. Contracts: [extensions.md](../design/extensions.md) "Library", [permissions.md](../design/permissions.md).
 
 ## What is built
 
@@ -34,7 +34,7 @@ Branch `task/ct-4`: main a3a44263 (GT-3 landed) and `task/ct-1` 04456ed1, `task/
 
 ## Review step 1: main, CT-1 and FE-3 again
 
-- `task/ct-1` 04456ed1 (it holds main a3a44263: GT-3, SH-3, SH-4) and `task/fe-3` 48685a28 merged. Kept from both sides: `chats_search` beside `context`; SH-3's `Notices`, `SearchDialog`, no-core page and `openLogs` with FE-3's `files` (no `untitled` store, no `UntitledDialog`); GT-3's `git-prompt` and `git-publish` mock values with FE-3's `draft`; CT-1's `context` mock and account roots in `pickedRoot`; `ui-debt.json` 109 files. The FE-3 files and `git/open.ts` (GT-3's `openPr` through the browser with FE-3's `openDiff` and `openConflict`) are `task/fe-3`'s. `lib/workspace/gitDiff.ts`, which an earlier merge made, is gone. `rules.test.ts` no longer lists the deleted library's `CatalogTab` and `RegistryBrowser`.
+- `task/ct-1` 04456ed1 (it holds main a3a44263: GT-3, SH-3, SH-4) and `task/fe-3` 48685a28 merged, then its 03ff4708 (GT-4's same-source diff fix; `git/diff` tests 23 passed, svelte-check, fmt and gitleaks PASS). Kept from both sides: `chats_search` beside `context`; SH-3's `Notices`, `SearchDialog`, no-core page and `openLogs` with FE-3's `files` (no `untitled` store, no `UntitledDialog`); GT-3's `git-prompt` and `git-publish` mock values with FE-3's `draft`; CT-1's `context` mock and account roots in `pickedRoot`; `ui-debt.json` 109 files. The FE-3 files and `git/open.ts` (GT-3's `openPr` through the browser with FE-3's `openDiff` and `openConflict`) are `task/fe-3`'s. `lib/workspace/gitDiff.ts`, which an earlier merge made, is gone. `rules.test.ts` no longer lists the deleted library's `CatalogTab` and `RegistryBrowser`.
 - Bindings regenerated after each merge (the second changed nothing). `check.ps1 -Fast`: 8 PASS. `cargo test -p monolith-desktop --lib` 637 passed, 1 ignored; adapter-claude 390, core, store, workspace (all test files); runtime-tests `settings_tools`, `library_mcp`, `library`. Vitest over tools, settings, file, context, workspace, git, stores, dev, shell, chat and the rules: 95 files and 941 tests, `--project dom` 26 files and 270 tests. `node --test scripts/*.test.mjs` 79 passed.
 - Nothing of this package waited for FE-3 beyond its guarded save: a project's settings file that Tools opens is FE-3's guarded file (Ctrl+S only, strip 7).
 
