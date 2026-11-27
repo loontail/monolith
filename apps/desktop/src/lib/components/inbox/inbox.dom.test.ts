@@ -298,6 +298,37 @@ describe('"Stop all"', () => {
     ]);
   });
 
+  it('keeps the focus in the Inbox when Stop all goes', async () => {
+    const ids = await inbox();
+    const idle = (id: string) => handlers.get(id)?.([ev(id, 'statusChanged', { state: 'idle' })]);
+    // Both turns end; the agents work on.
+    idle(ids.agents);
+    idle(ids.turn);
+    await settle();
+    expect(all('[data-inbox-run]').map((el) => el.dataset.inboxRun)).toEqual([ids.agents]);
+    $('[data-inbox-stop-all]').focus();
+    await click('[data-inbox-stop-all]');
+    expect(rows('[data-stop-all-rows] > *')).toEqual([
+      'Trace how a session starts atlas',
+      'Read the manifests atlas',
+    ]);
+    await click('[data-stop-all-confirm]');
+    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1']);
+    // All of it stops: Stop all is gone, and the focus is on the chat whose agents stop.
+    expect(document.querySelector('[data-inbox-stop-all]')).toBeNull();
+    expect(document.activeElement?.getAttribute('data-inbox-run')).toBe(ids.agents);
+  });
+
+  it('gives the focus of a row that goes to the row in its place', async () => {
+    const ids = await inbox();
+    $(`[data-inbox-run="${ids.turn}"]`).focus();
+    handlers.get(ids.turn)?.([ev(ids.turn, 'statusChanged', { state: 'idle' })]);
+    await settle();
+    expect(document.querySelector(`[data-inbox-run="${ids.turn}"]`)).toBeNull();
+    // It was the last row: the one before it takes the focus.
+    expect(document.activeElement?.getAttribute('data-inbox-agent')).toBe('a1');
+  });
+
   it('keeps a turn whose interrupt would end its background commands, and says so', async () => {
     const ids = await inbox();
     const live = sessions.get(ids.agents);

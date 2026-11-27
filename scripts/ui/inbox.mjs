@@ -177,6 +177,9 @@ export const scenes = {
     await pause(page, 1200);
     if ((await groupText(page, 'running')) !== 'Nothing is running')
       fail(`something still works after Stop all: ${await groupText(page, 'running')}`);
+    // Stop all went with what it stopped; the focus stayed in the Inbox, on a row.
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-inbox-row'));
+    if (!focused) fail('the focus left the Inbox with Stop all');
     await page.locator('[data-chat-row="working"]').click();
     await pause(page, 500);
     await openPanel(page, 'agents');

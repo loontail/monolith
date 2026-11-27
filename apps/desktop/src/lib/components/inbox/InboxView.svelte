@@ -6,6 +6,7 @@
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
   // groups always show. Rows are buttons: Up and Down move between them, Enter opens one.
+  import { tick } from 'svelte';
   import { agentTitle, askText, type AskLine } from '$lib/agents/words';
   import { needRows, runRows, stopTargets, type NeedRow, type StopTarget } from '$lib/attention/inbox';
   import { accountLetter } from '$lib/accounts/names';
@@ -110,19 +111,53 @@
     return own && result.error ? { ...result, error: { ...result.error, message: t(own) } } : result;
   }
 
-  // ---- Keys ----
+  // ---- Keys and the focus ----
 
   const ROWS = '[data-inbox-row], [data-inbox-run], [data-inbox-agent]';
+  let root: HTMLElement | undefined = $state();
 
-  function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+  const rowsNow = (): HTMLElement[] => [...(root?.querySelectorAll<HTMLElement>(ROWS) ?? [])];
+
+  function onkeydown(event: KeyboardEvent): void {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>(ROWS)];
+    const all = rowsNow();
     const at = all.findIndex((row) => row === document.activeElement);
     if (at < 0) return;
     const next = all[event.key === 'ArrowDown' ? Math.min(all.length - 1, at + 1) : Math.max(0, at - 1)];
     event.preventDefault();
     next?.focus();
     next?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The row at `at`, or the last one; for what was no row (Stop all), the first chat that works. */
+  function focusRow(at: number): void {
+    const all = rowsNow();
+    const row =
+      at < 0
+        ? (root?.querySelector<HTMLElement>('[data-inbox-run]') ?? all[0])
+        : all.at(Math.min(at, all.length - 1));
+    row?.focus({ preventScroll: true });
+  }
+
+  // A row or Stop all that has the focus may go: a card answered in its chat, a turn that ends, all
+  // of it stopping. The focus stays in the Inbox, on the row that takes its place. Before the DOM
+  // changes, while what goes still has it.
+  $effect.pre(() => {
+    void [waiting, running, stoppable];
+    const had = document.activeElement;
+    if (!(had instanceof HTMLElement) || !root?.contains(had)) return;
+    const at = rowsNow().indexOf(had);
+    void tick().then(() => {
+      const now = document.activeElement;
+      if (!had.isConnected && (now === null || now === document.body)) focusRow(at);
+    });
+  });
+
+  /** "Stop all" is gone once all it asked about stops: the focus goes to the first chat that works. */
+  function focusBack(): boolean {
+    if (root?.querySelector('[data-inbox-stop-all]')) return true;
+    focusRow(-1);
+    return false;
   }
 </script>
 
@@ -139,7 +174,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of its rows) -->
-<div class="flex h-full min-h-0 flex-col surface-ground" {onkeydown} data-inbox>
+<div class="flex h-full min-h-0 flex-col surface-ground" bind:this={root} {onkeydown} data-inbox>
   <PageBody width={720}>
     <h1 class="text-page text-fg">{t('shell.tab.inbox')}</h1>
 
@@ -226,4 +261,5 @@
   {rows}
   onstop={stop}
   onclose={() => (asking = false)}
+  {focusBack}
 />
