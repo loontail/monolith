@@ -26,7 +26,7 @@
 </script>
 
 {#snippet lines(text: readonly string[], lane: number | null)}
-  <div class="py-0.5 font-mono text-code" style={lane === null ? undefined : tint(lane)}>
+  <div class="overflow-x-auto py-0.5 font-mono text-code" style={lane === null ? undefined : tint(lane)}>
     {#each text as line, i (i)}
       <div class="flex h-(--lh-code) items-center px-[18px] whitespace-pre"><VisibleText text={line} /></div>
     {:else}
@@ -43,8 +43,12 @@
 {/snippet}
 
 <!-- The space around the card is padding: a margin would collapse out of the widget, and the editor
-     would place the lines under it 12 px too high. -->
-<div class="px-[18px] py-1.5">
+     would place the lines under it 12 px too high. It stays in what is seen of the text, as wide as
+     that, while a long line scrolls the text sideways; a side's long lines scroll inside the card. -->
+<div
+  class="sticky left-(--conflict-numbers,0px) w-(--conflict-width,100%) px-[18px] py-1.5"
+  data-git-conflict-card-box
+>
   <div
     class="overflow-hidden rounded-md border border-line surface-ground font-sans text-base whitespace-normal text-fg"
     data-git-conflict-block={index}

@@ -126,12 +126,16 @@
     }
   }
 
-  /** What makes the blame another: the commit, HEAD, this file's entries in the state, its encoding. */
+  /**
+   * What makes the blame another: the commit, HEAD, this file's entries in the state, its encoding; and
+   * while the saved file differs from HEAD, every read of the state, since a write may keep its counts.
+   */
   let key = $derived.by(() => {
     const entries = repo?.detail?.files.filter((e) => e.path === path) ?? [];
     const head = repo?.detail?.brief.head.oid ?? '';
     const changes = entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join();
-    return `${rev ?? ''}|${head}|${changes}|${encoding ?? ''}`;
+    const written = rev === null && entries.length > 0 ? (repo?.version ?? 0) : '';
+    return `${rev ?? ''}|${head}|${changes}|${written}|${encoding ?? ''}`;
   });
   let readKey: string | null = null;
   let readPath: string | null = null;

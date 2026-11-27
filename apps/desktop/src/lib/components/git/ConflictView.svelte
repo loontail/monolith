@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { FileVersion } from '$lib/ipc/bindings';
+
+  const versionOf = (v: FileVersion | null | undefined): string =>
+    v ? `${v.size}:${v.mtimeMs}:${v.sha256 ?? v.tag}` : '';
+</script>
+
 <script lang="ts">
   // A file in conflict (docs/design/redesign/git.md 2.10): its text with every block of markers as a card
   // of its two sides, or, for a file without markers, one sentence and the two ways out. Mark resolved
@@ -65,16 +72,30 @@
   let busy = $state(false);
   /** Marked resolved: what the view holds was written, nothing of it is kept. */
   let resolved = false;
-  /** What was typed over the read's version before, when it was kept. */
+  /** What was typed into this read of the file and not resolved, while it is not the file's text. */
   let typed: string | null = null;
   let turn = 0;
+  /** The checkout's read the conflict was read after. */
+  let seen = -1;
 
   /** Whose text is kept: the checkout's folder and the file's path in it. */
   let owner = $derived<ConflictPlace | null>(
     repo ? { project: project ?? git.projectOf(repoId), folder: repo.view.path, path } : null,
   );
 
-  async function load(): Promise<void> {
+  /** The same file as it was read: what the editor holds of it stays. */
+  const same = (a: ConflictView, b: ConflictView) =>
+    a.kind === b.kind &&
+    a.text === b.text &&
+    a.markers === b.markers &&
+    versionOf(a.version) === versionOf(b.version) &&
+    a.current.exists === b.current.exists &&
+    a.incoming.exists === b.incoming.exists &&
+    a.current.label === b.current.label &&
+    a.incoming.label === b.incoming.label;
+
+  /** Reads the conflict; `following`: the checkout changed while it showed. */
+  async function load(following = false): Promise<void> {
     const mine = ++turn;
     const timer = setTimeout(() => {
       if (mine === turn && read === null) late = true;
@@ -83,13 +104,24 @@
       const r = await gitApi.gitConflict(repoId, path);
       if (mine !== turn) return;
       if (r.status === 'ok') {
-        const at = untrack(() => owner);
-        const version = r.data.version;
-        const kept = at && version && r.data.text !== null ? await conflictKeeper().find(at, version) : null;
-        if (mine !== turn) return;
-        typed = kept;
-        read = r.data;
+        if (!read || !same(read, r.data)) {
+          // Another text on disk: what was typed into the last one is not this file's any more.
+          if (read) forget();
+          // The first read: what was typed over this version before (this run, or a draft).
+          const at = untrack(() => owner);
+          const version = r.data.version;
+          const kept =
+            !read && at && version && r.data.text !== null ? await conflictKeeper().find(at, version) : null;
+          if (mine !== turn) return;
+          typed = kept;
+          read = r.data;
+        }
         error = null;
+      } else if (following && r.error.code === 'gone') {
+        // Resolved elsewhere (the row's menu, a terminal): the next one, or back.
+        resolved = true;
+        forget();
+        onresolved?.();
       } else if (r.error.code !== 'cancelled') error = r.error;
     } catch (e) {
       if (mine === turn) error = errorOf(e);
@@ -106,9 +138,22 @@
       error = null;
       resolved = false;
       typed = null;
+      seen = repo?.version ?? -1;
       void load();
     });
     return () => void turn++;
+  });
+
+  // The checkout was read again (a watch, the row's Take or Start over, an outside edit): the conflict may
+  // be another now. What is hidden is read when it shows.
+  $effect(() => {
+    const version = repo?.version ?? -1;
+    const shown = visible;
+    untrack(() => {
+      if (!shown || version === seen || busy || resolved) return;
+      seen = version;
+      void load(true);
+    });
   });
 
   let place = $derived(split(path));
@@ -139,6 +184,9 @@
       doc: text,
       extensions: [
         nonce ? EditorView.cspNonce.of(nonce) : [],
+        EditorView.contentAttributes.of({
+          'aria-label': t('git.conflict.label', { file: visibleText(path) }),
+        }),
         EditorState.lineSeparator.of(eolOf(breaks)),
         numbers(),
         // The numbers stand apart from the text as in the editor.
@@ -173,7 +221,7 @@
         EditorView.updateListener.of((u) => {
           if (!u.docChanged) return;
           left = u.state.field(blocksField).length;
-          keep(u.state.sliceDoc());
+          keepTyped(u.state.sliceDoc());
         }),
         darkExtension(),
         textTheme,
@@ -191,30 +239,66 @@
     return editor;
   }
 
-  /** The text of the last read; what the user typed before, when it was over the same version. */
+  /**
+   * What is typed goes to the keeper at once (FE's draft: written half a second later, and by a
+   * quit), in the file's own line breaks; the file's own text again keeps nothing.
+   */
+  function keepTyped(text: string): void {
+    const shown = read;
+    if (resolved || !shown || shown.text === null) return;
+    typed = text === shown.text ? null : text;
+    if (owner && shown.version)
+      conflictKeeper().keep(owner, { text, version: shown.version, encoding: shown.encoding }, shown.text);
+  }
+
+  /** Resolved, or another text on disk: nothing of what was typed is kept. */
+  function forget(): void {
+    typed = null;
+    if (owner) conflictKeeper().drop(owner);
+  }
+
+  /** The editor goes; what was typed into it is with the keeper already. */
+  function close(): void {
+    view?.destroy();
+    view = null;
+  }
+
+  /** The text of the last read; what the user typed over the same version, when there is any. */
   $effect(() => {
     const shown = read;
     const at = host;
-    if (!shown || shown.text === null || !at) return;
+    const on = editing;
     untrack(() => {
+      if (!on || !shown || shown.text === null || !at) {
+        if (!on) close();
+        return;
+      }
       view?.destroy();
-      view = make(typed ?? shown.text ?? '');
+      view = make(typed ?? shown.text);
     });
   });
 
-  onMount(() => () => view?.destroy());
+  onMount(() => () => close());
 
-  /** The view's text, kept until it is marked resolved (in the file's own line breaks). */
-  function keep(text: string): void {
-    const shown = read;
-    if (resolved || !owner || !shown?.version || shown.text === null) return;
-    conflictKeeper().keep(owner, { text, version: shown.version, encoding: shown.encoding }, shown.text);
-  }
-
-  /** Resolved, or changed on disk: nothing of what was typed is kept. */
-  function forget(): void {
-    if (owner) conflictKeeper().drop(owner);
-  }
+  // The cards are as wide as what is seen of the text, after its numbers, wherever a long line scrolls it.
+  $effect(() => {
+    const editor = view;
+    if (!editor) return;
+    const measure = () => {
+      const numbers = editor.dom.querySelector<HTMLElement>('.cm-gutters')?.offsetWidth ?? 0;
+      editor.dom.style.setProperty('--conflict-numbers', `${numbers}px`);
+      editor.dom.style.setProperty(
+        '--conflict-width',
+        `${Math.max(0, editor.scrollDOM.clientWidth - numbers)}px`,
+      );
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(editor.scrollDOM);
+    const gutters = editor.dom.querySelector('.cm-gutters');
+    if (gutters) sizes.observe(gutters);
+    return () => sizes.disconnect();
+  });
 
   // ---- What the strip and the keys do ----
 
@@ -269,16 +353,27 @@
     }
   }
 
-  /** The sentence of a file without markers, and its two ways out. */
+  /**
+   * The sentence of a file that has no text of two sides to edit, and its two ways out. A side that is
+   * not there (deleted, or only added on the other side) leaves the work tree with the other side's
+   * version, without markers: it is kept or deleted. Two sides that are no text are taken whole.
+   */
   let plain = $derived.by(() => {
-    if (!read || read.text !== null) return null;
+    if (!read) return null;
     const file = visibleText(place.name);
-    if (read.kind === 'deletedByUs' || read.kind === 'deletedByThem')
-      return { text: t('git.conflict.deletedFile', { file }), ways: ['keep', 'delete'] as const };
-    if (read.kind === 'bothAdded' || read.kind === 'addedByUs' || read.kind === 'addedByThem')
+    if (!read.current.exists || !read.incoming.exists) {
+      const text = t(read.kind === 'bothDeleted' ? 'git.conflict.deletedBoth' : 'git.conflict.deletedFile', {
+        file,
+      });
+      return { text, ways: ['keep', 'delete'] as const };
+    }
+    if (read.text !== null) return null;
+    if (read.kind === 'bothAdded')
       return { text: t('git.conflict.addedFile', { file }), ways: ['current', 'incoming'] as const };
     return { text: t('git.conflict.notText', { file }), ways: ['current', 'incoming'] as const };
   });
+  /** The text of both sides with its blocks, in the editor. */
+  let editing = $derived(read !== null && read.text !== null && plain === null);
   const WAY = {
     keep: 'git.conflict.keep',
     delete: 'git.conflict.delete',
@@ -301,7 +396,7 @@
       <span class="min-w-0 truncate font-semibold">{visibleText(place.name)}</span>
       <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
       <span class="flex-1"></span>
-      {#if read?.text !== null && read}
+      {#if editing}
         <IconButton
           label={t('git.conflict.previous')}
           keys={['Shift', 'F7']}
@@ -319,7 +414,7 @@
       {/if}
     </Bar>
   {/if}
-  {#if read && read.text !== null}
+  {#if editing}
     <LineStrip>
       <Button
         variant="ghost"
@@ -368,7 +463,7 @@
   {/if}
   <div
     bind:this={host}
-    class={['min-h-0 flex-1 overflow-hidden', !(read && read.text !== null) && 'hidden']}
+    class={['min-h-0 flex-1 overflow-hidden', !editing && 'hidden']}
     data-code-editor
   ></div>
 </div>
