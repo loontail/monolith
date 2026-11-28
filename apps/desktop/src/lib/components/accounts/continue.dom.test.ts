@@ -55,9 +55,9 @@ describe('the account menu of a chat', () => {
       '5 hours',
       'Week',
     ]);
-    // A short time to see, the whole of it to hear.
+    // A short time to see, the whole of it to hear; late in the day five hours on is tomorrow.
     expect(text($('[data-account-limits]'))).toMatch(
-      /^5 hours 100% \d\d:\d\d Resets at \d\d:\d\d, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
+      /^5 hours 100% \d\d:\d\d Resets (?:tomorrow )?at \d\d:\d\d, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
     );
     // No other account's figures, and it is no row again.
     expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);
