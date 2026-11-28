@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The header of a tab: what the tab puts there, and at its right end the four
-  // panel buttons, unless a panel is open and has them or the tab stands beside a page.
+  // The header of a tab: what the tab puts there, and at its right end the
+  // panel buttons (PanelButtons), unless a panel is open and has them or the tab stands beside a page.
   import type { Snippet } from 'svelte';
   import { Bar } from '$lib/components/ui';
   import { layout } from '$lib/stores';

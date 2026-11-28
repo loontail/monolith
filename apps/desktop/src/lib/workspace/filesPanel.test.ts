@@ -62,6 +62,18 @@ describe('the folder of the Files panel', () => {
     expect(wantOf(untitled, null, 'p1', () => last)).toBe(last);
     expect(wantOf(untitled, null, 'p1', none)?.scope).toEqual({ kind: 'project', id: 'p1' });
     expect(wantOf(untitled, null, null, none)).toBeNull();
+
+    // New chat: the folder its chat would start in, the draft's worktree or the project's own,
+    // never the last one shown.
+    const fresh = tab({ kind: 'new' });
+    expect(wantOf(fresh, null, 'p1', () => last)).toEqual({
+      scope: { kind: 'project', id: 'p1' },
+      prefer: ['project'],
+    });
+    expect(wantOf(fresh, null, 'p1', () => last, 'w1')).toEqual({
+      scope: { kind: 'worktree', id: 'w1' },
+      prefer: ['worktree'],
+    });
   });
 
   it('never shows a picked file as a tree, and tells wants apart', () => {

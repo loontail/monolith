@@ -1,8 +1,9 @@
 <script lang="ts">
   // The Files panel: the field "Find in files" over the tree of the folder
-  // the tab on screen belongs to, the results in place of the tree while the field has text, and the
-  // Problems and References lists. Each folder keeps its tree and its search for the run; an open
-  // panel watches its folder and looks at the checkouts in it (its marks stay fresh).
+  // the tab on screen belongs to (beside New chat the one its chat would start in), the results in
+  // place of the tree while the field has text, and the Problems and References lists. Each folder
+  // keeps its tree and its search for the run; an open panel watches its folder and looks at the
+  // checkouts in it (its marks stay fresh).
   import { tick, untrack } from 'svelte';
   import { EmptyState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -12,6 +13,7 @@
   import { files } from '$lib/workspace/files';
   import {
     chatPlaceOf,
+    draftWorktree,
     findOf,
     filesPanel,
     keepPlace,
@@ -44,7 +46,9 @@
 
   let chatPlace = $derived(chatPlaceOf(context.chat, project));
   // An unsaved new file keeps the last folder; nothing else reads it.
-  let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
+  let want = $derived(
+    project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last, draftWorktree(project)) : null,
+  );
   let place = $state.raw<PanelPlace | null>(null);
   let missing = $state(false);
   let asked = 0;

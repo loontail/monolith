@@ -57,6 +57,7 @@ import {
   type CloseOptions,
   type OpenOptions,
   type Strip,
+  type TabKind,
   type TabRef,
 } from '$lib/layout/strip';
 import type { SessionId } from '$lib/runtime/types';
@@ -65,6 +66,20 @@ import type { Lists } from './app.svelte';
 /** The right panel's views (components/shell/registry.ts `PANELS`), in the order of their buttons. */
 export const PANEL_IDS = ['agents', 'changes', 'files', 'context'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
+
+/** The panels about a chat. New chat has none yet: beside it only its project's panels show. */
+const CHAT_PANELS: ReadonlySet<PanelId> = new Set(['agents', 'context']);
+
+/** Panel `id` can show beside a tab of `kind`. */
+export function panelFits(kind: TabKind, id: PanelId): boolean {
+  return hasPanels(kind) && (kind !== 'new' || !CHAT_PANELS.has(id));
+}
+
+/** What shows beside a tab of `kind` while `id` is open: it, or Files beside New chat; null: none. */
+export function panelBeside(kind: TabKind, id: PanelId | null): PanelId | null {
+  if (id === null || !hasPanels(kind)) return null;
+  return panelFits(kind, id) ? id : 'files';
+}
 
 /** What a panel is asked to show as it opens; each panel reads its own part. */
 export interface PanelFocus {
@@ -587,9 +602,12 @@ export class LayoutStore {
 
   // ---- The right panel ----
 
-  /** The panel that shows: the open one, beside a tab that has panels. */
+  /**
+   * The panel that shows: the open one, beside a tab that has panels; beside New chat a chat's
+   * panel gives way to Files, and is there again beside the chat.
+   */
   get panelShown(): PanelId | null {
-    return hasPanels(this.active.kind) && !this.beside ? this.panel : null;
+    return this.beside ? null : panelBeside(this.active.kind, this.panel);
   }
 
   #setPanel(id: PanelId | null): void {
@@ -598,9 +616,9 @@ export class LayoutStore {
     this.#save();
   }
 
-  /** A click on a panel's button: opens it, switches to it, or closes it. */
+  /** A click on a panel's button: opens it, switches to it, or closes the one that shows. */
   togglePanel(id: PanelId): void {
-    this.#setPanel(this.panel === id ? null : id);
+    this.#setPanel(this.panelShown === id ? null : id);
   }
 
   /** Ctrl+Alt+B: closes the panel, or opens the last one; nothing beside a tab without panels. */
@@ -609,12 +627,12 @@ export class LayoutStore {
   }
 
   /**
-   * A command opens a panel. From a tab without panels the most recent tab that has them (a
-   * chat always does) comes on screen first.
+   * A command opens a panel. From a tab it does not fit the most recent tab it fits (a chat
+   * always does) comes on screen first.
    */
   openPanel(id: PanelId, focus: PanelFocus = {}): void {
-    if (!hasPanels(this.active.kind)) {
-      const at = this.#strip.recent.find((x) => this.tabs.some((t) => t.id === x && hasPanels(t.kind)));
+    if (!panelFits(this.active.kind, id)) {
+      const at = this.#strip.recent.find((x) => this.tabs.some((t) => t.id === x && panelFits(t.kind, id)));
       // Without any, the panel waits for the first one.
       if (at !== undefined) this.activate(at);
     }
