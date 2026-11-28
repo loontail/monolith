@@ -69,7 +69,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.auto': 'Auto',
   'mode.default.hint': 'Asks before edits and commands',
   'mode.acceptEdits.hint': 'Asks before commands',
-  'mode.plan.hint': 'Changes nothing',
+  'mode.plan.hint': 'Plans first and changes nothing',
   'mode.auto.hint': 'Checks each action itself',
   'mode.bypass': 'Bypass',
   'mode.bypass.hint': 'Never asks',
