@@ -2,7 +2,7 @@
 // padding, rounded, the check at the right, 2 px between two rows that stand one after the other so
 // that a lit row never touches the one beside it, the lit row by its ground alone (no ring, also under
 // the keys), the words over a group, the line, the row that adds, the rows of profiles with their
-// ring and second line. Each scene also writes `<scene>-menu.png`: the open panel and what opened it
+// ring and second line, a list that ends at the foot of its last row. Each scene also writes `<scene>-menu.png`: the open panel and what opened it
 // (with --scale=2, at twice the pixels).
 
 import { chatBox, checked, openChatMenu, openSettings, pause, press } from './lib.mjs';
@@ -15,7 +15,7 @@ const ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox
  * nothing between them (a label or a line stands 10 px and more apart), their corners, how far in
  * from the panel's edge they stand, and the look of the lit one.
  */
-const measure = (page, panelAt) =>
+const measure = (page, panelAt, rowsAt = ROWS) =>
   page.evaluate(
     ([at, rowsAt]) => {
       const panel = [...document.querySelectorAll(at)].at(-1);
@@ -32,7 +32,7 @@ const measure = (page, panelAt) =>
       }
       const lit = rows.find(
         (el) =>
-          el.matches('[data-highlighted], [aria-selected="true"]') &&
+          el.matches('[data-highlighted], [aria-selected="true"], :hover, :focus-visible') &&
           getComputedStyle(box(el)).backgroundColor !== 'rgba(0, 0, 0, 0)',
       );
       const style = lit ? getComputedStyle(lit) : null;
@@ -45,12 +45,12 @@ const measure = (page, panelAt) =>
         rows: rows.length,
       };
     },
-    [panelAt, ROWS],
+    [panelAt, rowsAt],
   );
 
 /** Throws where the panel is not drawn as every menu is. */
-async function expectLook(page, what, { lit, inset = 7, radius = '6px', panel = PANEL } = {}) {
-  const seen = await measure(page, panel);
+async function expectLook(page, what, { lit, inset = 7, radius = '6px', panel = PANEL, rows = ROWS } = {}) {
+  const seen = await measure(page, panel, rows);
   if (!seen) throw new Error(`${what}: no menu is open`);
   const problems = [];
   if (seen.gaps.length === 0) problems.push('no two rows stand one after the other');
@@ -338,7 +338,129 @@ export const scenes = {
     if (gaps.length === 0 || gaps.some((gap) => Math.abs(gap - 2) > 0.2))
       throw new Error(`the file's actions stand ${gaps.join(', ')} px apart, not 2`);
     await shootMenu(page, tools, 'menus-file', name);
+    // Under the keys an action is lit as a menu's row is: its ground, no ring.
+    await page.mouse.move(0, 0);
+    for (let i = 0; i < 20; i++) {
+      if (await page.evaluate(() => document.activeElement?.matches('[data-do="relative"]'))) break;
+      await press(page, 'Tab');
+    }
+    const look = await page.evaluate(() => {
+      const row = document.activeElement;
+      if (!row?.matches('[data-do="relative"]')) return null;
+      const style = getComputedStyle(row);
+      return {
+        lit: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
+        ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
+      };
+    });
+    if (!look) throw new Error('Tab never came to "Copy relative path"');
+    if (!look.lit || look.ring)
+      throw new Error(`an action under the keys is ${look.lit ? '' : 'not '}lit, ${look.ring ? 'with' : 'without'} a ring`);
+    await shootMenu(page, tools, 'menus-file-keys', name);
   }),
+
+  // The file's languages: eight rows and no part of a ninth, the list ending at a row's foot.
+  'menus-language': checked('menus-language', FILE, async (page, tools) => {
+    await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
+    await pause(page, 400);
+    const name = page.locator('[data-file-name]');
+    await name.click();
+    await page.locator('[data-fact="language"]').click();
+    const list = page.locator('[data-file-popover="language"] [role="listbox"]');
+    await list.locator('[data-pick-row]').nth(8).waitFor();
+    await pause(page, 300);
+    await list.locator('[data-pick-row]').nth(1).hover();
+    await pause(page, 300);
+    // In the popover's own padding, as its facts.
+    await expectLook(page, 'the languages', { inset: 15 });
+    const cut = await list.evaluate((el) => {
+      const edge = el.getBoundingClientRect();
+      const rows = [...el.querySelectorAll('[data-pick-row]')].map((row) => row.getBoundingClientRect());
+      const seen = rows.filter((row) => row.top < edge.bottom - 0.5);
+      return {
+        high: Math.round(edge.height * 10) / 10,
+        more: el.scrollHeight > el.clientHeight,
+        rows: seen.length,
+        foot: Math.round((edge.bottom - (seen.at(-1)?.bottom ?? 0)) * 10) / 10,
+      };
+    });
+    if (!cut.more) throw new Error('the languages do not scroll: no ninth row to hide');
+    if (cut.rows !== 8 || Math.abs(cut.foot) > 0.5)
+      throw new Error(`the list is ${cut.high} px high: ${cut.rows} rows show, the last ${cut.foot} px above its foot`);
+    await shootMenu(page, tools, 'menus-language', name);
+  }),
+
+  // Settings too narrow for its list beside the page: the list opens as a menu of its rows, the
+  // chosen one checked at the right, 2 px apart, lit by its ground under the pointer and the keys.
+  'menus-settings-narrow': checked(
+    'menus-settings-narrow',
+    'ref,open:working,settings:projects,narrow,proj-many',
+    async (page, tools) => {
+      const current = page.locator('[data-master-current]');
+      await current.click();
+      const panel = '[data-overlay="popover"]';
+      const rows = '[role="tab"], [data-master-add]';
+      const tabs = page.locator(`${panel} [role="tab"]`);
+      await tabs.nth(2).waitFor();
+      await pause(page, 300);
+      await tabs.nth(1).hover();
+      await pause(page, 300);
+      const hovered = ((await tabs.nth(1).textContent()) ?? '').trim();
+      await expectLook(page, 'the narrow list', { panel, rows, lit: hovered.slice(0, 30) });
+      const look = await page.evaluate((at) => {
+        const all = [...document.querySelectorAll(`${at} [role="tab"]`)];
+        const chosen = all.find((tab) => tab.getAttribute('aria-selected') === 'true');
+        const check = chosen?.querySelector(':scope > svg:last-child');
+        return {
+          heights: [...new Set(all.map((tab) => Math.round(tab.getBoundingClientRect().height)))],
+          checked: all.filter((tab) => tab.querySelector(':scope > svg:last-child')).length,
+          right: check ? Math.round(chosen.getBoundingClientRect().right - check.getBoundingClientRect().right) : null,
+          ground: chosen && !chosen.matches(':hover') ? getComputedStyle(chosen).backgroundColor : null,
+        };
+      }, panel);
+      const problems = [];
+      if (look.heights.some((h) => h !== 32)) problems.push(`rows ${look.heights.join(', ')} high, not 32`);
+      if (look.checked !== 1 || look.right !== 8)
+        problems.push(`${look.checked} rows checked, ${look.right} px from the right`);
+      if (look.ground && look.ground !== 'rgba(0, 0, 0, 0)') problems.push(`the chosen row has a ground (${look.ground})`);
+      if (problems.length > 0) throw new Error(`the narrow list: ${problems.join('; ')}`);
+      await shootMenu(page, tools, 'menus-settings-narrow', current);
+      // Under the keys: the row the keys are at is lit and has no ring.
+      await page.mouse.move(0, 0);
+      await press(page, 'ArrowDown');
+      await pause(page, 200);
+      const at = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+      await expectLook(page, 'the narrow list under the keys', { panel, rows, lit: at.slice(0, 30) });
+      await shootMenu(page, tools, 'menus-settings-narrow-keys', current);
+    },
+  ),
+
+  // The same of AI accounts: their marks are 24, as in every menu.
+  'menus-settings-narrow-accounts': checked(
+    'menus-settings-narrow-accounts',
+    'ref,open:working,settings:aiAccounts,narrow',
+    async (page, tools) => {
+      const current = page.locator('[data-master-current]');
+      await current.click();
+      const panel = '[data-overlay="popover"]';
+      const tabs = page.locator(`${panel} [role="tab"]`);
+      await tabs.nth(1).waitFor();
+      await pause(page, 300);
+      await tabs.nth(1).hover();
+      await pause(page, 300);
+      const hovered = ((await tabs.nth(1).textContent()) ?? '').trim();
+      await expectLook(page, 'the narrow accounts', {
+        panel,
+        rows: '[role="tab"], [data-master-add]',
+        lit: hovered.slice(0, 30),
+      });
+      const marks = await page
+        .locator(`${panel} [role="tab"] [data-identity]`)
+        .evaluateAll((all) => [...new Set(all.map((el) => Math.round(el.getBoundingClientRect().width)))]);
+      if (marks.length !== 1 || marks[0] !== 24) throw new Error(`the marks are ${marks.join(', ')} px, not 24`);
+      await shootMenu(page, tools, 'menus-settings-narrow-accounts', current);
+    },
+  ),
 
   // The editor's completions: rows 2 px apart, inside their panel.
   'menus-completion': checked('menus-completion', 'ref,open:working,tabs:git=atlas+untitled=atlas', async (page, tools) => {
