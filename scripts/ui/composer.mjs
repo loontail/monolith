@@ -55,19 +55,34 @@ const openChip = async (page, name) => {
   await pause(page, 400);
 };
 
-/** The level the focus is at: its name, whether it is lit (a ground of its own), and whether it has a ring. */
-const litLevel = (page) =>
+/** The current level's ground, with any tint over it, while the focus is elsewhere. */
+const restingLevel = (page) =>
   page.evaluate(() => {
+    const at = document.querySelector('[role="menu"][data-state="open"] [data-menu-segments] [aria-checked="true"]');
+    if (!at) return null;
+    const look = getComputedStyle(at);
+    return `${look.backgroundColor} ${look.backgroundImage}`;
+  });
+
+/**
+ * The level the focus is at: its name, whether it is lit (a ground of its own; the current one, a
+ * ground other than its `resting` one), and whether it has a ring.
+ */
+const litLevel = (page, resting = null) =>
+  page.evaluate((rest) => {
     const at = document.activeElement;
     if (!(at instanceof HTMLElement) || !at.closest('[data-menu-segments]')) return { name: null };
     const look = getComputedStyle(at);
+    const ground = `${look.backgroundColor} ${look.backgroundImage}`;
     const checked = at.getAttribute('aria-checked') === 'true';
     return {
       name: at.textContent?.trim(),
-      lit: checked || (at.hasAttribute('data-highlighted') && look.backgroundColor !== 'rgba(0, 0, 0, 0)'),
+      lit:
+        at.hasAttribute('data-highlighted') &&
+        (checked ? rest !== null && ground !== rest : look.backgroundColor !== 'rgba(0, 0, 0, 0)'),
       ring: look.outlineStyle !== 'none' && parseFloat(look.outlineWidth) > 0,
     };
-  });
+  }, resting);
 
 /** Where the open menu, the line under its switch, the model plate and the composer's field stand. */
 const menuBoxes = (page, within) =>
@@ -127,18 +142,34 @@ export const scenes = {
     await pause(page, 300);
     same('the lit level', await litLevel(page), { name: 'Max', lit: true, ring: false });
   }),
+  // The keys come into the switch on the current level, and it shows they are there: its ground
+  // takes the tint of a lit row.
   'composer-effort-keys': checked('composer-effort-keys', done(), async (page) => {
     await page.locator('[data-chip="model"]').focus();
     await page.keyboard.press('Enter');
     await pause(page, 400);
+    const rest = await restingLevel(page);
     await page.keyboard.press('End');
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowUp');
-    await pause(page, 200);
-    same('Up comes in on', (await litLevel(page)).name, 'Medium');
+    await pause(page, 300);
+    same('Up comes in on', await litLevel(page, rest), { name: 'Medium', lit: true, ring: false });
     await page.keyboard.press('ArrowRight');
     await pause(page, 300);
-    same('the lit level', await litLevel(page), { name: 'High', lit: true, ring: false });
+    same('the lit level', await litLevel(page, rest), { name: 'High', lit: true, ring: false });
+  }),
+  // Opened by a click, then Down past the models: the keys are at the current level, and it says so.
+  'composer-effort-keys-in': checked('composer-effort-keys-in', done(), async (page) => {
+    await openChip(page, 'Model');
+    const rest = await restingLevel(page);
+    const models = await page.locator('[role="menu"][data-state="open"] [data-menu-scroll] [role="menuitemradio"]').count();
+    const at = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[role="menu"][data-state="open"] [data-menu-scroll] [role="menuitemradio"]')];
+      return rows.indexOf(document.activeElement);
+    });
+    for (let i = at; i < models; i++) await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+    same('the keys are at', await litLevel(page, rest), { name: 'Medium', lit: true, ring: false });
   }),
   // The window at its smallest: the models scroll, the switch and its line stay in the menu.
   'composer-model-menu-min': checked('composer-model-menu-min', done(), async (page, tools) => {

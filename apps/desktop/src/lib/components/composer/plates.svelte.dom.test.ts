@@ -74,6 +74,8 @@ const segment = (name: string) => {
   return el;
 };
 const hint = () => one('[data-segments-hint]').textContent?.trim();
+/** The current level under the keys: the tint of a lit row over its own ground. */
+const KEYED_CURRENT = '[&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover';
 
 afterEach(cleanup);
 
@@ -130,10 +132,15 @@ describe('the model plate', () => {
     one('[data-chip="model"]').focus();
     await press('Enter');
     expect(focused()).toContain('Opus 5.5');
+    // At rest the current level has its own ground; the keys at it tint that ground (no ring).
+    expect(segment('Medium').hasAttribute('data-highlighted')).toBe(false);
+    expect(segment('Medium').className).toContain(KEYED_CURRENT);
     // Down past the last model: the current level, not the first one.
     await press('ArrowDown');
     await press('ArrowDown');
     expect(focused()).toBe('Medium');
+    expect(segment('Medium').getAttribute('aria-checked')).toBe('true');
+    expect(segment('Medium').hasAttribute('data-highlighted')).toBe(true);
     await press('ArrowRight');
     expect(focused()).toBe('High');
     expect(hint()).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
