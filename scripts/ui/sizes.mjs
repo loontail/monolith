@@ -208,6 +208,8 @@ export const LAYER_SIZES = {
   acc: {
     'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 279.3, radius: 12, pad: '6px' },
     'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+  // The marks of accounts and Git profiles beside their two lines.
+  'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
     'the row that adds': { at: '[role="menuitem"]', h: 32 },
   },
   webm: {
@@ -252,6 +254,8 @@ export const LAYER_SIZES = {
 export const MENU_SIZES = {
   'the menu': { at: '[data-overlay="menu"]', radius: 12 },
   'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+  // The marks of accounts and Git profiles beside their two lines.
+  'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
   'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },
   'the row that adds': { at: '[role="menuitem"]', h: 32 },
 };

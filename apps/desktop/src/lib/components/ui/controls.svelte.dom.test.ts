@@ -571,7 +571,7 @@ describe('a select', () => {
   });
 
   it('draws a choice’s mark at the size of its place', async () => {
-    // An account's avatar: 18 on the button and in a row of one line, 26 in a row of two.
+    // An account's avatar: 18 on the button and in a row of one line, 24 in a row of two.
     const mark = createRawSnippet((value: () => string, size: () => number) => ({
       render: () => `<i data-mark="${value()}" data-size="${size()}"></i>`,
     }));
@@ -583,7 +583,7 @@ describe('a select', () => {
     const sizes = (root: ParentNode) =>
       all(root, '[data-mark]').map((i) => `${i.dataset.mark} ${i.dataset.size}`);
     expect(sizes(button)).toEqual(['p 18']);
-    expect(sizes(menu)).toEqual(['p 26', 't 18']);
+    expect(sizes(menu)).toEqual(['p 24', 't 18']);
   });
 
   it('opens on its choice, and a pick chooses', async () => {
