@@ -136,10 +136,8 @@
               {t('line.stopped')}
             {:else if line.kind === 'answeredBy'}
               {t('line.answeredBy', { model: line.item.model ?? '' })}
-            {:else if line.kind === 'restart'}
-              {t('line.approvalsAgain')}
             {:else}
-              <VisibleText text={line.item.text} />
+              {t('line.approvalsAgain')}
             {/if}
           </span>
         </p>
