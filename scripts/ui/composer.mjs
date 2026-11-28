@@ -25,14 +25,17 @@ import { checkComposer } from './sizes.mjs';
 /** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
- * New chat (round two, 11 C): the field of 760 x 82 with three lines, and under it the row of the
- * project and account chips and the plates (a hidden chat's composer is on the page too).
+ * New chat (round two, 11 C and 12 C): where a chat has its composer, a chat's field of 700 x 48 with
+ * one line and under it the row of plates (a hidden chat's composer is on the page too); the
+ * project's and the branch's plates in the header.
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 760, h: 82, radius: 14 },
+  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 48.25, radius: 14 },
+  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 82.25 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
-  'project-chip': { w: 84, h: 30, text: true },
+  'project-plate': { h: 26, text: true },
+  'start-plate': { h: 26, text: true },
   'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
   'the mode plate': { at: `${IN_NEW} [data-chip="mode"]`, w: 84.8, h: 28, radius: 8, text: true },
   'the Ultracode switch': { at: `${IN_NEW} [data-chip="ultracode"]`, w: 90.4, h: 28, radius: 8, text: true },
@@ -129,8 +132,9 @@ export const scenes = {
   ...ref('work', { sizes: WORKING }),
   ...ref('limit', { sizes: CHAT }),
 
-  // The pickers: upwards in a chat, over the field, downwards in New chat. The model plate has the
-  // effort under the models: the line under the switch says what the level under the pointer does.
+  // The pickers: upwards, over the field, in a chat and in New chat, whose composer is where a chat's
+  // is. The model plate has the effort under the models: the line under the switch says what the
+  // level under the pointer does.
   'composer-model-menu': mock(done(), (page) => openChip(page, 'Model')),
   'composer-mode-menu': mock(done(), (page) => openChip(page, 'Permission mode')),
   'composer-effort-hint': checked('composer-effort-hint', done(), async (page) => {
@@ -290,6 +294,7 @@ export const scenes = {
     await pause(page, 500);
   }),
   'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
+  'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
   // Downwards under the plate, or where that has no room over the field: never on it.
   'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
     await openChip(page, 'Model');
@@ -491,6 +496,152 @@ export const scenes = {
   'new-missing-refused': mock(`${NEW_CHAT},proj-missing,proj-refused`, async (page) => {
     await page.getByRole('button', { name: 'Locate', exact: true }).click();
     await pause(page, 900);
+  }),
+  // The project's Files beside New chat from the start (its header has the project's two panel
+  // buttons): a file opens in a tab of the project's set before anything is written, and no chat
+  // starts.
+  'new-files': checked('new-files', NEW_CHAT, async (page) => {
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').waitFor();
+    same(
+      'the panel buttons',
+      await page
+        .locator('[data-panel] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
+      ['changes', 'files'],
+    );
+    const chats = await page.locator('[data-side-row^="chat:"]').count();
+    const names = () =>
+      page
+        .locator('[data-tab-strip] [role="tab"]')
+        .evaluateAll((all) => all.map((tab) => tab.textContent?.replace(/\s+/gu, ' ').trim()));
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
+    await pause(page, 900);
+    // The project's set: New chat at its head, then the project's documents, the file last.
+    same('the tabs', await names(), ['New chat', 'Git: atlas', 'README.md']);
+    same('the chats', await page.locator('[data-side-row^="chat:"]').count(), chats);
+  }),
+  // A chat had Agents open: New chat has its own panel, Files, which stays as a file opens from it;
+  // the chat has Agents again.
+  'new-files-after-agents': checked('new-files-after-agents', working('panel:agents'), async (page) => {
+    const shown = () => page.locator('[data-panel]').getAttribute('data-panel');
+    const buttons = () =>
+      page
+        .locator('[data-panel] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton));
+    await page.locator('[data-panel="agents"]').waitFor();
+    await page.keyboard.press('Control+KeyN');
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').waitFor();
+    same('beside New chat', await shown(), 'files');
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
+    await pause(page, 900);
+    same('the tabs', await page.locator('[data-tab-strip] [role="tab"]').count(), 2);
+    same('beside its file', [await shown(), await buttons()], ['files', ['changes', 'files']]);
+    await page.locator('[data-side-row="chat:working"]').click();
+    await pause(page, 700);
+    same('beside the chat', await shown(), 'agents');
+  }),
+  // A common window with Files beside: the plates keep their names, the account gives way to its mark
+  // first; wider, its words come back.
+  'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
+    await resize(1120, 760);
+    await page.locator('[data-files-panel]').waitFor();
+    await pause(page, 900);
+    const names = () =>
+      page
+        .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+        .evaluateAll((all) =>
+          all.map((el) => (el.scrollWidth <= el.clientWidth + 1 ? el.textContent?.trim() : 'cut')),
+        );
+    const words = () => page.locator('[data-new-chat] [data-account-words]').count();
+    same('the plates', await names(), ['atlas', 'main']);
+    same('the account', await words(), 0);
+    await shot('new-1120-mark');
+    await resize(1440, 900);
+    await pause(page, 600);
+    same('wide, the plates', await names(), ['atlas', 'main']);
+    same('wide, the account', await words(), 1);
+  }),
+  // The least room Files leaves the header (the panel at its widest beside the narrowest window that
+  // has it beside): each plate keeps the first characters of its name, and nothing goes past the
+  // header's end.
+  'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
+    await resize(1100, 700);
+    await page.locator('[data-files-panel]').waitFor();
+    await pause(page, 600);
+    const edge = await page.locator('[data-panel] [role="separator"]').boundingBox();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(edge.x - 300, edge.y + edge.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await pause(page, 600);
+    const kept = await page
+      .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+      .evaluateAll((all) => all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)));
+    same('the plates keep their first characters', kept, kept.map(() => true));
+    same(
+      'within the header',
+      await page
+        .locator('[data-new-chat] [data-header]')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+  }),
+  // The smallest window: Files would float over the field, so only its buttons show; opened, it
+  // floats, and a click into the field puts it away without closing it for a wide window.
+  'new-narrow': checked('new-narrow', 'ref,open:working,narrow,tabs:new=atlas', async (page, { resize, shot }) => {
+    await homeBox(page).waitFor();
+    await pause(page, 900);
+    await shot('new-narrow-start');
+    same('the panel', await page.locator('[data-panel]').count(), 0);
+    same(
+      'its buttons',
+      await page
+        .locator('[data-new-chat] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
+      ['changes', 'files'],
+    );
+    const send = await page.locator('[data-new-chat] [data-send]').boundingBox();
+    same(
+      'Send is not covered',
+      await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-send]') != null,
+        [send.x + send.width / 2, send.y + send.height / 2],
+      ),
+      true,
+    );
+    await page.locator('[data-new-chat] [data-panel-button="files"]').click();
+    await page.locator('[data-panel="files"][data-panel-floating]').waitFor();
+    await shot('new-narrow-opened');
+    // At its left end: the panel floats over the rest of it.
+    await homeBox(page).click({ position: { x: 24, y: 8 } });
+    await pause(page, 400);
+    same('put away', await page.locator('[data-panel]').count(), 0);
+    await resize(1440, 900);
+    await page.locator('[data-panel="files"]:not([data-panel-floating])').waitFor();
+  }),
+  // Files beside New chat stays beside the chat Send starts: nothing on screen changes.
+  'new-send-keeps-files': checked(
+    'new-send-keeps-files',
+    working('panel:agents,tabs:new=atlas'),
+    async (page) => {
+      await page.locator('[data-panel="files"]').waitFor();
+      await startFromHome(page, 'Map the session runtime', 1500);
+      await page.locator('[data-new-chat]').waitFor({ state: 'hidden' });
+      same('beside the chat', await page.locator('[data-panel]').getAttribute('data-panel'), 'files');
+    },
+  ),
+  // Where it starts with a worktree: each says where its folder is, New worktree closes the list.
+  'new-start-worktrees': mock('worktree', (page) => openChip(page, 'Starts in')),
+  // A worktree picked from the branch's plate: the plate says its branch, Files shows its folder.
+  'new-worktree-start': checked('new-worktree-start', 'worktree,panel:files', async (page) => {
+    await openChip(page, 'Starts in');
+    await page.getByRole('option', { name: /cedar-3f2/u }).click();
+    await pause(page, 900);
+    same(
+      'the branch plate',
+      await page.locator('[data-chip="start"]').getAttribute('aria-label'),
+      'Starts in: cedar-3f2',
+    );
   }),
   // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
   'new-worktree': mock('worktree', async (page) => {

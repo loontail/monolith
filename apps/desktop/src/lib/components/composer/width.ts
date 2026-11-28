@@ -8,10 +8,10 @@ const KEY = Symbol('composer-width');
 
 /**
  * Under these widths of the composer's content the model plate drops its effort level, the
- * Ultracode switch is its ring only, the context figure its percentage only, and New chat's account
- * its avatar only. Whatever is still too long is cut at its end.
+ * Ultracode switch is its ring only and the context figure its percentage only. Whatever is still
+ * too long is cut at its end.
  */
-export const NARROW = { level: 480, ultracode: 420, context: 380, account: 640 } as const;
+export const NARROW = { level: 480, ultracode: 420, context: 380 } as const;
 
 /** The composer gives its plates its width, px. */
 export function provideWidth(width: () => number): void {

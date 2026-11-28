@@ -6,14 +6,14 @@
   import { Folder, Git } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
+  import type { PanelChat } from '$lib/git/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
 
   interface Props {
     projectId: string;
     where: 'tab' | 'panel';
-    /** The chat of the first tab (panel). */
-    chat?: SessionListItem | null;
+    /** The panel's chat (`PanelContext.checkout`). */
+    chat?: PanelChat | null;
     offset: number;
     alignOffset: number;
     trigger: Snippet<[{ props: Record<string, unknown> }]>;

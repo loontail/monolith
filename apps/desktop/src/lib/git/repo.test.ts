@@ -310,6 +310,12 @@ describe('a chat in a worktree', () => {
     expect(projects.view('p1', 'panel', chat)?.id).toBe(REPO_ID);
     projects.pick('p1', 'wt', chat);
     expect(projects.view('p1', 'panel', chat)?.id).toBe('wt');
+    // New chat's chat to be, in the worktree its draft picked: the same.
+    const draft = { session: { id: 'new', projectId: 'p1', worktreeId: 'w1' } };
+    expect(projects.view('p1', 'panel', draft)?.id).toBe('wt');
+    expect(projects.view('p1', 'panel', { session: { ...draft.session, worktreeId: null } })?.id).toBe(
+      REPO_ID,
+    );
   });
 });
 

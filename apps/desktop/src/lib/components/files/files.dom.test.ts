@@ -112,7 +112,8 @@ describe('the tree by keys', () => {
       null,
     );
     tree.show(ROOT);
-    // Asked before the tree shows: the panel opens on it.
+    // Asked before the tree shows: the panel opens on it (New chat's, here).
+    layout.closePanel();
     filesPanel.showFolder(ROOT.path, 'apps/desktop');
     show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
     await settle();
@@ -127,7 +128,7 @@ describe('the tree by keys', () => {
     expect([...tree.selected]).toEqual(['apps/desktop']);
     expect(at().fileRow).toBe('apps/desktop');
     expect(filesPanel.revealing).toBeNull();
-    expect(layout.panel).toBe('files');
+    expect(layout.newPanel).toEqual({ id: 'files', open: true });
     // Another root's folder waits for its own tree.
     filesPanel.showFolder('D:\\other', 'x');
     await settle();

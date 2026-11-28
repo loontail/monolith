@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The four buttons of the right panel: in the header of the tab while no panel is
-  // open, else in the panel's own, always 8 px from the same corner.
+  // The buttons of the right panel: in the header of the tab while no panel is
+  // open, else in the panel's own, always 8 px from the same corner. Four in a chat's set of tabs; in
+  // New chat's, which has no chat yet, the project's two.
   import { PanelButton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
@@ -11,6 +12,7 @@
   const t = i18n.t;
 
   let context = $derived(panelContext());
+  let shown = $derived(PANELS.filter((panel) => layout.fits(panel.id)));
 
   function toggle(id: PanelId): void {
     layout.togglePanel(id);
@@ -20,7 +22,7 @@
 </script>
 
 <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('shell.panel.buttons')}>
-  {#each PANELS as panel (panel.id)}
+  {#each shown as panel (panel.id)}
     <PanelButton
       label={t(panel.label)}
       icon={panel.icon}

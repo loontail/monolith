@@ -42,6 +42,14 @@ const AT_ONCE = 4;
 
 const NO_FILES: readonly ChangeEntry[] = [];
 
+/**
+ * The chat whose checkout the panel shows: a chat, or the one New chat would start (in the worktree
+ * its draft picked). Only its id, project and worktree count.
+ */
+export interface PanelChat {
+  readonly session: Pick<SessionListItem['session'], 'id' | 'projectId' | 'worktreeId'>;
+}
+
 export interface GitProject {
   /** Null until the first answer. */
   readonly folder: FolderState | null;
@@ -345,15 +353,15 @@ export class GitProjects {
     return plain.find((r) => r.kind === 'root') ?? plain.find((r) => r.problem === null) ?? plain[0] ?? null;
   }
 
-  /** The worktree of the chat on the first tab, when it runs in one. */
-  worktreeOf(id: string, chat: SessionListItem | null | undefined): RepoView | null {
+  /** The worktree of the panel's chat, when it runs in one. */
+  worktreeOf(id: string, chat: PanelChat | null | undefined): RepoView | null {
     const worktree = chat?.session.projectId === id ? chat.session.worktreeId : null;
     if (!worktree) return null;
     return this.project(id).repos.find((r) => r.worktree?.worktreeId === worktree) ?? null;
   }
 
   /** The checkout a view shows, also one that cannot be opened; null: there is none. */
-  view(id: string, where: 'tab' | 'panel', chat?: SessionListItem | null): RepoView | null {
+  view(id: string, where: 'tab' | 'panel', chat?: PanelChat | null): RepoView | null {
     const p = this.project(id);
     if (where === 'tab' && p.inTab !== null) {
       const view = p.repos.find((r) => r.id === p.inTab) ?? this.repo(p.inTab)?.view;
@@ -370,7 +378,7 @@ export class GitProjects {
   }
 
   /** The state of the checkout a view shows; null when there is none, or it cannot be opened. */
-  shown(id: string, where: 'tab' | 'panel', chat?: SessionListItem | null): RepoState | null {
+  shown(id: string, where: 'tab' | 'panel', chat?: PanelChat | null): RepoState | null {
     const view = this.view(id, where, chat);
     return view && view.problem === null ? (this.repo(view.id) ?? null) : null;
   }
@@ -436,7 +444,7 @@ export class GitProjects {
   }
 
   /** The panel and the tab show this repository; in the panel of a worktree's chat only that chat's. */
-  pick(id: string, repoId: string, chat?: SessionListItem | null): void {
+  pick(id: string, repoId: string, chat?: PanelChat | null): void {
     const view = this.project(id).repos.find((r) => r.id === repoId);
     if (!view) return;
     const worktree = this.worktreeOf(id, chat);

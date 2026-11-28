@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Changes panel: the real state of the project's repository, whatever
-  // chat is open; of a chat in a worktree that worktree. The repository and the branch are chosen over
-  // it, and Pull and Push stand beside them.
+  // chat is open; of a chat in a worktree that worktree, as beside New chat the worktree its draft
+  // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them.
   import { Button, EmptyState, Spinner, Tip } from '$lib/components/ui';
   import { Branch, Folder, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -27,7 +27,7 @@
     if (projectId) return git.attach(projectId);
   });
 
-  let chat = $derived(context.chat);
+  let chat = $derived(context.checkout ?? context.chat);
   let view = $derived(projectId ? git.view(projectId, 'panel', chat) : null);
   let repo = $derived(projectId ? git.shown(projectId, 'panel', chat) : null);
   $effect(() => repo?.look('panel'));

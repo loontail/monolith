@@ -158,6 +158,8 @@ export const COMMANDS: readonly Command[] = [
       icon: panel.icon,
       words: 'panel',
       ...(action ? { action } : {}),
+      // Not beside New chat, which has no chat yet, for a chat's own panel.
+      shown: () => layout.available(panel.id),
       // As its keys do.
       run: () => (action ? void runAction(action) : layout.openPanel(panel.id)),
     };

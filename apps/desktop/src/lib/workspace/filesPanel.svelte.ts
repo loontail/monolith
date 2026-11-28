@@ -3,11 +3,11 @@
 // what they need of the app (open editors, notices, the history), and the keys that walk the
 // results from anywhere (F4, Shift F4).
 
-import type { RootInfo, RootKind, SearchOverlay, SessionId, WsScope } from '$lib/ipc/bindings';
+import type { RootInfo, RootKind, SearchOverlay, SessionId, WorktreeId, WsScope } from '$lib/ipc/bindings';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { TabRef, TabTarget } from '$lib/layout/strip';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-import { layout, notices, worktrees } from '$lib/stores';
+import { layout, notices, sessions as chats, worktrees } from '$lib/stores';
 import { workspace } from '$lib/workspace';
 import { files } from './files';
 import { remember } from './find/history';
@@ -49,21 +49,30 @@ export function chatPlaceOf(chat: SessionListItem | null, project: string | null
   return { id: chat.session.id, projectId: chat.session.projectId, worktree };
 }
 
+/** The worktree New chat's draft starts in, in `project`; null: the project's own folder. */
+export const draftWorktree = (project: string | null): WorktreeId | null => chats.home.worktreeFor(project);
+
 /**
- * The folder whose tree shows. The panel shows beside chats, files and documents only:
+ * The folder whose tree shows. The panel shows beside chats, New chat, files and documents only:
  * a file tab's root; a chat's worktree, else its working folder when that is a root,
- * else the project's; an unsaved new file keeps the last one shown.
+ * else the project's; New chat's the folder its chat would start in (`draft`: the worktree its draft
+ * picked); an unsaved new file keeps the last one shown.
  */
 export function wantOf(
   tab: TabRef | null,
   chat: ChatPlace | null,
   project: string | null,
   last: () => RootWant | null,
+  draft: WorktreeId | null = null,
 ): RootWant | null {
   if (tab?.kind === 'file' && tab.target)
     return { scope: tab.target.scope, base: tab.target.base, prefer: ['project'] };
   if ((tab?.kind === 'chat' || tab?.kind === 'doc') && chat)
     return { scope: { kind: 'chat', id: chat.id }, base: chat.worktree ?? undefined, prefer: CHAT_ROOTS };
+  if (tab?.kind === 'new' && project)
+    return draft
+      ? { scope: { kind: 'worktree', id: draft }, prefer: ['worktree'] }
+      : { scope: { kind: 'project', id: project }, prefer: ['project'] };
   const kept = last();
   if (kept) return kept;
   return project ? { scope: { kind: 'project', id: project }, prefer: ['project'] } : null;
@@ -131,7 +140,13 @@ export async function treeShows(
   base: string,
 ): Promise<boolean> {
   if (!project) return false;
-  const want = wantOf(layout.active, chatPlaceOf(chat, project), project, () => filesPanel.last);
+  const want = wantOf(
+    layout.active,
+    chatPlaceOf(chat, project),
+    project,
+    () => filesPanel.last,
+    draftWorktree(project),
+  );
   const place = want ? await placeFor(want, project).catch(() => null) : null;
   return place !== null && place.root.path.toLowerCase() === base.toLowerCase();
 }

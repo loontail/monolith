@@ -640,8 +640,8 @@ describe('storage', () => {
 });
 
 describe('the right panel', () => {
-  it('shows beside chats, files and documents only', () => {
+  it('shows beside chats, New chat, files and documents only', () => {
     const kinds = ['chat', 'new', 'inbox', 'file', 'doc', 'git', 'browser'] as const;
-    expect(kinds.filter(hasPanels)).toEqual(['chat', 'file', 'doc']);
+    expect(kinds.filter(hasPanels)).toEqual(['chat', 'new', 'file', 'doc']);
   });
 });
