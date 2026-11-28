@@ -238,6 +238,16 @@ const pull = (number: number, title: string, state: PrList['items'][number]['sta
 
 const NO_PRS: PrList = { state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] };
 
+/** The picture a connected host gives of Sam: a head and shoulders on a colour, drawn here. */
+const SAM_PICTURE = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+    '<rect width="64" height="64" fill="#3d6b8f"/>' +
+    '<path d="M8 64c2-15 12-22 24-22s22 7 24 22z" fill="#e3e9ee"/>' +
+    '<circle cx="32" cy="27" r="12" fill="#e9bf98"/>' +
+    '<path d="M19 26c0-10 6-15 13-15s13 5 13 14c-4-4-8-5-13-5s-9 2-13 6z" fill="#4a2f1e"/>' +
+    '</svg>',
+)}`;
+
 const viewOf = (over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>): RepoView => ({
   key: `${over.path.toLowerCase()}\\.git`,
   rel: '',
@@ -1654,6 +1664,17 @@ class MockGit {
           if (prs === 'scope')
             return { ...NO_PRS, label: 'mergeRequests', state: { kind: 'scope', host: 'GitLab' } };
           return prs === 'none' ? NO_PRS : repo.prs;
+        });
+      },
+      gitAvatars: async (id, asks) => {
+        await wait(40);
+        // A repository on a connected host has Sam's picture there; Kim has none of their own.
+        return at(id, (repo) => {
+          const connected = repo.content.remotes.some((r) => r.hostId !== null);
+          return asks.map((a) => ({
+            email: a.email,
+            image: connected && a.email === SAM.email ? SAM_PICTURE : null,
+          }));
         });
       },
       gitPublishOptions: async (id) => {

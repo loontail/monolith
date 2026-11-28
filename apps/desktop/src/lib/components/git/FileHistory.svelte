@@ -230,6 +230,7 @@
           {#if cell}
             <GraphRow
               id={idOf(i)}
+              repo={repoId}
               commit={commitOf(row)}
               cells={cell}
               {lanes}

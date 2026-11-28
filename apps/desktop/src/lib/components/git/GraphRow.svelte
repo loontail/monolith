@@ -6,6 +6,7 @@
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Tip as RefTip } from '$lib/git/api';
+  import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
@@ -20,6 +21,8 @@
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'onclick'> {
     id: string;
+    /** The repository: its connected host gives the authors' pictures. Without it, their letters. */
+    repo?: string;
     commit: GraphCommit | null;
     cells: CellRow;
     lanes: number;
@@ -39,6 +42,7 @@
 
   let {
     id,
+    repo,
     commit,
     cells,
     lanes,
@@ -64,14 +68,25 @@
     if (tips.length > LISTED) listed.push(t('git.ref.more', { count: tips.length - LISTED }));
     return listed.join('\n');
   });
+  /** The author the row stands for: not of a merge (a dot) or a stash. */
+  let author = $derived(commit && !commit.stash && commit.parents.length <= 1 ? commit.author : null);
+  // A row that is drawn asks for its author's picture.
+  $effect(() => {
+    if (repo && commit && author?.email) avatars.want(repo, author.email, commit.id);
+  });
   let node = $derived<GraphNode>(
     commit === null
       ? { kind: 'work' }
       : commit.stash
         ? { kind: 'stash' }
-        : commit.parents.length > 1
+        : !author
           ? { kind: 'merge' }
-          : { kind: 'commit', name: commit.author.name, email: commit.author.email },
+          : {
+              kind: 'commit',
+              name: author.name,
+              email: author.email,
+              face: repo ? avatars.of(repo, author.email) : null,
+            },
   );
 
   const pillKind = (label: RefLabel) =>

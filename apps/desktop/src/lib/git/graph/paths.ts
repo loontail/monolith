@@ -39,7 +39,13 @@ export type GraphNode =
   | { readonly kind: 'work' }
   | { readonly kind: 'stash' }
   | { readonly kind: 'merge' }
-  | { readonly kind: 'commit'; readonly name: string; readonly email: string };
+  | {
+      readonly kind: 'commit';
+      readonly name: string;
+      readonly email: string;
+      /** Their picture from the repository's connected host; else their letters. */
+      readonly face?: string | null;
+    };
 
 /** There are six lane colours. */
 export const laneColor = (lane: number): string => `var(--lane-${lane % 6})`;

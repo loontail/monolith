@@ -213,6 +213,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitLocate: (_root, path) => ok({ kind: 'found', repo: REPO_ID, path }),
     gitPrs: () => ok({ state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] }),
     gitPublishOptions: () => ok({ hosts: [], name: 'atlas' }),
+    gitAvatars: (_repo, asks) => ok(asks.map((a) => ({ email: a.email, image: null }))),
     gitOp: () => ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null }),
     gitOpCancel: () => ok(null),
     gitOutput: () => refused('gone'),

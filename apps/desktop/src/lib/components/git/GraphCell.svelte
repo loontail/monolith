@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The lanes of one row of the graph and what stands on its lane: a commit's author as their letters
-  // on their colour in a ring of the lane's (the user's own profile has its own), a merge as a dot, a
-  // stash as a box, the uncommitted changes as a dashed ring. Lanes wider than the column move with
-  // the column's scroll (`--graph-x`).
+  // The lanes of one row of the graph and what stands on its lane: a commit's author in a ring of the
+  // lane's colour, as their picture from the connected host or else their letters on their colour (the
+  // user's own profile has its own), a merge as a dot, a stash as a box, the uncommitted changes as a
+  // dashed ring. Lanes wider than the column move with the column's scroll (`--graph-x`).
   import { Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -31,6 +31,9 @@
   let x = $derived(nodeX(lane));
   let color = $derived(laneColor(lane));
 
+  /** A picture that could not be shown: the letters stand instead. */
+  let broken = $state<string | null>(null);
+
   let author = $derived.by(() => {
     if (node.kind !== 'commit') return null;
     const profile = gitProfiles.ofEmail(node.email);
@@ -40,6 +43,7 @@
       ground,
       ink: inkOn(ground),
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
+      face: node.face && node.face !== broken ? node.face : null,
     };
   });
 </script>
@@ -76,14 +80,19 @@
             {...props}
             role="img"
             aria-label={author.who}
-            class="mark avatar"
+            class={['mark avatar', author.face && 'pictured']}
             style:left="{x - 11}px"
             style:border-color={color}
             style:background-color={author.ground}
             style:color={author.ink}
             data-letters={author.letters}
             data-git-node="commit"
-          ></span>
+          >
+            {#if author.face}
+              {@const face = author.face}
+              <img src={face} alt="" draggable="false" onerror={() => (broken = face)} data-git-face />
+            {/if}
+          </span>
         {/snippet}
       </Tip>
     {:else if node.kind === 'stash'}
@@ -136,6 +145,15 @@
   }
   .avatar::before {
     content: attr(data-letters);
+  }
+  .avatar.pictured::before {
+    content: none;
+  }
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    object-fit: cover;
   }
   .stash {
     top: 6px;

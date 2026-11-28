@@ -371,6 +371,7 @@
                 {#if cell && (row < lead || commit)}
                   <GraphRow
                     id={idOf(row)}
+                    repo={repo.id}
                     {commit}
                     cells={cell}
                     lanes={graph.lanes}

@@ -6,6 +6,8 @@
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
 import type {
+  AvatarAsk as AvatarAskOf,
+  AvatarFace_Serialize,
   ChangeEntry_Serialize,
   CommandError_Serialize,
   CommitView_Serialize,
@@ -59,6 +61,7 @@ export type GitApi = Pick<
   | 'gitLocate'
   | 'gitPrs'
   | 'gitPublishOptions'
+  | 'gitAvatars'
   | 'gitOp'
   | 'gitOpCancel'
   | 'gitOutput'
@@ -117,6 +120,8 @@ export type RemoteGroup = RemoteGroup_Serialize;
 export type TagRef = TagRef_Serialize;
 export type WorktreeRef = WorktreeRef_Serialize;
 export type StashRef = StashRef_Serialize;
+export type AvatarAsk = AvatarAskOf;
+export type AvatarFace = AvatarFace_Serialize;
 export type CommitView = CommitView_Serialize;
 export type DiffSource = DiffSource_Deserialize;
 export type FileDiff = FileDiff_Serialize;

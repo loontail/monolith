@@ -1,7 +1,8 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
 // block scroll with the files; the pill of several names lists them one a line, a branch here and on
-// a remote is one pill, an author stands on the lane.
+// a remote is one pill, an author stands on the lane, as their picture from the connected host or
+// their letters.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -126,6 +127,24 @@ describe('the graph', () => {
     const clean = await rows('ref,git-clean');
     expect(clean[0]?.dataset.gitRow).toHaveLength(40);
     expect(all('[data-git-node="work"]')).toHaveLength(0);
+  });
+
+  it('draws an author by their picture from the connected host, one without one by their letters', async () => {
+    await rows('ref');
+    // The rows drawn ask for their authors a moment later.
+    for (let i = 0; i < 20 && all('[data-git-face]').length === 0; i++) await settle();
+    const marks = (email: string) =>
+      all('[data-git-node="commit"]').filter((m) => m.getAttribute('aria-label')?.includes(email));
+    const sam = marks('sam@home.example');
+    const kim = marks('k.kim@work.example');
+    expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
+    for (const mark of sam) {
+      expect(mark.classList.contains('pictured')).toBe(true);
+      expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
+    }
+    for (const mark of kim) {
+      expect([mark.querySelector('img'), mark.dataset.letters]).toEqual([null, 'Ki']);
+    }
   });
 
   it('goes to a stash picked among the names, and not to one picked in it', async () => {
