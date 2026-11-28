@@ -1,8 +1,8 @@
 // New chat's plates of where it starts: the project's lists the projects, then where the
-// picked one starts, then New worktree and Add project under one line; a search that finds no
-// project says so and offers nothing else to Enter; the branch's lists only where it starts. New
-// worktree is disabled with the reason where the folder has no repository; the worktrees' read shows
-// its loading and its failure with Try again.
+// picked one starts (New worktree last), then Add project under a line; a search that finds no
+// project says so and offers nothing else to Enter; the branch's lists only where it starts. A
+// worktree says where its folder is; New worktree is disabled with the reason where the folder has no
+// repository; the worktrees' read shows its loading and its failure with Try again.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -35,6 +35,23 @@ const TREE: Worktree = {
   createdAt: 0,
   removedAt: null,
 };
+/** One in the project's own folder. */
+const INSIDE: Worktree = {
+  ...TREE,
+  id: 'wt2',
+  path: 'D:\\code\\atlas\\.monolith\\worktrees\\cedar-3f2',
+  branch: 'monolith/cedar-3f2',
+};
+/** One deep in another folder. */
+const DEEP: Worktree = {
+  ...TREE,
+  id: 'wt3',
+  path: 'E:\\trees\\5d1c0e9a2b7f\\atlas\\aspen-41c',
+  branch: 'monolith/aspen-41c',
+};
+/** Each row's second line. */
+const subs = () =>
+  options().map((o) => o.querySelector('.text-label.text-muted')?.textContent?.trim() ?? null);
 
 function mount(over: Record<string, unknown> = {}) {
   const calls = {
@@ -73,22 +90,34 @@ async function type(text: string): Promise<void> {
 afterEach(cleanup);
 
 describe("New chat's project plate", () => {
-  it('lists the projects, where the picked one starts, then New worktree and Add project under one line', async () => {
-    const calls = mount({ worktrees: [TREE] });
+  it('lists the projects, where the picked one starts with New worktree last, then Add project under a line', async () => {
+    const calls = mount({ worktrees: [TREE, INSIDE, DEEP] });
     await click('[data-chip="project"]');
     expect(calls.open).toHaveBeenCalledTimes(1);
     expect(words()).toEqual([
       ...NAMES,
       'main',
       'resize-clamp',
+      'cedar-3f2',
+      'aspen-41c',
       t('home.project.newWorktree'),
       t('home.project.add'),
     ]);
     expect(checked()).toEqual(['atlas', 'project.folder']);
+    // New worktree is one of the places to start in; only Add project stands under the line.
+    const start = $('[data-overlay="popover"] [data-value="project.newWorktree"]').closest('[role="group"]');
+    expect(start?.contains($('[data-overlay="popover"] [data-value="wt1"]'))).toBe(true);
     const adds = all('[data-overlay="popover"] [data-pick-add]');
-    expect(adds.map((a) => a.dataset.value)).toEqual(['project.newWorktree', 'ui.add']);
-    // One block, in view while the projects scroll.
-    expect(adds[0]?.parentElement).toBe(adds[1]?.parentElement);
+    expect(adds.map((a) => a.dataset.value)).toEqual(['ui.add']);
+    // A worktree's folder: from the project's when inside it, else its path, a long one by its last
+    // two folders with the whole path as the tooltip.
+    expect(subs().slice(NAMES.length, NAMES.length + 4)).toEqual([
+      t('home.start.folder'),
+      t('home.start.worktree', { folder: 'C:\\trees\\resize-clamp' }),
+      t('home.start.worktree', { folder: '.monolith\\worktrees\\cedar-3f2' }),
+      t('home.start.worktree', { folder: '…\\atlas\\aspen-41c' }),
+    ]);
+    expect($('[data-overlay="popover"] [data-value="wt3"] [data-tip]').dataset.tip).toBe(DEEP.path);
     await click($('[data-overlay="popover"] [data-value="wt1"]'));
     expect(calls.worktree).toHaveBeenCalledWith('wt1');
   });
@@ -116,7 +145,7 @@ describe("New chat's project plate", () => {
     expect(words()).toContain(t('home.start.folder'));
     const row = $('[data-overlay="popover"] [data-value="project.newWorktree"]');
     expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.dataset.tip).toBe(t('git.state.none'));
+    expect(row.textContent).toContain(t('git.state.none'));
     await click(row);
     expect(calls.newWorktree).not.toHaveBeenCalled();
   });

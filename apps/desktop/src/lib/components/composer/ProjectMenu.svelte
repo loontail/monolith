@@ -1,18 +1,19 @@
 <script lang="ts">
   // Where New chat's chat starts, as plates in its header after "New chat in". The
-  // project's plate opens the projects (with a field to find one from nine on), then where the chat
-  // starts in the picked one, then "New worktree" and "Add project" under a line (a project shows the
-  // strongest mark of its chats, as the side bar does); the branch's plate
-  // opens where it starts alone: the project's folder on its branch, its worktrees (or that they are
-  // being read, or why they could not be), and "New worktree", disabled with the reason where the
-  // folder has no repository. While a name is typed only the projects are listed. A pick is the
-  // draft's: it chooses where this one chat starts.
+  // project's plate opens the projects (with a field to find one from nine on; a project shows the
+  // strongest mark of its chats, as the side bar does), then where the chat starts in the picked one,
+  // then "Add project" under a line; the branch's plate opens where it starts alone. Where it starts:
+  // the project's folder on its branch, its worktrees with their folders (or that they are being
+  // read, or why they could not be), and "New worktree", disabled with the reason where the folder
+  // has no repository. While a name is typed only the projects are listed. A pick is the draft's: it
+  // chooses where this one chat starts.
   import { untrack } from 'svelte';
   import { Button, PickList, Popover, StateMark, Tip } from '$lib/components/ui';
   import type { ChatMark } from '$lib/attention/marks';
-  import { Branch, Check, Folder } from '$lib/components/ui/icons';
+  import { Branch, Check, Folder, Plus } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
   import { matchRanges } from '$lib/chat/composer';
-  import { baseName } from '$lib/chat/tools';
+  import { pathKey } from '$lib/git/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
@@ -46,7 +47,7 @@
     /** The project's plate, or the branch's (where in the project). */
     part: 'project' | 'start';
     projects: readonly ProjectRow[];
-    project: Omit<ProjectRow, 'path'>;
+    project: ProjectRow;
     /** The picked project's worktrees. */
     worktrees: readonly Worktree[];
     /** The picked worktree; null: the project's own folder. */
@@ -91,6 +92,19 @@
   let label = $derived(projectsShown ? project.name : place);
   /** The name is longer than the plate's room: it is in the tooltip. */
   const cut = new Cut();
+
+  /**
+   * Where a worktree's folder is: from the project's folder when inside it; else its path, of which a
+   * long one keeps its last two folders (the whole path is the line's tooltip).
+   */
+  function folderOf(path: string): string {
+    const base = project.path.replace(/[\\/]+$/u, '');
+    if (base !== '' && pathKey(path).startsWith(`${pathKey(base)}/`))
+      return path.slice(base.length).replace(/^[\\/]+/u, '');
+    const parts = path.split(/[\\/]+/u).filter(Boolean);
+    const sep = path.includes('\\') ? '\\' : '/';
+    return parts.length > 3 ? ['…', ...parts.slice(-2)].join(sep) : path;
+  }
 
   function pick(run: () => void): void {
     open = false;
@@ -178,10 +192,18 @@
               <PickList.Item
                 value={w.id}
                 label={shortBranch(w.branch)}
-                sub={t('home.start.worktree', { folder: baseName(w.path) })}
                 icon={Branch}
                 onselect={() => pick(() => onworktree(w.id))}
               >
+                {#snippet sub()}
+                  <Tip text={visibleText(w.path)}>
+                    {#snippet children({ props })}
+                      <span {...props}>
+                        {visibleText(t('home.start.worktree', { folder: folderOf(w.path) }))}
+                      </span>
+                    {/snippet}
+                  </Tip>
+                {/snippet}
                 {#snippet right()}{@render checked(worktree?.id === w.id)}{/snippet}
               </PickList.Item>
             {/each}
@@ -194,25 +216,23 @@
                 onretry={onretryworktrees}
               />
             {/if}
+            <!-- One more place to start in: it closes the group, as quiet as a row that makes one. -->
+            <PickList.Item
+              value={NEW_WORKTREE}
+              label={t('home.project.newWorktree')}
+              sub={newWorktreeWhy ?? undefined}
+              icon={Plus}
+              muted
+              disabled={newWorktreeWhy !== null}
+              onselect={() => pick(onnewworktree)}
+            >
+              {#snippet right()}{@render checked(false)}{/snippet}
+            </PickList.Item>
           </PickList.Group>
         {/if}
         {#if projectsShown}<PickList.Empty />{/if}
-        {#if typed === ''}
-          <!-- One block under one line, in view while the rows scroll. -->
-          <div class="sticky bottom-0">
-            {#if !project.missing}
-              <PickList.Add
-                value={NEW_WORKTREE}
-                label={t('home.project.newWorktree')}
-                disabled={newWorktreeWhy !== null}
-                why={newWorktreeWhy ?? undefined}
-                onselect={() => pick(onnewworktree)}
-              />
-            {/if}
-            {#if projectsShown}
-              <PickList.Add label={t('home.project.add')} onselect={() => pick(onadd)} />
-            {/if}
-          </div>
+        {#if typed === '' && projectsShown}
+          <PickList.Add label={t('home.project.add')} onselect={() => pick(onadd)} />
         {/if}
       </PickList.List>
     </PickList.Root>
