@@ -913,7 +913,7 @@ phase('Clean')`;
     expect(html).not.toContain('clean:6');
   });
 
-  it('keeps its phases with its end: all done once it completed', async () => {
+  it('keeps its phases with its end: done up to the last that worked once it completed', async () => {
     const { session, emit } = await opened(launch());
     emit([
       progress(rows({ Clean: [12, 0, 0], Review: [3, 0, 0], Extract: [1, 0, 0], Verify: [0, 1, 0] })),
@@ -930,7 +930,8 @@ phase('Clean')`;
     const view = agentsView(session);
     const wf = view.find('w1') as AgentNode;
     expect(view.finished.map((n) => n.key)).toEqual(['w1']);
-    expect(wf.phases.map((p) => p.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    // Write had no agent: the run ended before it.
+    expect(wf.phases.map((p) => p.state)).toEqual(['done', 'done', 'done', 'done', 'pending']);
     expect(wf.phases[0]?.durationMs).toBe(30_000);
     expect(wf.phase).toBeNull();
     // A reload has only the stored end: its phases are there.

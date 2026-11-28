@@ -65,8 +65,9 @@ export const finishedAgents = (a: WorkflowAgents) => a.total - a.running - a.que
  * The phases of a workflow that stands at `run`.
  * - From its progress: a phase whose agents work runs; one whose every agent failed failed; one
  *   whose agents all finished (or the user skipped) is done, and so is one before the last phase
- *   that had agents (the run went past it); the rest wait. Once the run completed every phase is
- *   done but one whose every agent failed; once it failed or was stopped, a phase it cut off
+ *   that had agents (the run went past it); the rest wait. Once the run completed every phase up
+ *   to its last one with agents is done but one whose every agent failed, and those after it
+ *   never ran (they stay waiting: "Not run"); once it failed or was stopped, a phase it cut off
  *   (agents still at work, or ended with the run) failed or stopped, a failed run's last phase
  *   with agents failed when one of them did, and one it never reached stays waiting. An agent the
  *   user skipped cuts nothing off.
@@ -103,7 +104,9 @@ export function workflowPhases(
     const { agents, startedAt, endedAt } = p;
     const cut = busy(agents) || (ended(run) && agents.stopped > 0);
     let state: PhaseState;
-    if (run === 'done') state = allFailed(agents) ? 'failed' : 'done';
+    // A completed run went past the phases before its last one with agents; one after it that
+    // had none never ran (the script ended first).
+    if (run === 'done') state = allFailed(agents) ? 'failed' : agents.total > 0 || i < last ? 'done' : 'pending';
     else if (cut) state = !ended(run) ? 'running' : run === 'failed' ? 'failed' : 'stopped';
     else if (allFailed(agents) || (run === 'failed' && i === last && agents.failed > 0)) state = 'failed';
     else if (agents.total > 0 || i < last) state = 'done';
