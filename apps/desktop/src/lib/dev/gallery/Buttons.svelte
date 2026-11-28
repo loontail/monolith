@@ -94,6 +94,18 @@
   </Row>
 {/each}
 
+<Row name="pill">
+  <Button size="sm" chevron pill data-measure="button-pill">
+    {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={20} />{/snippet}
+    Claude Work <span class="font-normal text-muted">Team</span>
+  </Button>
+  <Button size="sm" chevron pill class="max-w-[160px]">
+    {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={20} />{/snippet}
+    <span class="min-w-0 truncate">Claude Personal of the western office</span>
+    <span class="shrink-0 text-attention tabular-nums">9% left</span>
+  </Button>
+</Row>
+
 <Row name="full, hint, toggle">
   <span class="grid w-full gap-2">
     <Button variant="primary" full>Commit</Button>

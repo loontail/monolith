@@ -1,5 +1,5 @@
 <script lang="ts">
-  // DEV ONLY: what opens over the page. `acc`, `webm`, `plusf`, `cont` and `set` as drawn. Ctrl K
+  // DEV ONLY: what opens over the page. `acc`, `card`, `webm`, `plusf`, `cont` and `set` as drawn. Ctrl K
   // opens the search, whatever else is open.
   import {
     AccountAvatar,
@@ -17,6 +17,7 @@
     PickControl,
     PickList,
     Popover,
+    ProgressBar,
     Select,
     SettingRow,
     Textarea,
@@ -35,6 +36,7 @@
     Globe,
     Menu as List,
     Plug,
+    Settings,
     Shield,
     Sliders,
     Sparkle,
@@ -151,6 +153,50 @@
         <Menu.Pick value="lab" detail="Signed out" tone="error">
           {#snippet leading()}<AccountAvatar letter="L" color={ACCOUNTS[3]} size={26} />{/snippet}
           Claude Lab <span class="text-muted">Max</span>
+        </Menu.Pick>
+      </Menu.Picks>
+      <Menu.Add onselect={nothing}>Link an AI account</Menu.Add>
+    </Menu.Content>
+  </Menu.Root>
+
+  <!-- A chat's account menu: its own account as the card at the head, its own limits under it. -->
+  <Menu.Root kind="action">
+    <Menu.Trigger>
+      {#snippet child({ props })}
+        <Button {...props} size="sm" chevron pill data-open="card">
+          {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={20} />{/snippet}
+          Claude Work <span class="font-normal text-muted">Team</span>
+        </Button>
+      {/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={320} align="end" label="Account">
+      <Menu.Card label="Account settings" icon={Settings} onselect={nothing}>
+        {#snippet head()}
+          <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />
+          <span class="grid min-w-0 flex-1">
+            <span class="truncate font-semibold">Claude Work</span>
+            <span class="truncate text-label text-muted">Team · sam@atlas.example.com</span>
+          </span>
+        {/snippet}
+        <span
+          class="grid grid-cols-[56px_minmax(0,1fr)_32px] items-center gap-x-2.5 gap-y-1.5 pl-[46px] text-caption"
+        >
+          <span class="text-muted">5 hours</span>
+          <ProgressBar value={100} tone="attention" width="full" on="selected" label="5 hours" />
+          <span class="text-right tabular-nums">100%</span>
+          <span class="text-muted">Week</span>
+          <ProgressBar value={34} tone="muted" width="full" on="selected" label="Week" />
+          <span class="text-right tabular-nums">34%</span>
+        </span>
+      </Menu.Card>
+      <Menu.Picks label="Other accounts">
+        <Menu.Pick value="personal" tone="muted" onselect={nothing}>
+          {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={22} />{/snippet}
+          Claude Personal <span class="text-muted">Max</span>
+        </Menu.Pick>
+        <Menu.Pick value="client" tone="muted" onselect={nothing}>
+          {#snippet leading()}<AccountAvatar letter="C" color={ACCOUNTS[2]} size={22} />{/snippet}
+          Claude Client <span class="text-muted">Pro</span>
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Add onselect={nothing}>Link an AI account</Menu.Add>
