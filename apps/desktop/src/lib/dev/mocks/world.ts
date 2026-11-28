@@ -61,6 +61,48 @@ const VARIANTS = new Set([
 const kindOf = (name: string): EventKind =>
   (VARIANTS.has(name) ? { type: name } : { type: 'other', value: name }) as EventKind;
 
+/** The CLI version the mocks' chats run (the newest fixtures folder's). */
+export const MOCK_CLI_VERSION = '2.1.331';
+
+/** What a chat's process starts with. */
+export interface StartFacts {
+  chatId: string;
+  profileId: string;
+  cwd: string;
+  options: ChatOptions;
+  /** It goes on with the conversation it had. */
+  resumed: boolean;
+  bypass: { optIn: boolean; flag: boolean };
+}
+
+/**
+ * What the runtime reports when a chat's process starts (adapter `structured/lifecycle.rs`):
+ * the account, the CLI, the conversation, the folder and the options it started with.
+ */
+export function processStartedPayload(f: StartFacts): Record<string, Value> {
+  return {
+    pid: 4242,
+    profileId: f.profileId,
+    exe: 'C:\\Users\\<user>\\.local\\bin\\claude.exe',
+    cliVersion: MOCK_CLI_VERSION,
+    vendorSessionId: `vendor-${f.chatId}`,
+    resumed: f.resumed,
+    cwd: f.cwd,
+    permissionMode: f.options.permissionMode ?? 'default',
+    model: f.options.model,
+    effort: f.options.effort,
+    ultracode: f.options.ultracode === true,
+    checklist: true,
+    addDirs: f.options.addDirs ?? [],
+    forwardSubagentText: true,
+    perTaskStopAffordance: true,
+    bypass: { ...f.bypass, blocked: null },
+    elicitationHook: true,
+    extensionChoices: 0,
+    fork: null,
+  };
+}
+
 /** `core-down`: the first call of each kind does not reach the core. */
 function lateApi(api: Api): Api {
   const asked = new Set<string | symbol>();
@@ -80,6 +122,11 @@ export class MockSession {
   handlers: EventsHandler[] = [];
   seq = 0;
   events: SessionEvent[] = [];
+  /**
+   * The latest `taskProgress` of each running task, as the core keeps it (sessions/attach.rs
+   * `KeptProgress`): a view that attaches gets it before `replayDone`.
+   */
+  readonly progress = new Map<string, SessionEvent>();
   running = false;
   state: string = 'idle';
   cards: InteractionRequest[] = [];
@@ -92,6 +139,12 @@ export class MockSession {
   /** Replies streamed so far (mocks/chat.ts). */
   replies = 0;
   #timers: ReturnType<typeof setTimeout>[] = [];
+  /** The CLI's running total of the conversation's cost (each turn end's `totalCostUsd`). */
+  #cost = 0;
+  /** The process ran before (the next start resumes the conversation). */
+  #started = false;
+  /** When each thinking block that streams began (`messageId:blockIndex`: its `started` estimate). */
+  #thinking = new Map<string, number>();
   lastTs: number;
 
   constructor(
@@ -109,13 +162,49 @@ export class MockSession {
       turnId: null,
       itemId: e.itemId ?? null,
       kind: kindOf(e.kind),
-      payload: e.payload,
+      payload: this.#complete(e, ts),
       source: 'stream',
       raw: null,
     };
   }
 
-  #track(e: MockEvent): void {
+  /**
+   * What the runtime and the CLI put in every event of a kind, where a script leaves it out: a
+   * process start's facts (the script's fields win), a streamed thinking block's start and length
+   * (adapter `stream/assistant.rs`: from its `started` estimate to the block), a turn end's running
+   * cost of the conversation (the CLI's `total_cost_usd`).
+   */
+  #complete(e: MockEvent, ts: number): Record<string, Value> {
+    if (e.kind === 'agentThinking') {
+      const key = `${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`;
+      const startedAt = this.#thinking.get(key);
+      if (startedAt === undefined) return e.payload;
+      this.#thinking.delete(key);
+      return { ...e.payload, startedAt, durationMs: Math.max(0, ts - startedAt) };
+    }
+    if (e.kind === 'processStarted') {
+      const facts = processStartedPayload({
+        chatId: this.chat.id,
+        profileId: this.chat.profileId,
+        cwd: this.world.project(this.chat.projectId)?.path ?? 'C:\\src',
+        options: this.options,
+        // A chat that ran before resumes its conversation.
+        resumed: this.#started || this.events.length > 0,
+        bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag },
+      });
+      this.#started = true;
+      return { ...facts, ...e.payload };
+    }
+    const cost = e.payload.costUsd;
+    if (e.kind !== 'turnCompleted' || typeof cost !== 'number' || 'totalCostUsd' in e.payload)
+      return e.payload;
+    this.#cost = Math.round((this.#cost + cost) * 1e6) / 1e6;
+    return { ...e.payload, totalCostUsd: this.#cost };
+  }
+
+  #track(e: MockEvent, ts: number): void {
+    if (e.kind === 'agentThinkingProgress' && e.payload.started === true)
+      this.#thinking.set(`${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`, ts);
     if (e.kind === 'statusChanged') {
       this.state = String(e.payload.state);
       this.chat.status = (
@@ -135,7 +224,7 @@ export class MockSession {
   record(script: Script): void {
     for (const e of script.events) {
       this.lastTs += e.delay;
-      this.#track(e);
+      this.#track(e, this.lastTs);
       if (e.transient) continue;
       this.events.push(this.#event(e, this.lastTs));
     }
@@ -143,10 +232,19 @@ export class MockSession {
 
   emit(kind: string, payload: Record<string, Value>, extra: Partial<MockEvent> = {}): void {
     const e: MockEvent = { kind, payload, delay: 0, ...extra };
-    this.#track(e);
-    const event = this.#event(e, Date.now());
+    const ts = Date.now();
+    this.#track(e, ts);
+    const event = this.#event(e, ts);
     if (!e.transient) this.events.push(event);
+    this.#keepProgress(e, event);
     for (const handler of this.handlers) handler([event]);
+  }
+
+  #keepProgress(e: MockEvent, event: SessionEvent): void {
+    const task = typeof e.payload.taskId === 'string' ? e.payload.taskId : null;
+    if (e.kind === 'taskProgress' && task) this.progress.set(task, event);
+    else if (e.kind === 'taskEnded' && task) this.progress.delete(task);
+    else if (e.kind === 'processExited') this.progress.clear();
   }
 
   /** Plays a script live, at its own pace. */
@@ -166,12 +264,8 @@ export class MockSession {
   boot(): void {
     this.running = true;
     this.bypassFlag = this.bypassOptIn && !!this.chat.worktreeId;
-    this.emit('processStarted', {
-      pid: 4242,
-      bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag },
-      // As the runtime declares it.
-      perTaskStopAffordance: true,
-    });
+    // Its facts are the session's (`#complete`).
+    this.emit('processStarted', {});
     this.emit('statusChanged', { state: 'starting' });
   }
 

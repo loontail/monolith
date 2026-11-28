@@ -43,7 +43,9 @@ mod user;
 mod workflow;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, account_plan, commands, init_event, models, plan, plan_of, plan_word};
+pub use init::{
+    EFFORT_LEVELS, account_plan, commands, init_event, initialize_events, models, plan, plan_of, plan_word,
+};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;
@@ -349,10 +351,51 @@ pub const TOOL_INPUT_STEP: usize = 1 << 10;
 /// Assistant message uuids remembered for retractions, oldest dropped first.
 const MAX_REMEMBERED_UUIDS: usize = 512;
 
+/// The message types [`StreamMapper::map`] maps (`system` by its subtypes, [`MAPPED_SYSTEM`]).
+pub const MAPPED_TYPES: &[&str] = &[
+    "system",
+    "assistant",
+    "user",
+    "stream_event",
+    "result",
+    "rate_limit_event",
+    "conversation_reset",
+    "control_request",
+    "control_response",
+    "control_cancel_request",
+    "tool_progress",
+    "command_lifecycle",
+];
+
+/// The `system` subtypes the mapper maps (`system.rs`).
+pub const MAPPED_SYSTEM: &[&str] = &[
+    "init",
+    "status",
+    "compact_boundary",
+    "permission_denied",
+    "api_retry",
+    "informational",
+    "notification",
+    "model_refusal_fallback",
+    "model_refusal_no_fallback",
+    "session_writes_lost",
+    "commands_changed",
+    "thinking_tokens",
+    "background_tasks_changed",
+    "task_notification",
+    "task_started",
+    "task_progress",
+    "task_updated",
+    "session_state_changed",
+    "elicitation_complete",
+    "hook_started",
+    "hook_response",
+];
+
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
 /// `system/session_title_changed {title}` comes after a rename and a generated title: the
 /// chat's title is the user's rename or the answer to `generate_session_title`.
-const KNOWN_QUIET: &[&str] = &[
+pub const KNOWN_QUIET: &[&str] = &[
     "keep_alive",
     "tool_use_summary",
     "prompt_suggestion",
@@ -770,7 +813,7 @@ mod tests {
     fn paths_with_account_ids_reach_no_event() {
         use crate::structured::ControlSubtype;
         assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != "file_suggestions"));
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/c6-suggestions.ndjson");
+        let text = &crate::test_fixtures::recording("c6-suggestions");
         assert!(text.contains("synced"), "the fixture has the paths");
         let mut m = mapper();
         let mut answers = 0;
@@ -790,6 +833,27 @@ mod tests {
             }
         }
         assert!(answers > 1);
+    }
+
+    /// The tables say what the mapper does: every listed type and subtype maps without the
+    /// unknown-message warning, and one it does not list warns.
+    #[test]
+    fn the_mapped_tables_are_the_mappers() {
+        let frames = MAPPED_TYPES
+            .iter()
+            .filter(|t| **t != "system")
+            .map(|t| json!({ "type": t }))
+            .chain(MAPPED_SYSTEM.iter().map(|s| json!({ "type": "system", "subtype": s })))
+            .chain(KNOWN_QUIET.iter().map(|k| match k.split_once('/') {
+                Some((t, s)) => json!({ "type": t, "subtype": s }),
+                None => json!({ "type": k }),
+            }));
+        for f in frames {
+            let unknown = mapper().map(&f, Timestamp(1)).events.iter().any(|e| e.payload["code"] == "unknownMessage");
+            assert!(!unknown, "{f}");
+        }
+        let other = mapper().map(&json!({ "type": "system", "subtype": "not_a_subtype" }), Timestamp(1));
+        assert_eq!(other.events[0].payload["code"], "unknownMessage");
     }
 
     #[test]

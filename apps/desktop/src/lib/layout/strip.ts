@@ -1,6 +1,6 @@
 // One set of tabs; the strip shows one set at a time (sets.ts keeps one per project). First its
-// head: the chat of the project the user looks at, or the project's New chat page; then the tabs
-// opened from any of its chats or from its New chat, each carrying its own project; then at most one
+// head: the chat of the project the user looks at, or the project's New chat page; then the
+// project's documents and pages, each tab carrying its own project; then at most one
 // temporary tab (Inbox) that goes as soon as another tab shows. Going to another chat of the project
 // changes the head only. Pure functions over plain data, so the model is tested without a window;
 // stores/layout.svelte.ts keeps the sets.

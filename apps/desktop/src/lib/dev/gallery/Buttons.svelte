@@ -3,6 +3,7 @@
   import {
     AccountAvatar,
     Button,
+    CopyButton,
     Divider,
     IconButton,
     PanelButton,
@@ -187,6 +188,15 @@
     <IconButton label="Search" icon={Search} {size} variant="primary" keys={['Ctrl', 'K']} />
   </Row>
 {/each}
+
+<Row name="copy">
+  <CopyButton text="cargo test" label="Copy command" size="xs" />
+  <CopyButton text="cargo test" label="Copy command" size="sm" />
+  <CopyButton text="cargo test" label="Copy command" />
+  <CopyButton text="all of the log" words="ghost" size="sm" />
+  <CopyButton text="ssh-ed25519 AAAA" label="Copy public key" words="outline" size="sm" />
+  <CopyButton text="9f3c2a1d" label="Copy the hash"><span class="mono">9f3c2a1</span></CopyButton>
+</Row>
 
 {#each ['outline', 'primary'] as const as variant (variant)}
   <Row name="icon {variant}">

@@ -4,11 +4,14 @@
 //! cwd, never from credential or account files (hard constraint 2). `auth status` takes
 //! part in token refresh and may create `.claude.json`, so it is never killed on a short
 //! timeout ([`AUTH_STATUS_TIMEOUT`], no kill) and runs at most once per profile at a time
-//! (under the profile's CLI lock, [`crate::locks`]). The documented JSON fields are `loggedIn`, `authMethod`
-//! (`none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper`, `third_party`),
-//! `configDirectory` (2.1.268+) and `loginExpiresAt` (2.1.318+, or null); `subscriptionType` is
-//! taken as a plan's plain word and nothing else (`stream::plan_of`); unknown fields are ignored.
-//! Its output is hostile text: nothing from it is logged.
+//! (under the profile's CLI lock, [`crate::locks`]). The JSON 2.1.331 prints (read from its
+//! own code): `loggedIn`, `authMethod` (`none`, `claude.ai`, `oauth_token`, `api_key`,
+//! `api_key_helper`, `third_party`), `apiProvider`, `analyticsDisabled`, `projectsDirectory`,
+//! `configDirectory` and `loginExpiresAt` (an ISO string, or null when the CLI knows no end),
+//! some optional flags, and for a `claude.ai` login `email`, `orgId` (the organization's uuid),
+//! `orgName`, `subscriptionType`, `storedClaudeAiLogin` and `planTier` (each may be null).
+//! `subscriptionType` is taken as a plan's plain word and nothing else (`stream::plan_of`);
+//! unknown fields are ignored. Its output is hostile text: nothing from it is logged.
 
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
@@ -79,7 +82,7 @@ impl fmt::Debug for AccountEmail {
 }
 
 /// `auth status` with the account e-mail and the organization's name, when the CLI reports
-/// them (the field names are pending a CLI check). Its `Debug` prints neither.
+/// them (`email`, `orgName`). Its `Debug` prints neither.
 pub struct AuthReport {
     pub status: AuthStatus,
     pub email: Option<AccountEmail>,
@@ -133,27 +136,20 @@ pub fn auth_report_held(
     parse_auth_report(&out.stdout, out.exit_code)
 }
 
-/// [`parse_auth_status`] plus the e-mail: `email`, `emailAddress`, `accountEmail` or
-/// `userEmail` at the top level or inside an `account` or `user` object. Only a value
-/// with an `@` counts. The organization's name: `organizationName` or `orgName`, or the `name` of
-/// an `organization` object (a plain `organization` string is its id).
+/// [`parse_auth_status`] plus the e-mail (`email`; only a value with an `@` counts) and the
+/// organization's name (`orgName`), as 2.1.331 prints them for a `claude.ai` login.
 pub fn parse_auth_report(stdout: &str, exit_code: Option<i32>) -> Result<AuthReport, AuthError> {
     let status = parse_auth_status(stdout, exit_code)?;
     let value = first_json_object(stdout).ok_or(AuthError::Unparseable(exit_code))?;
-    const KEYS: &[&str] = &["email", "emailAddress", "accountEmail", "userEmail"];
-    fn pick(v: &Value) -> Option<&str> {
-        KEYS.iter().find_map(|k| v.get(*k).and_then(Value::as_str)).map(str::trim)
-    }
-    let email = pick(&value)
-        .or_else(|| ["account", "user"].iter().find_map(|k| value.get(*k).filter(|v| v.is_object()).and_then(pick)))
-        .filter(|e| e.contains('@') && e.len() <= 320)
-        .map(|e| AccountEmail(e.to_string()));
-    let organization_name = ["organizationName", "orgName"]
-        .iter()
-        .find_map(|k| value.get(*k).and_then(Value::as_str))
-        .or_else(|| value.get("organization").filter(|o| o.is_object()).and_then(|o| o.get("name")?.as_str()))
-        .map(str::to_string);
+    let email = value.get("email").and_then(Value::as_str).and_then(account_email);
+    let organization_name = value.get("orgName").and_then(Value::as_str).map(str::to_string);
     Ok(AuthReport { status, email, organization_name })
+}
+
+/// An e-mail as the CLI printed it: trimmed, with an `@`, at most 320 bytes.
+pub(crate) fn account_email(text: &str) -> Option<AccountEmail> {
+    let e = text.trim();
+    (e.contains('@') && e.len() <= 320).then(|| AccountEmail(e.to_string()))
 }
 
 /// Parses `auth status` JSON output, tolerating leading non-JSON lines and unknown fields.
@@ -166,15 +162,7 @@ pub fn parse_auth_status(stdout: &str, exit_code: Option<i32>) -> Result<AuthSta
     let config_directory =
         obj.get("configDirectory").and_then(Value::as_str).filter(|s| !s.is_empty()).map(PathBuf::from);
     let expires_at = obj.get("loginExpiresAt").and_then(parse_timestamp);
-    let organization = ["organizationId", "orgId", "organization_id"]
-        .iter()
-        .find_map(|k| obj.get(*k).and_then(Value::as_str))
-        .or_else(|| match obj.get("organization") {
-            Some(Value::String(s)) => Some(s.as_str()),
-            Some(Value::Object(o)) => o.get("id").and_then(Value::as_str),
-            _ => None,
-        })
-        .map(str::to_string);
+    let organization = obj.get("orgId").and_then(Value::as_str).filter(|o| !o.is_empty()).map(str::to_string);
     let plan = obj.get("subscriptionType").and_then(Value::as_str).and_then(crate::stream::plan_of);
     Ok(AuthStatus { logged_in, method, config_directory, expires_at, organization, plan })
 }
@@ -194,8 +182,8 @@ fn first_json_object(text: &str) -> Option<Value> {
     None
 }
 
-/// `loginExpiresAt`: null, Unix seconds or milliseconds, or an RFC 3339 string (the exact
-/// format is pending a CLI check).
+/// `loginExpiresAt`: null, or the ISO string 2.1.331 prints (`toISOString()`); Unix seconds or
+/// milliseconds are read too.
 pub fn parse_timestamp(v: &Value) -> Option<Timestamp> {
     match v {
         Value::Number(n) => {
@@ -410,10 +398,12 @@ mod tests {
         let s = parse_auth_status("Note: update available\n{\n \"loggedIn\": false,\n \"authMethod\": \"none\",\n \"loginExpiresAt\": null\n}\n", Some(1)).unwrap();
         assert!(!s.logged_in);
         assert_eq!(s.expires_at, None);
-        let s =
-            parse_auth_status("{\"authMethod\":\"claude.ai\",\"organization\":{\"id\":\"org-1\"}}", Some(0)).unwrap();
+        let s = parse_auth_status("{\"authMethod\":\"claude.ai\",\"orgId\":\"org-1\"}", Some(0)).unwrap();
         assert!(s.logged_in, "falls back to the exit code");
         assert_eq!(s.organization.as_deref(), Some("org-1"));
+        // The CLI's nulls of a login without an account record.
+        let s = parse_auth_status("{\"loggedIn\":true,\"orgId\":null,\"subscriptionType\":null}", Some(0)).unwrap();
+        assert_eq!((s.organization, s.plan), (None, None));
         assert_eq!(parse_auth_status("not json", Some(1)), Err(AuthError::Unparseable(Some(1))));
         assert_eq!(parse_auth_status("[1,2]", Some(0)), Err(AuthError::Unparseable(Some(0))));
     }
@@ -421,18 +411,26 @@ mod tests {
     #[test]
     fn the_email_and_the_organization_are_found_but_never_printed() {
         let r = parse_auth_report(
-            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"},\"orgName\":\"Example Org\"}",
+            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"email\":\" a@example.com \",\"orgId\":\"o1\",\"orgName\":\"Example Org\"}",
             Some(0),
         )
         .unwrap();
         assert_eq!(r.email.as_ref().map(AccountEmail::expose), Some("a@example.com"));
         assert_eq!(r.organization_name.as_deref(), Some("Example Org"));
+        assert_eq!(r.status.organization.as_deref(), Some("o1"));
         let printed = format!("{r:?}");
         assert!(!printed.contains("example.com") && !printed.contains("Example Org"), "{printed}");
-        let r = parse_auth_report("{\"loggedIn\":true,\"email\":\"not-an-address\"}", Some(0)).unwrap();
-        assert!(r.email.is_none());
-        let r = parse_auth_report("{\"loggedIn\":false}", Some(1)).unwrap();
-        assert!(r.email.is_none());
+        for odd in [
+            "{\"loggedIn\":true,\"email\":\"not-an-address\"}",
+            "{\"loggedIn\":true,\"email\":null,\"orgName\":null}",
+            // Keys 2.1.331 does not print are not guessed at.
+            "{\"loggedIn\":true,\"emailAddress\":\"a@example.com\",\"organizationName\":\"Example\"}",
+            "{\"loggedIn\":true,\"account\":{\"email\":\"a@example.com\"}}",
+            "{\"loggedIn\":false}",
+        ] {
+            let r = parse_auth_report(odd, Some(0)).unwrap();
+            assert!(r.email.is_none() && r.organization_name.is_none(), "{odd}");
+        }
     }
 
     #[test]

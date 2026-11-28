@@ -8,6 +8,16 @@
 //! address always maps to the same placeholder, so session ids still correlate across
 //! the files of one recording. `findings` reports leftovers, also in a decoded view of
 //! the text (percent-encoding and JSON escapes).
+//!
+//! Beside the scrubber: [`normalize`] (a dev capture as a fixture: relative times, renumbered
+//! ids, no base64, consistent MCP names), and what the tests that read the fixtures share:
+//! [`fixtures`] (the newest version folder), [`shapes`] (paths, types and words of JSON values)
+//! and [`scenarios`] (what each recording shows and how to record it).
+
+pub mod fixtures;
+pub mod normalize;
+pub mod scenarios;
+pub mod shapes;
 
 use std::collections::HashMap;
 

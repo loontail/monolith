@@ -891,6 +891,17 @@ phase('Clean')`;
     expect(html).not.toContain('clean:12');
   });
 
+  it('never takes its script for what it was asked', async () => {
+    // 2.1.331's `task_started` of a workflow carries the whole script as its `prompt`.
+    const started = launch().map((e) =>
+      'value' in e.kind && e.kind.value === 'taskStarted'
+        ? { ...e, payload: { ...(e.payload as Record<string, Value>), prompt: SCRIPT } }
+        : e,
+    );
+    const { session } = await opened(started);
+    expect((agentsView(session).find('w1') as AgentNode).prompt).toBeNull();
+  });
+
   it('without phases says how many of its agents finished', async () => {
     // A script with neither meta phases nor phase() calls: its agents name no phase.
     const { session, emit } = await opened(launch(`export const meta = { name: 'strip-docs' }`));
@@ -913,7 +924,7 @@ phase('Clean')`;
     expect(html).not.toContain('clean:6');
   });
 
-  it('keeps its phases with its end: all done once it completed', async () => {
+  it('keeps its phases with its end: done up to the last that worked once it completed', async () => {
     const { session, emit } = await opened(launch());
     emit([
       progress(rows({ Clean: [12, 0, 0], Review: [3, 0, 0], Extract: [1, 0, 0], Verify: [0, 1, 0] })),
@@ -930,7 +941,8 @@ phase('Clean')`;
     const view = agentsView(session);
     const wf = view.find('w1') as AgentNode;
     expect(view.finished.map((n) => n.key)).toEqual(['w1']);
-    expect(wf.phases.map((p) => p.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    // Write had no agent: the run ended before it.
+    expect(wf.phases.map((p) => p.state)).toEqual(['done', 'done', 'done', 'done', 'pending']);
     expect(wf.phases[0]?.durationMs).toBe(30_000);
     expect(wf.phase).toBeNull();
     // A reload has only the stored end: its phases are there.

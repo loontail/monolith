@@ -33,6 +33,13 @@ const open = async (page, where, name) => {
   await pause(page, 500);
 };
 const lines = (page) => page.locator('[data-git-diff] [data-diff]');
+/** Blame, History or Preview of the file's header: its pill, or in a narrow column its menu's row. */
+const centre = async (page, name) => {
+  const pill = page.locator(`[data-git-centre="${name.toLowerCase()}"]`);
+  if ((await pill.count()) > 0) return pill.click();
+  await page.locator('[data-git-centre="more"]').click();
+  await page.locator('[role="menu"]').getByText(name, { exact: true }).click();
+};
 function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
@@ -72,7 +79,11 @@ export const scenes = {
   }),
 
   'git-diff-split': tab('', async (page) => {
+    // Wide enough for both sides, and for the file's folders, each a step of the Files panel's tree.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, 'tab', 'session.rs');
+    const crumbs = page.locator('[data-git-tab] [data-git-file-folder] [data-file-crumb]');
+    same('the folders', await crumbs.allInnerTexts(), ['crates', 'runtime', 'src']);
     await page.getByRole('radio', { name: 'Split' }).click();
     await pause(page, 500);
     same('pairs', await page.locator('[data-git-diff] [role="option"]').count(), 9);
@@ -175,9 +186,14 @@ export const scenes = {
 
   // Blame opens the file's own tab: its editor with who wrote each run.
   'git-blame': tab('', async (page, { shot }) => {
+    // A 1200 px window: the file's column is narrower than 480 px.
+    await page.setViewportSize({ width: 1200, height: 820 });
     await open(page, 'tab', 'session.rs');
     await shot('head');
-    await page.locator('[data-git-centre="blame"]').click();
+    // The narrow column keeps Edit; Blame is in the menu beside it.
+    same('Edit in the narrow column', await page.locator('[data-git-centre="edit"]').count(), 1);
+    same('Blame in its menu', await page.locator('[data-git-centre="blame"]').count(), 0);
+    await centre(page, 'Blame');
     await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
     await pause(page, 400);
     await shot('lines');
@@ -244,10 +260,13 @@ export const scenes = {
     await pause(page, 300);
   }),
   // History of a file shown in the Git tab: the file's own tab in History, the Git tab as it was; a
-  // commit there opens in the Git tab, selected, with its details.
+  // commit there opens in the Git tab, selected, with its details. In a 1200 px window the file's
+  // column is narrow: History is in the menu beside Edit.
   'git-history': tab('', async (page, { shot }) => {
+    await page.setViewportSize({ width: 1200, height: 820 });
     await open(page, 'tab', 'session.rs');
-    await page.locator('[data-git-centre="history"]').click();
+    same('History in the menu', await page.locator('[data-git-centre="history"]').count(), 0);
+    await centre(page, 'History');
     const file = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab][data-file-mode="history"]');
     const rows = file.locator('[data-file-history] [data-git-history-row]');
     await rows.first().waitFor({ timeout: 10_000 });

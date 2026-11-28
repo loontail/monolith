@@ -7,7 +7,7 @@
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
   import type { Snippet } from 'svelte';
-  import { fullText, IconButton, InlineInput, inlinePlace, Menu, Pressable } from '$lib/components/ui';
+  import { CopyButton, fullText, IconButton, InlineInput, inlinePlace, Menu } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -47,7 +47,6 @@
   let value = $state('');
   let problem = $state<string | null>(null);
   let saving = $state(false);
-  let copied = $state(false);
   let head = $state<HTMLElement | null>(null);
   /** What had the focus when renaming began. */
   let back: HTMLElement | null = null;
@@ -113,16 +112,6 @@
     // What was wrong is said until the next change.
     problem = null;
   }
-
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(sub ?? '');
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access.
-    }
-  }
 </script>
 
 <div bind:this={head} class="flex min-w-0 items-center gap-2" data-detail-head>
@@ -164,13 +153,10 @@
         {title}
       </h3>
       {#if sub !== undefined && mono}
-        <Pressable
-          class="flex min-w-0 text-left font-mono text-code text-muted select-text over:text-fg"
-          aria-label="{t('ui.copy')}: {sub}"
-          onclick={() => void copy()}
-        >
-          <span class="min-w-0 truncate" use:fullText={sub}>{copied ? t('ui.copied') : sub}</span>
-        </Pressable>
+        <!-- Its own tooltip is the whole path, where it is cut. -->
+        <CopyButton text={sub} tip={false}>
+          <span class="min-w-0 truncate font-mono text-code text-muted select-text" use:fullText>{sub}</span>
+        </CopyButton>
       {:else if sub !== undefined}
         <span class="min-w-0 truncate text-muted" use:fullText>{sub}</span>
       {/if}

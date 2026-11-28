@@ -330,8 +330,8 @@ export interface SessionPort {
    */
   exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
-   * -> `session_export_show(path)`: "Show in Explorer" on the export's notice; only a file an
-   * export of this run wrote (`notExported`).
+   * -> `session_export_show(path)`: "Show in Explorer" on the notice of an export or a Save as;
+   * only a file one of them wrote in this run (`notExported`).
    */
   exportShow(path: string): Promise<Result<null>>;
   /**
@@ -339,6 +339,13 @@ export interface SessionPort {
    * (a sent image, a tool-result screenshot), as raw bytes. A read only.
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
+  /**
+   * -> `attachment_save_as(sessionId, hash, name)`: Save as for an image the chat stored, on the
+   * user's click: the system save dialog suggests `name` with the image's own extension, then the
+   * kept original is written there. The path written, or null when the user cancelled;
+   * `notFound` when only its thumbnail is kept.
+   */
+  saveImage(sessionId: SessionId, hash: string, name: string): Promise<Result<string | null>>;
   /**
    * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
    * the latest user message (`fromItem`, its item id), on the user's click. A new chat

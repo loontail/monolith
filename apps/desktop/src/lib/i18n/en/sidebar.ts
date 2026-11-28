@@ -6,7 +6,7 @@ import { area } from './area';
 export const sidebar = area(['project.'], {
   'project.missing': 'Folder not found',
   'project.reveal': 'Open in Explorer',
-  'project.edit': 'Name and icon…',
+  'project.rename': 'Rename',
   'project.renameLabel': 'Project name',
   'project.remove': 'Remove from Monolith',
   'project.alreadyAdded': '“{name}” is already in your projects.',
@@ -20,7 +20,6 @@ export const sidebar = area(['project.'], {
   'project.look.title': 'Project icon',
   'project.look.change': 'Change icon…',
   'project.look.changeOf': 'Change the icon of {name}',
-  'project.look.name': 'Name',
   'project.look.kind': 'Kind of icon',
   'project.look.icon': 'Icon',
   'project.look.letters': 'Letters',

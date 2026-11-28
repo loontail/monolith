@@ -88,6 +88,10 @@ describe('the state of an account’s limits', () => {
     expect(limitState(of([w('seven_day_oauth_apps', 100, { status: 'rejected' })]), NOW)).toEqual({
       kind: 'unknown',
     });
+    // The stream's bucket of the models extra usage covers is one model's (the CLI's Fable limit).
+    const included = of([w('seven_day_overage_included', 100, { status: 'rejected' }), w('seven_day', 10)]);
+    expect(limitState(included, NOW)).toEqual({ kind: 'ok' });
+    expect(windowRows(included, NOW, t).map((r) => r.label)).toEqual(['Week', 'Week, Fable']);
     // Reset since it was reported: it says nothing any more.
     expect(limitState(of([w('five_hour', 100, { status: 'rejected', resetsAt: NOW - 1 })]), NOW)).toEqual({
       kind: 'unknown',

@@ -388,7 +388,7 @@ mod tests {
     /// nothing is left to hold the chat open.
     #[test]
     fn the_real_wakeup_and_cron_turns_fire_their_jobs() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/d1-wallclock.ndjson");
+        let text = &crate::test_fixtures::recording("d1-wallclock");
         // `t` is the time since the launch: the ScheduleWakeup result (t 3365) came at
         // 2026-11-24T16:39:24.893Z, its own `timestamp`.
         const LAUNCH: i64 = 1_795_538_364_893 - 3365;

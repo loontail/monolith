@@ -422,17 +422,15 @@ export const taskParsers: EventParsers<TaskEvent> = {
       code: 'idleCeilingHeld',
     };
   },
-  // This idle chat was closed to make room for another chat of its account.
-  chatEvicted: ({ p, base }) => {
-    const chat = text(p.forTitle).trim();
-    return {
-      ...base,
-      type: 'notice',
-      message: chat ? i18n.t('activity.evicted', { chat }) : i18n.t('activity.evicted.untitled'),
-      level: 'notice',
-      source: 'monolith',
-      key: null,
-      code: 'chatEvicted',
-    };
-  },
+  // This idle chat was closed to make room for another chat of its account: the conversation says
+  // only that approvals are asked again, the Context Log that it stopped for another chat.
+  chatEvicted: ({ p, base }) => ({
+    ...base,
+    type: 'notice',
+    message: text(p.message),
+    level: 'notice',
+    source: 'monolith',
+    key: null,
+    code: 'chatEvicted',
+  }),
 };

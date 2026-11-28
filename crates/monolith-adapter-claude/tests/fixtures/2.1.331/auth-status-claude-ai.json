@@ -1,0 +1,15 @@
+{
+  "loggedIn": true,
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "analyticsDisabled": false,
+  "projectsDirectory": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude\\projects",
+  "configDirectory": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude",
+  "loginExpiresAt": null,
+  "email": "user1@example.com",
+  "orgId": "00000000-0000-4000-8000-000000000001",
+  "orgName": "Example Org",
+  "subscriptionType": "max",
+  "storedClaudeAiLogin": true,
+  "planTier": "<tier>"
+}

@@ -1,9 +1,18 @@
-//! The real CLI's frames (the captures in fixtures/claude/2.1.331/stream) and
+//! The real CLI's frames (the recordings of the newest fixtures/claude/<version>/stream) and
 //! fake-claude's equivalents go through Monolith's own mapper
 //! (`monolith_adapter_claude::stream::StreamMapper`). Both must give the same event kinds
 //! per frame key, except where [`EXPECTED_DIFFERENCES`] says otherwise; a frame only the
 //! real CLI sends must be listed in [`REAL_ONLY`]. Every entry names the work package that
-//! removes it, and an entry that is no longer true fails the test.
+//! removes it, and an entry that is no longer true fails the test. fake-claude's version is
+//! the newest folder's.
+//!
+//! Beyond the top-level fields, every frame and every mapped event payload is reduced to its
+//! paths, types and words (`scrub_fixtures::shapes`): a path, type or word only the fake sends,
+//! or a frame key only the fake sends, must be in [`FAKE_ONLY`] with the capture scenario
+//! that will show what the real CLI sends there (`scrub_fixtures::scenarios`). The real paths
+//! the fake leaves out are its simplifications and are not listed. The rhythm of the live
+//! frames (`thinking_tokens` per thinking block, `task_progress` per task) must stay within
+//! the recordings' ([`rhythm_problems`]).
 //!
 //! A frame key is `type`, `system/<subtype>`, `stream_event/<event type>` or
 //! `control_request/<subtype>`; control responses go to the session, not to the mapper's
@@ -20,13 +29,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use monolith_adapter_claude::stream::{ControlIn, StreamMapper};
 use monolith_core::{EventKind, SessionId, Timestamp};
+use scrub_fixtures::shapes::{Difference, Shapes, compare};
 use serde_json::{Value, json};
 
 /// Event kinds, and top-level fields, per frame key.
@@ -37,10 +47,62 @@ struct Seen {
     kinds: Sets,
     fields: Sets,
     shapes: Sets,
+    /// Every frame's shape, by frame key.
+    frames: Shapes,
+    /// Every mapped event's payload shape, by kind.
+    events: Shapes,
+    /// `thinking_tokens` frames per thinking block, and whether an estimate went down.
+    thinking: Vec<(usize, bool)>,
+    /// `task_progress` frames per task.
+    task_progress: BTreeMap<String, usize>,
+}
+
+/// The newest version folder (`scrub_fixtures::fixtures::newest`).
+fn newest() -> (String, PathBuf) {
+    scrub_fixtures::fixtures::newest()
 }
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/claude/2.1.331/stream")
+    newest().1.join("stream")
+}
+
+/// The name of an event kind as the UI reads it (`kindName`).
+fn kind_name(kind: &EventKind) -> String {
+    let v = serde_json::to_value(kind).unwrap_or_default();
+    let name = if v["type"] == "other" { &v["value"] } else { &v["type"] };
+    name.as_str().unwrap_or("?").to_string()
+}
+
+/// The live rhythm of `frames`: `thinking_tokens` per thinking block (between its
+/// `content_block_start` and `content_block_stop`) and `task_progress` per task.
+fn rhythm(frames: &[Value], into: &mut Seen) {
+    let mut open: Option<(usize, Option<i64>, bool)> = None;
+    for f in frames {
+        match frame_key(f).as_str() {
+            "stream_event/content_block_start"
+                if f.pointer("/event/content_block/type") == Some(&json!("thinking")) =>
+            {
+                open = Some((0, None, false));
+            }
+            "stream_event/content_block_stop" => {
+                if let Some((n, _, down)) = open.take() {
+                    into.thinking.push((n, down));
+                }
+            }
+            "system/thinking_tokens" => {
+                if let Some((n, last, down)) = &mut open {
+                    let est = f["estimated_tokens"].as_i64();
+                    *down |= matches!((*last, est), (Some(a), Some(b)) if b < a);
+                    *n += 1;
+                    *last = est.or(*last);
+                }
+            }
+            "system/task_progress" => {
+                *into.task_progress.entry(f["task_id"].as_str().unwrap_or("?").to_string()).or_default() += 1;
+            }
+            _ => {}
+        }
+    }
 }
 
 fn frame_key(v: &Value) -> String {
@@ -62,11 +124,13 @@ fn frame_key(v: &Value) -> String {
 /// kinds (`warning:<code>` for warnings), `signal:<name>` and `control:<direction>`.
 fn map_frames(frames: &[Value], into: &mut Seen) {
     let mut mapper = StreamMapper::new(SessionId::new("conformance"));
+    rhythm(frames, into);
     for f in frames {
         let key = frame_key(f);
         if key == "control_response" {
             continue;
         }
+        into.frames.entry(key.clone()).or_default().add(f);
         // Fields of the frame, and of the part that carries its content.
         let fields = into.fields.entry(key.clone()).or_default();
         fields.extend(f.as_object().into_iter().flatten().map(|(k, _)| k.clone()));
@@ -83,6 +147,9 @@ fn map_frames(frames: &[Value], into: &mut Seen) {
             for sig in &mapped.signals {
                 eprintln!("{key} -> {sig:?}");
             }
+        }
+        for e in &mapped.events {
+            into.events.entry(kind_name(&e.kind)).or_default().add(&e.payload);
         }
         let set = into.kinds.entry(key).or_default();
         for e in &mapped.events {
@@ -220,7 +287,7 @@ fn shapes(frames: &[Value], asked: &BTreeMap<String, String>, into: &mut Sets) {
 fn real() -> Seen {
     let mut out = Seen::default();
     let mut files: Vec<PathBuf> = std::fs::read_dir(fixtures())
-        .expect("fixtures/claude/2.1.331/stream")
+        .expect("fixtures/claude/<newest>/stream")
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "ndjson"))
@@ -677,6 +744,240 @@ fn real_and_fake_frames_give_the_same_event_kinds() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// What only the fake sends, and the capture scenario (`scrub_fixtures::scenarios::SCENARIOS`)
+/// whose recording will show what the real CLI sends there. Keys: `frame <key>` (a frame only
+/// the fake sends), `frame <key> <path>`, `event <kind> <path>` (a path), with `:<type>` (a type)
+/// or `=<word>` (a word of a real enum). A path under one listed is covered by it.
+const FAKE_ONLY: &[(&str, &str)] = &[
+    // MCP servers of every source.
+    ("frame system/init mcp_servers[].source=user", "e2-mcp-servers"),
+    ("event vendorSessionStarted mcpServers[].source=user", "e2-mcp-servers"),
+    ("event sessionInfo mcpServers[].source=user", "e2-mcp-servers"),
+    // / commands with aliases and of every origin.
+    ("frame system/commands_changed commands[].aliases", "e4-plugins-and-commands"),
+    ("event commandsChanged commands[].aliases", "e4-plugins-and-commands"),
+    ("event commandsChanged commands[].origin=custom", "e4-plugins-and-commands"),
+    // A workflow, its tasks, and a foreground agent whose messages and calls are forwarded.
+    ("frame assistant message.stop_reason:string", "e8-workflow"),
+    ("frame user parent_tool_use_id:string", "e8-workflow"),
+    ("event toolCallStarted parentToolUseId", "e8-workflow"),
+    ("frame system/background_tasks_changed tasks[].task_type=local_workflow", "e8-workflow"),
+    ("frame system/background_tasks_changed tasks[].tool_use_id", "e8-workflow"),
+    ("event backgroundTasksChanged tasks[].kind=workflow", "e8-workflow"),
+    ("event backgroundTasksChanged tasks[].runId:null", "e8-workflow"),
+    ("event backgroundTasksChanged tasks[].taskType=local_workflow", "e8-workflow"),
+    ("frame system/task_started task_type=local_workflow", "e8-workflow"),
+    ("frame system/task_started workflow_name", "e8-workflow"),
+    ("event taskStarted kind=workflow", "e8-workflow"),
+    ("event taskStarted runId:null", "e8-workflow"),
+    ("event taskStarted taskType=local_workflow", "e8-workflow"),
+    ("event taskStarted workflowName:string", "e8-workflow"),
+    ("event taskEnded kind=workflow", "e8-workflow"),
+    // Its agents' progress as 2.1.331 reports it (the fake's workflow), and the phases its end
+    // carries: no recording has a workflow yet.
+    ("frame system/task_progress", "e8-workflow"),
+    ("event taskProgress", "e8-workflow"),
+    ("event taskEnded workflow", "e8-workflow"),
+    ("frame user tool_use_result.runId", "e8-workflow"),
+    ("frame user tool_use_result.scriptPath", "e8-workflow"),
+    ("frame user tool_use_result.summary", "e8-workflow"),
+    ("frame user tool_use_result.taskType", "e8-workflow"),
+    ("frame user tool_use_result.transcriptDir", "e8-workflow"),
+    ("frame user tool_use_result.workflowName", "e8-workflow"),
+    ("event toolCallFinished structured.kind=workflow", "e8-workflow"),
+    ("event toolCallFinished structured.runId", "e8-workflow"),
+    ("event toolCallFinished structured.scriptPath", "e8-workflow"),
+    ("event toolCallFinished structured.summary", "e8-workflow"),
+    ("event toolCallFinished structured.taskType", "e8-workflow"),
+    ("event toolCallFinished structured.workflowName", "e8-workflow"),
+];
+
+/// A real enum is one seen this often.
+const MIN_ENUM: u64 = 3;
+
+/// Last path segments whose words are names (tools, agents, models, commands) or the model's
+/// own text, not an enum.
+const NAMES: &[&str] = &[
+    "name",
+    "tool_name",
+    "display_name",
+    "tool",
+    "model",
+    "subagent_type",
+    "agentType",
+    "subagentType",
+    "agents",
+    "skills",
+    "plugins",
+    "tools",
+    "slash_commands",
+    "slashCommands",
+    "aliases",
+    "terminal_slash_commands",
+    "terminalSlashCommands",
+    "description",
+    "text",
+    "title",
+    "subject",
+];
+
+/// A tool's input is the model's (per tool, its schema's fields): never compared.
+fn compared(path: &str) -> bool {
+    const INPUTS: &[&str] = &["input", "tool_input", "wire_tool_inputs", "updatedInput"];
+    !path.split('.').any(|seg| INPUTS.contains(&seg.trim_end_matches("[]")))
+}
+
+/// What the fake sends otherwise than the recordings show, where the real form is known, and
+/// why it stays so. Keys as in [`FAKE_ONLY`]; an entry that is no longer true fails.
+const FAKE_SIMPLIFIED: &[(&str, &str)] = &[
+    (
+        "frame result modelUsage.haiku",
+        "the fake keeps the --model alias as the model's name; the CLI names the resolved id (claude-haiku-…)",
+    ),
+    ("frame system/init powershell_path:null", "the fake reports no PowerShell; the CLI names the one it found"),
+];
+
+fn names_words(path: &str) -> bool {
+    NAMES.contains(&path.replace("[]", "").rsplit('.').next().unwrap_or(""))
+}
+
+fn parent(path: &str) -> &str {
+    if let Some(p) = path.strip_suffix("[]") {
+        return p;
+    }
+    path.rfind('.').map_or("", |i| &path[..i])
+}
+
+/// The keys of everything only the fake sends (see [`FAKE_ONLY`]).
+fn fake_only(real: &Seen, fake: &Seen) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (side, r, f) in [("frame", &real.frames, &fake.frames), ("event", &real.events, &fake.events)] {
+        for name in f.keys().filter(|k| !r.contains_key(*k)) {
+            out.insert(format!("{side} {name}"));
+        }
+        let diffs = compare(r, f, MIN_ENUM);
+        let only: BTreeSet<(String, String)> = diffs
+            .iter()
+            .filter(|(_, _, d)| *d == Difference::OnlyOther)
+            .map(|(n, p, _)| (n.clone(), p.clone()))
+            .collect();
+        for (name, path, d) in diffs {
+            if !compared(&path) {
+                continue;
+            }
+            match d {
+                Difference::OnlyReal => {}
+                Difference::OnlyOther => {
+                    if !only.contains(&(name.clone(), parent(&path).to_string())) {
+                        out.insert(format!("{side} {name} {path}"));
+                    }
+                }
+                Difference::Types(types) => {
+                    out.extend(types.iter().map(|t| format!("{side} {name} {path}:{t}")));
+                }
+                Difference::Words(words) if !names_words(&path) => {
+                    out.extend(words.iter().map(|w| format!("{side} {name} {path}={w}")));
+                }
+                Difference::Words(_) => {}
+            }
+        }
+    }
+    out
+}
+
+/// The fake's live rhythm against the recordings': no more `thinking_tokens` per thinking block
+/// than a recording has, none that goes down, and `task_progress` per task within the
+/// recordings' (when they have any).
+fn rhythm_problems(real: &Seen, fake: &Seen) -> Vec<String> {
+    let mut problems = Vec::new();
+    let most = |v: &[(usize, bool)]| v.iter().map(|x| x.0).max().unwrap_or(0);
+    if fake.thinking.iter().any(|x| x.1) {
+        problems.push("thinking_tokens: an estimate of the fake goes down".to_string());
+    }
+    if most(&fake.thinking) > most(&real.thinking) {
+        problems.push(format!(
+            "thinking_tokens: the fake sends {} in a block, the recordings at most {}",
+            most(&fake.thinking),
+            most(&real.thinking)
+        ));
+    }
+    let tasks = |s: &Seen| s.task_progress.values().copied().max().unwrap_or(0);
+    if !real.task_progress.is_empty() && tasks(fake) > tasks(real) {
+        problems.push(format!(
+            "task_progress: the fake sends {} for a task, the recordings at most {}",
+            tasks(fake),
+            tasks(real)
+        ));
+    }
+    problems
+}
+
+#[test]
+fn only_listed_paths_types_and_words_are_the_fakes_own() {
+    let (real, fake) = (real(), fake());
+    let only = fake_only(&real, &fake);
+    if std::env::var_os("CONFORMANCE_PRINT").is_some() {
+        for k in &only {
+            eprintln!("fake only: {k}");
+        }
+    }
+    let listed: BTreeSet<String> = FAKE_ONLY.iter().chain(FAKE_SIMPLIFIED).map(|(k, _)| k.to_string()).collect();
+    let mut problems: Vec<String> =
+        only.difference(&listed).map(|k| format!("{k}: only the fake sends it (FAKE_ONLY)")).collect();
+    problems.extend(
+        listed
+            .difference(&only)
+            .map(|k| format!("{k}: in FAKE_ONLY, but the fake does not send it any more or a recording has it")),
+    );
+    for (key, scenario) in FAKE_ONLY {
+        if !scrub_fixtures::scenarios::SCENARIOS.iter().any(|s| s.name == *scenario) {
+            problems.push(format!("{key}: no capture scenario {scenario}"));
+        }
+    }
+    problems.extend(rhythm_problems(&real, &fake));
+    problems.extend(unknown_to_the_cli(&fake));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The `system` subtypes and result subtypes the fake sends that the CLI's schema does not
+/// name (fixtures/claude/<newest>/cli-strings.json, `scripts/cli-strings.mjs`).
+fn unknown_to_the_cli(fake: &Seen) -> Vec<String> {
+    let path = newest().1.join("cli-strings.json");
+    let cli: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
+    let names = |p: &str| -> BTreeSet<String> {
+        cli.pointer(p)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let (system, results) = (names("/messageTypes/system"), names("/failureCodes/resultSubtypes"));
+    let mut problems = Vec::new();
+    for key in fake.frames.keys() {
+        if let Some(sub) = key.strip_prefix("system/")
+            && !system.contains(sub)
+        {
+            problems.push(format!("{key}: the fake sends it, the CLI's schema has no such subtype"));
+        }
+    }
+    let sent = fake.frames.get("result").and_then(|s| s.fields.get("subtype")).and_then(|f| f.words.clone());
+    for sub in sent.unwrap_or_default().difference(&results) {
+        problems.push(format!("result {sub}: the fake sends it, the CLI's schema has no such result"));
+    }
+    problems
+}
+
+/// fake-claude's version is the newest fixtures folder's: the recordings it follows.
+#[test]
+fn the_fake_is_the_version_of_the_newest_recordings() {
+    let out = Command::new(BIN).arg("--version").env_remove("FAKE_CLAUDE_VERSION").output().unwrap();
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let version = printed.split_whitespace().next().unwrap_or("");
+    assert_eq!(version, newest().0, "fake-claude's FAKE_CLAUDE_VERSION default (src/session.rs DEFAULT_VERSION)");
 }
 
 /// The turns the API refuses, as the mapper reads them.

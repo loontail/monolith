@@ -271,6 +271,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::chats_search::chats_search,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
+            crate::attachments::attachment_save_as,
             // ---- Trust (trust.rs) ----
             crate::trust::project_trust_status,
             crate::trust::project_trust_accept,

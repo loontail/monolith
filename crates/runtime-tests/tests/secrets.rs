@@ -2,7 +2,8 @@
 //! events, the runtime files, fake-claude's record of what it got, or Monolith's own logs
 //! at trace level; and nothing of the `initialize` response's `account`
 //! but its checked plan (its e-mail and organization name never reach an event or a log
-//! line). Its own test binary: it installs a global log subscriber.
+//! line; they stay in the account's facts in memory). Its own test binary: it installs a
+//! global log subscriber.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -46,6 +47,10 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     assert_eq!(started.payload["profileId"], profile.id.as_str(), "the chat's process names its account");
     let plan = rec.wait("accountPlan", |e| is_other(e, "accountPlan")).await;
     assert_eq!(plan.payload, serde_json::json!({ "plan": "max" }), "the plan and nothing else");
+    // The e-mail and the organization's name are the account's facts in memory, for its page.
+    let facts = h.adapter.account_facts().get(&profile.id).expect("the initialize named them");
+    assert_eq!(facts.email.as_deref(), Some("someone@example.invalid"));
+    assert_eq!(facts.organization.as_deref(), Some("Example Org (fake)"));
     for f in walk(&h.paths.session_runtime(chat.session_id())) {
         assert!(!has_token_shape(&String::from_utf8_lossy(&std::fs::read(&f).unwrap())), "{}", f.display());
     }

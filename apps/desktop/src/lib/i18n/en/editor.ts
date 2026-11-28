@@ -187,7 +187,6 @@ export const editor = area(['file.'], {
   'file.menu.findInFiles': 'Find in files',
   'file.menu.copyPathLine': 'Copy path with line',
   'file.added': 'Added to the message: {text}',
-  'file.clipboard': 'The clipboard could not be used.',
 
   'file.unsaved.title': 'Save your changes?',
   'file.unsaved.one': '{name} has changes that are not saved.',

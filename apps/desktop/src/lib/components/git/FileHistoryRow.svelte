@@ -52,7 +52,7 @@
   data-git-history-row={row.id}
 >
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell pieces={cells.pieces} lane={cells.lane} {lanes} {node} work={false} />
+    <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={false} />
   </span>
   <span class="min-w-0 flex-1 truncate px-2" use:fullText data-git-subject>
     {visibleText(row.subject)}

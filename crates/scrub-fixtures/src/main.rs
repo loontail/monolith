@@ -4,6 +4,12 @@
 //! Usage:
 //!   scrub-fixtures scrub <raw-dir> <fixture-dir> [--user <name>]... [--host <name>]...
 //!   scrub-fixtures check <dir> [--user <name>]... [--host <name>]...
+//!   scrub-fixtures normalize <capture.ndjson> <fixtures/claude/<version>/stream/<scenario>.ndjson>
+//!   scrub-fixtures scenarios
+//!
+//! `normalize` turns a dev capture (`<MONOLITH_HOME>\captures\<session>.ndjson`) into a
+//! recording (`scrub_fixtures::normalize`), scrubs it and writes it; it refuses a file name that
+//! is no capture scenario. `scenarios` lists the scenarios and which the newest folder lacks.
 //!
 //! The recording machine's user, profile folder, computer and DNS host names are always
 //! added. Files are read as UTF-8 or UTF-16 and written as UTF-8; other binary files are
@@ -29,7 +35,9 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
 
 fn run() -> Result<i32> {
     let mut args = std::env::args().skip(1);
-    let mode = args.next().context("usage: scrub-fixtures scrub <raw> <out> | check <dir>")?;
+    let mode = args.next().context(
+        "usage: scrub-fixtures scrub <raw> <out> | check <dir> | normalize <capture> <recording> | scenarios",
+    )?;
     let mut positional = Vec::new();
     let mut identity = Identity::from_env();
     while let Some(a) = args.next() {
@@ -97,6 +105,36 @@ fn run() -> Result<i32> {
                 println!("check: OK");
                 Ok(0)
             }
+        }
+        "normalize" => {
+            let [capture, out] = positional.as_slice() else { bail!("normalize needs <capture> <recording>") };
+            let name = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            if scrub_fixtures::scenarios::scenario(&name).is_none() {
+                bail!("{name} is no capture scenario (scrub-fixtures scenarios lists them)");
+            }
+            let bytes = std::fs::read(capture).with_context(|| format!("reading {}", capture.display()))?;
+            let text = decode_text(&bytes).context("the capture is not text")?;
+            let normalized = scrub_fixtures::normalize::normalize(&text).map_err(anyhow::Error::msg)?;
+            let clean = scrubber.scrub(&normalized);
+            let left = scrubber.findings(&clean);
+            if !left.is_empty() {
+                bail!("still personal after scrubbing ({left:?}); nothing written");
+            }
+            if let Some(parent) = out.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(out, clean)?;
+            println!("normalized {} into {}", capture.display(), out.display());
+            Ok(0)
+        }
+        "scenarios" => {
+            let (version, dir) = scrub_fixtures::fixtures::newest();
+            let have: Vec<String> = scrub_fixtures::fixtures::recordings(&dir).into_iter().map(|(n, _)| n).collect();
+            for s in scrub_fixtures::scenarios::SCENARIOS {
+                let mark = if have.iter().any(|n| n == s.name) { "recorded" } else { "MISSING" };
+                println!("{} ({mark} in {version}): {}\n  frames: {}", s.name, s.does, s.frames.join(", "));
+            }
+            Ok(0)
         }
         other => bail!("unknown mode {other}"),
     }

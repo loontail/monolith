@@ -1,0 +1,3627 @@
+{
+  "kinds": {
+    "agentText": {
+      "count": 25,
+      "fields": {
+        "blockIndex": {
+          "count": 25,
+          "types": [
+            "number"
+          ]
+        },
+        "messageId": {
+          "count": 25,
+          "types": [
+            "string"
+          ]
+        },
+        "parentToolUseId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "text": {
+          "count": 25,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "agentTextDelta": {
+      "count": 66,
+      "fields": {
+        "blockIndex": {
+          "count": 66,
+          "types": [
+            "number"
+          ]
+        },
+        "delta": {
+          "count": 66,
+          "types": [
+            "string"
+          ]
+        },
+        "messageId": {
+          "count": 66,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "agentThinking": {
+      "count": 22,
+      "fields": {
+        "blockIndex": {
+          "count": 22,
+          "types": [
+            "number"
+          ]
+        },
+        "durationMs": {
+          "count": 22,
+          "types": [
+            "number"
+          ]
+        },
+        "messageId": {
+          "count": 22,
+          "types": [
+            "string"
+          ]
+        },
+        "redacted": {
+          "count": 22,
+          "types": [
+            "bool"
+          ]
+        },
+        "startedAt": {
+          "count": 22,
+          "types": [
+            "number"
+          ]
+        },
+        "text": {
+          "count": 22,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "o2-ultracode"
+      ]
+    },
+    "agentThinkingDelta": {
+      "count": 8,
+      "fields": {
+        "blockIndex": {
+          "count": 8,
+          "types": [
+            "number"
+          ]
+        },
+        "delta": {
+          "count": 8,
+          "types": [
+            "string"
+          ]
+        },
+        "messageId": {
+          "count": 8,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b4-fork"
+      ]
+    },
+    "agentThinkingProgress": {
+      "count": 100,
+      "fields": {
+        "blockIndex": {
+          "count": 100,
+          "types": [
+            "number"
+          ]
+        },
+        "estimatedTokens": {
+          "count": 100,
+          "types": [
+            "number"
+          ]
+        },
+        "messageId": {
+          "count": 100,
+          "types": [
+            "string"
+          ]
+        },
+        "started": {
+          "count": 22,
+          "types": [
+            "bool"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "o2-ultracode"
+      ]
+    },
+    "agentUsage": {
+      "count": 1,
+      "fields": {
+        "agentId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "messageId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "model": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "toolUseId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "usage": {
+          "count": 1,
+          "types": [
+            "object"
+          ]
+        },
+        "usage.cacheRead": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.cacheWrite": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.input": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.output": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background"
+      ]
+    },
+    "backgroundTasksChanged": {
+      "count": 9,
+      "fields": {
+        "ambient": {
+          "count": 9,
+          "types": [
+            "number"
+          ]
+        },
+        "tasks": {
+          "count": 9,
+          "types": [
+            "list"
+          ]
+        },
+        "tasks[]": {
+          "count": 7,
+          "types": [
+            "object"
+          ]
+        },
+        "tasks[].description": {
+          "count": 7,
+          "types": [
+            "string"
+          ]
+        },
+        "tasks[].kind": {
+          "count": 7,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "agent",
+            "shell"
+          ]
+        },
+        "tasks[].parentTaskId": {
+          "count": 7,
+          "types": [
+            "null"
+          ]
+        },
+        "tasks[].runId": {
+          "count": 7,
+          "types": [
+            "string"
+          ]
+        },
+        "tasks[].subagentType": {
+          "count": 7,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "general-purpose"
+          ]
+        },
+        "tasks[].taskId": {
+          "count": 7,
+          "types": [
+            "string"
+          ]
+        },
+        "tasks[].taskType": {
+          "count": 7,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "local_agent",
+            "local_bash"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b3-background",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env"
+      ]
+    },
+    "commandsChanged": {
+      "count": 21,
+      "fields": {
+        "commands": {
+          "count": 21,
+          "types": [
+            "list"
+          ]
+        },
+        "commands[]": {
+          "count": 117,
+          "types": [
+            "object"
+          ]
+        },
+        "commands[].aliases": {
+          "count": 9,
+          "types": [
+            "list"
+          ]
+        },
+        "commands[].aliases[]": {
+          "count": 11,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "checkup",
+            "cost",
+            "name",
+            "new",
+            "peers",
+            "proactive",
+            "reset",
+            "review",
+            "routines",
+            "settings",
+            "stats"
+          ]
+        },
+        "commands[].argumentHint": {
+          "count": 117,
+          "types": [
+            "string"
+          ]
+        },
+        "commands[].builtin": {
+          "count": 117,
+          "types": [
+            "bool"
+          ]
+        },
+        "commands[].description": {
+          "count": 117,
+          "types": [
+            "string"
+          ]
+        },
+        "commands[].name": {
+          "count": 117,
+          "types": [
+            "string"
+          ]
+        },
+        "commands[].origin": {
+          "count": 117,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "builtin"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "a2-haiku45-modes",
+        "a4-ultracode-settings",
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c1-inrepo-worktree",
+        "c2-main-checkout",
+        "c3-outside-worktree",
+        "c4-enterworktree",
+        "c5-resume-after-worktree",
+        "c6-suggestions",
+        "c7-path-rules",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "contextUsageReported": {
+      "count": 6,
+      "fields": {
+        "agents": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "autoCompactEnabled": {
+          "count": 6,
+          "types": [
+            "bool"
+          ]
+        },
+        "autoCompactThreshold": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "categories": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "categories[]": {
+          "count": 46,
+          "types": [
+            "object"
+          ]
+        },
+        "categories[].id": {
+          "count": 46,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "autocompact_buffer",
+            "free_space",
+            "mcp_instructions",
+            "mcp_tools_deferred",
+            "memory_files",
+            "messages",
+            "skills",
+            "system_prompt",
+            "system_tools",
+            "system_tools_deferred"
+          ]
+        },
+        "categories[].kind": {
+          "count": 46,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "buffer",
+            "deferred",
+            "free",
+            "used"
+          ]
+        },
+        "categories[].name": {
+          "count": 46,
+          "types": [
+            "string"
+          ]
+        },
+        "categories[].tokens": {
+          "count": 46,
+          "types": [
+            "number"
+          ]
+        },
+        "maxTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "mcpInstructions": {
+          "count": 2,
+          "types": [
+            "list"
+          ]
+        },
+        "mcpInstructions[]": {
+          "count": 4,
+          "types": [
+            "object"
+          ]
+        },
+        "mcpInstructions[].serverName": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "mcpInstructions[].tokens": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "mcpTools": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "mcpTools[]": {
+          "count": 6,
+          "types": [
+            "object"
+          ]
+        },
+        "mcpTools[].loaded": {
+          "count": 6,
+          "types": [
+            "bool"
+          ]
+        },
+        "mcpTools[].name": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "mcpTools[].serverName": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "mcpTools[].tokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "memoryFiles": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "memoryFiles[]": {
+          "count": 4,
+          "types": [
+            "object"
+          ]
+        },
+        "memoryFiles[].path": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "memoryFiles[].tokens": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "memoryFiles[].type": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Project"
+          ]
+        },
+        "model": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "percentage": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "skills": {
+          "count": 6,
+          "types": [
+            "object"
+          ]
+        },
+        "skills.included": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "skills.items": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "skills.items[]": {
+          "count": 18,
+          "types": [
+            "object"
+          ]
+        },
+        "skills.items[].name": {
+          "count": 18,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "dataviz",
+            "keybindings-help",
+            "update-config"
+          ]
+        },
+        "skills.items[].source": {
+          "count": 18,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "built-in"
+          ]
+        },
+        "skills.items[].tokens": {
+          "count": 18,
+          "types": [
+            "number"
+          ]
+        },
+        "skills.tokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "skills.total": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "totalTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "b1-main",
+        "c1-inrepo-worktree",
+        "c2-main-checkout",
+        "c3-outside-worktree",
+        "c4-enterworktree"
+      ]
+    },
+    "mcpStatusChanged": {
+      "count": 1,
+      "fields": {
+        "servers": {
+          "count": 1,
+          "types": [
+            "list"
+          ]
+        },
+        "servers[]": {
+          "count": 4,
+          "types": [
+            "object"
+          ]
+        },
+        "servers[].endpoint": {
+          "count": 4,
+          "types": [
+            "object"
+          ]
+        },
+        "servers[].endpoint.origin": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "servers[].envNames": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "servers[].hasHeadersHelper": {
+          "count": 4,
+          "types": [
+            "bool"
+          ]
+        },
+        "servers[].headerNames": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "servers[].name": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "servers[].scope": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "claudeai"
+          ]
+        },
+        "servers[].source": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "claudeai"
+          ]
+        },
+        "servers[].status": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "needs-auth",
+            "pending"
+          ]
+        },
+        "servers[].tools": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "servers[].transport": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "claudeai-proxy"
+          ]
+        },
+        "trigger": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "launch"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control"
+      ]
+    },
+    "modelsChanged": {
+      "count": 20,
+      "fields": {
+        "fastModeState": {
+          "count": 20,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "off"
+          ]
+        },
+        "models": {
+          "count": 20,
+          "types": [
+            "list"
+          ]
+        },
+        "models[]": {
+          "count": 280,
+          "types": [
+            "object"
+          ]
+        },
+        "models[].description": {
+          "count": 280,
+          "types": [
+            "string"
+          ]
+        },
+        "models[].displayName": {
+          "count": 280,
+          "types": [
+            "string"
+          ]
+        },
+        "models[].resolvedModel": {
+          "count": 280,
+          "types": [
+            "string"
+          ]
+        },
+        "models[].supportedEffortLevels": {
+          "count": 280,
+          "types": [
+            "list"
+          ]
+        },
+        "models[].supportedEffortLevels[]": {
+          "count": 1260,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "models[].supportsAdaptiveThinking": {
+          "count": 280,
+          "types": [
+            "bool"
+          ]
+        },
+        "models[].supportsAutoMode": {
+          "count": 280,
+          "types": [
+            "bool"
+          ]
+        },
+        "models[].supportsEffort": {
+          "count": 280,
+          "types": [
+            "bool"
+          ]
+        },
+        "models[].supportsFastMode": {
+          "count": 280,
+          "types": [
+            "bool"
+          ]
+        },
+        "models[].value": {
+          "count": 280,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "a2-haiku45-modes",
+        "a4-ultracode-settings",
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c1-inrepo-worktree",
+        "c2-main-checkout",
+        "c3-outside-worktree",
+        "c4-enterworktree",
+        "c5-resume-after-worktree",
+        "c6-suggestions",
+        "c7-path-rules",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "outputProgress": {
+      "count": 57,
+      "fields": {
+        "messageId": {
+          "count": 57,
+          "types": [
+            "string"
+          ]
+        },
+        "outputTokens": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "permissionModeChanged": {
+      "count": 7,
+      "fields": {
+        "permissionMode": {
+          "count": 7,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "auto",
+            "default",
+            "plan"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "a2-haiku45-modes",
+        "b1-main",
+        "b3-background"
+      ]
+    },
+    "rateLimitUpdated": {
+      "count": 12,
+      "fields": {
+        "errorCode": {
+          "count": 12,
+          "types": [
+            "null"
+          ]
+        },
+        "rateLimitType": {
+          "count": 12,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "seven_day"
+          ]
+        },
+        "rateLimits": {
+          "count": 12,
+          "types": [
+            "list"
+          ]
+        },
+        "resetsAt": {
+          "count": 12,
+          "types": [
+            "number"
+          ]
+        },
+        "status": {
+          "count": 12,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "allowed"
+          ]
+        },
+        "usingExtra": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        },
+        "utilization": {
+          "count": 12,
+          "types": [
+            "number"
+          ]
+        },
+        "windows": {
+          "count": 12,
+          "types": [
+            "list"
+          ]
+        },
+        "windows[]": {
+          "count": 12,
+          "types": [
+            "object"
+          ]
+        },
+        "windows[].resetsAt": {
+          "count": 12,
+          "types": [
+            "number"
+          ]
+        },
+        "windows[].status": {
+          "count": 12,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "allowed"
+          ]
+        },
+        "windows[].utilization": {
+          "count": 12,
+          "types": [
+            "number"
+          ]
+        },
+        "windows[].window": {
+          "count": 12,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "seven_day"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "requesting": {
+      "count": 57,
+      "fields": {},
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "scheduleChanged": {
+      "count": 4,
+      "fields": {
+        "jobs": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "jobs[]": {
+          "count": 4,
+          "types": [
+            "object"
+          ]
+        },
+        "jobs[].durable": {
+          "count": 4,
+          "types": [
+            "bool",
+            "null"
+          ]
+        },
+        "jobs[].expiresAt": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "jobs[].humanSchedule": {
+          "count": 4,
+          "types": [
+            "null",
+            "string"
+          ]
+        },
+        "jobs[].id": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "jobs[].nextFireAt": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "jobs[].recurring": {
+          "count": 4,
+          "types": [
+            "bool"
+          ]
+        },
+        "jobs[].source": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "cron",
+            "wakeup"
+          ]
+        },
+        "jobs[].toolUseId": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "reason": {
+          "count": 4,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "fired",
+            "processExited",
+            "scheduled"
+          ]
+        }
+      },
+      "recordings": [
+        "d1-wallclock"
+      ]
+    },
+    "sessionCatalogChanged": {
+      "count": 20,
+      "fields": {
+        "agents": {
+          "count": 20,
+          "types": [
+            "list"
+          ]
+        },
+        "agents[]": {
+          "count": 120,
+          "types": [
+            "object"
+          ]
+        },
+        "agents[].description": {
+          "count": 120,
+          "types": [
+            "string"
+          ]
+        },
+        "agents[].model": {
+          "count": 80,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "haiku",
+            "inherit",
+            "sonnet"
+          ]
+        },
+        "agents[].name": {
+          "count": 120,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Explore",
+            "Plan",
+            "claude",
+            "general-purpose",
+            "statusline-setup",
+            "web-fetch"
+          ]
+        },
+        "availableOutputStyles": {
+          "count": 20,
+          "types": [
+            "list"
+          ]
+        },
+        "availableOutputStyles[]": {
+          "count": 100,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Concise",
+            "Explanatory",
+            "Learning",
+            "Proactive",
+            "default"
+          ]
+        },
+        "fastModeState": {
+          "count": 20,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "off"
+          ]
+        },
+        "outputStyle": {
+          "count": 20,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "default"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "a2-haiku45-modes",
+        "a4-ultracode-settings",
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c1-inrepo-worktree",
+        "c2-main-checkout",
+        "c3-outside-worktree",
+        "c4-enterworktree",
+        "c5-resume-after-worktree",
+        "c6-suggestions",
+        "c7-path-rules",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "sessionInfo": {
+      "count": 3,
+      "fields": {
+        "agents": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "agents[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Explore",
+            "claude",
+            "general-purpose"
+          ]
+        },
+        "apiKeySource": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "none"
+          ]
+        },
+        "capabilities": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "capabilities[]": {
+          "count": 69,
+          "types": [
+            "string"
+          ]
+        },
+        "claudeCodeVersion": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "cwd": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "effort": {
+          "count": 3,
+          "types": [
+            "null"
+          ]
+        },
+        "fastModeState": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "off"
+          ]
+        },
+        "loadedPlugins": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "main": {
+          "count": 3,
+          "types": [
+            "bool"
+          ]
+        },
+        "mcpServers": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "mcpServers[]": {
+          "count": 9,
+          "types": [
+            "object"
+          ]
+        },
+        "mcpServers[].name": {
+          "count": 9,
+          "types": [
+            "string"
+          ]
+        },
+        "mcpServers[].source": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "claudeai"
+          ]
+        },
+        "mcpServers[].status": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "connected",
+            "needs-auth"
+          ]
+        },
+        "model": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "outputStyle": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "default"
+          ]
+        },
+        "permissionMode": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "default"
+          ]
+        },
+        "pluginErrors": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "plugins": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "plugins[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "cc-plugin-agents-md",
+            "cc-plugin-privacy",
+            "cc-plugin-telemetry"
+          ]
+        },
+        "skills": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "skills[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "deep-research",
+            "design",
+            "design-sync"
+          ]
+        },
+        "slashCommands": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "slashCommands[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "deep-research",
+            "design",
+            "design-sync"
+          ]
+        },
+        "source": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "init"
+          ]
+        },
+        "terminalSlashCommands": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "terminalSlashCommands[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "color",
+            "doctor",
+            "send-to-project"
+          ]
+        },
+        "tools": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "tools[]": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "AskUserQuestion",
+            "Bash",
+            "Task"
+          ]
+        },
+        "vendorSessionId": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "d1-wallclock"
+      ]
+    },
+    "sessionStateChanged": {
+      "count": 76,
+      "fields": {
+        "state": {
+          "count": 76,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "idle",
+            "requiresAction",
+            "running"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "settingsReported": {
+      "count": 12,
+      "fields": {
+        "effort": {
+          "count": 12,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "sources": {
+          "count": 12,
+          "types": [
+            "list"
+          ]
+        },
+        "sources[]": {
+          "count": 26,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "account",
+            "chat",
+            "local"
+          ]
+        },
+        "ultracode": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        },
+        "ultracodeAvailable": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        }
+      },
+      "recordings": [
+        "a1-control",
+        "a2-haiku45-modes",
+        "a4-ultracode-settings",
+        "b2-resume",
+        "b3-background",
+        "d1-wallclock"
+      ]
+    },
+    "subagentBackgrounded": {
+      "count": 1,
+      "fields": {
+        "status": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "async_launched"
+          ]
+        },
+        "taskId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "toolUseId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "via": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "launch"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background"
+      ]
+    },
+    "subagentStarted": {
+      "count": 1,
+      "fields": {
+        "agentType": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "general-purpose"
+          ]
+        },
+        "description": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "toolUseId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background"
+      ]
+    },
+    "taskEnded": {
+      "count": 5,
+      "fields": {
+        "kind": {
+          "count": 5,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "agent",
+            "shell"
+          ]
+        },
+        "reason": {
+          "count": 5,
+          "types": [
+            "null"
+          ]
+        },
+        "report": {
+          "count": 5,
+          "types": [
+            "bool"
+          ]
+        },
+        "runId": {
+          "count": 5,
+          "types": [
+            "null",
+            "string"
+          ]
+        },
+        "status": {
+          "count": 5,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "completed",
+            "stopped"
+          ]
+        },
+        "summary": {
+          "count": 5,
+          "types": [
+            "string"
+          ]
+        },
+        "taskId": {
+          "count": 5,
+          "types": [
+            "string"
+          ]
+        },
+        "toolUseId": {
+          "count": 5,
+          "types": [
+            "string"
+          ]
+        },
+        "usage": {
+          "count": 5,
+          "types": [
+            "null",
+            "object"
+          ]
+        },
+        "usage.durationMs": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.tokens": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.toolUses": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background",
+        "b4-fork",
+        "d1-wallclock"
+      ]
+    },
+    "taskListChanged": {
+      "count": 2,
+      "fields": {
+        "source": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "tasks"
+          ]
+        },
+        "todos": {
+          "count": 2,
+          "types": [
+            "list"
+          ]
+        },
+        "todos[]": {
+          "count": 2,
+          "types": [
+            "object"
+          ]
+        },
+        "todos[].activeForm": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "demo"
+          ]
+        },
+        "todos[].content": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "demo"
+          ]
+        },
+        "todos[].id": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        },
+        "todos[].status": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "completed",
+            "pending"
+          ]
+        },
+        "toolUseId": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b2-resume"
+      ]
+    },
+    "taskStarted": {
+      "count": 6,
+      "fields": {
+        "ambient": {
+          "count": 6,
+          "types": [
+            "bool"
+          ]
+        },
+        "background": {
+          "count": 6,
+          "types": [
+            "bool"
+          ]
+        },
+        "depth": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "description": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "kind": {
+          "count": 6,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "agent",
+            "shell"
+          ]
+        },
+        "parentTaskId": {
+          "count": 6,
+          "types": [
+            "null"
+          ]
+        },
+        "prompt": {
+          "count": 6,
+          "types": [
+            "null",
+            "string"
+          ]
+        },
+        "rootToolUseId": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "runId": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "subagentType": {
+          "count": 6,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "general-purpose"
+          ]
+        },
+        "taskId": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "taskType": {
+          "count": 6,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "local_agent",
+            "local_bash"
+          ]
+        },
+        "toolUseId": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "workflowName": {
+          "count": 6,
+          "types": [
+            "null"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env"
+      ]
+    },
+    "taskUpdated": {
+      "count": 3,
+      "fields": {
+        "endTime": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "runId": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "status": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "completed",
+            "killed"
+          ]
+        },
+        "taskId": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b3-background",
+        "d1-wallclock"
+      ]
+    },
+    "toolCallFailed": {
+      "count": 7,
+      "fields": {
+        "error": {
+          "count": 7,
+          "types": [
+            "string"
+          ]
+        },
+        "toolUseId": {
+          "count": 7,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "o2-ultracode"
+      ]
+    },
+    "toolCallFinished": {
+      "count": 35,
+      "fields": {
+        "background": {
+          "count": 1,
+          "types": [
+            "object"
+          ]
+        },
+        "background.status": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "async_launched"
+          ]
+        },
+        "background.taskId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "durationMs": {
+          "count": 35,
+          "types": [
+            "number"
+          ]
+        },
+        "result": {
+          "count": 35,
+          "types": [
+            "object"
+          ]
+        },
+        "result.bytes": {
+          "count": 35,
+          "types": [
+            "number"
+          ]
+        },
+        "result.text": {
+          "count": 35,
+          "types": [
+            "string"
+          ]
+        },
+        "result.truncated": {
+          "count": 35,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured": {
+          "count": 27,
+          "types": [
+            "object"
+          ]
+        },
+        "structured.agentId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.backgroundTaskId": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.clampedDelaySeconds": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.description": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.durable": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.filePath": {
+          "count": 10,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.humanSchedule": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.id": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.interrupted": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.isImage": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.kind": {
+          "count": 27,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "agent",
+            "cron",
+            "edit",
+            "read",
+            "shell",
+            "task",
+            "wakeup",
+            "write"
+          ]
+        },
+        "structured.nextFireAt": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.noOutputExpected": {
+          "count": 12,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.numLines": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.patch": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "structured.patchBytes": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.patch[]": {
+          "count": 2,
+          "types": [
+            "object"
+          ]
+        },
+        "structured.patch[].lines": {
+          "count": 2,
+          "types": [
+            "list"
+          ]
+        },
+        "structured.patch[].lines[]": {
+          "count": 6,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.patch[].newLines": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.patch[].newStart": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.patch[].oldLines": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.patch[].oldStart": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.recurring": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.replaceAll": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.resolvedModel": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.scheduledFor": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.startLine": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.status": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "async_launched"
+          ]
+        },
+        "structured.statusChange": {
+          "count": 1,
+          "types": [
+            "object"
+          ]
+        },
+        "structured.statusChange.from": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "pending"
+          ]
+        },
+        "structured.statusChange.to": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "completed"
+          ]
+        },
+        "structured.success": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.task": {
+          "count": 1,
+          "types": [
+            "object"
+          ]
+        },
+        "structured.task.id": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.task.subject": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "demo"
+          ]
+        },
+        "structured.taskId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "structured.tool": {
+          "count": 27,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Agent",
+            "Bash",
+            "CronCreate",
+            "Edit",
+            "Read",
+            "ScheduleWakeup",
+            "TaskCreate",
+            "TaskUpdate",
+            "Write"
+          ]
+        },
+        "structured.totalLines": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.type": {
+          "count": 9,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "create",
+            "text",
+            "update"
+          ]
+        },
+        "structured.updatedFields": {
+          "count": 1,
+          "types": [
+            "list"
+          ]
+        },
+        "structured.updatedFields[]": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "status"
+          ]
+        },
+        "structured.userModified": {
+          "count": 4,
+          "types": [
+            "bool"
+          ]
+        },
+        "structured.v": {
+          "count": 27,
+          "types": [
+            "number"
+          ]
+        },
+        "structured.wasClamped": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "toolUseId": {
+          "count": 35,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o2-ultracode"
+      ]
+    },
+    "toolCallStarted": {
+      "count": 42,
+      "fields": {
+        "input": {
+          "count": 42,
+          "types": [
+            "object"
+          ]
+        },
+        "input.command": {
+          "count": 14,
+          "types": [
+            "string"
+          ]
+        },
+        "input.content": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "input.cron": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.delaySeconds": {
+          "count": 1,
+          "types": [
+            "number"
+          ]
+        },
+        "input.description": {
+          "count": 13,
+          "types": [
+            "string"
+          ]
+        },
+        "input.durable": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.file_path": {
+          "count": 13,
+          "types": [
+            "string"
+          ]
+        },
+        "input.max_results": {
+          "count": 4,
+          "types": [
+            "number"
+          ]
+        },
+        "input.name": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.new_string": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "input.noop": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.old_string": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "beta",
+            "gamma"
+          ]
+        },
+        "input.path": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.pattern": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.plan": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.planFilePath": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.prompt": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "input.query": {
+          "count": 4,
+          "types": [
+            "string"
+          ]
+        },
+        "input.questions": {
+          "count": 1,
+          "types": [
+            "list"
+          ]
+        },
+        "input.questions[]": {
+          "count": 1,
+          "types": [
+            "object"
+          ]
+        },
+        "input.questions[].header": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Color"
+          ]
+        },
+        "input.questions[].multiSelect": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.questions[].options": {
+          "count": 1,
+          "types": [
+            "list"
+          ]
+        },
+        "input.questions[].options[]": {
+          "count": 2,
+          "types": [
+            "object"
+          ]
+        },
+        "input.questions[].options[].description": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        },
+        "input.questions[].options[].label": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Blue",
+            "Red"
+          ]
+        },
+        "input.questions[].question": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.reason": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "probe"
+          ]
+        },
+        "input.recurring": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.replace_all": {
+          "count": 3,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.run_in_background": {
+          "count": 5,
+          "types": [
+            "bool"
+          ]
+        },
+        "input.script": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "input.status": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "completed"
+          ]
+        },
+        "input.subagent_type": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "general-purpose"
+          ]
+        },
+        "input.subject": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "demo"
+          ]
+        },
+        "input.taskId": {
+          "count": 1,
+          "types": [
+            "string"
+          ]
+        },
+        "kind": {
+          "count": 42,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "bash",
+            "checklist",
+            "edit",
+            "plan",
+            "question",
+            "read",
+            "schedule",
+            "search",
+            "task",
+            "workflow",
+            "worktree",
+            "write"
+          ]
+        },
+        "name": {
+          "count": 42,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Agent",
+            "AskUserQuestion",
+            "Bash",
+            "CronCreate",
+            "Edit",
+            "EnterWorktree",
+            "ExitPlanMode",
+            "Glob",
+            "Read",
+            "ScheduleWakeup",
+            "TaskCreate",
+            "TaskUpdate",
+            "ToolSearch",
+            "Workflow",
+            "Write"
+          ]
+        },
+        "toolUseId": {
+          "count": 42,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o2-ultracode"
+      ]
+    },
+    "toolInputProgress": {
+      "count": 42,
+      "fields": {
+        "blockIndex": {
+          "count": 42,
+          "types": [
+            "number"
+          ]
+        },
+        "bytes": {
+          "count": 42,
+          "types": [
+            "number"
+          ]
+        },
+        "kind": {
+          "count": 42,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "bash",
+            "checklist",
+            "edit",
+            "plan",
+            "question",
+            "read",
+            "schedule",
+            "search",
+            "task",
+            "workflow",
+            "worktree",
+            "write"
+          ]
+        },
+        "messageId": {
+          "count": 42,
+          "types": [
+            "string"
+          ]
+        },
+        "name": {
+          "count": 42,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Agent",
+            "AskUserQuestion",
+            "Bash",
+            "CronCreate",
+            "Edit",
+            "EnterWorktree",
+            "ExitPlanMode",
+            "Glob",
+            "Read",
+            "ScheduleWakeup",
+            "TaskCreate",
+            "TaskUpdate",
+            "ToolSearch",
+            "Workflow",
+            "Write"
+          ]
+        },
+        "started": {
+          "count": 42,
+          "types": [
+            "bool"
+          ]
+        },
+        "toolUseId": {
+          "count": 42,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o2-ultracode"
+      ]
+    },
+    "turnCompleted": {
+      "count": 19,
+      "fields": {
+        "contextTokens": {
+          "count": 18,
+          "types": [
+            "number"
+          ]
+        },
+        "contextWindow": {
+          "count": 18,
+          "types": [
+            "number"
+          ]
+        },
+        "costUsd": {
+          "count": 17,
+          "types": [
+            "number"
+          ]
+        },
+        "credentialExpiresAt": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "durationMs": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "lastAssistantMessage": {
+          "count": 19,
+          "types": [
+            "string"
+          ]
+        },
+        "modelUsage": {
+          "count": 18,
+          "types": [
+            "list"
+          ]
+        },
+        "modelUsage[]": {
+          "count": 21,
+          "types": [
+            "object"
+          ]
+        },
+        "modelUsage[].cacheReadTokens": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].cacheWriteTokens": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].contextWindow": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].costUsd": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].inputTokens": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].model": {
+          "count": 21,
+          "types": [
+            "string"
+          ]
+        },
+        "modelUsage[].outputTokens": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].thinkingTokens": {
+          "count": 21,
+          "types": [
+            "number"
+          ]
+        },
+        "numTurns": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "origin": {
+          "count": 19,
+          "types": [
+            "object"
+          ]
+        },
+        "origin.kind": {
+          "count": 19,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "cron",
+            "human",
+            "task-notification",
+            "wakeup"
+          ]
+        },
+        "origin.runId": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        },
+        "permissionDenials": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "queuedTurns": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "stopReason": {
+          "count": 19,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "end_turn"
+          ]
+        },
+        "terminalReason": {
+          "count": 19,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "completed"
+          ]
+        },
+        "totalCostUsd": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "usage": {
+          "count": 19,
+          "types": [
+            "object"
+          ]
+        },
+        "usage.cacheRead": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.cacheWrite": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.input": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.output": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.thinking": {
+          "count": 19,
+          "types": [
+            "number"
+          ]
+        },
+        "userMessageIds": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "userMessageIds[]": {
+          "count": 16,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "turnFailed": {
+      "count": 3,
+      "fields": {
+        "cause": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "start"
+          ]
+        },
+        "credentialExpiresAt": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "durationMs": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "interrupted": {
+          "count": 2,
+          "types": [
+            "bool"
+          ]
+        },
+        "limit": {
+          "count": 1,
+          "types": [
+            "null"
+          ]
+        },
+        "message": {
+          "count": 3,
+          "types": [
+            "string"
+          ]
+        },
+        "modelUsage": {
+          "count": 2,
+          "types": [
+            "list"
+          ]
+        },
+        "modelUsage[]": {
+          "count": 2,
+          "types": [
+            "object"
+          ]
+        },
+        "modelUsage[].cacheReadTokens": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].cacheWriteTokens": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].contextWindow": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].costUsd": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].inputTokens": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].model": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        },
+        "modelUsage[].outputTokens": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "modelUsage[].thinkingTokens": {
+          "count": 2,
+          "types": [
+            "number"
+          ]
+        },
+        "numTurns": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "origin": {
+          "count": 3,
+          "types": [
+            "null",
+            "object"
+          ]
+        },
+        "origin.kind": {
+          "count": 2,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "human"
+          ]
+        },
+        "queuedTurns": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "startFailed": {
+          "count": 1,
+          "types": [
+            "bool"
+          ]
+        },
+        "startupFailureReason": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "conversationNotFound"
+          ]
+        },
+        "subtype": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "error_during_execution"
+          ]
+        },
+        "terminalReason": {
+          "count": 3,
+          "types": [
+            "null",
+            "string"
+          ],
+          "values": [
+            "aborted_tools"
+          ]
+        },
+        "userMessageIds": {
+          "count": 3,
+          "types": [
+            "list"
+          ]
+        },
+        "userMessageIds[]": {
+          "count": 2,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "a3-resume-missing",
+        "b1-main",
+        "b3-background"
+      ]
+    },
+    "usageUpdated": {
+      "count": 57,
+      "fields": {
+        "contextTokens": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        },
+        "messageId": {
+          "count": 57,
+          "types": [
+            "string"
+          ]
+        },
+        "model": {
+          "count": 57,
+          "types": [
+            "string"
+          ]
+        },
+        "usage": {
+          "count": 57,
+          "types": [
+            "object"
+          ]
+        },
+        "usage.cacheRead": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.cacheWrite": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.input": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        },
+        "usage.output": {
+          "count": 57,
+          "types": [
+            "number"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    },
+    "vendorSessionStarted": {
+      "count": 20,
+      "fields": {
+        "agents": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "agents[]": {
+          "count": 90,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "Explore",
+            "Plan",
+            "claude",
+            "general-purpose",
+            "statusline-setup",
+            "web-fetch"
+          ]
+        },
+        "apiKeySource": {
+          "count": 19,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "none"
+          ]
+        },
+        "capabilities": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "capabilities[]": {
+          "count": 437,
+          "types": [
+            "string"
+          ]
+        },
+        "claudeCodeVersion": {
+          "count": 19,
+          "types": [
+            "string"
+          ]
+        },
+        "cwd": {
+          "count": 19,
+          "types": [
+            "string"
+          ]
+        },
+        "effort": {
+          "count": 19,
+          "types": [
+            "null"
+          ]
+        },
+        "fastModeState": {
+          "count": 19,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "off"
+          ]
+        },
+        "loadedPlugins": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "main": {
+          "count": 20,
+          "types": [
+            "bool"
+          ]
+        },
+        "mcpServers": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "mcpServers[]": {
+          "count": 21,
+          "types": [
+            "object"
+          ]
+        },
+        "mcpServers[].name": {
+          "count": 21,
+          "types": [
+            "string"
+          ]
+        },
+        "mcpServers[].source": {
+          "count": 21,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "claudeai"
+          ]
+        },
+        "mcpServers[].status": {
+          "count": 21,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "connected",
+            "needs-auth"
+          ]
+        },
+        "model": {
+          "count": 19,
+          "types": [
+            "string"
+          ]
+        },
+        "outputStyle": {
+          "count": 19,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "default"
+          ]
+        },
+        "permissionMode": {
+          "count": 19,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "acceptEdits",
+            "auto",
+            "default",
+            "plan"
+          ]
+        },
+        "pluginErrors": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "plugins": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "plugins[]": {
+          "count": 68,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "cc-plugin-agents-md",
+            "cc-plugin-plugin-authoring",
+            "cc-plugin-privacy",
+            "cc-plugin-telemetry"
+          ]
+        },
+        "skills": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "skills[]": {
+          "count": 409,
+          "types": [
+            "string"
+          ]
+        },
+        "slashCommands": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "slashCommands[]": {
+          "count": 805,
+          "types": [
+            "string"
+          ]
+        },
+        "source": {
+          "count": 20,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "init",
+            "reset"
+          ]
+        },
+        "terminalSlashCommands": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "terminalSlashCommands[]": {
+          "count": 79,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "color",
+            "doctor",
+            "focus",
+            "reload-plugins",
+            "send-to-project"
+          ]
+        },
+        "tools": {
+          "count": 19,
+          "types": [
+            "list"
+          ]
+        },
+        "tools[]": {
+          "count": 391,
+          "types": [
+            "string"
+          ]
+        },
+        "trigger": {
+          "count": 1,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "clear"
+          ]
+        },
+        "vendorSessionId": {
+          "count": 20,
+          "types": [
+            "string"
+          ]
+        }
+      },
+      "recordings": [
+        "b1-main",
+        "b2-resume",
+        "b3-background",
+        "b4-fork",
+        "b5-edit-write",
+        "c4-enterworktree",
+        "d1-wallclock",
+        "d2-stdin-closed",
+        "d3-ceiling-env",
+        "o1-thinking-summarized",
+        "o2-ultracode"
+      ]
+    }
+  },
+  "recordings": [
+    "a1-control",
+    "a2-haiku45-modes",
+    "a3-resume-missing",
+    "a4-ultracode-settings",
+    "b1-main",
+    "b2-resume",
+    "b3-background",
+    "b4-fork",
+    "b5-edit-write",
+    "c1-inrepo-worktree",
+    "c2-main-checkout",
+    "c3-outside-worktree",
+    "c4-enterworktree",
+    "c5-resume-after-worktree",
+    "c6-suggestions",
+    "c7-path-rules",
+    "d1-wallclock",
+    "d2-stdin-closed",
+    "d3-ceiling-env",
+    "o1-thinking-summarized",
+    "o2-ultracode"
+  ],
+  "rhythm": {
+    "responses": {
+      "outputProgress=1 usageUpdated=1": 57
+    },
+    "taskProgress": {
+      "framesPerTask": {},
+      "msBetweenFrames": {
+        "max": 0,
+        "median": 0,
+        "min": 0
+      }
+    },
+    "thinking": {
+      "estimatesPerBlock": {
+        "0": 4,
+        "2": 15,
+        "22": 1,
+        "23": 1,
+        "3": 1
+      },
+      "estimatesThatWentDown": 0,
+      "lastEstimate": {
+        "max": 445,
+        "median": 250,
+        "min": 183
+      },
+      "msBetweenEstimates": {
+        "max": 1203,
+        "median": 0,
+        "min": 0
+      },
+      "withoutBlock": 0
+    }
+  },
+  "version": "2.1.331"
+}

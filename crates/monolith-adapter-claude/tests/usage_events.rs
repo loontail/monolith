@@ -1,35 +1,32 @@
 //! What a chat's tokens and its agents' facts are counted from, on the real conversations b1,
-//! b2 (its resume) and b3 (a background agent): fixtures/claude/2.1.331/stream.
+//! b2 (its resume) and b3 (a background agent) of the newest fixtures/claude/<version>/stream.
 //!
-//! The events the mapper gives for them are kept as fixtures/claude/2.1.331/events/<name>.json
+//! The events the mapper gives for them are kept as fixtures/claude/<version>/events/<name>.json
 //! (one event per line: kind, time, payload). The UI's tests read the same files
-//! (`apps/desktop/src/lib/usage/tokens.test.ts`), so both sides agree on real frames.
+//! (`apps/desktop/src/lib/usage/tokens.test.ts`), so both sides agree on real frames. What the
+//! live line counts while a turn runs (thinking estimates, streamed text and tool input, each
+//! response's exact output) is kept the same way as `<name>.live.json` for b1 and b4 (summarized
+//! thinking), read by `apps/desktop/src/lib/chat/output.test.ts`.
 //! `MONOLITH_UPDATE_FIXTURES=1 cargo test -p monolith-adapter-claude --test usage_events`
-//! writes them again after a change here.
+//! writes them again after a change here. Every kind's shape is `event_shapes.rs`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+mod common;
 
-use monolith_adapter_claude::stream::StreamMapper;
-use monolith_core::{Event, EventKind, SessionId, Timestamp};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use monolith_core::{Event, EventKind};
 use serde_json::{Value, json};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/claude/2.1.331")
+    common::newest().1
 }
 
 /// The events of one recorded conversation, at the recording's times (ms from its start).
 fn events(name: &str) -> Vec<Event> {
-    let path = fixtures().join("stream").join(format!("{name}.ndjson"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let mut mapper = StreamMapper::new(SessionId::new("s1"));
-    text.lines()
-        .map(|l| serde_json::from_str::<Value>(l).unwrap())
-        .filter(|r| r["dir"] == "out" && r["line"].is_object())
-        .flat_map(|r| mapper.map(&r["line"], Timestamp(r["t"].as_i64().unwrap_or(0))).events)
-        .collect()
+    common::mapped(&common::recording(name))
 }
 
 fn other(e: &Event, name: &str) -> bool {
@@ -67,6 +64,29 @@ fn kept(all: Vec<Event>) -> Vec<Value> {
         }
     }
     out
+}
+
+/// The part of the events the live line's count is read from: the main conversation's streamed
+/// thinking, text and tool input, the calls, each response's output and the turns' ends.
+fn live_kept(all: Vec<Event>) -> Vec<Value> {
+    all.into_iter()
+        .filter(|e| {
+            matches!(
+                e.kind,
+                EventKind::AgentThinkingProgress
+                    | EventKind::AgentTextDelta
+                    | EventKind::AgentThinkingDelta
+                    | EventKind::ToolInputProgress
+                    | EventKind::ToolCallStarted
+                    | EventKind::ToolCallFinished
+                    | EventKind::OutputProgress
+                    | EventKind::UsageUpdated
+                    | EventKind::TurnCompleted
+                    | EventKind::TurnFailed
+            )
+        })
+        .map(|e| json!({ "kind": e.kind, "ts": e.ts.0, "itemId": e.item_id, "payload": e.payload }))
+        .collect()
 }
 
 fn counted(e: &Value) -> (String, u64) {
@@ -137,6 +157,46 @@ fn the_kept_events_are_the_ones_the_ui_tests_read() {
         if std::env::var_os("MONOLITH_UPDATE_FIXTURES").is_some() {
             let lines: Vec<String> = rows.iter().map(Value::to_string).collect();
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let known: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
+        assert!(known == rows, "{} is out of date: run with MONOLITH_UPDATE_FIXTURES=1", path.display());
+    }
+}
+
+/// The responses' exact output adds up to the turn's (`message_delta` against `result.usage`).
+#[test]
+fn each_response_reports_its_output_once_and_they_add_up_to_the_turn() {
+    for name in ["b1-main", "b4-fork"] {
+        let mut turn = 0;
+        let mut checked = 0;
+        for e in live_kept(events(name)) {
+            let kind = e["kind"]["value"].as_str().or_else(|| e["kind"]["type"].as_str()).unwrap_or("");
+            match kind {
+                "outputProgress" => turn += e["payload"]["outputTokens"].as_u64().unwrap(),
+                "turnCompleted" => {
+                    let output = e["payload"]["usage"]["output"].as_u64().unwrap_or(0);
+                    if output > 0 {
+                        assert_eq!(turn, output, "{name} at {}", e["ts"]);
+                        checked += 1;
+                    }
+                    turn = 0;
+                }
+                _ => {}
+            }
+        }
+        assert!(checked > 0, "{name} has a streamed turn");
+    }
+}
+
+#[test]
+fn the_live_events_are_the_ones_the_ui_tests_read() {
+    for name in ["b1-main", "b4-fork"] {
+        let rows = live_kept(events(name));
+        let path = fixtures().join("events").join(format!("{name}.live.json"));
+        if std::env::var_os("MONOLITH_UPDATE_FIXTURES").is_some() {
+            let lines: Vec<String> = rows.iter().map(Value::to_string).collect();
             std::fs::write(&path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();

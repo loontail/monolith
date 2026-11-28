@@ -1,10 +1,10 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-import { app, layout, ui } from '$lib/stores';
+import { app, layout, sessions, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
@@ -108,6 +108,37 @@ describe('a tab', () => {
     tab(b).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
     expect(tab(b).querySelector('.italic')).toBeNull();
+  });
+
+  it('of the chat renames it in place: a double click or F2, and its keys are the field’s', async () => {
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
+    const field = () => tab('chat').querySelector<HTMLInputElement>('[data-chat-title-field]');
+    tab('chat').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([field()?.value, document.activeElement, field()?.selectionStart]).toEqual([
+      'Map the runtime',
+      field(),
+      15,
+    ]);
+    // The strip does not move on them, nor does Space or Delete do what they do on a tab.
+    for (const key of ['ArrowRight', ' ', 'Delete', 'End']) await press(key);
+    expect([document.activeElement, ids()]).toEqual([field(), ['chat', 'git:p1', A]]);
+    (field() as HTMLInputElement).value = 'Map the session runtime';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed).toHaveBeenCalledWith('c1', 'Map the session runtime');
+    expect([field(), focused()]).toEqual([null, 'chat']);
+    // F2 on the tab; the chat's header does not take it too; Esc keeps the title.
+    const f2 = await press('F2');
+    expect(f2.defaultPrevented).toBe(true);
+    expect(field()?.value).toBe('Map the runtime');
+    await press('Escape');
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    // A document's tab has no title to rename: its double click keeps it.
+    tab('git:p1').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(document.querySelector('[data-chat-title-field]')).toBeNull();
+    renamed.mockRestore();
   });
 
   it('closes by its mark, which the chat’s tab does not have', async () => {

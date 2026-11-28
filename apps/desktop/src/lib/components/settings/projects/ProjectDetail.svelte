@@ -15,6 +15,7 @@
   import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
+  import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
   import type { SessionId } from '$lib/runtime/types';
   import { app, projectMeta, projects, projectSettings, sessions } from '$lib/stores';
   import type { Moved } from '$lib/stores/projectSettings.svelte';
@@ -25,8 +26,6 @@
   let { project, renaming = $bindable(false) }: { project: ProjectItem; renaming?: boolean } = $props();
 
   const t = i18n.t;
-  /** As the core has it (projects.rs `MAX_NAME_CHARS`). */
-  const MAX_NAME = 80;
 
   let known = $derived(projectSettings.of(project.id));
   let unread = $derived(projectSettings.failed[project.id]);
@@ -43,12 +42,6 @@
   $effect(() => {
     if (known && known.missing !== project.missing) void app.reloadProjects();
   });
-
-  function nameProblem(name: string): string | null {
-    if (name === '') return t('settings.projects.name.empty');
-    if ([...name].length > MAX_NAME) return t('settings.projects.name.long', { count: MAX_NAME });
-    return null;
-  }
 
   // ---- The folder ----
 
@@ -144,8 +137,8 @@
   bind:renaming
   rename={{
     value: project.name,
-    max: MAX_NAME,
-    validate: nameProblem,
+    max: MAX_PROJECT_NAME,
+    validate: (name) => projectNameProblem(name, t),
     save: async (name) => {
       const refused = await projects.rename(project.id, name, true);
       return refused === null ? null : t('settings.state.notSaved', { reason: refused });
@@ -157,7 +150,7 @@
     <Pressable
       aria-label={t('project.look.changeOf', { name: project.name })}
       class="grid place-items-center rounded-md"
-      onclick={() => (projectMeta.editing = { id: project.id, name: false })}
+      onclick={() => (projectMeta.editing = { id: project.id })}
       data-project-icon
     >
       <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={40} />
@@ -168,7 +161,7 @@
       {t('settings.projects.open')}
     </Menu.Item>
     <Menu.Item onselect={() => (renaming = true)}>{t('settings.projects.rename')}</Menu.Item>
-    <Menu.Item onselect={() => (projectMeta.editing = { id: project.id, name: false })}>
+    <Menu.Item onselect={() => (projectMeta.editing = { id: project.id })}>
       {t('project.look.change')}
     </Menu.Item>
     <Menu.Item disabled={adding} onselect={() => void add()}>{t('settings.projects.addFolder')}</Menu.Item>

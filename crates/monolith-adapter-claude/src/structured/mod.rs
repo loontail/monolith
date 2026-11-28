@@ -236,7 +236,7 @@ pub struct EffectiveSettings {
 
 impl EffectiveSettings {
     /// As events carry it (`settingsReported`, `effortChanged.effective`).
-    pub(crate) fn payload(&self) -> Value {
+    pub fn payload(&self) -> Value {
         json!({
             "effort": self.effort,
             "ultracode": self.ultracode,
@@ -1101,12 +1101,12 @@ mod tests {
             serde_json::from_str::<Value>(file.lines().nth(line - 1).unwrap()).unwrap()["line"]["response"]["response"]
                 .clone()
         };
-        let haiku45 = include_str!("../../../../fixtures/claude/2.1.331/stream/a2-haiku45-modes.ndjson");
+        let haiku45 = &crate::test_fixtures::recording("a2-haiku45-modes");
         let off = effective_settings(&reply(haiku45, 9));
         assert_eq!((off.ultracode, off.ultracode_available), (Some(false), Some(false)));
         assert_eq!(off.effort, None, "a model without effort levels");
         assert_eq!(off.payload()["ultracodeAvailable"], false);
-        let haiku55 = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let haiku55 = &crate::test_fixtures::recording("a1-control");
         let on = effective_settings(&reply(haiku55, 12));
         assert_eq!((on.effort.as_deref(), on.ultracode, on.ultracode_available), (Some("low"), Some(true), Some(true)));
         assert!(!on.payload().to_string().contains("env"), "nothing else of the answer");

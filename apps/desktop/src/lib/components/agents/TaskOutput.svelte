@@ -7,15 +7,13 @@
   import { onMount } from 'svelte';
   import type { CommandNode } from '$lib/agents/model';
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, copied, IconButton } from '$lib/components/ui';
-  import { Check, Copy } from '$lib/components/ui/icons';
+  import { Button, CopyButton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
   let { session, node }: { session: LiveSession; node: CommandNode } = $props();
   const t = i18n.t;
-  const copy = copied();
 
   /** How often it is read again while it shows and runs. */
   const REFRESH_MS = 2_000;
@@ -70,12 +68,7 @@
           {text}
         />{/await}</pre>
     <span class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-      <IconButton
-        size="sm"
-        label={copy.on ? t('ui.copied') : t('ui.copy')}
-        icon={copy.on ? Check : Copy}
-        onclick={() => copy.write(text)}
-      />
+      <CopyButton size="sm" {text} />
     </span>
     {#if out.view.truncated}
       <p class="border-t border-line px-3.5 py-2 text-label text-muted" data-agent-output-cut>
