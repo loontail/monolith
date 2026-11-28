@@ -135,8 +135,11 @@
         aria-hidden="true"
         data-switch-current={project.id === shown || undefined}
       />
+      <!-- The digit's place is every row's, so what stands before it lines up. -->
       {#if typed === '' && at < 9}
         <span class="w-2 text-center tabular-nums" aria-hidden="true" data-switch-key>{at + 1}</span>
+      {:else if typed === ''}
+        <span class="w-2" aria-hidden="true"></span>
       {/if}
     {/snippet}
   </PickList.Item>

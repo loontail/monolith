@@ -350,9 +350,15 @@
         quiet
       />
     {/if}
-    <!-- The list, and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
-         the rest. -->
-    <div class="flex min-h-0 flex-1 flex-col gap-0.5 px-2" data-measure="side-middle">
+    <!-- The list, apart from the rows over it (by the words of its first group, else a gap), and the
+         notices at its foot: they take at most 60 % of it and scroll, the list keeps the rest. -->
+    <div
+      class={cn(
+        'flex min-h-0 flex-1 flex-col gap-0.5 px-2',
+        !side.inbox && rows[0]?.kind !== 'label' && 'mt-1.5',
+      )}
+      data-measure="side-middle"
+    >
       {#if side.inbox}
         {#if inboxListed}<SideList bind:this={list} rows={inboxed} label="side-inbox" />{/if}
       {:else if listed && shown}
