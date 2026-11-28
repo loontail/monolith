@@ -1,9 +1,10 @@
 // Pick lists: the field has the keys, and nothing closes because nothing
-// matches.
+// matches; a list that grows as it is scrolled stays where it was scrolled.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Picking from './fixtures/Picking.svelte';
+import { PickControl } from './pick.svelte';
 
 let seen: string[] = [];
 const log = (what: string) => void seen.push(what);
@@ -270,5 +271,32 @@ describe('a pick list of names from a repository or a folder', () => {
     await type('e\u202et');
     expect($('[data-value="invoice\u202etxt.exe"] .font-semibold').textContent?.trim()).toBe('e⟨U+202E⟩t');
     expect(all('[data-value="a\u200bb.rs"]')).toEqual([]);
+  });
+});
+
+describe('a pick list whose rows grow as its end comes near', () => {
+  it('stays where it was scrolled; new text brings its first row into sight again', async () => {
+    const list = document.createElement('div');
+    const rows = (...values: string[]) =>
+      list.append(
+        ...values.map((value) => {
+          const el = document.createElement('div');
+          Object.assign(el.dataset, { pickRow: '', value });
+          return el;
+        }),
+      );
+    rows('main', 'task/a');
+    document.body.append(list);
+    const top = vi.fn();
+    list.scrollTo = top;
+    const control = new PickControl();
+    const unmount = control.mount(list) as () => void;
+    expect([control.active, top.mock.calls.length]).toEqual(['main', 1]);
+    rows('task/b', 'task/c');
+    await settle();
+    expect([control.active, top.mock.calls.length]).toEqual(['main', 1]);
+    control.typed();
+    expect(top).toHaveBeenCalledTimes(2);
+    unmount();
   });
 });
