@@ -1,9 +1,10 @@
 // Every project's own tabs. The strip shows one set at a time: the set of the project on screen. Its
-// head is the project's chat the user looks at, or the project's New chat page; then come the tabs
-// opened from any of its chats or from its New chat (files, Git, pages, documents). Going to another
-// chat of the project changes the head only; a chat of another project brings that project's set,
-// and the others wait as they were left. A tab can be open in several sets. Pure functions over
-// plain data (strip.ts is one set); stores/layout.svelte.ts keeps the sets.
+// head is the project's chat the user looks at, or the project's New chat page; then come the
+// project's documents (its files, its Git, its chats' documents) and the pages opened beside them.
+// Going to another chat of the project changes the head only; a chat of another project, or a tab
+// of it, brings that project's set, and the others wait as they were left. A page is of no project:
+// it can be open in several sets. Pure functions over plain data (strip.ts is one set);
+// stores/layout.svelte.ts keeps the sets.
 
 import type { ProjectId } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
@@ -60,6 +61,19 @@ export const withShown = (sets: TabSets, shown: Strip): TabSets =>
 /** The same sets with `before`; the same object when it is the same. */
 const withBefore = (sets: TabSets, before: Before | null): TabSets =>
   sets.before === before ? sets : { ...sets, before };
+
+/**
+ * The set of `projectId` changed by `change`, where it is: on screen, or waiting. A project's set
+ * never shown yet starts with New chat and waits behind the others.
+ */
+export function changeSet(sets: TabSets, projectId: ProjectId | null, change: (s: Strip) => Strip): TabSets {
+  if (sets.shown.projectId === projectId) return withShown(sets, change(sets.shown));
+  const own = sets.parked.find((s) => s.projectId === projectId);
+  const next = change(own ?? emptyStrip(projectId));
+  if (next === own) return sets;
+  const parked = own ? sets.parked.map((s) => (s === own ? next : s)) : [...sets.parked, next];
+  return { ...sets, parked };
+}
 
 /** Every set changed by `change`; the same object when none changed. */
 export function everySet(sets: TabSets, change: (s: Strip) => Strip): TabSets {

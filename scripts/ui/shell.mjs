@@ -52,10 +52,18 @@ const PLUS_GIT = {
 
 // ---- A strip with more tabs than fit ----
 
-const PROJECTS = ['atlas', 'billing-api', 'web-admin', 'loontail-launcher'];
-const FILES = ['crates/pty/src/lib.rs', 'crates/runtime/src/session.rs', 'README.md', 'Cargo.toml'];
+// One project's: another project's tab would bring that project's tabs.
+const FILES = [
+  'crates/pty/src/lib.rs',
+  'crates/runtime/src/session.rs',
+  'crates/runtime/src/lifecycle.rs',
+  'crates/runtime/tests/resize.rs',
+  'crates/bridge/src/hooks.rs',
+  'README.md',
+  'Cargo.toml',
+];
 const MANY = [
-  ...PROJECTS.map((id) => `git=${id}`),
+  'git=atlas',
   ...FILES.map((path) => `file=atlas/${path}`),
   'browser=localhost:5173',
   'browser=localhost:3000',
@@ -372,6 +380,27 @@ export const scenes = {
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
     },
   ),
+  // Git of another project, from its tile's menu and from + › Git, opens among that project's tabs.
+  'tabs-other-git': checked('tabs-other-git', 'ref,open:done,tabs:git=atlas', async (page) => {
+    await pause(page, 900);
+    const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
+    await page.locator('[data-side-row="project:billing-api"]').click({ button: 'right' });
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Open Git' }).click();
+    await pause(page, 600);
+    same('its tabs', await tabIds(page), ['new', 'git:billing-api']);
+    await page.locator('[data-tab-id="new"] [data-tab-close]').click();
+    await pause(page, 600);
+    same('back to the chat before', await kinds(), ['chat', 'git']);
+    same('with its Git', (await tabIds(page))[1], 'git:atlas');
+    await page.locator('[data-measure="tab-plus"]').click();
+    await pause(page, 300);
+    await page.locator('[data-pick-row][data-value="git"]').click();
+    await pause(page, 300);
+    await page.locator('[data-pick-row][data-value="billing-api"]').click();
+    await pause(page, 600);
+    same('from the + menu', await tabIds(page), ['new', 'git:billing-api']);
+  }),
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),
