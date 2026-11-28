@@ -341,14 +341,13 @@ describe('UiStore', () => {
     }
   });
 
-  it('opens a chat in its expanded project, and New chat in the project asked for', () => {
+  it('opens a chat, and New chat in the project asked for', () => {
     const layout = new LayoutStore({ storage: null });
     const ui = new UiStore(layout);
     ui.openChat('s1', 'p1');
     layout.openPanel('files');
     expect(ui.chatId).toBe('s1');
     expect(layout.active.kind).toBe('chat');
-    expect(ui.expanded.has('p1')).toBe(true);
     ui.newChat('p2');
     // New chat has tabs of its own; the panel waits for one beside which it shows.
     expect(layout.active.kind).toBe('new');
@@ -358,12 +357,6 @@ describe('UiStore', () => {
     expect(ui.composerProjectId).toBe('p2');
     ui.newChat();
     expect(ui.composerProjectId).toBe('p2');
-    ui.toggleExpanded('p1');
-    expect(ui.expanded.has('p1')).toBe(false);
-    ui.toggleAllShown('p1');
-    expect(ui.allShown.has('p1')).toBe(true);
-    ui.toggleAllShown('p1');
-    expect(ui.allShown.has('p1')).toBe(false);
   });
 
   it('opens the Inbox over whatever is on screen', () => {

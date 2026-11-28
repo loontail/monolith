@@ -41,8 +41,6 @@ beforeEach(() => {
     waiting.cards = [
       { request: permissionCard('b', Date.now()), status: 'open', answeredWith: null, error: null },
     ];
-  ui.expanded.add('p1');
-  ui.expanded.add('p2');
   stopKeys = trackKeys();
 });
 
@@ -56,7 +54,6 @@ afterEach(async () => {
   useShellPort(beforeShells);
   for (const id of CHATS) sessions.live.delete(id);
   layout.forget();
-  ui.expanded.clear();
   app.sessions = [];
   app.projects = [];
   app.loaded = app.chatsRead = app.projectsRead = false;

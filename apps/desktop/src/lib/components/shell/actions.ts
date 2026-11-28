@@ -60,11 +60,10 @@ export function newChat(projectId?: ProjectId): void {
   handInto(layout.active.id);
 }
 
-/** The folder picker; the new project opens expanded, and New chat on screen takes it. */
+/** The folder picker; New chat on screen takes the new project. */
 export async function addProject(): Promise<ProjectItem | null> {
   const added = await projects.addFromPicker();
   if (!added) return null;
-  if (!ui.expanded.has(added.id)) ui.toggleExpanded(added.id);
   if (layout.active.kind === 'new') ui.composerProjectId = added.id;
   return added;
 }
