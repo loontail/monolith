@@ -206,6 +206,8 @@ export interface PlateProps extends Omit<PressableProps, 'inset' | 'title'> {
   chevron?: boolean;
   /** A switch (with `pressed`): only its ring is seen, its name stays for the reader and the tooltip. */
   compact?: boolean;
+  /** A switch (with `pressed`) that is picked on but cannot be on here: its ring holds a dot. */
+  held?: boolean;
   /** Bound: its words show less than they hold (the caller's tooltip says them). */
   cut?: boolean;
 }

@@ -264,9 +264,10 @@ describe('Ultracode where the running model does not have it', () => {
       });
       return /<button[^>]*data-chip="ultracode"[^>]*>/u.exec(markup)?.[0] ?? '';
     };
-    // Picked, and the running model does not have it: off, and why.
+    // Picked, and the running model does not have it: off, and why; a click takes the pick back.
     expect(toggle()).toContain('aria-pressed="false"');
-    expect(toggle()).toContain(`aria-description="${en['effort.ultracode.off']}"`);
+    expect(toggle()).toContain(`aria-description="${en['effort.ultracode.held']}"`);
+    expect(toggle()).not.toContain('data-why=""');
     // Another model: not known until the CLI says it; then it is on.
     emit([ev('modelChanged', { model: 'opus', applied: 'now' })]);
     expect(chipView(s).ultracodeOff).toBe(false);

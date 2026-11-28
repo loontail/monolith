@@ -2,8 +2,9 @@
   // Ultracode, a switch of its own beside the model plate: the effort levels leave it as it is. It
   // needs a model that takes Extra high and the Workflow tool; what the running CLI says about its
   // model decides once it said it. Where it cannot be had it stays in the row, off, and says why; a
-  // pick of it is never shown as on there. Its tooltip says what it does. A narrow row keeps its
-  // ring only.
+  // pick of it is never shown as on there, but its ring holds a dot and a click takes the pick back,
+  // so it does not come on unseen with a model that has it. Its tooltip says what it does. A narrow
+  // row keeps its ring only.
   import { Plate, Tip } from '$lib/components/ui';
   import { ultracodeBlock } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -42,8 +43,10 @@
   let block = $derived(
     ultracodeBlock(model, tools, pending ? null : (effective?.ultracodeAvailable ?? null)),
   );
+  /** Picked on, where it cannot be on: off, and a click takes the pick back. */
+  let held = $derived(ultracode && block !== null);
   let why = $derived(
-    block === null
+    block === null || held
       ? undefined
       : block === 'unknownModel'
         ? t('effort.ultracode.unknown')
@@ -53,7 +56,15 @@
   const width = composerWidth();
   let compact = $derived(width() < NARROW.ultracode);
   let tip = $derived(
-    why ? '' : later ? t('composer.later') : compact ? t('effort.ultracode.tip') : t('effort.ultracode.hint'),
+    why
+      ? ''
+      : held
+        ? t(block === 'unknownModel' ? 'effort.ultracode.heldUnknown' : 'effort.ultracode.held')
+        : later
+          ? t('composer.later')
+          : compact
+            ? t('effort.ultracode.tip')
+            : t('effort.ultracode.hint'),
   );
 </script>
 
@@ -62,6 +73,7 @@
     <Plate
       {...props}
       pressed={on}
+      {held}
       {why}
       {disabled}
       {later}

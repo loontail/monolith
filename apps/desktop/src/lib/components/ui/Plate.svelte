@@ -1,7 +1,8 @@
 <script lang="ts">
   // A soft plate of the row under the composer's field, on the field's own ground: a setting that
   // opens its menu ("Opus 5.5 · Medium", "Ask first") or, with `pressed`, a switch with a ring that
-  // fills when it is on ("Ultracode"). Words only: no icon. A running one has its spinner in the
+  // fills when it is on ("Ultracode"); one picked on that cannot be on here holds a dot in its ring.
+  // Words only: no icon. A running one has its spinner in the
   // chevron's place (a switch: in its ring's). `attention` is the calm amber of a setting that never
   // asks.
   import type { Attachment } from 'svelte/attachments';
@@ -18,6 +19,7 @@
     tone,
     chevron = false,
     compact = false,
+    held = false,
     cut = $bindable(false),
     pressed,
     busy = false,
@@ -66,7 +68,7 @@
     {#if busy}
       <span class="grid size-2 shrink-0 place-items-center"><Spinner size={9} /></span>
     {:else}
-      <span class="ring size-2 shrink-0 rounded-full" aria-hidden="true"></span>
+      <span class={cn('ring size-2 shrink-0 rounded-full', held && 'held')} aria-hidden="true"></span>
     {/if}
   {/if}
   <span
@@ -105,6 +107,9 @@
     background-color: var(--fg);
     box-shadow: none;
   }
+  .held {
+    background-image: radial-gradient(circle, var(--fg-muted) 0 1.5px, transparent 2px);
+  }
   .later {
     background-color: var(--fg-muted);
   }
@@ -123,6 +128,9 @@
     }
     :global([aria-pressed='true']) > .ring {
       background-color: CanvasText;
+    }
+    .held {
+      background-image: radial-gradient(circle, CanvasText 0 1.5px, transparent 2px);
     }
     .later {
       background-color: CanvasText;

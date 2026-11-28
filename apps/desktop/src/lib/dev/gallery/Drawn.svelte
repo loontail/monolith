@@ -134,6 +134,7 @@
       <Plate chevron tone="attention">Bypass</Plate>
       <Plate pressed={false} data-measure="drawn-ultracode">Ultracode</Plate>
       <Plate pressed>Ultracode</Plate>
+      <Plate pressed={false} held>Ultracode</Plate>
     </span>
   </span>
 </Row>

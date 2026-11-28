@@ -103,4 +103,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',
   'effort.ultracode.off': 'Not available for this model',
   'effort.ultracode.unknown': 'Known once the models are read',
+  'effort.ultracode.held': 'Picked, but not available for this model. Click to take the pick back',
+  'effort.ultracode.heldUnknown': 'Picked; known once the models are read. Click to take the pick back',
 });
