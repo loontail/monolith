@@ -1,7 +1,8 @@
 // Pictures of a conversation in its media viewer: the images messages and results carried, stored
 // by hash, a new message's own preview, and images of the project. A picture is shown from its own
 // address and copied from its own bytes, which the workspace reads (the window may not fetch them);
-// one that is a file of the chat's roots (or shows a page of one) can be opened elsewhere.
+// one that is a file of the chat's roots (or shows a page of one) can be opened elsewhere, and a
+// stored one whose original is kept shown in Explorer.
 
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { ImageRef } from '$lib/chat/events';
@@ -26,6 +27,14 @@ export interface Picture {
   blob(): Promise<Blob | null>;
   /** The file it is or shows a page of, in the chat's roots; absent or null: it is none. */
   file?: () => Promise<Resolved | null>;
+  /** Where the runtime keeps its original (a stored one's); absent or null: not kept. */
+  original?: () => Promise<Kept | null>;
+}
+
+/** A stored picture's original: a file of the chat's attachments root, named by its hash. */
+export interface Kept {
+  root: RootInfo;
+  path: string;
 }
 
 /** No picture larger than this is copied. */
@@ -59,6 +68,12 @@ export function storedPicture(
       return bytes ? bytes.slice(0, bytes.size, image.mediaType) : null;
     },
     file,
+    original: async () => {
+      const root = await attachmentsRoot(image.sessionId);
+      if (!root) return null;
+      const stats = await workspace.fsStat(root.id, [image.hash]);
+      return stats.status === 'ok' && stats.data[0]?.stat ? { root, path: image.hash } : null;
+    },
   };
 }
 

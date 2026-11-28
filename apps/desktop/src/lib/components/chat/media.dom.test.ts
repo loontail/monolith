@@ -1,12 +1,13 @@
 // A chat's media viewer in a page: it is drawn only where a place of the chat can draw it, a Markdown
-// image the chat's list does not hold opens all the same, and the viewer closes when the picture it
-// shows leaves the chat.
+// image the chat's list does not hold opens all the same, a stored picture's kept original shows in
+// Explorer, and the viewer closes when the picture it shows leaves the chat.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { $, cleanup, settle, show } from '$lib/components/ui/dom';
-import { markdownKey } from '$lib/chat/media';
+import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { markdownKey, storedKey } from '$lib/chat/media';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
+import { useWorkspace, workspaceBindings } from '$lib/workspace';
 import type { Resolved } from '$lib/workspace/links';
 import ChatMedia from './ChatMedia.svelte';
 import { mediaViewer } from './mediaViewer.svelte';
@@ -57,6 +58,7 @@ afterEach(async () => {
   hosted = null;
   mediaViewer.close();
   await cleanup();
+  useWorkspace(workspaceBindings);
 });
 
 describe('a chat’s media viewer', () => {
@@ -86,6 +88,34 @@ describe('a chat’s media viewer', () => {
     expect($('[data-media-image]').getAttribute('src')).toBe(
       'http://monolith-fs.localhost/r/r1/plan/shot.png',
     );
+  });
+
+  it('a stored picture whose original is kept can be shown in Explorer, on the click', async () => {
+    const hash = 'ab'.repeat(32);
+    const opened: string[] = [];
+    const attachments = { ...root, id: 'att', kind: 'attachments', path: 'C:\\data\\att' } as RootInfo;
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ({ status: 'ok', data: [root, attachments] }),
+      fsStat: async (_root, paths) => ({
+        status: 'ok',
+        data: paths.map(() => ({ stat: { kind: 'image', size: 10 } as never, error: null })),
+      }),
+      openExternal: async (rootId, path, target) => {
+        opened.push(`${rootId}:${path}:${target}`);
+        return { status: 'ok', data: null };
+      },
+    });
+    const timeline = chatMedia();
+    const image = { sessionId: 's-kept', hash, mediaType: 'image/png', width: 4, height: 3 };
+    timeline.addLocal('look', [
+      { kind: 'image', name: 'shot.png', mediaType: 'image/png', url: null, image },
+    ]);
+    mediaViewer.show('c1', storedKey(hash));
+    await settle();
+    expect(opened).toEqual([]);
+    await click($('[data-media-explorer]'));
+    expect(opened).toEqual([`att:${hash}:explorer`]);
   });
 
   it('closes when the picture it shows leaves the chat', async () => {

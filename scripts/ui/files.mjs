@@ -49,14 +49,14 @@ const openMedia = async (page) => {
   await page.locator('[data-media-viewer]').waitFor({ timeout: 10_000 });
   await pause(page, 900);
 };
-/** The chat's media viewer at the answer's Markdown image. */
-const openMarkdownImage = async (page) => {
+/** The chat's media viewer at the answer's Markdown image; `wide`, with its file's actions in a row. */
+const openMarkdownImage = async (page, wide = true) => {
   await pause(page, 900);
   const image = page.locator('[data-md-image]').last();
   await image.scrollIntoViewIfNeeded();
   await image.click();
   await page.locator('[data-media-viewer]').waitFor({ timeout: 10_000 });
-  await page.locator('[data-media-files]').waitFor({ timeout: 10_000 });
+  if (wide) await page.locator('[data-media-files]').waitFor({ timeout: 10_000 });
   await pause(page, 700);
 };
 /** Opens these folders of the tree, top first. */
@@ -417,6 +417,15 @@ export const scenes = {
     await page.locator('[data-media-files]').click();
     await page.locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
+  }),
+  // A chat column 370 px wide (as beside a docked panel): the bar fits, the file's actions are one
+  // menu.
+  'preview-media-narrow': mock('demo,previews,images,open:m1', async (page) => {
+    await page.setViewportSize({ width: 640, height: 720 });
+    await openMarkdownImage(page, false);
+    await page.locator('[data-media-actions] [aria-label="More"]').click();
+    await page.locator('[role="menuitem"]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 500);
   }),
   'preview-path-menu': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
