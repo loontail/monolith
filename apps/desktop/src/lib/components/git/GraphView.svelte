@@ -148,10 +148,30 @@
     if (repo.reveal?.id === id) repo.reveal = null;
   }
 
+  // A stash picked among the names, not here: the graph goes to its row once its commit was read.
+  /** The stash last picked here. */
+  let picked: string | null = null;
+  $effect(() => {
+    const { selection } = repo;
+    if (selection.kind !== 'stash') picked = null;
+    else if (visible && picked !== selection.oid) untrack(() => void revealStash(selection.oid));
+  });
+  async function revealStash(oid: string) {
+    const base = repo.refs?.stashes.find((s) => s.oid === oid)?.base;
+    if (!base) return;
+    await graph.ensure(base);
+    await tick();
+    const index = graph.indexOf(oid);
+    const still = repo.selection.kind === 'stash' && repo.selection.oid === oid;
+    if (index >= 0 && still) see(index + lead, true);
+  }
+
   function select(row: number) {
     const commit = commitAt(row);
-    if (commit?.stash) repo.select({ kind: 'stash', oid: commit.stash.oid }, stashKey(commit.stash.oid));
-    else repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
+    if (commit?.stash) {
+      picked = commit.stash.oid;
+      repo.select({ kind: 'stash', oid: commit.stash.oid }, stashKey(commit.stash.oid));
+    } else repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
   }
 
   function pill(tip: Tip) {

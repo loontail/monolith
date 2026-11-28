@@ -9,6 +9,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { Tip } from '$lib/git/api';
+import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
@@ -125,6 +126,27 @@ describe('the graph', () => {
     const clean = await rows('ref,git-clean');
     expect(clean[0]?.dataset.gitRow).toHaveLength(40);
     expect(all('[data-git-node="work"]')).toHaveLength(0);
+  });
+
+  it('goes to a stash picked among the names, and not to one picked in it', async () => {
+    await repo.needRefs();
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const box = $('[data-git-rows]');
+    const stash = repo.refs?.stashes[0];
+    if (!stash) throw new Error('no stash');
+    // Picked in the graph: it stays where it is.
+    const row = $('[data-git-stash-row]');
+    row.click();
+    await settle();
+    expect([repo.selection, box.scrollTop]).toEqual([{ kind: 'stash', oid: stash.oid }, 0]);
+    repo.select({ kind: 'work' });
+    await settle();
+    // Picked in the refs: the graph goes to its row (this box has no height: it is the middle).
+    repo.select({ kind: 'stash', oid: stash.oid }, stashKey(stash.oid));
+    await settle();
+    expect(box.scrollTop).toBeGreaterThan(0);
+    expect($('[data-git-stash-row]').getAttribute('aria-selected')).toBe('true');
   });
 });
 
