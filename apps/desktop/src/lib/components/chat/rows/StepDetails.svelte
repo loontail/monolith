@@ -40,7 +40,7 @@
   let tool = $derived(step.kind === 'call' ? step.item : null);
   let structured = $derived(tool?.result?.structured ?? null);
   // A failed call's error text is its output (the CLI reports it in place of a result). An opened
-  // step shows all of it: what the CLI kept of it is at most 64 KB, which the box scrolls.
+  // step shows all of it: Monolith keeps at most 64 KB of a result, which the box scrolls.
   let body = $derived(tool ? outputText(tool.result?.text || tool.error || '') : '');
   let image = $derived(tool?.result?.images ?? []);
   let read = $derived(tool?.toolKind === 'read' ? readFacts(structured) : null);
