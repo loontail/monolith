@@ -48,7 +48,7 @@
   {#snippet leading()}
     <span class="flex items-center gap-1.5">
       <StateMark state={mark ?? 'none'} label={mark ? t(markName(mark, item)) : undefined} class="w-3" />
-      {#if fork}<GitFork size={13} class="shrink-0 text-faint" aria-hidden="true" />{/if}
+      {#if fork}<GitFork size={12} class="shrink-0 text-faint" aria-hidden="true" />{/if}
     </span>
   {/snippet}
   {#snippet trailing()}

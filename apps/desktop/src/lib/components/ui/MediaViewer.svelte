@@ -397,7 +397,7 @@
                   class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-md border border-line-strong surface-card px-4 py-3 text-muted"
                   role="alert"
                 >
-                  <ImageOff size={17} class="shrink-0" />{why}
+                  <ImageOff size={18} class="shrink-0" />{why}
                 </span>
               {:else if src}
                 {#key shown}

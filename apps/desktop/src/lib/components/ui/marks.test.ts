@@ -5,7 +5,6 @@ import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS, softMark } from '$lib/identity';
-import { contrast, parseHex } from '$lib/palette';
 import {
   AccountAvatar,
   BrandMark,
