@@ -145,6 +145,7 @@ export const editor = area(['file.'], {
   'file.state.viewFailed': 'This view could not be loaded.',
   'file.compare.disk': 'On disk',
   'file.compare.mine': 'Yours',
+  'file.compare.width': 'Width of the side on disk',
 
   'file.diff.reading': 'Reading the diff',
   'file.blame.reading': 'Reading the history',

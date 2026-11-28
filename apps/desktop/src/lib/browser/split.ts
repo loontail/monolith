@@ -1,5 +1,6 @@
 // The page beside the chat: when both columns show
-// and how wide the chat's is. Pure; the layout store and the centre read the same numbers.
+// and how wide the chat's is, at its own share or the one the user gave it. Pure; the layout store
+// and the centre read the same numbers.
 
 import type { TabKind } from '$lib/layout/strip';
 
@@ -7,6 +8,8 @@ import type { TabKind } from '$lib/layout/strip';
 export const MIN_BESIDE_WIDTH = 760;
 export const MIN_CHAT_WIDTH = 360;
 export const CHAT_SHARE = 0.42;
+/** The page keeps this much beside the chat, whatever share the chat is given. */
+export const MIN_PAGE_WIDTH = MIN_BESIDE_WIDTH - MIN_CHAT_WIDTH;
 
 export interface BesideFacts {
   /** The active tab. */
@@ -28,5 +31,6 @@ export function besideState({ kind, split, chatOpen, width }: BesideFacts): Besi
   return split ? 'on' : 'off';
 }
 
-/** The chat's column in a content column `width` wide. */
-export const chatWidth = (width: number): number => Math.max(MIN_CHAT_WIDTH, Math.round(width * CHAT_SHARE));
+/** The chat's column in a content column `width` wide, at `share` of it where both have their room. */
+export const chatWidth = (width: number, share = CHAT_SHARE): number =>
+  Math.max(MIN_CHAT_WIDTH, Math.min(Math.round(width * share), width - MIN_PAGE_WIDTH));

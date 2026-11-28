@@ -793,6 +793,10 @@ export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** The name of its close button, in the sentence case of the app ("Close settings"); else "Close". */
   closeLabel?: string;
   nav: Snippet;
+  /** The menu's width, px; else its own. */
+  navWidth?: number;
+  /** Between the menu and the page: what moves the menu's edge. */
+  navEdge?: Snippet;
   children: Snippet;
   onclose: (reason: CloseReason) => void;
 }
@@ -1058,6 +1062,11 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   onchange?: (value: number) => void;
   /** After a drag, a key or a double click that changed it: the value to keep. */
   onend?: (value: number) => void;
+  /**
+   * A double click, in place of going to `default`: the part takes the size its view gives it again,
+   * though that is more than the room it has now.
+   */
+  onreset?: () => void;
 }
 
 // ---- States and messages ----

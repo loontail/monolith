@@ -12,6 +12,8 @@
 
   /** The width of the page from which the list stands beside it, px. */
   const WIDE = 700;
+  /** What the list leaves the thing chosen in it at least, px. */
+  const DETAIL = 440;
 </script>
 
 <script lang="ts" generics="T extends { readonly id: string }">
@@ -22,6 +24,7 @@
   import { LoadingState, MasterRow, Popover, Skeleton } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import Late from './Late.svelte';
   import RowState from './RowState.svelte';
   import SettingsPage from './SettingsPage.svelte';
@@ -68,6 +71,8 @@
   let width = $state(0);
   // Before it is measured the list stands beside the page.
   let narrow = $derived(width > 0 && width < WIDE);
+  /** How wide the list may be beside the page. */
+  let most = $derived(width > 0 ? width - DETAIL : Infinity);
   let open = $state(false);
   let list = $state<HTMLElement>();
   let page = $state<HTMLElement>();
@@ -189,9 +194,14 @@
       </Popover.Root>
     </div>
   {:else}
-    <div class="w-[224px] shrink-0 overflow-y-auto border-r border-line px-2.5" data-measure="master-list">
+    <div
+      class="shrink-0 overflow-y-auto border-r border-line px-2.5"
+      style:width="{paneWidth('settingsList', most)}px"
+      data-measure="master-list"
+    >
       {@render rows()}
     </div>
+    <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
   {/if}
   <div
     bind:this={page}

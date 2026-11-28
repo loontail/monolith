@@ -1,6 +1,7 @@
 <script lang="ts">
   // Finding a branch to switch to, or making one. `pick` only chooses:
-  // "Cherry-pick onto".
+  // "Cherry-pick onto". The list draws its first rows, and more as its end comes into sight.
+  import type { Attachment } from 'svelte/attachments';
   import { PickList, Popover } from '$lib/components/ui';
   import { Branch, Check, Folder } from '$lib/components/ui/icons';
   import type { LocalRef } from '$lib/git/api';
@@ -36,8 +37,10 @@
     oncreate,
   }: Props = $props();
   const t = i18n.t;
-  /** Rows of a group; what is typed finds the others. */
-  const MOST = 300;
+  /** Rows drawn at first, and how many more each time the end of the list comes near. */
+  const STEP = 40;
+  /** How near, px. */
+  const NEAR = 160;
 
   let typed = $state('');
   $effect(() => {
@@ -48,8 +51,8 @@
 
   let text = $derived(typed.trim().toLocaleLowerCase());
   const has = (name: string) => name.toLocaleLowerCase().includes(text);
-  let locals = $derived((repo.refs?.locals ?? []).filter((b) => has(b.name)).slice(0, MOST));
-  let remotes = $derived(
+  let allLocals = $derived((repo.refs?.locals ?? []).filter((b) => has(b.name)));
+  let allRemotes = $derived(
     mode === 'pick'
       ? []
       : (repo.refs?.remotes ?? [])
@@ -60,9 +63,31 @@
               full: `${group.name}/${b.name}`,
             })),
           )
-          .filter((b) => has(b.full))
-          .slice(0, MOST),
+          .filter((b) => has(b.full)),
   );
+  /** How many rows are drawn, for what is typed now: the local ones first. */
+  let asked = $state.raw({ text: '', count: STEP });
+  let count = $derived(asked.text === text ? asked.count : STEP);
+  let locals = $derived(allLocals.slice(0, count));
+  let remotes = $derived(allRemotes.slice(0, Math.max(0, count - allLocals.length)));
+  let cut = $derived(count < allLocals.length + allRemotes.length);
+  /**
+   * After the drawn rows: asks for more once they are near the foot of the list, and again after each
+   * step while they still are (`drawn` gives a new one).
+   */
+  const nearEnd =
+    (drawn: number): Attachment<HTMLElement> =>
+    (el) => {
+      if (typeof IntersectionObserver === 'undefined') return;
+      const seen = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) asked = { text, count: drawn + STEP };
+        },
+        { root: el.parentElement, rootMargin: `0px 0px ${NEAR}px 0px` },
+      );
+      seen.observe(el);
+      return () => seen.disconnect();
+    };
   let name = $derived(typed.trim());
   let fresh = $derived(
     mode === 'switch' &&
@@ -143,6 +168,9 @@
               />
             {/each}
           </PickList.Group>
+        {/if}
+        {#if cut}
+          <div class="h-px" aria-hidden="true" data-git-branches-more {@attach nearEnd(count)}></div>
         {/if}
         <PickList.Empty />
         {#if fresh}

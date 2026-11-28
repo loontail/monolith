@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { PANES } from '$lib/stores/layout.svelte';
+import { GRAPH_MIN, gitColumns } from './columns';
+
+const AS_IT_COMES = { refs: null, column: null };
+
+describe('the Git tab’s columns', () => {
+  it('as the content gives them while the user moved no edge', () => {
+    const at = (width: number) => {
+      const c = gitColumns(width, AS_IT_COMES);
+      return [c.refs, c.column];
+    };
+    expect(at(0)).toEqual([228, 364]);
+    expect(at(1168)).toEqual([228, 364]);
+    expect(at(1000)).toEqual([200, 320]);
+    // Under 860 the refs are hidden and leave their room to the graph.
+    expect(at(800)).toEqual([200, 320]);
+    expect(at(690)).toEqual([200, 300]);
+    // The graph keeps its least width.
+    expect(at(650)).toEqual([200, 650 - GRAPH_MIN]);
+  });
+
+  it('as the user left them, in their bounds', () => {
+    const c = gitColumns(1600, { refs: 300, column: 9000 });
+    expect([c.refs, c.column]).toEqual([300, PANES.gitColumn.max]);
+    expect(gitColumns(1600, { refs: 1, column: 1 })).toMatchObject({
+      refs: PANES.gitRefs.min,
+      column: PANES.gitColumn.min,
+    });
+  });
+
+  it('the graph keeps its room: the refs give way first, then the column', () => {
+    const room = 1168 - GRAPH_MIN;
+    const some = gitColumns(1168, { refs: 400, column: 600 });
+    expect([some.refs, some.column]).toEqual([room - 600, 600]);
+    const c = gitColumns(1168, { refs: 400, column: 700 });
+    expect([c.refs, c.column]).toEqual([PANES.gitRefs.min, room - PANES.gitRefs.min]);
+    const narrow = gitColumns(700, { refs: 400, column: 600 });
+    // The refs are hidden: the column takes what the graph leaves.
+    expect(narrow.column).toBe(700 - GRAPH_MIN);
+    // Never under its least width, whatever the graph has then.
+    expect(gitColumns(500, { refs: null, column: 600 }).column).toBe(PANES.gitColumn.min);
+  });
+
+  it('an edge goes as far as the graph and the other column let it', () => {
+    const c = gitColumns(1168, AS_IT_COMES);
+    expect(c.refsMax).toBe(1168 - GRAPH_MIN - 364);
+    expect(c.columnMax).toBe(1168 - GRAPH_MIN - 228);
+    // Moved to its end, the other column stays as it was.
+    const moved = gitColumns(1168, { refs: null, column: c.columnMax });
+    expect(moved.refs).toBe(228);
+    expect(gitColumns(2400, AS_IT_COMES)).toMatchObject({
+      refsMax: PANES.gitRefs.max,
+      columnMax: PANES.gitColumn.max,
+    });
+    // What a double click puts back.
+    expect([c.refsAuto, c.columnAuto]).toEqual([228, 364]);
+  });
+});

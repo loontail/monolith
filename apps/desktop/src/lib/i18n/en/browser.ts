@@ -16,6 +16,7 @@ export const browser = area(['browser.'], {
   'browser.bar.site': 'About this site',
   'browser.bar.blocked': 'Blocked on this page',
   'browser.bar.beside': 'Beside the chat',
+  'browser.bar.besideWidth': 'Width of the chat beside the page',
   'browser.bar.onlyPage': 'Only the page',
   'browser.bar.narrow': 'The window is too narrow',
   'browser.bar.noChat': 'No chat is open',

@@ -1,5 +1,6 @@
 // The edge between two parts of the window (ResizeHandle): the keys move it by
-// 16 px within its limits, Home and End go to the ends, a double click puts it back; what it says to
+// 16 px within its limits, Home and End go to the ends, a double click puts it back or asks its
+// owner to; what it says to
 // assistive technology; and that the end of a move is told once, only when something moved.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
@@ -110,6 +111,16 @@ describe('ResizeHandle', () => {
     el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     flushSync();
     expect(onend).toHaveBeenCalledTimes(1);
+  });
+
+  it('with its own reset, a double click asks for it and goes nowhere itself', () => {
+    const onreset = vi.fn();
+    const { el, state, onend } = handle({ onreset, max: 260 });
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    flushSync();
+    expect(onreset).toHaveBeenCalledTimes(1);
+    expect(state.value).toBe(300);
+    expect(onend).not.toHaveBeenCalled();
   });
 
   it('shows the focus ring’s colour while the keys have it', () => {

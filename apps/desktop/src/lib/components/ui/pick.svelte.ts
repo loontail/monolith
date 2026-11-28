@@ -117,21 +117,27 @@ export class PickControl {
     return () => untrack(() => this.#fields--);
   }
 
-  /** The text changed: the first row again. */
+  /** The text changed: the first row again, in sight. */
   typed(): void {
     this.#moved = false;
-    this.settle();
+    this.settle(true);
   }
 
-  /** The rows changed: keep the user's row while it is there, else the first one. */
-  settle(): void {
+  /**
+   * The rows changed: keep the user's row while it is there, else the first one. A first row that
+   * stays is brought into sight again only for new text (`reveal`): a list scrolled away from it, whose
+   * rows grow as its end comes near, stays where it was scrolled.
+   */
+  settle(reveal = false): void {
     untrack(() => {
       const rows = this.#rows();
       if (this.#moved && rows.some((r) => r.dataset.value === this.#active)) return;
       this.#moved = false;
       const first = this.highlight === 'first' ? rows[0] : undefined;
-      this.#active = first?.dataset.value ?? null;
-      if (first) this.#reveal(first, rows);
+      const next = first?.dataset.value ?? null;
+      const other = next !== this.#active;
+      this.#active = next;
+      if (first && (reveal || other)) this.#reveal(first, rows);
     });
   }
 

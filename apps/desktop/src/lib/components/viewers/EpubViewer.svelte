@@ -21,6 +21,7 @@
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -30,6 +31,10 @@
   let props: ViewerProps = $props();
   let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
+  /** The row the side stands in, and what it leaves the view at least. */
+  let across = $state(0);
+  const VIEW = 320;
+  let most = $derived(across > 0 ? across - VIEW : Infinity);
 
   let owner = $derived(targetId('file', target));
   let book = $state.raw<EpubPreview | null>(null);
@@ -170,10 +175,11 @@
   </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer={book ? status : 'loading'}>
-    <div class="relative flex min-h-0 flex-1">
+    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
       {#if contents && book}
         <nav
-          class="w-[220px] shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
+          class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
+          style:width="{paneWidth('previewSide', most)}px"
           aria-label={t('preview.epub.contents')}
         >
           {#each book.chapters as item, i (i)}
@@ -191,6 +197,7 @@
             </Pressable>
           {/each}
         </nav>
+        <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
       {/if}
       <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}

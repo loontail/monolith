@@ -2,10 +2,11 @@
   // Jupyter notebooks, read-only: parsed in Rust, Markdown cells
   // through the chat's safe renderer with formulas, code cells highlighted, and the outputs the
   // notebook kept. Nothing runs: there is no kernel, and JavaScript and widget outputs are only
-  // named. An HTML output shows below the notebook, in the static HTML frame without scripts, on a click.
+  // named. An HTML output shows below the notebook, in the static HTML frame without scripts, on a click;
+  // its top edge moves, and the window keeps its share of the height.
   // Cells and language go to the file popover. A new version on disk is read again in place.
   import { onDestroy } from 'svelte';
-  import { Button, EmptyState, IconButton, LoadingState } from '$lib/components/ui';
+  import { Button, EmptyState, IconButton, LoadingState, ResizeHandle } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import CodeFence from '$lib/components/markdown/CodeFence.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
@@ -13,6 +14,8 @@
   import type { NotebookPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
+  import { layout } from '$lib/stores';
+  import { PANES } from '$lib/stores/layout.svelte';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { viewerStatus } from '$lib/viewers/files';
   import { appTheme } from '$lib/viewers/frames.svelte';
@@ -39,6 +42,17 @@
   let frames = $state(false);
   let html = $state.raw<{ id: number; text: string; count: number | null } | null>(null);
   let next = 1;
+
+  const SHARE = PANES.notebookHtml;
+  let tall = $state(0);
+  /** The HTML output's share of the height, per mille, and the same in px. */
+  let share = $derived(layout.paneWidth('notebookHtml') ?? SHARE.default);
+  const px = (mille: number) => Math.round((tall * mille) / 1000);
+  const mille = (height: number) => (tall > 0 ? Math.round((height / tall) * 1000) : SHARE.default);
+  function keep(height: number) {
+    const next = mille(height);
+    layout.setPaneWidth('notebookHtml', next === SHARE.default ? null : next);
+  }
 
   void viewerStatus().then((s) => (frames = s.available));
 
@@ -129,7 +143,11 @@
 {#if problem}
   <PreviewProblem {...props} code={problem} />
 {:else}
-  <div class="flex h-full min-h-0 flex-col" data-notebook-viewer={nb ? 'ok' : 'loading'}>
+  <div
+    class="flex h-full min-h-0 flex-col"
+    bind:clientHeight={tall}
+    data-notebook-viewer={nb ? 'ok' : 'loading'}
+  >
     {#if !nb}
       <LoadingState scale="page" />
     {:else if nb.cells.length === 0}
@@ -180,7 +198,27 @@
       </div>
     {/if}
     {#if html && frames}
-      <div class="flex h-[45%] min-h-32 shrink-0 flex-col border-t border-line" data-notebook-html-pane>
+      <div
+        class="relative flex min-h-32 shrink-0 flex-col border-t border-line"
+        style:height="{share / 10}%"
+        data-notebook-html-pane
+      >
+        {#if tall > 0}
+          <ResizeHandle
+            axis="y"
+            reverse
+            class="absolute inset-x-0 -top-[3px]"
+            label={t('preview.notebook.htmlHeight')}
+            value={px(share)}
+            min={px(SHARE.min)}
+            max={px(SHARE.max)}
+            default={px(SHARE.default)}
+            onchange={(height) => layout.setPaneWidth('notebookHtml', mille(height), false)}
+            onend={keep}
+            onreset={() => layout.setPaneWidth('notebookHtml', null)}
+            data-notebook-html-edge
+          />
+        {/if}
         <div
           class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-1 pl-4 text-label text-muted"
         >

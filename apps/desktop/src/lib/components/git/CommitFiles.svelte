@@ -86,6 +86,7 @@
             ondblclick={edit}
             more={truncated ? t('git.files.more') : undefined}
             first
+            capped
           />
         </div>
       {/snippet}

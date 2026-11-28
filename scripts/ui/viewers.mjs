@@ -178,6 +178,35 @@ export const scenes = {
     }),
     BAR,
   ),
+  // The edge of the Hex viewer's facts, and of an archive's tree, move.
+  ...Object.fromEntries(
+    [
+      ["hex", "tool.bin", "[data-hex-viewer] [data-byte]", "hexSide", -60, "[data-hex-inspector]", 316],
+      ["tree", "source.zip", "[data-archive-entry]", "previewSide", 80, "[data-archive-tree]", 300],
+    ].map(([name, file, wait, edge, dx, part, wide]) => [
+      `viewer-edge-${name}`,
+      mock(
+        "demo,previews,open:m1",
+        open(file, wait, async (page) => {
+          const box = await page
+            .locator(`[data-pane-edge="${edge}"]`)
+            .boundingBox();
+          const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + dx, y, { steps: 8 });
+          await page.mouse.up();
+          await pause(page, 400);
+          const width = await page
+            .locator(part)
+            .first()
+            .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+          if (width !== wide)
+            throw new Error(`${part} is ${width} wide, not ${wide}`);
+        }),
+      ),
+    ]),
+  ),
   ...both(
     "viewer-document-contents",
     open("plan.docx", '[data-document-viewer="ok"]', async (page) => {

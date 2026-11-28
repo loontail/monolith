@@ -74,6 +74,39 @@ export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 export const TERMINAL_SHARE = 0.6;
 export const DEFAULT_CONTEXT: ContextLayout = { tab: 'loaded', open: ['mcp', 'skills', 'hooks'] };
 
+/** The least and most width of a part of a view, and the one a double click on its edge puts back. */
+export interface PaneBounds {
+  readonly min: number;
+  readonly max: number;
+  readonly default: number;
+}
+
+/**
+ * The parts of views whose edge the user moves: the Git tab's refs and its commit column, the menu of
+ * Settings and the list of its pages that have one, a preview's tree or contents, the Hex viewer's
+ * facts, the two sides of Compare and of a split diff, a notebook's HTML output and the chat beside a
+ * page. A part never moved has no width here and takes the one its view gives it.
+ */
+export const PANES = {
+  gitRefs: { min: 160, max: 480, default: 228 },
+  gitColumn: { min: 280, max: 720, default: 364 },
+  settingsMenu: { min: 168, max: 320, default: 216 },
+  settingsList: { min: 168, max: 360, default: 224 },
+  previewSide: { min: 160, max: 520, default: 220 },
+  // A 64-bit number's 20 digits and their label need its own width, in the large text too.
+  hexSide: { min: 256, max: 480, default: 256 },
+  // Not a width: the disk's share of Compare, per mille.
+  compareSplit: { min: 200, max: 800, default: 500 },
+  // The old side's share of a split diff in the Git tab, per mille.
+  diffSplit: { min: 200, max: 800, default: 500 },
+  // Not a width either: the HTML output's share of a notebook's height, per mille.
+  notebookHtml: { min: 200, max: 800, default: 450 },
+  // The chat's share of the content beside a page, per mille; its own is CHAT_SHARE's.
+  chatBeside: { min: 250, max: 750, default: 420 },
+} as const satisfies Record<string, PaneBounds>;
+export type PaneId = keyof typeof PANES;
+const PANE_IDS = Object.keys(PANES) as PaneId[];
+
 /** The one record. */
 export const LAYOUT_KEY = 'monolith.layout';
 /** Changes are written together this long after the last one. */
@@ -125,6 +158,8 @@ export class LayoutStore {
   /** "Beside the chat" is wanted; it shows on a browser tab (`beside`). */
   split = $state(false);
   context = $state.raw<ContextLayout>(DEFAULT_CONTEXT);
+  /** The widths the user gave the parts of views. */
+  panes = $state.raw<Partial<Record<PaneId, number>>>({});
   /** The content column's width: the centre reports it; until then nothing shows beside. */
   contentWidth = $state(0);
 
@@ -488,6 +523,23 @@ export class LayoutStore {
     if (save) this.#save();
   }
 
+  /** The width the user gave a part of a view; null: never moved, or put back. */
+  paneWidth(id: PaneId): number | null {
+    return this.panes[id] ?? null;
+  }
+
+  /** Within its bounds; null: the width its view gives it again. */
+  setPaneWidth(id: PaneId, width: number | null, save = true): void {
+    const { min, max } = PANES[id];
+    const others = Object.entries(this.panes).filter(([key]) => key !== id);
+    this.panes = Object.fromEntries(
+      width === null || !Number.isFinite(width)
+        ? others
+        : [...others, [id, clamp(Math.round(width), min, max)]],
+    );
+    if (save) this.#save();
+  }
+
   setContext(patch: Partial<ContextLayout>): void {
     this.context = { ...this.context, ...patch };
     this.#save();
@@ -543,6 +595,15 @@ export class LayoutStore {
     if (width !== null) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
     const height = size(raw.terminalHeight);
     if (height !== null) this.terminalHeight = Math.max(TERMINAL_HEIGHT.min, height);
+    const panes = raw.panes as Raw | null | undefined;
+    if (panes && typeof panes === 'object' && !Array.isArray(panes)) {
+      const kept: Partial<Record<PaneId, number>> = {};
+      for (const id of PANE_IDS) {
+        const width = size(panes[id]);
+        if (width !== null) kept[id] = clamp(Math.round(width), PANES[id].min, PANES[id].max);
+      }
+      this.panes = kept;
+    }
     this.split = raw.split === true;
     if (typeof raw.projectId === 'string') this.#lastProject = raw.projectId;
     const context = raw.context as Raw | null | undefined;
@@ -615,6 +676,7 @@ export class LayoutStore {
     this.panelWidth = PANEL_WIDTH.default;
     this.terminalOpen = false;
     this.terminalHeight = TERMINAL_HEIGHT.default;
+    this.panes = {};
     this.split = false;
     this.context = DEFAULT_CONTEXT;
     try {
@@ -642,6 +704,7 @@ export class LayoutStore {
       lastPanel: this.lastPanel,
       panelWidth: this.panelWidth,
       terminalHeight: this.terminalHeight,
+      panes: this.panes,
       split: this.split,
       context: this.context,
     };

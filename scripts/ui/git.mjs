@@ -407,6 +407,63 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
+  // Long lists of refs: every tile is so high at most and scrolls on its own; it draws its first rows,
+  // and more as its end comes into sight.
+  'git-refs-many': tab('git-refs-many', async (page) => {
+    await ready(page);
+    const tile = (id) => page.locator(`[data-ref-tile="${id}"]`);
+    const facts = (id) =>
+      tile(id).evaluate((el) => ({
+        high: el.getBoundingClientRect().height <= 252,
+        rows: el.querySelectorAll('[data-ref-row]').length,
+      }));
+    same('Local at first', await facts('local'), { high: true, rows: 40 });
+    same('Tags at first', await facts('tags'), { high: true, rows: 40 });
+    await tile('local').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
+    same('Local after its end came near', (await facts('local')).rows, 80);
+    // The keys draw the rows they go to.
+    await page.locator('[data-ref-row="local main"]').click();
+    await press(page, 'End');
+    same('Tags at the last one', (await facts('tags')).rows, 401);
+    same('the last tag is seen', await page.locator('[data-ref-row="tag v0.3.399"]').isVisible(), true);
+    await page.getByText('More tags are not listed').waitFor();
+    await tile('local').evaluate((el) => (el.scrollTop = 0));
+    await page.locator('[data-git-refs]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 300);
+  }),
+  // A long card of changes scrolls on its own while Staged stands under it, which stays in sight.
+  'git-files-capped': tab('git-many', async (page) => {
+    await ready(page);
+    await fileRow(page, 'tab', 'part_0001.rs').getByRole('button', { name: 'Stage', exact: true }).click();
+    await pause(page, 400);
+    const pane = page.locator('[data-git-pane="tab"]');
+    same('Changes scroll on their own', await pane.locator('[data-git-files="Changes"] [data-git-capped]').count(), 1);
+    const staged = await pane.locator('[data-git-files="Staged"]').boundingBox();
+    same('Staged in sight', staged !== null && staged.y + staged.height < 820, true);
+    same('Changes draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
+    // Scrolled to its end, the card draws its last rows.
+    await pane.locator('[data-git-files="Changes"] [data-git-capped]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 300);
+    same('the last change is drawn', await fileRow(page, 'tab', 'part_2999.rs').count(), 1);
+    same('Changes still draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
+  }),
+  // The branch popup draws its first rows, and more as its end comes into sight.
+  'git-branches-many': tab('git-refs-many', async (page, { shot }) => {
+    await ready(page);
+    await page.locator('[data-git-branch]').click();
+    const menu = page.locator('[data-git-branches]');
+    await menu.locator('[data-pick-row]').first().waitFor();
+    const rows = () => menu.locator('[data-pick-row]').count();
+    same('at first', await rows(), 40);
+    const list = menu.locator('[role="listbox"]');
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
+    same('after its end came near', (await rows()) >= 80, true);
+    // It stays where it was scrolled while it grows.
+    same('still scrolled', (await list.evaluate((el) => el.scrollTop)) > 300, true);
+    await shot('git-branches-many-1-more');
+  }),
   'git-filter': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
@@ -414,6 +471,70 @@ export const scenes = {
   'git-filter-nothing': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('no such ref');
     await pause(page, 300);
+  }),
+  // The edges of the refs and of the commit column move, the toolbar's parts with them, and are kept.
+  'git-resize': tab('', async (page) => {
+    // The reference's window: the columns as the content gives them are 228 and 364 px.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page);
+    await pause(page, 300);
+    const width = (selector) =>
+      page.locator(selector).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const drag = async (edge, dx) => {
+      const box = await page.locator(`[data-git-edge="${edge}"]`).boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps: 8 });
+      await page.mouse.up();
+      await pause(page, 400);
+    };
+    await drag('refs', 100);
+    await drag('column', -80);
+    same('the refs', await width('[data-measure="git-refs"]'), 328);
+    same('the column', await width('[data-measure="git-commits"]'), 444);
+    same('Branch over the refs', await width('[data-git-toolbar] > :first-child'), 328);
+    same('nothing over the column', await width('[data-git-toolbar] > :last-child'), 444);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
+    same('kept', kept, { gitRefs: 328, gitColumn: 444 });
+    // The graph keeps its room: the refs go no further than it and the column leave.
+    await drag('refs', 400);
+    same('the refs at their end', await width('[data-measure="git-refs"]'), 1168 - 360 - 444);
+    // A double click puts an edge back where the window has it.
+    await page.locator('[data-git-edge="column"]').dblclick();
+    await pause(page, 400);
+    same('the column put back', await width('[data-measure="git-commits"]'), 364);
+  }),
+  // The edge between the two sides of a split diff moves and is kept; a double click puts it back.
+  'git-diff-split-edge': tab('', async (page, { shot }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page);
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-diff] [data-diff]').first().waitFor();
+    await page.locator('[data-git-tab]').getByRole('radio', { name: 'Split', exact: true }).click();
+    await page.locator('[data-git-diff-edge]').waitFor();
+    await pause(page, 300);
+    const old = () =>
+      page
+        .locator('[data-diff-half="old"]')
+        .first()
+        .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const half = await old();
+    const box = await page.locator('[data-git-diff-edge]').boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 120, y, { steps: 8 });
+    await page.mouse.up();
+    await pause(page, 400);
+    const less = await old();
+    same('the old side is less', Math.abs(half - 120 - less) <= 2, true);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
+    same('kept', typeof kept?.diffSplit === 'number' && kept.diffSplit < 500, true);
+    await shot('git-diff-split-edge-1-moved');
+    await page.locator('[data-git-diff-edge]').dblclick();
+    await pause(page, 400);
+    same('the old side put back', await old(), half);
   }),
   'git-find': tab('', async (page) => {
     await row(page, 2).click();

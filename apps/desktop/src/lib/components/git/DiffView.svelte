@@ -4,7 +4,8 @@
   // on their numbers; the picked lines, else the current run of changes, are staged, unstaged or
   // discarded from the Git tab's line strip (`tools: 'strip'`) or from a small bar over the picked lines
   // (`tools: 'bar'`, the file tab). Windowed: some 120 rows are in the page, the tints reach the end of
-  // the longest line. The text is the repository's: hidden characters show as tokens.
+  // the longest line. The text is the repository's: hidden characters show as tokens. The edge between
+  // the two sides moves; the window keeps the old side's share.
   import { untrack } from 'svelte';
   import {
     Button,
@@ -14,6 +15,7 @@
     ErrorState,
     LoadingState,
     Notice,
+    ResizeHandle,
   } from '$lib/components/ui';
   import type { DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Maximize2 } from '$lib/components/ui/icons';
@@ -26,6 +28,8 @@
   import { failureText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabTarget } from '$lib/layout/strip';
+  import { layout as windowLayout } from '$lib/stores';
+  import { PANES } from '$lib/stores/layout.svelte';
   import { copyText } from '$lib/workspace/external';
   import VisibleText from '../cards/VisibleText.svelte';
   import ImageDiff from './ImageDiff.svelte';
@@ -149,17 +153,29 @@
   /** How wide a half of the two sides is with its widest line. */
   const half = (n: number) => `calc(46px + ${gutter(digits)} + ${n}ch)`;
   let halves = $derived({ old: half(widest('old')), new: half(widest('new')) });
+  /** The old side's share of the split, per mille. */
+  const SPLIT = PANES.diffSplit;
+  let share = $derived(windowLayout.paneWidth('diffSplit') ?? SPLIT.default);
   /**
    * Unified: as wide as the longest line. Split: the halves share what is seen of the list, and the list
-   * scrolls sideways as far as the wider half reaches past its own; both halves move together.
+   * scrolls sideways as far as a half reaches past its own; both halves move together.
    */
   let width = $derived.by(() => {
     if (layout === 'unified') return `max(100%, calc(56px + 2 * ${gutter(digits)} + ${widest('both')}ch))`;
-    return `max(100%, calc(50% + ${half(Math.max(widest('old'), widest('new')))}))`;
+    const a = share / 10;
+    return `max(100%, calc(${100 - a}% + ${halves.old}), calc(${a}% + ${halves.new}))`;
   });
   /** What is seen of the list, px: a split row stays in it while the list scrolls sideways. */
   let seen = $state(0);
   let left = $state(0);
+  /** The list's height with its scroll bar, px: the split's edge stands over it. */
+  let outer = $state(0);
+  const px = (mille: number) => Math.round((seen * mille) / 1000);
+  const mille = (at: number) => (seen > 0 ? Math.round((at / seen) * 1000) : SPLIT.default);
+  function keep(at: number): void {
+    const next = mille(at);
+    windowLayout.setPaneWidth('diffSplit', next === SPLIT.default ? null : next);
+  }
 
   // ---- What a row is ----
 
@@ -594,6 +610,7 @@
             bind:this={scroller}
             bind:clientHeight={height}
             bind:clientWidth={seen}
+            bind:offsetHeight={outer}
             class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
             style="--diff-gutter: {gutter(digits)}; --diff-x: {left}px"
             tabindex="0"
@@ -649,8 +666,9 @@
                   {:else if row.kind === 'pair'}
                     <!-- In what is seen of the list; each half's lines move by what it was scrolled. -->
                     <div
-                      class="sticky left-0 grid grid-cols-2"
+                      class="sticky left-0 grid"
                       style="width: {seen > 0 ? `${seen}px` : '100%'}"
+                      style:grid-template-columns="{share / 10}% minmax(0, 1fr)"
                     >
                       {#each [row.left, row.right] as line, side (side)}
                         {@const name = side === 0 ? 'old' : 'new'}
@@ -725,6 +743,23 @@
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>
+    {#if layout === 'split' && seen > 0}
+      <!-- Over the list, beside its rows: a separator is no option of the list. -->
+      <ResizeHandle
+        axis="x"
+        class="absolute bottom-0 -ml-[3px]"
+        style="left: {px(share)}px; height: {outer}px"
+        label={t('git.diff.splitWidth')}
+        value={px(share)}
+        min={px(SPLIT.min)}
+        max={px(SPLIT.max)}
+        default={px(SPLIT.default)}
+        onchange={(at) => windowLayout.setPaneWidth('diffSplit', mille(at), false)}
+        onend={keep}
+        onreset={() => windowLayout.setPaneWidth('diffSplit', null)}
+        data-git-diff-edge
+      />
+    {/if}
     {#if firstPicked >= 0 && actions !== 'none'}
       <div
         class="absolute right-[18px] z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"

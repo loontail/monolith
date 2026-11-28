@@ -25,6 +25,7 @@
     type ArchiveRow,
     type EntryHeader,
   } from '$lib/workspace/previewData';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -33,6 +34,10 @@
   let props: ViewerProps = $props();
   let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
+  /** The row the side stands in, and what it leaves the view at least. */
+  let across = $state(0);
+  const VIEW = 320;
+  let most = $derived(across > 0 ? across - VIEW : Infinity);
   const ROW = 28;
   /** Above this a text entry is plain (no colours). */
   const COLOR_MAX = 200_000;
@@ -242,14 +247,15 @@
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
-    <div class="relative flex min-h-0 flex-1">
+    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
       <!-- A tree, with the keys, while it shows entries; while it says why it has none it is neither
            (a tree holds its items only). -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
       <div
         bind:this={list}
         bind:clientHeight={height}
-        class="w-[220px] shrink-0 overflow-auto surface-side border-r border-line px-1.5 focus-inset"
+        class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 focus-inset"
+        style:width="{paneWidth('previewSide', most)}px"
         onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
         onkeydown={keys}
         onfocusin={(e) => (keyed = e.target === list)}
@@ -292,6 +298,7 @@
           </div>
         {/if}
       </div>
+      <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
       <div class="flex min-w-0 flex-1 flex-col">
         {#if !picked || !shown}
           <EmptyState scale="page" text={t('preview.archive.pick')} />

@@ -173,6 +173,30 @@ export const scenes = {
     await page.locator('[data-compare-view]').waitFor();
     await pause(page, 500);
   }),
+  // The edge between the two sides of Compare moves, and the window keeps where it was left.
+  'file-compare-edge': mock(`${FLAGS},file-changes`, async (page) => {
+    await editor(page);
+    await type(page, '\n// mine');
+    await strip('changed')(page);
+    await page.locator('[data-strip-do="compare"]').click();
+    await page.locator('[data-compare-view] .cm-mergeViewEditor').first().waitFor();
+    await pause(page, 500);
+    const view = await page.locator('[data-compare-view]').boundingBox();
+    const edge = await page.locator('[data-compare-edge]').boundingBox();
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - view.width * 0.2, y, { steps: 8 });
+    await page.mouse.up();
+    await pause(page, 400);
+    const disk = await page
+      .locator('[data-compare-view] .cm-mergeViewEditor')
+      .first()
+      .evaluate((el, of) => Math.round((el.getBoundingClientRect().width / of) * 100), view.width);
+    if (disk < 26 || disk > 30) throw new Error(`the disk's side is ${disk}% of the view`);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
+    if (Math.abs((kept?.compareSplit ?? 0) - 300) > 2) throw new Error(`kept ${JSON.stringify(kept)}`);
+  }),
   'file-deleted': mock(`${FLAGS},file-deleted`, async (page) => {
     await editor(page);
     await type(page, '\n// mine');

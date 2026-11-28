@@ -1,9 +1,11 @@
 <script lang="ts">
   // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
-  // itself.
+  // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
   import { tick, untrack } from 'svelte';
+  import { ResizeHandle } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import { gitColumns } from '$lib/git/columns';
   import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
@@ -17,6 +19,8 @@
   import OpStrip from './OpStrip.svelte';
   import RefsColumn from './RefsColumn.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
+  import { PANES, type PaneId } from '$lib/stores/layout.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -45,6 +49,16 @@
 
   let root = $state<HTMLElement>();
   let graph = $state<ReturnType<typeof GraphView>>();
+  let widths = $derived(
+    gitColumns(layout.contentWidth, {
+      refs: layout.paneWidth('gitRefs'),
+      column: layout.paneWidth('gitColumn'),
+    }),
+  );
+  /** An edge let go where the content would put it is not kept: the column follows the window again. */
+  const keep = (id: PaneId, width: number, auto: number) =>
+    layout.setPaneWidth(id, width === auto ? null : width);
+
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
@@ -116,6 +130,8 @@
 <div
   bind:this={root}
   class="flex h-full min-h-0 flex-col surface-ground"
+  style:--git-refs="{widths.refs}px"
+  style:--git-column="{widths.column}px"
   data-git-tab={projectId}
   data-own-esc
   {onkeydown}
@@ -125,11 +141,42 @@
     <OpStrip {projectId} {repo} look="strip" />
     <div class="flex min-h-0 flex-1 @max-[560px]/content:flex-col">
       <RefsColumn {projectId} {repo} />
+      <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
+        <ResizeHandle
+          axis="x"
+          class="absolute inset-y-0 -left-[3px]"
+          label={t('git.ref.width')}
+          value={widths.refs}
+          min={PANES.gitRefs.min}
+          max={widths.refsMax}
+          default={widths.refsAuto}
+          onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
+          onend={(width) => keep('gitRefs', width, widths.refsAuto)}
+          onreset={() => layout.setPaneWidth('gitRefs', null)}
+          data-git-edge="refs"
+        />
+      </div>
       {#if repo.centre}
         <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
       {:else}
         <GraphView bind:this={graph} {projectId} {repo} {visible} />
       {/if}
+      <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
+        <ResizeHandle
+          axis="x"
+          reverse
+          class="absolute inset-y-0 -left-[3px]"
+          label={t('git.column.width')}
+          value={widths.column}
+          min={PANES.gitColumn.min}
+          max={widths.columnMax}
+          default={widths.columnAuto}
+          onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
+          onend={(width) => keep('gitColumn', width, widths.columnAuto)}
+          onreset={() => layout.setPaneWidth('gitColumn', null)}
+          data-git-edge="column"
+        />
+      </div>
       <CommitColumn {projectId} {repo} />
     </div>
     {#if request}

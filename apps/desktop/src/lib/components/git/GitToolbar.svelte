@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Git tab's toolbar: Repository and Branch over the refs, the
-  // tools centred over the graph, nothing over the commit column.
+  // tools centred over the graph, nothing over the commit column; as wide as the tab gives them.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {
     Archive,
@@ -186,7 +186,7 @@
   data-git-toolbar
 >
   <div
-    class="flex w-[228px] min-w-0 shrink-0 gap-0.5 px-1 @max-[1100px]/content:w-[200px] @max-[860px]/content:w-auto @max-[860px]/content:max-w-[40%]"
+    class="flex w-(--git-refs,228px) min-w-0 shrink-0 gap-0.5 px-1 @max-[860px]/content:w-auto @max-[860px]/content:max-w-[40%]"
   >
     {#if several || worktree}
       <RepoMenu {projectId} where="tab" offset={10} alignOffset={6}>
@@ -253,7 +253,7 @@
       {/each}
     </div>
   {/if}
-  <div class="w-[364px] shrink-0 @max-[1100px]/content:w-80 @max-[860px]/content:hidden"></div>
+  <div class="w-(--git-column,364px) shrink-0 @max-[860px]/content:hidden"></div>
 </div>
 
 <style>

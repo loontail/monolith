@@ -10,6 +10,7 @@
   import { keymap, settingsAccount, ui } from '$lib/stores';
   import type { SettingsSection } from '$lib/settings/sections';
   import Notices from '../shell/Notices.svelte';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import { light, whenThere } from './focus';
   import Late from './Late.svelte';
   import { entryOf } from './sections';
@@ -82,11 +83,15 @@
   label={t('settings.title')}
   closeLabel={t('settings.close')}
   onclose={close}
+  navWidth={paneWidth('settingsMenu')}
   data-settings
   data-measure="settings-window"
 >
   {#snippet nav()}
     <SettingsNav section={entry.id} onselect={(section) => ui.showSection(section)} onenter={enter} />
+  {/snippet}
+  {#snippet navEdge()}
+    <PaneEdge id="settingsMenu" label={t('settings.menuWidth')} />
   {/snippet}
   <div
     bind:this={host}
