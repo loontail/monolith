@@ -646,7 +646,7 @@ describe('a file in the centre (2.7)', () => {
     // Back without reading it again, the row of the diff selected.
     expect(reads).toBe(2);
     expect($('[data-git-history]').classList.contains('hidden')).toBe(false);
-    expect(all('[data-git-history-row][aria-current="true"]')).toHaveLength(1);
+    expect(all('[data-git-history-row][aria-selected="true"]')).toHaveLength(1);
   });
 
   it('leaves out what does not apply: the layout of a picture, Blame and History of a submodule', async () => {
