@@ -221,10 +221,13 @@ describe('the model plate', () => {
     await cleanup();
 
     // A model without levels: the switch would go from under the pointer.
-    for (const old of [row('old', 'Old 1', []), { ...row('flat', 'Flat 1', ['low']), supportsEffort: false }]) {
+    for (const [name, old] of [
+      ['Old 1', row('old', 'Old 1', [])],
+      ['Flat 1', { ...row('flat', 'Flat 1', ['low']), supportsEffort: false }],
+    ] as const) {
       const picked = mount({ catalog: [OPUS, HAIKU, old] });
       await click('[data-chip="model"]');
-      await click(modelRow(old.displayName));
+      await click(modelRow(name));
       expect(picked.calls.model).toHaveBeenCalledWith(old.value);
       expect(all('[role="menu"]')).toEqual([]);
       await cleanup();
