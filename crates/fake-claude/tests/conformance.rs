@@ -932,7 +932,38 @@ fn only_listed_paths_types_and_words_are_the_fakes_own() {
         }
     }
     problems.extend(rhythm_problems(&real, &fake));
+    problems.extend(unknown_to_the_cli(&fake));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The `system` subtypes and result subtypes the fake sends that the CLI's schema does not
+/// name (fixtures/claude/<newest>/cli-strings.json, `scripts/cli-strings.mjs`).
+fn unknown_to_the_cli(fake: &Seen) -> Vec<String> {
+    let path = newest().1.join("cli-strings.json");
+    let cli: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
+    let names = |p: &str| -> BTreeSet<String> {
+        cli.pointer(p)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let (system, results) = (names("/messageTypes/system"), names("/failureCodes/resultSubtypes"));
+    let mut problems = Vec::new();
+    for key in fake.frames.keys() {
+        if let Some(sub) = key.strip_prefix("system/")
+            && !system.contains(sub)
+        {
+            problems.push(format!("{key}: the fake sends it, the CLI's schema has no such subtype"));
+        }
+    }
+    let sent = fake.frames.get("result").and_then(|s| s.fields.get("subtype")).and_then(|f| f.words.clone());
+    for sub in sent.unwrap_or_default().difference(&results) {
+        problems.push(format!("result {sub}: the fake sends it, the CLI's schema has no such result"));
+    }
+    problems
 }
 
 /// fake-claude's version is the newest fixtures folder's: the recordings it follows.
