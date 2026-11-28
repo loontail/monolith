@@ -140,16 +140,23 @@ describe('a tab', () => {
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
-    // The dot stands where the close mark does, on a tab that is not active too: every document
-    // keeps the room of its mark, so nothing moves when it shows.
+    // The dot stands where the close mark does, on a tab that is not active too, in the mark's room;
+    // a clean tab that is not active keeps none, its mark shows over its end under the pointer.
     const room = (el: HTMLElement) => el.classList.contains('pr-[30px]');
     expect(room(name)).toBe(true);
     expect(name.querySelector('[data-tab-dirty-mark]')).not.toBeNull();
     layout.activate('chat');
     await settle();
-    expect([room(name), room(tab(A))]).toEqual([true, true]);
+    expect([room(name), room(tab(A))]).toEqual([true, false]);
+    expect(tab(A).querySelector('[data-tab-close]')?.parentElement?.className).toContain(
+      'group-hover/tab:flex',
+    );
+    layout.activate(A);
+    await settle();
+    expect(room(tab(A))).toBe(true);
     layout.activate('file:untitled:1');
     await settle();
+    expect(room(tab(A))).toBe(false);
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
     await settle();
     expect(ids()).toContain('file:untitled:1');

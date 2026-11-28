@@ -2,9 +2,10 @@
   // One tab of the strip. The head (the chat on screen, or the project's New chat) is a pill: the
   // chat's account in the ring of its mark, and its name in bold; filled while it shows. A document
   // (a file, Git, a page, a chat's plan, Inbox) is an underlined tab: its type's icon, its name, and
-  // for what can be closed a close mark on the active tab and under the pointer, its room kept so
-  // nothing moves. Unsaved edits show a dot in the mark's place. It is `role="tab"`, so it never drags
-  // the window; the strip hears its clicks and keys.
+  // for what can be closed a close mark. The active tab keeps the mark's room, and so does one with
+  // unsaved edits, whose dot stands in the mark's place; another tab shows the mark only under the
+  // pointer, over the end of its name, so nothing moves. It is `role="tab"`, so it never drags the
+  // window; the strip hears its clicks and keys.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
@@ -68,7 +69,8 @@
               // As high as the title bar: the line of the one on screen lies on its lower edge.
               'h-full max-w-[200px] min-w-[84px] gap-[7px] border-y-2 border-transparent px-2.5',
               active ? 'shrink-0 border-b-fg text-fg' : 'shrink text-muted hover:text-fg',
-              closable && 'pr-[30px]',
+              // The close mark's room: on the tab on screen, and for the dot of unsaved edits.
+              closable && (active || dirty) && 'pr-[30px]',
             ],
       )}
       data-measure={head ? 'tab' : 'tab-doc'}
@@ -100,17 +102,22 @@
         >
           <TabClose onclose={() => layout.close(tab.id)} data-tab-close />
         </span>
-      {:else if closable}
+      {:else if closable && (active || dirty)}
         <TabClose
           size="sm"
           {dirty}
-          class={cn(
-            'absolute top-1/2 right-[6px] -translate-y-1/2',
-            !active && !dirty && 'invisible group-hover/tab:visible',
-          )}
+          class="absolute top-1/2 right-[6px] -translate-y-1/2"
           onclose={() => layout.close(tab.id)}
           data-tab-close
         />
+      {:else if closable}
+        <!-- Under the pointer, over the end of the name on the strip's ground, which fades in. -->
+        <span
+          class="absolute inset-y-0 right-0 hidden items-center surface-ground pr-[6px] pl-1 group-hover/tab:flex"
+        >
+          <span class="absolute inset-y-0 right-full w-2.5 bg-linear-to-r from-transparent to-ground"></span>
+          <TabClose size="sm" onclose={() => layout.close(tab.id)} data-tab-close />
+        </span>
       {/if}
     </div>
   {/snippet}
