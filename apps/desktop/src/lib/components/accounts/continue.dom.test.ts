@@ -1,8 +1,8 @@
-// Continue in another account in a DOM, over
-// the dev mocks: the chat's menu gates by the account a continue starts from (a pending move's
-// source, which the core takes back first), a hand-off row says a limit before what it does, New
-// chat's menu opens on its pick, the dialog's focus follows its lines once they are in, and a chat
-// that said nothing moves without a dialog.
+// Continue in another account in a DOM, over the dev mocks: the chat's menu is one list of the
+// accounts and gates by the account a continue starts from (a pending move's source, which the core
+// takes back first), a hand-off row says a limit before what it does, New chat's menu opens on its
+// pick, the dialog's focus follows its lines once they are in, and a chat that said nothing moves
+// without a dialog.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
@@ -43,6 +43,26 @@ const openChip = async (chat: string) => {
 };
 
 describe('the account menu of a chat', () => {
+  it('is one list of the accounts as linked, its own checked, and the way to link one', async () => {
+    await world('');
+    await openChip(CHAT.limit);
+    const labels = all('[data-overlay="menu"] [role="presentation"]').map(text);
+    expect(labels).toEqual(['Account']);
+    const picks = all('[data-overlay="menu"] [role="menuitemradio"]');
+    expect(
+      picks.map((r) => accounts.live.find((v) => r.textContent?.includes(v.profile.label))?.profile.id),
+    ).toEqual(accounts.live.map((v) => v.profile.id));
+    expect(picks.filter((r) => r.getAttribute('aria-checked') === 'true').map(text)).toEqual([
+      expect.stringContaining('Claude Work'),
+    ]);
+    expect(text(rows().at(-1) as HTMLElement)).toBe('Link an AI account');
+    expect(document.querySelector('[data-overlay="menu"]')?.textContent).not.toMatch(/Continue in/u);
+    // Another account's row asks first: the check does not move.
+    await click(row('Claude Personal'));
+    await until(() => continuing.asked !== null);
+    expect(app.chat(CHAT.limit)?.session.profileId).toBe(ACCOUNT.W);
+  });
+
   it('gates by where a continue starts: a pending move’s source', async () => {
     // "Fix flaky migration" went on in Claude Personal, from Claude Work, whose switches are off.
     await world(',moved-pending,cont-off');

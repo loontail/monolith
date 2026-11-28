@@ -40,7 +40,7 @@ const WORDS: Readonly<Partial<Record<SettingsSection, string>>> = {
   permissions: 'rules allow deny',
   projects: 'folders add folder trust worktrees open folder rename remove locate',
   editor: 'languages servers shell code',
-  browserProfiles: 'browser cookies sign in signed private colour',
+  browserProfiles: 'browser cookies sign in signed private colour color icon avatar',
   browser: 'web pages search smartscreen microsoft camera microphone location clipboard',
   about: 'version updates programs logs licenses problems',
 };
@@ -155,6 +155,7 @@ const ACCOUNT_ROWS: readonly (ThingRow & { readonly has: (facts: AccountFacts) =
     words: 'organization continue move hand off',
     has: (facts) => facts.organization,
   },
+  { row: 'look', label: 'mark.glyphs', words: 'icon colour color avatar sign letter', has: () => true },
 ];
 
 /** The cards of a project's page, by the row that stands for each (ProjectDetail and its cards). */

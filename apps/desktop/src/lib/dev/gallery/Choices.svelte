@@ -7,6 +7,7 @@
     Chips,
     ChipToggle,
     ColorDots,
+    GlyphTiles,
     ProfileRing,
     Radio,
     RadioGroup,
@@ -17,6 +18,7 @@
     type Choice,
   } from '$lib/components/ui';
   import { Bot, Eye, Terminal } from '$lib/components/ui/icons';
+  import { MARK_GLYPHS } from '$lib/identity';
   import { ACCOUNTS, RINGS } from './colors';
   import { LONG } from './long';
   import Row from './Row.svelte';
@@ -58,6 +60,7 @@
   let account = $state<'p' | 'w' | 'x'>('p');
   let profile = $state<string | null>(null);
   let color = $state<string>(RINGS[1]);
+  let glyph = $state<string>('rocket');
   let zoom = $state(40);
   let far = $state('25');
   let none = $state<'one' | 'two' | 'three' | null>(null);
@@ -403,6 +406,17 @@
     bind:value={color}
     data-measure="color-dots"
   />
+</Row>
+
+<Row name="signs">
+  <GlyphTiles
+    label="Icon"
+    items={MARK_GLYPHS.map((value) => ({ value, label: value }))}
+    bind:value={glyph}
+    data-measure="glyph-tiles"
+  >
+    {#snippet mark(g)}<AccountAvatar letter="W" glyph={g} color={ACCOUNTS[1]} size={26} />{/snippet}
+  </GlyphTiles>
 </Row>
 
 <Row name="slider">

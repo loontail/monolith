@@ -1,6 +1,6 @@
 //! The browser profiles: the user's list of them,
-//! and which one a project's pages open as. A profile is a name, a colour and a data folder of its
-//! own; it knows nothing of AI accounts and Git profiles.
+//! and which one a project's pages open as. A profile is a name, a colour, a sign and a data folder
+//! of its own; it knows nothing of AI accounts and Git profiles.
 //!
 //! - The list is the database's ([`BrowserProfiles`]). Without it which profiles there are is not
 //!   known: their folders are left alone and only Private opens.
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::session::now;
 use monolith_browser::BrowserClick;
 use monolith_core::browser_profile::{self, BrowserProfile, LabelProblem, MAX_LABEL};
-use monolith_core::{BrowserProfileId, ProjectId};
+use monolith_core::{BrowserProfileId, ProjectId, mark};
 use monolith_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -77,13 +77,15 @@ pub struct BrowserProfileView {
     pub label: String,
     /// #rrggbb
     pub color: String,
+    /// What it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letter).
+    pub glyph: String,
     /// "Stay signed in".
     pub keep_data: bool,
 }
 
 impl From<BrowserProfile> for BrowserProfileView {
     fn from(p: BrowserProfile) -> BrowserProfileView {
-        BrowserProfileView { id: p.id, label: p.label, color: p.color, keep_data: p.keep_data }
+        BrowserProfileView { id: p.id, label: p.label, color: p.color, glyph: p.glyph, keep_data: p.keep_data }
     }
 }
 
@@ -93,6 +95,7 @@ impl From<BrowserProfile> for BrowserProfileView {
 pub struct BrowserProfileChange {
     pub label: Option<String>,
     pub color: Option<String>,
+    pub glyph: Option<String>,
     pub keep_data: Option<bool>,
 }
 
@@ -123,6 +126,10 @@ fn gone() -> CommandError {
 fn color(text: &str) -> Result<String, CommandError> {
     let found = browser_profile::check_color(text);
     found.map(str::to_string).ok_or_else(|| CommandError::invalid("no colour of a browser profile"))
+}
+
+fn glyph(text: &str) -> Result<String, CommandError> {
+    mark::check_glyph(text).map(str::to_string).ok_or_else(|| CommandError::invalid("no sign of a browser profile"))
 }
 
 /// A label no other of `profiles` has.
@@ -169,6 +176,7 @@ impl BrowserState {
         _click: &BrowserClick,
         label: &str,
         of_color: &str,
+        of_glyph: &str,
     ) -> Result<BrowserProfileView, CommandError> {
         // One change after the other: what is checked is still so when it is stored.
         let _turn = lock(&self.listing);
@@ -177,6 +185,7 @@ impl BrowserState {
             id: new_id(),
             label,
             color: color(of_color)?,
+            glyph: glyph(of_glyph)?,
             // Off before the user says so.
             keep_data: false,
             created_at: now(),
@@ -200,6 +209,9 @@ impl BrowserState {
         }
         if let Some(text) = &change.color {
             profile.color = color(text)?;
+        }
+        if let Some(text) = &change.glyph {
+            profile.glyph = glyph(text)?;
         }
         if let Some(keep) = change.keep_data {
             profile.keep_data = keep;
@@ -258,7 +270,7 @@ fn changed(app: &AppHandle) {
     }
 }
 
-/// A new profile, the last of the list.
+/// A new profile, the last of the list, with its colour and its sign (`initial`: its letter).
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_profile_create(
@@ -266,18 +278,19 @@ pub async fn browser_profile_create(
     browser: State<'_, Arc<BrowserState>>,
     label: String,
     color: String,
+    glyph: String,
 ) -> Result<BrowserProfileView, CommandError> {
     let click = BrowserClick::clicked("browser_profile_create");
     let browser = Arc::clone(&browser);
     blocking(move || {
-        let made = browser.create_profile(&click, &label, &color)?;
+        let made = browser.create_profile(&click, &label, &color, &glyph)?;
         changed(&app);
         Ok(made)
     })
     .await
 }
 
-/// A profile's name, its colour, or whether it stays signed in.
+/// A profile's name, its colour, its sign, or whether it stays signed in.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_profile_update(

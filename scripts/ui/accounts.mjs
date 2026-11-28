@@ -15,7 +15,7 @@ const WINDOW = {
 const PAGE = {
   'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 528 },
   'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
-  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 8 },
+  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 13 },
 };
 const LINK = {
   'link-dialog': { w: 440, radius: 14, pad: '22px' },
@@ -101,7 +101,7 @@ const DIALOG = {
   'from and to': { at: '[data-continue-move]', h: 64.5, radius: 8, pad: '13px 16px' },
 };
 const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
-/** The chip's menu, then the row of `label` under "Continue in". */
+/** The chip's menu, then the row of the account `label`. */
 const continueIn = (label, wait = 700) => async (page) => {
   await openChip(page);
   await row(page, label).click();
@@ -342,6 +342,35 @@ export const scenes = {
     await page.locator('[data-limit]').first().waitFor();
     await pause(page, 300);
   }),
+  // Its icon and colour, changed: every mark of the account follows, the side bar's too.
+  ...accounts('accounts-look', '', async (page) => {
+    const card = page.locator('[data-settings-group="look"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.locator('[data-glyph-tile="rocket"]').click();
+    await card.getByRole('radio', { name: 'Magenta' }).click();
+    await pause(page, 500);
+    await byPointer(page);
+    await expectThat(page, 'the head shows the sign', () =>
+      document.querySelector('[data-detail-head] [data-identity]')?.getAttribute('data-glyph') === 'rocket' ||
+      'it does not',
+    );
+  }),
+  // Search finds the card by "icon" and opens Settings at it.
+  'accounts-look-search': mock('ref,open:working', async (page) => {
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await page.keyboard.press('Control+KeyK');
+    await page.keyboard.type('icon');
+    const hit = page.locator('[data-search] [data-value="setting:aiAccounts/look"]');
+    await hit.waitFor();
+    await pause(page, 300);
+    await hit.click();
+    await page.locator('[data-setting-row="look"]').waitFor();
+    await pause(page, 200);
+    await expectThat(page, 'the card is lit', () =>
+      document.querySelector('[data-setting-row="look"]')?.hasAttribute('data-lit') || 'it is not',
+    );
+  }),
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
@@ -420,6 +449,13 @@ export const scenes = {
   ...accounts('link-refused', ',link-refused', (page) => signIn(page, 2000)),
   ...accounts('link-fail', ',link-fail', (page) => signIn(page, 2000)),
   ...accounts('link-taken', ',link-taken', (page) => signIn(page, 500)),
+  // An icon and a colour chosen before the sign-in.
+  ...accounts('link-look', '', async (page) => {
+    await openLink(page);
+    await page.locator('[data-link-look] [data-glyph-tile="briefcase"]').click();
+    await page.locator('[data-link-look]').getByRole('radio', { name: 'Indigo' }).click();
+    await pause(page, 300);
+  }),
   ...accounts('link-empty', '', async (page) => {
     await openLink(page);
     await page.keyboard.press('Control+A');

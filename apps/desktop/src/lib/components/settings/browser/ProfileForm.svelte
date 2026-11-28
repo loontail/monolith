@@ -1,21 +1,23 @@
 <script lang="ts">
   // A browser profile's row while it is edited, or the new one at the foot: its name,
-  // its colour, Cancel and Save. Escape is Cancel and stays here; what the core refuses is said under
-  // the name, which keeps the focus.
+  // its icon, its colour, Cancel and Save. Escape is Cancel and stays here; what the core refuses is
+  // said under the name, which keeps the focus.
   import { tick } from 'svelte';
-  import { BrowserProfileMark, Button, ColorDots, Input } from '$lib/components/ui';
+  import { BrowserProfileMark, Button, ColorDots, GlyphTiles, Input } from '$lib/components/ui';
+  import { glyphItems } from '$lib/glyphNames';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { RING_COLORS } from '$lib/identity';
 
   interface Props {
     label: string;
     color: string;
+    glyph: string;
     /** Stores it; what is wrong with it, or null. */
-    onsave: (label: string, color: string) => Promise<string | null>;
+    onsave: (label: string, color: string, glyph: string) => Promise<string | null>;
     oncancel: () => void;
   }
 
-  let { label: first, color: firstColor, onsave, oncancel }: Props = $props();
+  let { label: first, color: firstColor, glyph: firstGlyph, onsave, oncancel }: Props = $props();
   const t = i18n.t;
 
   const COLOR_NAMES: readonly MessageKey[] = [
@@ -36,6 +38,8 @@
   let label = $state(first);
   // svelte-ignore state_referenced_locally
   let color = $state(firstColor);
+  // svelte-ignore state_referenced_locally
+  let glyph = $state(firstGlyph);
   let wrong = $state<string | null>(null);
   let saving = $state(false);
   let field = $state<HTMLInputElement | null>(null);
@@ -53,7 +57,7 @@
   async function save(): Promise<void> {
     if (saving || label.trim() === '') return;
     saving = true;
-    wrong = await onsave(label, color);
+    wrong = await onsave(label, color, glyph);
     saving = false;
     if (wrong === null) return;
     await tick();
@@ -80,7 +84,7 @@
   data-profile-form
 >
   <div class="flex min-w-0 items-center gap-[13px]">
-    <BrowserProfileMark {label} {color} size={24} />
+    <BrowserProfileMark {label} {color} {glyph} size={24} />
     <Input
       bind:ref={field}
       bind:value={label}
@@ -97,8 +101,11 @@
   {#if wrong}
     <p id="{id}-wrong" class="pl-[37px] text-label text-error" role="alert">{wrong}</p>
   {/if}
+  <GlyphTiles label={t('mark.glyphs')} items={glyphItems(t)} bind:value={glyph} class="ml-[37px]">
+    {#snippet mark(sign)}<BrowserProfileMark {label} {color} glyph={sign} size={24} />{/snippet}
+  </GlyphTiles>
   <div class="flex min-w-0 flex-wrap items-center gap-2 pl-[37px]">
-    <ColorDots label={t('browser.profiles.color')} items={colors} bind:value={color} />
+    <ColorDots label={t('browser.profiles.color')} items={colors} bind:value={color} data-profile-colors />
     <span class="flex-1"></span>
     <Button variant="ghost" size="sm" disabled={saving} onclick={oncancel}>{t('browser.cancel')}</Button>
     <Button variant="primary" size="sm" type="submit" disabled={label.trim() === ''} busy={saving}>

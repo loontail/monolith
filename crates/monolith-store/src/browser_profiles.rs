@@ -1,24 +1,35 @@
-//! Browser profiles and the profile of each project (`0007_browser_profiles.sql`).
+//! Browser profiles and the profile of each project (`0007_browser_profiles.sql`). A profile's sign
+//! is the settings row `browser.profileGlyph.<id>` (none: its letter), written and removed with
+//! the profile: a column of its own would be another database.
 
 use monolith_core::browser_profile::same_label;
-use monolith_core::{BrowserProfile, BrowserProfileId, ProjectId, Timestamp};
+use monolith_core::{BrowserProfile, BrowserProfileId, ProjectId, Timestamp, mark};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{Result, Store, StoreError};
 
 /// The settings row with the profile of a project: this and the project's id.
 const PROJECT_PREFIX: &str = "browser.projectProfile.";
+/// The settings row with the sign of a profile: this and the profile's id.
+const GLYPH_PREFIX: &str = "browser.profileGlyph.";
 
 /// The settings row with the profile of a project.
 pub(crate) fn project_key(project: &str) -> String {
     format!("{PROJECT_PREFIX}{project}")
 }
 
+fn glyph_key(id: &BrowserProfileId) -> String {
+    format!("{GLYPH_PREFIX}{}", id.as_str())
+}
+
 fn profile(row: &Row<'_>) -> rusqlite::Result<BrowserProfile> {
+    let glyph: Option<String> = row.get(5)?;
+    let glyph = glyph.and_then(|v| serde_json::from_str::<String>(&v).ok());
     Ok(BrowserProfile {
         id: BrowserProfileId(row.get(0)?),
         label: row.get(1)?,
         color: row.get(2)?,
+        glyph: mark::glyph_or_initial(glyph.as_deref()).to_string(),
         keep_data: row.get(3)?,
         created_at: Timestamp(row.get(4)?),
     })
@@ -26,10 +37,28 @@ fn profile(row: &Row<'_>) -> rusqlite::Result<BrowserProfile> {
 
 fn list(conn: &Connection) -> Result<Vec<BrowserProfile>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT id, label, color, keep_data, created_at FROM browser_profiles ORDER BY position, created_at, id",
+        "SELECT p.id, p.label, p.color, p.keep_data, p.created_at, s.value FROM browser_profiles p
+         LEFT JOIN settings s ON s.key = ?1 || p.id
+         ORDER BY p.position, p.created_at, p.id",
     )?;
-    let rows = stmt.query_map([], profile)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let rows = stmt.query_map([GLYPH_PREFIX], profile)?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
+}
+
+/// The sign of `p` as it is kept: a row for a sign, none for the letter. `Invalid` for what is no
+/// sign.
+fn keep_glyph(conn: &Connection, p: &BrowserProfile) -> Result<()> {
+    let glyph = mark::check_glyph(&p.glyph)
+        .ok_or_else(|| StoreError::Invalid(format!("no sign of a browser profile: {:?}", p.glyph)))?;
+    if glyph == mark::INITIAL {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [glyph_key(&p.id)])?;
+    } else {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![glyph_key(&p.id), serde_json::to_string(glyph)?],
+        )?;
+    }
+    Ok(())
 }
 
 /// Every choice there is: a project, and the stored value.
@@ -76,11 +105,11 @@ impl Store {
                  VALUES (?1, ?2, ?3, (SELECT coalesce(max(position) + 1, 0) FROM browser_profiles), ?4, ?5)",
                 params![p.id.as_str(), p.label, p.color, p.keep_data, p.created_at.0],
             )?;
-            Ok(())
+            keep_glyph(conn, p)
         })
     }
 
-    /// Its label, its colour and whether it stays signed in. `NotFound` once it is gone.
+    /// Its label, its colour, its sign and whether it stays signed in. `NotFound` once it is gone.
     pub fn change_browser_profile(&self, p: &BrowserProfile) -> Result<()> {
         self.write(|conn| {
             check_label(conn, p)?;
@@ -88,7 +117,7 @@ impl Store {
                 "UPDATE browser_profiles SET label = ?2, color = ?3, keep_data = ?4 WHERE id = ?1",
                 params![p.id.as_str(), p.label, p.color, p.keep_data],
             )?;
-            if changed == 0 { Err(gone(&p.id)) } else { Ok(()) }
+            if changed == 0 { Err(gone(&p.id)) } else { keep_glyph(conn, p) }
         })
     }
 
@@ -109,13 +138,14 @@ impl Store {
         })
     }
 
-    /// Removes a profile, and every project's choice of it. The last one stays (`Invalid`).
-    /// Idempotent.
+    /// Removes a profile, its sign, and every project's choice of it. The last one stays
+    /// (`Invalid`). Idempotent.
     pub fn remove_browser_profile(&self, id: &BrowserProfileId) -> Result<()> {
         self.write(|conn| {
             if conn.execute("DELETE FROM browser_profiles WHERE id = ?1", [id.as_str()])? == 0 {
                 return Ok(());
             }
+            conn.execute("DELETE FROM settings WHERE key = ?1", [glyph_key(id)])?;
             let left: i64 = conn.query_row("SELECT count(*) FROM browser_profiles", [], |row| row.get(0))?;
             if left == 0 {
                 return Err(StoreError::Invalid("the last browser profile stays".to_string()));
@@ -179,9 +209,46 @@ mod tests {
             id: id(name),
             label: label.into(),
             color: "#8457c9".into(),
+            glyph: "initial".into(),
             keep_data: false,
             created_at: Timestamp(5),
         }
+    }
+
+    /// A sign is kept beside the profile, the letter is no row, and it goes with the profile; what
+    /// is no sign is refused, and a row that is none reads as the letter.
+    #[test]
+    fn a_profile_keeps_its_sign() -> TestResult {
+        let store = Store::open_in_memory()?;
+        let mut work = BrowserProfile { glyph: "briefcase".into(), ..profile("a", "Work") };
+        store.add_browser_profile(&work)?;
+        store.add_browser_profile(&profile("b", "Home"))?;
+        let glyphs = || -> Result<Vec<String>> { Ok(store.browser_profiles()?.into_iter().map(|p| p.glyph).collect()) };
+        assert_eq!(glyphs()?, ["briefcase", "initial"]);
+        assert_eq!(store.setting_get("browser.profileGlyph.a")?, Some(json!("briefcase")));
+        assert_eq!(store.setting_get("browser.profileGlyph.b")?, None);
+        work.glyph = "initial".into();
+        store.change_browser_profile(&work)?;
+        assert_eq!(store.setting_get("browser.profileGlyph.a")?, None);
+        work.glyph = "rocket".into();
+        store.change_browser_profile(&work)?;
+        assert_eq!(glyphs()?, ["rocket", "initial"]);
+        for bad in ["", "Rocket", "logo"] {
+            let refused = store.change_browser_profile(&BrowserProfile { glyph: bad.into(), ..work.clone() });
+            assert!(matches!(refused, Err(StoreError::Invalid(_))), "{bad:?}");
+            let refused = store.add_browser_profile(&BrowserProfile { glyph: bad.into(), ..profile("c", "New") });
+            assert!(matches!(refused, Err(StoreError::Invalid(_))), "{bad:?}");
+        }
+        assert_eq!(glyphs()?, ["rocket", "initial"], "nothing of what was refused");
+        store.setting_set("browser.profileGlyph.b", &json!("gone"))?;
+        assert_eq!(glyphs()?, ["rocket", "initial"]);
+        store.remove_browser_profile(&id("a"))?;
+        assert_eq!(store.setting_get("browser.profileGlyph.a")?, None);
+        // The last one stays, and so does its sign.
+        store.setting_set("browser.profileGlyph.b", &json!("moon"))?;
+        assert!(store.remove_browser_profile(&id("b")).is_err());
+        assert_eq!(glyphs()?, ["moon"]);
+        Ok(())
     }
 
     fn ids(store: &Store) -> Result<Vec<String>> {

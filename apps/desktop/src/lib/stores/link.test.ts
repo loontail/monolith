@@ -4,7 +4,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { notConnected } from '$lib/runtime';
 import type { LinkRun, Runtime, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
-import type { LinkEnd, PendingLinkView, ProfileView, Result } from '$lib/runtime/types';
+import type { AccountLook, LinkEnd, PendingLinkView, ProfileView, Result } from '$lib/runtime/types';
+import { AVATAR_COLORS } from '$lib/identity';
 import { LinkStore } from './link.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -42,7 +43,7 @@ function world(over: Partial<Runtime['profiles']> = {}) {
   };
   const profiles = {
     ...notConnected.profiles,
-    linkStart: vi.fn(async (label: string, mode: SignInMode, on: SignInHandler) =>
+    linkStart: vi.fn(async (label: string, _look: AccountLook, mode: SignInMode, on: SignInHandler) =>
       ok<LinkRun>({ ...run('link', label, mode, on), linkId: `link-${++links}` }),
     ),
     linkRetry: vi.fn(async (linkId: string, mode: SignInMode, on: SignInHandler) =>
@@ -67,6 +68,7 @@ function world(over: Partial<Runtime['profiles']> = {}) {
   const store = new LinkStore({
     rt: () => rt,
     labels: () => ['Claude Personal'],
+    colors: () => ['#8457C9'],
     view: () => undefined,
     changed,
     done: (id, linked) => void done.push([id, linked]),
@@ -104,11 +106,33 @@ describe('linking an account', () => {
     await w.store.signIn();
     expect(w.profiles.linkStart).toHaveBeenCalledWith(
       'Claude Side',
+      // The colour the core would give it next, and its letter.
+      { color: AVATAR_COLORS[1], glyph: 'initial' },
       { mode: 'browser' },
       expect.any(Function),
     );
     expect(w.store.state).toBe('browser');
     expect(w.store.running).toBe(true);
+  });
+
+  it('links the account in the colour and with the sign the form chose', async () => {
+    const w = world();
+    w.store.open();
+    w.store.restyle({ glyph: 'rocket' });
+    w.store.restyle({ color: AVATAR_COLORS[4] });
+    expect(w.store.look).toEqual({ color: AVATAR_COLORS[4], glyph: 'rocket' });
+    await w.store.signIn();
+    expect(vi.mocked(w.profiles.linkStart).mock.calls[0]?.[1]).toEqual({
+      color: AVATAR_COLORS[4],
+      glyph: 'rocket',
+    });
+    // Once the sign-in runs the look is what was sent.
+    w.store.restyle({ glyph: 'moon' });
+    expect(w.store.look.glyph).toBe('rocket');
+    // A new form starts over.
+    w.store.cancel();
+    w.store.open();
+    expect(w.store.look).toEqual({ color: AVATAR_COLORS[1], glyph: 'initial' });
   });
 
   it('is an account only once the core says so, and then shows it', async () => {

@@ -786,6 +786,24 @@ export const scenes = {
     await page.getByText('Another profile has this name').waitFor();
     await pause(page, 300);
   }),
+  // A row that is edited to another icon: the form draws each on the profile's circle, the row
+  // shows it once saved (writes browser-profile-look-1-form.png).
+  'browser-profile-look': mock('demo,open:m1,browser', async (page, { shot }) => {
+    await pause(page, 1600);
+    await openSettings(page, 'Browser profiles');
+    await pause(page, 600);
+    await page.locator('[data-profile-row="b2"]').hover();
+    await page.locator('[data-profile-menu="b2"]').click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.locator('[data-profile-form] [data-glyph-tile="briefcase"]').click();
+    await pause(page, 400);
+    await shot('browser-profile-look-1-form');
+    await page.locator('[data-profile-form] button[type="submit"]').click();
+    await page.locator('[data-profile-form]').waitFor({ state: 'detached' });
+    await pause(page, 400);
+    const sign = await page.locator('[data-profile-row="b2"] [data-identity]').getAttribute('data-glyph');
+    if (sign !== 'briefcase') throw new Error(`the row shows ${sign}`);
+  }),
   // A row that is dragged, then moved with the arrows (browser-profiles-order-1-drag.png); the
   // identity menu has the same order.
   'browser-profiles-order': mock('demo,open:m1,browser', async (page, { shot }) => {

@@ -1,14 +1,16 @@
 <script lang="ts">
-  // The menu of an account chip. In a chat: its
-  // account, then "Continue in" with every other account; in New chat every account. All in the order
-  // they were linked: none is sorted, marked, hidden or disabled by its limits (hard constraint 5).
-  // Opening it asks for fresh figures through a chat of the account that runs; the rows follow in
-  // place. A signed-out account leads to its sign-in, and then back here. A chat that answers holds
-  // back only the rows that would move it; an organization's chats go only where the user switched
-  // it on, and such a row leads to that switch (a removed account's switch cannot be reached: the
-  // row only says it is off). The gate is that of the account a continue starts from: a pending
-  // move's source, which the core takes back first. The chat of a removed account has no
-  // conversation left to move: its rows lead to a new chat with a summary.
+  // The menu of an account chip: one list of every
+  // account, in the order they were linked, the current one checked, and the way to link another.
+  // None is sorted, marked, hidden or disabled by its limits (hard constraint 5). In New chat a row
+  // picks the account; in a chat another account's row asks to continue the chat there, in its
+  // dialog, and the chat's own row does nothing. Opening it asks for fresh figures through a chat of
+  // the account that runs; the rows follow in place. A signed-out account leads to its sign-in, and
+  // then back here. A chat that answers holds back only the rows that would move it; an
+  // organization's chats go only where the user switched it on, and such a row leads to that switch
+  // (a removed account's switch cannot be reached: the row only says it is off). The gate is that of
+  // the account a continue starts from: a pending move's source, which the core takes back first.
+  // The chat of a removed account stands first and has no conversation left to move: the other
+  // rows lead to a new chat with a summary.
   import { untrack, type Snippet } from 'svelte';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
   import { signedIn } from '$lib/accounts/signin';
@@ -47,13 +49,11 @@
   /** The account whose sign-in this menu asked for. */
   let signingIn = $state<ProfileId | null>(null);
 
-  let rows = $derived(mode === 'new' ? accounts.live : [current]);
-  /** Where the chat can go on: every other account, as they were linked. */
-  let others = $derived(
-    mode === 'chat' && sessionId !== null
-      ? accounts.live.filter((v) => v.profile.id !== current.profile.id)
-      : [],
-  );
+  /** Every account as they were linked; a chat's removed account stands before them. */
+  let rows = $derived(mode === 'chat' && current.removed ? [current, ...accounts.live] : accounts.live);
+  /** A row of a chat's menu that would take the chat to another account. */
+  const away = (view: ProfileView): boolean =>
+    mode === 'chat' && sessionId !== null && view.profile.id !== current.profile.id;
   /** The chat answers now: a move waits for the answer. */
   let answering = $derived.by(() => {
     const chat = sessionId ? sessions.get(sessionId) : undefined;
@@ -62,7 +62,7 @@
 
   $effect(() => {
     if (!open) return;
-    const ids = untrack(() => [...rows, ...others].map((view) => view.profile.id));
+    const ids = untrack(() => rows.map((view) => view.profile.id));
     return untrack(() => {
       void limits.refresh(ids);
       return limits.show();
@@ -128,9 +128,9 @@
     }
   }
 
-  function pick(view: ProfileView, condition: AccountCondition): void {
+  function pick(view: ProfileView, step: Step): void {
     if (mode === 'new') onpick?.(view.profile.id);
-    run(view, stepOf(view, condition, false));
+    run(view, step);
   }
 
   const tone = (condition: AccountCondition) =>
@@ -143,33 +143,18 @@
     {#snippet child({ props })}{@render chip(props)}{/snippet}
   </Menu.Trigger>
   <Menu.Content width={344} {align} {offset} {alignOffset} label={t('account.account')}>
-    <Menu.Label>{t('account.account')}</Menu.Label>
-    <Menu.Picks value={current.profile.id}>
+    <Menu.Label>{answering && rows.some(away) ? t('account.afterAnswer') : t('account.account')}</Menu.Label>
+    <!-- In a chat the check stays where it is: another account's row asks first. -->
+    <Menu.Picks value={current.profile.id} onchange={mode === 'chat' ? () => undefined : undefined}>
       {#each rows as view (view.profile.id)}
         {@const condition = conditionOf(view)}
-        <Menu.Pick
-          value={view.profile.id}
-          detail={condition.kind === 'fine' ? undefined : condition.text}
-          tone={tone(condition)}
-          working={condition.kind === 'signingIn'}
-          onselect={() => pick(view, condition)}
-        >
-          {#snippet leading()}<AccountMark account={view} size={26} />{/snippet}
-          {view.profile.label}
-          {#if view.plan}<span class="text-muted">{view.plan.label}</span>{/if}
-        </Menu.Pick>
-      {/each}
-    </Menu.Picks>
-    {#if others.length > 0}
-      <Menu.Label>{answering ? t('continue.inAfter') : t('continue.in')}</Menu.Label>
-      {#each others as view (view.profile.id)}
-        {@const condition = conditionOf(view)}
-        {@const step = stepOf(view, condition, true)}
+        {@const step = stepOf(view, condition, away(view))}
         {@const limit = condition.kind === 'low' || condition.kind === 'reached' ? condition.text : null}
         {#snippet summaryLine()}<span class="text-attention">{limit}</span> · {t(
             'continue.summary',
           )}{/snippet}
-        <Menu.Item
+        <Menu.Pick
+          value={view.profile.id}
           detail={step === 'switch'
             ? t('continue.off', { account: source.profile.label })
             : step === 'handOff'
@@ -183,14 +168,14 @@
           working={condition.kind === 'signingIn'}
           dim={step === 'switch'}
           disabled={(step === 'continue' && answering) || (step === 'switch' && source.removed)}
-          onselect={() => run(view, step)}
+          onselect={() => pick(view, step)}
         >
           {#snippet leading()}<AccountMark account={view} size={26} />{/snippet}
           {view.profile.label}
           {#if view.plan}<span class="text-muted">{view.plan.label}</span>{/if}
-        </Menu.Item>
+        </Menu.Pick>
       {/each}
-    {/if}
+    </Menu.Picks>
     <Menu.Add onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
       {t('account.link')}
     </Menu.Add>

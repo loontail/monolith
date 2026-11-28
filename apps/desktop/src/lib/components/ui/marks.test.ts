@@ -4,7 +4,7 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AVATAR_COLORS, RING_COLORS } from '$lib/identity';
+import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS, softMark } from '$lib/identity';
 import { contrast, parseHex } from '$lib/palette';
 import {
   AccountAvatar,
@@ -27,6 +27,7 @@ import {
   Tip,
   type MarkState,
 } from '.';
+import { GLYPH_ICONS, glyphIcon } from './glyphs';
 import * as icons from './icons';
 import { fileIcons } from './icons/files/load.svelte';
 import { letterWidth } from './letters';
@@ -39,7 +40,6 @@ function tag(html: string): Record<string, string> {
   const open = /<[a-z]+((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/.exec(html)?.[1] ?? '';
   return Object.fromEntries([...open.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 }
-const rgb = (hex: string) => parseHex(hex) ?? [0, 0, 0];
 const text = (html: string) =>
   html
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -86,12 +86,27 @@ describe('a state mark', () => {
 });
 
 describe('identity', () => {
-  it('an avatar draws one letter on its colour, and is decoration without a name', () => {
+  /** The soft mark's four colours, as the style gives them. */
+  const shades = (style: string) =>
+    Object.fromEntries([...style.matchAll(/--(mark[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+
+  it('an avatar draws one letter on a soft tint of its colour, and is decoration without a name', () => {
     const plain = show(AccountAvatar, { letter: 'Personal', color: AVATAR_COLORS[0] });
     expect(tag(plain)['data-letters']).toBe('P');
     expect(tag(plain)['aria-hidden']).toBe('true');
     expect(text(plain)).toBe('');
-    expect(tag(plain).style).toContain(`background: ${AVATAR_COLORS[0]}`);
+    expect(tag(plain).class).toContain('identity-soft');
+    const { dark, light } = softMark(AVATAR_COLORS[0] as string);
+    expect(shades(tag(plain).style ?? '')).toEqual({
+      'mark-dark': dark.ground,
+      'mark-ink-dark': dark.ink,
+      'mark-light': light.ground,
+      'mark-ink-light': light.ink,
+    });
+    // Rounded, not a circle: that is a browser profile.
+    expect(tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 })).style).toContain(
+      'border-radius: 13px',
+    );
     const named = tag(show(AccountAvatar, { letter: 'W', color: AVATAR_COLORS[1], label: 'Claude Work' }));
     expect([named.role, named['aria-label'], named['data-tip']]).toEqual([
       'img',
@@ -100,13 +115,31 @@ describe('identity', () => {
     ]);
   });
 
-  it('an avatar keeps its letter readable on any stored colour', () => {
-    // The rings' teal, which the reference also gives an account: white on it is 4.39:1.
-    const style = tag(show(AccountAvatar, { letter: 'C', color: '#12877d' })).style ?? '';
-    const ground = /background: (#[0-9a-f]{6})/.exec(style)?.[1] ?? '';
-    expect(ground).not.toBe('#12877d');
-    expect(style).toContain('color: #ffffff');
-    expect(contrast(rgb('#ffffff'), rgb(ground))).toBeGreaterThanOrEqual(4.5);
+  it('an avatar or a browser profile draws the sign chosen for it instead of the letter', () => {
+    for (const component of [AccountAvatar, BrowserProfileMark] as const) {
+      const html = show(component as Component, {
+        letter: 'W',
+        label: 'Work',
+        color: AVATAR_COLORS[1],
+        glyph: 'rocket',
+      });
+      expect(tag(html)['data-glyph']).toBe('rocket');
+      expect(tag(html)['data-letters']).toBeUndefined();
+      expect(html).toContain('lucide-rocket');
+      expect(text(html)).toBe('');
+      // The letter, for the letter and for what is no sign.
+      for (const glyph of ['initial', 'logo', null]) {
+        const plain = tag(
+          show(component as Component, { letter: 'W', label: 'Work', color: AVATAR_COLORS[1], glyph }),
+        );
+        expect([plain['data-letters'], plain['data-glyph']]).toEqual(['W', undefined]);
+      }
+    }
+  });
+
+  it('every sign has a drawing, and only the letter has none', () => {
+    expect(Object.keys(GLYPH_ICONS)).toEqual(MARK_GLYPHS.filter((g) => g !== 'initial'));
+    expect(MARK_GLYPHS.map((g) => glyphIcon(g) === null)).toEqual(MARK_GLYPHS.map((g) => g === 'initial'));
   });
 
   it('a browser profile draws the first letter of its name in a circle of its colour', () => {
@@ -121,7 +154,7 @@ describe('identity', () => {
     ]);
     const plain = show(BrowserProfileMark, { label: 'Work', color: RING_COLORS[1], size: 24 });
     expect(text(plain)).toBe('');
-    expect(tag(plain).style).toContain(`background: ${RING_COLORS[1]}`);
+    expect(tag(plain).style).toContain(`--mark-dark: ${softMark(RING_COLORS[1] as string).dark.ground}`);
     expect(tag(plain).style).toContain('width: 24px');
     expect(tag(plain).class).toContain('rounded-full');
     // Its name stands beside it, but where it stands alone.

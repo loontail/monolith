@@ -27,7 +27,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionId } from '$lib/runtime/types';
   import { plainTitle } from '$lib/layout/title';
-  import { app, sessions, ui } from '$lib/stores';
+  import { accounts, app, sessions, ui } from '$lib/stores';
   import type { StopResult } from '$lib/stores/activity.svelte';
   import { kTokens } from '$lib/usage/tokens';
   import StopAllDialog, { type StopRow } from '../agents/StopAllDialog.svelte';
@@ -233,6 +233,7 @@
               <AccountAvatar
                 letter={accountLetter(row.chat.profileLabel)}
                 color={row.chat.profileColor}
+                glyph={accounts.view(row.chat.session.profileId)?.glyph}
                 size={20}
                 label={row.chat.profileLabel}
               />

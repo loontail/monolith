@@ -10,6 +10,7 @@
     value,
     disabled = false,
     why,
+    dim = false,
     busy = false,
     detail,
     leading,
@@ -27,7 +28,7 @@
 
 <DropdownMenu.RadioItem value={toKey(value)} disabled={disabled && !why} onSelect={select}>
   {#snippet child({ props, checked })}
-    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {busy}>
+    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {dim} {busy}>
       <MenuRow {...content} {detail} {leading} {busy} {checked} />
     </MenuRowFrame>
   {/snippet}

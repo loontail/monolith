@@ -77,7 +77,12 @@
               data-browser-profile-select={current?.id ?? LAST}
             >
               <span class="flex min-w-0 items-center gap-2">
-                {#if current}<BrowserProfileMark label={current.label} color={current.color} size={18} />{/if}
+                {#if current}<BrowserProfileMark
+                    label={current.label}
+                    color={current.color}
+                    glyph={current.glyph}
+                    size={18}
+                  />{/if}
                 <span class="truncate">{label}</span>
               </span>
             </Button>
@@ -91,7 +96,12 @@
             {#each profiles as profile (profile.id)}
               <Menu.Pick value={profile.id} onselect={() => void pick(profile.id)}>
                 {#snippet leading()}
-                  <BrowserProfileMark label={profile.label} color={profile.color} size={18} />
+                  <BrowserProfileMark
+                    label={profile.label}
+                    color={profile.color}
+                    glyph={profile.glyph}
+                    size={18}
+                  />
                 {/snippet}
                 {visibleText(profile.label)}
               </Menu.Pick>

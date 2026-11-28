@@ -21,8 +21,14 @@ const refused = (code: string): BrowserResult<never> => ({
   status: 'error',
   error: { kind: 'refused', code, message: 'x' },
 });
-const PERSONAL: BrowserProfile = { id: 'p', label: 'Personal', color: '#8457c9', keepData: false };
-const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', keepData: true };
+const PERSONAL: BrowserProfile = {
+  id: 'p',
+  label: 'Personal',
+  color: '#8457c9',
+  glyph: 'initial',
+  keepData: false,
+};
+const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: true };
 
 let calls: string[];
 

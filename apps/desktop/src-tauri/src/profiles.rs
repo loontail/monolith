@@ -99,6 +99,9 @@ pub struct ProfileView {
     pub pending_identity: Option<String>,
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
+    /// The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
+    /// letter).
+    pub glyph: String,
     /// An organization's account: the accounts its chats may continue in (the user's switches);
     /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
@@ -129,6 +132,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
             .collect(),
         None => Vec::new(),
     };
+    let meta = crate::accounts::load_meta(rt, &profile.id);
     let sign_in = st.sign_in.unwrap_or(if profile.identity_pin.is_some() {
         SignInState::SignedIn
     } else {
@@ -145,7 +149,8 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         running_sessions: u32::try_from(rt.adapter.locks().running(&profile.id)).unwrap_or(u32::MAX),
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
-        plan: crate::accounts::load_meta(rt, &profile.id).plan,
+        glyph: meta.glyph().to_string(),
+        plan: meta.plan,
         continue_to: crate::sessions::continue_in::continue_to(rt, &profile.id),
         profile,
     }

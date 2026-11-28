@@ -912,11 +912,11 @@ export class BrowserStore {
    * A new profile, the last; what is wrong with it, or null. A name goes in Unicode's NFC form, so
    * that one written in two ways is the same name to the core.
    */
-  async createProfile(label: string, color: string): Promise<PageError | null> {
-    return this.#store(browserPort().createProfile(label.normalize('NFC'), color));
+  async createProfile(label: string, color: string, glyph = 'initial'): Promise<PageError | null> {
+    return this.#store(browserPort().createProfile(label.normalize('NFC'), color, glyph));
   }
 
-  /** A profile's name and colour; what is wrong with them, or null. */
+  /** A profile's name, colour and sign; what is wrong with them, or null. */
   async updateProfile(id: string, change: BrowserProfileChange): Promise<PageError | null> {
     const label = change.label?.normalize('NFC');
     return this.#store(browserPort().updateProfile(id, label == null ? change : { ...change, label }));

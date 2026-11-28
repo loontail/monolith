@@ -1,5 +1,5 @@
 // English UI strings for the marks: their names, in
-// tooltips and for the screen reader.
+// tooltips and for the screen reader, and the signs an account or a browser profile can show.
 
 import { area } from './area';
 
@@ -10,4 +10,22 @@ export const mark = area(['mark.'], {
   'mark.result': 'New result',
   'mark.failed': 'Failed',
   'mark.interrupted': 'Interrupted: Monolith closed during its turn',
+  // What an account or a browser profile shows on its colour (`MARK_GLYPHS`).
+  'mark.glyphs': 'Icon',
+  'mark.glyph.initial': 'First letter',
+  'mark.glyph.user': 'Person',
+  'mark.glyph.house': 'Home',
+  'mark.glyph.briefcase': 'Briefcase',
+  'mark.glyph.building': 'Office',
+  'mark.glyph.graduation': 'Study',
+  'mark.glyph.code': 'Code',
+  'mark.glyph.flask': 'Lab',
+  'mark.glyph.rocket': 'Rocket',
+  'mark.glyph.globe': 'Globe',
+  'mark.glyph.leaf': 'Leaf',
+  'mark.glyph.mountain': 'Mountain',
+  'mark.glyph.moon': 'Moon',
+  'mark.glyph.star': 'Star',
+  'mark.glyph.heart': 'Heart',
+  'mark.glyph.coffee': 'Coffee',
 });

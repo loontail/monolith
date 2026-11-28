@@ -13,6 +13,7 @@ pub mod git_profile;
 pub mod ids;
 pub mod interaction;
 pub mod library;
+pub mod mark;
 pub mod mcp_library;
 pub mod model;
 pub mod net;

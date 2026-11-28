@@ -4,15 +4,16 @@
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
 //!   check, then each chat's `initialize`), mapped by the adapter to a plan and its kind. Nothing
 //!   else of the CLI's account facts reaches Monolith, and nothing chooses an account by a plan.
+//!   Beside it the sign the user chose for the account (its colour is the profile's own).
 //! - **Project memory** (`project.account.<project>`): the account the last chat started in a
 //!   project ran under. Only a chat that started writes it ([`remember_project`], called by
 //!   `session_start`); a limit, an error or a sign-in never does (hard constraint 5).
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use monolith_adapter_claude::{signin, stream};
-use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp};
+use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp, mark};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -91,12 +92,25 @@ pub struct AccountMeta {
     pub plan: Option<AccountPlan>,
     /// When it did.
     pub plan_at: Option<Timestamp>,
+    /// The sign the user chose for the account (`monolith_core::mark::GLYPHS`); `None`: its letter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glyph: Option<String>,
 }
 
 impl AccountMeta {
     /// A plan's word as it is kept; `None` for anything else.
     pub(crate) fn of_word(word: &str, at: Timestamp) -> Option<AccountMeta> {
-        Some(AccountMeta { plan: Some(stream::plan(word)?), plan_at: Some(at) })
+        Some(AccountMeta { plan: Some(stream::plan(word)?), plan_at: Some(at), glyph: None })
+    }
+
+    /// The sign the account shows: one of the signs, else its letter.
+    pub(crate) fn glyph(&self) -> &'static str {
+        mark::glyph_or_initial(self.glyph.as_deref())
+    }
+
+    /// Whether anything is kept: a meta without plan and sign is no row.
+    fn is_empty(&self) -> bool {
+        self.plan.is_none() && self.glyph.is_none()
     }
 }
 
@@ -104,19 +118,70 @@ pub(crate) fn load_meta(rt: &Runtime, id: &ProfileId) -> AccountMeta {
     rt.store.setting_get(&meta_key(id)).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
+fn save_meta(rt: &Runtime, id: &ProfileId, meta: &AccountMeta) -> Result<(), CommandError> {
+    if meta.is_empty() {
+        rt.store.setting_delete(&meta_key(id))?;
+        return Ok(());
+    }
+    let v = serde_json::to_value(meta).map_err(|e| CommandError::invalid(e.to_string()))?;
+    rt.store.setting_set(&meta_key(id), &v)?;
+    Ok(())
+}
+
+/// One change of a meta after the other: a plan a chat names and a sign the user picks at the same
+/// moment both stay.
+static META_TURN: Mutex<()> = Mutex::new(());
+
+fn meta_turn() -> MutexGuard<'static, ()> {
+    META_TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A plan the CLI named for `profile` (a chat's `accountPlan`, or a sign-in check): kept when it
-/// differs from the one kept.
+/// differs from the one kept. The rest of the meta stays.
 pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, word: &str, at: Timestamp) {
-    let Some(meta) = AccountMeta::of_word(word, at) else { return };
-    if load_meta(rt, profile).plan == meta.plan {
+    let Some(named) = AccountMeta::of_word(word, at) else { return };
+    let _turn = meta_turn();
+    let mut meta = load_meta(rt, profile);
+    if meta.plan == named.plan {
         return;
     }
-    let saved = serde_json::to_value(&meta)
-        .map_err(|e| e.to_string())
-        .and_then(|v| rt.store.setting_set(&meta_key(profile), &v).map_err(|e| e.to_string()));
-    match saved {
+    meta.plan = named.plan;
+    meta.plan_at = named.plan_at;
+    match save_meta(rt, profile, &meta) {
         Ok(()) => rt.account_events.account(profile),
-        Err(e) => tracing::warn!(error = %e, "cannot keep the account plan"),
+        Err(e) => tracing::warn!(error = %e.message, "cannot keep the account plan"),
+    }
+}
+
+/// How an account looks: one of its colours and one of the signs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountLook {
+    /// One of the accounts' colours, #rrggbb.
+    pub color: String,
+    /// One of `monolith_core::mark::GLYPHS`; `initial` is its letter.
+    pub glyph: String,
+}
+
+fn look_invalid(what: &str) -> CommandError {
+    CommandError::new(crate::runtime::CommandErrorKind::InvalidValue, Some("lookInvalid"), what.to_string())
+}
+
+impl AccountLook {
+    /// The look as it is kept: its colour as the list has it, and its sign (`None`: the letter).
+    /// `lookInvalid` for a colour or a sign there is not.
+    pub(crate) fn checked(&self) -> Result<(&'static str, Option<String>), CommandError> {
+        Ok((self.color()?, self.glyph()?))
+    }
+
+    fn color(&self) -> Result<&'static str, CommandError> {
+        let color = COLORS.into_iter().find(|c| c.eq_ignore_ascii_case(&self.color));
+        color.ok_or_else(|| look_invalid("no colour of an account"))
+    }
+
+    fn glyph(&self) -> Result<Option<String>, CommandError> {
+        let glyph = mark::check_glyph(&self.glyph).ok_or_else(|| look_invalid("no sign of an account"))?;
+        Ok((glyph != mark::INITIAL).then(|| glyph.to_string()))
     }
 }
 
@@ -245,6 +310,46 @@ fn rename(rt: &Runtime, id: &ProfileId, label: &str) -> Result<ProfileView, Comm
     view_of(rt, id)
 }
 
+/// How an account looks: one of the accounts' colours (or the one it has) and one of the signs
+/// (`initial`: its letter). Refused: `lookInvalid`, `profileRemoved`.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_set_look(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+    look: AccountLook,
+) -> Result<ProfileView, CommandError> {
+    let rt = Arc::clone(&rt);
+    tauri::async_runtime::spawn_blocking(move || set_look(&rt, &profile_id, &look)).await.map_err(CommandError::join)?
+}
+
+fn set_look(rt: &Runtime, id: &ProfileId, look: &AccountLook) -> Result<ProfileView, CommandError> {
+    let glyph = look.glyph()?;
+    let mut profile = get_profile(rt, id)?;
+    if is_removed(rt, id) {
+        return Err(CommandError::refused("profileRemoved", "the account was removed"));
+    }
+    // The colour it has stays one, also where the list has it no more.
+    if !profile.color.eq_ignore_ascii_case(&look.color) {
+        profile.color = look.color()?.to_string();
+        rt.db()?.upsert_profile(&profile)?;
+    }
+    {
+        let _turn = meta_turn();
+        let mut meta = load_meta(rt, id);
+        meta.glyph = glyph;
+        save_meta(rt, id, &meta)?;
+    }
+    rt.account_events.account(id);
+    view_of(rt, id)
+}
+
+/// The meta of an account that is being linked: its plan, if the check named one, and its sign.
+pub(crate) fn first_meta(plan: Option<AccountMeta>, glyph: Option<String>) -> Option<AccountMeta> {
+    let meta = AccountMeta { glyph, ..plan.unwrap_or_default() };
+    (!meta.is_empty()).then_some(meta)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +444,52 @@ mod tests {
         let list = ui.split("AVATAR_COLORS").nth(1).and_then(|t| t.split("];").next()).unwrap();
         let listed: Vec<&str> = list.split('\'').filter(|t| t.starts_with('#')).collect();
         assert_eq!(listed, COLORS, "the design system's list");
+    }
+
+    #[test]
+    fn the_signs_are_the_ones_the_ui_draws() {
+        let ui = include_str!("../../src/lib/identity.ts");
+        let list = ui.split("export const MARK_GLYPHS = [").nth(1).and_then(|t| t.split("]").next()).unwrap();
+        let listed: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(listed, mark::GLYPHS);
+    }
+
+    /// The user's colour and sign: checked, kept beside the plan (which a chat may name meanwhile),
+    /// and never for a removed account.
+    #[test]
+    fn an_account_takes_the_look_the_user_chose() {
+        let (_tmp, rt) = runtime();
+        let id = profile(&rt, "work1234", None).id;
+        let look = |color: &str, glyph: &str| AccountLook { color: color.into(), glyph: glyph.into() };
+        let code = |r: Result<ProfileView, CommandError>| r.unwrap_err().code.unwrap_or_default();
+        assert_eq!(code(set_look(&rt, &id, &look("#123456", "star"))), "lookInvalid", "not a colour of the list");
+        assert_eq!(code(set_look(&rt, &id, &look(COLORS[1], "Star"))), "lookInvalid");
+        assert_eq!(code(set_look(&rt, &id, &look("red;x", "star"))), "lookInvalid");
+        assert_eq!(view_of(&rt, &id).unwrap().glyph, "initial", "nothing of what was refused");
+        // The colour it has is one, though the list has it no more.
+        let kept = set_look(&rt, &id, &look("#5B8DEF", "moon")).unwrap();
+        assert_eq!((kept.profile.color.as_str(), kept.glyph.as_str()), ("#5b8def", "moon"));
+
+        note_plan(&rt, &id, "team", Timestamp(7));
+        let view = set_look(&rt, &id, &look(&COLORS[5].to_uppercase(), "star")).unwrap();
+        assert_eq!((view.profile.color.as_str(), view.glyph.as_str()), (COLORS[5], "star"));
+        assert_eq!(view.plan.as_ref().map(|p| p.word.as_str()), Some("team"), "the plan stays");
+        note_plan(&rt, &id, "max_20x", Timestamp(8));
+        let view = view_of(&rt, &id).unwrap();
+        assert_eq!((view.glyph.as_str(), view.plan.unwrap().word.as_str()), ("star", "max_20x"), "the sign stays");
+
+        // The letter again: no sign is kept; a meta of nothing is no row.
+        let other = profile(&rt, "home5678", None).id;
+        assert_eq!(set_look(&rt, &other, &look(COLORS[2], "heart")).unwrap().glyph, "heart");
+        assert_eq!(set_look(&rt, &other, &look(COLORS[2], "initial")).unwrap().glyph, "initial");
+        assert_eq!(rt.store.setting_get(&meta_key(&other)).unwrap(), None);
+        // What is no sign (any more) is the letter.
+        rt.store.setting_set(&meta_key(&other), &serde_json::json!({ "glyph": "gone" })).unwrap();
+        assert_eq!(view_of(&rt, &other).unwrap().glyph, "initial");
+
+        remove(&rt, "home5678");
+        assert_eq!(code(set_look(&rt, &other, &look(COLORS[0], "star"))), "profileRemoved");
+        assert_eq!(code(set_look(&rt, &ProfileId::new("none0000"), &look(COLORS[0], "star"))), "");
     }
 
     /// The memory of a project follows the chats that started, and goes with the project or the

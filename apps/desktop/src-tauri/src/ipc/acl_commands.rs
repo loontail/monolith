@@ -163,6 +163,7 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- Accounts (accounts.rs) ----
     "project_accounts",
     "profile_rename",
+    "profile_set_look",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_refused_roots",

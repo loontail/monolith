@@ -64,7 +64,12 @@
         data-account-chip={chat?.session.profileId}
         data-measure="account-chip"
       >
-        {#snippet leading()}<AccountAvatar letter={accountLetter(label)} {color} size={18} />{/snippet}
+        {#snippet leading()}<AccountAvatar
+            letter={accountLetter(label)}
+            {color}
+            glyph={view?.glyph}
+            size={18}
+          />{/snippet}
         {#if !narrow}
           <span class="min-w-0 truncate">{label}</span>
           {#if note}

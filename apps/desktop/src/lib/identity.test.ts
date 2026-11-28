@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   AVATAR_COLORS,
   AUTHOR_RINGS,
+  glyphOf,
   hostLetter,
   identityColor,
   initials,
-  inkOn,
-  letterGround,
+  MARK_GLYPHS,
   RING_COLORS,
   ringColor,
   safeColor,
+  softMark,
 } from './identity';
 import { contrast, over, parseHex, TOKENS, type Rgb } from './palette';
 
@@ -20,13 +21,9 @@ const rgb = (hex: string): Rgb => {
 };
 
 describe('account colours', () => {
-  it('carry white letters, eight of them, all different', () => {
+  it('are eight, all different', () => {
     expect(AVATAR_COLORS).toHaveLength(8);
     expect(new Set(AVATAR_COLORS).size).toBe(8);
-    for (const color of AVATAR_COLORS) {
-      expect(contrast([255, 255, 255], rgb(color)), color).toBeGreaterThanOrEqual(4.5);
-      expect(inkOn(color), color).toBe('#ffffff');
-    }
   });
 
   it('are the stored ones, slate for anything unusable', () => {
@@ -70,28 +67,54 @@ describe('letters', () => {
     const kinds = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'] as const;
     expect(kinds.map(hostLetter)).toEqual(['G', 'L', 'B', 'F', 'A', 'S']);
   });
+});
 
-  it('take the ink that reads', () => {
-    expect(inkOn('#ffffff')).toBe('#14181c');
-    expect(inkOn('#f5a524')).toBe('#14181c');
-    expect(inkOn('#1f2937')).toBe('#ffffff');
-    expect(inkOn('nope')).toBe('#ffffff');
+describe('soft marks', () => {
+  const themes = ['dark', 'light'] as const;
+
+  it('carry a letter or a sign that reads, in both themes, on any stored colour', () => {
+    for (const color of [...AVATAR_COLORS, ...RING_COLORS, '#ffff00', '#000000', '#ffffff', '#5b8def']) {
+      const marks = softMark(color);
+      for (const theme of themes) {
+        const { ground, ink } = marks[theme];
+        expect(
+          [ground, ink].every((c) => /^#[0-9a-f]{6}$/.test(c)),
+          `${color} in ${theme}`,
+        ).toBe(true);
+        expect(contrast(rgb(ink), rgb(ground)), `${color} in ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('are a quiet tint of the colour over the card of each theme', () => {
+    for (const color of [...AVATAR_COLORS, ...RING_COLORS]) {
+      const marks = softMark(color);
+      for (const theme of themes) {
+        const card = rgb(TOKENS[theme].card);
+        const tint = contrast(rgb(marks[theme].ground), card);
+        // Nearer the card than the colour is, and still not the card.
+        expect(tint, `${color} in ${theme}`).toBeLessThan(contrast(rgb(color), card));
+        expect(tint, `${color} in ${theme}`).toBeGreaterThan(1.05);
+      }
+    }
+  });
+
+  it('let nothing but #rrggbb out, whatever is stored', () => {
+    expect(softMark('red;background:url(https://example.com/x)')).toEqual(softMark('#3d4450'));
   });
 });
 
-describe('the ground of letters', () => {
-  it('is the colour itself where letters read on it, else hardly darker', () => {
-    for (const color of [...AVATAR_COLORS, '#ffffff', '#f5a524', '#000000'])
-      expect(letterGround(color), color).toBe(color);
-    const changed = RING_COLORS.filter((color) => letterGround(color) !== color);
-    expect(changed).toEqual(['#12877d']);
-    for (const color of [...RING_COLORS, ...AUTHOR_RINGS, '#808080']) {
-      const ground = letterGround(color);
-      expect(contrast(rgb(inkOn(ground)), rgb(ground)), color).toBeGreaterThanOrEqual(4.5);
-    }
-    const [was, is] = [rgb('#12877d'), rgb(letterGround('#12877d'))];
-    for (const i of [0, 1, 2] as const) expect(was[i] - is[i]).toBeLessThan(6);
-    expect(letterGround('nope')).toBe('nope');
+describe('signs', () => {
+  it('start with the letter, and are all different', () => {
+    expect(MARK_GLYPHS[0]).toBe('initial');
+    expect(new Set(MARK_GLYPHS).size).toBe(MARK_GLYPHS.length);
+  });
+
+  it('are the stored one where there is such a sign, else the letter', () => {
+    expect(glyphOf('rocket')).toBe('rocket');
+    expect(glyphOf('initial')).toBe('initial');
+    for (const stored of [null, undefined, '', 'Rocket', 'logo', '<svg>'])
+      expect(glyphOf(stored)).toBe('initial');
   });
 });
 

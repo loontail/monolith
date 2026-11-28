@@ -5,8 +5,8 @@
 
 <script lang="ts">
   // Settings, AI accounts: the accounts in the order
-  // they were linked, and the chosen one: its sign-in, its limits, what its organization set, and,
-  // for an organization's account, where its chats may continue.
+  // they were linked, and the chosen one: its sign-in, its limits, what its organization set, for
+  // an organization's account where its chats may continue, and its icon and colour.
   import { untrack } from 'svelte';
   import { labelProblem, MAX_LABEL, planText, PROGRAM, type LabelProblem } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
@@ -14,10 +14,11 @@
   import { Button, CardList, EmptyState, Menu, SettingRow, Tip } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
-  import type { ProfileView } from '$lib/runtime/types';
+  import type { AccountLook, ProfileView } from '$lib/runtime/types';
   import { accountFacts, accountWith } from '$lib/settings/index';
   import type { SettingsFocus } from '$lib/settings/sections';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
+  import AccountLookPicker from '../../accounts/AccountLookPicker.svelte';
   import AccountMark from '../../accounts/AccountMark.svelte';
   import ContinueRules from '../../accounts/ContinueRules.svelte';
   import LimitsCard from '../../accounts/LimitsCard.svelte';
@@ -108,6 +109,41 @@
 
   const from = (rule: OrgRule): string =>
     rule.sources.map((s) => `${t(SOURCE_TEXT[s.kind])}: ${s.location}`).join('\n');
+
+  /** Why the last change of an account's look was not saved, by account; until its next change. */
+  let lookFailed = $state<Partial<Record<string, string>>>({});
+  /**
+   * The look last chosen for an account and not saved yet: the card shows it at once. One save of an
+   * account's look runs at a time; what is chosen meanwhile goes in the next, only the last of it.
+   */
+  let wanted = $state.raw<Partial<Record<string, AccountLook>>>({});
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  const saving = new Set<string>();
+  const lookOf = (view: ProfileView): AccountLook =>
+    wanted[view.profile.id] ?? { color: view.profile.color, glyph: view.glyph };
+
+  function restyle(view: ProfileView, change: Partial<AccountLook>): void {
+    const id = view.profile.id;
+    wanted = { ...wanted, [id]: { ...lookOf(view), ...change } };
+    lookFailed = { ...lookFailed, [id]: undefined };
+    if (!saving.has(id)) void save(id);
+  }
+
+  async function save(id: string): Promise<void> {
+    saving.add(id);
+    try {
+      for (let look = wanted[id]; look; look = wanted[id]) {
+        const refused = await accounts.setLook(id, look);
+        // Chosen again meanwhile: that one is saved next, and only its answer counts.
+        if (wanted[id] !== look) continue;
+        wanted = { ...wanted, [id]: undefined };
+        if (refused)
+          lookFailed = { ...lookFailed, [id]: t('settings.state.notSaved', { reason: refused.message }) };
+      }
+    } finally {
+      saving.delete(id);
+    }
+  }
 </script>
 
 <MasterDetail
@@ -213,6 +249,19 @@
     {/if}
 
     {#if view.plan?.kind === 'organization'}<ContinueRules {view} />{/if}
+
+    <CardList label={t('mark.glyphs')} labelTone="plain" density="settings" data-settings-group="look">
+      <div class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]" data-setting-row="look">
+        <AccountLookPicker
+          label={view.profile.label}
+          look={lookOf(view)}
+          onchange={(change) => restyle(view, change)}
+        />
+        {#if lookFailed[id]}
+          <p class="text-label wrap-anywhere text-error" role="alert" data-look-failed>{lookFailed[id]}</p>
+        {/if}
+      </div>
+    </CardList>
   {/snippet}
 
   {#snippet empty()}

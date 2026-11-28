@@ -1,4 +1,4 @@
-//! Browser profiles: a name, a colour and a browser data
+//! Browser profiles: a name, a colour, a sign and a browser data
 //! folder of its own. They know nothing of AI accounts and Git profiles.
 
 use crate::ids::{BrowserProfileId, Timestamp};
@@ -18,6 +18,8 @@ pub struct BrowserProfile {
     pub label: String,
     /// One of [`COLORS`].
     pub color: String,
+    /// One of [`crate::mark::GLYPHS`]: what it shows on its colour (`initial`: its letter).
+    pub glyph: String,
     /// "Stay signed in": its data stays when Monolith closes. Off by default.
     pub keep_data: bool,
     pub created_at: Timestamp,
@@ -27,7 +29,14 @@ impl BrowserProfile {
     /// The profile of a list that is empty.
     pub fn first(id: BrowserProfileId, created_at: Timestamp) -> BrowserProfile {
         let [color, ..] = COLORS;
-        BrowserProfile { id, label: FIRST_LABEL.to_string(), color: color.to_string(), keep_data: false, created_at }
+        BrowserProfile {
+            id,
+            label: FIRST_LABEL.to_string(),
+            color: color.to_string(),
+            glyph: crate::mark::INITIAL.to_string(),
+            keep_data: false,
+            created_at,
+        }
     }
 }
 
@@ -196,6 +205,7 @@ mod tests {
         }
         let first = BrowserProfile::first(BrowserProfileId::new("a"), Timestamp(7));
         assert_eq!((first.label.as_str(), first.color.as_str(), first.keep_data), ("Default", COLORS[0], false));
+        assert_eq!(first.glyph, crate::mark::INITIAL);
         assert!(check_label(FIRST_LABEL).is_ok());
     }
 }

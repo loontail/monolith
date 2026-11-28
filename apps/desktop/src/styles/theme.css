@@ -157,6 +157,21 @@
   background-color: var(--error-fill);
 }
 
+/* The soft mark of an AI account or a browser profile: a tint of its colour, its letter or sign in a
+   shade of it. `softMark` (lib/identity.ts) gives both themes' pairs as #rrggbb. */
+@utility identity-soft {
+  /* Where the mark's style gives none: neutral. */
+  --mark-dark: var(--selected-base);
+  --mark-ink-dark: var(--fg);
+  --mark-light: var(--selected-base);
+  --mark-ink-light: var(--fg);
+  background-color: light-dark(var(--mark-light), var(--mark-dark));
+  color: light-dark(var(--mark-ink-light), var(--mark-ink-dark));
+  & svg {
+    stroke-width: 2.1;
+  }
+}
+
 /* The tint of a control under the pointer or the press, over whatever ground it has. */
 @utility veil-hover {
   background-image: linear-gradient(var(--hover), var(--hover));

@@ -19,7 +19,7 @@
 </script>
 
 {#if profile}
-  <BrowserProfileMark label={profile.label} color={profile.color} {size} {alone} />
+  <BrowserProfileMark label={profile.label} color={profile.color} glyph={profile.glyph} {size} {alone} />
 {:else}
   <!-- Its own box: a menu sizes the icons of its rows. -->
   <span

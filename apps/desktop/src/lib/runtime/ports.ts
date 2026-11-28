@@ -12,6 +12,7 @@ import type { ContextFile, ContextFiles, InputCause } from '$lib/ipc/bindings';
 import type { ExtensionChoices } from '$lib/chat/events/extensions';
 import type {
   AccountLimits,
+  AccountLook,
   ApplyOutcome,
   AutostartView,
   BackgroundResult,
@@ -143,10 +144,15 @@ export interface ProfilePort {
   list(): Promise<Result<ProfileView[]>>;
   /**
    * Links an account (`profile_link_start`): the CLI's own sign-in for a new folder; the account
-   * exists once it worked. `exited`, then `linked` or `linkEnded`. Nothing reads or relays codes or
-   * tokens.
+   * exists once it worked, in `look`. `exited`, then `linked` or `linkEnded`. Nothing reads or
+   * relays codes or tokens.
    */
-  linkStart(label: string, mode: SignInMode, onEvent: SignInHandler): Promise<Result<LinkRun>>;
+  linkStart(
+    label: string,
+    look: AccountLook,
+    mode: SignInMode,
+    onEvent: SignInHandler,
+  ): Promise<Result<LinkRun>>;
   /** -> `profile_link_retry`: its sign-in again; one that still runs ends first. */
   linkRetry(linkId: string, mode: SignInMode, onEvent: SignInHandler): Promise<Result<LinkRun>>;
   /** -> `profile_link_cancel`: no account, no signed-in folder. */
@@ -172,6 +178,8 @@ export interface ProfilePort {
   checkSignIn(profileId: ProfileId, confirm: IdentityConfirm | null): Promise<Result<ProfileView>>;
   /** -> `profile_rename(profileId, label)`: `labelInvalid`, `labelTaken`. */
   rename(profileId: ProfileId, label: string): Promise<Result<ProfileView>>;
+  /** -> `profile_set_look(profileId, look)`: its colour and its sign; `lookInvalid`. */
+  setLook(profileId: ProfileId, look: AccountLook): Promise<Result<ProfileView>>;
   /** -> `profile_logout(profileId, stopChats)` */
   logout(profileId: ProfileId, stopChats: boolean): Promise<Result<ProfileView>>;
   /** -> `profile_remove(profileId, stopChats)` */

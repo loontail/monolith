@@ -5,6 +5,7 @@
 // then Cancel, Esc and a closed window leave nothing.
 
 import { defaultLabel, labelProblem, type LabelProblem } from '$lib/accounts/names';
+import { nextAccountColor } from '$lib/identity';
 import { call } from '$lib/runtime';
 import type {
   LinkRun,
@@ -15,7 +16,15 @@ import type {
   TerminalSize,
   TerminalSource,
 } from '$lib/runtime/ports';
-import type { CommandError, LinkEnd, ProfileId, ProfileView, Result, SignInEvent } from '$lib/runtime/types';
+import type {
+  AccountLook,
+  CommandError,
+  LinkEnd,
+  ProfileId,
+  ProfileView,
+  Result,
+  SignInEvent,
+} from '$lib/runtime/types';
 
 /** How long "Finish signing in in your browser" stands before it offers other ways, ms. */
 export const SLOW_MS = 20_000;
@@ -46,6 +55,8 @@ export interface LinkDeps {
   rt(): Runtime;
   /** The names of the accounts there are. */
   labels(): readonly string[];
+  /** Their colours: a new one takes the first none of them has. */
+  colors(): readonly string[];
   view(id: ProfileId): ProfileView | undefined;
   /** An account was linked or signed in: the lists are read again before `done`. */
   changed(): Promise<void>;
@@ -66,6 +77,8 @@ export class LinkStore {
   place = $state<'dialog' | 'card'>('dialog');
   state = $state<LinkState>('form');
   label = $state('');
+  /** How the new account looks: its colour and its sign, as the form chose them. */
+  look = $state.raw<AccountLook>({ color: '', glyph: 'initial' });
   /** The core refused the name. */
   taken = $state(false);
   /** Why it failed. */
@@ -136,11 +149,17 @@ export class LinkStore {
     this.#then = then;
     this.kind = 'link';
     this.label = defaultLabel(this.#deps.labels());
+    this.look = { color: nextAccountColor(this.#deps.colors()), glyph: 'initial' };
   }
 
   edit(label: string): void {
     this.label = label;
     this.taken = false;
+  }
+
+  /** The form's colour or sign of the new account. */
+  restyle(change: Partial<AccountLook>): void {
+    if (this.kind === 'link' && this.state === 'form') this.look = { ...this.look, ...change };
   }
 
   /** "Sign in": the CLI's sign-in in the browser. */
@@ -290,7 +309,7 @@ export class LinkStore {
       const linkId = this.#linkId;
       result = await call<LinkRun>(() =>
         linkId === null
-          ? rt().profiles.linkStart(label, mode, on)
+          ? rt().profiles.linkStart(label, this.look, mode, on)
           : rt().profiles.linkRetry(linkId, mode, on),
       );
     } else {
@@ -424,6 +443,7 @@ export class LinkStore {
     this.place = 'dialog';
     this.state = 'form';
     this.label = '';
+    this.look = { color: '', glyph: 'initial' };
     this.taken = false;
     this.message = null;
     this.failure = null;

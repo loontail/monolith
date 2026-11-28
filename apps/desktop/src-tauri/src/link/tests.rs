@@ -128,9 +128,14 @@ fn runtime(paths: &Paths, cli: &Arc<Cli>) -> Arc<Runtime> {
 impl World {
     /// A link whose sign-in runs: its id, its profile, the attempt and its terminal.
     fn link(&self, label: &str) -> (String, Profile, u64, Arc<Terminal>) {
+        self.link_as(label, None)
+    }
+
+    /// The same, in a look the user chose.
+    fn link_as(&self, label: &str, look: Option<&AccountLook>) -> (String, Profile, u64, Arc<Terminal>) {
         let reserved = self.rt.links.reserve().unwrap();
-        let profile = create(&self.rt, label).unwrap();
-        let id = reserved.take(profile.clone());
+        let (profile, glyph) = create(&self.rt, label, look).unwrap();
+        let id = reserved.take(profile.clone(), glyph);
         let (attempt, terminal) = self.attempt(&id);
         (id, profile, attempt, terminal)
     }
@@ -229,9 +234,37 @@ fn an_account_is_stored_only_after_the_sign_in_worked() {
     assert!(w.root(&profile).is_dir());
 
     // The next one: another colour, and its name is not this one's.
-    assert_eq!(code(create(&w.rt, "claude work")), "labelTaken");
+    assert_eq!(code(create(&w.rt, "claude work", None)), "labelTaken");
     let (_, second, ..) = w.link("Claude Side");
     assert_eq!(second.color, accounts::COLORS[1]);
+}
+
+/// The colour and the sign chosen in the form are the account's once it is linked; a colour or a
+/// sign there is not makes nothing.
+#[test]
+fn a_linked_account_has_the_look_chosen_for_it() {
+    let w = world();
+    let look = |color: &str, glyph: &str| AccountLook { color: color.into(), glyph: glyph.into() };
+    assert_eq!(code(create(&w.rt, "Claude Work", Some(&look("#123456", "rocket")))), "lookInvalid");
+    assert_eq!(code(create(&w.rt, "Claude Work", Some(&look(accounts::COLORS[2], "logo")))), "lookInvalid");
+    assert!(w.stored().is_empty() && w.rt.adapter.pending_links().is_empty(), "no folder was made");
+
+    let chosen = look(&accounts::COLORS[4].to_uppercase(), "rocket");
+    let (id, profile, attempt, terminal) = w.link_as("Claude Work", Some(&chosen));
+    assert_eq!(profile.color, accounts::COLORS[4]);
+    w.cli.set(World::folder(&profile), SignIn::Subscription);
+    let said = w.ends(&id, attempt, &terminal);
+    assert_eq!(said[0]["profile"]["glyph"], "rocket");
+    let view = profiles::view_of(&w.rt, &profile.id).unwrap();
+    assert_eq!((view.profile.color.as_str(), view.glyph.as_str()), (accounts::COLORS[4], "rocket"));
+    assert_eq!(view.plan.unwrap().kind, PlanKind::Organization, "the plan beside it");
+
+    // The letter is no sign to keep.
+    let (id, profile, attempt, terminal) = w.link_as("Claude Side", Some(&look(accounts::COLORS[0], "initial")));
+    w.cli.set(World::folder(&profile), SignIn::Subscription);
+    w.ends(&id, attempt, &terminal);
+    assert_eq!(profiles::view_of(&w.rt, &profile.id).unwrap().glyph, "initial");
+    assert_eq!(accounts::load_meta(&w.rt, &profile.id).glyph, None);
 }
 
 /// Cancel before, during and after the sign-in: no account, no folder, no sign-in left.
@@ -274,7 +307,7 @@ fn a_cancelled_link_leaves_nothing() {
     assert!(w.cli.of(World::folder(&profile)) == SignIn::Out);
     // The name is free again, and the place of a link, too.
     assert!(w.rt.links.reserve().is_ok());
-    assert!(create(&w.rt, "Claude Work").is_ok());
+    assert!(create(&w.rt, "Claude Work", None).is_ok());
 }
 
 /// Every end without an account is said, and none is stored (the check that failed, too).
@@ -459,7 +492,7 @@ fn one_link_at_a_time_and_only_with_a_program() {
     let w = world();
     let (id, ..) = w.link("Claude Work");
     assert_eq!(code(w.rt.links.reserve()), "linkRunning");
-    assert_eq!(code(create(&w.rt, "CLAUDE work")), "labelTaken", "the one being linked has it");
+    assert_eq!(code(create(&w.rt, "CLAUDE work", None)), "labelTaken", "the one being linked has it");
     assert_eq!(code(w.rt.links.begin("link-99", LoginMode::Browser)), "noLink");
     assert_eq!(code(w.rt.links.interrupt("link-99", true)), "noLink");
     w.rt.links.drop_link(&id);

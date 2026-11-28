@@ -194,6 +194,17 @@ export interface ColorDotsProps extends Root {
   onchange?: (value: string) => void;
 }
 
+export interface GlyphTilesProps extends Root {
+  /** One of `MARK_GLYPHS`. */
+  value?: string;
+  label: string;
+  /** Each sign, and its name. */
+  items: readonly { value: string; label: string }[];
+  /** A sign as it looks on the mark it is for. */
+  mark: Snippet<[glyph: string]>;
+  onchange?: (value: string) => void;
+}
+
 export interface SelectProps<V extends string> extends RootButton {
   ref?: HTMLButtonElement | null;
   value?: V | null;
@@ -341,6 +352,8 @@ export interface StateMarkProps extends Root {
 export interface AccountAvatarProps extends Root {
   letter: string;
   color: string;
+  /** The sign chosen for it (`MARK_GLYPHS`); without one, or with `initial`, its letter. */
+  glyph?: string | null;
   size?: 16 | 18 | 20 | 22 | 26 | 28 | 34 | 44;
   /** Without it the avatar is decoration: the name stands beside it. */
   label?: string;
@@ -357,6 +370,8 @@ export interface BrowserProfileMarkProps extends Root {
   /** The profile's name: its first letter is drawn. */
   label: string;
   color: string;
+  /** The sign chosen for it (`MARK_GLYPHS`); without one, or with `initial`, its letter. */
+  glyph?: string | null;
   size?: 18 | 20 | 24;
   /** Its name does not stand beside it: the mark says it. */
   alone?: boolean;

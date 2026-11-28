@@ -1,31 +1,39 @@
 <script lang="ts">
-  // An AI account: its letter on its colour, in a square. The
-  // colour is data and the same in both themes; only #rrggbb reaches the style, a little darker
-  // where no letter would read on it (a stored teal of the rings). The letter is drawn, not text, so
-  // a menu's type-ahead finds a row by its name.
-  import { identityColor, inkOn, letterGround } from '$lib/identity';
+  // An AI account: a soft tile of its colour, rounded, with its first letter or the sign the user
+  // chose for it in a shade of that colour. The colour is data and the same in both themes
+  // (`softMark` gives each theme's tint and shade; only #rrggbb reaches the style). The letter is
+  // drawn, not text, so a menu's type-ahead finds a row by its name.
+  import { softMark } from '$lib/identity';
   import { cn } from '$lib/utils';
+  import { glyphIcon, glyphSize } from './glyphs';
   import { named } from './tip';
   import type { AccountAvatarProps } from './types';
 
-  let { letter, color, size = 20, label, class: className, ...rest }: AccountAvatarProps = $props();
+  let { letter, color, glyph, size = 20, label, class: className, ...rest }: AccountAvatarProps = $props();
 
-  let ground = $derived(letterGround(identityColor(color)));
+  let mark = $derived(softMark(color));
+  let Icon = $derived(glyphIcon(glyph));
 </script>
 
 <span
   {...named(label)}
   {...rest}
   class={cn(
-    'inline-grid shrink-0 place-items-center leading-none font-bold select-none before:content-[attr(data-letters)]',
-    size >= 34 ? 'rounded-md' : 'rounded-sm',
+    'identity-soft inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
+    !Icon && 'before:content-[attr(data-letters)]',
     className,
   )}
   style:width="{size}px"
   style:height="{size}px"
+  style:border-radius="{Math.round(size * 0.3)}px"
   style:font-size="{size >= 44 ? 18 : size >= 34 ? 14 : 12}px"
-  style:background={ground}
-  style:color={inkOn(ground)}
+  style:--mark-dark={mark.dark.ground}
+  style:--mark-ink-dark={mark.dark.ink}
+  style:--mark-light={mark.light.ground}
+  style:--mark-ink-light={mark.light.ink}
   data-identity
-  data-letters={[...letter][0] ?? '?'}
-></span>
+  data-letters={Icon ? undefined : ([...letter][0] ?? '?')}
+  data-glyph={Icon ? glyph : undefined}
+>
+  {#if Icon}<Icon size={glyphSize(size)} />{/if}
+</span>

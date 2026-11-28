@@ -254,6 +254,7 @@
   <AccountAvatar
     letter={accountLetter(chat.profileLabel)}
     color={chat.profileColor}
+    glyph={accounts.view(chat.session.profileId)?.glyph}
     size={16}
     label={chat.profileLabel}
   />

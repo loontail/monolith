@@ -17,8 +17,20 @@ import { BrowserStore, FIND_AFTER, SUSPEND_AFTER, type Page } from './store.svel
 const work: Identity = { kind: 'profile', id: 'work' };
 const home: Identity = { kind: 'profile', id: 'home' };
 const incognito: Identity = { kind: 'private' };
-const WORK: BrowserProfile = { id: 'work', label: 'Work', color: '#2f6fd0', keepData: false };
-const HOME: BrowserProfile = { id: 'home', label: 'Personal', color: '#8457c9', keepData: false };
+const WORK: BrowserProfile = {
+  id: 'work',
+  label: 'Work',
+  color: '#2f6fd0',
+  glyph: 'initial',
+  keepData: false,
+};
+const HOME: BrowserProfile = {
+  id: 'home',
+  label: 'Personal',
+  color: '#8457c9',
+  glyph: 'initial',
+  keepData: false,
+};
 const turns = async (n: number) => {
   for (let i = 0; i < n; i++) await Promise.resolve();
 };
@@ -150,8 +162,8 @@ function engine(over: Partial<BrowserPort> = {}) {
       log(`clear ${identityKey(identity)}`);
       return ok(null);
     },
-    createProfile: async (label, color) => {
-      const profile = { id: label.toLowerCase(), label, color, keepData: false };
+    createProfile: async (label, color, glyph) => {
+      const profile = { id: label.toLowerCase(), label, color, glyph, keepData: false };
       store([...(core.profiles ?? []), profile]);
       return ok(profile);
     },
@@ -163,6 +175,7 @@ function engine(over: Partial<BrowserPort> = {}) {
                 ...p,
                 label: change.label ?? p.label,
                 color: change.color ?? p.color,
+                glyph: change.glyph ?? p.glyph,
                 keepData: change.keepData ?? p.keepData,
               }
             : p,
