@@ -428,16 +428,17 @@ describe('the steps on their line', () => {
 });
 
 describe('lines and the foot', () => {
-  it('a line that asks approvals again shows the runtime’s words; a rerouted model its name', () => {
+  it('a line that asks approvals again says only that; a rerouted model its name', () => {
     const line = (item: NoticeItem, kind: 'restart' | 'answeredBy' | 'refusal') =>
       textOf(
         render(TurnLineRow, {
           props: { line: { kind, item }, account: 'Main', model: 'opus', movedTo: null },
         }).body,
       );
-    expect(
-      line(new NoticeItem('n1', 'restart', 'Tools changed: approvals are asked again.'), 'restart'),
-    ).toBe('Tools changed: approvals are asked again.');
+    // Why the runtime closed the process is the Context Log's.
+    expect(line(new NoticeItem('n1', 'restart'), 'restart')).toBe(
+      'Approvals you gave in this chat will be asked again.',
+    );
     expect(line(new NoticeItem('n2', 'refusal', 'x', 'claude-sonnet-5-5'), 'answeredBy')).toBe(
       'Answered by claude-sonnet-5-5',
     );

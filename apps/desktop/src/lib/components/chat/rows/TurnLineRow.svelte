@@ -1,6 +1,7 @@
 <script lang="ts">
   // What happened between messages, in one line: a turn that failed, with at most one thing to do; a
-  // turn that was stopped; a refusal; a runtime that started again. Never another account.
+  // turn that was stopped; a refusal; that the approvals given in the chat are asked again (the runtime
+  // closed its process; the Context Log says why). Never another account.
   import { Button, Notice, Pressable, Tip } from '$lib/components/ui';
   import {
     ChevronDown,
@@ -135,6 +136,8 @@
               {t('line.stopped')}
             {:else if line.kind === 'answeredBy'}
               {t('line.answeredBy', { model: line.item.model ?? '' })}
+            {:else if line.kind === 'restart'}
+              {t('line.approvalsAgain')}
             {:else}
               <VisibleText text={line.item.text} />
             {/if}

@@ -345,13 +345,17 @@ export type NoticeKind =
   | 'compacted'
   /** The model refused; with `model`, that one answered instead. */
   | 'refusal'
-  /** What the runtime did to the chat: approvals are asked again. */
+  /** The runtime closed the chat's process (a restart, room for another chat): approvals are asked again. */
   | 'restart';
 
-/** The notices of the runtime that are lines of the conversation; all others are rows of the log. */
+/**
+ * The notices of the runtime that are lines of the conversation, for what they mean to the user alone
+ * (approvals are asked again); what the runtime did and why is the Context Log's. All other notices
+ * are rows of the log only.
+ */
 const RESTARTS: ReadonlySet<string> = new Set(['toolsRestart', 'bypassRestart', 'chatEvicted']);
 
-/** A notice of the runtime the conversation shows as a line of its own (the Context Log leaves it out). */
+/** A notice of the runtime the conversation shows as a line of its own. */
 export const inConversation = (code: string | null): boolean => code !== null && RESTARTS.has(code);
 
 export class NoticeItem {
@@ -909,8 +913,7 @@ export class ChatTimeline {
         break;
       }
       case 'notice':
-        if (inConversation(e.code))
-          this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart', e.message));
+        if (inConversation(e.code)) this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart'));
         break;
       case 'refusal':
         this.#append(

@@ -227,6 +227,7 @@ export const chat = area(
     'line.stopped': 'Stopped',
     'line.refusal': 'The model declined to answer',
     'line.answeredBy': 'Answered by {model}',
+    'line.approvalsAgain': 'Approvals you gave in this chat will be asked again.',
     'line.retry': 'Try again',
     'line.action.signIn': 'Sign in',
     'line.action.retry': 'Try again',

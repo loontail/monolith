@@ -220,6 +220,8 @@ export const context = area(['ctx.'], {
   'ctx.log.stopped': 'Stopped',
   'ctx.log.idle': 'Ended after being idle',
   'ctx.log.evicted': 'Stopped to make room for another chat',
+  'ctx.log.restartTools': 'Restarting with the changed tools',
+  'ctx.log.restartBypass': 'Restarting with the new Bypass permissions choice',
   'ctx.log.exit': 'Ended, exit code {code}',
   'ctx.log.ended': 'Ended',
   'ctx.log.model': 'Model {model}',
