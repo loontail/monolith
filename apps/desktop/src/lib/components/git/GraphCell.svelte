@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The lanes of one row of the graph and what stands on its lane: a commit's author in the ring of
-  // their colour (the user's own profile has its own), as a `ProfileRing` draws it: their picture
-  // from the connected host in it, or else their letters on a tint of it; the lane is seen by its
-  // line. A merge as a dot, a stash as a box, the uncommitted changes as a dashed ring. Lanes wider
-  // than the column move with the column's scroll (`--graph-x`).
+  // The lanes of one row of the graph and what stands on its lane, as GitKraken draws it: a commit's
+  // author in a ring of the lane's colour, as their picture from the connected host or else their
+  // letters on their own colour (the user's own profile has its own), a merge as a dot, a stash as a
+  // box, the uncommitted changes as a dashed ring. Lanes wider than the column move with the
+  // column's scroll (`--graph-x`).
   import { ringFit, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -11,10 +11,10 @@
   import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
   import { laneColor, laneOf, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
-  import { identityColor, identityMark, ringColor } from '$lib/identity';
+  import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
 
-  /** An author's mark, px; its letters are 12 px. */
-  const AUTHOR = 20;
+  /** An author's mark with its 2 px ring of the lane's colour, px; its letters are 12 px. */
+  const AUTHOR = 22;
 
   interface Props {
     pieces: readonly Piece[];
@@ -42,10 +42,12 @@
     if (node.kind !== 'commit') return null;
     const profile = gitProfiles.ofEmail(node.email);
     const letters = [...(profile?.initials ?? personLetters(node.name || node.email))].slice(0, 2);
+    const ground = letterGround(profile ? identityColor(profile.color) : ringColor(node.email || node.name));
     return {
       letters: letters.join(''),
-      fit: ringFit(letters, AUTHOR, 12),
-      mark: identityMark(profile ? identityColor(profile.color) : ringColor(node.email || node.name)),
+      fit: ringFit(letters, AUTHOR - 4, 12),
+      ground,
+      ink: inkOn(ground),
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
       face: node.face && node.face !== broken ? node.face : null,
     };
@@ -84,14 +86,11 @@
             {...props}
             role="img"
             aria-label={author.who}
-            class={['mark avatar identity-ring', author.face && 'pictured']}
+            class={['mark avatar', author.face && 'pictured']}
             style:left="{x - AUTHOR / 2}px"
-            style:--rim-from={author.mark.ring[0]}
-            style:--rim-to={author.mark.ring[1]}
-            style:--rim-dark={author.mark.inside.dark.ground}
-            style:--rim-ink-dark={author.mark.inside.dark.ink}
-            style:--rim-light={author.mark.inside.light.ground}
-            style:--rim-ink-light={author.mark.inside.light.ink}
+            style:border-color={color}
+            style:background-color={author.ground}
+            style:color={author.ink}
             style:--fit={author.fit < 1 ? author.fit.toFixed(2) : undefined}
             data-letters={author.letters}
             data-git-node="commit"
@@ -139,9 +138,10 @@
     place-items: center;
   }
   .avatar {
-    top: 5px;
-    width: 20px;
-    height: 20px;
+    top: 4px;
+    width: 22px;
+    height: 22px;
+    border: 2px solid;
     border-radius: 9999px;
     font-size: 12px;
     font-weight: 600;
