@@ -153,7 +153,7 @@
       reported={session.init?.model ?? null}
       running={view.runningModel}
       pending={view.pending === 'model' || marks.level.pending}
-      waiting={view.pending !== null}
+      waiting={session.pending !== null || view.pending !== null}
       later={'model' in later || marks.level.later}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}

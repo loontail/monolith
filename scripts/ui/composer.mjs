@@ -232,6 +232,25 @@ export const scenes = {
     await pickChip(page, 'Permission mode', /^Plan/);
     await pause(page, 500);
   }),
+  // A model picked in a running chat whose CLI is slow: the menu stays, and until the CLI answered
+  // the other models and the switch wait, faded, and say so; a click on one of them takes nothing.
+  'composer-model-waiting': checked('composer-model-waiting', 'demo,slow-options,open:m1', async (page) => {
+    await pause(page, 700);
+    await openChip(page, 'Model');
+    await page.getByRole('menuitemradio', { name: /^Haiku/ }).first().click();
+    await pause(page, 400);
+    const sonnet = page.getByRole('menuitemradio', { name: /^Sonnet/ }).first();
+    same('Sonnet waits', await sonnet.getAttribute('aria-disabled'), 'true');
+    // A row that waits is reachable, so a click comes to it (the pointer is not kept off it).
+    await sonnet.click({ force: true });
+    await pause(page, 300);
+    same('the menu', await page.locator('[role="menu"][data-state="open"]').count(), 1);
+    const haiku = page.getByRole('menuitemradio', { name: /^Haiku/ }).first();
+    same('the pick', await haiku.getAttribute('aria-checked'), 'true');
+    same('the switch says', (await page.locator('[data-segments-hint]').textContent())?.trim(), 'One moment: the last change is being applied');
+    await sonnet.hover();
+    await pause(page, 900);
+  }),
   'composer-pick-refused': mock('demo,action-error,open:m1', async (page) => {
     await pause(page, 700);
     await pickChip(page, 'Model', /^Haiku/);

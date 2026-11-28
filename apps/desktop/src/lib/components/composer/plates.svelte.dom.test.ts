@@ -190,14 +190,23 @@ describe('the model plate', () => {
     for (const name of ['Extra high', 'Max'])
       expect(segment(name).getAttribute('aria-disabled')).toBe('true');
     expect(segment('High').getAttribute('aria-disabled')).not.toBe('true');
-    // Until the CLI answered, no level is taken.
+    // Until the CLI answered, no level and no other model is taken, and the rows say so.
     props.waiting = true;
     await settle();
     expect(hint()).toBe(t('effort.wait'));
     await click(segment('High'));
     expect(calls.effort).not.toHaveBeenCalled();
+    const opus = modelRow('Opus 5.5');
+    expect(opus.getAttribute('aria-disabled')).toBe('true');
+    expect(opus.getAttribute('aria-description')).toBe(t('effort.wait'));
+    expect(modelRow('Haiku 5.5').hasAttribute('data-why')).toBe(false);
+    await click(opus);
+    expect(calls.model).toHaveBeenCalledTimes(1);
+    expect(modelRow('Haiku 5.5').getAttribute('aria-checked')).toBe('true');
+    expect(all('[role="menu"]')).not.toEqual([]);
     props.waiting = false;
     await settle();
+    expect(modelRow('Opus 5.5').hasAttribute('data-why')).toBe(false);
     await click(segment('High'));
     expect(calls.effort).toHaveBeenCalledWith('high');
   });
@@ -210,6 +219,16 @@ describe('the model plate', () => {
     expect(calls.model).toHaveBeenCalledWith('haiku');
     expect(all('[role="menu"]')).toEqual([]);
     await cleanup();
+
+    // A model without levels: the switch would go from under the pointer.
+    for (const old of [row('old', 'Old 1', []), { ...row('flat', 'Flat 1', ['low']), supportsEffort: false }]) {
+      const picked = mount({ catalog: [OPUS, HAIKU, old] });
+      await click('[data-chip="model"]');
+      await click(modelRow(old.displayName));
+      expect(picked.calls.model).toHaveBeenCalledWith(old.value);
+      expect(all('[role="menu"]')).toEqual([]);
+      await cleanup();
+    }
 
     const other = mount({ onpickEffort: undefined });
     await click('[data-chip="model"]');

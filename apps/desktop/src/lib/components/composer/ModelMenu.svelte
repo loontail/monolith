@@ -3,9 +3,10 @@
   // levels are the model's. The menu lists the account's catalog, one row per model with the
   // catalog's own description, the account's default marked "Default"; under it, with `onpickEffort`,
   // the effort switch: Default and the levels, those the model does not have faded, and a line on
-  // what the one under the pointer does. A model picked there leaves the menu open, the switch now
-  // with that model's levels; while another pick is on its way the switch waits. Only the models
-  // scroll: the switch and its line stay in view. The plate writes no level for Default: "Opus 5.5"
+  // what the one under the pointer does. A model with levels picked there leaves the menu open, the
+  // switch now with that model's levels; one without them closes it. While a pick of the chat is on
+  // its way the other models and the switch wait, faded, and say so. Only the models scroll: the
+  // switch and its line stay in view. The plate writes no level for Default: "Opus 5.5"
   // alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
   // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list. A
   // pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies
@@ -56,7 +57,7 @@
     running?: string | null;
     /** A pick of this plate is on its way to the CLI. */
     pending?: boolean;
-    /** Some pick of the chat is on its way: the CLI takes no other until it answered. */
+    /** A pick or another action of the chat is on its way: no pick is taken until it is over. */
     waiting?: boolean;
     /** The pick applies with the next message. */
     later?: boolean;
@@ -113,6 +114,9 @@
     if (onpick(next === DEFAULT_ROW || next === fallback?.value ? null : next) === true) open = false;
   }
 
+  /** While a pick is on its way the CLI takes no other: the rows say so and refuse. */
+  let wait = $derived(waiting ? t('effort.wait') : undefined);
+
   // ---- The effort ----
 
   const DEFAULT = 'default';
@@ -159,6 +163,11 @@
     return t('effort.hintLine', { level: name, hint: what });
   }
 
+  /** A pick of `row` leaves the menu open: the switch stays under the models, with its levels. */
+  function stays(row: ModelInfo | null): boolean {
+    return withEffort && effortLevels(row).length > 0;
+  }
+
   /** "Quick, simple tasks · effort up to High": a model that stops short of the top level. */
   function detailOf(row: ModelInfo): string | undefined {
     const top = onpickEffort ? effortLevels(row).at(-1) : undefined;
@@ -171,7 +180,9 @@
 {#snippet models()}
   <Menu.Picks {value} onchange={pick}>
     {#if rows.length === 0}
-      <Menu.Pick value={DEFAULT_ROW} stay={withEffort}>{t('model.default')}</Menu.Pick>
+      <Menu.Pick value={DEFAULT_ROW} stay={stays(standard)} why={value === DEFAULT_ROW ? undefined : wait}>
+        {t('model.default')}
+      </Menu.Pick>
     {/if}
     {#each rows as row (row.value)}
       {@const credits = billsCredits(catalog, row)}
@@ -179,7 +190,8 @@
         value={row.value}
         detail={credits ? t('model.credits') : detailOf(row)}
         tone={credits ? 'attention' : 'muted'}
-        stay={withEffort}
+        stay={stays(row)}
+        why={value === row.value ? undefined : wait}
       >
         {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2 text-faint">
             {t('model.isDefault')}
@@ -187,7 +199,9 @@
       </Menu.Pick>
     {/each}
     {#if known}
-      <Menu.Pick value={known} stay={withEffort}>{modelName(known) ?? known}</Menu.Pick>
+      <Menu.Pick value={known} stay={stays(findModel(catalog, known))} why={value === known ? undefined : wait}>
+        {modelName(known) ?? known}
+      </Menu.Pick>
     {/if}
   </Menu.Picks>
 {/snippet}
