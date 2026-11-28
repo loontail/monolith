@@ -128,6 +128,33 @@ describe('the rail', () => {
     expect(document.querySelector('[data-chat-row="a"]')).not.toBeNull();
   });
 
+  it('a tile’s Open Git opens that project’s Git among its own tabs, not the ones on screen', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2)];
+    layout.restore({ sessions: app.sessions, projects: app.projects });
+    ui.openChat('a', 'p1');
+    show(SideBar, {});
+    await settle();
+    $('[data-side-row="project:p2"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
+    );
+    await settle();
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+        el.textContent?.includes(t('shell.side.openGit')),
+      ) as HTMLElement,
+    );
+    expect([layout.setProject, layout.chatId, layout.tabs.map((tab) => tab.id)]).toEqual([
+      'p2',
+      null,
+      ['new', 'git:p2'],
+    ]);
+    // The chat's project kept its own.
+    ui.openChat('a', 'p1');
+    expect(layout.tabs.map((tab) => tab.id)).toEqual(['chat']);
+    layout.forget();
+  });
+
   it('folded, the arrows go into the list over the window and back to its tile', async () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
     layout.setSideBar(false);
