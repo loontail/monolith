@@ -1,8 +1,9 @@
 // DEV ONLY. The workflow scenes in the dev mocks, used by the `activity` area (mocks/activity.ts),
 // which owns the flags and the runtime methods:
 // - `wf`: m1 runs the workflow `audit-routes` in the background (its card was answered
-//   earlier) with three planned phases and live progress, has a session cron every 5 minutes
-//   and a wakeup pending, and Claude's checklist from the task tools (ids #1-#4) half done;
+//   earlier) with three planned phases and live progress (Discover, then six Audit agents three at
+//   a time, then Verify), has a session cron every 5 minutes and a wakeup pending, and Claude's
+//   checklist from the task tools (ids #1-#4) half done;
 // - `wf-card`: with `wf`, a new turn in m1 asks to run a second workflow (the Workflow card:
 //   name, phases, the usage caution, Once / Always / Deny), and Ultracode is on for m1.
 // Stop on the workflow ends it as the CLI does.
@@ -60,6 +61,67 @@ const CHECKLIST: [string, string, 'pending' | 'in_progress' | 'completed'][] = [
   ['Fix the missing checks', 'Fixing the missing checks', 'pending'],
   ['Add a regression test', 'Adding a regression test', 'pending'],
 ];
+
+/** A workflow's phases as the adapter counts its rows: each title with its [done, running, queued]. */
+export function workflowRows(phases: readonly [string, number, number, number][], start: number): Value {
+  const all = { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0 };
+  const rows = phases.map(([title, done, running, queued], i) => {
+    const total = done + running + queued;
+    all.total += total;
+    all.done += done;
+    all.running += running;
+    all.queued += queued;
+    const at = start + i * 40_000;
+    return {
+      index: i + 1,
+      title,
+      child: false,
+      agents: { total, queued, running, done, failed: 0, stopped: 0 },
+      tokens: done * 18_000 + running * 6_000,
+      startedAt: done + running > 0 ? at : null,
+      endedAt: done > 0 && running + queued === 0 ? at + 38_000 : null,
+    };
+  });
+  return { phases: rows, agents: all };
+}
+
+/** `audit-routes` after its n-th progress: Discover, six audits three at a time, then Verify. */
+function auditPhases(started: number): (n: number) => Value {
+  // [done, running, queued] of Discover, Audit and Verify.
+  const steps: [number, number, number][][] = [
+    [
+      [0, 1, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ],
+    [
+      [1, 0, 0],
+      [0, 3, 3],
+      [0, 0, 0],
+    ],
+    [
+      [1, 0, 0],
+      [3, 3, 0],
+      [0, 0, 0],
+    ],
+    [
+      [1, 0, 0],
+      [6, 0, 0],
+      [0, 1, 0],
+    ],
+  ];
+  const names = ['Discover', 'Audit', 'Verify'];
+  return (n) => {
+    const step = steps[Math.min(Math.max(n, 1), steps.length) - 1] ?? [];
+    return workflowRows(
+      names.map((title, i): [string, number, number, number] => {
+        const [done, running, queued] = step[i] ?? [0, 0, 0];
+        return [title, done, running, queued];
+      }),
+      started,
+    );
+  };
+}
 
 const todos = (statuses: ('pending' | 'in_progress' | 'completed')[]): Value =>
   CHECKLIST.map(([content, activeForm], i) => ({
@@ -217,6 +279,7 @@ export function playWorkflows(world: MockWorld, m1: MockSession): void {
     subagentType: null,
     parentTaskId: null,
     call,
+    phases: auditPhases(Date.now()),
   });
   s.text(
     'The `audit-routes` workflow runs in the background (Discover, Audit, Verify). A job checks the deploy every 5 minutes, and I will sum up the audit when it finishes.',

@@ -1,6 +1,7 @@
 <script lang="ts">
   // One agent, or one workflow: how it stands; its card
-  // (tokens, time, model, who started it); what it was asked; a workflow's planned phases; its steps,
+  // (tokens, time, model, who started it); what it was asked; a workflow's phases, each with its mark
+  // (waits, runs, done, failed, stopped; none while no progress said) and what it holds; its steps,
   // newest first ("No steps yet" only while an agent works, before its first call); its report once
   // it ended; and Stop while the CLI knows it running. Esc goes back to the list and never reaches
   // the chat.
@@ -14,7 +15,8 @@
     type AgentNode,
     type AgentsView,
   } from '$lib/agents/model';
-  import { agentTitle, endedText, nowText } from '$lib/agents/words';
+  import type { PhaseState } from '$lib/agents/phases';
+  import { agentTitle, endedText, nowText, phaseFacts } from '$lib/agents/words';
   import { workflowPlan } from '$lib/activity/workflow';
   import { formatSpan } from '$lib/chat/format';
   import { modelName } from '$lib/chat/models';
@@ -31,6 +33,7 @@
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { kTokens1 } from '$lib/usage/tokens';
+  import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
   import StepRow from './StepRow.svelte';
   import { focusBackWhenOff, focusShown } from './focus.svelte';
@@ -61,12 +64,22 @@
     failed: 'failed',
     stopped: 'stopped',
   };
+  const PHASE_MARK: Readonly<Record<PhaseState, MarkState>> = {
+    pending: 'available',
+    running: 'working',
+    done: 'done',
+    failed: 'failed',
+    stopped: 'stopped',
+    unknown: 'none',
+  };
 
   let standing = $derived(working ? nowText(nowLine(node, view), t) : endedText(node, t));
   let time = $derived(agentTime(node, clock.now));
   let plan = $derived(workflow ? workflowPlan(node.input ?? undefined) : null);
   let task = $derived(workflow ? (plan?.description ?? node.prompt) : node.prompt);
   let steps = $derived(stepsOf(node, cwd));
+  /** Marks only once a progress or the run's end said how the phases stand. */
+  let marked = $derived(node.phases.some((p) => p.state !== 'unknown'));
   let all = $state(false);
   let opened = $state<Readonly<Record<string, boolean>>>({});
 
@@ -113,16 +126,26 @@
     <CardList label={t('agents.card.task')}><TaskText text={task} /></CardList>
   {/if}
 
-  {#if plan?.phases && plan.phases.length > 0}
+  {#if node.phases.length > 0}
     <CardList label={t('agents.card.phases')} data-agent-phases>
-      {#each plan.phases as phase, i (i)}
-        <p class="flex min-h-9 min-w-0 items-center px-[13px] text-row">
-          <span class="min-w-0 truncate" use:fullText>{phase}</span>
+      {#each node.phases as phase (phase.key)}
+        {@const facts = phaseFacts(phase, t)}
+        <p class="flex min-h-9 min-w-0 items-center gap-3 px-[13px] text-row" data-agent-phase={phase.state}>
+          {#if marked}
+            <StateMark
+              state={PHASE_MARK[phase.state]}
+              label={phase.state === 'pending' ? t('agents.phase.pending') : undefined}
+            />
+          {/if}
+          <span class={cn('min-w-0 flex-1 truncate', phase.state === 'pending' && 'text-muted')} use:fullText>
+            {phase.title}
+          </span>
+          {#if facts}<span class="shrink-0 text-muted tabular-nums" use:fullText>{facts}</span>{/if}
         </p>
       {/each}
-      {#if plan.morePhases > 0}
+      {#if node.morePhases > 0}
         <p class="flex min-h-9 items-center px-[13px] text-row text-muted">
-          {t('agents.phases.more', { count: plan.morePhases })}
+          {t('agents.phases.more', { count: node.morePhases })}
         </p>
       {/if}
     </CardList>

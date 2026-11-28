@@ -1,6 +1,7 @@
 // What the Agents panel says of an agent, a command and a schedule:
 // what an agent does now in plain words ("Reading lifecycle.rs",
-// "Searching for size_for", "Waiting for 2 agents"), how it stands once it ended, and what a
+// "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · 2/5"), how it stands
+// once it ended, what a workflow's phase holds ("3/8 agents", "8 agents · 1:12"), and what a
 // schedule is called; and what a waiting chat asks, the Inbox's line 1. Words of the model
 // and of tools are text, never markup.
 
@@ -8,6 +9,7 @@ import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import { scheduleWords } from '$lib/activity/schedule';
 import { workflowPlan } from '$lib/activity/workflow';
 import { cardHeadline, cardKind, elicitationPayload, permissionPayload } from '$lib/cards/model';
+import { formatSpan } from '$lib/chat/format';
 import { baseName, hostOf, mcpServerName, mcpToolName } from '$lib/chat/tools';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
@@ -19,6 +21,7 @@ import {
   type NowLine,
   type ScheduleNode,
 } from './model';
+import type { PhaseRow } from './phases';
 
 export type T = (key: MessageKey, params?: Params) => string;
 
@@ -35,6 +38,8 @@ export function nowText(line: NowLine, t: T): string {
       return t('agents.now.waitingFor', { title: line.title });
     case 'waitingForMany':
       return t('agents.now.waitingForMany', { count: line.count });
+    case 'phase':
+      return t('agents.now.phase', { phase: line.title, at: line.at, total: line.total });
     case 'call': {
       const words = callWords(line.item);
       return t(`agents.now.${words.word}`, { target: words.target });
@@ -48,6 +53,30 @@ export function nowText(line: NowLine, t: T): string {
     case 'starting':
       return t('agents.now.starting');
   }
+}
+
+/**
+ * What a workflow's phase holds, at its right: while it runs (or where the run cut it off) how many
+ * of its agents finished, "3/8 agents" (an agent the user skipped is out of the way); once done how many it had and how long it took, "8 agents ·
+ * 1:12"; the agents that failed in both. Nothing for a phase that waits or is not known.
+ */
+export function phaseFacts(phase: Pick<PhaseRow, 'state' | 'agents' | 'durationMs'>, t: T): string {
+  const a = phase.agents;
+  if (phase.state === 'pending' || phase.state === 'unknown' || !a) return '';
+  const parts: string[] = [];
+  if (phase.state === 'done') {
+    if (a.total > 0)
+      parts.push(
+        a.total === 1 ? t('agents.phase.agents.one') : t('agents.phase.agents.many', { count: a.total }),
+      );
+  } else if (a.total > 0) {
+    // Where the run cut it off, its cut agents did not finish.
+    const finished = phase.state === 'running' ? a.total - a.running - a.queued : a.done + a.failed;
+    parts.push(t('agents.phase.progress', { finished, total: a.total }));
+  }
+  if (a.failed > 0) parts.push(t('agents.phase.failed', { count: a.failed }));
+  if (phase.durationMs !== null) parts.push(formatSpan(phase.durationMs));
+  return parts.join(' · ');
 }
 
 /** An agent's title, or what it is. */

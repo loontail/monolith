@@ -106,6 +106,7 @@ const agentTask = (over: Partial<BackgroundTask> & { taskId: string }): Backgrou
   usage: null,
   final: false,
   lastTool: null,
+  workflow: null,
   startedAt: 1000,
   endedAt: null,
   ...over,

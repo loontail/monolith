@@ -28,6 +28,7 @@ import {
   type TaskEndStatus,
   type TaskKind,
   type TaskUsage,
+  type WorkflowProgress,
 } from '$lib/chat/events';
 import type { CommandError, InteractionRequest, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
 import { cancelMessage, jobCall } from '$lib/activity/schedule';
@@ -93,6 +94,8 @@ export interface BackgroundTask {
   /** The count is its end's (an end may carry none). */
   final: boolean;
   lastTool: string | null;
+  /** A workflow run's phases, as its last progress or its end said. */
+  workflow: WorkflowProgress | null;
   startedAt: number;
   endedAt: number | null;
 }
@@ -254,6 +257,7 @@ const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): Bac
   usage: null,
   final: false,
   lastTool: null,
+  workflow: null,
   startedAt: ts,
   endedAt: null,
   ...over,
@@ -363,6 +367,7 @@ export class ActivityStore implements SessionPart {
           error: null,
           retry: null,
           final: false,
+          workflow: null,
           endedAt: null,
         });
         break;
@@ -393,6 +398,7 @@ export class ActivityStore implements SessionPart {
           usage: event.usage ?? known.usage,
           lastTool: event.lastTool ?? known.lastTool,
           summary: event.summary ?? known.summary,
+          workflow: event.workflow ?? known.workflow,
           retry: null,
         });
         break;
@@ -417,6 +423,7 @@ export class ActivityStore implements SessionPart {
           retry: null,
           usage: event.usage ?? known.usage,
           final: known.final || event.usage !== null,
+          workflow: event.workflow ?? known.workflow,
           endedAt: event.ts,
         });
         activity.stopping = activity.stopping.filter((t) => t !== known.taskId);

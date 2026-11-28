@@ -39,6 +39,7 @@ const task = (taskId: string, over: Partial<BackgroundTask> = {}): BackgroundTas
   usage: null,
   final: false,
   lastTool: null,
+  workflow: null,
   startedAt: 1,
   endedAt: null,
   ...over,

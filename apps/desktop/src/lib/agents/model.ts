@@ -4,11 +4,13 @@
 // the chat's subagents of any depth that have no task, into a tree by parent: Working (agents,
 // workflows, MCP tasks, cloud sessions and tasks of an unknown kind that run), Background
 // (commands and watchers that run, then pending schedules) and Finished (what ended, newest
-// first). A command of the turn itself is never listed. Pure functions over what the stores hold;
-// the views tick the clock. Nothing here writes anything.
+// first). A command of the turn itself is never listed. A workflow brings its phases and the one it
+// is in (`phases.ts`). Pure functions over what the stores hold; the views tick the clock. Nothing
+// here writes anything.
 
+import { MAX_PHASES, workflowPlan } from '$lib/activity/workflow';
 import { agentFacts } from '$lib/chat/cards';
-import type { LiveTask, ScheduledJob, TaskKind } from '$lib/chat/events';
+import type { LiveTask, ScheduledJob, TaskKind, WorkflowProgress } from '$lib/chat/events';
 import { MOVABLE_TOOLS } from '$lib/chat/live';
 import { isPage } from '$lib/chat/steps';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
@@ -25,6 +27,7 @@ import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { agentTokens, type AgentUsage } from '$lib/usage/tokens';
+import { currentPhase, workflowPhases, type CurrentPhase, type PhaseRow } from './phases';
 
 /** Finished shows the last 50, then "Show all". */
 export const FINISHED_MAX = 50;
@@ -85,10 +88,16 @@ export interface AgentNode {
   report: string | null;
   /** Why it failed. */
   error: string | null;
-  /** The tool its last progress named (a task without frames in the chat). */
+  /** The tool its last progress named (a task without frames in the chat; never a workflow's). */
   lastTool: string | null;
   /** A workflow's call input (its plan). */
   input: Value;
+  /** A workflow's phases (at most MAX_PHASES), how each stands; empty for anything else. */
+  phases: PhaseRow[];
+  /** Phases past those listed. */
+  morePhases: number;
+  /** The phase a working workflow is in, when its progress says. */
+  phase: CurrentPhase | null;
   /** Its call in the chat (a subagent, a workflow's call): what ran under it are its steps. */
   item: SubagentItem | ToolItem | null;
   /** Who started it; null: the chat. */
@@ -216,6 +225,29 @@ function inputOf(item: ChatItem | undefined): Obj | null {
   return item && (item.kind === 'tool' || item.kind === 'subagent') ? obj(item.input) : null;
 }
 
+/** What is not a workflow has no phases. */
+const noPhases = (): Pick<AgentNode, 'phases' | 'morePhases' | 'phase'> => ({
+  phases: [],
+  morePhases: 0,
+  phase: null,
+});
+
+/** A workflow's phases: its progress's, else its plan's, and the one it is in. */
+function phasesOf(
+  input: Value,
+  progress: WorkflowProgress | null,
+  state: AgentState,
+): Pick<AgentNode, 'phases' | 'morePhases' | 'phase'> {
+  const plan = workflowPlan(input ?? undefined);
+  const all = workflowPhases(plan.phases, progress, state);
+  const planned = !progress || progress.phases.length === 0;
+  return {
+    phases: all.slice(0, MAX_PHASES),
+    morePhases: planned ? plan.morePhases : Math.max(0, all.length - MAX_PHASES),
+    phase: currentPhase(all, state),
+  };
+}
+
 /** What a scheduling call will ask, all of it. */
 export function jobPrompt(job: Pick<ScheduledJob, 'toolUseId'>, get: (key: string) => ChatItem | undefined) {
   const input = job.toolUseId ? inputOf(get(job.toolUseId)) : null;
@@ -277,6 +309,12 @@ export function agentsView(source: AgentsSource): AgentsView {
     const final = task.final ? task.usage : null;
     const running = task.status === 'running';
     const input = inputOf(call);
+    const state: AgentState = running
+      ? asking.has(task.taskId) || (task.toolUseId !== null && asking.has(task.toolUseId))
+        ? 'needsYou'
+        : 'working'
+      : ended(task.status);
+    const callInput = call && 'input' in call ? call.input : null;
     const node: AgentNode = {
       type: 'agent',
       key: task.taskId,
@@ -291,11 +329,7 @@ export function agentsView(source: AgentsSource): AgentsView {
         (item?.description ?? '') ||
         (item?.agentType ?? ''),
       agentType: task.subagentType ?? (item?.agentType || null),
-      state: running
-        ? asking.has(task.taskId) || (task.toolUseId !== null && asking.has(task.toolUseId))
-          ? 'needsYou'
-          : 'working'
-        : ended(task.status),
+      state,
       stopping: running && stopping.has(task.taskId),
       retrying: running && task.retry !== null,
       tokens: agentTokens({
@@ -320,8 +354,10 @@ export function agentsView(source: AgentsSource): AgentsView {
               ? item.result.text
               : null,
       error: task.status === 'failed' ? (task.error ?? item?.error ?? null) : null,
-      lastTool: task.lastTool,
-      input: call && 'input' in call ? call.input : null,
+      // A workflow's progress names the agent that changed last, never a tool.
+      lastTool: kind === 'workflow' ? null : task.lastTool,
+      input: callInput,
+      ...(kind === 'workflow' ? phasesOf(callInput, task.workflow, state) : noPhases()),
       item: item ?? (call?.kind === 'tool' ? call : null),
       parent: null,
       children: [],
@@ -375,6 +411,7 @@ export function agentsView(source: AgentsSource): AgentsView {
       error: null,
       lastTool: null,
       input: null,
+      ...noPhases(),
       item: null,
       parent: null,
       children: [],
@@ -428,6 +465,7 @@ export function agentsView(source: AgentsSource): AgentsView {
       error: state === 'failed' ? item.error : null,
       lastTool: null,
       input: item.input,
+      ...noPhases(),
       item,
       parent: null,
       children: [],
@@ -597,6 +635,7 @@ export type NowLine =
   | { kind: 'retrying' }
   | { kind: 'waitingFor'; title: string }
   | { kind: 'waitingForMany'; count: number }
+  | { kind: 'phase'; title: string; at: number; total: number }
   | { kind: 'call'; item: ToolItem }
   | { kind: 'thinking' }
   | { kind: 'writing' }
@@ -604,14 +643,17 @@ export type NowLine =
   | { kind: 'starting' };
 
 /**
- * What a working agent does now: stopping; waiting for the user; waiting out an API error; waiting
- * for the agents its last calls started; its last call (it stays until the next one starts, so fast
- * reads do not flicker); thinking; writing; the tool its progress named; starting.
+ * What a working agent does now: stopping; waiting for the user; waiting out an API error; the
+ * phase a workflow is in; waiting for the agents its last calls started; its last call (it stays
+ * until the next one starts, so fast reads do not flicker); thinking; writing; the tool its
+ * progress named; starting.
  */
 export function nowLine(node: AgentNode, view: Pick<AgentsView, 'find'>): NowLine {
   if (node.stopping) return { kind: 'stopping' };
   if (node.state === 'needsYou') return { kind: 'waits' };
   if (node.retrying) return { kind: 'retrying' };
+  if (node.phase)
+    return { kind: 'phase', title: node.phase.title, at: node.phase.at, total: node.phase.total };
   const children = node.item?.children ?? [];
   // The agents its last calls started, while they work.
   const started: string[] = [];

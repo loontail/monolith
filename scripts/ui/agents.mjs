@@ -1,6 +1,6 @@
 // Scenes of agents and background work: the
 // Agents panel as the reference draws it (`work`, `one`), each of its views (a command, a schedule, a
-// workflow), its states (empty, loading, error), "Stop all", Stop of a parent, the keys, the frame
+// workflow at work and done, and the list with the phase it is in), its states (empty, loading, error), "Stop all", Stop of a parent, the keys, the frame
 // budget with twenty agents; and the chat's "Started agents" and live line. The walks fail the run
 // when the panel does not do what it must.
 
@@ -77,6 +77,8 @@ const AT = {
   command: `${FLAGS},agent:ref_dev`,
   schedule: `${FLAGS},agent:cron:check-the-build`,
   workflow: 'ref,ref-workflow,open:audit,agent:ref_audit',
+  workflowDone: 'ref,ref-workflow,ref-workflow-done,open:audit,agent:ref_audit',
+  workflowList: 'ref,ref-workflow,open:audit,panel:agents',
   empty: 'ref,open:done,tabs:git=atlas+chat,panel:agents',
   loading: 'ref,attach-slow,open:working,panel:agents',
   error: 'ref,attach-failed,open:working,panel:agents',
@@ -133,7 +135,28 @@ export const scenes = {
     await pause(page, 600);
   }),
   ...both('agents-schedule', AT.schedule),
-  ...both('agents-workflow', AT.workflow),
+  // Its phases: the first done, the second at work (3 of 6 agents, one waits), the last waits.
+  ...both('agents-workflow', AT.workflow, async (page) => {
+    await page.locator(`${PANEL} [data-agent-phase="running"]`).waitFor();
+    await pause(page, 600);
+  }),
+  // Done: every phase with its mark, its agents and its time.
+  ...both('agents-workflow-done', AT.workflowDone, async (page) => {
+    await page.locator(`${PANEL} [data-agent-phase="done"]`).first().waitFor();
+    if ((await page.locator(`${PANEL} [data-agent-phase]:not([data-agent-phase="done"])`).count()) > 0)
+      fail('a phase of a completed workflow is not done');
+    await pause(page, 400);
+  }),
+  // The list: the workflow's row says the phase it is in, never an agent's label.
+  ...both('agents-workflow-list', AT.workflowList, async (page) => {
+    const row = page.locator(`${PANEL} [data-agent-row="ref_audit"]`);
+    await row.waitFor();
+    await page.waitForFunction(
+      (at) => document.querySelector(at)?.textContent?.includes('Compare the entries · 2/3'),
+      `${PANEL} [data-agent-row="ref_audit"]`,
+    );
+    await pause(page, 400);
+  }),
   ...both('agents-empty', AT.empty),
   ...both('agents-loading', AT.loading, async (page) => {
     await page.locator(`${PANEL} [data-agents-state="loading"]`).waitFor();

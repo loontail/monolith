@@ -20,6 +20,7 @@ import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
+import { workflowRows } from './workflowsView';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -613,10 +614,22 @@ export function refOutput(world: MockWorld, taskId: string): TaskOutputView | nu
   };
 }
 
-// ---- A workflow in "Nightly audit" (flag `ref-workflow`) ----
+// ---- A workflow in "Nightly audit" (flag `ref-workflow`; ended with `ref-workflow-done`) ----
 
 const AUDIT_CALL = 'audit-workflow';
 const AUDIT_ID = 'ref_audit';
+/** Its phases with their agents [done, running, queued]: now, and once it completed. */
+type Counted = [string, number, number, number];
+const AUDIT_NOW: Counted[] = [
+  ['Collect the accounts', 1, 0, 0],
+  ['Compare the entries', 2, 3, 1],
+  ['Write the report', 0, 0, 0],
+];
+const AUDIT_DONE: Counted[] = [
+  ['Collect the accounts', 1, 0, 0],
+  ['Compare the entries', 6, 0, 0],
+  ['Write the report', 1, 0, 0],
+];
 const AUDIT_SCRIPT = `export const meta = {
   name: 'ledger-audit',
   description: 'Compare every account with its entries and list what does not add up',
@@ -626,7 +639,7 @@ const AUDIT_SCRIPT = `export const meta = {
 phase('Collect the accounts')
 `;
 
-function auditWorkflow(s: Script): void {
+function auditWorkflow(s: Script, done: boolean): void {
   s.add('toolCallStarted', {
     toolUseId: AUDIT_CALL,
     name: 'Workflow',
@@ -688,6 +701,26 @@ function auditWorkflow(s: Script): void {
       { toolUseId, result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 0 },
       0,
     );
+  }
+  if (done) {
+    // It completed: its end keeps its phases, and how long each took.
+    s.add(
+      'taskEnded',
+      {
+        taskId: AUDIT_ID,
+        toolUseId: AUDIT_CALL,
+        status: 'completed',
+        summary: 'Dynamic workflow "ledger-audit" completed',
+        report: false,
+        runId: 'wf_ref_audit',
+        usage: { tokens: 412_800, toolUses: 61, durationMs: 128_000 },
+        kind: 'workflow',
+        workflow: workflowRows(AUDIT_DONE, Date.now() - 128_000),
+      },
+      2_000,
+    );
+    s.add('backgroundTasksChanged', { tasks: [], ambient: 0 }, 0);
+    return;
   }
   s.add(
     'backgroundTasksChanged',
@@ -1247,7 +1280,7 @@ function histories(world: MockWorld): void {
   nightly.text('Comparing every account with its entries.');
   responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
-  if (world.flags.has('ref-workflow')) auditWorkflow(nightly);
+  if (world.flags.has('ref-workflow')) auditWorkflow(nightly, world.flags.has('ref-workflow-done'));
   endNow(world, audit, nightly);
 }
 
@@ -1341,7 +1374,10 @@ export const reference: MockArea = {
     'chat-diff-card': 'with ref: "Review hook responses" asks to edit a file',
     'chat-mcp-card': 'with ref: "Review hook responses" asks to use a tool of an MCP server',
     'chat-guard': 'with ref: "Review hook responses" asks to run a command with hidden characters',
-    'ref-workflow': 'with ref: "Nightly audit" runs a workflow with three planned phases in the background',
+    'ref-workflow':
+      'with ref: "Nightly audit" runs a workflow in the background, in the second of its three phases',
+    'ref-workflow-done':
+      'with ref-workflow: the workflow completed, each phase done with its agents and time',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
@@ -1364,16 +1400,18 @@ export const reference: MockArea = {
   },
   afterAttach: (world, s) => {
     if (world.flags.has('ref') && s.chat.id === CHAT.working) report(s);
-    if (world.flags.has('ref-workflow') && s.chat.id === CHAT.audit)
+    if (world.flags.has('ref-workflow') && !world.flags.has('ref-workflow-done') && s.chat.id === CHAT.audit)
       s.emit(
         'taskProgress',
         {
           taskId: AUDIT_ID,
           runId: 'wf_ref_audit',
           usage: { tokens: 142_300, toolUses: 3, durationMs: 27_000 },
-          lastTool: 'Read',
+          // A workflow's progress names no tool: its phases, the second of three at work.
+          lastTool: null,
           description: null,
           summary: null,
+          workflow: workflowRows(AUDIT_NOW, Date.now() - 27_000),
         },
         { transient: true },
       );
