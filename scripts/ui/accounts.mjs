@@ -126,7 +126,16 @@ const handOff = async (page) => {
 
 export const scenes = {
   // ---- The reference ----
-  ...ref('sai', { run: byPointer, sizes: { ...WINDOW, ...PAGE, ...CHIP } }),
+  ...ref('sai', {
+    run: async (page) => {
+      await byPointer(page);
+      await expectThat(page, 'the sign-in says until when, and how under it', () => {
+        const row = document.querySelector('[data-setting-row="sign-in"]')?.textContent ?? '';
+        return (row.includes('Signed in until') && row.includes('With the Max subscription, through Claude Code')) || `it says ${row}`;
+      });
+    },
+    sizes: { ...WINDOW, ...PAGE, ...CHIP },
+  }),
   ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
   ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
   ...ref('cont', {
@@ -384,6 +393,8 @@ export const scenes = {
     await expectThat(page, 'the e-mail is under the name, the facts in their card', () => {
       const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
       if (!head.includes('polina@example.com')) return `the head says ${head}`;
+      const signIn = document.querySelector('[data-setting-row="sign-in"]')?.textContent ?? '';
+      if (!signIn.includes('With the Max subscription, through Claude Code')) return `the sign-in says ${signIn}`;
       const card = document.querySelector('[data-settings-group="account"]')?.textContent ?? '';
       return (/Plan\s*Max/u.test(card) && card.includes('Profile folder') && /Claude Code\s*\d/u.test(card)) || `it says ${card}`;
     });

@@ -13,6 +13,7 @@ const view = (over: Partial<ProfileView> = {}) =>
     message: null,
     wrongKind: false,
     pendingIdentity: null,
+    plan: { word: 'max', label: 'Max', kind: 'personal' },
     ...over,
   }) as ProfileView;
 
@@ -25,6 +26,19 @@ describe('the sign-in of an account', () => {
     const row = signInRow(view(), EXPIRES - 30 * DAY);
     expect(row).toMatchObject({ text: 'account.signIn.until', params: { date: 'Dec 24' }, tone: 'fg' });
     expect(row.action).toBe('signInAgain');
+  });
+
+  it('says how it is signed in: by which plan, through which program', () => {
+    expect(signInRow(view(), 0).how).toEqual({
+      text: 'account.signIn.how',
+      params: { plan: 'Max', program: 'Claude Code' },
+    });
+    expect(signInRow(view({ loginExpiresAt: null, plan: null }), 0).how).toEqual({
+      text: 'account.signIn.howUnknown',
+      params: { program: 'Claude Code' },
+    });
+    for (const signIn of ['signedOut', 'mismatch', 'identityChanged'] as const)
+      expect(signInRow(view({ signIn }), 0).how).toBeNull();
   });
 
   it('names the year of a date in another year: a sign-in that lasts a year never reads as passed', () => {

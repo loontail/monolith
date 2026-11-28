@@ -50,6 +50,8 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
 
   'account.signIn.until': 'Signed in until {date}',
   'account.signIn.in': 'Signed in',
+  'account.signIn.how': 'With the {plan} subscription, through {program}',
+  'account.signIn.howUnknown': 'With a subscription, through {program}',
   'account.signIn.out': 'Signed out',
   'account.signIn.apiKey': 'Signed in with an API key, not a subscription',
   'account.signIn.unusable': 'This sign-in cannot be used',
