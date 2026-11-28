@@ -376,6 +376,33 @@ export interface AccountAvatarProps extends Root {
   label?: string;
 }
 
+/** What the ring around an avatar says: a chat's mark, a draft's dashes, or nothing. */
+export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'result' | 'failed' | 'draft';
+
+export interface AvatarRingProps extends Root {
+  state?: AvatarRingState;
+  /** Without it the ring is decoration: what carries it says what it means. */
+  label?: string;
+  /** The avatar, 16 px. */
+  children: Snippet;
+}
+
+/** The mark a project's tile carries at its corner: the strongest of its chats'. */
+export type ProjectBadge = 'working' | 'needsYou' | 'result' | 'failed';
+
+export interface ProjectMarkProps extends Root {
+  /** `initial`: its letters (`PROJECT_GLYPHS`). */
+  glyph: string;
+  /** One or two letters; one under 26 px. */
+  letters: string;
+  /** #rrggbb; null: no colour. */
+  color: string | null;
+  size?: 16 | 20 | 24 | 28 | 32 | 40;
+  badge?: ProjectBadge | null;
+  /** Without it the mark is decoration: the name stands beside it. */
+  label?: string;
+}
+
 export interface ProfileRingProps extends Root {
   initials: string;
   color: string;

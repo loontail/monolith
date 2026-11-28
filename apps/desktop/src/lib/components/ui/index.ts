@@ -36,11 +36,13 @@ export { default as Tip } from './Tip.svelte';
 export const Tooltip = { Provider: TooltipProvider };
 
 export { default as AccountAvatar } from './AccountAvatar.svelte';
+export { default as AvatarRing } from './AvatarRing.svelte';
 export { default as BrandMark } from './BrandMark.svelte';
 export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostBadge } from './HostBadge.svelte';
 export { default as ProfileRing } from './ProfileRing.svelte';
+export { default as ProjectMark } from './ProjectMark.svelte';
 export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';
 export { default as StatusLetter } from './StatusLetter.svelte';

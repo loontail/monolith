@@ -2,22 +2,40 @@
 // (`MARK_GLYPHS`, lib/identity.ts), and the size it is drawn at in a mark.
 
 import { glyphOf, type MarkGlyph } from '$lib/identity';
+import { projectGlyphOf, type ProjectGlyph } from '$lib/projects/look';
 import {
+  Book,
+  Box,
   Briefcase,
   Building2,
   Code,
   Coffee,
+  Cpu,
+  Database,
+  Feather,
+  Flame,
   FlaskConical,
+  Gem,
   Globe,
   GraduationCap,
+  Hammer,
   Heart,
   House,
+  Layers,
   Leaf,
+  MapIcon,
   Moon,
   Mountain,
+  Palette,
+  Puzzle,
   Rocket,
+  Server,
   Star,
+  Terminal,
+  TreePine,
   User,
+  Wrench,
+  Zap,
 } from './icons';
 import type { IconComponent } from './types';
 
@@ -38,6 +56,40 @@ export const GLYPH_ICONS: Readonly<Record<Exclude<MarkGlyph, 'initial'>, IconCom
   heart: Heart,
   coffee: Coffee,
 };
+
+/** The drawing of each sign a project can have instead of its letters (`PROJECT_GLYPHS`). */
+export const PROJECT_GLYPH_ICONS: Readonly<Record<Exclude<ProjectGlyph, 'initial'>, IconComponent>> = {
+  map: MapIcon,
+  box: Box,
+  layers: Layers,
+  database: Database,
+  server: Server,
+  globe: Globe,
+  terminal: Terminal,
+  code: Code,
+  rocket: Rocket,
+  leaf: Leaf,
+  flask: FlaskConical,
+  cpu: Cpu,
+  puzzle: Puzzle,
+  book: Book,
+  wrench: Wrench,
+  palette: Palette,
+  mountain: Mountain,
+  tree: TreePine,
+  gem: Gem,
+  hammer: Hammer,
+  building: Building2,
+  feather: Feather,
+  flame: Flame,
+  zap: Zap,
+};
+
+/** The drawing of a project's stored sign; null for its letters, and for anything that is no sign. */
+export function projectGlyphIcon(stored: string | null | undefined): IconComponent | null {
+  const glyph = projectGlyphOf(stored);
+  return glyph === 'initial' ? null : PROJECT_GLYPH_ICONS[glyph];
+}
 
 /** The drawing of a stored sign; null for the letter, and for anything that is no sign. */
 export function glyphIcon(stored: string | null | undefined): IconComponent | null {
