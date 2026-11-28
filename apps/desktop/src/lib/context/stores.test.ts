@@ -270,17 +270,7 @@ describe('the own-setup question (2.8)', () => {
   });
 });
 
-describe('Start, files and hook runs', () => {
-  it('Start wakes the chat; a folder that needs trust asks first and continues on its click', async () => {
-    const wake = vi.fn(async () => refused('trustRequired'));
-    const s = setup({ wake });
-    expect(await s.context.wake(s.session)).toBe(false);
-    expect(s.askTrust).toHaveBeenCalledWith('p1', 'start', expect.any(Function), 's1');
-    const other = setup({ wake: async () => refused('cliMissing') });
-    await other.context.wake(other.session);
-    expect(other.session.parts.context.wakeError?.code).toBe('cliMissing');
-  });
-
+describe('Files and hook runs', () => {
   it('reads the files one at a time; asked for meanwhile, once more after it; keeps why not', async () => {
     let reading = 0;
     let most = 0;

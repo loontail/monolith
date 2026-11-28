@@ -1,7 +1,8 @@
 <script lang="ts">
   // Context, Loaded: what the chat's CLI has loaded, group by group, with the
   // state of each thing and one detail open at a time; then the chat's session facts and "Manage
-  // tools". A chat that does not run keeps what it last knew, under a line that offers Start.
+  // tools". A chat that does not run keeps what it last knew, and says nothing of its process: it
+  // starts with the next message. While it starts, a line says so.
   import {
     Button,
     CardList,
@@ -61,14 +62,13 @@
   let ext = $derived(session.parts.extensions);
   let part = $derived(session.parts.context);
   let running = $derived(session.running);
-  let launched = $derived(part.starts > 0 || session.init !== null);
-  let starting = $derived(part.waking || (running && session.state === 'starting'));
+  let starting = $derived(running && session.state === 'starting');
   let report = $derived(session.timeline.contextReport?.report ?? null);
   let reportError = $derived(report ? null : (sessions.usage.viewErrors.get(session.id) ?? null));
   let filesError = $derived(part.files === null ? part.filesError : null);
-  // What each group's sources told so far. Claude Code sends its init with the first message, so
-  // a chat started with Start knows its servers from `mcp_status`, its skills, files and agents from
-  // the context report and the `initialize` catalog, and its plugins only from an init. A group is
+  // What each group's sources told so far. Claude Code sends its init with the first message; until
+  // it came a chat knows its servers from `mcp_status`, its skills, files and agents from the
+  // context report and the `initialize` catalog, and its plugins only from an init. A group is
   // read while the process starts or the panel's read for it is on its way; a group whose sources
   // told nothing says "Not reported yet", one whose sources told no rows its empty words.
   let initCame = $derived(ext.loaded !== null);
@@ -274,26 +274,10 @@
   {/if}
 {/snippet}
 
-{#if !running || starting}
+{#if starting}
   <div class="flex min-h-[26px] items-center gap-2 text-label" data-process>
-    {#if starting}
-      <Spinner />
-      <span class="text-muted">{t('ctx.starting')}</span>
-    {:else}
-      <span
-        class="min-w-0 flex-1 truncate {part.wakeError ? 'text-error' : 'text-muted'}"
-        role={part.wakeError ? 'alert' : undefined}
-      >
-        {part.wakeError
-          ? part.wakeError.message || part.wakeError.code
-          : launched
-            ? t('ctx.notRunning', { program })
-            : t('ctx.beforeLaunch')}
-      </span>
-      <Button variant="ghost" size="sm" onclick={() => void sessions.context.wake(session)} data-wake>
-        {t('ctx.start')}
-      </Button>
-    {/if}
+    <Spinner />
+    <span class="text-muted">{t('ctx.starting')}</span>
   </div>
 {/if}
 

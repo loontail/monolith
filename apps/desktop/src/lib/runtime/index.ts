@@ -85,7 +85,6 @@ export const notConnected: Runtime = {
     view: refuse,
     files: refuse,
     openFile: refuse,
-    wake: refuse,
     enable: refuse,
     reconnect: refuse,
     signIn: refuse,

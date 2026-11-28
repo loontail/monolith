@@ -2,7 +2,7 @@
 // the settings files say (`session_context_files`), the hook runs and the Log, both read from the
 // chat's events (replayed and live alike), the facts of its process starts, and what the panel has
 // open. Nothing here runs on its own: `readFiles` is called by `ContextReads` and by a "Try
-// again" click; `wake` and `openFile` only from their buttons.
+// again" click; `openFile` only from its button.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { ChatEvent } from '$lib/chat/events';
@@ -11,7 +11,6 @@ import type { HookRun } from '$lib/context/model';
 import type { ContextFile, ContextFiles } from '$lib/ipc/bindings';
 import { call } from '$lib/runtime';
 import type { CommandError, SessionId } from '$lib/runtime/types';
-import { needsTrust } from '$lib/sessions/state';
 import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
@@ -50,9 +49,6 @@ export class SessionContext {
   openItem = $state<string | null>(null);
   /** The Skills group shows every skill (until the window closes). */
   showAll = $state(false);
-  /** "Start" runs, or why it was refused. */
-  waking = $state(false);
-  wakeError = $state.raw<CommandError | null>(null);
   /** Why the last instruction file did not open. */
   openError = $state.raw<{ path: string; error: CommandError } | null>(null);
 
@@ -107,24 +103,6 @@ export class ContextStore implements SessionPart {
       } else part.filesError = result.error;
     } while (part.filesAgain);
     part.filesBusy = false;
-  }
-
-  /** "Start": the chat's process without a message. A folder that needs trust asks first. */
-  async wake(session: LiveSession): Promise<boolean> {
-    const part = session.parts.context;
-    if (part.waking) return false;
-    part.waking = true;
-    part.wakeError = null;
-    const result = await call(() => this.#ctx.rt().extensions.wake(session.id));
-    part.waking = false;
-    if (result.status === 'ok') return true;
-    const project = this.#ctx.hooks.projectOf(session.id);
-    if (needsTrust(result.error) && project) {
-      this.#ctx.askTrust(project, 'start', () => this.wake(session), session.id);
-      return false;
-    }
-    part.wakeError = result.error;
-    return false;
   }
 
   /** An instruction or skill file, the user's click: where it opens, or null (the reason stays). */

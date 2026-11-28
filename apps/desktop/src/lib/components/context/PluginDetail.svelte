@@ -1,6 +1,7 @@
 <script lang="ts">
   // A plugin's detail: its state, why it failed, its version and
-  // where it comes from; Reload for a failed one, and the chat's own "Turn off here" where a choice
+  // where it comes from; Reload for a failed one while the chat's process runs (it reloads there),
+  // and the chat's own "Turn off here" where a choice
   // can name it (`name@marketplace`; a plugin that only failed may be known by its name alone).
   import { Button } from '$lib/components/ui';
   import { pluginDetail, type PluginItem } from '$lib/context/model';
@@ -38,13 +39,12 @@
 
 <KeyValues rows={pluginDetail(item, t)} />
 <div class="flex items-center gap-2">
-  {#if item.state === 'failed'}
+  {#if item.state === 'failed' && running}
     <Button
       variant="quiet"
       size="sm"
       busy={busy && pressed !== 'choice'}
       disabled={busy && pressed === 'choice'}
-      why={running ? undefined : t('ctx.notRunning', { program: t('ctx.program') })}
       onclick={() => void reload()}
       data-plugin-action="reload"
     >

@@ -1,7 +1,8 @@
 <script lang="ts">
   // An MCP server's detail: its state, how long it runs, what it runs
   // and the names of its variables, its tools with this conversation's calls, and the one or two
-  // things a click can do. "Turn off here" is the chat's own choice: it applies at the next message.
+  // things a click can do; what the chat's process does (Reconnect, Restart, Turn on, Sign in) only
+  // while one runs. "Turn off here" is the chat's own choice: it applies at the next message.
   // The pressed button keeps the focus while its click runs; when the click changed what the detail
   // offers, the focus goes to what took its place.
   import { untrack } from 'svelte';
@@ -47,7 +48,16 @@
   let leftBusy = $derived(ending || (clicking && pressed !== 'right'));
   let rightBusy = $derived(clicking && pressed === 'right');
   let error = $derived(part.errors.get(key) ?? null);
-  let buttons = $derived(serverButtons(item));
+  let offered = $derived(serverButtons(item));
+  /** What needs the chat's process is not offered while none runs: its next message starts one. */
+  let buttons = $derived(
+    offered.left !== null &&
+      needsProcess(offered.left) &&
+      !running &&
+      !(offered.left === 'signIn' && item.connector)
+      ? { ...offered, left: null }
+      : offered,
+  );
   let tools = $derived(item.connector ? [] : toolLines(item.view, calls, t));
   let allTools = $state(false);
   let shown = $derived(allTools ? tools : tools.slice(0, TOOLS_SHOWN));
@@ -65,19 +75,8 @@
     turnOn: 'ctx.turnOn',
   } as const;
 
-  /** Why a button cannot be pressed now; undefined: it can. */
-  function why(button: ServerItemButton): string | undefined {
-    if (item.locked) return t('ctx.org');
-    if (
-      button !== 'turnOffHere' &&
-      needsProcess(button) &&
-      !running &&
-      !(button === 'signIn' && item.connector)
-    )
-      return t('ctx.notRunning', { program: t('ctx.program') });
-    return undefined;
-  }
-  type ServerItemButton = NonNullable<(typeof buttons)['left']> | 'turnOffHere';
+  /** Why the buttons cannot be pressed: the organization set the server. */
+  let why = $derived(item.locked ? t('ctx.org') : undefined);
 
   const action = (name: string) => `[data-server-action="${name}"]`;
   /** Where the focus goes once the sign-in's line or the left button changed. */
@@ -164,7 +163,7 @@
         size="sm"
         busy={leftBusy}
         disabled={rightBusy}
-        why={why(buttons.left)}
+        {why}
         onclick={() => void left()}
         data-server-action={buttons.left}
       >
@@ -178,7 +177,7 @@
         size="sm"
         busy={rightBusy}
         disabled={leftBusy}
-        why={why('turnOffHere')}
+        {why}
         onclick={() => void turnOff()}
         data-server-action="turnOffHere"
       >

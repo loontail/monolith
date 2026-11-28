@@ -228,13 +228,14 @@ describe('who calls the runtime (C4)', () => {
         ['../components/context/ServerDetail.svelte', '../components/context/SignInInline.svelte'],
       ],
       ['extensions.reload(', ['../components/context/PluginDetail.svelte']],
-      ['context.wake(', ['../components/context/LoadedTab.svelte']],
     ] as const)
       expect(calls(`sessions.${action}`), action).toEqual(at);
     // Every such call sits in a click handler.
     for (const [file, code] of sources.filter(([f]) => f.startsWith('../components/context/')))
       for (const line of code.split('\n'))
-        if (/sessions\.(extensions\.(choose|reconnect|enable|signIn|reload)|context\.wake)\(/u.test(line))
+        if (/sessions\.extensions\.(choose|reconnect|enable|signIn|reload)\(/u.test(line))
           expect(line, file).toMatch(/onclick|=>|await sessions|void sessions/u);
+    // The chat's process starts with a message only: the panel offers no Start.
+    expect(calls('sessionWake(')).toEqual([]);
   });
 });

@@ -68,14 +68,18 @@ export const scenes = {
   ...ref('ctxu', { sizes: { ...FRAME, ...USAGE } }),
   ...ref('ctxl', { run: filesRead, sizes: { ...FRAME, ...LOG } }),
   // A chat with nothing of its own loaded, one before its first message, one whose process ended
-  // (what it loaded stays), one that starts.
+  // (what it loaded stays; nothing says it does not run), one that a message starts.
   'ctx-before': mock('demo,ext,open:m4,panel:context=loaded', (page) => pause(page, 900)),
   'ctx-empty': mock('demo,open:m2,panel:context=loaded', (page) => pause(page, 900)),
-  'ctx-stopped': mock('demo,ext,ctx-exited,open:m1,panel:context=loaded', (page) => pause(page, 900)),
-  'ctx-starting': mock('demo,ext,ctx-exited,ctx-starting,open:m1,panel:context=loaded', async (page) => {
+  'ctx-stopped': mock('demo,ext,ctx-exited,open:m1,panel:context=loaded', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-wake]').click();
-    await pause(page, 600);
+    const panel = page.locator('[data-panel="context"]');
+    if (await panel.getByText(/not running/u).count()) throw new Error('the panel says the chat does not run');
+    if (await panel.locator('[data-process]').count()) throw new Error('the panel has a line about the process');
+  }),
+  'ctx-starting': mock('demo,starting,open:m1,panel:context=loaded', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-panel="context"] [data-process]').getByText('Starting').waitFor();
   }),
   'ctx-no-chat': mock('demo,panel:context', (page) => pause(page, 600)),
   // The demo chat: servers in every state, the files' hooks with a failed run, a detail of each kind.
@@ -188,15 +192,6 @@ export const scenes = {
       return body ? body.scrollHeight - body.scrollTop - body.clientHeight : -1;
     });
     if (gap < 0 || gap > 24) throw new Error(`the log does not follow the bottom (${gap} px from it)`);
-  }),
-  // Started without a message (no init before it): what the launch reads told, no endless Reading.
-  'ctx-woken': mock('demo,ext,ctx-no-init,open:m4,panel:context=loaded', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-wake]').click();
-    await page.locator('[data-process]').waitFor({ state: 'detached' });
-    await pause(page, 1500);
-    if (await page.locator('[data-panel="context"]').getByText('Reading', { exact: true }).count())
-      throw new Error('a group still reads');
   }),
   // Claude Code refuses the read of the context: the card says so and offers Try again.
   'ctx-usage-refused': mock('demo,usage-refuse,open:m1,panel:context=usage', async (page) => {

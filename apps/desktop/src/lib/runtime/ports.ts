@@ -532,7 +532,7 @@ export type McpSignInEvent =
  * What a chat loaded, and MCP sign-in. `view` is the call of a Context
  * panel the user opened and that is on screen: `opened` when it opens, its window comes back or a
  * turn ended, then the follow-ups `nextInMs` asks for; never from a hidden chat or another timer.
- * `files` and `openFile` only read; `wake` and the others are clicks.
+ * `files` and `openFile` only read; the others are clicks.
  */
 export interface ExtensionsPort {
   /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
@@ -541,8 +541,6 @@ export interface ExtensionsPort {
   files(sessionId: SessionId): Promise<Result<ContextFiles>>;
   /** -> `context_open_file(sessionId, path)`: where a file the CLI reported as loaded opens. */
   openFile(sessionId: SessionId, path: string): Promise<Result<ContextFile>>;
-  /** -> `session_wake(sessionId)`: starts the chat's process without a message. */
-  wake(sessionId: SessionId): Promise<Result<null>>;
   /**
    * -> `session_mcp_enable(sessionId, server, ownSetupConfirmed)`: turns on a server that the CLI
    * keeps off for the project. Refused with `ownSetupConfirm` on the adopted default login until

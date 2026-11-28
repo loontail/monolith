@@ -29,9 +29,7 @@
   // Reading while the panel's read is on its way or the process starts; else what came stands,
   // or "Not reported yet". An init came: the context holds something, if not told how much.
   let reading = $derived(
-    sessions.usage.viewing.has(session.id) ||
-      part.waking ||
-      (session.running && session.state === 'starting'),
+    sessions.usage.viewing.has(session.id) || (session.running && session.state === 'starting'),
   );
   let initCame = $derived(session.parts.extensions.loaded !== null);
   let hasMessages = $derived(session.timeline.items.some((i) => i.kind === 'user'));

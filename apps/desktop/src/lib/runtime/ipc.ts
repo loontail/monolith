@@ -473,7 +473,6 @@ export const ipcRuntime: Runtime = {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),
     files: (sessionId) => run(() => commands.sessionContextFiles(sessionId)),
     openFile: (sessionId, path) => run(() => commands.contextOpenFile(sessionId, path)),
-    wake: (sessionId) => run(() => commands.sessionWake(sessionId)),
     enable: (sessionId, server, ownSetupConfirmed) =>
       map(() => commands.sessionMcpEnable(sessionId, server, ownSetupConfirmed), mcpReadOf),
     reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
