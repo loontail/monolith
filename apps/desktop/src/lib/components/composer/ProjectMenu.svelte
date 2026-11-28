@@ -155,7 +155,7 @@
             data-measure="{part}-plate"
           >
             <!-- It gives way to its first characters, never to its chevron alone. -->
-            <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep,0px),max-content)]">
+            <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
               <span class="min-w-0 truncate leading-normal" {@attach cut.attach} {@attach keep(label)}>
                 {label}
               </span>
