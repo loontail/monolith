@@ -358,12 +358,15 @@ export const scenes = {
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
-      // Another project: the billing chat's row is under its project, which opens first.
+      // Another project: its tile on the rail shows its chats beside it, and keeps the tabs.
       await page.locator('[data-side-row="project:billing-api"]').click();
       await pause(page, 400);
+      same('a tile keeps the tabs', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
+      await page.locator('[data-side-row="project:atlas"]').click();
+      await pause(page, 400);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
@@ -683,8 +686,10 @@ export const scenes = {
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
-    // A chat that is opened to write in has its composer.
-    await page.locator('[data-chat-row="done"]').click();
+    // A chat that is opened to write in has its composer: its project's tile brings its list back in
+    // place of the side bar's Inbox.
+    await page.locator('[data-side-row="project:atlas"]').click();
+    await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 700);
     if (!(await page.evaluate(() => document.activeElement?.matches('textarea'))))
       throw new Error('the composer of a chat the user opened has no focus');
