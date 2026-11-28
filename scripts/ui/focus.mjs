@@ -1,8 +1,9 @@
 // Scenes of the focus's look: a click, or a focus a script gives (a dialog's first button, the
 // button a view hands it to, a menu's row), draws no ring; the keys draw a quiet one in the focus
-// colour, in the element's own corners; a scroll region never has one; a focused field's border is
-// one step over its edge; a lit row of a menu or pick list is rounded inside the panel; a name
-// renamed in place looks as its text did. Each fails the run when it does not hold.
+// colour, in the element's own corners; a scroll region never has one, nor a list whose row shows
+// the focus; a focused field's border is one step over its edge; a lit row of a menu or pick list is
+// rounded inside the panel; a name renamed in place looks as its text did, and a press beside it
+// keeps the edit. Each fails the run when it does not hold.
 
 import { checked, chatBox, openPanel, pause, same } from './lib.mjs';
 
@@ -86,6 +87,76 @@ export const scenes = {
     same('a row of the tree from the keys', now.focus, `1px ${await token(page, 'focus', '[data-files-panel]')}`);
     await pause(page, 200);
   }),
+
+  // The Git tab's lists walked by the keys: the row has the ring, not the list around it.
+  'look-lists': checked('look-lists', 'ref,open:working,tabs:git=atlas', async (page) => {
+    await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    const ref = page.locator('[data-ref-row]').first();
+    await ref.waitFor();
+    await ref.click();
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 200);
+    const focus = `1px ${await token(page, 'focus', '[data-git-tab]')}`;
+    const refs = await page.evaluate(() => {
+      const ring = (el) => {
+        const s = el && getComputedStyle(el);
+        return !s || s.outlineStyle === 'none' ? 'none' : `${s.outlineWidth} ${s.outlineColor}`;
+      };
+      return [
+        document.activeElement?.getAttribute('role'),
+        ring(document.activeElement),
+        ring(document.querySelector('[data-ref-row][data-cursor]')),
+      ];
+    });
+    same('the refs from the keys: the list, its ring, the row’s', refs, ['listbox', 'none', focus]);
+    // The list of commits has the focus itself; its cursor is the selected row.
+    await page.locator('[data-git-rows]').focus();
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 200);
+    const graph = await page.evaluate(() => {
+      const el = document.activeElement;
+      return [
+        document.documentElement.hasAttribute('data-keys'),
+        el?.hasAttribute('data-git-rows'),
+        getComputedStyle(el).outlineStyle,
+        !!document.querySelector('[data-git-row][aria-selected="true"]'),
+      ];
+    });
+    same('the commits from the keys: keys, the list, its ring, a row lit', graph, [true, true, 'none', true]);
+  }),
+
+  // F2 on a row of the Files tree: the name becomes the field in its colour, on the row's ground,
+  // and a press in the row beside it keeps the edit.
+  'look-tree-rename': checked(
+    'look-tree-rename',
+    'ref,open:done,tabs:git=atlas+chat,panel:files',
+    async (page) => {
+      await openPanel(page, 'files');
+      const row = page.locator('[data-files-panel] [data-file-row]').nth(1);
+      await row.waitFor();
+      await row.click();
+      await pause(page, 200);
+      const look = (el) => {
+        const item = el.closest('[role="treeitem"]');
+        return [getComputedStyle(el).color, getComputedStyle(item).backgroundColor];
+      };
+      const before = await row.locator('span.truncate').first().evaluate(look);
+      await page.keyboard.press('F2');
+      const field = page.locator('[data-files-panel] [data-tree-edit] [data-inline-input]');
+      await field.waitFor();
+      await pause(page, 400);
+      same('the name as a field: its colour, the row’s ground', await field.evaluate(look), before);
+      const box = await page.locator('[data-files-panel] [data-tree-edit]').boundingBox();
+      await page.mouse.click(box.x + box.width - 16, box.y + box.height / 2);
+      await pause(page, 500);
+      same(
+        'the edit after a press in the row beside the name',
+        await field.evaluate((el) => document.activeElement === el),
+        true,
+      );
+    },
+  ),
 
   // The button the Agents panel hands the focus to after a click on a row shows no ring.
   'look-agents': checked('look-agents', 'ref,open:working,tabs:git=atlas+chat,panel:agents', async (page) => {
@@ -179,5 +250,18 @@ export const scenes = {
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('the caret', [caret[0], caret[1]], [caret[2], caret[2]]);
     same('what is selected', await page.evaluate(() => String(getSelection())), '');
+    // A press in the bar beside the title keeps the edit, the caret back at the end.
+    await field.press('Home');
+    const end = await field.evaluate((el) => el.getBoundingClientRect().right);
+    const bar = await page.locator('[data-header]').first().boundingBox();
+    await page.mouse.click(end + 60, bar.y + bar.height / 2);
+    await pause(page, 200);
+    const kept = await field.evaluate((el) => [
+      document.activeElement === el,
+      el.selectionStart,
+      el.value.length,
+    ]);
+    same('the field after a press beside it', [kept[0], kept[1]], [true, kept[2]]);
+    await field.press('Escape');
   }),
 };
