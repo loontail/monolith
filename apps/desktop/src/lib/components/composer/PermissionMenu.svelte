@@ -2,7 +2,8 @@
   // The permission plate and its menu: the modes in their words with what each does, and in a chat
   // Bypass in a group of its own, "This chat only". A mode that cannot be had stays in the menu with
   // the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is not opted in
-  // opens the dialog with it; New chat never offers it. While it is on, the plate is a calm amber.
+  // opens the dialog with it; New chat never offers it. While it is on, the plate is a calm amber, as
+  // are its row's name and line in the menu.
   import { Menu, Plate, Tip } from '$lib/components/ui';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
@@ -123,7 +124,8 @@
           detail={t(bypass.kind === 'setup' ? 'mode.bypass.setup' : 'mode.bypass.hint')}
           tone="attention"
         >
-          {t('mode.bypass')}
+          <!-- Its name is amber as its line is: the mode that never asks. -->
+          <span class="text-attention">{t('mode.bypass')}</span>
         </Menu.Pick>
       {/if}
     </Menu.Picks>
