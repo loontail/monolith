@@ -23,9 +23,9 @@ export const menuRow = tv({
     /** In a context menu: one size for every area. */
     compact: { true: 'min-h-8 py-[5px] text-row' },
     danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error/10' },
-    /** The last row: "Link an AI account". */
+    /** The last row, under a line of its own: "Link an AI account". Lit, it is rounded as the rest. */
     add: {
-      true: 'mt-1.5 min-h-10 rounded-none border-t border-line pt-[11px] pb-2 text-muted [&[data-highlighted]:is(:hover,:focus-visible)]:text-fg',
+      true: 'text-muted [&[data-highlighted]:is(:hover,:focus-visible)]:text-fg',
     },
   },
   compoundVariants: [{ tall: true, compact: true, class: 'min-h-8 py-[5px]' }],
