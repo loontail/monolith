@@ -168,7 +168,7 @@
   failed={accounts.failed && rows.length === 0 ? accounts.failed.message : null}
   onretry={() => void accounts.reload()}
 >
-  {#snippet mark(row: Row)}<AccountMark account={row.view} size={28} />{/snippet}
+  {#snippet mark(row: Row, size: 24 | 28)}<AccountMark account={row.view} {size} />{/snippet}
 
   {#snippet detail(row: Row)}
     {@const { id, view } = row}

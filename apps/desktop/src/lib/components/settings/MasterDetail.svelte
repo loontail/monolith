@@ -20,7 +20,7 @@
   // A page that is a list and the thing chosen in it (AI accounts, Git
   // profiles, Projects). The list is a vertical list of tabs: Up, Down, Home and End choose at once,
   // Enter and Right go into the page, F2 renames. Where the window is too narrow for both, the list is
-  // one row over the page that opens it.
+  // one row over the page that opens it, as a menu of its rows.
   import { LoadingState, MasterRow, Popover, Skeleton } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -54,8 +54,8 @@
     /** The last row, which adds one; none where no more can be added. */
     add: { label: string; run: () => void; busy?: boolean; hidden?: boolean };
     item: (of: T) => MasterItem;
-    /** Its picture in the list, where an icon is not enough. */
-    mark?: Snippet<[T]>;
+    /** Its picture in the list, where an icon is not enough, this many px: 24 in the narrow list. */
+    mark?: Snippet<[T, 24 | 28]>;
     detail: Snippet<[T]>;
     /** In place of the detail while there is nothing. */
     empty: Snippet;
@@ -114,7 +114,7 @@
   }
 </script>
 
-{#snippet rows()}
+{#snippet rows(menu: boolean)}
   <!-- The bars stand beside the list of tabs, which holds tabs only. -->
   {#if loading && items.length === 0}
     <Late>
@@ -128,14 +128,15 @@
     aria-orientation="vertical"
     aria-label={label}
     aria-busy={loading && items.length === 0 ? 'true' : undefined}
-    class="mb-px grid gap-px"
+    class={menu ? 'grid gap-0.5' : 'mb-px grid gap-px'}
     {onkeydown}
   >
     {#each items as entry (entry.id)}
       {@const on = entry.id === chosen?.id}
-      {#snippet picture()}{@render mark?.(entry)}{/snippet}
+      {#snippet picture()}{@render mark?.(entry, menu ? 24 : 28)}{/snippet}
       <MasterRow
         {...item(entry)}
+        {menu}
         leading={mark ? picture : undefined}
         id="{id}-{entry.id}"
         role="tab"
@@ -153,6 +154,7 @@
   {#if !add.hidden}
     <MasterRow
       add
+      {menu}
       label={add.label}
       busy={add.busy ?? false}
       data-master-add
@@ -175,7 +177,7 @@
         <Popover.Trigger>
           {#snippet child({ props })}
             {@const now = chosen ? item(chosen) : { label: add.label }}
-            {#snippet currentPicture()}{#if chosen}{@render mark?.(chosen)}{/if}{/snippet}
+            {#snippet currentPicture()}{#if chosen}{@render mark?.(chosen, 28)}{/if}{/snippet}
             <MasterRow
               {...now}
               leading={mark && chosen ? currentPicture : undefined}
@@ -189,7 +191,7 @@
           {/snippet}
         </Popover.Trigger>
         <Popover.Content width="anchor" {label}>
-          <div class="min-h-0 overflow-y-auto">{@render rows()}</div>
+          <div class="min-h-0 overflow-y-auto">{@render rows(true)}</div>
         </Popover.Content>
       </Popover.Root>
     </div>
@@ -199,7 +201,7 @@
       style:width="{paneWidth('settingsList', most)}px"
       data-measure="master-list"
     >
-      {@render rows()}
+      {@render rows(false)}
     </div>
     <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
   {/if}

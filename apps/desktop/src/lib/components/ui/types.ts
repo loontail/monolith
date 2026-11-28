@@ -1043,6 +1043,8 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   /** The last row, which adds one. */
   add?: boolean;
   busy?: boolean;
+  /** In the list that opens where the page is too narrow for both: a menu's row, checked if chosen. */
+  menu?: boolean;
 }
 
 export interface TreeRowProps extends Plain {
