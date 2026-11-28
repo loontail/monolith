@@ -3,19 +3,31 @@
   // its mark (a loader turns around it while it works), its title and how long ago it was used. Only
   // a chat that needs the user, or stopped, says why on a second line; answering is the chat's own,
   // the line is words only. A fork stands right under the chat it continues, with the fork's sign.
-  // Under the pointer the time gives way to Pin and ⋯; the list's right click opens the same menu. A click
-  // opens the chat to write in, as Search does: its composer, or the card in its place, takes the keys.
+  // In the Inbox its project's square stands where the time does, and a new result names the
+  // project on the second line. Under the pointer the time gives way to Pin and ⋯; the list's right
+  // click opens the same menu, F2 renames the chat in its header. A click opens the chat to write in,
+  // as Search does: its composer, or the card in its place (in the Inbox the card it waits with),
+  // takes the keys. An archived chat's tile is quieter and has no Pin.
   import { longAge } from '$lib/age';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
   import { markName } from '$lib/attention/marks';
   import { accountLetter } from '$lib/accounts/names';
   import { lastActivity, rowState } from '$lib/chats';
-  import { AccountAvatar, AvatarRing, IconButton, Menu, Pressable, Tip } from '$lib/components/ui';
+  import {
+    AccountAvatar,
+    AvatarRing,
+    IconButton,
+    Menu,
+    Pressable,
+    ProjectMark,
+    Tip,
+  } from '$lib/components/ui';
   import { Ellipsis, GitFork, Pin, PinOff } from '$lib/components/ui/icons';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { accounts, layout, projectMeta, sessions, ui } from '$lib/stores';
+  import { plainTitle } from '$lib/layout/title';
+  import { accounts, app, layout, projectMeta, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatItems from '../chat/ChatItems.svelte';
   import { handInto } from './focus';
@@ -48,11 +60,16 @@
   let fork = $derived(row.depth > 0 || item.session.fork?.kind === 'branch');
   let indent = $derived(4 + STEP_PX * Math.max(0, Math.min(row.depth, MAX_DEPTH) - 1));
   let name = $derived(row.mark ? t(markName(row.mark, item)) : undefined);
+  let archived = $derived(item.session.archived);
+  /** In the Inbox: the project it is in, drawn at its end. */
+  let project = $derived(row.inbox ? app.project(item.session.projectId) : undefined);
+  let look = $derived(project ? projectMeta.look(project) : null);
+  let projectName = $derived(project ? plainTitle(project.name) : '');
 
   $effect(minute.follow);
   let age = $derived(tinyAge(lastActivity(item), minute.now, t));
 
-  /** Why it needs the user (what its oldest card asks), or why it stopped. */
+  /** Why it needs the user (what its oldest card asks), or why it stopped; else (Inbox) its project. */
   let reason = $derived.by((): string => {
     if (!row.reason) return '';
     const live = sessions.get(id);
@@ -60,6 +77,7 @@
       const card = waitingCard(live);
       return askText(card ? sessions.card(card.id)?.request : undefined, t).text;
     }
+    if (row.mark !== 'failed') return projectName;
     if (rowState(item) === 'interrupted') return t('mark.interrupted');
     const code = live?.exitCode;
     return code !== null && code !== undefined && code !== 0
@@ -67,9 +85,12 @@
       : t('mark.failed');
   });
 
-  /** The whole title, its account and when it was used, in full. */
+  /** The whole title, its project (in the Inbox), its account and when it was used, in full. */
   let tip = $derived(
-    [title, [item.profileLabel, longAge(lastActivity(item), minute.now)].filter(Boolean).join(' · ')]
+    [
+      title,
+      [projectName, item.profileLabel, longAge(lastActivity(item), minute.now)].filter(Boolean).join(' · '),
+    ]
       .filter(Boolean)
       .join('\n'),
   );
@@ -82,9 +103,21 @@
 
   function open(): void {
     ui.openChat(id, item.session.projectId);
+    // The Inbox opens a waiting chat at the card it waits with.
+    const card = row.inbox && row.mark === 'needsYou' ? waitingCard(sessions.get(id)) : null;
+    if (card) sessions.requestFocus(card.id);
     // Beside a page the page keeps its tab and the keys.
-    if (layout.active.kind === 'chat') handInto(layout.active.id);
+    else if (layout.active.kind === 'chat') handInto(layout.active.id);
     onopen?.();
+  }
+
+  /** F2: the chat's header renames it. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    if (!sessions.available) return;
+    event.preventDefault();
+    onopen?.();
+    ui.renameChat(id, item.session.projectId);
   }
 </script>
 
@@ -111,10 +144,12 @@
         )}
         style="padding-left: {indent}px"
         onclick={open}
+        {onkeydown}
         data-side-row={row.id}
         data-chat-row={id}
         data-chat-fork={fork || undefined}
         data-chat-mark={row.mark ?? undefined}
+        data-chat-archived={archived || undefined}
       >
         {#if fork}
           <span class="-mr-[5px] grid w-[23px] shrink-0 place-items-center text-faint" aria-hidden="true">
@@ -133,19 +168,38 @@
         </AvatarRing>
         <span class="grid min-w-0 flex-1">
           <span class={cn('flex min-w-0 items-center gap-2', row.reason && 'h-6')}>
-            <span class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg')}>{title}</span>
             <span
-              class={cn('shrink-0 text-caption text-faint tabular-nums', (hot || held) && 'invisible')}
-              data-chat-age
+              class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg', archived && 'text-faint')}
             >
-              {age}
+              {title}
             </span>
+            {#if look}
+              <ProjectMark
+                glyph={look.glyph}
+                letters={look.letters}
+                color={look.color}
+                size={16}
+                class={cn((hot || held) && 'invisible')}
+                data-chat-project={item.session.projectId}
+              />
+            {:else}
+              <span
+                class={cn('shrink-0 text-caption text-faint tabular-nums', (hot || held) && 'invisible')}
+                data-chat-age
+              >
+                {age}
+              </span>
+            {/if}
           </span>
           {#if row.reason}
             <span
               class={cn(
                 '-mt-px truncate text-label',
-                row.mark === 'needsYou' ? 'text-attention' : 'text-error',
+                row.mark === 'needsYou'
+                  ? 'text-attention'
+                  : row.mark === 'failed'
+                    ? 'text-error'
+                    : 'text-faint',
               )}
               data-chat-reason
             >
@@ -160,14 +214,16 @@
        menu is open. Drawn only then: a list of many tiles has none of their menus. -->
   {#if hot || held || menuOpen}
     <span class="absolute top-[5px] right-1 flex gap-0.5" data-chat-actions>
-      <IconButton
-        size="xs"
-        icon={row.pinned ? PinOff : Pin}
-        label={t(row.pinned ? 'shell.side.unpinChat' : 'shell.side.pinChat')}
-        tabindex={-1}
-        onclick={() => void projectMeta.pinChat(item.session.projectId, id, !row.pinned)}
-        data-chat-pin
-      />
+      {#if !archived}
+        <IconButton
+          size="xs"
+          icon={row.pinned ? PinOff : Pin}
+          label={t(row.pinned ? 'shell.side.unpinChat' : 'shell.side.pinChat')}
+          tabindex={-1}
+          onclick={() => void projectMeta.pinChat(item.session.projectId, id, !row.pinned)}
+          data-chat-pin
+        />
+      {/if}
       <Menu.Root kind="action" bind:open={menuOpen}>
         <Menu.Trigger>
           {#snippet child({ props: trigger })}

@@ -16,6 +16,8 @@ import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
 import SideBar from './SideBar.svelte';
 import {
+  inboxCount,
+  inboxRows,
   projectMarks,
   RAIL_RECENT,
   railProjects,
@@ -125,11 +127,70 @@ describe('the rail', () => {
   });
 });
 
+describe('the Inbox', () => {
+  const marks: Record<string, ChatMark> = {
+    f: 'failed',
+    r: 'result',
+    r2: 'result',
+    w: 'working',
+    n: 'needsYou',
+  };
+  const inbox = (chats: readonly SessionListItem[], waiting: readonly SessionListItem[]) =>
+    inboxRows({ chats, waiting, mark: (c) => marks[c.session.id] ?? null });
+
+  it('lists what needs the user, what stopped and what finished unread, over every project', () => {
+    const n = chat('n', 'p1', {}, 1);
+    const chats = [
+      chat('w', 'p1', {}, 9),
+      chat('r', 'p2', {}, 5),
+      chat('f', 'p1', {}, 3),
+      chat('r2', 'p1', {}, 7),
+      chat('old', 'p2', { archived: true }, 99),
+      n,
+    ];
+    const list = inbox(chats, [n]);
+    expect(ids(list)).toEqual([
+      'label:needsYou:inbox',
+      'chat:n',
+      'label:stopped:inbox',
+      'chat:f',
+      'label:unread:inbox',
+      'chat:r2',
+      'chat:r',
+    ]);
+    // Every tile has its second line and its project's square.
+    expect(list.filter((r) => r.kind === 'chat').every((r) => r.kind === 'chat' && r.inbox && r.reason)).toBe(
+      true,
+    );
+    expect(rowHeight(list[1] as SideRow)).toBe(46);
+    expect(inboxCount(list)).toEqual({ chats: 4, projects: 2 });
+  });
+
+  it('says that nothing needs the user, and leaves out the groups that have nothing', () => {
+    expect(ids(inbox([chat('w', 'p1')], []))).toEqual(['calm:inbox']);
+    expect(ids(inbox([chat('f', 'p1')], []))).toEqual(['label:stopped:inbox', 'chat:f']);
+    expect(inboxCount(inbox([], []))).toEqual({ chats: 0, projects: 0 });
+  });
+});
+
 describe('the list', () => {
-  it('is every chat of the project, the most recent first, archived ones aside', () => {
-    const chats = [...many(12), chat('gone', 'p1', { archived: true }, 2000), chat('other', 'p2', {}, 3000)];
-    expect(ids(rows(chats))).toEqual(many(12).map((c) => `chat:${c.session.id}`));
-    expect(ids(rows([chat('gone', 'p1', { archived: true })]))).toEqual(['empty:p1']);
+  it('is every chat of the project, the most recent first, archived ones under Archived N', () => {
+    const chats = [
+      ...many(12),
+      chat('gone', 'p1', { archived: true }, 2000),
+      chat('older', 'p1', { archived: true }, 10),
+      chat('theirs', 'p2', { archived: true }, 10),
+      chat('other', 'p2', {}, 3000),
+    ];
+    const list = rows(chats);
+    expect(ids(list)).toEqual([...many(12).map((c) => `chat:${c.session.id}`), 'archived:p1']);
+    expect(list.at(-1)).toMatchObject({ kind: 'archived', count: 2, open: false });
+    // Open, they stand under it, the most recent first.
+    const open = sideRows({ project: ATLAS, chats, pinned: [], mark: () => null, archived: true });
+    expect(ids(open).slice(-3)).toEqual(['archived:p1', 'chat:gone', 'chat:older']);
+    expect(ids(rows([chat('gone', 'p1', { archived: true })]))).toEqual(['empty:p1', 'archived:p1']);
+    // Without archived chats there is no such row.
+    expect(ids(rows(many(1)))).toEqual(['chat:c1']);
   });
 
   it('puts the pinned chats first, in their order, under Pinned, and the others under Chats', () => {

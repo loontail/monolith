@@ -1,6 +1,6 @@
 // What the side bar shows: the projects of its rail (the pinned ones in their order, then the most
-// recently used), and the chats of the one project its list shows, as rows of a few heights, so a
-// list of any length draws only the rows in view. Pure.
+// recently used), and the chats of the one project its list shows, or of every project in its Inbox,
+// as rows of a few heights, so a list of any length draws only the rows in view. Pure.
 
 import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
@@ -103,13 +103,25 @@ export function shownProject(
 
 // ---- The list ----
 
+/** The name of a group of rows: a project's pinned chats and the others; the Inbox's three. */
+export type SideLabel = 'pinned' | 'chats' | 'needsYou' | 'stopped' | 'unread';
+
 /**
  * A row: `id` names it (`data-side-row`). A chat's tile has one line; one that needs the user, or
- * failed, says why on a second.
+ * failed, says why on a second; in the Inbox every tile has the second line (a new result names its
+ * project there). `calm`: the Inbox has nothing. `archived`: how many of the project's chats are
+ * archived, which it shows under it while `open`.
  */
 export type SideRow =
-  | { readonly kind: 'label'; readonly id: string; readonly label: 'pinned' | 'chats' }
-  | { readonly kind: 'missing' | 'empty'; readonly id: string }
+  | { readonly kind: 'label'; readonly id: string; readonly label: SideLabel }
+  | { readonly kind: 'missing' | 'empty' | 'calm'; readonly id: string }
+  | {
+      readonly kind: 'archived';
+      readonly id: string;
+      readonly project: ProjectId;
+      readonly count: number;
+      readonly open: boolean;
+    }
   | {
       readonly kind: 'chat';
       readonly id: string;
@@ -118,8 +130,10 @@ export type SideRow =
       readonly depth: number;
       readonly pinned: boolean;
       readonly mark: ChatMark | null;
-      /** It says why it needs the user, or why it stopped. */
+      /** It has a second line: why it needs the user or stopped, or (in the Inbox) its project. */
       readonly reason: boolean;
+      /** A row of the Inbox: its project's square stands at its end. */
+      readonly inbox: boolean;
     };
 
 export const projectRow = (id: ProjectId): string => `project:${id}`;
@@ -127,11 +141,13 @@ export const chatRow = (id: string): string => `chat:${id}`;
 
 export interface ListInput {
   project: ProjectItem;
-  /** The project's chats; archived ones are left out. */
+  /** The chats; the project's own are listed, its archived ones only while `archived`. */
   chats: readonly SessionListItem[];
   /** Its pinned chats, in their order. */
   pinned: readonly SessionId[];
   mark(chat: SessionListItem): ChatMark | null;
+  /** Its archived chats show under "Archived N". */
+  archived?: boolean;
 }
 
 /** A mark that is said in words on the tile's second line. */
@@ -144,17 +160,21 @@ export function tileOf(
     mark = null,
     depth = 0,
     pinned = false,
-  }: { mark?: ChatMark | null; depth?: number; pinned?: boolean } = {},
+    inbox = false,
+  }: { mark?: ChatMark | null; depth?: number; pinned?: boolean; inbox?: boolean } = {},
 ): Extract<SideRow, { kind: 'chat' }> {
-  return { kind: 'chat', id: chatRow(chat.session.id), chat, depth, pinned, mark, reason: hasReason(mark) };
+  const reason = inbox || hasReason(mark);
+  return { kind: 'chat', id: chatRow(chat.session.id), chat, depth, pinned, mark, reason, inbox };
 }
+
+const byRecent = (a: SessionListItem, b: SessionListItem) => lastActivity(b) - lastActivity(a);
 
 /**
  * The rows of a project's list: a missing folder first, then its pinned chats under "Pinned", then
  * the others, the most recent first with each fork right under the chat it continues ("Chats" only
- * where "Pinned" stands above).
+ * where "Pinned" stands above); at the end "Archived N" when some are, and, while it is open, those.
  */
-export function sideRows({ project, chats, pinned, mark }: ListInput): SideRow[] {
+export function sideRows({ project, chats, pinned, mark, archived = false }: ListInput): SideRow[] {
   const own = chatsByProject(chats).get(project.id) ?? [];
   const rows: SideRow[] = [];
   if (project.missing) rows.push({ kind: 'missing', id: `missing:${project.id}` });
@@ -171,11 +191,72 @@ export function sideRows({ project, chats, pinned, mark }: ListInput): SideRow[]
     rows.push({ kind: 'label', id: `label:chats:${project.id}`, label: 'chats' });
   for (const { chat: item, depth } of nestForks(rest)) rows.push(chat(item, depth, false));
   if (own.length === 0) rows.push({ kind: 'empty', id: `empty:${project.id}` });
+  const gone = chats.filter((c) => c.session.archived && c.session.projectId === project.id).sort(byRecent);
+  if (gone.length > 0) {
+    rows.push({
+      kind: 'archived',
+      id: archivedRow(project.id),
+      project: project.id,
+      count: gone.length,
+      open: archived,
+    });
+    if (archived) for (const { chat: item, depth } of nestForks(gone)) rows.push(chat(item, depth, false));
+  }
   return rows;
 }
 
+export const archivedRow = (id: ProjectId): string => `archived:${id}`;
+
+export interface InboxInput {
+  /** Every chat; archived ones are left out. */
+  chats: readonly SessionListItem[];
+  /** The chats that need the user, the longest wait first (the Inbox's own order). */
+  waiting: readonly SessionListItem[];
+  mark(chat: SessionListItem): ChatMark | null;
+}
+
+/**
+ * The rows of the Inbox in the side bar, over every project: "Needs you" (the longest wait first),
+ * "Stopped" (failed or cut) and "Finished, not read" (a new result), the most recent first in the
+ * last two; a chat stands in one group only. Nothing in any: one row that says so.
+ */
+export function inboxRows({ chats, waiting, mark }: InboxInput): SideRow[] {
+  const rows: SideRow[] = [];
+  const waits = new Set(waiting.map((c) => c.session.id));
+  const rest = chats
+    .filter((c) => !c.session.archived && !waits.has(c.session.id))
+    .map((c) => ({ c, mark: mark(c) }))
+    .sort((a, b) => byRecent(a.c, b.c));
+  const group = (label: SideLabel, list: readonly { c: SessionListItem; mark: ChatMark | null }[]) => {
+    if (list.length === 0) return;
+    rows.push({ kind: 'label', id: `label:${label}:inbox`, label });
+    for (const { c, mark: m } of list) rows.push(tileOf(c, { mark: m, inbox: true }));
+  };
+  group(
+    'needsYou',
+    waiting.filter((c) => !c.session.archived).map((c) => ({ c, mark: 'needsYou' as const })),
+  );
+  group(
+    'stopped',
+    rest.filter((x) => x.mark === 'failed'),
+  );
+  group(
+    'unread',
+    rest.filter((x) => x.mark === 'result'),
+  );
+  if (rows.length === 0) rows.push({ kind: 'calm', id: 'calm:inbox' });
+  return rows;
+}
+
+/** How many chats the Inbox lists, and in how many projects. */
+export function inboxCount(rows: readonly SideRow[]): { chats: number; projects: number } {
+  const chats = rows.filter((r): r is Extract<SideRow, { kind: 'chat' }> => r.kind === 'chat');
+  return { chats: chats.length, projects: new Set(chats.map((r) => r.chat.session.projectId)).size };
+}
+
 /** A row that takes the focus (labels and "No chats yet" are words). */
-export const focusable = (row: SideRow): boolean => row.kind === 'chat' || row.kind === 'missing';
+export const focusable = (row: SideRow): boolean =>
+  row.kind === 'chat' || row.kind === 'missing' || row.kind === 'archived';
 
 // ---- Time ----
 

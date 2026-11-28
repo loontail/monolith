@@ -1,14 +1,17 @@
 <script lang="ts">
-  // The chats of one project, in the side bar or in the list over the window. Rows have a few
-  // heights and only those in view are drawn, with the tab stop, so a list of any length costs the
-  // same. The side bar moves the focus through it.
+  // The chats of one project, or the Inbox's of every project, in the side bar or in the list over
+  // the window. Rows have a few heights and only those in view are drawn, with the tab stop, so a
+  // list of any length costs the same. The side bar moves the focus through it. "Archived N" shows
+  // the project's archived chats under it, or hides them again.
   import { tick } from 'svelte';
   import { ContextMenu, NavRow } from '$lib/components/ui';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { Archive } from '$lib/components/ui/icons';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout, ui } from '$lib/stores';
   import ChatItems from '../chat/ChatItems.svelte';
   import ChatRow from './ChatRow.svelte';
-  import { chatRow, focusable, rowHeight, rowsInView, rowTops, type SideRow } from './side';
+  import { chatRow, focusable, rowHeight, rowsInView, rowTops, type SideLabel, type SideRow } from './side';
+  import { side } from './sideState.svelte';
 
   let {
     rows,
@@ -25,6 +28,14 @@
     onopen?: () => void;
   } = $props();
   const t = i18n.t;
+
+  const LABELS: Readonly<Record<SideLabel, MessageKey>> = {
+    pinned: 'shell.side.pinned',
+    chats: 'shell.side.chats',
+    needsYou: 'inbox.needsYou',
+    stopped: 'shell.side.stopped',
+    unread: 'shell.side.unread',
+  };
 
   let box: HTMLElement | undefined = $state();
   let top = $state(0);
@@ -143,15 +154,31 @@
                     }}
                     data-side-row={row.id}
                   />
+                {:else if row.kind === 'archived'}
+                  <NavRow
+                    icon={Archive}
+                    label={t('shell.side.archived')}
+                    tone="muted"
+                    tabindex={row.id === stop ? 0 : -1}
+                    aria-expanded={row.open}
+                    onclick={() => side.toggleArchived(row.project)}
+                    data-side-row={row.id}
+                  >
+                    {#snippet trailing()}
+                      <span class="shrink-0 text-caption text-faint tabular-nums">{row.count}</span>
+                    {/snippet}
+                  </NavRow>
                 {:else if row.kind === 'label'}
                   <div
                     class="flex h-[26px] items-end px-2.5 pb-1 text-caption text-faint"
                     data-side-label={row.label}
                   >
-                    {t(row.label === 'pinned' ? 'shell.side.pinned' : 'shell.side.chats')}
+                    {t(LABELS[row.label])}
                   </div>
                 {:else}
-                  <div class="flex h-[30px] items-center px-2.5 text-faint">{t('shell.side.noChats')}</div>
+                  <div class="flex h-[30px] items-center px-2.5 text-faint" data-side-empty={row.kind}>
+                    {t(row.kind === 'calm' ? 'inbox.empty' : 'shell.side.noChats')}
+                  </div>
                 {/if}
               </div>
             {/if}

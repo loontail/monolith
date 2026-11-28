@@ -87,6 +87,16 @@ export const openSettings = async (page, section) => {
   if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
+/**
+ * The whole Inbox in the centre (what runs, Stop all): the side bar's Inbox, then its button that
+ * opens it there, unfolded or over the window alike.
+ */
+export const openInbox = async (page) => {
+  const open = page.locator('[data-side-inbox-open]');
+  if ((await open.count()) === 0) await page.locator('[data-side-row="inbox"]').click();
+  await open.click();
+  await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
+};
 /** Link an AI account, from Search. */
 export const openLink = async (page) => {
   await openSearch(page, 'link an ai account');

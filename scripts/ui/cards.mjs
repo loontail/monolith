@@ -2,7 +2,7 @@
 // as the reference draws it, every kind of card in place of the composer, "Always allow…", a reason,
 // a question walked through, a plan and its document, a server's form; the trust dialog; refusals.
 
-import { mock, pause, ref, scrollToTop, startFromHome, typeInComposer } from './lib.mjs';
+import { mock, openInbox, pause, ref, scrollToTop, startFromHome, typeInComposer } from './lib.mjs';
 
 /** Throws unless the window looks as `what` says. */
 const expectThat = async (page, what, check, arg) => {
@@ -199,7 +199,7 @@ export const scenes = {
   'card-hidden': mock('card-hidden,open:m2', async (page) => {
     // Opened from the Inbox: the focus lands on Deny.
     await pause(page, 300);
-    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await openInbox(page);
     await pause(page);
     await page.locator('[data-inbox-row]').first().click();
     await pause(page, 1000);
@@ -242,11 +242,11 @@ export const scenes = {
   'card-session-ended': mock('card-session-ended,open:m2', (page) => pause(page, 600)),
   'inbox-cards': mock('card-permission', async (page) => {
     await pause(page, 300);
-    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await openInbox(page);
     await pause(page);
   }),
   'inbox-open-card': mock('card-elicitation', async (page) => {
-    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await openInbox(page);
     await pause(page);
     await page.locator('[data-inbox-row]').filter({ hasText: 'issue-tracker' }).first().click();
     await pause(page, 1200);

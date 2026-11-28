@@ -2,7 +2,7 @@
 // bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
 // the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
-import { checked, mock, openFirstChat, openPanel, pause, press, ref, same } from './lib.mjs';
+import { checked, mock, openFirstChat, openInbox, openPanel, pause, press, ref, same } from './lib.mjs';
 
 // ---- What the shell measures, as the reference does ----
 
@@ -214,6 +214,37 @@ export const scenes = {
     await page.locator('[data-rail-project="billing-api"]').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
+  }),
+  // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
+  // every project, each tile with its project's square; the whole Inbox one click further.
+  'side-inbox': checked('side-inbox', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-row="inbox"]').click();
+    await pause(page, 500);
+    same('no project’s head', await page.locator('[data-project-head]').count(), 0);
+    const groups = await page
+      .locator('[data-side-list] [data-side-label]')
+      .evaluateAll((all) => all.map((el) => el.dataset.sideLabel));
+    same('its first group', groups[0], 'needsYou');
+    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
+    same('a square on each tile', await page.locator('[data-side-list] [data-chat-project]').count(), tiles);
+    await shot('side-inbox-list');
+    await page.locator('[data-side-inbox-open]').click();
+    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
+    same('it stays beside the whole Inbox', await page.locator('[data-inbox-head]').count(), 1);
+  }),
+  'side-inbox-folded': mock('ref,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-side-toggle]').click();
+    await pause(page, 300);
+    await page.locator('[data-side-row="inbox"]').click();
+    await pause(page, 500);
+  }),
+  // A project's archived chats, under "Archived N" at the end of its list.
+  'side-archived': mock('archived,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-side-row^="archived:"]').first().click();
+    await pause(page, 400);
   }),
   // Nothing is concluded before the lists are read: no tab, an empty centre with its spinner.
   'window-loading': checked('window-loading', 'chats-slow', async (page) => {
@@ -557,7 +588,7 @@ export const scenes = {
     await page.keyboard.press('Control+KeyJ');
     await expectFocusInCard(page, 'from the Git tab');
     for (const id of ['decide', 'invoice', 'invoice']) {
-      await page.getByRole('button', { name: /^Inbox/ }).click();
+      await openInbox(page);
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
@@ -579,7 +610,8 @@ export const scenes = {
     await page.locator('[data-side-failed]').waitFor({ timeout: 10_000 });
     await pause(page, 900);
     await shot('start-failed-home');
-    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await page.locator('[data-side-row="inbox"]').click();
+    await page.locator('[data-side-inbox-open]').click();
     await pause(page, 400);
     await shot('start-failed-inbox');
     await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();
