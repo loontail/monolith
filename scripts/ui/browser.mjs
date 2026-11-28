@@ -102,11 +102,11 @@ const LINK = {
   'the link dialog': { at: '[data-link-dialog]', w: 500, radius: 14 },
   'its address': { at: '[data-link-address]', h: 36, radius: 8 },
 };
-/** Beside the chat: 42 % of the content column, 1168 px wide in the pictures. */
+/** Beside the chat: 42 % of the content column, 1140 px wide in the pictures. */
 const BESIDE = {
   'the chat beside the page': {
     at: '[data-center-view="chat"]:not([inert])',
-    w: 491,
+    w: 479,
   },
 };
 
@@ -387,12 +387,12 @@ export const scenes = {
     'browser-beside-edge',
     'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
     async (page, { shot }) => {
-      // The reference's window: the content column is 1168 px wide.
+      // The reference's window: the content column is 1140 px wide.
       await page.setViewportSize({ width: 1440, height: 900 });
       await arrived(page);
       const chat = page.locator('[data-center-view="chat"]:not([inert])');
       const wide = async () => Math.round((await chat.boundingBox()).width);
-      same('the chat at first', await wide(), 491);
+      same('the chat at first', await wide(), 479);
       const edge = await page.locator('[data-beside-edge]').boundingBox();
       // On the chat's side of the edge: the page is a window of its own over its slot.
       const [x, y] = [edge.x + 1, edge.y + edge.height / 2];
@@ -401,12 +401,12 @@ export const scenes = {
       await page.mouse.move(x + 100, y, { steps: 8 });
       await page.mouse.up();
       await pause(page, 400);
-      same('the chat moved', await wide(), 591);
+      same('the chat moved', await wide(), 579);
       await shot('browser-beside-edge-1-moved');
       const moved = await page.locator('[data-beside-edge]').boundingBox();
       await page.mouse.dblclick(moved.x + 1, y);
       await pause(page, 400);
-      same('the chat put back', await wide(), 491);
+      same('the chat put back', await wide(), 479);
     },
   ),
   // An address longer than the field beside the chat: the rest of it gives way
