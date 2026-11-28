@@ -1,7 +1,8 @@
 <script lang="ts">
   // Who wrote a commit: the ring of the user's profile
   // when the address is one of its, else the person's letters in a colour of the address. One for
-  // the graph, the commit, blame and Settings. The tooltip says the name and the address.
+  // the commit, blame and Settings; the graph draws its own on the lanes (GraphCell). The tooltip
+  // says the name and the address.
   import { ProfileRing } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
