@@ -48,6 +48,12 @@ export const SPACE_PX: Readonly<Record<Space, number>> = { none: 0, joined: 0, l
 /** What a work line says: the work, or why the CLI began by itself. */
 export type WorkWord = 'worked' | 'thought' | { origin: TurnOrigin };
 
+/** What a finished turn took, said in its last line of work. */
+export interface Spent {
+  durationMs: number | null;
+  tokens: number;
+}
+
 /** A line of what happened, between messages. */
 export type LineData =
   | { kind: 'failed'; item: FailedItem }
@@ -79,9 +85,28 @@ export type ViewRow = RowBase &
   (
     | { kind: 'user'; item: UserItem }
     | { kind: 'injected'; item: InjectedItem }
-    | { kind: 'work'; members: readonly string[]; word: WorkWord; open: boolean; opens: boolean }
-    | { kind: 'live'; members: readonly string[]; state: LiveState; open: boolean; opens: boolean }
-    /** A step of opened work; `at`: since the turn began. Each draws its side of the list's border. */
+    /** `spent`: the turn's time and tokens, in the last line of a finished turn. */
+    | {
+        kind: 'work';
+        members: readonly string[];
+        word: WorkWord;
+        open: boolean;
+        opens: boolean;
+        spent: Spent | null;
+      }
+    /** `since`: when the turn began, for its clock. */
+    | {
+        kind: 'live';
+        members: readonly string[];
+        state: LiveState;
+        open: boolean;
+        opens: boolean;
+        since: number | null;
+      }
+    /**
+     * A step of opened work; `at`: since the turn began. The steps stand on one line, which begins
+     * at the `first` and ends at the `last`.
+     */
     | {
         kind: 'step';
         step: Step;
@@ -91,8 +116,8 @@ export type ViewRow = RowBase &
         first: boolean;
         last: boolean;
       }
+    /** A text between the steps: the line runs past it unless it stands before or after them all. */
     | { kind: 'workText'; item: TextItem; first: boolean; last: boolean }
-    | { kind: 'workEnd'; durationMs: number | null; tokens: number; first: boolean; last: boolean }
     | { kind: 'agents'; agents: readonly SubagentItem[] }
     /** `end`: the key of its turn's end. */
     | { kind: 'text'; item: TextItem; end: string | null }
@@ -275,7 +300,7 @@ class Rows {
     this.push({ kind: 'text', key: item.key, space: 'block', item, end: this.#turn.end?.key ?? null });
   }
 
-  /** A line of work with, opened, its steps. `end`: the turn's time and tokens stand under them. */
+  /** A line of work with, opened, its steps. `end`: the line says the turn's time and tokens. */
   line(members: readonly Member[], word: WorkWord, live: LiveState | null = null, end = false): void {
     const keys = members.map((m) => m.key);
     const steps = stepsOf(members.filter((m): m is WorkItem => m.kind !== 'text'));
@@ -288,8 +313,14 @@ class Rows {
       open,
       opens,
     } as const;
-    this.push(live ? { kind: 'live', state: live, ...base } : { kind: 'work', word, ...base });
-    if (open) this.#steps(members, end);
+    const done = end && this.#turn.end?.kind === 'turn' ? this.#turn.end : null;
+    const spent = done ? { durationMs: done.durationMs, tokens: countOnce(done.usage) } : null;
+    this.push(
+      live
+        ? { kind: 'live', state: live, since: this.#start, ...base }
+        : { kind: 'work', word, spent, ...base },
+    );
+    if (open) this.#steps(members);
   }
 
   /** "Started agents", under the work that called them. */
@@ -300,7 +331,7 @@ class Rows {
       this.push({ kind: 'agents', key: `agents:${first.key}`, space: 'block', agents });
   }
 
-  #steps(members: readonly Member[], end: boolean): void {
+  #steps(members: readonly Member[]): void {
     const rows: ViewRow[] = [];
     let run: WorkItem[] = [];
     const flush = () => {
@@ -323,22 +354,14 @@ class Rows {
       });
     }
     flush();
-    const done = this.#turn.end?.kind === 'turn' ? this.#turn.end : null;
-    if (end && done)
-      rows.push({
-        kind: 'workEnd',
-        key: `end:${done.key}`,
-        space: 'joined',
-        durationMs: done.durationMs,
-        tokens: countOnce(done.usage),
-        first: false,
-        last: false,
-      });
+    // The line runs from the first step to the last; a text before or after them stands off it.
+    const from = rows.findIndex((r) => r.kind === 'step');
+    const to = rows.findLastIndex((r) => r.kind === 'step');
     rows.forEach((row, i) => {
       if (!('first' in row)) return;
       if (i === 0) row.space = 'list';
-      row.first = i === 0;
-      row.last = i === rows.length - 1;
+      row.first = from < 0 || i <= from;
+      row.last = to < 0 || i >= to;
       this.push(row);
     });
   }
@@ -459,7 +482,7 @@ function folded(turn: ViewTurn, blocks: readonly Block[], rows: Rows): void {
     if (line) line.word = { origin };
     else entries.unshift({ kind: 'line', members: [], word: { origin } });
   }
-  // The turn's time and tokens stand under its last line.
+  // The turn's time and tokens stand in its last line.
   const last = entries.findLast((e) => e.kind === 'line');
   for (const e of entries) {
     if (e.kind === 'row') rows.push(e.row);
@@ -554,6 +577,7 @@ export function viewRows(input: ViewInput): ViewRow[] {
         members: [],
         open: false,
         opens: false,
+        since: null,
       });
   }
   const first = out[0];

@@ -76,7 +76,7 @@ describe('the rows of finished turns', () => {
       const before = rows;
       open.toggle(['r1']);
       flushSync();
-      expect(rows.map((r) => r.kind).slice(0, 5)).toEqual(['user', 'work', 'step', 'workEnd', 'text']);
+      expect(rows.map((r) => r.kind).slice(0, 5)).toEqual(['user', 'work', 'step', 'text', 'user']);
       const second = rows.findIndex((r) => r.kind === 'user' && r !== rows[0]);
       expect(rows[second]).toBe(before[3]);
       // Closed again: the same rows as before it opened, by content.

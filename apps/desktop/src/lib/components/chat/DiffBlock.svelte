@@ -34,6 +34,8 @@
     max?: number;
     /** So many rows, then "Show all"; null draws all of them, piece by piece. */
     cap?: number | null;
+    /** It stands out of the transcript's ground (a step's details) instead of being set into a card. */
+    lift?: boolean;
   }
 
   let {
@@ -45,6 +47,7 @@
     cut = false,
     max,
     cap = DIFF_ROW_CAP,
+    lift = false,
   }: Props = $props();
   const t = i18n.t;
   const paths = chatPaths();
@@ -87,7 +90,10 @@
   }
 </script>
 
-<section class="overflow-hidden rounded-md border border-line surface-ground" data-diff-block={rows.length}>
+<section
+  class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
+  data-diff-block={rows.length}
+>
   <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
     <!-- The cut name keeps room for the link's focus ring (2 px and its 1 px offset). -->
     <span class="-m-[3px] min-w-0 flex-1 truncate p-[3px] font-mono text-caption">

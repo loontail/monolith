@@ -1,21 +1,25 @@
 <script lang="ts">
   // A stretch of work as one line ("Worked"), opened on a click; a turn the CLI began by itself says
-  // why ("Continued after Trace how a session starts finished", "Ran on schedule").
+  // why ("Continued after Trace how a session starts finished", "Ran on schedule"). The last line of
+  // a finished turn says what the turn took: "Worked 1m 34s · 48k tokens", also folded.
   import { Pressable } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
-  import type { WorkWord } from '$lib/chat/turns';
+  import { formatTook } from '$lib/chat/format';
+  import type { Spent, WorkWord } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
+  import { kTokens } from '$lib/usage/tokens';
 
   interface Props {
     word: WorkWord;
     open: boolean;
     /** There is something to open. */
     opens: boolean;
+    spent?: Spent | null;
     onToggle: () => void;
   }
 
-  let { word, open, opens, onToggle }: Props = $props();
+  let { word, open, opens, spent = null, onToggle }: Props = $props();
   const t = i18n.t;
 
   /** The task whose end began the turn (by its run), in whichever chat knows it. */
@@ -34,11 +38,21 @@
     const name = word.origin.kind === 'task-notification' ? taskName(word.origin.runId) : null;
     return name ? t('work.continuedAfter', { name }) : t('work.continued');
   });
+
+  // No cost: what a subscription bills is not an API price.
+  let meta = $derived.by(() => {
+    if (!spent) return '';
+    const used = kTokens(spent.tokens);
+    return [formatTook(spent.durationMs), used ? t('work.tokens', { tokens: used }) : '']
+      .filter(Boolean)
+      .join(' · ');
+  });
 </script>
 
 {#snippet words()}
   <Check size={16} class="shrink-0" />
   <span class="min-w-0 truncate">{says}</span>
+  {#if meta}<span class="shrink-0 text-faint tabular-nums" data-work-spent>{meta}</span>{/if}
 {/snippet}
 
 {#if opens}

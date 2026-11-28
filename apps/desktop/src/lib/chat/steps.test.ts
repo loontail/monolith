@@ -18,7 +18,9 @@ import {
   stepKeys,
   stepMark,
   stepOpens,
+  stepSince,
   stepsOf,
+  stepTook,
   stepWords,
   type Step,
   type WorkItem,
@@ -442,8 +444,9 @@ describe('thinking times', () => {
     // Thinking nobody can read is a step when it took its time, with that time.
     const [step] = stepsOf([item]);
     if (!step) throw new Error('no step');
-    expect(words(step).word).toBe('Thought');
-    expect(stepFacts(step, i18n.t, null)).toEqual(['0:08']);
+    expect(words(step).word).toBe('Thought for 8s');
+    expect(stepTook(step)).toBe(8400);
+    expect(stepFacts(step, i18n.t, null)).toEqual([]);
     expect(stepOpens(step)).toBeNull();
   });
 });
@@ -526,6 +529,27 @@ describe('a step’s facts, answer and file', () => {
     expect(say('g1')).toEqual(['in 3 files']);
     expect(stepFile(call(tool(t, 'r1')))).toEqual({ path: 'C:\\p\\a.rs', line: 12, find: null });
     expect(stepFile(call(tool(t, 'b1')))).toBeNull();
+  });
+
+  it('says how long a call took, and when one that still runs began', () => {
+    const t = timeline();
+    t.apply(
+      events(
+        started('b1', 'Bash', 'bash', { command: 'cargo test' }),
+        ev('toolCallFinished', {
+          toolUseId: 'b1',
+          result: { text: 'ok', truncated: false, bytes: 2 },
+          durationMs: 42_000,
+        }),
+        started('b2', 'Bash', 'bash', { command: 'cargo build' }),
+      ),
+    );
+    const done = call(tool(t, 'b1'));
+    expect(stepTook(done)).toBe(42_000);
+    expect(stepSince(done)).toBeNull();
+    const running = call(tool(t, 'b2'));
+    expect(stepTook(running)).toBeNull();
+    expect(stepSince(running)).toBe(tool(t, 'b2').startedAt);
   });
 
   it('stands an answered card’s answer before the mark: once, always, or denied', () => {

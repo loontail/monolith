@@ -1,9 +1,11 @@
 <script lang="ts">
   // What an opened step shows: how it was answered or denied, then
   // by its kind an excerpt, the change, a command with its output, links, pictures, its input. The
-  // parts of a kind load with the first step that shows them.
+  // parts of a kind load with the first step that shows them. On the transcript's line (`rail`) it
+  // has no ground of its own: one box under the step holds the whole command, then the whole output.
   import type { Snippet } from 'svelte';
-  import { CodeBlock, Pressable, scrollStop, Tip } from '$lib/components/ui';
+  import { CodeBlock, copied, IconButton, Pressable, scrollStop, Tip } from '$lib/components/ui';
+  import { Check, Copy } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
@@ -32,10 +34,13 @@
     cwd: string | null;
     /** The card that asked about it. */
     entry?: CardEntry | undefined;
+    /** Under a step of the transcript's line, beside it; else in a card's list (the Agents panel). */
+    rail?: boolean;
   }
 
-  let { step, cwd, entry }: Props = $props();
+  let { step, cwd, entry, rail = false }: Props = $props();
   const t = i18n.t;
+  const copy = copied();
 
   let tool = $derived(step.kind === 'call' ? step.item : null);
   let structured = $derived(tool?.result?.structured ?? null);
@@ -118,17 +123,21 @@
 {/snippet}
 
 {#snippet box(content: Snippet)}
-  <div class="overflow-hidden rounded-md border border-line surface-ground">{@render content()}</div>
+  <!-- On the line the box stands out of the transcript's ground; in a card it is set into it. -->
+  <div class={['overflow-hidden rounded-md border border-line', rail ? 'surface-card' : 'surface-ground']}>
+    {@render content()}
+  </div>
 {/snippet}
 
 {#snippet output(item: ToolItem)}
-  <!-- A denied call has no output: its denial or its card's answer says what happened. -->
+  <!-- A denied call has no output: its denial or its card's answer says what happened. A line the
+       box wraps hangs under its own start. -->
   {#if item.phase !== 'running' && !item.denial && !refused}
     {#if body.trim() === ''}
       <p class="px-[13px] py-2.5 text-label text-muted">{t('work.noOutput')}</p>
     {:else}
       <pre
-        class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text focus-inset"
+        class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text [text-indent:2ch_hanging_each-line] focus-inset"
         {@attach scrollStop}
         data-tool-output>{#await import('./cards/OutputText.svelte')}{body}{:then m}<m.default
             text={body}
@@ -143,7 +152,10 @@
 {/snippet}
 
 <div
-  class="grid grid-cols-[minmax(0,1fr)] gap-[11px] border-t border-line surface-detail px-[13px] py-[11px] text-label"
+  class={[
+    'grid grid-cols-[minmax(0,1fr)] text-label',
+    rail ? 'gap-2.5 pt-0.5 pb-2' : 'gap-[11px] border-t border-line surface-detail px-[13px] py-[11px]',
+  ]}
   data-step-details
 >
   {#if record && (record.rule || record.mode || record.note)}
@@ -188,18 +200,25 @@
   {/if}
 
   {#if inside.length > 0 || texts.length > 0}
-    <div class="overflow-hidden rounded-md border border-line surface-card [&>*+*]:border-t" data-inside>
+    <!-- Its own steps stand on a line of their own, under what it said. -->
+    <div class={rail ? 'grid' : 'overflow-hidden rounded-md border border-line surface-card'} data-inside>
       {#each texts as text (text.key)}
-        <div class="px-[13px] py-[9px] text-row"><Markdown blocks={text.blocks} class="md-muted" /></div>
+        <div class={['text-row', rail ? 'pb-1' : 'border-b border-line px-[13px] py-[9px]']}>
+          <Markdown blocks={text.blocks} class="md-muted" />
+        </div>
       {/each}
-      {#each inside as s (s.key)}
-        <StepRow
-          step={s}
-          {cwd}
-          open={opened[s.key] === true}
-          onToggle={() => (opened = { ...opened, [s.key]: opened[s.key] !== true })}
-        />
-      {/each}
+      <div class={rail ? '' : 'px-[13px] py-1'}>
+        {#each inside as s, i (s.key)}
+          <StepRow
+            step={s}
+            {cwd}
+            first={i === 0}
+            last={i === inside.length - 1}
+            open={opened[s.key] === true}
+            onToggle={() => (opened = { ...opened, [s.key]: opened[s.key] !== true })}
+          />
+        {/each}
+      </div>
     </div>
   {/if}
 
@@ -222,6 +241,7 @@
             cut={editFacts(structured)?.cut ?? false}
             cap={null}
             max={420}
+            lift={rail}
           />
         {:else if edits.diffs}
           {#each edits.diffs as diff, i (i)}
@@ -232,6 +252,7 @@
               finished={tool.phase === 'done'}
               cap={null}
               max={420}
+              lift={rail}
             />
           {/each}
         {/if}
@@ -243,7 +264,7 @@
     {:else if excerpt.length > 0 && read && file && tool.result}
       {@const text = tool.result.text}
       {#await import('./cards/ReadCard.svelte') then m}
-        <m.default {text} facts={read} path={file} />
+        <m.default {text} facts={read} path={file} lift={rail} />
       {/await}
     {:else if pdf && file}
       {#await import('./cards/PdfCard.svelte') then m}
@@ -252,10 +273,21 @@
     {:else if tool.toolKind === 'bash' && input}
       {@const command = input.text}
       {#snippet run()}
-        <pre
-          class="mono border-b border-line px-[13px] py-2.5 wrap-anywhere whitespace-pre-wrap select-text last:border-b-0"><VisibleText
-            text={command}
-          /></pre>
+        <div class="relative border-b border-line last:border-b-0">
+          <pre
+            class="mono py-2.5 pr-10 pl-[13px] leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text"><VisibleText
+              text={command}
+            /></pre>
+          <IconButton
+            class="absolute top-1.5 right-1.5"
+            size="xs"
+            label={copy.on ? t('ui.copied') : t('work.copyCommand')}
+            icon={copy.on ? Check : Copy}
+            tip="left"
+            onclick={() => void copy.write(command)}
+            data-copy-command
+          />
+        </div>
         {@render output(tool)}
       {/snippet}
       {@render box(run)}

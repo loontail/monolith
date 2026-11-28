@@ -6,7 +6,7 @@
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { patchOf, readFacts } from './cards';
-import { formatSpan } from './format';
+import { formatTook } from './format';
 import type { DenialItem, SubagentItem, ThinkingItem, ToolItem } from './timeline.svelte';
 import { editCounts, editPath } from './turnFiles';
 import { fetchTarget, groupKind, toolView, verbKey, type ToolView } from './tools';
@@ -148,8 +148,13 @@ export function stepWords(step: Step, t: T, cwd: string | null): StepWords {
     title,
   });
   switch (step.kind) {
-    case 'thought':
-      return say(verbKey('think', step.item.streaming));
+    case 'thought': {
+      // "Thought for 6s": the time is the thought's whole fact, said with it.
+      const took = formatTook(stepTook(step));
+      return took && !step.item.streaming
+        ? { word: t('work.thoughtFor', { time: took }), target: '', title: '' }
+        : say(verbKey('think', step.item.streaming));
+    }
     case 'page': {
       const page = fetchTarget(step.item.input);
       return say(
@@ -223,13 +228,38 @@ export function exitCode(item: ToolItem): number | null {
   return code === 0 ? null : code;
 }
 
-/** What came of it, in a word: lines, files, results, an exit code, how long it thought. */
-export function stepFacts(step: Step, t: T, cwd: string | null): string[] {
+/** How long a finished thought or call took, ms; null where it is not known or it still runs. */
+export function stepTook(step: Step): number | null {
   if (step.kind === 'thought') {
     const { startedAt, endedAt } = step.item;
-    const span = endedAt === null ? 0 : endedAt - startedAt;
-    return span >= 1000 ? [formatSpan(span)] : [];
+    return endedAt === null ? null : Math.max(0, endedAt - startedAt);
   }
+  if (step.kind !== 'call' || step.item.denial || step.item.phase === 'running') return null;
+  return step.item.durationMs;
+}
+
+/**
+ * When a step that runs began (its clock counts from there); null for one that ended, and for a call
+ * that does not run yet: its input is still written, or it waits for the user's answer.
+ */
+export function stepSince(step: Step): number | null {
+  const runs = (item: ToolItem) => item.phase === 'running' && !item.provisional && !item.waiting;
+  switch (step.kind) {
+    case 'thought':
+      return step.item.streaming ? step.item.startedAt : null;
+    case 'group':
+      return step.items.some(runs) ? (step.items[0]?.startedAt ?? null) : null;
+    case 'denial':
+      return null;
+    case 'call':
+      return runs(step.item) ? step.item.startedAt : null;
+    default:
+      return step.item.phase === 'running' ? step.item.startedAt : null;
+  }
+}
+
+/** What came of it, in a word: lines, files, results, an exit code (a thought's time is its word). */
+export function stepFacts(step: Step, t: T, cwd: string | null): string[] {
   if (step.kind !== 'call' || step.item.denial) return [];
   const item = step.item;
   if (item.toolKind === 'read') {

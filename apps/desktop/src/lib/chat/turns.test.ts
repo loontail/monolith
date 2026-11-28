@@ -396,12 +396,18 @@ describe('a running turn', () => {
       'step:call',
       'workText',
       'step:call',
-      'workEnd',
       'text',
       'foot',
     ]);
-    const end = merged.find((r) => r.kind === 'workEnd');
-    expect(end).toMatchObject({ durationMs: 72_000, tokens: 30, last: true });
+    // The line says what the turn took; its steps stand on one line, which runs past the text.
+    expect(merged.find((r) => r.kind === 'work')).toMatchObject({
+      spent: { durationMs: 72_000, tokens: 30 },
+    });
+    expect(merged.filter((r) => 'first' in r).map((r) => 'first' in r && [r.first, r.last])).toEqual([
+      [true, false],
+      [false, false],
+      [false, true],
+    ]);
     // Closing it closes every member.
     open.toggle(['r1', 't:m1:0', 'b1']);
     expect(shape(rows(ended, { open }))).toEqual(['user', 'work:worked', 'text', 'foot']);

@@ -3,18 +3,20 @@
   import { Pressable, Tip } from '$lib/components/ui';
 
   interface Props {
-    /** The id of the words it is called by. */
+    /** The ids of the words it is called by. */
     labelledby: string;
     expanded?: boolean | undefined;
     /** What the row shows only a part of. */
     tip?: string | undefined;
+    /** The tip keeps its line ends. */
+    lines?: boolean;
     onclick: () => void;
   }
 
-  let { labelledby, expanded, tip = '', onclick }: Props = $props();
+  let { labelledby, expanded, tip = '', lines = false, onclick }: Props = $props();
 </script>
 
-<Tip text={tip}>
+<Tip text={tip} {lines}>
   {#snippet children({ props })}
     <Pressable
       {...props}

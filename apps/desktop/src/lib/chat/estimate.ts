@@ -31,11 +31,10 @@ function height(row: ViewRow): number {
     case 'text':
       return row.item.report ? 240 : lines(row.item.text, LINE) * LINE_PX;
     case 'workText':
-      return 19 + lines(row.item.text, LINE) * LINE_PX;
+      return 8 + lines(row.item.text, LINE) * LINE_PX;
     case 'step':
-      return (row.open && row.step.kind !== 'group' ? 220 : 36) + 1;
-    case 'workEnd':
-      return 37;
+      if (row.open && row.step.kind !== 'group') return 220;
+      return row.step.kind === 'thought' ? 26 : 30;
     case 'record':
       return row.record.kind === 'question' ? row.record.rows.length * 62 : 26;
     case 'line':
