@@ -31,13 +31,19 @@ export interface CurrentPhase {
 }
 
 const busy = (a: WorkflowAgents) => a.running + a.queued > 0;
+const allFailed = (a: WorkflowAgents) => a.total > 0 && a.failed === a.total;
+
+/** How many agents finished: done, failed or skipped by the user; not those at work or cut off. */
+export const finishedAgents = (a: WorkflowAgents) => a.total - a.running - a.queued - a.stopped;
 
 /**
  * The phases of a workflow that stands at `run`.
- * - From its progress: a phase whose agents work runs; one whose agents all finished is done, and
- *   so is one before the last phase that had agents (the run went past it); the rest wait. Once
- *   the run completed every phase is done; once it failed or was stopped, a phase it cut off
- *   failed or stopped, and one it never reached stays waiting.
+ * - From its progress: a phase whose agents work runs; one whose every agent failed failed; one
+ *   whose agents all finished (or the user skipped) is done, and so is one before the last phase
+ *   that had agents (the run went past it); the rest wait. Once the run completed every phase is
+ *   done but one whose every agent failed; once it failed or was stopped, a phase it cut off
+ *   (agents still at work, or ended with the run) failed or stopped, and one it never reached
+ *   stays waiting. An agent the user skipped cuts nothing off.
  * - Without progress: the planned phases, all done once the run completed, else unknown.
  */
 export function workflowPhases(
@@ -60,9 +66,9 @@ export function workflowPhases(
     const { agents, startedAt, endedAt } = p;
     const cut = busy(agents) || (ended && agents.stopped > 0);
     let state: PhaseState;
-    if (run === 'done') state = 'done';
+    if (run === 'done') state = allFailed(agents) ? 'failed' : 'done';
     else if (cut) state = !ended ? 'running' : run === 'failed' ? 'failed' : 'stopped';
-    else if (agents.total > 0 && agents.failed === agents.total) state = 'failed';
+    else if (allFailed(agents)) state = 'failed';
     else if (agents.total > 0 || i < last) state = 'done';
     else state = 'pending';
     const timed = state === 'done' && startedAt !== null && endedAt !== null && endedAt >= startedAt;

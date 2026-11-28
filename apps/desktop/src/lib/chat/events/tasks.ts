@@ -33,8 +33,10 @@ export interface WorkflowAgents {
   running: number;
   done: number;
   failed: number;
-  /** Cut off by the run's end, or skipped by the user. */
+  /** Cut off by the run's end. */
   stopped: number;
+  /** Skipped by the user while the run went on. */
+  skipped: number;
 }
 
 /** One phase of a workflow run as its last progress said (the adapter counts its rows). */
@@ -193,6 +195,7 @@ function agentsOf(v: unknown): WorkflowAgents {
     done: n(a?.done),
     failed: n(a?.failed),
     stopped: n(a?.stopped),
+    skipped: n(a?.skipped),
   };
 }
 

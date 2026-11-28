@@ -806,13 +806,16 @@ phase('Clean')`;
         index: i + 1,
         title,
         child: false,
-        agents: { total: done + running + queued, queued, running, done, failed: 0, stopped: 0 },
+        agents: { total: done + running + queued, queued, running, done, failed: 0, stopped: 0, skipped: 0 },
         tokens: 0,
         startedAt: done + running > 0 ? 1_000 * (i + 1) : null,
         endedAt: done > 0 && running + queued === 0 ? 1_000 * (i + 1) + 30_000 : null,
       };
     });
-    return { phases, agents: { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0 } };
+    return {
+      phases,
+      agents: { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0 },
+    };
   };
   const progress = (workflow: Record<string, Value>, lastTool: string | null = null) =>
     ev('taskProgress', {

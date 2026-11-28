@@ -21,7 +21,7 @@ import {
   type NowLine,
   type ScheduleNode,
 } from './model';
-import type { PhaseRow } from './phases';
+import { finishedAgents, type PhaseRow } from './phases';
 
 export type T = (key: MessageKey, params?: Params) => string;
 
@@ -58,22 +58,20 @@ export function nowText(line: NowLine, t: T): string {
 /**
  * What a workflow's phase holds, at its right: while it runs (or where the run cut it off) how many
  * of its agents finished, "3/8 agents" (an agent the user skipped is out of the way); once done how
- * many it had and how long it took, "8 agents · 1:12"; the agents that failed in both. Nothing for
- * a phase that waits or is not known.
+ * many it had and how long it took, "8 agents · 1:12", and a failed one whose every agent finished
+ * how many it had; the agents that failed in all. Nothing for a phase that waits or is not known.
  */
 export function phaseFacts(phase: Pick<PhaseRow, 'state' | 'agents' | 'durationMs'>, t: T): string {
   const a = phase.agents;
   if (phase.state === 'pending' || phase.state === 'unknown' || !a) return '';
   const parts: string[] = [];
-  if (phase.state === 'done') {
-    if (a.total > 0)
+  if (a.total > 0) {
+    const finished = finishedAgents(a);
+    if (phase.state === 'done' || (phase.state !== 'running' && finished === a.total))
       parts.push(
         a.total === 1 ? t('agents.phase.agents.one') : t('agents.phase.agents.many', { count: a.total }),
       );
-  } else if (a.total > 0) {
-    // Where the run cut it off, its cut agents did not finish.
-    const finished = phase.state === 'running' ? a.total - a.running - a.queued : a.done + a.failed;
-    parts.push(t('agents.phase.progress', { finished, total: a.total }));
+    else parts.push(t('agents.phase.progress', { finished, total: a.total }));
   }
   if (a.failed > 0) parts.push(t('agents.phase.failed', { count: a.failed }));
   if (phase.durationMs !== null) parts.push(formatSpan(phase.durationMs));

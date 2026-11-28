@@ -64,7 +64,7 @@ const CHECKLIST: [string, string, 'pending' | 'in_progress' | 'completed'][] = [
 
 /** A workflow's phases as the adapter counts its rows: each title with its [done, running, queued]. */
 export function workflowRows(phases: readonly [string, number, number, number][], start: number): Value {
-  const all = { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0 };
+  const all = { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0 };
   const rows = phases.map(([title, done, running, queued], i) => {
     const total = done + running + queued;
     all.total += total;
@@ -76,7 +76,7 @@ export function workflowRows(phases: readonly [string, number, number, number][]
       index: i + 1,
       title,
       child: false,
-      agents: { total, queued, running, done, failed: 0, stopped: 0 },
+      agents: { total, queued, running, done, failed: 0, stopped: 0, skipped: 0 },
       tokens: done * 18_000 + running * 6_000,
       startedAt: done + running > 0 ? at : null,
       endedAt: done > 0 && running + queued === 0 ? at + 38_000 : null,

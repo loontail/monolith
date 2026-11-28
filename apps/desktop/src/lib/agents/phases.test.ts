@@ -11,8 +11,8 @@ const t = i18n.t;
 const TITLES = ['Clean', 'Review', 'Extract', 'Verify', 'Write'];
 
 const agents = (over: Partial<WorkflowAgents> = {}): WorkflowAgents => {
-  const a = { queued: 0, running: 0, done: 0, failed: 0, stopped: 0, ...over };
-  return { ...a, total: a.queued + a.running + a.done + a.failed + a.stopped };
+  const a = { queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0, ...over };
+  return { ...a, total: a.queued + a.running + a.done + a.failed + a.stopped + a.skipped };
 };
 
 /** The run's list as the adapter counts it: the five phases, with these agents by title. */
@@ -33,7 +33,7 @@ function progress(
   });
   const sum = agents();
   for (const p of phases)
-    for (const k of ['queued', 'running', 'done', 'failed', 'stopped', 'total'] as const)
+    for (const k of ['queued', 'running', 'done', 'failed', 'stopped', 'skipped', 'total'] as const)
       sum[k] += p.agents[k];
   return { phases, agents: sum };
 }
@@ -74,7 +74,7 @@ describe('a workflow’s phases', () => {
     // A phase whose every agent failed failed; a skipped agent does not stop a working run.
     const failing = workflowPhases(
       TITLES,
-      progress({ Clean: { failed: 2 }, Review: { done: 2, stopped: 1 }, Extract: { running: 1 } }),
+      progress({ Clean: { failed: 2 }, Review: { done: 2, skipped: 1 }, Extract: { running: 1 } }),
       'working',
     );
     expect(states(failing)).toEqual(['failed', 'done', 'running', 'pending', 'pending']);
@@ -86,6 +86,16 @@ describe('a workflow’s phases', () => {
     const done = workflowPhases(TITLES, progress({ Clean: { done: 12 }, Review: { running: 1 } }), 'done');
     expect(states(done)).toEqual(['done', 'done', 'done', 'done', 'done']);
     expect(currentPhase(done, 'done')).toBeNull();
+    // A phase whose every agent failed (the script caught it and went on) stays failed.
+    const caught = progress({ Clean: { done: 12 }, Review: { failed: 3 }, Extract: { done: 1 } });
+    expect(states(workflowPhases(TITLES, caught, 'working')).slice(0, 3)).toEqual(['done', 'failed', 'done']);
+    expect(states(workflowPhases(TITLES, caught, 'done'))).toEqual([
+      'done',
+      'failed',
+      'done',
+      'done',
+      'done',
+    ]);
     // The run's end cut its running agents off (`endedWithRun`): stopped, or failed with the run.
     const cut = progress({ Clean: { done: 12 }, Review: { done: 1, stopped: 2 } });
     expect(states(workflowPhases(TITLES, cut, 'stopped'))).toEqual([
@@ -96,6 +106,24 @@ describe('a workflow’s phases', () => {
       'pending',
     ]);
     expect(states(workflowPhases(TITLES, cut, 'failed'))[1]).toBe('failed');
+    // An agent the user skipped long before is no cut: its phase stays done whatever the end.
+    const skipped = progress({
+      Clean: { done: 12 },
+      Review: { done: 2, skipped: 1 },
+      Extract: { stopped: 1 },
+    });
+    expect(states(workflowPhases(TITLES, skipped, 'failed'))).toEqual([
+      'done',
+      'done',
+      'failed',
+      'pending',
+      'pending',
+    ]);
+    expect(states(workflowPhases(TITLES, skipped, 'stopped')).slice(0, 3)).toEqual([
+      'done',
+      'done',
+      'stopped',
+    ]);
   });
 
   it('without progress are the planned ones: done once it completed, else unknown', () => {
@@ -121,6 +149,10 @@ describe('a workflow’s phases', () => {
     expect(row('done', { done: 1 })).toBe('1 agent');
     expect(row('done', {})).toBe('');
     expect(row('stopped', { done: 1, stopped: 2 })).toBe('1/3 agents');
+    // A skipped agent finished as far as the run goes; a phase all of whose agents failed counts them.
+    expect(row('running', { done: 1, skipped: 1, running: 1 })).toBe('2/3 agents');
+    expect(row('failed', { failed: 3 })).toBe('3 agents · 3 failed');
+    expect(row('failed', { done: 1, failed: 1, stopped: 1 })).toBe('2/3 agents · 1 failed');
     expect(row('pending', { queued: 0 })).toBe('');
     expect(row('unknown', null)).toBe('');
   });
