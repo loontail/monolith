@@ -19,9 +19,8 @@ const TITLE = {
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 44, h: 44 },
+  // Every tab, the head and the documents alike.
   tab: { h: 30, radius: 6 },
-  // A document's tab is as high as the title bar: its line lies on the lower edge.
-  'tab-doc': { h: 44 },
   'tab-plus': { w: 37, h: 30, radius: 6 },
 };
 const WINDOW = { ...TITLE, ...SIDE_BAR };
@@ -466,8 +465,9 @@ export const scenes = {
       same('the chat stays first', (await tabIds(page))[0], 'chat');
     },
   ),
-  // A document that is not on screen keeps no room for its close mark: under the pointer the mark
-  // shows over the end of its name, and nothing moves.
+  // Every tab is a pill in the middle of the title bar. A document that is not on screen keeps no
+  // room for its close mark: under the pointer the mark shows at its end on its fill, the name ends
+  // before it, and nothing moves.
   'tabs-hover': checked(
     'tabs-hover',
     'ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml',
@@ -475,8 +475,17 @@ export const scenes = {
       await pause(page, 900);
       const room = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).paddingRight);
       const git = '[data-tab-kind="git"]';
-      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '30px');
-      same('the room of one behind it', await room(git), '10px');
+      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '29px');
+      same('the room of one behind it', await room(git), '11px');
+      const bar = await box(page, '[data-measure="title-bar"]');
+      const tops = await page
+        .locator('[data-tab-strip] [role="tab"]')
+        .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y));
+      same(
+        'in the middle of the title bar',
+        tops.map((y) => Math.round(y - bar.y)),
+        tops.map(() => 7),
+      );
       const strip = await page
         .locator('[data-tab-docs] [role="tab"]')
         .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().x)));
@@ -498,6 +507,9 @@ export const scenes = {
         throw new Error(
           `the mark at ${mark.x}..${mark.x + mark.width} is not at the end of ${after.x}..${after.x + after.width}`,
         );
+      const name = await box(page, `${git} [data-tab-name]`);
+      if (name.x + name.width > mark.x)
+        throw new Error(`the name ends at ${name.x + name.width}, under the mark at ${mark.x}`);
       await page.locator('[data-tab-docs]').screenshot({
         path: out('tabs-hover-docs.png'),
         animations: 'disabled',

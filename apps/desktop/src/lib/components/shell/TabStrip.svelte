@@ -1,10 +1,10 @@
 <script lang="ts">
-  // The tab strip: the project's set on screen. First its head, the chat on screen or the project's
-  // New chat, which never scrolls; a thin line; then the project's documents (files, Git, pages,
-  // plans) and Inbox while it shows, underlined tabs that shrink, then scroll, an edge with tabs
-  // beyond it fading. "+N" says how many are out of view and lists all documents; the + menu comes
-  // last. A drag moves a document, a middle click closes it, a right click opens its menu; one tab
-  // stop, the arrows move along the whole strip.
+  // The tab strip: the project's set on screen, every tab a pill. First its head, the chat on screen
+  // or the project's New chat, which never scrolls; a thin line; then the project's documents (files,
+  // Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond
+  // it fading. "+N" says how many are out of view and lists all documents; the + menu comes last. A
+  // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
+  // arrows move along the whole strip.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, Menu } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
@@ -290,7 +290,7 @@
           {#if docs.length > 0}
             <!-- The head, then what the project has open. -->
             <span
-              class="mr-0.5 ml-2 h-5 w-px shrink-0 self-center bg-line-strong"
+              class="mx-1.5 h-5 w-px shrink-0 self-center bg-line-strong"
               aria-hidden="true"
               data-tab-divider
             ></span>
@@ -298,7 +298,7 @@
               bind:this={list}
               role="none"
               class={cn(
-                'flex min-w-0 items-stretch overflow-hidden',
+                'flex min-w-0 items-stretch gap-0.5 overflow-hidden',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}

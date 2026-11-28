@@ -62,9 +62,13 @@ describe('the strip', () => {
   it('has the head first, a line, then the project’s documents, which scroll', async () => {
     expect(tab('chat').nextElementSibling?.hasAttribute('data-tab-divider')).toBe(true);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // The documents are underlined tabs as high as the title bar; the head is a pill.
-    expect(tab(A).dataset.measure).toBe('tab-doc');
-    expect(tab('chat').dataset.measure).toBe('tab');
+    // Every tab is a pill of one weight, the head and the documents alike.
+    for (const id of ['chat', 'git:p1', A]) {
+      expect(tab(id).dataset.measure).toBe('tab');
+      expect(tab(id).classList).toContain('font-medium');
+    }
+    expect(tab('chat').classList).toContain('bg-selected');
+    expect(tab(A).classList).toContain('hover:bg-hover');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-divider]')).toHaveLength(0);
@@ -141,16 +145,17 @@ describe('a tab', () => {
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
     // The dot stands where the close mark does, on a tab that is not active too, in the mark's room;
-    // a clean tab that is not active keeps none, its mark shows over its end under the pointer.
-    const room = (el: HTMLElement) => el.classList.contains('pr-[30px]');
+    // a clean tab that is not active keeps none: its mark shows under the pointer, and the name
+    // shown ends before it.
+    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
     expect(room(name)).toBe(true);
     expect(name.querySelector('[data-tab-dirty-mark]')).not.toBeNull();
     layout.activate('chat');
     await settle();
     expect([room(name), room(tab(A))]).toEqual([true, false]);
-    expect(tab(A).querySelector('[data-tab-close]')?.parentElement?.className).toContain(
-      'group-hover/tab:flex',
-    );
+    expect(tab(A).querySelector('[data-tab-close]')?.classList).toContain('group-hover/tab:inline-grid');
+    expect(tab(A).querySelector('[data-tab-name]')?.classList).toContain('group-hover/tab:right-[18px]');
+    expect(name.querySelector('[data-tab-name]')?.classList).not.toContain('group-hover/tab:right-[18px]');
     layout.activate(A);
     await settle();
     expect(room(tab(A))).toBe(true);
