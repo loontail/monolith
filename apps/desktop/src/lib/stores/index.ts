@@ -328,10 +328,8 @@ export const chatActions = new ChatActionsStore({
   sendText: (id, text) => sessions.sendText(id, text),
   cancelQueued: (id, itemId) => sessions.activity.cancelQueued(id, itemId),
   openChatId: () => ui.chatId,
-  leave: (id, projectId) => {
-    if (projectId) ui.composerProjectId = projectId;
-    layout.leaveChat(id);
-  },
+  // New chat takes its place at the head of its project's tabs, its composer in that project.
+  leave: (id) => layout.leaveChat(id),
   notify: (kind, text, options) => notices.push(kind, text, options),
   dismissNotice: (id) => notices.dismiss(id),
   t: i18n.t,

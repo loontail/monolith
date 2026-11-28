@@ -28,6 +28,7 @@ import {
   reopenClosed,
   restore,
   retargetTab,
+  showHead,
   startChat,
   showTemp,
   storable,
@@ -117,11 +118,27 @@ describe('the first tab', () => {
     expect(closeTabs(s, [CHAT_TAB])).toBe(s);
   });
 
-  it('carries the project of its chat, and New chat the composer’s', () => {
+  it('carries the set’s project; in the set of no project the chat’s, and New chat the composer’s', () => {
     const projects = { chat: 'p7', composer: 'p8' };
     expect(tabsOf(emptyStrip(), projects)[0]?.projectId).toBe('p8');
+    expect(tabsOf(emptyStrip('p1'), projects)[0]?.projectId).toBe('p1');
     const s = showTemp(startChat(emptyStrip(), 'm1'), 'inbox');
     expect(tabsOf(s, projects).map((t) => t.projectId)).toEqual(['p7', null]);
+    expect(tabsOf({ ...s, projectId: 'p1' }, projects).map((t) => t.projectId)).toEqual(['p1', null]);
+  });
+
+  it('changes from chat to chat and to New chat, keeping its place and the documents', () => {
+    let s = activate(withFiles('a.rs', 'b.rs'), file('a.rs').id);
+    s = sound(showHead(s, 'm2', { stay: true }));
+    expect(s).toMatchObject({ chatId: 'm2', active: file('a.rs').id });
+    expect(names(s)).toEqual(['chat', 'a.rs', 'b.rs']);
+    s = sound(showHead(s, null, { stay: true }));
+    expect(ids(s)).toEqual([NEW_TAB, file('a.rs').id, file('b.rs').id]);
+    // New chat takes the chat's place by recency.
+    expect(s.recent).toEqual([file('a.rs').id, file('b.rs').id, NEW_TAB]);
+    s = sound(showHead(s, 'm3'));
+    expect(s).toMatchObject({ chatId: 'm3', active: CHAT_TAB });
+    expect(showHead(s, 'm3', { stay: true })).toBe(s);
   });
 
   it('takes New chat’s place beside a page without leaving the page', () => {
@@ -445,13 +462,18 @@ describe('a project or chat that is gone', () => {
     expect(dropProject(next, 'p2')).toBe(next);
   });
 
-  it('a chat takes its documents along; its set is sets.ts’s to drop', () => {
+  it('a chat takes its documents along, and New chat takes its place at the head', () => {
     let s = openTab(withFiles('a.rs'), doc('m1'), keep);
     s = sound(dropChat(s, 'm1'));
-    expect(names(s)).toEqual(['chat', 'a.rs']);
-    expect(s.active).toBe(file('a.rs').id);
-    expect(s.chatId).toBe('m1');
+    expect(names(s)).toEqual(['new', 'a.rs']);
+    // Its document was on screen: New chat is.
+    expect(s.active).toBe(NEW_TAB);
+    expect(s.chatId).toBeNull();
     expect(dropChat(s, 'm1')).toBe(s);
+    // A tab of the project on screen stays on screen.
+    const at = sound(dropChat(withFiles('a.rs'), 'm1'));
+    expect(at.active).toBe(file('a.rs').id);
+    expect(at.recent).toEqual([file('a.rs').id, NEW_TAB]);
   });
 
   it('a chat that is not the open one only loses its documents', () => {
@@ -492,8 +514,8 @@ describe('storage', () => {
   const known = { chats: new Set(['m1']), projects: new Set(['p1', 'p2']) };
   const round = (s: Strip) => restore(JSON.parse(JSON.stringify(storable(s))), known);
 
-  it('comes back as it was', () => {
-    let s = withFiles('a.rs');
+  it('comes back as it was, its project and its head too', () => {
+    let s: Strip = { ...withFiles('a.rs'), projectId: 'p1' };
     s = openTab(s, git('p2'), keep);
     s = openTab(s, html('docs/x.html'), keep);
     s = openTab(s, doc('m1'), keep);
@@ -501,6 +523,7 @@ describe('storage', () => {
     s = activate(closeTabs(s, [file('a.rs').id]), gitId('p2'));
     const back = sound(round(s));
     expect(ids(back)).toEqual(ids(s));
+    expect(back).toMatchObject({ projectId: 'p1', chatId: 'm1' });
     expect(back.active).toBe(gitId('p2'));
     expect(back.recent).toEqual(s.recent);
     expect(back.closed.map((t) => t.id)).toEqual([file('a.rs').id]);

@@ -258,11 +258,11 @@ describe('the temporary tab', () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
   });
 
-  it('is not New chat, which shows its own tabs; its close mark goes back to the chat', async () => {
+  it('is not New chat, which heads the project’s tabs; its close mark goes back to the chat', async () => {
     layout.activate(A);
     layout.showNew();
     await settle();
-    expect(ids()).toEqual(['new']);
+    expect(ids()).toEqual(['new', 'git:p1', A]);
     await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });

@@ -77,8 +77,18 @@ export class UiStore {
   agentKey = $state.raw<{ chatId: SessionId; key: string } | null>(null);
   /** Several agents were asked for: the list points them out once. */
   agentsAsked = $state.raw<{ chatId: SessionId; keys: readonly string[] } | null>(null);
-  /** The project New chat starts a chat in, when the user picked one. */
-  composerProjectId = $state<ProjectId | null>(null);
+  #composer = $state<ProjectId | null>(null);
+  /**
+   * The project New chat starts a chat in, when the user picked one (or New chat showed in it). While
+   * New chat is the head on screen its project's tabs come with it.
+   */
+  get composerProjectId(): ProjectId | null {
+    return this.#composer;
+  }
+  set composerProjectId(id: ProjectId | null) {
+    this.#composer = id;
+    if (id !== null) this.#layout.moveNew(id);
+  }
   /** A terminal has the keyboard focus: its keys belong to the program in it. */
   terminalFocused = $state(false);
   expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
@@ -168,24 +178,29 @@ export class UiStore {
 
   // ---- Moves ----
 
-  /** The chat of the tabs on screen. */
+  /** The head chat of the tabs on screen. */
   get chatId(): SessionId | null {
     return this.#layout.chatId;
   }
 
-  /** New chat with its own tabs, in `projectId` when given. */
+  /**
+   * New chat at the head of a project's tabs: `projectId`'s, else the project's whose tabs are on
+   * screen.
+   */
   newChat(projectId?: ProjectId | null): void {
-    if (projectId) this.composerProjectId = projectId;
-    this.#layout.showNew();
+    this.#layout.showNew(projectId ?? null);
+    // Its composer starts a chat in the project whose tabs it heads.
+    const shown = this.#layout.setProject;
+    if (shown !== null) this.#composer = shown;
   }
 
-  /** A chat with its own tabs. */
+  /** A chat at the head of its project's tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
     this.#layout.showChat(id, projectId);
     this.#expand(projectId);
   }
 
-  /** The chat New chat started: what was opened in New chat is its own from here on. */
+  /** The chat New chat started takes its place at the head of the project's tabs. */
   chatStarted(id: SessionId, projectId: ProjectId): void {
     this.#layout.startChat(id, projectId);
     this.#expand(projectId);
