@@ -2,10 +2,10 @@
 // turn's clock, a step that waits, a provisional "Writing" step, a denied step with its reason and
 // hidden characters, an edit group, the steps on their line (signs, times, exit codes, thoughts, the
 // opened command), the lines that ask approvals again, a withdrawn answer, the foot, and a fresh
-// view per chat.
+// view per chat. The clocks read a still time.
 
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
@@ -66,11 +66,22 @@ const work = (t: ChatTimeline): WorkItem[] =>
 const step = (s: Step, open = false) =>
   render(StepRow, { props: { step: s, cwd: 'C:\\p', open, onToggle: noop } }).body;
 const call = (item: ToolItem): Step => ({ kind: 'call', key: item.key, item });
+/** The clocks read a still time: a slow run cannot add a second. */
+const NOW = 1_800_000_000_000;
+const stillClock = () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+};
 
 describe('the live line (2.6)', () => {
+  stillClock();
+
   it('says what runs in words, then how long the turn runs; no tokens', () => {
     const session = new LiveSession('s1', (run) => run());
-    const since = Date.now() - 14_000;
+    const since = NOW - 14_000;
     const t = timeline(
       ev('userPrompt', { text: 'go' }, { ts: since }),
       ev('toolCallStarted', {
@@ -104,7 +115,7 @@ describe('the live line (2.6)', () => {
   it('says all of a command whose first line it shows', () => {
     const session = new LiveSession('s1', (run) => run());
     const t = timeline(
-      ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 }),
+      ev('userPrompt', { text: 'go' }, { ts: NOW - 14_000 }),
       ev('toolCallStarted', {
         toolUseId: 'b2',
         name: 'Bash',
@@ -259,6 +270,7 @@ describe('steps', () => {
 });
 
 describe('the steps on their line', () => {
+  stillClock();
   const bash = (id: string, command: string, at: number) =>
     ev('toolCallStarted', { toolUseId: id, name: 'Bash', kind: 'bash', input: { command } }, { ts: at });
   const sign = (html: string) => /<span[^>]*data-step-sign[^>]*>([\s\S]*?)<\/span>/u.exec(html)?.[0] ?? '';
@@ -298,7 +310,7 @@ describe('the steps on their line', () => {
   });
 
   it('a step that runs counts its own time, its sign a spinner', () => {
-    const t = timeline(bash('b1', 'cargo test', Date.now() - 14_000));
+    const t = timeline(bash('b1', 'cargo test', NOW - 14_000));
     const html = step(call(t.get('b1') as ToolItem));
     expect(textOf(html)).toBe('Running cargo test 14s');
     expect(html).toContain('shimmer');
