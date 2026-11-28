@@ -1,5 +1,6 @@
 // The views of one file: a diff's rows, folds, picked lines
-// and their keys, its windowing; Blame's runs; a conflict's cards, what they take, and Mark resolved.
+// and their keys, its windowing; a conflict's cards, what they take, and Mark resolved; a file in place of
+// the graph, its pills and its history.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -22,14 +23,14 @@ import {
   fakeGitApi,
   fileDiff,
   ok,
-  OID,
   refused,
   REPO_ID,
   repoDetail,
   repoList,
   repoView,
 } from '$lib/git/fake';
-import BlameOf from './BlameView.svelte';
+import { app, layout } from '$lib/stores';
+import { project as testProject } from '$lib/testing';
 import CentreOf from './CentreFile.svelte';
 import HarnessOf from './CentreHarness.svelte';
 import ConflictOf from './ConflictView.svelte';
@@ -39,7 +40,6 @@ import ImageOf from './ImageDiff.svelte';
 /** The views as the page mounts them: by their props. */
 type View = Component<Record<string, unknown>>;
 const DiffView = DiffOf as unknown as View;
-const BlameView = BlameOf as unknown as View;
 const ConflictView = ConflictOf as unknown as View;
 const ImageView = ImageOf as unknown as View;
 const CentreFile = CentreOf as unknown as View;
@@ -309,102 +309,6 @@ describe('a diff (2.4, 2.7)', () => {
   });
 });
 
-describe('Blame (2.7)', () => {
-  it('says who wrote a run once, and nothing on uncommitted lines', async () => {
-    const commit = (id: string, name: string) => ({
-      id: id.repeat(40),
-      author: { name, email: `${name}@example.invalid` },
-      time: Date.now() - 3 * 86_400_000,
-      summary: `By ${name}`,
-      uncommitted: false,
-    });
-    // Made before the view reads the clock: their age is 3 days and some milliseconds, never under.
-    const commits = [commit('a', 'Sam Reed'), commit('b', 'Kim'), { ...commit('0', ''), uncommitted: true }];
-    await withApi({
-      gitBlob: () => ok(new TextEncoder().encode('a\nb\nc\nd\n').buffer as ArrayBuffer),
-      gitBlame: () => ok({ commits, lines: [0, 0, 1, 2], truncated: false }),
-    });
-    show(BlameView, { repoId: REPO_ID, path: 'a.rs', rev: OID });
-    await settle();
-    expect(all('[data-git-blame-who]').map((b) => b.textContent?.trim())).toEqual(['Sam 3 d', 'Kim 3 d']);
-    expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe('4');
-  });
-
-  it('draws only the lines on screen of a file of 5 000, and goes to its end with the keys', async () => {
-    const n = 5_000;
-    const text = Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
-    const commits = ['a', 'b', 'c'].map((id, i) => ({
-      id: id.repeat(40),
-      author: { name: `Author${i}`, email: `a${i}@example.invalid` },
-      time: Date.now() - (i + 1) * 86_400_000,
-      summary: `Commit ${id}`,
-      uncommitted: false,
-    }));
-    await withApi({
-      gitBlob: () => ok(new TextEncoder().encode(text).buffer as ArrayBuffer),
-      // Runs of 7 lines by turns.
-      gitBlame: () =>
-        ok({ commits, lines: Array.from({ length: n }, (_, i) => Math.floor(i / 7) % 3), truncated: false }),
-    });
-    show(BlameView, { repoId: REPO_ID, path: 'big.rs', rev: OID });
-    await settle();
-    expect($('[data-git-blame-lines]').dataset.gitBlameLines).toBe(String(n));
-    expect(all('[data-line]').length).toBeLessThanOrEqual(120);
-    $('[data-git-blame-lines]').focus();
-    await press('End');
-    await settle();
-    expect(document.activeElement?.getAttribute('data-line')).toBe(String(n));
-    expect(document.activeElement?.textContent).toContain(`line ${n}`);
-  });
-
-  it('reads the saved file again when it was written, also when its counts stay', async () => {
-    const commit = {
-      id: 'c'.repeat(40),
-      author: { name: 'Sam', email: 'sam@example.invalid' },
-      time: Date.now() - 86_400_000,
-      summary: 'x',
-      uncommitted: false,
-    };
-    let blames = 0;
-    await withApi({
-      gitBlame: () => {
-        blames++;
-        return ok({ commits: [commit], lines: [0, 0], truncated: false });
-      },
-      gitBlob: () => ok(new TextEncoder().encode('a\nb\n').buffer as ArrayBuffer),
-    });
-    const repo = git.repo(REPO_ID);
-    const entry = change('a.rs', { added: 1, removed: 1 });
-    repo?.take(repoDetail({ files: [entry] }));
-    // At a commit nothing changes it; the saved file is what a write changes.
-    show(BlameView, { repoId: REPO_ID, path: 'a.rs', rev: OID });
-    await settle();
-    const before = blames;
-    repo?.take(repoDetail({ files: [entry] }));
-    await settle();
-    expect(blames).toBe(before);
-    await cleanup();
-    // The saved text is not found here: Blame itself is what is counted.
-    const target = { scope: { kind: 'project', id: 'p' }, base: 'C:\\src\\atlas', path: 'a.rs' };
-    show(BlameView, { repoId: REPO_ID, path: 'a.rs', target });
-    await settle();
-    const shown = blames;
-    repo?.take(repoDetail({ files: [entry] }));
-    await settle();
-    expect(blames).toBe(shown + 1);
-  });
-
-  it('says that a file is not committed yet', async () => {
-    await withApi({
-      gitBlame: () =>
-        Promise.resolve({ status: 'error', error: { kind: 'refused', code: 'notTracked', message: 'x' } }),
-    });
-    show(BlameView, { repoId: REPO_ID, path: 'a.rs', rev: OID });
-    await settle();
-    expect(document.body.textContent).toContain('This file is not committed yet.');
-  });
-});
-
 describe('a conflict (2.10)', () => {
   const TEXT = [
     'top',
@@ -647,9 +551,10 @@ describe('a file in the centre (2.7)', () => {
     expect(all('[data-git-history-row][aria-current="true"]')).toHaveLength(1);
   });
 
-  it('leaves out what does not apply: the layout of a picture, Blame and History of a submodule', async () => {
+  it('leaves out what does not apply: the layout and Blame of a picture, the pills of a submodule', async () => {
     const said = async (diff: FileDiff) => {
       await withApi({ gitDiff: () => ok(diff) });
+      app.projects = [testProject(`views-${project}`, 'atlas', { path: 'C:\\src\\atlas' })];
       const repo = git.repo(REPO_ID);
       if (!repo) throw new Error('no repository');
       repo.open({ kind: 'unstaged', path: diff.path, from: null });
@@ -657,20 +562,21 @@ describe('a file in the centre (2.7)', () => {
       await settle();
       const out = {
         layout: all('[role="radio"]').length,
-        blame: all('[data-git-centre="blame"]').length,
+        pills: all('[data-git-centre]').map((b) => b.dataset.gitCentre),
       };
       await cleanup();
+      app.projects = [];
       return out;
     };
-    expect(await said(drawn())).toEqual({ layout: 2, blame: 1 });
+    expect(await said(drawn())).toEqual({ layout: 2, pills: ['edit', 'blame', 'history'] });
     expect(await said(fileDiff({ path: 'logo.png', what: 'binary', image: true, newSize: 3 }))).toEqual({
       layout: 0,
-      blame: 1,
+      pills: ['preview', 'history'],
     });
     const submodule = { from: 'a'.repeat(40), to: 'b'.repeat(40), dirty: false };
     expect(await said(fileDiff({ path: 'proto', what: 'submodule', submodule }))).toEqual({
       layout: 0,
-      blame: 0,
+      pills: [],
     });
   });
 
@@ -741,15 +647,40 @@ describe('a file in the centre (2.7)', () => {
     expect(all('[data-git-submodule]'), 'the parent’s view closed').toHaveLength(0);
   });
 
-  it('shows no layout as chosen while Blame shows, and Unified goes back to the diff', async () => {
-    await withApi({ gitDiff: () => ok(drawn()) });
+  it('opens Edit and Blame in the file’s own tab, and History in its place without the layout', async () => {
+    await withApi({
+      gitDiff: () => ok(drawn()),
+      gitFileHistory: () => ok({ rows: rowsOf(0, 3), more: false }),
+    });
+    const projectId = `views-${project}`;
+    app.projects = [testProject(projectId, 'atlas', { path: 'C:\\src\\atlas' })];
     const repo = git.repo(REPO_ID);
     if (!repo) throw new Error('no repository');
-    repo.open({ kind: 'unstaged', path: 'session.rs', from: null }, 'blame');
-    show(CentreFile, { projectId: `views-${project}`, repo, centre: repo.centre, onclose: () => {} });
+    repo.open({ kind: 'unstaged', path: 'session.rs', from: null });
+    show(CentreFile, {
+      projectId,
+      repo,
+      get centre() {
+        return repo.centre;
+      },
+      onclose: () => {},
+    });
     await settle();
-    expect(all('[role="radio"][aria-checked="true"]')).toHaveLength(0);
-    await click(all('[role="radio"]').find((r) => r.textContent?.trim() === 'Unified') as HTMLElement);
+    await click($('[data-git-centre="blame"]'));
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'blame', preview: false });
+    expect(layout.active.target?.path).toBe('session.rs');
+    await click($('[data-git-centre="edit"]'));
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
+    // History shows here, without Unified or Split; again, and the diff is back.
+    await click($('[data-git-centre="history"]'));
+    await settle();
+    expect(repo.centre?.mode).toBe('history');
+    expect(all('[data-git-layout]')).toHaveLength(0);
+    await click($('[data-git-centre="history"]'));
+    await settle();
     expect(repo.centre?.mode).toBe('diff');
+    expect(all('[data-git-layout]')).toHaveLength(1);
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    app.projects = [];
   });
 });

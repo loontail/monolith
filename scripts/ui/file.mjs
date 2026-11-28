@@ -1,5 +1,6 @@
 // Scenes of a file's tab: the drawn screen,
-// its header, popover, strips, find bar, menu, modes and states, over the dev mocks' world `ref`.
+// its header, popover, strips, find bar, menu, modes (Blame, History) and states, over
+// the dev mocks' world `ref`.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -66,7 +67,13 @@ export const scenes = {
   }),
   ...ref('chd', {
     run: async (page) => {
-      await page.getByRole('tab', { name: 'Diff' }).click();
+      // A row of the Changes panel opens the file's Diff, which has no pill of its own.
+      await page
+        .locator('[data-git-pane="panel"] [data-file-row]', { hasText: 'session.rs' })
+        .first()
+        .locator('button')
+        .first()
+        .click();
       await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
       await pause(page, 400);
     },
@@ -123,23 +130,42 @@ export const scenes = {
     await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
     await pause(page, 600);
   }),
-  'file-blame': mock(FLAGS, async (page) => {
+  // Blame: the editor, with who wrote each run left of the numbers, and a commit's card on hover.
+  'file-blame': mock(FLAGS, async (page, { shot }) => {
+    await editor(page);
     await page.getByRole('tab', { name: 'Blame' }).click();
-    await page.locator('[data-file-tab] [data-git-blame-lines]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+    if ((await page.locator('[data-file-tab] .cm-content').getAttribute('contenteditable')) !== 'true')
+      throw new Error('Blame is not the editor');
     await pause(page, 400);
-  }),
-  'file-diff-none': mock(at('crates/runtime/src/lifecycle.rs'), async (page) => {
-    await page.getByRole('tab', { name: 'Diff' }).click();
-    await page.locator('[data-file-mode="diff"] [data-state-view]').waitFor({ timeout: 10_000 });
+    await shot('lines');
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
+    await page.locator('[data-git-blame-card]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
-  // No repository: the state whose Create repository makes the project's folder one.
-  'file-diff-norepo': mock(`${FLAGS},git-none`, async (page) => {
-    await page.getByRole('tab', { name: 'Diff' }).click();
-    await page.getByText('No repository in this folder').waitFor({ timeout: 10_000 });
+  // History: the commits that changed the file, and what one of them changed in it.
+  'file-history': mock(FLAGS, async (page, { shot }) => {
+    await editor(page);
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await shot('list');
+    await page.locator('[data-file-history] [data-git-history-row]').nth(1).click();
+    await page.locator('[data-file-history] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  }),
+  // No repository: Blame's strip, whose Create repository makes the project's folder one.
+  'file-blame-norepo': mock(`${FLAGS},git-none`, async (page) => {
+    await editor(page);
+    await page.getByRole('tab', { name: 'Blame' }).click();
+    await page
+      .locator('[data-file-blame-strip]', { hasText: 'No repository in this folder' })
+      .waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Create repository' }).click();
-    // The file is looked up again: the new repository's diff of it shows.
-    await page.locator('[data-file-tab] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
+    // The file is looked up again: in the new repository nothing of it is committed yet.
+    await page
+      .locator('[data-file-blame-strip]', { hasText: 'This file is not committed yet.' })
+      .waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
@@ -301,13 +327,13 @@ export const scenes = {
     },
   ),
 
-  // Leaving the text saves what was typed: Diff and Blame show the file as it is on disk.
+  // Leaving the text saves what was typed: History shows the file as it is on disk.
   'file-leave-edit': mock(FLAGS, async (page) => {
     await editor(page);
     await type(page, '\n// mine');
     await page.locator('[data-tab-dirty]').waitFor();
-    await page.getByRole('tab', { name: 'Diff' }).click();
-    await page.locator('[data-file-tab] [data-git-diff]').waitFor({ timeout: 10_000 });
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.locator('[data-file-tab] [data-file-history]').waitFor({ timeout: 10_000 });
     await page.locator('[data-tab-dirty]').waitFor({ state: 'detached', timeout: 5_000 });
     if (await page.locator('[data-file-strip]').count()) throw new Error('a strip over a saved file');
   }),

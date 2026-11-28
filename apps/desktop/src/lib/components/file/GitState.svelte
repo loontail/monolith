@@ -1,7 +1,8 @@
 <script lang="ts" module>
   import type { FolderState } from '$lib/git/api';
+  import type { MessageKey } from '$lib/i18n/index.svelte';
 
-  /** What a file's Diff or Blame knows of its repository before git's view shows. */
+  /** What a file's Diff or History knows of its repository before git's view shows. */
   export type GitFileState =
     | { kind: 'reading' }
     /** The folder has no repository to read it from. */
@@ -9,15 +10,28 @@
     /** The file's root is gone. */
     | { kind: 'gone' }
     | { kind: 'failed'; message: string };
+
+  /** What a folder without a repository to read says. */
+  export const FOLDER_TEXT: Readonly<Record<FolderState['state'], MessageKey>> = {
+    ok: 'file.git.none',
+    none: 'file.git.none',
+    missing: 'file.state.gone',
+    refused: 'file.state.refused',
+    notTrusted: 'file.git.notTrusted',
+    bare: 'file.git.broken',
+    gitMissing: 'file.git.missing',
+    gitTooOld: 'file.git.old',
+    broken: 'file.git.broken',
+  };
 </script>
 
 <script lang="ts">
-  // What stands in a file's Diff or Blame while git has no view of it, and why: the folder states,
-  // with "Create repository" where the file is in the project's own folder.
+  // What stands in a file's Diff or History while git has no view of it, and why: the folder
+  // states, with "Create repository" where the file is in the project's own folder.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { GitError } from '$lib/git/api';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo } from '$lib/ipc/bindings';
   import RefusedFolder from '../files/RefusedFolder.svelte';
 
@@ -36,18 +50,6 @@
 
   /** A spinner only for what takes a moment. */
   const WAIT_MS = 150;
-
-  const FOLDER: Readonly<Record<FolderState['state'], MessageKey>> = {
-    ok: 'file.git.none',
-    none: 'file.git.none',
-    missing: 'file.state.gone',
-    refused: 'file.state.refused',
-    notTrusted: 'file.git.notTrusted',
-    bare: 'file.git.broken',
-    gitMissing: 'file.git.missing',
-    gitTooOld: 'file.git.old',
-    broken: 'file.git.broken',
-  };
 
   let late = $state(false);
   $effect(() => {
@@ -94,7 +96,7 @@
   {:else}
     <EmptyState
       scale="page"
-      text={t(FOLDER[folder.state])}
+      text={t(FOLDER_TEXT[folder.state])}
       details={folder.state === 'broken' ? folder.detail : undefined}
       actions={again}
     />

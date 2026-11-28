@@ -1,7 +1,9 @@
 // What a file's tab can show of it, and what it opens in:
-// Preview, Edit, Diff and Blame, decided from the name with the core's kind and size when known. The
-// mode the user last picked by a chip for an extension wins over the table (a per-window
-// convenience); an HTML file always opens as a page.
+// Preview, Edit, Blame and History, decided from the name with the core's kind and size when known;
+// Blame is Edit with who wrote each line beside it. Diff is no chip: a row of the Git area or of a
+// chat's changes opens it, and a file in conflict has it as Merge. The mode the user last picked by a
+// chip for an extension wins over the table (a per-window convenience); an HTML file always opens as
+// a page.
 
 import type { FsStat } from '$lib/ipc/bindings';
 import type { FileMode } from '$lib/layout/strip';
@@ -10,26 +12,35 @@ import type { DocStatus } from './store.svelte';
 
 type Stat = Pick<FsStat, 'kind' | 'size'> | null;
 
-/** Text that is read as well as written: its views, in the order of the chips. */
-const ALL: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame'];
-const TEXT: readonly FileMode[] = ['edit', 'diff', 'blame'];
+/** Every mode, in the order of the chips (Merge, a file in conflict's Diff, stands after Edit). */
+const ORDER: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame', 'history'];
+/** Text that is read as well as written: its chips. */
+const ALL: readonly FileMode[] = ['preview', 'edit', 'blame', 'history'];
+const TEXT: readonly FileMode[] = ['edit', 'blame', 'history'];
 
 /** A picture the window draws itself: its Diff is the old and the new one side by side. */
 export function isPicture(name: string, stat: Stat): boolean {
   return viewerOf(name, stat) === 'image';
 }
 
+/** The file is text, which Edit and Blame show; else it has its preview. */
+export function isText(name: string, stat: Stat): boolean {
+  const viewer = viewerOf(name, stat);
+  return viewer === null || (viewer !== 'cad' && hasSource(viewer, name));
+}
+
+/** The editor shows in this mode: Blame is Edit with who wrote each line. */
+export const editorMode = (mode: FileMode | undefined): boolean => mode === 'edit' || mode === 'blame';
+
 /**
- * The views of a file, in the order of the chips; one that is not text has its preview only, and a
- * picture a repository holds (`held`) its Diff beside it.
+ * The chips of a file, in their order; one that is not text has its preview, and its History beside
+ * it where a repository holds it (`held`).
  */
 export function modesOf(name: string, stat: Stat, held = false): readonly FileMode[] {
-  const viewer = viewerOf(name, stat);
-  const text = viewer === null || (viewer !== 'cad' && hasSource(viewer, name));
-  if (!text) return held && viewer === 'image' ? ['preview', 'diff'] : ['preview'];
+  if (!isText(name, stat)) return held ? ['preview', 'history'] : ['preview'];
   // Read line by line, never as a whole.
   if ((stat?.size ?? 0) > LARGE_TEXT) return ['edit'];
-  return viewer !== null || hasTree(name, stat?.size) ? ALL : TEXT;
+  return viewerOf(name, stat) !== null || hasTree(name, stat?.size) ? ALL : TEXT;
 }
 
 /** What a file opens in; `hasLine`: at a place in its text. */
@@ -46,7 +57,7 @@ export function defaultMode(name: string, stat: Stat, hasLine: boolean): FileMod
 
 export interface FileView {
   mode: FileMode;
-  /** The chips, in their order. */
+  /** The chips, in their order; Diff is among them only as Merge. */
   modes: readonly FileMode[];
 }
 
@@ -57,11 +68,14 @@ export function fileView(of: {
   /** What reading its text came to. */
   status: DocStatus;
   asked: FileMode | undefined;
-  /** A repository holds the file (a picture has its Diff then). */
+  /** A repository holds the file (one that is not text has its History then). */
   held?: boolean;
+  /** The file is in conflict: its Diff is a chip, Merge. */
+  merge?: boolean;
 }): FileView {
   // The text turned out to be bytes, or too long to edit.
-  if (of.status === 'binary') return { mode: 'preview', modes: ['preview'] };
+  if (of.status === 'binary')
+    return { mode: 'preview', modes: of.held ? ['preview', 'history'] : ['preview'] };
   if (of.status === 'tooLarge') return { mode: 'edit', modes: ['edit'] };
   const modes = modesOf(of.name, of.stat, of.held);
   // A text found to be over 20 MB is read line by line in Edit alone (2.5): a preview its name chose
@@ -70,8 +84,10 @@ export function fileView(of: {
   const asked = large && of.asked === 'preview' ? undefined : of.asked;
   const kind = defaultMode(of.name, of.stat, false);
   const mode = asked ?? (kind === 'browser' ? 'edit' : kind);
-  // Text that is asked for where only a preview is offered ("Open as text").
-  return { mode, modes: modes.includes(mode) ? modes : ALL.filter((m) => m === mode || modes.includes(m)) };
+  const merge = of.merge === true && modes.includes('edit');
+  // Text that is asked for where only a preview is offered ("Open as text"); a Diff is no chip.
+  const chip = (m: FileMode) => (m === 'diff' ? merge : m === mode || modes.includes(m));
+  return { mode, modes: ORDER.filter(chip) };
 }
 
 // ---- The mode picked last, by extension ----

@@ -1,13 +1,13 @@
 // A file's tab in a DOM: what its strip, its popover, its find bar and
-// the Git area's Diff and Blame in it, with their states, do with the keys and the clicks. The scenes
-// of scripts/ui/file.mjs show how they look.
+// the Git area's Diff, Blame and History in it, with their states, do with the keys and the clicks.
+// The scenes of scripts/ui/file.mjs show how they look.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok as gitOk, repoDetail, repoList, repoView } from '$lib/git/fake';
+import { fakeGitApi, fileDiff, ok as gitOk, REPO_ID, repoDetail, repoList, repoView } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout } from '$lib/stores';
@@ -20,8 +20,8 @@ import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import CodeEditor from './CodeEditor.svelte';
-import FileBlame from './FileBlame.svelte';
 import FileDiff from './FileDiff.svelte';
+import FileLog from './FileLog.svelte';
 import FilePopover from './FilePopover.svelte';
 import FileStrip from './FileStrip.svelte';
 import FileTab from './FileTab.svelte';
@@ -85,6 +85,8 @@ async function tabOf(path: string, load = true): Promise<{ tab: TabRef; doc: Fil
 }
 
 const open = () => layout.tabs.map((t) => t.id);
+/** The tab as the strip has it now (a patch makes a new one). */
+const current = (id: string) => layout.tabs.find((t) => t.id === id) as TabRef;
 
 /** `show` for a component whose props are an interface of its own. */
 const mountOf = <P extends object>(component: Component<P>, props: P) =>
@@ -323,7 +325,7 @@ describe('the tab of a file', () => {
   });
 });
 
-describe('a picture’s chips', () => {
+describe('a picture’s pills', () => {
   // The header has no width here, so its chips are the one chip with the others in its menu.
   const chips = async (): Promise<string[]> => {
     const one = document.querySelector<HTMLElement>('[data-file-tab] [data-measure="chips"]');
@@ -346,11 +348,11 @@ describe('a picture’s chips', () => {
     return seen;
   };
 
-  it('are Preview and Diff where a repository holds it, and none elsewhere', async () => {
+  it('are Preview and History where a repository holds it, and none elsewhere', async () => {
     const listed = () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] }));
     useGitApi(fakeGitApi({ gitRepos: listed, gitLocate: nowhere }));
     await git.rescan('p1');
-    expect(await shown()).toEqual(['Preview', 'Diff']);
+    expect(await shown()).toEqual(['Preview', 'History']);
 
     const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
     useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: nowhere }));
@@ -358,24 +360,24 @@ describe('a picture’s chips', () => {
     expect(await shown()).toEqual([]);
   });
 
-  it('are Preview and Diff in a repository the project does not list', async () => {
+  it('are Preview and History in a repository the project does not list', async () => {
     // A folder added to the chat, or a picked picture: the deepest repository holds it.
     const apart = () => gitOk(repoList({ repos: [repoView({ path: 'D:\\other' })] }));
     const found = (_root: string, path: string) => gitOk({ kind: 'found' as const, repo: 'elsewhere', path });
     useGitApi(fakeGitApi({ gitRepos: apart, gitLocate: found }));
     await git.rescan('p1');
-    expect(await shown()).toEqual(['Preview', 'Diff']);
+    expect(await shown()).toEqual(['Preview', 'History']);
   });
 });
 
-describe('Diff and Blame of a file', () => {
+describe('Diff, Blame and History of a file', () => {
   it('opened before the file was read offer Create repository in a project folder without one', async () => {
     const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
     useGitApi(fakeGitApi({ gitLocate: nowhere }));
-    for (const body of [FileDiff, FileBlame]) {
+    for (const body of [FileDiff, FileLog]) {
       const { tab, doc } = await tabOf('src/a.rs', false);
       expect(doc.root).toBeNull();
-      mountOf(body, { tab, doc, visible: true });
+      mountOf(body, { tab, doc, visible: true, mode: 'diff' });
       await vi.waitFor(() =>
         expect([...document.querySelectorAll('button')].map((b) => b.textContent?.trim())).toContain(
           'Create repository',
@@ -385,6 +387,13 @@ describe('Diff and Blame of a file', () => {
       await cleanup();
       layout.forceClose(layout.tabs.map((t) => t.id));
     }
+    // Blame is the text, with the way to a repository over it.
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, { tab: current(tab.id), visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-file-blame-strip]')).not.toBeNull());
+    expect($('[data-file-blame-strip]').textContent).toContain('Create repository');
+    expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size');
   });
 
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
@@ -415,7 +424,7 @@ describe('Diff and Blame of a file', () => {
       }),
     );
     const { tab, doc } = await tabOf('src/a.rs');
-    mountOf(FileDiff, { tab, doc, visible: true });
+    mountOf(FileDiff, { tab, doc, visible: true, mode: 'diff' });
     await vi.waitFor(() => expect(document.querySelectorAll('[data-git-diff] [data-diff]')).toHaveLength(4));
     // The rows are one stop of Tab, the keys move through them.
     const list = $('[data-git-diff] [role="listbox"]');
@@ -427,49 +436,69 @@ describe('Diff and Blame of a file', () => {
     expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 2 } });
   });
 
-  it('Blame keeps the line the keys are at in focus, opens it in Edit, and its card on Space', async () => {
+  it('Blame is the editor with who wrote each run beside it; a changed line says nothing', async () => {
+    const day = 86_400_000;
+    // Made before the view reads the clock: their age is 3 days and some milliseconds, never under.
+    const commit = (id: string, name: string, summary: string) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.split(' ')[0]?.toLowerCase()}@example.invalid` },
+      time: Date.now() - 3 * day,
+      summary,
+      uncommitted: false,
+    });
+    const commits = [
+      commit('a', 'Sam Doe', 'Add the five lines'),
+      commit('b', 'Kim', 'Size the third'),
+      { ...commit('0', '', ''), uncommitted: true },
+    ];
     useGitApi(
       fakeGitApi({
         gitRepo: () => gitOk(repoDetail()),
-        gitBlame: () =>
-          gitOk({
-            lines: [0, 0, 0, 0, 0],
-            truncated: false,
-            commits: [
-              {
-                id: 'a'.repeat(40),
-                author: { name: 'Sam Doe', email: 'sam@example.invalid' },
-                time: Date.now() - 3 * 86_400_000,
-                summary: 'Add the five lines',
-                uncommitted: false,
-              },
-            ],
-          }),
+        gitBlame: () => gitOk({ lines: [0, 0, 1, 0, 2], truncated: false, commits }),
       }),
     );
+    await git.ensure('p1');
     const { tab, doc } = await tabOf('src/a.rs');
-    mountOf(FileBlame, { tab, doc, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-blame-lines="5"]')).not.toBeNull());
-    const list = $('[data-git-blame-lines]');
-    // One stop of Tab: the "who" cell is pressed with the pointer, not reached by Tab.
-    expect([list.tabIndex, $('[data-git-blame-who]').tabIndex]).toEqual([0, -1]);
-    list.focus();
-    await press('ArrowDown');
-    await press('ArrowDown');
-    expect(document.activeElement?.getAttribute('data-line')).toBe('2');
-    expect(list.tabIndex).toBe(-1);
-    await press('Home');
-    await press(' ');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    const who = () => [...document.querySelectorAll('[data-git-blame-who]')].map((e) => e.textContent);
+    await vi.waitFor(() => expect(who()).toEqual(['Sam 3 d', '', 'Kim 3 d', 'Sam 3 d']));
+    // The text is the editor's, written as in Edit; its first line written over is no one's now.
+    expect($('[data-code-editor] .cm-content').getAttribute('contenteditable')).toBe('true');
+    const buffer = doc.buffer as Buffer;
+    // The page's selection is the text's only while it has the focus (this DOM tells of its
+    // changes at once, inside the editor's update).
+    (document.activeElement as HTMLElement | null)?.blur();
+    buffer.apply({ changes: { from: 0, insert: 'x' } });
     await settle();
-    const card = $('[data-git-blame-card]');
-    expect(card.contains(document.activeElement)).toBe(true);
-    await press('Escape');
+    expect(who()).toEqual(['Sam 3 d', 'Kim 3 d', 'Sam 3 d']);
+    buffer.apply({ changes: { from: 0, to: 1 } });
     await settle();
-    expect(document.activeElement?.getAttribute('data-line')).toBe('1');
-    await press('End');
-    expect(document.activeElement?.getAttribute('data-line')).toBe('5');
-    await press('Enter');
-    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 5 } });
+    expect(who()).toEqual(['Sam 3 d', '', 'Kim 3 d', 'Sam 3 d']);
+
+    // The pointer over a run brings its commit's card; a click opens the commit in the Git tab.
+    const kim = document.querySelector<HTMLElement>(`[data-git-blame-who="${'b'.repeat(40)}"]`);
+    if (!kim) throw new Error('no mark of Kim');
+    kim.dispatchEvent(new Event('pointerenter'));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-git-blame-card]')?.textContent).toContain('Size the third'),
+    );
+    kim.click();
+    await settle();
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'b'.repeat(40) });
+
+    // Edit has no marks; Blame again brings them back.
+    layout.activate(tab.id);
+    layout.patch(tab.id, { mode: 'edit' });
+    await settle();
+    expect(who()).toEqual([]);
+    expect(document.querySelector('[data-code-editor]')).not.toBeNull();
   });
 
   it('offer to make the project’s folder a repository, only where that holds the file', async () => {

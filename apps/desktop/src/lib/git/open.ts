@@ -30,7 +30,7 @@ export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): 
     }, 0);
 }
 
-/** A file's diff, its blame or its history in place of the graph of the Git tab. */
+/** A file's diff or its history in place of the graph of the Git tab. */
 export function openCentre(
   projectId: ProjectId,
   repo: RepoState,

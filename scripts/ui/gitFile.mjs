@@ -1,7 +1,7 @@
 // Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
-// Blame and its card, a file's history, the conflict view in the Git tab and in a file's tab, and how a
-// 20 000-line diff scrolls.
+// Blame in the file's tab and its card, a file's history, the conflict view in the Git tab and in a
+// file's tab, and how a 20 000-line diff scrolls.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -172,12 +172,15 @@ export const scenes = {
     await pause(page, 300);
   }),
 
+  // Blame opens the file's own tab: its editor with who wrote each run.
   'git-blame': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'session.rs');
+    await shot('head');
     await page.locator('[data-git-centre="blame"]').click();
-    await page.locator('[data-git-blame-who]').first().waitFor();
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 400);
     await shot('lines');
-    await page.locator('[data-git-blame-who]').first().hover();
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor();
     await pause(page, 300);
   }),

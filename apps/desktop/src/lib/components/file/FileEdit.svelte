@@ -1,7 +1,8 @@
 <script lang="ts">
-  // A file's text, in the lazily loaded editor chunk: the editor with its find
-  // bar and its menu, or the two sides of Compare, or a long text line by line. The buffer lives in
-  // the open-files store, so hiding the tab keeps the text, the undo history and the scroll position.
+  // A file's text, in the lazily loaded editor chunk: the editor with its find bar and its menu (in
+  // Blame with who wrote each line beside it), or the two sides of Compare, or a long text line by
+  // line. The buffer lives in the open-files store, so hiding the tab keeps the text, the undo
+  // history and the scroll position.
   import { untrack } from 'svelte';
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -21,7 +22,7 @@
   import FindBar from './FindBar.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
 
-  let { tab, doc, visible }: FileBodyProps = $props();
+  let { tab, doc, visible, mode }: FileBodyProps = $props();
   const t = i18n.t;
 
   /** A spinner only for what takes a moment. */
@@ -133,6 +134,7 @@
   let again = $derived([{ label: t('file.do.retry'), onclick: load }]);
   let away = $derived([{ label: t('file.do.closeTab'), onclick: close }]);
   let server = $derived(lspClients.stateOf(doc.key));
+  const blame = () => import('./FileBlame.svelte');
 </script>
 
 <div
@@ -186,6 +188,12 @@
   {:else if !buffer}
     {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
   {:else}
+    {#if mode === 'blame' && !(doc.comparing && doc.conflict === 'changed' && buffer.pending)}
+      <!-- A chunk of its own: Edit does without it. -->
+      {#key buffer}
+        {#await blame() then { default: FileBlame }}<FileBlame {tab} {doc} {buffer} {visible} />{/await}
+      {/key}
+    {/if}
     <div class="relative min-h-0 flex-1">
       {#if doc.comparing && doc.conflict === 'changed' && buffer.pending}
         <CompareView {buffer} {doc} />

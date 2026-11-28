@@ -1,5 +1,5 @@
 // What loads at its first use (lib/startLoad.test.ts) and then could not be loaded: the Git tab's
-// Diff, Blame and conflict views and the terminal panel say so where they would stand, and Try again
+// Diff and conflict views and the terminal panel say so where they would stand, and Try again
 // asks for their code again: every panel has its error state.
 
 import type { Component } from 'svelte';
@@ -17,7 +17,6 @@ const late = vi.hoisted(() => {
   };
 });
 vi.mock('$lib/components/git/DiffView.svelte', (original) => late.load('diff', original));
-vi.mock('$lib/components/git/BlameView.svelte', (original) => late.load('blame', original));
 vi.mock('$lib/components/git/ConflictView.svelte', (original) => late.load('conflict', original));
 vi.mock('$lib/components/terminal/TerminalPanel.svelte', (original) => late.load('terminal', original));
 
@@ -42,7 +41,7 @@ afterEach(async () => {
 });
 
 describe('a view of the Git tab whose code could not be loaded', () => {
-  async function centre(source: DiffSource, mode?: 'blame'): Promise<void> {
+  async function centre(source: DiffSource, mode?: 'history'): Promise<void> {
     useGitApi(
       fakeGitApi({
         gitRepos: () => ok(repoList()),
@@ -60,7 +59,6 @@ describe('a view of the Git tab whose code could not be loaded', () => {
 
   it.each([
     ['diff', { kind: 'unstaged', path: 'session.rs', from: null }, undefined, '[data-git-diff]'],
-    ['blame', { kind: 'unstaged', path: 'session.rs', from: null }, 'blame', '[data-git-blame]'],
     ['conflict', { kind: 'conflict', path: 'session.rs' }, undefined, '[data-git-conflict]'],
   ] as const)('says so for %s, and Try again shows it', async (name, source, mode, view) => {
     late.broken.add(name);

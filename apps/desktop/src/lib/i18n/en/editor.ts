@@ -9,7 +9,9 @@ export const editor = area(['file.'], {
   'file.mode.edit': 'Edit',
   'file.mode.diff': 'Diff',
   'file.mode.blame': 'Blame',
+  'file.mode.history': 'History',
   'file.mode.merge': 'Merge',
+  'file.history.back': 'Back to the history',
   'file.waiting': 'Waiting for the agent',
   'file.saving': 'Saving',
   'file.problems': 'Problems',
@@ -147,7 +149,6 @@ export const editor = area(['file.'], {
   'file.compare.mine': 'Yours',
 
   'file.diff.reading': 'Reading the diff',
-  'file.blame.reading': 'Reading the history',
   'file.git.none': 'No repository in this folder',
   'file.git.create': 'Create repository',
   'file.git.notTrusted': 'Its repository belongs to another Windows user.',

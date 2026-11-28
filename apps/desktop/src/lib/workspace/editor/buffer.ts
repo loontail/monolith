@@ -304,6 +304,11 @@ export class Buffer implements BufferHandle {
     for (const service of BUFFER_SERVICES) service.attach(this);
   }
 
+  /** The text as it was last read from the file or written to it. */
+  get saved(): Text {
+    return this.#savedDoc;
+  }
+
   /** The app's look changed: CodeMirror's dark or light rules, and new sizes to measure. */
   #relook(): void {
     this.apply({ effects: this.c.dark.reconfigure(darkExtension()) });

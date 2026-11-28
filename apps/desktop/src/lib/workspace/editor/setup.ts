@@ -35,6 +35,7 @@ import {
 } from '@codemirror/view';
 import type { Indentation } from '../indent';
 import { editorCompletion, lspSlot } from '../lsp/features';
+import { blameSlot } from './blame';
 import { find } from './find';
 import { flash } from './flash';
 import { folds, gap, numbers } from './gutters';
@@ -94,6 +95,8 @@ export const EDITOR_EXTENSIONS: readonly EditorExtension[] = [
   },
   // The language server's features, filled in once its server runs (lsp/clients).
   { id: 'lsp', build: () => lspSlot.of([]) },
+  // Who wrote each line, filled in while the tab shows Blame (components/file/FileBlame.svelte).
+  { id: 'blame', build: () => blameSlot.of([]) },
 ];
 
 /** The compartments a buffer reconfigures. */

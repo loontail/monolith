@@ -818,19 +818,22 @@ export const scenes = {
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-lines-1-staged');
-    await tab.locator('[data-git-centre="blame"]').click();
-    await tab.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
-    await pause(page, 600);
-    await redactUser(page);
-    await shot('live-git-lines-2-blame');
     await tab.locator('[data-git-centre="history"]').click();
     await tab.locator('[data-git-history-row]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
+    await shot('live-git-lines-2-history');
+    // Blame opens the file's own tab: its editor with who wrote each run.
+    await tab.locator('[data-git-centre="history"]').click();
+    await tab.locator('[data-git-centre="blame"]').click();
+    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
+    await body.locator('[data-git-blame-who]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
   },
 
-  // The same in the file's own tab: Open file from the row's menu in the Git tab,
-  // the Diff chip, the first added line picked, the bar's Stage, Show unstaged; then the Blame chip.
+  // The same in the file's own tab: Open file from the row's menu in the Git tab, its row in the
+  // Changes panel for its Diff, the first added line picked, the bar's Stage; then the Blame pill.
   'live-git-file-lines': async (page, { shot }) => {
     const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
     const tab = await gitTabOfOne(page);
@@ -838,7 +841,13 @@ export const scenes = {
     await row.first().click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Open file', exact: true }).click();
     const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
-    await body.getByRole('tab', { name: 'Diff' }).click();
+    await openPanel(page, 'changes');
+    await page
+      .locator('[data-git-pane="panel"] [data-git-files="Changes"] [data-file-row]', { hasText: file })
+      .first()
+      .locator('button')
+      .first()
+      .click();
     const diff = body.locator('[data-git-diff]');
     await diff.locator('[data-diff="add"]').first().waitFor({ timeout: 20_000 });
     await diff.locator('[data-diff="add"] [data-diff-number="new"]').first().click();
@@ -847,21 +856,11 @@ export const scenes = {
     await shot('live-git-file-lines-0-picked');
     await body.locator('[data-git-lines="stage"]').click();
     await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
-    // Against the last commit the file shows both runs still; with a part of it staged, lines picked
-    // there offer the unstaged side, where they can be staged.
-    const lastAdded = diff.locator('[data-diff="add"] [data-diff-number="new"]').last();
-    await lastAdded.click();
-    await body.locator('[data-git-lines="unstaged"]').click();
-    // The unstaged side, where the staged line differs no more: the other run is picked again and staged.
-    await diff.locator('[data-diff="del"]').nth(1).waitFor({ timeout: 20_000 });
-    await lastAdded.click();
-    await body.locator('[data-git-lines="stage"]').click();
-    await body.locator('[data-git-linebar-float]').waitFor({ state: 'detached', timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-file-lines-1-staged');
     await body.getByRole('tab', { name: 'Blame' }).click();
-    await body.locator('[data-git-blame-lines]').waitFor({ timeout: 20_000 });
+    await body.locator('[data-git-blame-who]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
   },

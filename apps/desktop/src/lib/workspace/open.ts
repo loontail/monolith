@@ -11,7 +11,7 @@ import { editorFocus } from './editorFocus.svelte';
 import { files } from './files';
 import { Jumps, type Place } from './jumps';
 import type { Resolved } from './links';
-import { defaultMode, modesOf } from './modes';
+import { defaultMode, editorMode, modesOf } from './modes';
 import { isPage } from './preview';
 import { rememberFile } from './quickOpen';
 import { pickedFile } from './roots';
@@ -126,7 +126,7 @@ export async function openPicked(root: RootInfo, projectId: ProjectId | null): P
 /** The file on screen at its caret; null: no text is on screen. */
 function here(): Place | null {
   const tab = layout.active;
-  const doc = tab.kind === 'file' && tab.mode === 'edit' ? files.get(tab.id) : undefined;
+  const doc = tab.kind === 'file' && editorMode(tab.mode) ? files.get(tab.id) : undefined;
   return doc?.buffer && tab.target ? { target: tab.target, line: doc.cursor.line } : null;
 }
 

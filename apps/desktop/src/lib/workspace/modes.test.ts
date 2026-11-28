@@ -2,12 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileKind } from '$lib/ipc/bindings';
-import { defaultMode, fileView, modesOf, pickedMode, rememberMode } from './modes';
+import { defaultMode, editorMode, fileView, modesOf, pickedMode, rememberMode } from './modes';
 import { LARGE_TEXT } from './preview';
 
 const stat = (kind: FileKind, size = 10) => ({ kind, size });
-const ALL = ['preview', 'edit', 'diff', 'blame'];
-const TEXT = ['edit', 'diff', 'blame'];
+const ALL = ['preview', 'edit', 'blame', 'history'];
+const TEXT = ['edit', 'blame', 'history'];
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 describe('the chips', () => {
-  it('of text are Edit, Diff and Blame, with Preview where there is one', () => {
+  it('of text are Edit, Blame and History, with Preview where there is one', () => {
     for (const name of ['main.rs', 'notes.txt', 'Makefile']) expect(modesOf(name, null), name).toEqual(TEXT);
     const previewed = [
       'README.md',
@@ -46,13 +46,28 @@ describe('the chips', () => {
     expect(modesOf('blob', stat('binary'))).toEqual(['preview']);
   });
 
-  it('of a picture a repository holds are Preview and Diff; of other pictures and kinds, the preview', () => {
-    for (const name of ['shot.png', 'photo.jpeg', 'anim.webp'])
-      expect(modesOf(name, null, true), name).toEqual(['preview', 'diff']);
-    // Pictures the window does not draw itself, and what is not a picture.
-    for (const name of ['scan.tiff', 'art.psd', 'clip.mp4', 'doc.pdf'])
-      expect(modesOf(name, null, true), name).toEqual(['preview']);
+  it('of what is not text are Preview and History where a repository holds it', () => {
+    for (const name of ['shot.png', 'photo.jpeg', 'scan.tiff', 'clip.mp4', 'doc.pdf'])
+      expect(modesOf(name, null, true), name).toEqual(['preview', 'history']);
     expect(modesOf('logo.svg', null, true)).toEqual(ALL);
+  });
+
+  it('never offer Diff, but Merge for a file in conflict', () => {
+    const of = (name: string, merge: boolean) =>
+      fileView({ name, stat: null, status: 'loading', asked: undefined, merge }).modes;
+    expect(of('main.rs', false)).toEqual(TEXT);
+    expect(of('main.rs', true)).toEqual(['edit', 'diff', 'blame', 'history']);
+    expect(of('README.md', true)).toEqual(['preview', 'edit', 'diff', 'blame', 'history']);
+    expect(of('shot.png', true)).toEqual(['preview']);
+  });
+
+  it('show Blame in the editor', () => {
+    expect([editorMode('edit'), editorMode('blame'), editorMode('diff'), editorMode(undefined)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('are Edit alone for a text that is read line by line', () => {

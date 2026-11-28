@@ -1,9 +1,12 @@
 <script lang="ts">
   // The header of a file's tab: the name, which opens what there is to know of
-  // the file, its folder, what its saving waits for, its problems, and the chips of what the tab
-  // shows. A narrow header leaves out the folder, then all chips but the one that is on.
-  import { Chips, Pressable, Tip } from '$lib/components/ui';
+  // the file, its folder, what its saving waits for, its problems, Unified or Split while a diff shows,
+  // and the pills of what the tab shows. A narrow header leaves out the folder and the layout, then all
+  // pills but the one that is on.
+  import { Chips, Pressable, Segmented, Tip } from '$lib/components/ui';
   import { CircleX, TriangleAlert } from '$lib/components/ui/icons';
+  import { setSplit } from '$lib/git';
+  import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainTitle } from '$lib/layout/title';
@@ -18,22 +21,26 @@
   interface Props {
     tab: TabRef;
     doc: FileDoc;
-    /** The chips. */
+    /** The pills. */
     modes: readonly FileMode[];
     mode: FileMode;
     /** Their words: Diff reads Merge for a file in conflict. */
     labels: Readonly<Record<FileMode, string>>;
+    /** A diff of text shows: Unified or Split. */
+    layouts?: boolean;
     /** The id of what they switch. */
     controls: string;
     onmode: (mode: FileMode) => void;
   }
 
-  let { tab, doc, modes, mode, labels, controls, onmode }: Props = $props();
+  let { tab, doc, modes, mode, labels, layouts = false, controls, onmode }: Props = $props();
   const t = i18n.t;
 
-  /** Px of the header under which the folder goes, and the chips become one. */
+  /** Px of the header under which the folder goes, and the pills become one. */
   const NO_FOLDER = 520;
   const ONE_CHIP = 400;
+  /** Px under which a diff is unified, without the choice (as the Git tab's). */
+  const NARROW = 480;
   /** A save that is shorter than this says nothing. */
   const SAVING_MS = 400;
 
@@ -94,6 +101,19 @@
             </Pressable>
           {/snippet}
         </Tip>
+      {/if}
+      {#if layouts && width >= NARROW}
+        <Segmented
+          size="sm"
+          label={t('git.diff.layout')}
+          value={gitUi.split ? 'split' : 'unified'}
+          items={[
+            { value: 'unified', label: t('git.diff.unified') },
+            { value: 'split', label: t('git.diff.split') },
+          ]}
+          onchange={(value) => setSplit(value === 'split')}
+          data-file-layout
+        />
       {/if}
       {#if items.length > 0 && (width >= ONE_CHIP || items.length > 1)}
         <Chips

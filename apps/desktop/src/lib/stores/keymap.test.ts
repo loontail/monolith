@@ -317,6 +317,7 @@ describe('where keys act', () => {
       'modeEdit',
       'modeDiff',
       'modeBlame',
+      'modeHistory',
       'jumpBack',
       'jumpForward',
       'goToLine',

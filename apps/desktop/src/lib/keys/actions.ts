@@ -48,6 +48,7 @@ export type FileActionId =
   | 'modeEdit'
   | 'modeDiff'
   | 'modeBlame'
+  | 'modeHistory'
   | 'jumpBack'
   | 'jumpForward'
   | 'goToLine'
@@ -131,6 +132,7 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   { id: 'modeEdit', group: null, chord: 'Alt+Digit2', file: true },
   { id: 'modeDiff', group: null, chord: 'Alt+Digit3', file: true },
   { id: 'modeBlame', group: null, chord: 'Alt+Digit4', file: true },
+  { id: 'modeHistory', group: null, chord: 'Alt+Digit5', file: true },
   { id: 'jumpBack', group: null, chord: 'Alt+ArrowLeft', file: true },
   { id: 'jumpForward', group: null, chord: 'Alt+ArrowRight', file: true },
   { id: 'goToLine', group: null, chord: 'Ctrl+KeyG', file: true },
