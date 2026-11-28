@@ -79,7 +79,7 @@
       </PickList.Group>
     {/each}
     {#if view.more > 0}
-      <p class="px-2.5 py-2 text-muted" data-slash-more>{t('composer.slash.more')}</p>
+      <p class="px-2 py-1.5 text-muted" data-slash-more>{t('composer.slash.more')}</p>
     {/if}
     {#if loading && view.matches.length === 0}
       <PickList.Loading />
