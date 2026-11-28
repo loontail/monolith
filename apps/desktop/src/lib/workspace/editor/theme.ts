@@ -241,7 +241,7 @@ export const editorTheme = EditorView.theme({
     padding: '2px 6px',
     fontSize: SMALL,
   },
-  '.cm-textfield:focus': { borderColor: 'var(--fg)', outline: 'none' },
+  '.cm-textfield:focus': { borderColor: 'var(--focus)', outline: 'none' },
   '.cm-button, .cm-button:active': {
     backgroundImage: 'none',
     backgroundColor: 'var(--selected)',

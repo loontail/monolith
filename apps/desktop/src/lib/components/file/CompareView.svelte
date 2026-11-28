@@ -30,7 +30,10 @@
     '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
     '.cm-changedText, .cm-changedText *': { color: 'var(--fg)' },
     // The disk's side has no caret: the keys find it by the ring `focus-inset` draws.
-    '&.cm-merge-a .cm-content:focus-visible': { outline: '2px solid var(--primary)', outlineOffset: '-2px' },
+    ':root[data-keys] &.cm-merge-a .cm-content:focus-visible': {
+      outline: '1px solid var(--focus)',
+      outlineOffset: '-2px',
+    },
     '.cm-gapGutter': { width: '10px' },
     '.cm-collapsedLines': {
       background: 'var(--hover)',

@@ -115,7 +115,7 @@ describe('ResizeHandle', () => {
   it('shows the focus ring’s colour while the keys have it', () => {
     const { el } = handle();
     const line = el.querySelector('span');
-    expect(line?.className).toContain('group-focus-visible:bg-primary');
-    expect(line?.className).toContain('group-focus-visible:opacity-100');
+    expect(line?.className).toContain('keys:group-focus-visible:bg-focus');
+    expect(line?.className).toContain('keys:group-focus-visible:opacity-100');
   });
 });

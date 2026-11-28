@@ -108,6 +108,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 - CSS: `apps/desktop/src/app.css` imports `src/styles/tokens.css` (both themes), `theme.css` (`@theme inline`, `@utility`), `prose.css`, `editor.css`; theme only via `data-theme`.
 - Primitives: `ui/components/ui/` (`index.ts`, `menu/`, `icons/` with `RawIcon.svelte`); elsewhere ESLint `PRIMITIVES_ONLY` and `monolith/ui-classes`; tokens rule `monolith/ui-tokens` (`apps/desktop/eslint-rules/ui.js`, `tailwind.js` `known`/`NOT_CLASSES`); tests `scripts/ui-rules.test.mjs`, `ui/rules.test.ts`.
+- Focus: a ring only where the keys moved it, `ui/keys/modality.ts` (`data-keys` on `<html>`, followed from `src/routes/+layout.svelte`); `--focus` (tokens.css) colours the ring and a focused field's border; theme.css variant `keys`, utilities `focus-inset`, `focus-cursor` (a list's cursor row), `focus-region` (scroll regions, never ringed).
 - `cn` (`ui/utils.ts`) and `ui/components/ui/tv.ts` share `twMergeExtension`: a new text size, surface or z layer in theme.css goes there too.
 - Look: `ui/theme.svelte.ts` (`look`, `lookNow`, `applyLook`, `LOOK_KEY`); value copies `TOKENS` in `ui/palette.ts` (`palette.test.ts`); avatars `ui/identity.ts`.
 - Gallery (debug, `?gallery`): `ui/dev/gallery/Gallery.svelte`, `sections.ts`; sizes `scripts/ui/sizes.mjs`, scenes `scripts/ui/design.mjs`.

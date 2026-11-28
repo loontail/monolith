@@ -7,7 +7,7 @@
   // controls, the focus a line under the text. `size="page"` with `bare="line"`: a page's title
   // edited in place, at its size and height.
   const look = tv({
-    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-fg has-[input:disabled]:opacity-45',
+    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-focus has-[input:disabled]:opacity-45',
     variants: {
       size: {
         md: 'h-8 gap-[9px] rounded-md px-[11px] text-base',
@@ -18,11 +18,11 @@
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {
         true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
-        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent has-[input:focus]:border-b-fg forced-colors:border-[Canvas]',
+        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent has-[input:focus]:border-b-focus forced-colors:border-[Canvas]',
       },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {
-        true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-fg',
+        true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-focus',
       },
     },
   });

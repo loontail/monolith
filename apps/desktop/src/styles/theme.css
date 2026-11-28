@@ -19,6 +19,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-edge: var(--edge);
+  --color-focus: var(--focus);
   --color-fg: var(--fg);
   --color-nav: var(--fg-nav);
   --color-muted: var(--fg-muted);
@@ -109,6 +110,8 @@
 /* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
 @custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
 @custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
+/* The keys moved the focus last, not the pointer or a script (lib/keys/modality.ts). */
+@custom-variant keys (:root[data-keys] &);
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 @utility surface-ground {
@@ -169,6 +172,22 @@
 @utility focus-inset {
   &:focus-visible {
     outline-offset: -2px;
+  }
+}
+
+/* A row that stands for the focus of the list that has it (its `aria-activedescendant`, a tree's
+   cursor): the ring a focused row has, while the keys move it. */
+@utility focus-cursor {
+  :root[data-keys] & {
+    outline: 1px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A scroll region, or a box that takes the focus only so that its keys work: never a ring. */
+@utility focus-region {
+  &:focus-visible {
+    outline: none;
   }
 }
 
@@ -267,9 +286,14 @@
     outline: none;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--primary);
+  /* A quiet ring in the element's own corners, only where the keys moved the focus: a click, or a
+     script that moves it (a dialog's first button, a menu's row), shows none. */
+  :root[data-keys] :focus-visible {
+    outline: 1px solid var(--focus);
     outline-offset: 1px;
+  }
+
+  :focus-visible {
     /* Room for the ring when the focus scrolls a control into view. */
     scroll-margin: 4px;
   }
@@ -361,7 +385,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --primary-hover: Highlight;
     --on-primary: Canvas;
   }
-  :focus-visible {
+  :root[data-keys] :focus-visible {
     outline: 2px solid CanvasText !important;
   }
   [aria-selected='true']:not(:focus-visible),

@@ -41,7 +41,8 @@
 </div>
 
 <style>
-  .close :global(button:is(:hover, :focus-visible)) {
+  .close :global(button:hover),
+  :global(:root[data-keys]) .close :global(button:focus-visible) {
     background: var(--window-close);
     color: var(--on-window-close);
   }

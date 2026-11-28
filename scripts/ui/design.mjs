@@ -294,7 +294,7 @@ async function walk(page, tools) {
       const el = document.activeElement;
       const name = el?.closest('[data-walk]')?.getAttribute('data-walk') ?? null;
       const style = el ? getComputedStyle(el) : null;
-      const ring = style ? style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 : false;
+      const ring = style ? style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1 : false;
       // A text field shows the focus as its border.
       const field = el?.matches('input:not([type="range"]), textarea') ?? false;
       return { name, shown: ring || field };
