@@ -442,6 +442,11 @@ export const scenes = {
     const staged = await pane.locator('[data-git-files="Staged"]').boundingBox();
     same('Staged in sight', staged !== null && staged.y + staged.height < 820, true);
     same('Changes draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
+    // Scrolled to its end, the card draws its last rows.
+    await pane.locator('[data-git-files="Changes"] [data-git-capped]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 300);
+    same('the last change is drawn', await fileRow(page, 'tab', 'part_2999.rs').count(), 1);
+    same('Changes still draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
   }),
   'git-filter': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');

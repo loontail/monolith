@@ -93,53 +93,55 @@
 </script>
 
 <CardList {label} action={head} data-git-files={label}>
-  <!-- Eight rows and a half: the cut one says there are more. -->
-  <div
-    class={capped ? 'max-h-[331px] overflow-y-auto' : undefined}
-    data-git-scroll={capped ? '' : undefined}
-    data-git-capped={capped ? '' : undefined}
-  >
-    <div
-      bind:this={box}
-      class="rows"
-      role="grid"
-      aria-label={label}
-      aria-multiselectable={multiple}
-      style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
-      style:padding-bottom={windowed
-        ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
-        : undefined}
-    >
-      {#each shown as entry, i (entryKey(entry))}
-        {@const row = rowOf(entry)}
-        <Tip text={row.tip}>
-          {#snippet children({ props })}
-            <FileRow
-              {...props}
-              grid
-              status={row.letter}
-              from={row.from}
-              name={row.name}
-              path={row.folder}
-              added={entry.added}
-              removed={entry.removed}
-              binary={entry.binary}
-              selected={selected(entry)}
-              label={row.label}
-              tab={first && i === 0 ? 0 : -1}
-              action={action?.(entry)}
-              onclick={(e) => onopen(entry, e)}
-              ondblclick={() => ondblclick?.(entry)}
-              data-file-row={entryKey(entry)}
-              data-measure="git-file"
-            />
-          {/snippet}
-        </Tip>
-      {/each}
-    </div>
-  </div>
+  {#if capped}
+    <!-- Eight rows and a half: the cut one says there are more. -->
+    <div class="max-h-[331px] overflow-y-auto" data-git-scroll data-git-capped>{@render rows()}</div>
+  {:else}
+    {@render rows()}
+  {/if}
   {#if more}<div class="px-[13px] py-2 text-label text-muted">{more}</div>{/if}
 </CardList>
+
+{#snippet rows()}
+  <div
+    bind:this={box}
+    class="rows"
+    role="grid"
+    aria-label={label}
+    aria-multiselectable={multiple}
+    style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
+    style:padding-bottom={windowed
+      ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
+      : undefined}
+  >
+    {#each shown as entry, i (entryKey(entry))}
+      {@const row = rowOf(entry)}
+      <Tip text={row.tip}>
+        {#snippet children({ props })}
+          <FileRow
+            {...props}
+            grid
+            status={row.letter}
+            from={row.from}
+            name={row.name}
+            path={row.folder}
+            added={entry.added}
+            removed={entry.removed}
+            binary={entry.binary}
+            selected={selected(entry)}
+            label={row.label}
+            tab={first && i === 0 ? 0 : -1}
+            action={action?.(entry)}
+            onclick={(e) => onopen(entry, e)}
+            ondblclick={() => ondblclick?.(entry)}
+            data-file-row={entryKey(entry)}
+            data-measure="git-file"
+          />
+        {/snippet}
+      </Tip>
+    {/each}
+  </div>
+{/snippet}
 
 <style>
   .rows > :global(* + *) {
