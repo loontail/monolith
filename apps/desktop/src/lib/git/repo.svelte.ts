@@ -367,12 +367,18 @@ export class RepoState implements OpTarget {
     return r;
   }
 
-  /** The graph, when the commits it starts from are others. */
+  /**
+   * The graph, when the commits it starts from are others. It starts from the stashes' commits too:
+   * one made on a branch that was rebased or deleted since is drawn all the same.
+   */
   async #followGraph(): Promise<void> {
     const { refs } = this;
     if (!refs || this.#tabs === 0) return;
     const head = refs.tips.find((t) => t.kind === 'head')?.oid ?? null;
-    await this.graph.follow([...tipsByCommit(refs.tips).keys()], head);
+    const named = tipsByCommit(refs.tips);
+    const bases = refs.stashes.flatMap((s) => (s.base && !named.has(s.base) ? [s.base] : []));
+    const tips = [...named.keys(), ...bases.filter((b, i) => bases.indexOf(b) === i)];
+    await this.graph.follow(tips, head, refs.stashes);
   }
 
   /** A fresh state, read or from an operation. */

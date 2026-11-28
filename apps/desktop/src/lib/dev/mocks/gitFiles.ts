@@ -497,20 +497,39 @@ export class MockFiles {
 
   history(
     path: string,
-    commits: readonly { id: string; author: { name: string; email: string }; at: number; subject: string }[],
+    commits: readonly {
+      id: string;
+      parents: readonly string[];
+      author: { name: string; email: string };
+      at: number;
+      subject: string;
+    }[],
     skip: number,
   ): HistoryPage {
-    const rows = commits
-      .filter((_, i) => i % 2 === 0 || i < 3)
-      .map((c, i) => ({
-        id: c.id,
-        author: c.author,
-        at: c.at,
-        subject: c.subject,
-        // Before the fourth commit the file had another name.
-        path: i >= 3 && path.endsWith('session.rs') ? path.replace('session.rs', 'console.rs') : path,
-        letter: i >= 3 ? 'A' : 'M',
-      }));
+    // Every other commit changed the file, and each merge; a commit's parents are the nearest of
+    // those, as git rewrites them.
+    const kept = commits.filter((c, i) => i % 2 === 0 || i < 3 || c.parents.length > 1);
+    const ids = new Set(kept.map((c) => c.id));
+    const byId = new Map(commits.map((c) => [c.id, c]));
+    const nearest = (id: string, seen: Set<string>): string[] => {
+      if (ids.has(id)) return [id];
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return (byId.get(id)?.parents ?? []).flatMap((p) => nearest(p, seen));
+    };
+    // The third commit gave the file its name; it had another before.
+    const renamed = path.endsWith('session.rs');
+    const before = path.replace('session.rs', 'console.rs');
+    const rows = kept.map((c, i) => ({
+      id: c.id,
+      parents: [...new Set(c.parents.flatMap((p) => nearest(p, new Set())))],
+      author: c.author,
+      at: c.at,
+      subject: c.subject,
+      path: i >= 3 && renamed ? before : path,
+      from: i === 2 && renamed ? before : null,
+      letter: i === kept.length - 1 ? 'A' : i === 2 && renamed ? 'R' : 'M',
+    }));
     return { rows: rows.slice(skip, skip + 200), more: rows.length > skip + 200 };
   }
 

@@ -502,6 +502,68 @@ fn pull_requests_are_asked_through_the_repositorys_sign_in_and_never_without_one
 }
 
 #[test]
+fn authors_pictures_are_asked_through_the_repositorys_sign_in_kept_and_never_without_one() {
+    use crate::git::views::{AvatarAsk, AvatarFace};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    h.f.write("a.txt", "a\n");
+    let commit = h.f.commit(&h.f.repo, "first");
+    let id = h.f.root_id();
+    let asks = || {
+        ["sam@home.example", "kim@work.example"]
+            .map(|email| AvatarAsk { email: email.into(), commit: commit.clone() })
+            .to_vec()
+    };
+    let none = |email: &str| AvatarFace { email: email.into(), image: None };
+    let before = h.fixture.requests();
+    let found = crate::git::avatars::faces(&h.f.rt, &h.f.open(&id).unwrap(), asks());
+    assert_eq!(found, [none("sam@home.example"), none("kim@work.example")]);
+    assert_eq!(h.fixture.requests(), before, "no request without a sign-in");
+
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-71");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    h.fixture.route(
+        "/graphql",
+        Route::json(
+            r#"{"data":{"repository":{
+                "c0":{"author":{"user":{"avatarUrl":"https://avatars.githubusercontent.com/u/7?v=4&s=64"}}},
+                "c1":{"author":{"user":null}}}}}"#,
+        ),
+    );
+    h.fixture.route(
+        "/u/7?v=4&s=64",
+        Route::Answer { status: 200, body: "GIF89a\u{1}\u{0}\u{1}\u{0}sam".into(), headers: Vec::new() },
+    );
+    let o = h.f.open(&id).unwrap();
+    let found = crate::git::avatars::faces(&h.f.rt, &o, asks());
+    let sam = AvatarFace {
+        email: "sam@home.example".into(),
+        image: Some("data:image/gif;base64,R0lGODlhAQABAHNhbQ==".into()),
+    };
+    assert_eq!(found, [sam.clone(), none("kim@work.example")]);
+    let seen = h.fixture.seen();
+    let question = seen.iter().find(|s| s.path == "/graphql").unwrap();
+    assert_eq!(question.authorization.as_deref(), Some("Bearer fake-sam-71"));
+    assert!(question.body.contains(&commit), "asked of the author's commit");
+    let picture = seen.iter().find(|s| s.path.starts_with("/u/7")).unwrap();
+    assert_eq!(picture.authorization, None, "the picture is read without the sign-in");
+    // Kept: the next look asks nothing, and the folder names no address.
+    let n = h.fixture.requests();
+    assert_eq!(crate::git::avatars::faces(&h.f.rt, &o, asks()), [sam, none("kim@work.example")]);
+    assert_eq!(h.fixture.requests(), n);
+    let dir = crate::paths::avatars_dir(&h.f.rt.adapter.config().paths);
+    let mut names: Vec<String> =
+        std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort_by_key(|n| n.ends_with(".none"));
+    assert_eq!(names.len(), 2);
+    assert!(names[0].ends_with(".img") && names[1].ends_with(".none"), "{names:?}");
+    assert!(names.iter().all(|n| !n.contains("example")));
+}
+
+#[test]
 fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
     use crate::git::views::{GitOp, OpAnswer, OpNeed, OpResult, PublishTo};
     let Some(h) = Hosted::new() else { return };

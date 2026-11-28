@@ -513,10 +513,12 @@ describe('a file in the centre (2.7)', () => {
   const rowsOf = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => ({
       id: (from + i).toString(16).padStart(40, '0'),
+      parents: [(from + i + 1).toString(16).padStart(40, '0')],
       author: { name: 'Sam', email: 'sam@example.invalid' },
       at: Date.now(),
       subject: `Commit ${from + i}`,
       path: 'session.rs',
+      from: null,
       letter: 'M',
     }));
 
@@ -550,7 +552,7 @@ describe('a file in the centre (2.7)', () => {
     // Back without reading it again, the row of the diff selected.
     expect(reads).toBe(2);
     expect($('[data-git-history]').classList.contains('hidden')).toBe(false);
-    expect(all('[data-git-history-row][aria-current="true"]')).toHaveLength(1);
+    expect(all('[data-git-history-row][aria-selected="true"]')).toHaveLength(1);
   });
 
   it('leaves out what does not apply: the layout and Blame of a picture, the pills of a submodule', async () => {

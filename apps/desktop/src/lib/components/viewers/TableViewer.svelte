@@ -103,7 +103,7 @@
   {:else if !first}
     <LoadingState scale="page" />
   {:else}
-    <DataGrid {columns} {widths} {total} {row} {want} />
+    <DataGrid {columns} {widths} {total} {row} {want} table={JSON.stringify([root.id, target.path])} />
     <ViewerNote notes={truncated ? [{ id: 'cut', text: t('preview.table.cut') }] : []} />
   {/if}
 </div>

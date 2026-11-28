@@ -207,7 +207,6 @@ export const git = area(['git.'], {
   'git.graph.refs': 'Branch or tag',
   'git.graph.graph': 'Graph',
   'git.graph.message': 'Message',
-  'git.graph.by': 'By',
   'git.graph.when': 'When',
   'git.graph.uncommitted': 'Uncommitted changes',
   'git.graph.loading': 'Loading…',

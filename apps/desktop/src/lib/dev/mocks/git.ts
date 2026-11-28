@@ -238,6 +238,16 @@ const pull = (number: number, title: string, state: PrList['items'][number]['sta
 
 const NO_PRS: PrList = { state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] };
 
+/** The picture a connected host gives of Sam: a head and shoulders on a colour, drawn here. */
+const SAM_PICTURE = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+    '<rect width="64" height="64" fill="#3d6b8f"/>' +
+    '<path d="M8 64c2-15 12-22 24-22s22 7 24 22z" fill="#e3e9ee"/>' +
+    '<circle cx="32" cy="27" r="12" fill="#e9bf98"/>' +
+    '<path d="M19 26c0-10 6-15 13-15s13 5 13 14c-4-4-8-5-13-5s-9 2-13 6z" fill="#4a2f1e"/>' +
+    '</svg>',
+)}`;
+
 const viewOf = (over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>): RepoView => ({
   key: `${over.path.toLowerCase()}\\.git`,
   rel: '',
@@ -341,7 +351,14 @@ function atlas(now: number): Repo {
       tags: [{ name: 'v0.4.0', oid: at(10), annotated: true, at: now - 6 * HOUR }],
       stashes: [
         {
-          ref: { index: 0, oid: oid('stash'), message: 'WIP on main', branch: 'main', at: now - 2 * HOUR },
+          ref: {
+            index: 0,
+            oid: oid('stash'),
+            message: 'WIP on main',
+            branch: 'main',
+            at: now - 2 * HOUR,
+            base: at(2),
+          },
           files: [change('scripts/check.ps1', 'M', 3, 1, { group: 'staged' })],
         },
       ],
@@ -481,6 +498,72 @@ function rebase(repo: Repo): void {
   repo.content.pending = 'Commit box keeps the draft';
 }
 
+/** An octopus merge of `branches` branches of three commits each, all made on one commit. */
+/** A stash made on a commit no branch, tag or HEAD has any more, among the atlas' older ones. */
+function orphanStash(repo: Repo, now: number): void {
+  const c = repo.content;
+  const after = c.commits.findIndex((x) => x.subject === 'Discover repositories in subfolders');
+  const parent = c.commits.find((x) => x.subject === 'Status after the merge');
+  if (after < 0 || !parent) return;
+  const gone: Commit = {
+    id: oid('atlas a deleted spike'),
+    parents: [parent.id],
+    author: KIM,
+    at: now - 188 * MINUTE,
+    subject: 'Spike the old renderer',
+    body: '',
+    files: [change('src/render.rs', 'M', 30, 2, { group: 'staged' })],
+  };
+  c.commits.splice(after + 1, 0, gone);
+  c.stashes.push({
+    ref: {
+      index: c.stashes.length,
+      oid: oid('stash on the spike'),
+      message: 'WIP on spike/renderer',
+      branch: 'spike/renderer',
+      at: now - 187 * MINUTE,
+      base: gone.id,
+    },
+    files: [change('src/render.rs', 'M', 4, 1)],
+  });
+}
+
+function octopus(now: number, branches: number): Commit[] {
+  const id = (b: number, n: number) => oid(`octopus ${b} ${n}`);
+  const base = oid('octopus base');
+  const top: Commit = {
+    id: oid('octopus'),
+    parents: [id(0, 0), ...Array.from({ length: branches }, (_, b) => id(b + 1, 0))],
+    author: SAM,
+    at: now - 5 * MINUTE,
+    subject: `Merge ${branches} branches`,
+    body: '',
+    files: [],
+  };
+  const rows: Commit[] = [top];
+  for (let n = 0; n < 3; n++)
+    for (let b = 0; b <= branches; b++)
+      rows.push({
+        id: id(b, n),
+        parents: [n < 2 ? id(b, n + 1) : base],
+        author: b % 2 === 0 ? SAM : KIM,
+        at: now - (10 + n * 60 + b) * MINUTE,
+        subject: b === 0 ? `Main step ${n + 1}` : `Branch ${b}: step ${3 - n}`,
+        body: '',
+        files: [change('src/lib.rs', 'M', 1, 1, { group: 'staged' })],
+      });
+  rows.push({
+    id: base,
+    parents: [],
+    author: SAM,
+    at: now - 400 * MINUTE,
+    subject: 'Start',
+    body: '',
+    files: [],
+  });
+  return rows;
+}
+
 const big = (now: number, count: number): Commit[] =>
   Array.from({ length: count }, (_, i) => {
     const merge = i % 9 === 4 && i + 6 < count;
@@ -586,6 +669,7 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-behind')) main.content.behind = 2;
+    if (on('git-stash-orphan')) orphanStash(main, this.#now);
     // Diffs that are not text, of each kind.
     if (on('git-diff-states'))
       main.content.files = [
@@ -608,6 +692,23 @@ class MockGit {
           },
         ),
       );
+    if (on('git-lanes')) {
+      main.content.commits = octopus(this.#now, 14);
+      main.content.head = main.content.commits[0]?.id ?? null;
+      main.content.locals = [
+        { name: 'main', oid: main.content.head ?? '', upstream: 'origin/main', worktree: null },
+        ...Array.from({ length: 14 }, (_, b) => ({
+          name: `task/branch-${b + 1}`,
+          oid: main.content.commits[b + 2]?.id ?? '',
+          upstream: null,
+          worktree: null,
+        })),
+      ];
+      main.content.remoteBranches = [{ remote: 'origin', name: 'main', oid: main.content.head ?? '' }];
+      main.content.tags = [];
+      main.content.worktrees = [];
+      main.content.stashes = [];
+    }
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);
       main.content.head = main.content.commits[0]?.id ?? null;
@@ -1391,6 +1492,7 @@ class MockGit {
               message,
               branch: c.branch,
               at: Date.now(),
+              base: c.head,
             },
             files: taken,
           },
@@ -1596,6 +1698,17 @@ class MockGit {
           return prs === 'none' ? NO_PRS : repo.prs;
         });
       },
+      gitAvatars: async (id, asks) => {
+        await wait(40);
+        // A repository on a connected host has Sam's picture there; Kim has none of their own.
+        return at(id, (repo) => {
+          const connected = repo.content.remotes.some((r) => r.hostId !== null);
+          return asks.map((a) => ({
+            email: a.email,
+            image: connected && a.email === SAM.email ? SAM_PICTURE : null,
+          }));
+        });
+      },
       gitPublishOptions: async (id) => {
         await wait(60);
         const { publish } = gitMockValues;
@@ -1720,6 +1833,7 @@ export const git: MockArea = {
     'git-detached': 'a detached HEAD',
     'git-unborn': 'no commit yet',
     'git-behind': 'the upstream has commits',
+    'git-stash-orphan': 'a second stash, made on a commit of a branch deleted since',
     'git-rewritten': 'the branch was rewritten after a push',
     'git-submodules': 'a submodule is behind',
     'git-undo': 'there is something to undo',
@@ -1729,6 +1843,7 @@ export const git: MockArea = {
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
     'git-big': '20 000 commits',
+    'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',

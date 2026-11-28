@@ -263,6 +263,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_locate",
     "git_prs",
     "git_publish_options",
+    "git_avatars",
     "git_watch",
     "git_unwatch",
     "git_trusted_folders",

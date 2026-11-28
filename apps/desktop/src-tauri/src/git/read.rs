@@ -560,7 +560,14 @@ pub(super) fn refs(rt: &Runtime, view: &GitView, o: &Opened) -> Result<RefsView,
         worktrees: worktree_refs(rt, view, o, worktrees),
         stashes: stashes
             .into_iter()
-            .map(|s| StashRef { index: s.index, oid: s.oid, message: s.message, branch: s.branch, at: secs(s.at) })
+            .map(|s| StashRef {
+                index: s.index,
+                oid: s.oid,
+                message: s.message,
+                branch: s.branch,
+                at: secs(s.at),
+                base: s.base,
+            })
             .collect(),
         default_branch: refs.default_branch,
         tips,
@@ -1003,10 +1010,12 @@ pub(super) fn history(
             .into_iter()
             .map(|c| HistoryRow {
                 id: c.id,
+                parents: c.parents,
                 author: Author { name: c.author, email: c.email },
                 at: secs(c.at),
                 subject: c.subject,
                 path: c.path,
+                from: c.from,
                 letter: c.letter.to_string(),
             })
             .collect(),

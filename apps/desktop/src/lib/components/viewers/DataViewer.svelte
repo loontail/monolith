@@ -185,7 +185,15 @@
         <EmptyState scale="page" text={t('preview.data.empty')} />
       {:else}
         {#key current}
-          <DataGrid {columns} {widths} {total} {row} {want} room={several ? 72 : 0} />
+          <DataGrid
+            {columns}
+            {widths}
+            {total}
+            {row}
+            {want}
+            room={several ? 72 : 0}
+            table={JSON.stringify([root.id, target.path, table?.name ?? current])}
+          />
         {/key}
       {/if}
       {#if tables && several}

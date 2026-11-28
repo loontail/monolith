@@ -1,5 +1,6 @@
 //! One commit, and the commits of one file.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::checks::{is_commit_id, plain_path};
@@ -66,14 +67,22 @@ pub struct CommitRead {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryCommit {
     pub id: String,
+    /// The commits of the history it comes after: its parents, past those that did not change the
+    /// file. A graph of the file's commits is drawn with them.
+    pub parents: Vec<String>,
     pub author: String,
     pub email: String,
     pub at: i64,
     pub subject: String,
     /// The file's path in that commit.
     pub path: String,
+    /// The path it had before, where that commit renamed or copied it.
+    pub from: Option<String>,
     pub letter: char,
 }
+
+/// The names of a file's past that its history reads at most.
+const MAX_NAMES: usize = 64;
 
 const COMMIT_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%D%x00%B";
 const COMMIT_FIELDS: usize = 10;
@@ -215,8 +224,9 @@ impl Git {
         })
     }
 
-    /// The commits that changed a file, newest first, through its renames; from `rev`, else
-    /// HEAD. Up to [`HISTORY_PAGE`], and whether there are more.
+    /// The commits that changed a file, newest first, through its renames, with the commits of
+    /// the history each comes after (git's history of the file's paths, its parents rewritten);
+    /// from `rev`, else HEAD. Up to [`HISTORY_PAGE`], and whether there are more.
     pub fn file_history(
         &self,
         dir: &Path,
@@ -230,8 +240,30 @@ impl Git {
         if rev.is_none() && !self.born(dir)? {
             return Ok((Vec::new(), false));
         }
-        // `--follow` drops commits after `--skip` counted them: the first ones are dropped here.
-        let count = format!("--max-count={}", u64::from(skip) + u64::from(HISTORY_PAGE) + 1);
+        let start = rev.unwrap_or("HEAD");
+        // Read from the start each time, as many commits as the page needs; more only where some
+        // of them were another file's under one of its names.
+        let want = u64::from(skip) + u64::from(HISTORY_PAGE) + 1;
+        let mut count = want;
+        loop {
+            let renames = self.file_renames(dir, path, start, count)?;
+            let logged = self.file_log(dir, path, &renames, start, count)?;
+            let whole = (logged.len() as u64) < count;
+            let commits = follow(logged, path, &renames);
+            if whole || commits.len() as u64 >= want {
+                let mut commits: Vec<HistoryCommit> = commits.into_iter().skip(skip as usize).collect();
+                let more = commits.len() > HISTORY_PAGE as usize;
+                commits.truncate(HISTORY_PAGE as usize);
+                return Ok((commits, more));
+            }
+            count = count.saturating_mul(2);
+        }
+    }
+
+    /// The renames of a file's past, newest first, as `--follow` finds them in its first `count`
+    /// commits; up to one fewer than [`MAX_NAMES`].
+    fn file_renames(&self, dir: &Path, path: &str, start: &str, count: u64) -> Result<Vec<Rename>, GitError> {
+        let count = format!("--max-count={count}");
         let args = [
             "--literal-pathspecs",
             "log",
@@ -243,52 +275,190 @@ impl Git {
             "--no-notes",
             "--no-ext-diff",
             "--no-textconv",
-            "--format=%x01%H%x00%an%x00%ae%x00%at%x00%s%x00",
+            "--format=%x01%H",
             &count,
-            rev.unwrap_or("HEAD"),
+            start,
             "--",
             path,
         ];
         let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
-        let mut commits: Vec<HistoryCommit> =
-            parse_history(&out.stdout, path).into_iter().skip(skip as usize).collect();
-        let more = commits.len() > HISTORY_PAGE as usize;
-        commits.truncate(HISTORY_PAGE as usize);
-        Ok((commits, more))
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut fields = text.split('\0').map(|f| f.trim_start_matches('\n')).peekable();
+        let mut renames = Vec::new();
+        while let Some(field) = fields.next() {
+            let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
+            let mut files = Vec::new();
+            status_entries(&mut fields, &mut files);
+            for (letter, to, from) in files {
+                if let Some(from) = from.filter(|f| letter == 'R' && plain_path(f)) {
+                    renames.push(Rename { id: id.to_string(), from, to });
+                }
+            }
+        }
+        renames.truncate(MAX_NAMES - 1);
+        Ok(renames)
+    }
+
+    /// The first `count` commits that changed any of the file's paths, each before its parents,
+    /// which are rewritten past the commits that changed none. A merge is compared with its first
+    /// parent, so it says what it brought to the file.
+    fn file_log(
+        &self,
+        dir: &Path,
+        path: &str,
+        renames: &[Rename],
+        start: &str,
+        count: u64,
+    ) -> Result<Vec<Logged>, GitError> {
+        let count = format!("--max-count={count}");
+        let mut args = vec![
+            "--literal-pathspecs",
+            "log",
+            "--parents",
+            "--date-order",
+            "--diff-merges=first-parent",
+            "-z",
+            "-M",
+            "--name-status",
+            "--no-decorate",
+            "--no-notes",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--format=%x01%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00",
+            &count,
+            start,
+            "--",
+            path,
+        ];
+        for rename in renames {
+            if !args.contains(&rename.from.as_str()) {
+                args.push(&rename.from);
+            }
+        }
+        let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
+        Ok(parse_log(&out.stdout))
     }
 }
 
-/// `\x01 id, name, e-mail, time, subject`, then the file: a letter and one path, or two for a
-/// rename. Read field by field, so no name and no subject can pass for a commit.
-fn parse_history(bytes: &[u8], asked: &str) -> Vec<HistoryCommit> {
+/// A rename of a file's past: the commit, and the file's path before and after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Rename {
+    id: String,
+    from: String,
+    to: String,
+}
+
+/// A commit of the log of a file's paths, before it is known to be the file's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Logged {
+    id: String,
+    parents: Vec<String>,
+    author: String,
+    email: String,
+    at: i64,
+    subject: String,
+    /// (letter, path, the path before a rename or a copy).
+    files: Vec<(char, String, Option<String>)>,
+}
+
+/// The commits of `logged` (each before its parents) that changed the file. Each of its names is
+/// its own in the commits after the rename that gave it that name, where `renames` has that one,
+/// and not in those after the rename that took it away: a path a rename freed and that was made
+/// again is another file, and so is one that had the name before. The others are dropped, their
+/// children taking their parents.
+fn follow(logged: Vec<Logged>, path: &str, renames: &[Rename]) -> Vec<HistoryCommit> {
+    // `names[i]` came with `renames[i]` and went with `renames[i - 1]`.
+    let names: Vec<&str> = std::iter::once(path).chain(renames.iter().map(|r| r.from.as_str())).collect();
+    let listed: HashSet<&str> = logged.iter().map(|c| c.id.as_str()).collect();
+    let bit = |i: usize| 1u64 << i;
+    // The renames that were read; one that was not is older than all that was.
+    let read = (0..renames.len()).filter(|&i| listed.contains(renames[i].id.as_str())).fold(0, |a, i| a | bit(i));
+    let owns = |after: u64, i: usize| {
+        let came = i >= renames.len() || read & bit(i) == 0 || after & bit(i) != 0;
+        came && !(i > 0 && after & bit(i - 1) != 0)
+    };
+    // The renames each commit is or comes after, oldest first so that its parents' are known; and
+    // the parents a dropped one leaves its children.
+    let mut after: HashMap<String, u64> = HashMap::new();
+    let mut gone: HashMap<String, Vec<String>> = HashMap::new();
+    let mut out = Vec::new();
+    for c in logged.into_iter().rev() {
+        let mut mine = c.parents.iter().filter_map(|p| after.get(p)).fold(0, |a, b| a | b);
+        for (i, rename) in renames.iter().enumerate() {
+            if rename.id == c.id {
+                mine |= bit(i);
+            }
+        }
+        after.insert(c.id.clone(), mine);
+        let mut parents: Vec<String> = Vec::new();
+        for p in c.parents.iter().flat_map(|p| gone.get(p).cloned().unwrap_or_else(|| vec![p.clone()])) {
+            if !parents.contains(&p) {
+                parents.push(p);
+            }
+        }
+        let rank = |p: &str| (0..names.len()).find(|&i| names[i] == p && owns(mine, i));
+        let file = c.files.iter().filter_map(|f| rank(&f.1).map(|i| (i, f))).min_by_key(|(i, _)| *i);
+        let (letter, path, from) = match file {
+            Some((_, (letter, path, from))) => (*letter, path.clone(), from.clone()),
+            // Git has nothing to compare it with: the name it has there.
+            None if c.files.is_empty() => {
+                let own = (0..names.len()).find(|&i| owns(mine, i)).map_or(path, |i| names[i]);
+                ('M', own.to_string(), None)
+            }
+            None => {
+                gone.insert(c.id, parents);
+                continue;
+            }
+        };
+        out.push(HistoryCommit {
+            id: c.id,
+            parents,
+            author: c.author,
+            email: c.email,
+            at: c.at,
+            subject: c.subject,
+            path,
+            from,
+            letter,
+        });
+    }
+    out.reverse();
+    out
+}
+
+/// Reads entries up to the next commit's `\x01`.
+fn status_entries<'a>(
+    fields: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
+    out: &mut Vec<(char, String, Option<String>)>,
+) {
+    while let Some(status) = fields.next_if(|f| !f.starts_with('\u{1}')) {
+        let Some(letter) = status.chars().next() else { continue };
+        let from = matches!(letter, 'R' | 'C').then(|| fields.next().unwrap_or_default().to_string());
+        let Some(path) = fields.next() else { break };
+        out.push((letter, path.to_string(), from));
+    }
+}
+
+/// `\x01 id, parents, name, e-mail, time, subject`, then its files. Read field by field, so no
+/// name and no subject can pass for a commit.
+fn parse_log(bytes: &[u8]) -> Vec<Logged> {
     let text = String::from_utf8_lossy(bytes);
     let mut fields = text.split('\0').map(|f| f.trim_start_matches('\n')).peekable();
     let mut out = Vec::new();
     while let Some(field) = fields.next() {
         let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
         let mut next = || fields.next().unwrap_or_default().to_string();
-        let (author, email, at, subject) = (next(), next(), next(), next());
-        let (mut letter, mut path) = ('M', None);
-        // A merge lists no file.
-        while let Some(status) = fields.next_if(|f| !f.starts_with('\u{1}')) {
-            let Some(first) = status.chars().next() else { continue };
-            letter = first;
-            if matches!(first, 'R' | 'C') {
-                fields.next();
-            }
-            path = fields.next().map(str::to_string);
-        }
-        let at = at.trim().parse().unwrap_or(0);
-        let path = path.unwrap_or_else(|| asked.to_string());
-        let (author, email) = (cut(&author, MAX_NAME), cut(&email, MAX_NAME));
-        out.push(HistoryCommit {
+        let (parents, author, email, at, subject) = (next(), next(), next(), next(), next());
+        let mut files = Vec::new();
+        status_entries(&mut fields, &mut files);
+        out.push(Logged {
             id: id.to_string(),
-            author,
-            email,
-            at,
+            parents: parents.split(' ').filter(|p| is_commit_id(p)).map(str::to_string).collect(),
+            author: cut(&author, MAX_NAME),
+            email: cut(&email, MAX_NAME),
+            at: at.trim().parse().unwrap_or(0),
             subject: cut(&subject, MAX_SUBJECT),
-            path,
-            letter,
+            files,
         });
     }
     out
@@ -396,10 +566,21 @@ mod tests {
         std::fs::write(repo.join("two file.txt"), "a\nB\nc\n").unwrap();
         commit_all(&git, &repo, "third");
         let (list, more) = git.file_history(&repo, "two file.txt", None, 0).unwrap();
-        let got: Vec<(&str, char, &str)> =
-            list.iter().map(|c| (c.subject.as_str(), c.letter, c.path.as_str())).collect();
-        assert_eq!(got, [("third", 'M', "two file.txt"), ("renamed", 'R', "two file.txt"), ("first", 'A', "one.txt")]);
+        let got: Vec<(&str, char, &str, Option<&str>)> =
+            list.iter().map(|c| (c.subject.as_str(), c.letter, c.path.as_str(), c.from.as_deref())).collect();
+        assert_eq!(
+            got,
+            [
+                ("third", 'M', "two file.txt", None),
+                ("renamed", 'R', "two file.txt", Some("one.txt")),
+                ("first", 'A', "one.txt", None)
+            ]
+        );
         assert!(!more && list.iter().all(|c| c.at > 0 && c.email == "test@example.invalid"));
+        // Each comes after the one under it; the first one after none (`init` did not have it).
+        assert_eq!(list[0].parents, [list[1].id.clone()]);
+        assert_eq!(list[1].parents, [list[2].id.clone()]);
+        assert!(list[2].parents.is_empty());
         let (rest, _) = git.file_history(&repo, "two file.txt", None, 2).unwrap();
         assert_eq!(rest.len(), 1);
         let (from, _) = git.file_history(&repo, "two file.txt", Some(&list[1].id), 0).unwrap();
@@ -416,22 +597,168 @@ mod tests {
     }
 
     #[test]
+    fn a_files_history_leaves_out_its_old_path_made_again_and_its_name_before() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("b.txt"), "an older b\n").unwrap();
+        commit_all(&git, &repo, "older b");
+        git_ok(&git, &repo, &["rm", "-q", "b.txt"]);
+        commit_all(&git, &repo, "older b gone");
+        std::fs::write(repo.join("a.txt"), "a\nb\nc\n").unwrap();
+        commit_all(&git, &repo, "add a");
+        git_ok(&git, &repo, &["mv", "a.txt", "b.txt"]);
+        commit_all(&git, &repo, "rename a to b");
+        std::fs::write(repo.join("a.txt"), "x\ny\n").unwrap();
+        commit_all(&git, &repo, "new a.txt (unrelated)");
+        std::fs::write(repo.join("a.txt"), "x\ny\nz\n").unwrap();
+        commit_all(&git, &repo, "edit unrelated a.txt");
+        std::fs::write(repo.join("b.txt"), "a\nb\nC\n").unwrap();
+        commit_all(&git, &repo, "edit b");
+        let (list, more) = git.file_history(&repo, "b.txt", None, 0).unwrap();
+        let got: Vec<(&str, char, &str)> =
+            list.iter().map(|c| (c.subject.as_str(), c.letter, c.path.as_str())).collect();
+        assert_eq!(got, [("edit b", 'M', "b.txt"), ("rename a to b", 'R', "b.txt"), ("add a", 'A', "a.txt")]);
+        assert!(!more);
+        assert_eq!(list[0].parents, [list[1].id.clone()]);
+        assert_eq!(list[1].parents, [list[2].id.clone()]);
+        assert!(list[2].parents.is_empty());
+        // The new a.txt has its own history, then that of the path before it, as git has it.
+        let (other, _) = git.file_history(&repo, "a.txt", None, 0).unwrap();
+        let subjects: Vec<&str> = other.iter().map(|c| c.subject.as_str()).collect();
+        assert_eq!(subjects, ["edit unrelated a.txt", "new a.txt (unrelated)", "rename a to b", "add a"]);
+    }
+
+    #[test]
+    fn a_files_history_keeps_what_a_branch_did_to_its_old_name() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("a.txt"), "a\nb\nc\nd\ne\n").unwrap();
+        commit_all(&git, &repo, "add a");
+        git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
+        std::fs::write(repo.join("a.txt"), "a\nb\nc\nd\nE\n").unwrap();
+        commit_all(&git, &repo, "side edits a");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        git_ok(&git, &repo, &["mv", "a.txt", "b.txt"]);
+        commit_all(&git, &repo, "rename a to b");
+        git_ok(&git, &repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
+        let (list, _) = git.file_history(&repo, "b.txt", None, 0).unwrap();
+        let by = |subject: &str| list.iter().find(|c| c.subject == subject).unwrap();
+        assert_eq!(list.len(), 4, "{list:?}");
+        assert_eq!(list[0].subject, "Merge side");
+        assert_eq!(by("Merge side").parents, [by("rename a to b").id.clone(), by("side edits a").id.clone()]);
+        assert_eq!(
+            (by("side edits a").path.as_str(), by("side edits a").parents.clone()),
+            ("a.txt", vec![by("add a").id.clone()])
+        );
+        assert_eq!(by("rename a to b").parents, [by("add a").id.clone()]);
+    }
+
+    #[test]
+    fn a_files_history_is_a_graph_through_merges_and_renames() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("one.txt"), "a\nb\nc\n").unwrap();
+        commit_all(&git, &repo, "first");
+        git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
+        std::fs::write(repo.join("s.txt"), "s\n").unwrap();
+        commit_all(&git, &repo, "side elsewhere");
+        std::fs::write(repo.join("one.txt"), "a\nb\nC\n").unwrap();
+        commit_all(&git, &repo, "side edits");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        std::fs::write(repo.join("m.txt"), "m\n").unwrap();
+        commit_all(&git, &repo, "main elsewhere");
+        std::fs::write(repo.join("one.txt"), "A\nb\nc\n").unwrap();
+        commit_all(&git, &repo, "main edits");
+        git_ok(&git, &repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
+        git_ok(&git, &repo, &["mv", "one.txt", "two.txt"]);
+        commit_all(&git, &repo, "renamed");
+        let before = snapshot(&repo.join(".git"));
+        let (list, _) = git.file_history(&repo, "two.txt", None, 0).unwrap();
+        let by = |subject: &str| list.iter().find(|c| c.subject == subject).unwrap();
+        let subjects: Vec<&str> = list.iter().map(|c| c.subject.as_str()).collect();
+        assert_eq!(subjects.len(), 5, "{subjects:?}");
+        assert_eq!((subjects[0], subjects[1], subjects[4]), ("renamed", "Merge side", "first"));
+        // Made in the same second, the two lines' commits come in either order.
+        let mut edits = [subjects[2], subjects[3]];
+        edits.sort_unstable();
+        assert_eq!(edits, ["main edits", "side edits"]);
+        // The merge takes both lines in, each of which goes on to the first commit; the commits
+        // that did not change the file are passed over.
+        assert_eq!(by("renamed").parents, [by("Merge side").id.clone()]);
+        assert_eq!(by("Merge side").parents, [by("main edits").id.clone(), by("side edits").id.clone()]);
+        assert_eq!(by("main edits").parents, [by("first").id.clone()]);
+        assert_eq!(by("side edits").parents, [by("first").id.clone()]);
+        // The merge brought the side's change to the file as it was named then.
+        assert_eq!((by("Merge side").letter, by("Merge side").path.as_str()), ('M', "one.txt"));
+        assert_eq!(snapshot(&repo.join(".git")), before);
+    }
+
+    #[test]
     fn no_name_and_no_subject_passes_for_a_commit() {
         let (id, other) = ("a".repeat(40), "b".repeat(40));
-        let first = format!("\u{1}{id}\0\u{1}{other}\0me@x\x007\0\u{1}{other}\0\0R100\0\u{1}{other}\0new.txt\0");
-        let merge = format!("\u{1}{id}\0A\0a@x\x001\0merge\0\0");
-        let last = format!("\u{1}{other}\0An\0a@x\x006\0second\0\0\nM\0new.txt\0");
-        let list = parse_history(format!("{first}{merge}{last}").as_bytes(), "asked.txt");
-        let got: Vec<(&str, char, &str, &str, i64)> = list
+        let first =
+            format!("\u{1}{id}\0{other}\0\u{1}{other}\0me@x\x007\0\u{1}{other}\0\0R100\0\u{1}{other}\0new.txt\0");
+        let merge = format!("\u{1}{id}\0{other} {id}\0A\0a@x\x001\0merge\0\0");
+        let both = format!("\u{1}{other}\0\0An\0a@x\x006\0second\0\0\nM\0old.txt\0M\0new.txt\0");
+        let list = parse_log(format!("{first}{merge}{both}").as_bytes());
+        let got: Vec<(&str, usize, &str, &str, i64, usize)> = list
             .iter()
-            .map(|c| (c.id.as_str(), c.letter, c.path.as_str(), c.subject.trim_start_matches('\u{1}'), c.at))
+            .map(|c| {
+                let subject = c.subject.trim_start_matches('\u{1}');
+                (c.id.as_str(), c.parents.len(), c.author.as_str(), subject, c.at, c.files.len())
+            })
             .collect();
+        let named = format!("\u{1}{other}");
         let want = [
-            (id.as_str(), 'R', "new.txt", other.as_str(), 7),
-            (id.as_str(), 'M', "asked.txt", "merge", 1),
-            (other.as_str(), 'M', "new.txt", "second", 6),
+            (id.as_str(), 1, named.as_str(), other.as_str(), 7, 1),
+            (id.as_str(), 2, "A", "merge", 1, 0),
+            (other.as_str(), 0, "An", "second", 6, 2),
         ];
         assert_eq!(got, want);
+        let renamed = ('R', "new.txt".to_string(), Some(format!("\u{1}{other}")));
+        assert_eq!(list[0].files, [renamed]);
+    }
+
+    #[test]
+    fn a_name_is_the_files_between_the_renames_that_gave_and_took_it() {
+        let id = |n: u8| char::from(b'0' + n).to_string().repeat(40);
+        let logged = |n: u8, parents: &[u8], files: &[(char, &str, Option<&str>)]| Logged {
+            id: id(n),
+            parents: parents.iter().map(|&p| id(p)).collect(),
+            author: "A".into(),
+            email: String::new(),
+            at: i64::from(n),
+            subject: format!("c{n}"),
+            files: files.iter().map(|&(l, p, f)| (l, p.to_string(), f.map(str::to_string))).collect(),
+        };
+        // a.txt was renamed b.txt in 3 and made again in 4; a b.txt was there before, in 1 and 2.
+        let list = vec![
+            logged(6, &[5], &[('M', "b.txt", None)]),
+            logged(5, &[4], &[('M', "a.txt", None)]),
+            logged(4, &[3], &[('A', "a.txt", None)]),
+            logged(3, &[2], &[('R', "b.txt", Some("a.txt"))]),
+            logged(2, &[1], &[('D', "b.txt", None), ('M', "a.txt", None)]),
+            logged(1, &[], &[('A', "b.txt", None), ('A', "a.txt", None)]),
+        ];
+        let renames = [Rename { id: id(3), from: "a.txt".into(), to: "b.txt".into() }];
+        let got: Vec<(String, Vec<String>, char, String)> = follow(list.clone(), "b.txt", &renames)
+            .into_iter()
+            .map(|c| (c.subject, c.parents, c.letter, c.path))
+            .collect();
+        let want = [
+            // 5 and 4 were another file's: 6 comes after the rename.
+            ("c6".to_string(), vec![id(3)], 'M', "b.txt".to_string()),
+            ("c3".into(), vec![id(2)], 'R', "b.txt".into()),
+            ("c2".into(), vec![id(1)], 'M', "a.txt".into()),
+            ("c1".into(), vec![], 'A', "a.txt".into()),
+        ];
+        assert_eq!(got, want);
+        // Without the rename read (it is older than what was), a name is the file's all along.
+        let late = follow(list[..2].to_vec(), "b.txt", &renames);
+        assert_eq!(late.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["c6", "c5"]);
     }
 
     #[test]

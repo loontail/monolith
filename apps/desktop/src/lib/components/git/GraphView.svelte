@@ -1,9 +1,12 @@
 <script lang="ts">
-  // The history of a checkout: the uncommitted changes, then every commit
-  // the names reach, with its lanes. Rows are drawn as they are seen; older commits are read on the way
-  // down, and new ones leave the view where it is.
+  // The history of a checkout: the uncommitted changes when there are some, then every commit the
+  // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
+  // are seen; older commits are read on the way down, and new ones leave the view where it is. The
+  // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
   import { tick, untrack } from 'svelte';
   import {
+    ColumnHeads,
+    ColumnWidths,
     ContextMenu,
     ErrorState,
     IconButton,
@@ -12,16 +15,18 @@
     Spinner,
   } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
-  import type { Tip } from '$lib/git/api';
+  import type { StashRef, Tip } from '$lib/git/api';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { columnWidth, ROW } from '$lib/git/graph/paths';
+  import { GRAPH_COLUMNS, GRAPH_FIT, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
-  import { keyOfTip, tipsByCommit } from '$lib/git/refs';
+  import { keyOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import GraphRow from './GraphRow.svelte';
+  import GraphScroll from './GraphScroll.svelte';
+  import RefMenu from './RefMenu.svelte';
   import WorkMenu from './WorkMenu.svelte';
 
   let { projectId, repo, visible }: { projectId: string; repo: RepoState; visible: boolean } = $props();
@@ -38,36 +43,57 @@
     if (visible) return minute.follow();
   });
 
+  // ---- The columns ----
+
+  const columns = new ColumnWidths('git.graph', GRAPH_COLUMNS);
+  /** The whole view's width, and the rows' (without the scroll bar beside them). */
+  let outer = $state(0);
+  let lanes = $derived(lanesWidth(graph.lanes));
+  $effect(() => columns.prefer('graph', Math.min(GRAPH_FIT, lanes)));
+  // The head's columns stand over the rows': it leaves out the width of their scroll bar.
+  let bar = $derived(box && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
+
+  /** How far the lanes are scrolled in their column. */
+  let graphX = $state(0);
+
   // ---- The rows ----
 
+  let dirty = $derived(
+    repo.groups.conflicts.length + repo.groups.changes.length + repo.groups.staged.length > 0,
+  );
+  /** The row of the uncommitted changes comes first, when there are some. */
+  let lead = $derived(dirty ? 1 : 0);
   // The store's rows grow in place as they stream: they are read through it, which tells who reads them.
-  /** The uncommitted changes are the first row. */
-  let total = $derived(graph.commits.length + 1);
+  let total = $derived(graph.commits.length + lead);
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVER));
   let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
   let tips = $derived(tipsByCommit(repo.refs?.tips ?? []));
-  let dirty = $derived(
-    repo.groups.conflicts.length + repo.groups.changes.length + repo.groups.staged.length > 0,
-  );
+  let remotes = $derived(repo.refs?.remotes.map((r) => r.name) ?? []);
   let first = $derived<CellRow>({
     lane: 0,
     pieces:
-      graph.head !== null && graph.commits.length > 0 ? [{ kind: 'out', from: 0, to: 0, dashed: true }] : [],
+      graph.head !== null && graph.commits.length > 0
+        ? [{ kind: 'out', from: 0, to: 0, dashed: true, work: true }]
+        : [],
   });
   let failure = $derived(
     graph.state === 'failed' ? graph.error : graph.commits.length === 0 ? repo.refsError : null,
   );
+  /** The commit, or the stash, of a row. */
+  const commitAt = (row: number) => (row < lead ? undefined : graph.commits[row - lead]);
   let at = $derived.by(() => {
     const { selection } = repo;
     if (selection.kind === 'work') return 0;
-    return selection.kind === 'commit' ? graph.indexOf(selection.id) + 1 : 0;
+    const id = selection.kind === 'commit' ? selection.id : selection.oid;
+    const index = graph.indexOf(id);
+    return index < 0 ? -1 : index + lead;
   });
-  let onRow = $derived(repo.selection.kind !== 'stash' && (repo.selection.kind === 'work' || at > 0));
+  let onRow = $derived(at >= 0 && (repo.selection.kind !== 'work' || lead > 0));
   const idOf = (row: number) => `${uid}-${row}`;
 
   $effect(() => {
-    graph.lastShown = Math.max(0, to - 1);
+    graph.lastShown = Math.max(0, to - 1 - lead);
     if (to >= total - AHEAD && graph.more && graph.state === 'ready') void graph.loadMore();
   });
 
@@ -78,15 +104,16 @@
     if (!box) return;
     scrollTop = box.scrollTop;
     const row = Math.floor(scrollTop / ROW);
-    const commit = row > 0 ? graph.commits[row - 1] : undefined;
+    const commit = commitAt(row);
     anchor = commit && scrollTop >= 1 ? { id: commit.id, offset: scrollTop - row * ROW } : null;
   }
   $effect(() => {
     void graph.version;
+    void lead;
     if (!box || !anchor) return;
-    const row = graph.indexOf(anchor.id) + 1;
-    if (row <= 0) return;
-    const place = row * ROW + anchor.offset;
+    const index = graph.indexOf(anchor.id);
+    if (index < 0) return;
+    const place = (index + lead) * ROW + anchor.offset;
     if (Math.abs(place - box.scrollTop) >= 1) box.scrollTop = place;
   });
 
@@ -96,6 +123,7 @@
     untrack(() => {
       anchor = null;
       if (box) box.scrollTop = 0;
+      graphX = 0;
     });
   });
 
@@ -116,13 +144,40 @@
   async function reveal(id: string) {
     const row = await graph.ensure(id);
     await tick();
-    if (row >= 0) see(row + 1, true);
+    if (row >= 0) see(row + lead, true);
     if (repo.reveal?.id === id) repo.reveal = null;
   }
 
+  // A stash picked among the names, not here: the graph goes to its row once its commit was read,
+  // once for each pick, not again each time the tab is seen.
+  /** The stash picked last, here or among the names. */
+  let picked: string | null = null;
+  $effect(() => {
+    const { selection } = repo;
+    if (selection.kind !== 'stash') picked = null;
+    else if (visible && picked !== selection.oid) {
+      picked = selection.oid;
+      untrack(() => void revealStash(selection.oid));
+    }
+  });
+  async function revealStash(oid: string) {
+    const base = repo.refs?.stashes.find((s) => s.oid === oid)?.base;
+    // The graph starts from each stash's commit; one it does not (yet) is not looked for through the
+    // whole history.
+    if (!base || !graph.startsFrom(base)) return;
+    await graph.ensure(base);
+    await tick();
+    const index = graph.indexOf(oid);
+    const still = repo.selection.kind === 'stash' && repo.selection.oid === oid;
+    if (index >= 0 && still) see(index + lead, true);
+  }
+
   function select(row: number) {
-    const commit = graph.commits[row - 1];
-    repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
+    const commit = commitAt(row);
+    if (commit?.stash) {
+      picked = commit.stash.oid;
+      repo.select({ kind: 'stash', oid: commit.stash.oid }, stashKey(commit.stash.oid));
+    } else repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
   }
 
   function pill(tip: Tip) {
@@ -136,6 +191,7 @@
   }
 
   function go(row: number) {
+    if (total === 0) return;
     const next = Math.max(0, Math.min(total - 1, row));
     select(next);
     see(next);
@@ -143,11 +199,12 @@
 
   function onkeydown(event: KeyboardEvent) {
     const page = Math.max(1, Math.floor(height / ROW) - 1);
+    const here = onRow ? at : -1;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === 'ArrowDown') go(at + 1);
-    else if (event.key === 'ArrowUp') go(at - 1);
-    else if (event.key === 'PageDown') go(at + page);
-    else if (event.key === 'PageUp') go(at - page);
+    if (event.key === 'ArrowDown') go(here + 1);
+    else if (event.key === 'ArrowUp') go(Math.max(0, here - 1));
+    else if (event.key === 'PageDown') go(here + page);
+    else if (event.key === 'PageUp') go(here - page);
     else if (event.key === 'Home') go(0);
     else if (event.key === 'End') go(total - 1);
     else if (event.key === 'Enter') focusColumn();
@@ -185,16 +242,15 @@
     box?.focus({ preventScroll: true });
   }
 
-  function show(row: number) {
-    const commit = graph.commits[row];
-    if (!commit) return;
-    repo.select({ kind: 'commit', id: commit.id });
-    see(row + 1, true);
+  function show(index: number) {
+    if (!graph.commits[index]) return;
+    select(index + lead);
+    see(index + lead, true);
   }
 
   async function next(step: 1 | -1) {
     if (hits.length > 0) {
-      const here = at - 1;
+      const here = onRow ? at - lead : -1;
       const found =
         step === 1
           ? (hits.find((i) => i > here) ?? hits[0])
@@ -229,26 +285,29 @@
 
   // ---- The menus ----
 
-  let menu = $state.raw<{ id: string } | 'work' | null>(null);
+  let menu = $state.raw<{ id: string } | { stash: StashRef } | 'work' | null>(null);
   function oncontextmenucapture(event: MouseEvent) {
     const on = event.target instanceof Element ? event.target : null;
     const key =
       on?.closest<HTMLElement>('[data-git-row]')?.dataset.gitRow ??
       // The menu key asks for the row that is selected.
-      (on === box ? (graph.commits[at - 1]?.id ?? 'work') : undefined);
+      (on === box ? (onRow ? (commitAt(at)?.id ?? 'work') : undefined) : undefined);
     const { changes, staged } = repo.groups;
     if (key === undefined || (key === 'work' && changes.length + staged.length === 0)) {
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    menu = key === 'work' ? 'work' : { id: key };
-    select(key === 'work' ? 0 : graph.indexOf(key) + 1);
+    const stash = key === 'work' ? undefined : graph.commits[graph.indexOf(key)]?.stash;
+    menu = key === 'work' ? 'work' : stash ? { stash } : { id: key };
+    select(key === 'work' ? 0 : graph.indexOf(key) + lead);
   }
 </script>
 
 <div
-  class="@container/graph flex min-h-0 min-w-0 flex-1 flex-col"
+  class="flex min-h-0 min-w-0 flex-1 flex-col"
+  bind:clientWidth={outer}
+  style="{columns.style}; --graph-x: {-graphX}px"
   data-git-graph
   data-git-commits={graph.commits.length}
 >
@@ -268,25 +327,21 @@
       <IconButton label={t('git.graph.findClose')} icon={X} size="sm" onclick={close} />
     </div>
   {:else}
-    <div
-      class="flex h-8 shrink-0 items-center gap-2.5 border-b border-line pr-3.5 pl-1.5 text-label text-faint"
+    <ColumnHeads
+      {columns}
+      heads={[
+        { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
+        { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
+        { id: 'message', label: t('git.graph.message'), class: 'px-2' },
+        { id: 'when', label: t('git.graph.when'), class: 'px-2' },
+      ]}
+      style="padding-right: {bar}px"
       data-measure="git-graph-head"
     >
-      <span
-        class="w-[126px] shrink-0 truncate text-right @max-[560px]/graph:w-[90px] @max-[480px]/graph:hidden"
-      >
-        {t('git.graph.refs')}
-      </span>
-      <span class="flex shrink-0 items-center gap-2" style:width="{columnWidth(graph.lanes)}px">
-        {t('git.graph.graph')}
-        {#if graph.busy && graph.state === 'ready'}<Spinner />{/if}
-      </span>
-      <span class="min-w-0 flex-1 truncate">{t('git.graph.message')}</span>
-      <span class="w-5 shrink-0 @max-[700px]/content:hidden @max-[560px]/graph:hidden">
-        {t('git.graph.by')}
-      </span>
-      <span class="w-[52px] shrink-0 @max-[700px]/content:hidden">{t('git.graph.when')}</span>
-    </div>
+      {#snippet cell(id)}
+        {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
+      {/snippet}
+    </ColumnHeads>
   {/if}
   <ContextMenu.Root>
     <ContextMenu.Trigger>
@@ -297,6 +352,7 @@
           {...props}
           bind:this={box}
           bind:clientHeight={height}
+          bind:clientWidth={columns.room}
           class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
           role="listbox"
           tabindex="0"
@@ -309,18 +365,20 @@
         >
           <div class="relative" style:height="{total * ROW}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
-              {#each shown as row (row === 0 ? 'work' : (graph.commits[row - 1]?.id ?? row))}
-                {@const commit = row === 0 ? null : (graph.commits[row - 1] ?? null)}
-                {@const cell = row === 0 ? first : graph.cells[row - 1]}
-                {#if cell && (row === 0 || commit)}
+              {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? row))}
+                {@const commit = commitAt(row) ?? null}
+                {@const cell = row < lead ? first : graph.cells[row - lead]}
+                {#if cell && (row < lead || commit)}
                   <GraphRow
                     id={idOf(row)}
+                    repo={repo.id}
                     {commit}
                     cells={cell}
                     lanes={graph.lanes}
-                    tips={commit ? tips.get(commit.id) : undefined}
+                    tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
+                    {remotes}
                     selected={onRow && row === at}
-                    hit={row > 0 && tinted.has(row - 1)}
+                    hit={row >= lead && tinted.has(row - lead)}
                     {dirty}
                     onclick={() => select(row)}
                     onpill={pill}
@@ -335,11 +393,24 @@
     <ContextMenu.Content label={t('git.graph.list')}>
       {#if menu === 'work'}
         <WorkMenu {repo} />
+      {:else if menu && 'stash' in menu}
+        <RefMenu
+          {projectId}
+          {repo}
+          row={{ kind: 'stash', key: stashKey(menu.stash.oid), label: menu.stash.message, stash: menu.stash }}
+        />
       {:else if menu}
         <CommitMenu {projectId} {repo} id={menu.id} />
       {/if}
     </ContextMenu.Content>
   </ContextMenu.Root>
+  <GraphScroll
+    left={columns.width('refs')}
+    width={columns.width('graph')}
+    {lanes}
+    rows={box}
+    bind:x={graphX}
+  />
   {#if failure}
     <div class="shrink-0 px-3.5 py-2" data-git-graph-state="failed">
       <ErrorState

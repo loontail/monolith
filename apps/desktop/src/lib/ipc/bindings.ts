@@ -1042,7 +1042,7 @@ export const commands = {
 	/**  The commit of every line of a file (`notTracked` when git does not know it). */
 	gitBlame: (repo: string, path: string, rev: string | null, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev }, options)),
 	/**  The commits that changed a file, through its renames. */
-	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
+	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
 	/**  A file in conflict: its sides and its text. */
 	gitConflict: (repo: string, path: string, options?: InvokeOptions) => typedError<ConflictView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_conflict", { repo, path }, options)),
 	/**  The repository of a file in any root, or why there is none. */
@@ -1051,6 +1051,8 @@ export const commands = {
 	gitPrs: (repo: string, refresh: boolean, options?: InvokeOptions) => typedError<PrList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_prs", { repo, refresh }, options)),
 	/**  Where the repository can be published, and its name there. */
 	gitPublishOptions: (repo: string, options?: InvokeOptions) => typedError<PublishOptions, CommandError_Serialize>(__TAURI_INVOKE("git_publish_options", { repo }, options)),
+	/**  The pictures of commits' authors from the repository's connected host; none without one. */
+	gitAvatars: (repo: string, asks: AvatarAsk[], options?: InvokeOptions) => typedError<AvatarFace_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_avatars", { repo, asks }, options)),
 	/**
 	 *  Watches a project's repositories: what changes in them, and the list when the folder was
 	 *  looked through. The id goes back to `git_unwatch`.
@@ -1680,6 +1682,35 @@ export type AutostartView_Serialize = {
 	on: boolean,
 	/**  The entry is there, but Windows does not start it. */
 	blocked: AutostartBlock | null,
+};
+
+/**  An author whose picture the graph wants, by one of their commits. */
+export type AvatarAsk = {
+	email: string,
+	commit: string,
+};
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace = AvatarFace_Serialize | AvatarFace_Deserialize;
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace_Deserialize = {
+	email: string,
+	/**
+	 *  A `data:` address of a PNG, JPEG, GIF or WebP; none without a connected host, or when the
+	 *  host has no picture of the author's own.
+	 */
+	image?: string | null,
+};
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace_Serialize = {
+	email: string,
+	/**
+	 *  A `data:` address of a PNG, JPEG, GIF or WebP; none without a connected host, or when the
+	 *  host has no picture of the author's own.
+	 */
+	image: string | null,
 };
 
 /**  What `session_background` moved. */
@@ -4306,18 +4337,45 @@ export type HeadView_Serialize = {
 /**  Back, forward, reload, stop. */
 export type HistoryAction = "back" | "forward" | "reload" | "stop";
 
-export type HistoryPage = {
-	rows: HistoryRow[],
+export type HistoryPage = HistoryPage_Serialize | HistoryPage_Deserialize;
+
+export type HistoryPage_Deserialize = {
+	rows: HistoryRow_Deserialize[],
 	more: boolean,
 };
 
-export type HistoryRow = {
+export type HistoryPage_Serialize = {
+	rows: HistoryRow_Serialize[],
+	more: boolean,
+};
+
+export type HistoryRow = HistoryRow_Serialize | HistoryRow_Deserialize;
+
+export type HistoryRow_Deserialize = {
 	id: string,
+	/**  The commits of the history it comes after: the file's graph is drawn with them. */
+	parents: string[],
 	author: Author,
 	at: Timestamp,
 	subject: string,
 	/**  The file's path in that commit. */
 	path: string,
+	/**  Its path before, where that commit renamed or copied it. */
+	from?: string | null,
+	letter: string,
+};
+
+export type HistoryRow_Serialize = {
+	id: string,
+	/**  The commits of the history it comes after: the file's graph is drawn with them. */
+	parents: string[],
+	author: Author,
+	at: Timestamp,
+	subject: string,
+	/**  The file's path in that commit. */
+	path: string,
+	/**  Its path before, where that commit renamed or copied it. */
+	from: string | null,
 	letter: string,
 };
 
@@ -8972,6 +9030,8 @@ export type StashRef_Deserialize = {
 	message: string,
 	branch?: string | null,
 	at: Timestamp,
+	/**  The commit it was made on: the graph draws it there. */
+	base?: string | null,
 };
 
 export type StashRef_Serialize = {
@@ -8980,6 +9040,8 @@ export type StashRef_Serialize = {
 	message: string,
 	branch: string | null,
 	at: Timestamp,
+	/**  The commit it was made on: the graph draws it there. */
+	base: string | null,
 };
 
 /**  What "Stop idle chats of <account>" did. */

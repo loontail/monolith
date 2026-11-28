@@ -34,21 +34,28 @@ pub fn lsp_dir(paths: &Paths) -> PathBuf {
     paths.root.join("lsp")
 }
 
+/// The pictures of commits' authors that connected Git hosts gave, by a hash of the host and the
+/// address (`git/avatars.rs`). Proposed for `monolith_core::Paths`.
+pub fn avatars_dir(paths: &Paths) -> PathBuf {
+    paths.root.join("avatars")
+}
+
 /// Every folder the app uses.
 pub fn all_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = vec![paths.root.clone()];
     dirs.extend(paths.protected_dirs());
-    dirs.extend([paths.shadow(), paths.bin(), paths.logs(), ui_webview_dir(paths), lsp_dir(paths)]);
+    dirs.extend([paths.shadow(), paths.bin(), paths.logs(), ui_webview_dir(paths), lsp_dir(paths), avatars_dir(paths)]);
     dirs
 }
 
 /// Folders that get the protected DACL: the core crate's list plus the UI webview data and
 /// the logs, which are sensitive too, `bin\`, the place of Monolith's own programs that
-/// SSH starts, and `lsp\`, which holds the language servers Monolith starts.
+/// SSH starts, `lsp\`, which holds the language servers Monolith starts, and `avatars\`,
+/// which tells whose commits were looked at.
 /// (Proposed for `Paths::protected_dirs`.)
 pub fn protected_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = paths.protected_dirs();
-    dirs.extend([ui_webview_dir(paths), paths.logs(), paths.bin(), lsp_dir(paths)]);
+    dirs.extend([ui_webview_dir(paths), paths.logs(), paths.bin(), lsp_dir(paths), avatars_dir(paths)]);
     dirs
 }
 
@@ -120,7 +127,8 @@ mod tests {
         {
             assert!(dirs.contains(&dir), "{} missing", dir.display());
         }
-        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 4);
+        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 5);
+        assert!(protected_dirs(&paths).contains(&avatars_dir(&paths)), "the authors' pictures");
         assert!(protected_dirs(&paths).contains(&paths.logs()));
         assert!(protected_dirs(&paths).contains(&lsp_dir(&paths)), "the language-server store");
         assert!(dirs.contains(&lsp_dir(&paths)));

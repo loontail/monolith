@@ -1,8 +1,20 @@
+<script module lang="ts">
+  import { ColumnStore } from '$lib/components/ui';
+
+  /**
+   * The widths dragged in the tables seen in this run. Never written: a file's columns are the
+   * file's, not the app's to keep.
+   */
+  const dragged = new ColumnStore(() => null);
+</script>
+
 <script lang="ts">
   // A table's rows as a grid: CSV and TSV, sheets, database
   // tables. Only the rows in view are in the page, so millions of rows scroll like a few. Cells are
-  // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text.
-  import { fullText, scrollStop } from '$lib/components/ui';
+  // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text. The
+  // line at the end of a column's head resizes it (a double click gives it its own width again); the
+  // grid scrolls sideways when its columns are wider than it.
+  import { ColumnWidths, fullText, ResizeHandle, scrollStop } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
@@ -20,8 +32,10 @@
     row,
     want,
     room = 0,
+    table,
   }: {
     columns: readonly GridColumn[];
+    /** Each column's own width, px. */
     widths: readonly number[];
     total: number;
     /** A row's cells, or null while its page loads. */
@@ -30,18 +44,36 @@
     want: (from: number, to: number) => void;
     /** Px under the last row (a viewer's bar floats there). */
     room?: number;
+    /** Which table it is: the widths dragged in it stay while the app runs. Else while it shows. */
+    table?: string;
   } = $props();
   const t = i18n.t;
+  const uid = $props.id();
 
   /** The header row, which stays over the rows. */
   const HEADER = 26;
+  /** Px a column may be dragged to. */
+  const NARROWEST = 32;
+  const WIDEST = 1600;
+
+  let sized = $derived(
+    new ColumnWidths(
+      table ?? uid,
+      widths.map((w, c) => ({ id: String(c), min: NARROWEST, max: WIDEST, initial: w })),
+      dragged,
+    ),
+  );
+  let shownWidths = $derived.by(() => {
+    const now = sized.widths;
+    return widths.map((_, c) => now[String(c)] ?? 0);
+  });
 
   let scrollTop = $state(0);
   let height = $state(400);
   let view = $derived(scrollRows(total, ROW_HEIGHT, scrollTop, Math.max(0, height - HEADER), room));
   let shown = $derived(Array.from({ length: Math.max(0, view.to - view.from) }, (_, k) => view.from + k));
   let gutter = $derived(Math.max(48, String(total).length * 8 + 20));
-  let fullWidth = $derived(gutter + widths.reduce((a, b) => a + b, 0));
+  let fullWidth = $derived(gutter + shownWidths.reduce((a, b) => a + b, 0));
 
   $effect(() => {
     if (view.to > view.from) want(view.from, view.to);
@@ -64,15 +96,31 @@
     style:width="{fullWidth}px"
     role="row"
   >
-    <span class="sticky left-0 shrink-0 surface-card" style:width="{gutter}px"></span>
+    <!-- Over the heads scrolled under it, and their lines. -->
+    <span class="sticky left-0 z-bar shrink-0 surface-card" style:width="{gutter}px"></span>
     {#each columns as column, c (c)}
       <span
-        class="flex min-w-0 items-center gap-1.5 border-l border-line px-2 font-sans font-medium text-fg"
-        style:width="{widths[c] ?? 80}px"
+        class="relative flex min-w-0 shrink-0 items-center gap-1.5 border-l border-line px-2 font-sans font-medium text-fg"
+        style:width="{shownWidths[c] ?? 80}px"
         role="columnheader"
+        data-grid-column={c}
       >
         <span class="truncate" use:fullText>{column.name}</span>
         {#if column.hint}<span class="shrink-0 truncate font-normal text-faint">{column.hint}</span>{/if}
+        {#if c < widths.length}
+          <ResizeHandle
+            axis="x"
+            class="absolute inset-y-0 -right-[3px]"
+            value={shownWidths[c] ?? 0}
+            min={NARROWEST}
+            max={WIDEST}
+            default={sized.initial(String(c))}
+            label={t('ui.columns.width', { column: column.name })}
+            onchange={(width) => sized.set(String(c), width)}
+            onreset={() => sized.reset(String(c))}
+            data-grid-resize={c}
+          />
+        {/if}
       </span>
     {/each}
   </div>
@@ -93,11 +141,11 @@
             {i + 1}
           </span>
           {#if cells}
-            {#each widths as w, c (c)}
+            {#each shownWidths as w, c (c)}
               {@const cell = cells[c]}
               <span
                 class={[
-                  'flex min-w-0 items-center border-l border-line px-2 text-nav select-text',
+                  'flex min-w-0 shrink-0 items-center border-l border-line px-2 text-nav select-text',
                   columns[c]?.numeric && 'justify-end tabular-nums',
                 ]}
                 style:width="{w}px"

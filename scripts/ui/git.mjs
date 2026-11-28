@@ -42,9 +42,10 @@ const COLUMNS = {
   'git-ref': { w: 197, h: 28, radius: 6 },
   'git-commits': { w: 364, h: 800 },
 };
+// Each column pads its own content: the rows and the head have none of their own.
 const GRAPH = {
-  'git-graph-head': { w: 576, h: 32, pad: '0px 14px 0px 6px' },
-  'git-row': { w: 576, h: 30, pad: '0px 14px 0px 6px' },
+  'git-graph-head': { w: 576, h: 32, pad: '0px' },
+  'git-row': { w: 576, h: 30, pad: '0px' },
 };
 const PANE = {
   'git-pane': { w: 363, pad: '14px 14px 0px' },
@@ -546,11 +547,54 @@ export const scenes = {
     await pause(page, 300);
   }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
+  // Without changes the graph starts at HEAD: no row of them, no line from it.
+  'git-clean-graph': tab('git-clean', async (page) => {
+    await ready(page);
+    same('the first row', (await row(page, 0).getAttribute('data-git-row'))?.length, 40);
+    same('no line of the changes', await page.locator('[data-git-node="work"]').count(), 0);
+  }),
+  // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
+  // the column is dragged wider, every row with it, and a double click puts it back.
+  'git-lanes': tab('git-lanes', async (page, { shot }) => {
+    await ready(page);
+    const scroll = page.locator('[data-git-lanes-scroll]');
+    await scroll.waitFor();
+    const left = async () => (await row(page, 1).locator('[data-git-node]').boundingBox())?.x ?? 0;
+    const before = await left();
+    await page.locator('[data-git-row] [data-git-lanes-cell]').nth(3).hover();
+    await page.keyboard.down('Shift');
+    await page.mouse.wheel(0, 120);
+    await page.keyboard.up('Shift');
+    await pause(page, 200);
+    same('the wheel moved the lanes', (await left()) < before, true);
+    same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    await shot('scrolled');
+    // Room to drag it in: the message keeps its least.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await pause(page, 300);
+    const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
+    const lanes = () =>
+      page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
+    const narrow = await width();
+    const handle = page.locator('[data-column-resize="graph"]');
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('no line to drag');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await pause(page, 300);
+    same('the column is wider', Math.round((await width()) - narrow), 80);
+    same('every row with it', Math.round(await lanes()), Math.round(narrow + 80));
+    await handle.dblclick();
+    await pause(page, 300);
+    same('and back', Math.round(await width()), Math.round(narrow));
+  }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
     await ready(page);
-    // A row without a name, and the first commit's, whose name stands before the message where it is
-    // narrow: the room for the words of both.
+    // A row without a name, and the first commit's: the room for the words of both (the columns give
+    // way before the message does).
     const widths = {};
     for (const width of [1440, 1280, 1180, 1100, 1000, 900]) {
       await page.setViewportSize({ width, height: 820 });
@@ -642,6 +686,35 @@ export const scenes = {
   ),
   'git-menu-pr': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
   'git-menu-worktree': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
+  // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
+  // the graph goes to it.
+  'git-stash-orphan': tab('git-stash-orphan', async (page) => {
+    await ready(page);
+    await page.locator('[data-ref-row^="stash"]', { hasText: 'spike/renderer' }).click();
+    await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
+    await pause(page, 400);
+    const picked = page.locator('[data-git-stash-row][aria-selected="true"]');
+    same('the stash row is picked and drawn', await picked.count(), 1);
+    await picked.scrollIntoViewIfNeeded();
+  }),
+  // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
+  // the letters.
+  'git-avatars': tab('', async (page) => {
+    await ready(page);
+    await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
+    const marks = (email) =>
+      page
+        .locator('[data-git-node="commit"]')
+        .evaluateAll(
+          (els, of) =>
+            els.filter((el) => el.getAttribute('aria-label')?.includes(of)).map((el) => !!el.querySelector('img')),
+          email,
+        );
+    const sam = await marks('sam@home.example');
+    const kim = await marks('k.kim@work.example');
+    same('Sam by a picture', sam.length > 0 && sam.every(Boolean), true);
+    same('Kim by the letters', kim.length > 0 && !kim.some(Boolean), true);
+  }),
   'git-menu-stash': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
   'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),

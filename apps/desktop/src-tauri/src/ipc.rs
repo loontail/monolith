@@ -432,6 +432,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::read::git_locate,
             crate::git::prs::git_prs,
             crate::git::prs::git_publish_options,
+            crate::git::avatars::git_avatars,
             crate::git::watch::git_watch,
             crate::git::watch::git_unwatch,
             crate::git::folders::git_trusted_folders,

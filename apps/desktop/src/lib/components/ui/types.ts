@@ -15,6 +15,7 @@ import type {
   HTMLTextareaAttributes,
 } from 'svelte/elements';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
+import type { ColumnWidths } from './columns.svelte';
 import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
@@ -407,6 +408,11 @@ export interface CountBadgeProps extends Root {
 export interface RefPillProps extends Root {
   kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
   name: string;
+  /**
+   * A branch's pill says where it is instead of its kind's mark: here (a laptop; a folder for one
+   * checked out in another worktree), and a cloud for each remote it is on; HEAD's has its check.
+   */
+  places?: { local: boolean; remotes: number };
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
@@ -1087,6 +1093,15 @@ export interface TabsProps<V extends string> extends Root {
   /** The id of what they switch. */
   controls?: string;
   onchange?: (value: V) => void;
+}
+
+export interface ColumnHeadsProps extends Root {
+  /** The table's columns (`ColumnWidths`). */
+  columns: ColumnWidths;
+  /** Each column's name, in the order they stand. */
+  heads: readonly { id: string; label: string; class?: string }[];
+  /** More in a column's head, after its name. */
+  cell?: Snippet<[id: string]>;
 }
 
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
