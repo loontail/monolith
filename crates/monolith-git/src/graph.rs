@@ -1,5 +1,6 @@
 //! The commits of the graph, streamed while git prints, and finding one of them.
 
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::Duration;
@@ -52,6 +53,8 @@ pub(crate) const MAX_SUBJECT: usize = 400;
 pub(crate) const MAX_NAME: usize = 200;
 /// Commits one search names.
 pub const MAX_FOUND: usize = 200;
+/// A remote's newest commits looked through for its authors' commits.
+pub const REMOTE_AUTHORS_DEPTH: u32 = 5_000;
 
 pub(crate) fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
@@ -224,6 +227,44 @@ impl Git {
         Ok(out)
     }
 
+    /// The newest commit of each of `emails` (case aside) among the newest `depth` commits of
+    /// `remote`'s remote-tracking branches, by lower-case address: one the remote's host has, for
+    /// an author whose newest commits are only here. An author with none there is left out.
+    pub fn remote_authors(
+        &self,
+        dir: &Path,
+        remote: &str,
+        emails: &[String],
+        depth: u32,
+    ) -> Result<HashMap<String, String>, GitError> {
+        // A name, not a pattern of names.
+        if remote.is_empty() || remote.len() > 200 || remote.contains(['\0', '\n', '\r', '*', '?', '[']) {
+            return Err(GitError::Invalid("not a remote's name".into()));
+        }
+        let mut wanted: HashSet<String> =
+            emails.iter().map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
+        let mut found = HashMap::new();
+        if wanted.is_empty() || depth == 0 {
+            return Ok(found);
+        }
+        let remotes = format!("--remotes={remote}");
+        let count = format!("--max-count={depth}");
+        let args = ["log", "-z", "--no-decorate", "--no-notes", "--format=%H%x00%ae", &count, &remotes, "--"];
+        let out = self.read(dir, &args)?;
+        let text = String::from_utf8_lossy(&out);
+        let mut fields = text.split('\0');
+        while let (Some(id), Some(email)) = (fields.next(), fields.next()) {
+            let (id, email) = (id.trim(), email.trim().to_ascii_lowercase());
+            if is_commit_id(id) && wanted.remove(&email) {
+                found.insert(email, id.to_string());
+                if wanted.is_empty() {
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// The subjects of up to `max` commits of `to` that `from` does not have, newest first.
     pub fn subjects_between(&self, dir: &Path, from: &str, to: &str, max: u32) -> Result<Vec<String>, GitError> {
         if !is_commit_id(from) || !is_commit_id(to) {
@@ -372,5 +413,35 @@ mod tests {
         let first = git_ok(&git, &repo, &["rev-parse", "HEAD~4"]);
         assert_eq!(git.subjects_between(&repo, &first, &tips[0], 2).unwrap(), ["other", "a.*b literally"]);
         assert!(git.subjects_between(&repo, "HEAD", &tips[0], 2).is_err());
+    }
+
+    #[test]
+    fn an_authors_commit_on_a_remote_is_the_newest_one_it_has() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let by = |who: &str, message: &str| {
+            git_ok(&git, &repo, &["commit", "-q", "--allow-empty", &format!("--author={who}"), "-m", message]);
+            head(&git, &repo)
+        };
+        let ann_old = by("Ann Lee <ann@x.invalid>", "ann, old");
+        let ann_pushed = by("Ann Lee <Ann@X.invalid>", "ann, pushed");
+        let bo_pushed = by("Bo Ek <bo@x.invalid>", "bo, pushed");
+        git_ok(&git, &repo, &["update-ref", "refs/remotes/origin/main", &bo_pushed]);
+        // Only here: the host has not seen these.
+        by("Ann Lee <ann@x.invalid>", "ann, local");
+        by("Cy Ng <cy@x.invalid>", "cy, local");
+
+        let emails = ["ANN@x.invalid ".to_string(), "bo@x.invalid".into(), "cy@x.invalid".into()];
+        let found = git.remote_authors(&repo, "origin", &emails, 100).unwrap();
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found["ann@x.invalid"], ann_pushed);
+        assert_ne!(found["ann@x.invalid"], ann_old);
+        assert_eq!(found["bo@x.invalid"], bo_pushed);
+
+        // A remote with no branches here, or a pattern of names, finds nobody.
+        assert!(git.remote_authors(&repo, "upstream", &emails, 100).unwrap().is_empty());
+        assert!(git.remote_authors(&repo, "*", &emails, 100).is_err());
+        assert!(git.remote_authors(&repo, "origin", &[], 100).unwrap().is_empty());
     }
 }

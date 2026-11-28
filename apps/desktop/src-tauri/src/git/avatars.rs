@@ -3,19 +3,22 @@
 //! ([`GitIdentities::api`]). Without a connected host there is no request: the graph keeps the
 //! authors' letters. The webview asks for the authors of the rows it draws.
 //!
+//! The host is asked about each author's newest commit on the remote (a commit only here, as on a
+//! branch not pushed yet, it does not know); an author with none there, about the commit drawn.
 //! What a host said is kept under the data root's `avatars\`, named by a hash of the host and the
 //! address: a picture a week, an author the host has none of a day. What it could not tell (a
 //! commit it does not have yet, a host out of reach) is not kept, and is asked again.
 //!
 //! [`GitIdentities::api`]: crate::git_profiles::GitIdentities::api
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use monolith_core::GitHost;
+use monolith_git::graph::REMOTE_AUTHORS_DEPTH;
 use monolith_hosts::avatars::{self, Ask, Found, MOST};
 use monolith_hosts::pulls::{self, Repo};
 use monolith_hosts::{Client, HostError};
@@ -86,16 +89,34 @@ fn data_url(bytes: &[u8]) -> Option<String> {
     Some(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
-/// The connected host, and the repository there, that the pictures of a checkout's authors come
-/// from.
-fn host_of(rt: &Runtime, o: &Opened) -> Option<(GitHost, Repo)> {
+/// The connected host, the repository there and the remote that leads to it, that the pictures of
+/// a checkout's authors come from.
+fn host_of(rt: &Runtime, o: &Opened) -> Option<(GitHost, Repo, String)> {
     let source = sources(rt, &o.git, &o.checkout).into_iter().next()?;
     let host = rt.git_identities.host(source.host.as_ref()?).ok()?;
     if !avatars::asked(host.kind) {
         return None;
     }
     let repo = pulls::repo_of(host.kind, &source.url.path)?;
-    Some((host, repo))
+    Some((host, repo, source.name))
+}
+
+/// The commits the host is asked about: the host has only what was pushed, so an author's newest
+/// commit on the remote stands for the one drawn, which may be only here (a branch not pushed yet
+/// is what the graph draws first). An author with none there keeps the one drawn.
+fn pushed_asks(o: &Opened, remote: &str, asks: &[&AvatarAsk]) -> Vec<Ask> {
+    let emails: Vec<String> = asks.iter().map(|a| a.email.clone()).collect();
+    let pushed = o.git.remote_authors(o.dir(), remote, &emails, REMOTE_AUTHORS_DEPTH).unwrap_or_else(|e| {
+        tracing::debug!(error = %e, "the remote's authors were not read");
+        HashMap::new()
+    });
+    asks.iter()
+        .map(|a| {
+            let email = a.email.trim().to_string();
+            let commit = pushed.get(&email.to_ascii_lowercase()).cloned().unwrap_or_else(|| a.commit.clone());
+            Ask { email, commit }
+        })
+        .collect()
 }
 
 /// What the host says of the authors of `asks`, through the profile's sign-in there.
@@ -164,7 +185,7 @@ pub fn faces(rt: &Runtime, o: &Opened, asks: Vec<AvatarAsk>) -> Vec<AvatarFace> 
         .take(MOST)
         .collect();
     let mut faces: Vec<AvatarFace> = asks.iter().map(|a| AvatarFace { email: a.email.clone(), image: None }).collect();
-    let Some((host, repo)) = host_of(rt, o) else { return faces };
+    let Some((host, repo, remote)) = host_of(rt, o) else { return faces };
     let dir = crate::paths::avatars_dir(&rt.adapter.config().paths);
     let now = SystemTime::now();
     let keys: Vec<String> = asks.iter().map(|a| key(&host.address, &a.email)).collect();
@@ -179,10 +200,7 @@ pub fn faces(rt: &Runtime, o: &Opened, asks: Vec<AvatarAsk>) -> Vec<AvatarFace> 
     if missing.is_empty() {
         return faces;
     }
-    let wanted: Vec<Ask> = missing
-        .iter()
-        .map(|&i| Ask { email: asks[i].email.trim().to_string(), commit: asks[i].commit.clone() })
-        .collect();
+    let wanted = pushed_asks(o, &remote, &missing.iter().map(|&i| &asks[i]).collect::<Vec<_>>());
     let found = match ask(rt, o, &host, &repo, &wanted) {
         Ok(found) => found,
         Err(e) => {

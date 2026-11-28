@@ -564,6 +564,38 @@ fn authors_pictures_are_asked_through_the_repositorys_sign_in_kept_and_never_wit
 }
 
 #[test]
+fn the_host_is_asked_about_an_authors_pushed_commit_not_one_only_here() {
+    use crate::git::views::AvatarAsk;
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let by = |message: &str| {
+        h.f.git(&h.f.repo, &["commit", "-q", "--allow-empty", "--author=Sam <sam@home.example>", "-m", message]);
+        h.f.head()
+    };
+    let pushed = by("pushed");
+    h.f.git(&h.f.repo, &["update-ref", "refs/remotes/origin/main", &pushed]);
+    let local = by("only here");
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-72");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    h.fixture.route("/graphql", Route::json(r#"{"data":{"repository":{"c0":{"author":{"user":null}}}}}"#));
+    let id = h.f.root_id();
+    let o = h.f.open(&id).unwrap();
+    let asks = |email: &str| vec![AvatarAsk { email: email.into(), commit: local.clone() }];
+    crate::git::avatars::faces(&h.f.rt, &o, asks("Sam@Home.example"));
+    let seen = h.fixture.seen();
+    let question = seen.iter().rfind(|s| s.path == "/graphql").unwrap();
+    assert!(question.body.contains(&pushed) && !question.body.contains(&local), "{}", question.body);
+    // An author with nothing on the remote: the commit drawn.
+    crate::git::avatars::faces(&h.f.rt, &o, asks("kim@work.example"));
+    let seen = h.fixture.seen();
+    let question = seen.iter().rfind(|s| s.path == "/graphql").unwrap();
+    assert!(question.body.contains(&local), "{}", question.body);
+}
+
+#[test]
 fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
     use crate::git::views::{GitOp, OpAnswer, OpNeed, OpResult, PublishTo};
     let Some(h) = Hosted::new() else { return };
