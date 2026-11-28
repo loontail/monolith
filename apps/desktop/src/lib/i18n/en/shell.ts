@@ -91,6 +91,9 @@ export const shell = area(['shell.'], {
   'shell.chat.title': 'Chat title',
   'shell.chat.menu': 'Chat menu',
   'shell.chat.worktreeRemoved': 'The worktree was removed',
+  // A fork that still has its parent's title.
+  'shell.chat.fork': 'Fork of {title}',
+  'shell.chat.forkNumber': 'Fork {n} of {title}',
 
   // Settings, Keyboard: the words of the picture.
   'shell.key.newChat': 'New chat',

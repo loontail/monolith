@@ -2,7 +2,7 @@
 // as rows of one height, so a list of any length draws only the rows in view. Pure.
 
 import { strongest, type ChatMark } from '$lib/attention/marks';
-import { chatsByProject, listedChats } from '$lib/chats';
+import { chatsByProject, listedChats, nestForks } from '$lib/chats';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
 
 export interface SideGroup {
@@ -56,7 +56,14 @@ export type SideRow =
       readonly id: string;
       readonly group: SideGroup;
     }
-  | { readonly kind: 'chat'; readonly id: string; readonly group: SideGroup; readonly chat: SessionListItem };
+  | {
+      readonly kind: 'chat';
+      readonly id: string;
+      readonly group: SideGroup;
+      readonly chat: SessionListItem;
+      /** How deep under the chat it forks: 0 for one of its own, 1 for a fork, 2 for a fork's fork... */
+      readonly depth: number;
+    };
 
 export const projectRow = (id: ProjectId): string => `project:${id}`;
 export const chatRow = (id: string): string => `chat:${id}`;
@@ -69,7 +76,9 @@ export function sideRows(groups: readonly SideGroup[]): SideRow[] {
     rows.push({ kind: 'project', id: projectRow(id), group });
     if (!group.expanded) continue;
     if (group.project.missing) rows.push({ kind: 'missing', id: `missing:${id}`, group });
-    for (const chat of group.shown) rows.push({ kind: 'chat', id: chatRow(chat.session.id), group, chat });
+    // A fork stands right under the chat it continues.
+    for (const { chat, depth } of nestForks(group.shown))
+      rows.push({ kind: 'chat', id: chatRow(chat.session.id), group, chat, depth });
     if (group.empty) rows.push({ kind: 'empty', id: `empty:${id}`, group });
     if (group.more) rows.push({ kind: 'more', id: `more:${id}`, group });
   }

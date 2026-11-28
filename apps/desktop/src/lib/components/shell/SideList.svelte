@@ -92,7 +92,7 @@
           {#if row.kind === 'project'}
             <ProjectRow group={row.group} stop={row.id === stop} />
           {:else if row.kind === 'chat'}
-            <ChatRow item={row.chat} stop={row.id === stop} />
+            <ChatRow item={row.chat} depth={row.depth} stop={row.id === stop} />
           {:else if row.kind === 'missing'}
             <NavRow
               label={t('shell.side.missing')}

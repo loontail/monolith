@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { chatsByProject, chatState, composerProject, LISTED_CHATS, listedChats, rowState } from './chats';
+import {
+  chatsByProject,
+  chatState,
+  composerProject,
+  forkNumber,
+  forkParent,
+  LISTED_CHATS,
+  listedChats,
+  nestForks,
+  rowState,
+} from './chats';
 import { chat, project } from './testing';
 
 describe('chatsByProject', () => {
@@ -93,5 +103,67 @@ describe('composerProject', () => {
     expect(composerProject(projects, [], null)?.id).toBe('a');
     expect(composerProject([project('m', 'm', { missing: true }), project('n')], [], null)?.id).toBe('n');
     expect(composerProject([], chats, null)).toBeNull();
+  });
+});
+
+describe('forks', () => {
+  const origin = (parent: string, kind: 'branch' | 'handOff' = 'branch', failed = false) => ({
+    parent,
+    parentProfile: 'work1234',
+    parentVendorSession: '00000000-0000-4000-8000-000000000000',
+    forkPointSeq: 1,
+    parentTitle: `Chat ${parent}`,
+    kind,
+    at: 0,
+    failed,
+  });
+  const fork = (id: string, parent: string, at: number, extra = {}) =>
+    chat(
+      id,
+      'p1',
+      { fork: origin(parent), parentSessionId: parent, createdAt: at, title: `Chat ${parent}`, ...extra },
+      at,
+    );
+
+  it('are the chats Fork made, not hand-offs nor forks that failed', () => {
+    expect(forkParent(fork('f', 'a', 1))).toBe('a');
+    expect(forkParent(chat('a', 'p1'))).toBeNull();
+    expect(forkParent(chat('h', 'p1', { fork: origin('a', 'handOff') }))).toBeNull();
+    expect(forkParent(chat('x', 'p1', { fork: origin('a', 'branch', true) }))).toBeNull();
+  });
+
+  it('are numbered among their parent’s forks while they keep its title', () => {
+    const first = fork('f1', 'a', 10);
+    const second = fork('f2', 'a', 20);
+    const other = fork('g', 'b', 5);
+    const all = [chat('a', 'p1'), second, first, other];
+    expect(forkNumber(first, 'Chat a', all)).toBe(1);
+    expect(forkNumber(second, 'Chat a', all)).toBe(2);
+    expect(forkNumber(other, 'Chat b', all)).toBe(1);
+    // Renamed, or no fork: its own name says enough.
+    expect(forkNumber(second, 'Try the other way', all)).toBeNull();
+    expect(forkNumber(chat('a', 'p1'), 'Chat a', all)).toBeNull();
+  });
+
+  it('stand right under their parent, deeper for a fork’s fork; a family stands where its newest is', () => {
+    const list = [
+      chat('new', 'p1', {}, 50),
+      fork('f2', 'a', 40),
+      chat('b', 'p1', {}, 30),
+      fork('ff', 'f1', 25),
+      fork('f1', 'a', 20),
+      chat('a', 'p1', {}, 10),
+      fork('lost', 'gone', 5),
+    ];
+    expect(nestForks(list).map(({ chat: c, depth }) => `${c.session.id}:${depth}`)).toEqual([
+      'new:0',
+      'a:0',
+      'f2:1',
+      'f1:1',
+      'ff:2',
+      'b:0',
+      'lost:0',
+    ]);
+    expect(nestForks([])).toEqual([]);
   });
 });

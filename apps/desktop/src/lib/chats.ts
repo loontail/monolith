@@ -115,3 +115,65 @@ export function composerProject<T extends { id: ProjectId; missing: boolean }>(
     find(chosen) ?? find(recent?.session.projectId) ?? projects.find((p) => !p.missing) ?? projects[0] ?? null
   );
 }
+
+// ---- Forks ----
+
+type Item = Pick<SessionListItem, 'session'>;
+
+/** The chat a fork (Fork in the chat menu) continues; null for any other chat, a hand-off too. */
+export function forkParent(item: Item): string | null {
+  const fork = item.session.fork;
+  return fork && fork.kind === 'branch' && fork.failed !== true ? fork.parent : null;
+}
+
+/**
+ * A fork that still has its parent's title, as it starts: its number among the forks of its parent,
+ * oldest first (1, 2, ...), so its name tells it from the parent and from its sisters. Null for a
+ * chat that is no fork or was renamed. `title`: the fork's title now.
+ */
+export function forkNumber(item: Item, title: string, chats: readonly Item[]): number | null {
+  const parent = forkParent(item);
+  if (parent === null || title.trim() !== (item.session.fork?.parentTitle ?? '').trim()) return null;
+  const sisters = chats
+    .filter((c) => forkParent(c) === parent)
+    .sort((a, b) => a.session.createdAt - b.session.createdAt || a.session.id.localeCompare(b.session.id));
+  const at = sisters.findIndex((c) => c.session.id === item.session.id);
+  return at < 0 ? 1 : at + 1;
+}
+
+/**
+ * A list of chats with every fork right under its parent, when the list has it (forks of forks
+ * deeper), each with its depth. A family stands where its most recent chat would; `chats` come most
+ * recent first, and so do the forks under one parent.
+ */
+export function nestForks(chats: readonly SessionListItem[]): { chat: SessionListItem; depth: number }[] {
+  const here = new Set(chats.map((c) => c.session.id));
+  const kids = new Map<string, SessionListItem[]>();
+  const roots: SessionListItem[] = [];
+  for (const chat of chats) {
+    const parent = forkParent(chat);
+    if (parent !== null && parent !== chat.session.id && here.has(parent))
+      kids.set(parent, [...(kids.get(parent) ?? []), chat]);
+    else roots.push(chat);
+  }
+  const latest = (chat: SessionListItem, seen: Set<string>): number => {
+    seen.add(chat.session.id);
+    const under = (kids.get(chat.session.id) ?? []).filter((k) => !seen.has(k.session.id));
+    return Math.max(lastActivity(chat), ...under.map((k) => latest(k, seen)));
+  };
+  const order = roots
+    .map((chat, i) => ({ chat, i, at: latest(chat, new Set()) }))
+    .sort((a, b) => b.at - a.at || a.i - b.i);
+  const out: { chat: SessionListItem; depth: number }[] = [];
+  const placed = new Set<string>();
+  const visit = (chat: SessionListItem, depth: number) => {
+    if (placed.has(chat.session.id)) return;
+    placed.add(chat.session.id);
+    out.push({ chat, depth });
+    for (const kid of kids.get(chat.session.id) ?? []) visit(kid, depth + 1);
+  };
+  for (const { chat } of order) visit(chat, 0);
+  // Parents that fork each other (never made so): each still has its row.
+  for (const chat of chats) visit(chat, 0);
+  return out;
+}
