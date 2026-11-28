@@ -59,7 +59,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - CLI detection: `adapter/detect.rs` (`GATE`, `MIN_EXE_BYTES`, `VersionCache`).
 - Background work: `stream/tasks.rs`; controls `stop_task`, `background`, `task_output`, `cancel_queued`, `withdraw_queued` in `structured/tasks.rs`; launch reads `structured/launch_reads.rs` `LaunchReads`; MCP watch `structured/extensions.rs` `McpWatch`.
 - Debug capture: `adapter/capture.rs` (`AVAILABLE = cfg!(debug_assertions)`).
-- App per chat: `app/sessions/mod.rs` `LiveSession` task (append → `seq`, projections, `db.index_text`, batches every `FRAME` 16 ms, transient events seq 0); `attach.rs` `session_attach_events` (replay, `replayDone`, live); `manage.rs` (`session_archive`, exports), `export.rs` `MarkdownExport`, `options.rs`, `bypass.rs`, `usage.rs` `remember_limits`, `continue_in.rs`, `handoff.rs`.
+- App per chat: `app/sessions/mod.rs` `LiveSession` task (append → `seq`, projections, `db.index_text`, batches every `FRAME` 16 ms, transient events seq 0); `attach.rs` `session_attach_events` (replay, the running tasks' latest progress `KeptProgress`, `replayDone`, live); `manage.rs` (`session_archive`, exports), `export.rs` `MarkdownExport`, `options.rs`, `bypass.rs`, `usage.rs` `remember_limits`, `continue_in.rs`, `handoff.rs`.
 - Event kinds: `EventKind` + `persistence()` in `crates/monolith-core/src/events.rs` (test `reserved_kinds_have_their_wire_names_and_rows`).
 
 ## Accounts, policy, trust, Claude Code settings

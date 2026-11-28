@@ -668,6 +668,9 @@ export const chat: MockArea = {
           return new Promise(() => {});
         const replay = s.events.filter((e) => e.seq > afterSeq);
         onEvents(replay);
+        // The latest progress of each running task, as the core sends it with the history.
+        const progress = [...s.progress.values()];
+        if (progress.length > 0) onEvents(progress);
         // The end of the replay, as the runtime marks it.
         onEvents([
           {

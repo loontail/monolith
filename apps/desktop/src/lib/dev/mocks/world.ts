@@ -80,6 +80,11 @@ export class MockSession {
   handlers: EventsHandler[] = [];
   seq = 0;
   events: SessionEvent[] = [];
+  /**
+   * The latest `taskProgress` of each running task, as the core keeps it (sessions/attach.rs
+   * `KeptProgress`): a view that attaches gets it before `replayDone`.
+   */
+  readonly progress = new Map<string, SessionEvent>();
   running = false;
   state: string = 'idle';
   cards: InteractionRequest[] = [];
@@ -146,7 +151,15 @@ export class MockSession {
     this.#track(e);
     const event = this.#event(e, Date.now());
     if (!e.transient) this.events.push(event);
+    this.#keepProgress(e, event);
     for (const handler of this.handlers) handler([event]);
+  }
+
+  #keepProgress(e: MockEvent, event: SessionEvent): void {
+    const task = typeof e.payload.taskId === 'string' ? e.payload.taskId : null;
+    if (e.kind === 'taskProgress' && task) this.progress.set(task, event);
+    else if (e.kind === 'taskEnded' && task) this.progress.delete(task);
+    else if (e.kind === 'processExited') this.progress.clear();
   }
 
   /** Plays a script live, at its own pace. */
