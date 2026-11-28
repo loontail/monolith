@@ -213,6 +213,16 @@ export const scenes = {
     await page.locator('[data-undo-move]').waitFor();
     await pause(page, 500);
   }),
+  // After a move that waits for its answer the chat is in Claude Personal: a continue starts from
+  // Claude Work, which its card names "From", not "Now".
+  ...moves('cont-from-pending', `${LIMITED},moved-pending`, async (page) => {
+    await continueIn('Claude Client')(page);
+    await page.locator('[data-continue-side="from"]').waitFor();
+    await expectThat(page, 'the source card says From', () => {
+      const from = document.querySelector('[data-continue-side="from"]')?.textContent?.replace(/\s+/gu, ' ').trim();
+      return from?.startsWith('From Claude Work') || `it says ${from}`;
+    });
+  }),
   ...moves('cont-busy', `${LIMITED},cont-busy`, openContinue),
   ...moves('cont-notranscript', `${LIMITED},cont-notranscript`, openContinue),
   ...moves('cont-signedout', `${LIMITED},cont-signedout`, openContinue),

@@ -136,6 +136,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'continue.off': 'Off for {account} chats',
   'continue.title': 'Continue in {account}',
   'continue.now': 'Now',
+  'continue.from': 'From',
   'continue.to': 'Continues in',
   'continue.head.toPersonal': 'Moves to a personal plan',
   'continue.head.intoOrganization': 'Moves into an organization',

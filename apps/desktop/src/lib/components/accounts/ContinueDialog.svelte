@@ -6,13 +6,14 @@
   // sent: the chat changes its account in place and the user's next message goes on there. A refusal
   // stays here with its reason and the one thing to do about it. A chat that has said nothing moves
   // without it (`continuing.quiet`); only its refusal shows here. "From" is where the continue starts:
-  // a pending move's source, which the core takes back first (the preview names it).
+  // a pending move's source, which the core takes back first (the preview names it). Its card says
+  // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
   import { Button, Dialog, fullText, Skeleton } from '$lib/components/ui';
   import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
-  import { accounts, continuing, sessions, ui } from '$lib/stores';
+  import { accounts, app, continuing, sessions, ui } from '$lib/stores';
   import AccountMark from './AccountMark.svelte';
 
   const t = i18n.t;
@@ -24,6 +25,10 @@
     accounts.view(continuing.preview?.from ?? (asked ? continuing.sourceOf(asked.chat) : null) ?? undefined),
   );
   let to = $derived(accounts.view(asked?.target));
+  /** The chat is in the account it continues from: not so after a move that waits for its answer. */
+  let fromNow = $derived(
+    from !== undefined && asked !== null && app.chat(asked.chat)?.session.profileId === from.profile.id,
+  );
   let preview = $derived(continuing.preview);
   let block = $derived(continuing.refused);
   let working = $derived(continuing.step === 'working');
@@ -195,7 +200,9 @@
     ]}
     data-continue-side={which}
   >
-    <span class="text-caption text-faint">{which === 'from' ? t('continue.now') : t('continue.to')}</span>
+    <span class="text-caption text-faint">
+      {which === 'to' ? t('continue.to') : fromNow ? t('continue.now') : t('continue.from')}
+    </span>
     <span class="mt-1 mb-1.5 flex"><AccountMark account={view} size={34} /></span>
     <span class="max-w-full truncate font-semibold" use:fullText data-continue-name>
       {view.profile.label}
