@@ -94,6 +94,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
   steady?: boolean;
+  /** A circle (the composer's Send and Stop). */
+  round?: boolean;
   tip?: Side | false;
 }
 
@@ -191,6 +193,21 @@ export interface ChipToggleProps extends RootButton {
   /** Key caps in its tooltip. */
   keys?: readonly string[];
   onchange?: (pressed: boolean) => void;
+}
+
+export interface PlateProps extends Omit<PressableProps, 'inset' | 'title'> {
+  /** After the name and a dot, quieter: the model's effort level ("Opus 5.5 · Medium"). */
+  detail?: string;
+  /** A dot after the words: the change applies with the next message (the caller's tooltip says so). */
+  later?: boolean;
+  /** `attention`: a setting that never asks (Bypass). */
+  tone?: 'attention';
+  /** It opens a menu. */
+  chevron?: boolean;
+  /** A switch (with `pressed`): only its ring is seen, its name stays for the reader and the tooltip. */
+  compact?: boolean;
+  /** Bound: its words show less than they hold (the caller's tooltip says them). */
+  cut?: boolean;
 }
 
 export interface ColorDotsProps extends Root {
@@ -439,6 +456,16 @@ export interface ProgressBarProps extends Root {
   label: string;
 }
 
+export interface PieMeterProps {
+  /** 0 to 100. */
+  value: number;
+  /** When not given: `muted`, and `attention` from 80. */
+  tone?: 'muted' | 'attention';
+  /** Its name; without one it is a mark beside words that say the same. */
+  label?: string;
+  class?: string;
+}
+
 export interface TabCloseProps extends Omit<Root, 'onclick' | 'onclose' | 'aria-hidden'> {
   /** The mark was pressed; the tab does not hear it. */
   onclose: (event: MouseEvent) => void;
@@ -509,6 +536,8 @@ export interface MenuContentProps {
   width?: number;
   /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
   at?: { x: number; y: number };
+  /** The box it opens beside instead of its trigger's (a plate's menu over the composer's field). */
+  over?: () => DOMRect;
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -588,6 +617,17 @@ export interface MenuStepperProps {
   /** The value is a button that puts it back (100 %). */
   reset?: { label: string; onselect: () => void };
   disabled?: boolean;
+}
+
+export interface MenuSegmentsProps<V extends string> {
+  value: V;
+  /** Its name, where no `Menu.Label` stands before it. */
+  label?: string;
+  /** Short words, one row of them; one with `why` stays in the row, faded, and says why. */
+  items: readonly Pick<Choice<V>, 'value' | 'label' | 'why'>[];
+  /** The line under the row: what the one under the pointer or the keys does, else the current one. */
+  hint?: (value: V) => string;
+  onchange: (value: V) => void;
 }
 
 export interface MenuAddProps {

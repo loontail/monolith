@@ -19,6 +19,8 @@
           'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
       },
       active: { true: 'text-fg' },
+      /** A circle: the composer's Send and Stop. */
+      round: { true: 'rounded-full' },
       /** No ground while its menu is open. */
       steady: { true: '', false: '' },
     },
@@ -47,6 +49,7 @@
     variant = 'ghost',
     active,
     steady = false,
+    round = false,
     busy = false,
     why,
     tip = 'bottom',
@@ -67,7 +70,10 @@
   aria-keyshortcuts={ariaKeys(keys)}
   {...tooltip}
   {...rest}
-  class={cn(iconButton({ size, variant, active: active === true && variant === 'ghost', steady }), className)}
+  class={cn(
+    iconButton({ size, variant, active: active === true && variant === 'ghost', steady, round }),
+    className,
+  )}
 >
   {#if busy}
     <Spinner size={size === 'xs' ? 9 : 12} />

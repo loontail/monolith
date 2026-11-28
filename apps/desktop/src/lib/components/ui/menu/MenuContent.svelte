@@ -14,6 +14,7 @@
   let {
     width,
     at,
+    over,
     maxPicks,
     side = 'bottom',
     align = 'start',
@@ -25,8 +26,14 @@
   }: MenuContentProps = $props();
 
   const menu = menuAround('Content');
-  // A point to open at, as the floating layer measures an element.
-  let anchor = $derived(at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : undefined);
+  // A point to open at, or a box to open beside, as the floating layer measures an element.
+  let anchor = $derived(
+    at
+      ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }
+      : over
+        ? { getBoundingClientRect: over }
+        : undefined,
+  );
   const find = typeahead();
   setFloating();
 
