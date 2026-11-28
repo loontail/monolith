@@ -160,7 +160,7 @@
     {:else}
       <Menu.Label>{t('account.account')}</Menu.Label>
     {/if}
-    <!-- In a chat the check stays where it is: another account's row asks first. -->
+    <!-- In a chat no row is checked (its own account is the card): another account's row asks first. -->
     <Menu.Picks
       value={current.profile.id}
       label={mode === 'chat' && !(answering && rows.some(away)) ? t('account.others') : undefined}
