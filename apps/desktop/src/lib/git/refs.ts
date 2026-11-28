@@ -200,6 +200,95 @@ export function tipsByCommit(tips: readonly Tip[]): ReadonlyMap<string, readonly
   return at;
 }
 
+/**
+ * A pill of the graph: a branch with where it is (here, on which remotes), a tag, or a detached HEAD.
+ * A branch here and on a remote at the same commit is one pill; at two commits, a pill at each.
+ */
+export interface RefLabel {
+  readonly kind: 'branch' | 'tag' | 'head';
+  /** The branch's name without its remote's, the tag's, or `HEAD`. */
+  readonly name: string;
+  /** HEAD's branch. */
+  readonly current: boolean;
+  /** The branch is here (a local one). */
+  readonly local: boolean;
+  /** The local branch is checked out in another worktree. */
+  readonly worktree: boolean;
+  /** The remotes that have the branch at this commit. */
+  readonly remotes: readonly string[];
+  /** The names it stands for, the one a click goes to first. */
+  readonly tips: readonly Tip[];
+}
+
+/** A remote branch's remote and its own name: the longest remote whose name it begins with. */
+export function splitRemote(name: string, remotes: readonly string[]): { remote: string; branch: string } {
+  const remote = [...remotes].filter((r) => name.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
+  if (remote !== undefined) return { remote, branch: name.slice(remote.length + 1) };
+  const at = name.indexOf('/');
+  return at < 0 ? { remote: '', branch: name } : { remote: name.slice(0, at), branch: name.slice(at + 1) };
+}
+
+/** The pills of one commit's names (`tipsByCommit`), in their order: HEAD's branch first, tags last. */
+export function refLabels(tips: readonly Tip[], remotes: readonly string[]): RefLabel[] {
+  const branches = new Map<string, { label: RefLabel; tips: Tip[]; remotes: string[] }>();
+  const out: { label: RefLabel; tips: Tip[]; remotes: string[] }[] = [];
+  const branch = (name: string) => {
+    let entry = branches.get(name);
+    if (!entry) {
+      const label: RefLabel = {
+        kind: 'branch',
+        name,
+        current: false,
+        local: false,
+        worktree: false,
+        remotes: [],
+        tips: [],
+      };
+      entry = { label, tips: [], remotes: [] };
+      branches.set(name, entry);
+      out.push(entry);
+    }
+    return entry;
+  };
+  for (const tip of tips) {
+    if (tip.kind === 'tag' || tip.full === 'HEAD') {
+      const kind = tip.kind === 'tag' ? 'tag' : 'head';
+      const label: RefLabel = {
+        kind,
+        name: tip.kind === 'tag' ? tip.name : 'HEAD',
+        current: kind === 'head',
+        local: false,
+        worktree: false,
+        remotes: [],
+        tips: [tip],
+      };
+      out.push({ label, tips: [tip], remotes: [] });
+      continue;
+    }
+    if (tip.kind === 'remote') {
+      const { remote, branch: name } = splitRemote(tip.name, remotes);
+      const entry = branch(name);
+      entry.tips.push(tip);
+      if (!entry.remotes.includes(remote)) entry.remotes.push(remote);
+      continue;
+    }
+    const entry = branch(tip.name);
+    // Its own name goes first: a click on the pill goes to the local branch.
+    entry.tips.unshift(tip);
+    entry.label = {
+      ...entry.label,
+      local: true,
+      current: entry.label.current || tip.kind === 'head',
+      worktree: entry.label.worktree || tip.kind === 'worktree',
+    };
+  }
+  const rank = (l: RefLabel) =>
+    l.kind === 'tag' ? 4 : l.current ? 0 : l.kind === 'head' ? 0 : l.local ? 1 : 2;
+  return out
+    .map(({ label, tips: own, remotes: at }) => ({ ...label, tips: own, remotes: at }))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
 /** The row of a name in the graph. */
 export function keyOfTip(tip: Tip): string | null {
   if (tip.full === 'HEAD') return null;

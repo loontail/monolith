@@ -377,6 +377,11 @@ export interface CountBadgeProps extends Root {
 export interface RefPillProps extends Root {
   kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
   name: string;
+  /**
+   * A branch's pill says where it is instead of its kind's mark: here (a laptop; a folder for one
+   * checked out in another worktree), and a cloud for each remote it is on; HEAD's has its check.
+   */
+  places?: { local: boolean; remotes: number };
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
