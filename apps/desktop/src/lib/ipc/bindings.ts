@@ -1226,9 +1226,9 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  A new profile, the last of the list. */
-	browserProfileCreate: (label: string, color: string, options?: InvokeOptions) => typedError<BrowserProfileView, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color }, options)),
-	/**  A profile's name, its colour, or whether it stays signed in. */
+	/**  A new profile, the last of the list, with its colour and its sign (`initial`: its letter). */
+	browserProfileCreate: (label: string, color: string, glyph: string, options?: InvokeOptions) => typedError<BrowserProfileView, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color, glyph }, options)),
+	/**  A profile's name, its colour, its sign, or whether it stays signed in. */
 	browserProfileUpdate: (id: BrowserProfileId, change: BrowserProfileChange_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_update", { id, change }, options)),
 	/**  The order of the profiles: the first is the one a new tab takes when nothing else says. */
 	browserProfileReorder: (ids: BrowserProfileId[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_reorder", { ids }, options)),
@@ -1791,6 +1791,7 @@ export type BrowserProfileChange = BrowserProfileChange_Serialize | BrowserProfi
 export type BrowserProfileChange_Deserialize = {
 	label?: string | null,
 	color?: string | null,
+	glyph?: string | null,
 	keepData?: boolean | null,
 };
 
@@ -1798,6 +1799,7 @@ export type BrowserProfileChange_Deserialize = {
 export type BrowserProfileChange_Serialize = {
 	label: string | null,
 	color: string | null,
+	glyph: string | null,
 	keepData: boolean | null,
 };
 
@@ -1813,6 +1815,8 @@ export type BrowserProfileView = {
 	label: string,
 	/**  #rrggbb */
 	color: string,
+	/**  What it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letter). */
+	glyph: string,
 	/**  "Stay signed in". */
 	keepData: boolean,
 };

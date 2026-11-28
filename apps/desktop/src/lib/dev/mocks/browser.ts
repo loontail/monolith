@@ -56,12 +56,14 @@ const held = () => refuse('browserNotCleared', 'a file of the folder is in use')
 
 /** The profiles of the pictures. */
 const PROFILES: readonly BrowserProfile[] = [
-  { id: 'b1', label: 'Personal', color: '#8457c9', keepData: true },
-  { id: 'b2', label: 'Work', color: '#2f6fd0', keepData: false },
-  { id: 'b3', label: 'Open source', color: '#12877d', keepData: false },
+  { id: 'b1', label: 'Personal', color: '#8457c9', glyph: 'initial', keepData: true },
+  { id: 'b2', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: false },
+  { id: 'b3', label: 'Open source', color: '#12877d', glyph: 'initial', keepData: false },
 ];
 /** The list of an app that starts for the first time. */
-const FIRST: readonly BrowserProfile[] = [{ id: 'b0', label: 'Default', color: '#8457c9', keepData: false }];
+const FIRST: readonly BrowserProfile[] = [
+  { id: 'b0', label: 'Default', color: '#8457c9', glyph: 'initial', keepData: false },
+];
 const PERSONAL: Identity = { kind: 'profile', id: 'b1' };
 const WORK: Identity = { kind: 'profile', id: 'b2' };
 /** Controls, line breaks and what turns the text around: no name holds them. */
@@ -757,12 +759,12 @@ function mockPort(world: MockWorld): BrowserPort {
       answers.delete(key);
       return flags.has('browser-held') ? held() : ok(null);
     },
-    createProfile: async (label, color) => {
+    createProfile: async (label, color, glyph) => {
       if (!profiles || flags.has('browser-refuse')) return full();
       const bad = badLabel(label);
       if (bad) return bad;
       made += 1;
-      const profile = { id: `new${made}`, label: label.trim(), color, keepData: false };
+      const profile = { id: `new${made}`, label: label.trim(), color, glyph, keepData: false };
       profiles = [...profiles, profile];
       told();
       return ok(profile);
@@ -777,6 +779,7 @@ function mockPort(world: MockWorld): BrowserPort {
         ...before,
         label: change.label?.trim() ?? before.label,
         color: change.color ?? before.color,
+        glyph: change.glyph ?? before.glyph,
         keepData: change.keepData ?? before.keepData,
       };
       profiles = profiles.map((p) => (p.id === id ? after : p));

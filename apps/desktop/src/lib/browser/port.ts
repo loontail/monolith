@@ -86,8 +86,8 @@ export interface BrowserPort {
   sites(identity: Identity): Promise<BrowserResult<SiteRule[]>>;
   forgetSite(identity: Identity, origin: string, feature: SiteFeature): Promise<BrowserResult<null>>;
   clearData(identity: Identity): Promise<BrowserResult<null>>;
-  /** A new profile, the last of the list. */
-  createProfile(label: string, color: string): Promise<BrowserResult<BrowserProfile>>;
+  /** A new profile, the last of the list, with its colour and its sign (`initial`: its letter). */
+  createProfile(label: string, color: string, glyph: string): Promise<BrowserResult<BrowserProfile>>;
   updateProfile(id: string, change: BrowserProfileChange): Promise<BrowserResult<null>>;
   reorderProfiles(ids: string[]): Promise<BrowserResult<null>>;
   /** Its pages close and its data goes; never the last one. */
@@ -137,7 +137,7 @@ export const ipcBrowser: BrowserPort = {
   sites: (identity) => run(() => commands.browserSites(identity)),
   forgetSite: (identity, origin, feature) => run(() => commands.browserSiteForget(identity, origin, feature)),
   clearData: (identity) => run(() => commands.browserClearData(identity)),
-  createProfile: (label, color) => run(() => commands.browserProfileCreate(label, color)),
+  createProfile: (label, color, glyph) => run(() => commands.browserProfileCreate(label, color, glyph)),
   updateProfile: (id, change) => run(() => commands.browserProfileUpdate(id, change)),
   reorderProfiles: (ids) => run(() => commands.browserProfileReorder(ids)),
   removeProfile: (id) => run(() => commands.browserProfileRemove(id)),

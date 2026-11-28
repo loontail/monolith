@@ -90,10 +90,10 @@
   }
 
   /** Stores the form; what is wrong with it, or null. */
-  async function save(id: string, label: string, color: string): Promise<string | null> {
+  async function save(id: string, label: string, color: string, glyph: string): Promise<string | null> {
     const problem = await (id === NEW
-      ? browser.createProfile(label, color)
-      : browser.updateProfile(id, { label, color }));
+      ? browser.createProfile(label, color, glyph)
+      : browser.updateProfile(id, { label, color, glyph }));
     if (problem) return t(errorKey(problem.code));
     // A new one is the last: its menu takes the focus.
     const made = id === NEW ? (browser.profiles.at(-1)?.id ?? NEW) : id;
@@ -263,7 +263,7 @@
         <GripVertical size={14} />
       </Pressable>
     {/if}
-    <BrowserProfileMark label={profile.label} color={profile.color} size={24} />
+    <BrowserProfileMark label={profile.label} color={profile.color} glyph={profile.glyph} size={24} />
     <span class="grid min-w-0 flex-1">
       <span class="flex min-w-0 items-baseline gap-2">
         <span class="truncate" use:fullText>{profile.label}</span>
@@ -334,7 +334,8 @@
             <ProfileForm
               label={profile.label}
               color={profile.color}
-              onsave={(label, color) => save(profile.id, label, color)}
+              glyph={profile.glyph}
+              onsave={(label, color, glyph) => save(profile.id, label, color, glyph)}
               oncancel={() => void closeForm()}
             />
           {:else}
@@ -346,7 +347,8 @@
         <ProfileForm
           label=""
           color={freeColor()}
-          onsave={(label, color) => save(NEW, label, color)}
+          glyph="initial"
+          onsave={(label, color, glyph) => save(NEW, label, color, glyph)}
           oncancel={() => void closeForm()}
         />
       {:else}

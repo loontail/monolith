@@ -67,7 +67,12 @@
         {#each browser.profiles as profile (profile.id)}
           <Menu.Pick value={`profile:${profile.id}`}>
             {#snippet leading()}
-              <BrowserProfileMark label={profile.label} color={profile.color} size={24} />
+              <BrowserProfileMark
+                label={profile.label}
+                color={profile.color}
+                glyph={profile.glyph}
+                size={24}
+              />
             {/snippet}
             {profile.label}
           </Menu.Pick>

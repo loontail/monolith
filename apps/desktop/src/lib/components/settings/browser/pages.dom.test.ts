@@ -13,7 +13,7 @@ import {
   type SiteRule,
 } from '$lib/browser/port';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { RING_COLORS } from '$lib/identity';
+import { MARK_GLYPHS, RING_COLORS } from '$lib/identity';
 import { browser, notices } from '$lib/stores';
 import { light } from '../focus';
 import BrowserPage from './BrowserPage.svelte';
@@ -24,8 +24,14 @@ const refused = (code: string): BrowserResult<never> => ({
   status: 'error',
   error: { kind: 'refused', code, message: 'x' },
 });
-const PERSONAL: BrowserProfile = { id: 'p', label: 'Personal', color: '#8457c9', keepData: false };
-const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', keepData: true };
+const PERSONAL: BrowserProfile = {
+  id: 'p',
+  label: 'Personal',
+  color: '#8457c9',
+  glyph: 'initial',
+  keepData: false,
+};
+const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: true };
 
 let profiles: BrowserProfile[] | null;
 let sites: Record<string, SiteRule[] | null>;
@@ -77,10 +83,10 @@ const port: BrowserPort = {
     settings = { ...next };
     return ok(null);
   },
-  createProfile: async (label, color) => {
-    calls.push(`create ${label} ${color}`);
+  createProfile: async (label, color, glyph) => {
+    calls.push(`create ${label} ${color} ${glyph}`);
     if (wrong) return refused(wrong);
-    const made = { id: 'n', label, color, keepData: false };
+    const made = { id: 'n', label, color, glyph, keepData: false };
     profiles = [...(profiles ?? []), made];
     return ok(made);
   },
@@ -238,7 +244,7 @@ describe('Settings › Browser profiles', () => {
       'Name',
       field,
     ]);
-    const colors = all('[data-profile-form] [role="radio"]');
+    const colors = all('[data-profile-form] [data-profile-colors] [role="radio"]');
     expect(colors.map((c) => c.getAttribute('aria-label'))).toEqual([
       ...['Violet', 'Blue', 'Teal', 'Magenta'],
       ...['Indigo', 'Steel', 'Rust', 'Olive'],
@@ -246,6 +252,19 @@ describe('Settings › Browser profiles', () => {
     expect(colors.findIndex((c) => c.getAttribute('aria-checked') === 'true')).toBe(
       RING_COLORS.indexOf(WORK.color),
     );
+    // Its icon: the letter first, each drawn as the profile would show it.
+    const signs = all('[data-profile-form] [data-glyph-tiles] [role="radio"]');
+    expect(signs.map((s) => s.dataset.glyphTile)).toEqual([...MARK_GLYPHS]);
+    expect(signs.slice(0, 3).map((s) => s.getAttribute('aria-label'))).toEqual([
+      'First letter',
+      'Person',
+      'Home',
+    ]);
+    expect(
+      signs.filter((s) => s.getAttribute('aria-checked') === 'true').map((s) => s.dataset.glyphTile),
+    ).toEqual(['initial']);
+    expect(signs[0]?.querySelector('[data-identity]')?.getAttribute('data-letters')).toBe('W');
+    expect(signs[8]?.querySelector('[data-identity]')?.getAttribute('data-glyph')).toBe('rocket');
     await type('Other');
     await press('Escape');
     document.removeEventListener('keydown', listen);
@@ -255,11 +274,15 @@ describe('Settings › Browser profiles', () => {
 
     await pick('w', 'Edit');
     await type('Job');
-    all('[data-profile-form] [role="radio"]')[3]?.click();
-    await settle();
+    all('[data-profile-form] [data-profile-colors] [role="radio"]')[3]?.click();
+    await click('[data-profile-form] [data-glyph-tile="briefcase"]');
+    expect($('[data-profile-form] > div:first-child [data-identity]').getAttribute('data-glyph')).toBe(
+      'briefcase',
+    );
     await submit();
-    expect(calls).toEqual([`update w {"label":"Job","color":"${RING_COLORS[3]}"}`]);
+    expect(calls).toEqual([`update w {"label":"Job","color":"${RING_COLORS[3]}","glyph":"briefcase"}`]);
     expect(text('[data-profile-row]')[1]).toBe('Job');
+    expect($('[data-profile-row="w"] [data-identity]').getAttribute('data-glyph')).toBe('briefcase');
   });
 
   it('makes one at the foot, in the first free colour, and says what is wrong with its name', async () => {
@@ -274,7 +297,7 @@ describe('Settings › Browser profiles', () => {
     wrong = 'profileLabelTaken';
     await type('work');
     await submit();
-    expect(calls).toEqual([`create work ${RING_COLORS[2]}`]);
+    expect(calls).toEqual([`create work ${RING_COLORS[2]} initial`]);
     expect(text('[data-profile-form] [role="alert"]')).toEqual(['Another profile has this name']);
     expect($('[data-profile-form] input').getAttribute('aria-invalid')).toBe('true');
     wrong = null;
