@@ -58,6 +58,18 @@ export const laneColor = (lane: number): string => `var(--lane-${lane % 6})`;
  */
 export const laneOf = (piece: Piece): number => (piece.kind === 'out' ? piece.to : piece.from);
 
+/**
+ * A row's pieces in the order they are drawn: the lines past the node, the node's straight ones,
+ * then the bends, the farthest first. Bends into one node (branches that start at it) or out of it
+ * lie on one another where they run level: each nearer one is drawn over the farther line, so each
+ * line is seen to reach the node and none to end on another's.
+ */
+export function drawOrder(pieces: readonly Piece[]): Piece[] {
+  const rank = (p: Piece) => (p.kind === 'through' ? 0 : p.from === p.to ? 1 : 2);
+  const span = (p: Piece) => Math.abs(p.to - p.from);
+  return [...pieces].sort((a, b) => rank(a) - rank(b) || span(b) - span(a));
+}
+
 export function piecePath({ kind, from, to }: Piece): string {
   const [x0, x1] = [nodeX(from), nodeX(to)];
   if (kind === 'through') return `M${x0} 0V${ROW}`;

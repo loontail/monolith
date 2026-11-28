@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLayout, type CellRow, type CommitLike } from './layout';
-import { laneOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
+import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
+import { drawOrder, laneOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -262,6 +262,33 @@ describe('the paths of a row (5.4)', () => {
     expect(piecePath({ kind: 'out', from: 1, to: 1 })).toBe('M34 15V30');
     expect(piecePath({ kind: 'into', from: 1, to: 0 })).toBe('M34 0V7q0 8 -8 8H14');
     expect(piecePath({ kind: 'out', from: 0, to: 2 })).toBe('M14 15H46q8 0 8 8V30');
+  });
+
+  it('draws the nearer of the bends into one node over the farther line', () => {
+    // main above: the agent's branch (lane 1) and the integration branch (lane 2) both start at it;
+    // their lines run level into it, and the one from lane 1 is drawn last, so it is seen to reach
+    // main rather than to end on the line from lane 2.
+    const pieces: Piece[] = [
+      { kind: 'into', from: 0, to: 0 },
+      { kind: 'into', from: 1, to: 0 },
+      { kind: 'into', from: 2, to: 0 },
+      { kind: 'through', from: 3, to: 3 },
+      { kind: 'out', from: 0, to: 0 },
+    ];
+    expect(drawOrder(pieces)).toEqual([
+      { kind: 'through', from: 3, to: 3 },
+      { kind: 'into', from: 0, to: 0 },
+      { kind: 'out', from: 0, to: 0 },
+      { kind: 'into', from: 2, to: 0 },
+      { kind: 'into', from: 1, to: 0 },
+    ]);
+    // A merge's lines out: the one to the farther lane under the nearer one.
+    const out = drawOrder([
+      { kind: 'out', from: 1, to: 2 },
+      { kind: 'out', from: 1, to: 4 },
+      { kind: 'into', from: 1, to: 1 },
+    ]);
+    expect(out.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual(['into 1>1', 'out 1>4', 'out 1>2']);
   });
 
   it('keeps the lanes 20 px apart however many there are', () => {

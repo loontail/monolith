@@ -10,7 +10,16 @@
   import { gitProfiles } from '$lib/git-profiles';
   import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
-  import { laneColor, laneOf, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
+  import {
+    drawOrder,
+    laneColor,
+    laneOf,
+    lanesWidth,
+    nodeX,
+    piecePath,
+    ROW,
+    type GraphNode,
+  } from '$lib/git/graph/paths';
   import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
 
   /** An author's mark with its 2 px ring of the lane's colour, px; its letters are 12 px. */
@@ -31,7 +40,7 @@
   void gitProfiles.ensure();
 
   let width = $derived(lanesWidth(lanes));
-  let shown = $derived(work ? pieces : pieces.filter((p) => !p.work));
+  let shown = $derived(drawOrder(work ? pieces : pieces.filter((p) => !p.work)));
   let x = $derived(nodeX(lane));
   let color = $derived(laneColor(lane));
 
