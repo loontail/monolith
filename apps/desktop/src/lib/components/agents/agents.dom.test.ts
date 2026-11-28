@@ -397,6 +397,49 @@ describe('a workflow', () => {
     expect(text('[data-agent-phase="pending"]')).toContain('Not run');
   });
 
+  it('without phases keeps its steps in its view, and has none with phases', async () => {
+    const read = (id: string) =>
+      ev(id, 'toolCallStarted', {
+        toolUseId: 'wf-read',
+        name: 'Read',
+        kind: 'read',
+        input: { file_path: 'docs/part-1.md' },
+        parentToolUseId: 'wf',
+      });
+    const flat = (id: string) => [
+      ev(id, 'processStarted', { pid: 1, perTaskStopAffordance: true }),
+      ev(id, 'userPrompt', { text: 'map it' }),
+      ev(id, 'toolCallStarted', {
+        toolUseId: 'wf',
+        name: 'Workflow',
+        kind: 'workflow',
+        input: { script: "export const meta = { name: 'code-map' }" },
+      }),
+      ev(id, 'taskStarted', {
+        taskId: 'w1',
+        toolUseId: 'wf',
+        rootToolUseId: 'wf',
+        kind: 'workflow',
+        workflowName: 'code-map',
+        description: 'Distill a code map from the docs',
+        background: true,
+      }),
+      ev(id, 'backgroundTasksChanged', { tasks: [{ taskId: 'w1', kind: 'workflow' }], ambient: 0 }),
+      read(id),
+    ];
+    const { id } = await panel(flat);
+    ui.showAgent(id, 'w1');
+    await settle();
+    expect(document.querySelector('[data-agent-phases]')).toBeNull();
+    expect(text('[data-agent-steps]')).toContain('part-1.md');
+    await cleanup();
+    const phased = await panel((id) => [...flow(id), read(id)]);
+    ui.showAgent(phased.id, 'w1');
+    await settle();
+    expect(document.querySelector('[data-agent-phases]')).not.toBeNull();
+    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+  });
+
   it('once it ended is folded in Finished; its chevron, Right and Left unfold and fold its phases', async () => {
     await panel((id) => flow(id, 'completed'));
     expect(all('[data-agent-row^="w1/"]')).toEqual([]);

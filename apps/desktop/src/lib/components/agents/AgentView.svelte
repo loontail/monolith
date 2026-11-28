@@ -4,8 +4,8 @@
   // only while it works, before its first call); its report once it ended. A workflow: how it stands
   // (the phases it is in, or where it ended) with its tokens, time and agents on a line under it and
   // who started it; what it was asked when that is more than its title; its phases on one line, the
-  // one at work open with its agents (PhaseRibbon); its report once it ended. Stop while the CLI
-  // knows it running. Esc goes back to the list and never reaches the chat.
+  // one at work open with its agents (PhaseRibbon), or its steps when it has no phases; its report
+  // once it ended. Stop while the CLI knows it running. Esc goes back to the list and never reaches the chat.
   import { ticking } from '$lib/agents/clock.svelte';
   import {
     agentTime,
@@ -60,7 +60,8 @@
     const flat = (s: string) => s.replace(/\s+/gu, ' ').trim().toLowerCase();
     return text && flat(text) !== flat(node.title) ? text : null;
   });
-  let steps = $derived(workflow ? [] : stepsOf(node, cwd));
+  /** A workflow's phases stand for its steps; one without phases keeps them. */
+  let steps = $derived(workflow && node.phases.length > 0 ? [] : stepsOf(node, cwd));
   let all = $state(false);
   let opened = $state<Readonly<Record<string, boolean>>>({});
   let hasFacts = $derived(
