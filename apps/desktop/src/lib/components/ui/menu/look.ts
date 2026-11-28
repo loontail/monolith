@@ -29,10 +29,21 @@ export const ROW_PX = 32;
 export const ROW_GAP_PX = 2;
 /** A pick list's row that adds, with the line over it and the space above that (`PickListAdd`). */
 export const ADD_PX = 5 + 6 + ROW_PX;
+/** The words over a group (`menuLabel`) of one line, at every size of the words. */
+export const LABEL_PX = 6 + 18 + 4;
 
 /** How high `count` rows of one line stand, from the top of the first to the foot of the last. */
 export function rowsPx(count: number): number {
   return count * ROW_PX + Math.max(0, count - 1) * ROW_GAP_PX;
+}
+
+/**
+ * How high a pick list stands (its `max`) that shows `rows` rows of one line and no part of the next:
+ * under the words of `labels` groups, over `adds` rows that add, in one block under one line.
+ */
+export function listPx({ rows, labels = 0, adds = 0 }: { rows: number; labels?: number; adds?: number }) {
+  const under = adds > 0 ? ADD_PX + (adds - 1) * (ROW_GAP_PX + ROW_PX) : 0;
+  return labels * LABEL_PX + rowsPx(rows) + under;
 }
 
 /**
@@ -54,8 +65,11 @@ export const menuRow = tv({
   },
 });
 
-/** The words over a group of rows: "Commit and push as". */
-export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption wrap-anywhere text-faint';
+/**
+ * The words over a group of rows: "Commit and push as". Its lines are 18 high whatever the size of
+ * the words, so a list of a group's rows can end at a row's foot (`LABEL_PX`).
+ */
+export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-faint';
 
 /** The line between groups, and over the row that adds. */
 export const menuLine = 'mx-1 my-[5px] h-px bg-line';

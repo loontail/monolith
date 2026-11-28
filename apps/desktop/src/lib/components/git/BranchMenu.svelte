@@ -96,6 +96,12 @@
       !(repo.refs?.locals ?? []).some((b) => b.name === name),
   );
 
+  /**
+   * Nine rows under the words of their group, or eight and the row that makes one: the list ends at a
+   * row's foot and keeps about its height while a name is typed.
+   */
+  let listPx = $derived(PickList.listPx(fresh ? { rows: 8, labels: 1, adds: 1 } : { rows: 9, labels: 1 }));
+
   function done(run: () => void) {
     // Before it closes: closing ends what opened it, and the props it gave.
     run();
@@ -132,7 +138,7 @@
         maxlength={255}
         {onbeforeinput}
       />
-      <PickList.List max={320}>
+      <PickList.List max={listPx}>
         {#if repo.refs === null && repo.refsError}
           <PickList.Failed text={repo.refsError.message} onretry={() => void repo.needRefs()} />
         {:else if repo.refs === null}

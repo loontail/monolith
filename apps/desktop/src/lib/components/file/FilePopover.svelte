@@ -213,7 +213,7 @@
 )}
   <PickList.Root bind:value={query} {label}>
     <PickList.Field {placeholder} class="mb-1.5 w-full shrink-0" spellcheck={false} />
-    <PickList.List max={PickList.rowsPx(8)}>
+    <PickList.List max={PickList.listPx({ rows: 8 })}>
       {#each rows as row (row.value)}
         <PickList.Item
           value={row.value}

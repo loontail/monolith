@@ -670,7 +670,7 @@ export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'titl
 }
 
 export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
-  /** It scrolls from this height, px; null: as high as there is room. */
+  /** It scrolls from this height, px (`listPx`; nine rows if not given); null: as high as there is room. */
   max?: number | null;
   /** In a dialog, which has no padding of its own (Search). */
   inset?: boolean;

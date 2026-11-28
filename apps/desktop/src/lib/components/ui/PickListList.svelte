@@ -1,10 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { cn } from '$lib/utils';
+  import { listPx } from './menu/look';
   import { pickOf } from './pick.svelte';
   import type { PickListBodyProps } from './types';
 
-  let { max = 320, inset = false, class: className, children, ...rest }: PickListBodyProps = $props();
+  let {
+    max = listPx({ rows: 9 }),
+    inset = false,
+    class: className,
+    children,
+    ...rest
+  }: PickListBodyProps = $props();
 
   const pick = pickOf();
   const control = pick.control;

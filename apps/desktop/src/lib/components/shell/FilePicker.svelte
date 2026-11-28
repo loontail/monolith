@@ -31,7 +31,7 @@
   const t = i18n.t;
 
   /** Eight rows, and the row that makes a file under its line: the list ends at a row's foot. */
-  const LIST_PX = PickList.rowsPx(8) + PickList.ADD_PX;
+  const LIST_PX = PickList.listPx({ rows: 8, adds: 1 });
   const MAX_SYMBOLS = 300;
 
   /** What is typed; asked again while it is open, what it is asked with. */

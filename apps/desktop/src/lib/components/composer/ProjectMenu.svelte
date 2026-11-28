@@ -72,6 +72,16 @@
     typed === '' ? projects : projects.filter((p) => p.name.toLowerCase().includes(typed.toLowerCase())),
   );
   let label = $derived(worktree ? `${project.name}, ${shortBranch(worktree.branch)}` : project.name);
+  /** The rows that add, under one line at the foot of the list while nothing is typed. */
+  let adds = $derived(project.missing ? 1 : 2);
+  /**
+   * Eight rows under the words of the group, and the rows that add; while a name is typed, rows in
+   * their place. The list ends at a row's foot and keeps about its height (a popover over its chip
+   * does not move under it).
+   */
+  let listPx = $derived(
+    PickList.listPx(typed === '' ? { rows: 8, labels: 1, adds } : { rows: 8 + adds, labels: 1 }),
+  );
   /** The name is longer than the chip's room: it is in the tooltip. */
   const cut = new Cut();
 
@@ -114,7 +124,7 @@
       {#if projects.length >= FIND_FROM}
         <PickList.Field placeholder={t('home.project.find')} />
       {/if}
-      <PickList.List max={360} class="has-data-pick-add:scroll-pb-20">
+      <PickList.List max={listPx} class="has-data-pick-add:scroll-pb-20">
         {#if shown.length > 0}
           <PickList.Group label={t('home.project')}>
             {#each shown as row (row.id)}

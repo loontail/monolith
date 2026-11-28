@@ -28,7 +28,7 @@ import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
 import { Clock, Link2, Plus } from './icons';
 import { fileIcons } from './icons/files/load.svelte';
-import { ADD_PX, rowsPx } from './menu/look';
+import { ADD_PX, LABEL_PX, listPx, rowsPx } from './menu/look';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -362,7 +362,13 @@ describe('a place', () => {
     expect(chosen).toContain('lucide-check');
     expect(show(MasterRow, { label: 'atlas', menu: true, onclick: nothing })).not.toContain('lucide-check');
     // The row that adds stands under a line of its own where rows stand before it.
-    const add = show(MasterRow, { add: true, menu: true, line: true, label: 'Add project', onclick: nothing });
+    const add = show(MasterRow, {
+      add: true,
+      menu: true,
+      line: true,
+      label: 'Add project',
+      onclick: nothing,
+    });
     expect(add.indexOf('aria-hidden="true"')).toBeLessThan(add.indexOf('<button'));
     expect(classes(add, '<button')).toContain('text-muted');
     const alone = show(MasterRow, { add: true, menu: true, label: 'Link account', onclick: nothing });
@@ -373,6 +379,10 @@ describe('a place', () => {
     expect(rowsPx(1)).toBe(32);
     expect(rowsPx(8)).toBe(8 * 32 + 7 * 2);
     expect(ADD_PX).toBe(5 + 6 + 32);
+    expect(LABEL_PX).toBe(6 + 18 + 4);
+    expect(listPx({ rows: 8 })).toBe(rowsPx(8));
+    // The project list: the words of its group, eight rows, then two rows that add under one line.
+    expect(listPx({ rows: 8, labels: 1, adds: 2 })).toBe(28 + 270 + 43 + 2 + 32);
   });
 });
 
