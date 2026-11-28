@@ -1,4 +1,5 @@
 export { default as Add } from './MenuAdd.svelte';
+export { default as Card } from './MenuCard.svelte';
 export { default as Content } from './MenuContent.svelte';
 export { default as Divider } from './MenuDivider.svelte';
 export { default as Empty } from './MenuEmpty.svelte';

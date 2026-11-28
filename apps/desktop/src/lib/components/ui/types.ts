@@ -77,6 +77,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** Round, for a `leading` round mark (the account of a chat's header). */
+  pill?: boolean;
   /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
   steady?: boolean;
 }
@@ -438,6 +440,8 @@ export interface ProgressBarProps extends Root {
   /** When not given: `muted`, and `attention` from 80. */
   tone?: 'muted' | 'attention';
   width?: 46 | 110 | 120 | 'full';
+  /** What it stands on: on a selected ground (the card at a menu's head) it is thinner, its track the window's ground. */
+  on?: 'card' | 'selected';
   label: string;
 }
 
@@ -595,6 +599,19 @@ export interface MenuStepperProps {
 export interface MenuAddProps {
   onselect: () => void;
   children: Snippet;
+}
+
+export interface MenuCardProps {
+  /** Where choosing it goes: "Account settings". */
+  label: string;
+  /** Its sign, in the corner. */
+  icon: IconComponent;
+  onselect: () => void;
+  /** The picture and the lines beside it. */
+  head: Snippet;
+  /** What stands under them. */
+  children?: Snippet;
+  [key: `data-${string}`]: unknown;
 }
 
 export interface MenuEmptyProps {
@@ -964,6 +981,8 @@ export interface KeyValueRowProps extends Plain {
   value?: string;
   mono?: boolean;
   tone?: Tone;
+  /** `settings`: a row of a card in Settings, as high and as wide as a `SettingRow`. */
+  density?: 'panel' | 'settings';
   children?: Snippet;
 }
 

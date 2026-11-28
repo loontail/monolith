@@ -16,6 +16,7 @@ export type MenuPart =
   | 'Item'
   | 'Toggle'
   | 'Stepper'
+  | 'Card'
   | 'Sub';
 
 const IN_PICK: readonly MenuPart[] = [
