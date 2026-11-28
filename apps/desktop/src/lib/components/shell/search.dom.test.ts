@@ -138,6 +138,32 @@ describe('with nothing typed', () => {
     expect(chatsSearch).not.toHaveBeenCalled();
   });
 
+  it('start each chat with its status as its tile in the side bar does', async () => {
+    app.sessions = [
+      chat('w', 'p1', { title: 'Working one', status: { state: 'working' } }, 30),
+      chat('r', 'p1', { title: 'Done one' }, 20),
+      chat('f', 'p1', { title: 'Broken one', status: { state: 'failed' } }, 10),
+    ];
+    ui.resultArrived('r');
+    try {
+      await open();
+      const mark = (id: string) => row(`chat:${id}`).querySelector('[data-mark]');
+      // A new result is amber news, and says what it is.
+      expect(
+        ['w', 'r', 'f'].map((id) => [
+          mark(id)?.getAttribute('data-mark'),
+          mark(id)?.getAttribute('aria-label'),
+        ]),
+      ).toEqual([
+        ['working', 'Working'],
+        ['needsYou', 'New result'],
+        ['failed', 'Failed'],
+      ]);
+    } finally {
+      ui.seen('r');
+    }
+  });
+
   it('lists eight chats at most', async () => {
     app.sessions = Array.from({ length: 20 }, (_, i) => chat(`n${i}`, 'p1', {}, i));
     await open();

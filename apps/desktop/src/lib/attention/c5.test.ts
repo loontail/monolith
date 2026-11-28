@@ -73,7 +73,7 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
     }
   });
 
-  it('a chat that works names its project and its tokens, and offers only "Stop all"', () => {
+  it('a chat that works names its project, its tokens and its own account, and offers only "Stop all"', () => {
     app.sessions = [
       chat('r1', 'p1', { title: 'Nightly audit', status: { state: 'working' } }, 0, { profileLabel: 'Work' }),
     ];
@@ -82,6 +82,7 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
       const tab = { id: 'inbox', kind: 'inbox' as const, title: '', projectId: null };
       const markup = show(InboxView, { tab, visible: true });
       expect(markup).toContain('data-inbox-run="r1"');
+      expect(markup).toContain('aria-label="Work"');
       expect(markup).not.toContain('Personal');
       expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
       for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
