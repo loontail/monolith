@@ -137,8 +137,9 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
       { query: '?raw', import: 'default', eager: true },
     );
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(25);
+    // Forking is an action; a sign that a chat is a fork (the side bar's rows) is not.
     const actions =
-      /linkAccount|openLink|signInAgain|accounts\.ask|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
+      /linkAccount|openLink|signInAgain|accounts\.ask|logout\(|remove\(|\.resolve\(|continueIn|forkAndFocus|\.branch\(/u;
     for (const [path, text] of Object.entries(sources)) expect(text, path).not.toMatch(actions);
   });
 });

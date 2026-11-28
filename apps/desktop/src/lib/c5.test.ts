@@ -166,7 +166,12 @@ const SCANNED =
   /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|WorkEnd|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextLeft|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|EffortMenu)|ChatView|context\/(UsageTab|LoadedTab|LogTab|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
-  /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
+  /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|forkAndFocus)[^;]*;/u;
+/**
+ * A fork entry: what runs a fork, or the words of the chat menu's and the message menu's. A sign
+ * that a chat is a fork, as the side bar's rows and the lineage divider show it, offers nothing.
+ */
+const FORK_ENTRY = /forkAndFocus|\.branch\(|'(?:lifecycle|user)\.fork'/u;
 
 describe('hard constraint 5: the line components import no account picker or fork entry', () => {
   const sources = import.meta.glob('./components/**/*.svelte', {
@@ -183,7 +188,7 @@ describe('hard constraint 5: the line components import no account picker or for
     expect(scanned.length).toBeGreaterThanOrEqual(53);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);
-      expect(sources[file], file).not.toMatch(/\bfork\b/iu);
+      expect(sources[file], file).not.toMatch(FORK_ENTRY);
     }
   });
 });
