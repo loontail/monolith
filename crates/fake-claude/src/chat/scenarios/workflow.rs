@@ -188,7 +188,7 @@ impl Run {
         }
         let (_, title, label, _) = AGENTS[last];
         Frame {
-            rows: list.then(|| Value::Array(rows)),
+            rows: list.then_some(Value::Array(rows)),
             description: format!("{title}: {label}"),
             label: label.to_string(),
             tokens,
