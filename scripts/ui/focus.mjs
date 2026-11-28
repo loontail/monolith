@@ -1,11 +1,12 @@
 // Scenes of the focus's look: a click, or a focus a script gives (a dialog's first button, the
 // button a view hands it to, a menu's row), draws no ring; the keys draw a quiet one in the focus
 // colour, in the element's own corners; a scroll region never has one, nor a list whose row shows
-// the focus; a focused field's border is one step over its edge; a lit row of a menu or pick list is
-// rounded inside the panel; a name renamed in place looks as its text did, and a press beside it
+// the focus, while a list whose rows show only the selection keeps its own; a focused field's border
+// is one step over its edge; a lit row of a menu, a pick list or the editor's completions is rounded
+// inside the panel; a name or value edited in place looks as its text did, and a press beside it
 // keeps the edit. Each fails the run when it does not hold.
 
-import { checked, chatBox, openPanel, pause, same } from './lib.mjs';
+import { checked, chatBox, findInChat, openPanel, pause, same } from './lib.mjs';
 
 const CHAT = 'ref,open:done,tabs:git=atlas+chat';
 
@@ -88,7 +89,8 @@ export const scenes = {
     await pause(page, 200);
   }),
 
-  // The Git tab's lists walked by the keys: the row has the ring, not the list around it.
+  // The Git tab's lists walked by the keys: the refs' cursor row has the ring, not the list around
+  // it; the commits, whose rows show only the selection, keep the list's own.
   'look-lists': checked('look-lists', 'ref,open:working,tabs:git=atlas', async (page) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
@@ -110,20 +112,42 @@ export const scenes = {
       ];
     });
     same('the refs from the keys: the list, its ring, the row’s', refs, ['listbox', 'none', focus]);
-    // The list of commits has the focus itself; its cursor is the selected row.
+    // The list of commits has the focus itself; its cursor is the selected row, only lit.
     await page.locator('[data-git-rows]').focus();
     await page.keyboard.press('ArrowDown');
     await pause(page, 200);
     const graph = await page.evaluate(() => {
       const el = document.activeElement;
+      const s = getComputedStyle(el);
       return [
         document.documentElement.hasAttribute('data-keys'),
         el?.hasAttribute('data-git-rows'),
-        getComputedStyle(el).outlineStyle,
+        s.outlineStyle === 'none' ? 'none' : `${s.outlineWidth} ${s.outlineColor}`,
         !!document.querySelector('[data-git-row][aria-selected="true"]'),
       ];
     });
-    same('the commits from the keys: keys, the list, its ring, a row lit', graph, [true, true, 'none', true]);
+    same('the commits from the keys: keys, the list, its ring, a row lit', graph, [true, true, focus, true]);
+  }),
+
+  // The grid of a file's bytes walked by the keys keeps its own quiet ring: its byte is only lit.
+  'look-hex': checked('look-hex', 'demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    const link = page.locator('[data-path-link]').filter({ hasText: 'docs/previews/tool.bin' });
+    await (await findInChat(page, link)).click();
+    const byte = page.locator('[data-hex-viewer] [data-byte="20"]').first();
+    await byte.waitFor({ timeout: 15_000 });
+    await pause(page, 500);
+    await byte.click();
+    await pause(page, 200);
+    await noRing(page, 'the bytes after a click');
+    await page.keyboard.press('ArrowRight');
+    await pause(page, 200);
+    const now = await rings(page);
+    const role = await page.evaluate(() => document.activeElement?.getAttribute('role'));
+    same('the bytes from the keys: the grid, its ring', [role, now.focus], [
+      'grid',
+      `1px ${await token(page, 'focus', '[data-hex-viewer]')}`,
+    ]);
   }),
 
   // F2 on a row of the Files tree: the name becomes the field in its colour, on the row's ground,
@@ -218,6 +242,77 @@ export const scenes = {
       return { lit: s.backgroundColor !== 'rgba(0, 0, 0, 0)', round: parseFloat(s.borderTopLeftRadius) > 0 };
     });
     same('the lit row that adds a project', look, { lit: true, round: true });
+  }),
+
+  // The editor's completions (the words of a new file, which no language server serves): the list
+  // stands inside its panel, its lit row rounded.
+  'look-completion': checked(
+    'look-completion',
+    'ref,open:working,tabs:git=atlas+untitled=atlas',
+    async (page) => {
+      const content = page.locator('[data-file-tab] .cm-content').first();
+      await content.waitFor({ timeout: 15_000 });
+      await pause(page, 400);
+      await content.click();
+      await page.keyboard.type('session sessions sessionless\nses', { delay: 30 });
+      const lit = page.locator('.cm-tooltip-autocomplete li[aria-selected]');
+      await lit.waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+      const look = await lit.evaluate((el) => {
+        const panel = el.closest('.cm-tooltip-autocomplete').getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return {
+          lit: s.backgroundColor !== 'rgba(0, 0, 0, 0)',
+          round: parseFloat(s.borderTopLeftRadius) > 0,
+          inset: box.left - panel.left >= 4 && panel.right - box.right >= 4 && box.top - panel.top >= 4,
+        };
+      });
+      same('the lit completion', look, { lit: true, round: true, inset: true });
+    },
+  ),
+
+  // A click on the author's e-mail makes the value itself the field, in its look and place, the
+  // caret at the end; a press beside it, in its half of the row, keeps the edit.
+  'look-value-edit': checked('look-value-edit', 'ref,open:working,tabs:git=atlas,settings:gitProfiles', async (page) => {
+    const at = '[data-settings-page] [data-setting-row="git-profile-email"]';
+    const row = page.locator(at);
+    await row.waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+    /** How the text of `el` is drawn, its right edge and its row's height. */
+    const look = (el) => {
+      const s = getComputedStyle(el);
+      return [
+        `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`,
+        s.letterSpacing,
+        s.lineHeight,
+        s.color,
+        Math.round(el.getBoundingClientRect().right),
+        Math.round(el.closest('[data-setting-row]').getBoundingClientRect().height),
+      ];
+    };
+    const before = await row.locator('span.text-muted').last().evaluate(look);
+    await row.click();
+    const field = page.locator(`${at} [data-inline-input]`);
+    await field.waitFor();
+    await pause(page, 300);
+    same('the value as a field: its look, right edge and row height', await field.evaluate(look), before);
+    const box = await field.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.backgroundColor, s.borderTopWidth, s.outlineStyle, s.paddingLeft];
+    });
+    same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
+    const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
+    same('the caret', [caret[0], caret[1]], [caret[2], caret[2]]);
+    same('what is selected', await page.evaluate(() => String(getSelection())), '');
+    const edge = await field.boundingBox();
+    await page.mouse.click(edge.x - 24, edge.y + edge.height / 2);
+    await pause(page, 200);
+    same(
+      'the edit after a press beside the value',
+      await field.evaluate((el) => document.activeElement === el),
+      true,
+    );
   }),
 
   // A double click makes the title the field itself, in its look, the caret at the end.
