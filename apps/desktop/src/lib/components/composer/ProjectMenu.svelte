@@ -1,12 +1,13 @@
 <script lang="ts">
   // Where New chat's chat starts, as plates in its header after "New chat in". The
   // project's plate opens the projects (with a field to find one from nine on; a project shows the
-  // strongest mark of its chats, as the side bar does), then where the chat starts in the picked one,
-  // then "Add project" under a line; the branch's plate opens where it starts alone. Where it starts:
-  // the project's folder on its branch, its worktrees with their folders (or that they are being
-  // read, or why they could not be), and "New worktree", disabled with the reason where the folder
-  // has no repository. While a name is typed only the projects are listed. A pick is the draft's: it
-  // chooses where this one chat starts. A plate that gives way keeps the first characters of its name.
+  // strongest mark of its chats, as the side bar does), under a line where the chat starts in the
+  // picked one, then "Add project" under another; the branch's plate opens where it starts alone.
+  // Where it starts: the project's folder on its branch, its worktrees with their folders (or that
+  // they are being read, or why they could not be), and "New worktree", disabled with the reason
+  // where the folder has no repository. While a name is typed only the projects are listed. A pick
+  // is the draft's: it chooses where this one chat starts. A plate that gives way keeps the first
+  // characters of its name.
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { Button, PickList, Popover, StateMark, Tip } from '$lib/components/ui';
@@ -200,6 +201,10 @@
           </PickList.Group>
         {/if}
         {#if typed === '' && !project.missing}
+          <!-- Between the projects and where to start in the picked one: a line as Add project's. -->
+          {#if projectsShown && shown.length > 0}
+            <div class="my-1.5 h-px bg-line" aria-hidden="true" data-project-line></div>
+          {/if}
           <PickList.Group label={t('home.start', { project: project.name })}>
             <PickList.Item
               value={FOLDER}
