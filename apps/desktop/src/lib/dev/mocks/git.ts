@@ -1654,11 +1654,9 @@ class MockGit {
       },
       gitFileHistory: async (id, path, rev, skip) => {
         await wait(30);
-        return at(id, (repo) => {
-          const c = repo.content;
-          const from = rev ? c.commits.findIndex((x) => x.id === rev) : 0;
-          return this.files.history(path, c.commits.slice(Math.max(0, from)), skip);
-        });
+        return at(id, (repo) =>
+          this.files.history(path, repo.content.commits, rev ?? repo.content.head, skip),
+        );
       },
       gitBlob: async (id, side) => {
         await wait(15);
