@@ -1,7 +1,9 @@
 // The Agents panel in a page: its states, the
-// list and one agent's view by keys and pointer, Stop of a parent and "Stop all" (nothing is written
-// before the click), a command's output read for the click, and "Cancel this schedule". The focus
-// stays in the panel when what holds it gives way, so Esc and the keys go on working.
+// list and one agent's view by keys and pointer, a workflow's phases as the list's branch and as the
+// line of its view (what opens and folds, by pointer and keys), who started an agent as a link, Stop
+// of a parent and "Stop all" (nothing is written before the click), a command's output read for the
+// click, and "Cancel this schedule". The focus stays in the panel when what holds it gives way, so
+// Esc and the keys go on working.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -108,6 +110,82 @@ function work(id: string): SessionEvent[] {
   ];
 }
 
+/** One agent of a workflow run as the adapter names it under its phase. */
+const runAgent = (index: number, state: string, over: Record<string, Value> = {}): Record<string, Value> => ({
+  index,
+  label: `docs/part-${index}.md`,
+  state,
+  tokens: 10_000 * index,
+  ...over,
+});
+
+/** A phase of a workflow run as the adapter counts it. */
+function runPhase(index: number, title: string, listed: Record<string, Value>[]): Record<string, Value> {
+  const count = (state: string) => listed.filter((a) => a.state === state).length;
+  return {
+    index,
+    title,
+    child: false,
+    agents: {
+      total: listed.length,
+      queued: count('queued'),
+      running: count('running'),
+      done: count('done'),
+      failed: count('failed'),
+      stopped: 0,
+      skipped: 0,
+    },
+    tokens: listed.length * 10_000,
+    startedAt: listed.length > 0 ? Date.now() - 60_000 : null,
+    endedAt: listed.length > 0 && count('running') === 0 ? Date.now() - 1_000 : null,
+    listed,
+  };
+}
+
+/** A chat with a workflow of three phases: the first done, the second at work, the third ahead. */
+function flow(id: string, end: 'completed' | 'failed' | null = null): SessionEvent[] {
+  const e = (kind: string, payload: Record<string, Value> = {}) => ev(id, kind, payload);
+  const script = `export const meta = {
+  name: 'code-map',
+  description: 'Distill a code map from the docs',
+  phases: [{ title: 'Clean', detail: 'Strip doc references' }, 'Extract', 'Write'],
+}`;
+  const workflow = {
+    phases: [
+      runPhase(1, 'Clean', [runAgent(1, 'done'), runAgent(2, 'done')]),
+      runPhase(
+        2,
+        'Extract',
+        end === 'failed'
+          ? [runAgent(3, 'done'), runAgent(4, 'failed', { error: '3 facts do not match the code' })]
+          : end === 'completed'
+            ? [runAgent(3, 'done'), runAgent(4, 'done')]
+            : [runAgent(3, 'done'), runAgent(4, 'running'), runAgent(5, 'running')],
+      ),
+      runPhase(3, 'Write', end === 'completed' ? [runAgent(6, 'done')] : []),
+    ],
+    agents: { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0 },
+  };
+  return [
+    e('processStarted', { pid: 1, perTaskStopAffordance: true }),
+    e('userPrompt', { text: 'map it' }),
+    e('toolCallStarted', { toolUseId: 'wf', name: 'Workflow', kind: 'workflow', input: { script } }),
+    e('taskStarted', {
+      taskId: 'w1',
+      toolUseId: 'wf',
+      rootToolUseId: 'wf',
+      kind: 'workflow',
+      workflowName: 'code-map',
+      description: 'Distill a code map from the docs',
+      background: true,
+    }),
+    e('taskProgress', { taskId: 'w1', usage: { tokens: 50_000, toolUses: 9, durationMs: 60_000 }, workflow }),
+    ...(end
+      ? [e('taskEnded', { taskId: 'w1', toolUseId: 'wf', status: end, summary: '', workflow })]
+      : [e('backgroundTasksChanged', { tasks: [{ taskId: 'w1', kind: 'workflow' }], ambient: 0 })]),
+  ];
+}
+
 const calls: string[] = [];
 const handlers = new Map<string, EventsHandler>();
 let attach: (id: string) => Promise<Result<boolean>> = async () => ({ status: 'ok', data: true });
@@ -187,7 +265,8 @@ describe('the list', () => {
     expect(all('[data-agent-row]').map((r) => r.dataset.agentRow)).toEqual(['a1', 'a2', 'b1', 'cron:x']);
     expect(text('[data-agents-group="working"]')).toContain('Trace how a session starts');
     expect(text('[data-agent-row="a1"]')).toContain('Reading lifecycle.rs');
-    expect(text('[data-agents-group="background"]')).toContain('Check the build');
+    expect(text('[data-agents-group="commands"]')).toContain('npm run dev');
+    expect(text('[data-agents-group="scheduled"]')).toContain('Check the build');
     row('a1').focus();
     await press('ArrowDown');
     expect(document.activeElement).toBe(row('a2'));
@@ -252,7 +331,108 @@ describe('the list', () => {
   });
 });
 
+describe('a workflow', () => {
+  it('hangs its phases under its row: the one past, the one at work with its agents, the next', async () => {
+    await panel((id) => flow(id));
+    expect(text('[data-agent-row="w1"]')).toContain('Extract · phase 2 of 3');
+    const branch = all('[data-agent-row^="w1/"]');
+    expect(branch.map((r) => r.dataset.agentPhase ?? 'agent')).toEqual([
+      'done',
+      'running',
+      'agent',
+      'agent',
+      'pending',
+    ]);
+    expect(branch.map((r) => r.textContent?.replace(/\s+/gu, ' ').trim())).toEqual([
+      'Clean 2 agents',
+      'Extract 1 of 3',
+      'docs/part-4.md 40k',
+      'docs/part-5.md 50k',
+      'Write next',
+    ]);
+    // Its rows are the list's: Down reaches them, each opens the workflow.
+    row('w1').focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(branch[1]);
+    await click(branch[1] as HTMLElement);
+    expect(document.querySelector('[data-agent-view="w1"]')).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('shows its phases on one line: the one at work open, what it does, its facts', async () => {
+    const { id } = await panel((id) => flow(id));
+    ui.showAgent(id, 'w1');
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Extract · phase 2 of 3');
+    expect(text('[data-agent-numbers]')).toContain('50k tokens');
+    expect(document.querySelector('[data-agent-parent]')).toBeNull();
+    const phases = all('[data-agent-phase]');
+    expect(phases.map((p) => p.dataset.agentPhase)).toEqual(['done', 'running', 'pending']);
+    expect(phases[0]?.textContent).toContain('Strip doc references');
+    expect(phases[1]?.getAttribute('aria-expanded')).toBe('true');
+    expect(all('[data-agent-run]').map((r) => r.dataset.agentRun)).toEqual(['running', 'running']);
+    // "1 finished" shows the agent of the phase that finished; the phase folds its agents.
+    await click('[data-agent-finished]');
+    expect(all('[data-agent-run]').map((r) => r.dataset.agentRun)).toEqual(['running', 'running', 'done']);
+    await click(phases[1] as HTMLElement);
+    expect(all('[data-agent-run]')).toEqual([]);
+    // A phase done is folded until a click.
+    expect(phases[0]?.getAttribute('aria-expanded')).toBe('false');
+    await click(phases[0] as HTMLElement);
+    expect(all('[data-agent-run]').map((r) => r.textContent?.replace(/\s+/gu, ' ').trim())).toEqual([
+      'docs/part-1.md 10k',
+      'docs/part-2.md 20k',
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it('says where it failed, with the agent that failed open', async () => {
+    const { id } = await panel((id) => flow(id, 'failed'));
+    expect(text('[data-agent-row="w1"]')).toContain('Failed in Extract, phase 2 of 3');
+    ui.showAgent(id, 'w1');
+    await settle();
+    expect(text('[data-agent-state]')).toBe('Failed in Extract: 3 facts do not match the code');
+    expect(text('[data-agent-run="failed"]')).toContain('3 facts do not match the code');
+    expect(text('[data-agent-phase="pending"]')).toContain('Not run');
+  });
+
+  it('once it ended is folded in Finished; its chevron, Right and Left unfold and fold its phases', async () => {
+    await panel((id) => flow(id, 'completed'));
+    expect(all('[data-agent-row^="w1/"]')).toEqual([]);
+    await click('[data-agent-unfold="w1"]');
+    expect($('[data-agent-unfold="w1"]').getAttribute('aria-expanded')).toBe('true');
+    expect(all('[data-agent-row^="w1/"]').map((r) => r.textContent?.replace(/\s+/gu, ' ').trim())).toEqual([
+      expect.stringMatching(/^Clean · 2 agents \d+:\d{2}$/u),
+      expect.stringMatching(/^Extract · 2 agents \d+:\d{2}$/u),
+      expect.stringMatching(/^Write · 1 agent \d+:\d{2}$/u),
+    ]);
+    row('w1').focus();
+    await press('ArrowLeft');
+    expect(all('[data-agent-row^="w1/"]')).toEqual([]);
+    await press('ArrowRight');
+    expect(all('[data-agent-row^="w1/"]')).toHaveLength(3);
+    // Unfolded it stays while the panel lives: through its view and back.
+    await click(row('w1'));
+    expect(document.querySelector('[data-agent-view="w1"]')).not.toBeNull();
+    await press('Escape');
+    expect(all('[data-agent-row^="w1/"]')).toHaveLength(3);
+  });
+});
+
 describe('one agent', () => {
+  it('names the agent that started it as a link that opens it; the chat is not named', async () => {
+    const { id } = await panel();
+    ui.showAgent(id, 'a1');
+    await settle();
+    expect(document.querySelector('[data-agent-parent]')).toBeNull();
+    ui.showAgent(id, 'a2');
+    await settle();
+    await click($('[data-agent-parent] button'));
+    expect(document.querySelector('[data-agent-view="a1"]')).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+
   it('Stop writes stop_task only on the click, the child first, and reads "Stopping…" until the end', async () => {
     const { id, emit } = await panel();
     await click(row('a1'));

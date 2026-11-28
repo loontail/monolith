@@ -1,6 +1,7 @@
 <script lang="ts">
   // The top of one agent's, command's or schedule's view:
-  // "All agents", then its title, which wraps, and how it stands. As drawn, the mark's ring stands at
+  // "All agents", then its title, which wraps, and how it stands; a workflow's facts and who started
+  // it on lines of their own under that, in line with the words. As drawn, the mark's ring stands at
   // the title's left edge and the words 8 px after it: its 16 px box sits 2 px further left, 6 px
   // before them.
   import type { Snippet } from 'svelte';
@@ -15,10 +16,14 @@
     /** Its mark or icon, before the words of how it stands. */
     mark: Snippet;
     standing: string;
+    /** A line of numbers under how it stands ("5.02M tokens · 21:48 · 34 agents"). */
+    facts?: string;
+    /** More lines under it, in line with the words. */
+    more?: Snippet;
     onback: () => void;
   }
 
-  let { title, tip = null, mark, standing, onback }: Props = $props();
+  let { title, tip = null, mark, standing, facts = '', more, onback }: Props = $props();
   const t = i18n.t;
 </script>
 
@@ -36,4 +41,8 @@
     <span class="-ml-0.5 flex shrink-0">{@render mark()}</span>
     <span class="min-w-0 wrap-anywhere">{standing}</span>
   </p>
+  {#if facts}
+    <p class="mt-[3px] pl-5 text-label text-faint tabular-nums" data-agent-numbers>{facts}</p>
+  {/if}
+  {@render more?.()}
 </div>

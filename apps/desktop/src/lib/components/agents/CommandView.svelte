@@ -1,18 +1,20 @@
 <script lang="ts">
   // One background command or watcher: how it stands;
-  // its card (time, when it stops on its own, who started it); its whole command line when the title
+  // its card (time, when it stops on its own, the agent that started it); its whole command line when the title
   // does not hold it; its output, read while the view shows; and Stop while it runs. Esc goes back
   // to the list and never reaches the chat.
   import { ticking } from '$lib/agents/clock.svelte';
-  import { firstLine, type CommandNode } from '$lib/agents/model';
-  import { agentTitle, commandText } from '$lib/agents/words';
+  import { commandTime, firstLine, type CommandNode } from '$lib/agents/model';
+  import { commandText } from '$lib/agents/words';
   import { formatMoment, formatSpan } from '$lib/chat/format';
-  import { CardList, KeyValueRow, PanelBody, StateMark, type MarkState } from '$lib/components/ui';
+  import { CardList, KeyValueRow, PanelBody, StateMark } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
   import { focusBackWhenOff } from './focus.svelte';
+  import { AGENT_MARK } from './marks';
+  import StartedBy from './StartedBy.svelte';
   import StopButton from './StopButton.svelte';
   import TaskOutput from './TaskOutput.svelte';
   import ViewHead from './ViewHead.svelte';
@@ -21,9 +23,11 @@
     node: CommandNode;
     session: LiveSession;
     onback: () => void;
+    /** Opens the agent that started it. */
+    onopen: (key: string) => void;
   }
 
-  let { node, session, onback }: Props = $props();
+  let { node, session, onback, onopen }: Props = $props();
   const t = i18n.t;
 
   /** A command line longer than this has a card of its own. */
@@ -31,20 +35,11 @@
 
   let running = $derived(node.state === 'working');
   const clock = ticking(() => running && node.startedAt !== null);
-  const MARK: Readonly<Record<CommandNode['state'], MarkState>> = {
-    working: 'working',
-    done: 'done',
-    failed: 'failed',
-    stopped: 'stopped',
-  };
 
   let title = $derived(firstLine(node.command));
   let long = $derived(node.command.trim().includes('\n') || node.command.trim().length > LONG);
-  let time = $derived.by(() => {
-    if (node.startedAt === null) return null;
-    if (running) return clock.now - node.startedAt;
-    return node.endedAt === null ? null : node.endedAt - node.startedAt;
-  });
+  let time = $derived(commandTime(node, clock.now));
+  let stopsAt = $derived(running ? node.stopsAt : null);
   let stopError = $derived(node.taskId ? (session.parts.activity.stopErrors.get(node.taskId) ?? null) : null);
   let stops = $derived(running && node.taskId !== null && session.running);
   let body: HTMLElement | null = $state(null);
@@ -67,19 +62,18 @@
 
 <PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
   <ViewHead {title} standing={commandText(node, t)} {onback}>
-    {#snippet mark()}<StateMark state={MARK[node.state]} />{/snippet}
+    {#snippet mark()}<StateMark state={AGENT_MARK[node.state]} />{/snippet}
   </ViewHead>
 
-  <CardList label={t('agents.card.command')} data-agent-facts>
-    {#if time !== null}<KeyValueRow name={t('agents.row.time')} value={formatSpan(time)} />{/if}
-    {#if running && node.stopsAt !== null}
-      <KeyValueRow name={t('agents.row.stopsAt')} value={formatMoment(node.stopsAt)} />
-    {/if}
-    <KeyValueRow
-      name={t('agents.row.startedBy')}
-      value={node.parent ? agentTitle(node.parent, t) : t('agents.row.thisChat')}
-    />
-  </CardList>
+  {#if time !== null || stopsAt !== null || node.parent}
+    <CardList label={t('agents.card.command')} data-agent-facts>
+      {#if time !== null}<KeyValueRow name={t('agents.row.time')} value={formatSpan(time)} />{/if}
+      {#if stopsAt !== null}
+        <KeyValueRow name={t('agents.row.stopsAt')} value={formatMoment(stopsAt)} />
+      {/if}
+      <StartedBy parent={node.parent} as="row" {onopen} />
+    </CardList>
+  {/if}
 
   {#if long}
     <CardList label={t('agents.card.commandLine')} data-agent-command>

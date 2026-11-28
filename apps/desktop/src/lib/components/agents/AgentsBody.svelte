@@ -1,9 +1,11 @@
 <script lang="ts">
   // The Agents panel of one chat: its list, or the view of one agent, workflow, command or schedule
   // (ui.agentKey). The view keeps its agent while other panels open and close; an agent that is gone
-  // returns to the list. "Started agents" in the chat points its agents out for 1.2 s. Steps open
-  // their files as the chat's own rows do.
+  // returns to the list. The finished workflows whose phases the list shows stay so while the panel
+  // lives. "Started agents" in the chat points its agents out for 1.2 s. Steps open their files as
+  // the chat's own rows do.
   import { tick, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { agentsView } from '$lib/agents/model';
   import { ErrorState, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -72,6 +74,13 @@
     });
   });
 
+  /** Finished workflows whose phases the list shows. */
+  const unfolded = new SvelteSet<string>();
+  function fold(key: string, open: boolean): void {
+    if (open) unfolded.add(key);
+    else unfolded.delete(key);
+  }
+
   async function show(key: string): Promise<void> {
     came = key;
     ui.showAgent(id, key);
@@ -126,11 +135,11 @@
   {:else if open?.type === 'agent'}
     <AgentView node={open} {view} {session} {cwd} onback={back} onopen={show} />
   {:else if open?.type === 'command'}
-    <CommandView node={open} {session} onback={back} />
+    <CommandView node={open} {session} onback={back} onopen={show} />
   {:else if open?.type === 'schedule'}
-    <ScheduleView node={open} {session} onback={back} />
+    <ScheduleView node={open} {session} onback={back} onopen={show} />
   {:else}
-    <AgentList {view} {marked} onopen={show} />
+    <AgentList {view} {marked} {unfolded} onfold={fold} onopen={show} />
   {/if}
 </div>
 {#if mediaUsed && session}

@@ -2,11 +2,12 @@
 // chat, on what, right now. It joins the CLI's task registry (not its own housekeeping, not page
 // fetches), the rows of its live set the registry does not know (`stop_task` takes those too), and
 // the chat's subagents of any depth that have no task, into a tree by parent: Working (agents,
-// workflows, MCP tasks, cloud sessions and tasks of an unknown kind that run), Background
-// (commands and watchers that run, then pending schedules) and Finished (what ended, newest
-// first). A command of the turn itself is never listed. A workflow brings its phases and the one it
-// is in (`phases.ts`). Pure functions over what the stores hold; the views tick the clock. Nothing
-// here writes anything.
+// workflows, MCP tasks, cloud sessions and tasks of an unknown kind that run), Commands (background
+// commands and watchers: those that run, then those that ended, newest first), Scheduled (pending
+// schedules) and Finished (agents and workflows that ended, newest first). A command of the turn
+// itself is never listed. A workflow brings its phases, the ones it is in and where it ended
+// (`phases.ts`). Pure functions over what the stores hold; the views tick the clock. Nothing here
+// writes anything.
 
 import { MAX_PHASES, workflowPlan } from '$lib/activity/workflow';
 import { agentFacts } from '$lib/chat/cards';
@@ -27,9 +28,17 @@ import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { agentTokens, type AgentUsage } from '$lib/usage/tokens';
-import { currentPhase, finishedAgents, workflowPhases, type CurrentPhase, type PhaseRow } from './phases';
+import {
+  currentPhase,
+  endPhase,
+  finishedAgents,
+  workflowPhases,
+  type CurrentPhase,
+  type EndPhase,
+  type PhaseRow,
+} from './phases';
 
-/** Finished shows the last 50, then "Show all". */
+/** Finished, and the commands that ended, show the last 50, then "Show all". */
 export const FINISHED_MAX = 50;
 /** Steps shows the newest 100, then "Show all". */
 export const STEPS_MAX = 100;
@@ -96,8 +105,10 @@ export interface AgentNode {
   phases: PhaseRow[];
   /** Phases past those listed. */
   morePhases: number;
-  /** The phase a working workflow is in, when its progress says. */
+  /** The phases a working workflow is in, when its progress says. */
   phase: CurrentPhase | null;
+  /** Where a workflow that failed or was stopped ended, when its progress says. */
+  endedIn: EndPhase | null;
   /** A workflow's agents of all its phases (and of none), when its progress says. */
   runAgents: WorkflowAgents | null;
   /** Its call in the chat (a subagent, a workflow's call): what ran under it are its steps. */
@@ -141,10 +152,12 @@ export type AnyNode = AgentNode | CommandNode | ScheduleNode;
 export interface AgentsView {
   /** The roots of the tree that works, oldest first; their working children hang off them. */
   working: AgentNode[];
-  /** Running commands and watchers, then pending schedules. */
-  background: (CommandNode | ScheduleNode)[];
-  /** What ended, newest first (all of it; the list shows FINISHED_MAX). */
-  finished: (AgentNode | CommandNode)[];
+  /** Background commands and watchers: those that run, oldest first, then those that ended, newest first. */
+  commands: CommandNode[];
+  /** Pending schedules, the next first. */
+  scheduled: ScheduleNode[];
+  /** Agents and workflows that ended, newest first (all of them; the list shows FINISHED_MAX). */
+  finished: AgentNode[];
   /** Every node by its key, by its task id and by its call id. */
   find(key: string): AnyNode | undefined;
 }
@@ -227,20 +240,30 @@ function inputOf(item: ChatItem | undefined): Obj | null {
   return item && (item.kind === 'tool' || item.kind === 'subagent') ? obj(item.input) : null;
 }
 
-type WorkflowFacts = Pick<AgentNode, 'phases' | 'morePhases' | 'phase' | 'runAgents'>;
+type WorkflowFacts = Pick<AgentNode, 'phases' | 'morePhases' | 'phase' | 'endedIn' | 'runAgents'>;
 
 /** What is not a workflow has no phases. */
-const noPhases = (): WorkflowFacts => ({ phases: [], morePhases: 0, phase: null, runAgents: null });
+const noPhases = (): WorkflowFacts => ({
+  phases: [],
+  morePhases: 0,
+  phase: null,
+  endedIn: null,
+  runAgents: null,
+});
 
-/** A workflow's phases: its progress's, else its plan's, the one it is in, and all its agents. */
+/**
+ * A workflow's phases: its progress's, else its plan's, the ones it is in, where it ended, and all
+ * its agents.
+ */
 function phasesOf(input: Value, progress: WorkflowProgress | null, state: AgentState): WorkflowFacts {
   const plan = workflowPlan(input ?? undefined);
-  const all = workflowPhases(plan.phases, progress, state);
+  const all = workflowPhases(plan.phases, progress, state, plan.details);
   const planned = !progress || progress.phases.length === 0;
   return {
     phases: all.slice(0, MAX_PHASES),
     morePhases: planned ? plan.morePhases : Math.max(0, all.length - MAX_PHASES),
     phase: currentPhase(all, state),
+    endedIn: endPhase(all, state),
     runAgents: progress?.agents ?? null,
   };
 }
@@ -521,12 +544,15 @@ export function agentsView(source: AgentsSource): AgentsView {
     });
 
   const end = (n: AgentNode | CommandNode) => n.endedAt ?? n.startedAt ?? 0;
+  const newest = (a: AgentNode | CommandNode, b: AgentNode | CommandNode) => end(b) - end(a);
   return {
     working: roots,
-    background: [...commands.filter((c) => c.state === 'working').sort(byStart), ...schedules],
-    finished: [...agents.filter((a) => !works(a)), ...commands.filter((c) => c.state !== 'working')].sort(
-      (a, b) => end(b) - end(a),
-    ),
+    commands: [
+      ...commands.filter((c) => c.state === 'working').sort(byStart),
+      ...commands.filter((c) => c.state !== 'working').sort(newest),
+    ],
+    scheduled: schedules,
+    finished: agents.filter((a) => !works(a)).sort(newest),
     find: (key) => index.get(key),
   };
 }
@@ -539,6 +565,16 @@ export function agentTime(
   if (node.startedAt === null) return null;
   if (node.state === 'working' || node.state === 'needsYou') return Math.max(0, now - node.startedAt);
   if (node.durationMs !== null) return node.durationMs;
+  return node.endedAt === null ? null : Math.max(0, node.endedAt - node.startedAt);
+}
+
+/** How long a command runs at `now`, or ran once it ended; null without its times. */
+export function commandTime(
+  node: Pick<CommandNode, 'state' | 'startedAt' | 'endedAt'>,
+  now: number,
+): number | null {
+  if (node.startedAt === null) return null;
+  if (node.state === 'working') return Math.max(0, now - node.startedAt);
   return node.endedAt === null ? null : Math.max(0, node.endedAt - node.startedAt);
 }
 
@@ -580,20 +616,20 @@ export function subtree(node: AgentNode): AgentNode[] {
 }
 
 /**
- * What "Stop all" stops, as the panel lists it: every running row of Working (its tree) and of
- * Background that has a task and whose Stop has not gone out already.
+ * What "Stop all" stops, as the panel lists it: every running row of Working (its tree) and every
+ * command that runs, that has a task and whose Stop has not gone out already.
  */
 export function stoppables(view: AgentsView): (AgentNode | CommandNode)[] {
   const agents = treeRows(view.working).map((row) => row.node);
-  const commands = view.background.filter((n): n is CommandNode => n.type === 'command');
+  const commands = view.commands.filter((n) => n.state === 'working');
   return [...agents, ...commands].filter((n) => n.taskId !== null && !n.stopping);
 }
 
 /** The order the Stops of `nodes` go in: what an agent started before the agent, then the commands. */
 export function stopOrder(view: AgentsView, nodes: readonly (AgentNode | CommandNode)[]): string[] {
   const asked = new Set(nodes);
-  return [...view.working.flatMap(subtree), ...view.background].flatMap((n) =>
-    n.type !== 'schedule' && asked.has(n) && n.taskId !== null ? [n.taskId] : [],
+  return [...view.working.flatMap(subtree), ...view.commands].flatMap((n) =>
+    asked.has(n) && n.taskId !== null ? [n.taskId] : [],
   );
 }
 
@@ -632,7 +668,7 @@ export type NowLine =
   | { kind: 'retrying' }
   | { kind: 'waitingFor'; title: string }
   | { kind: 'waitingForMany'; count: number }
-  | { kind: 'phase'; title: string; at: number; total: number }
+  | { kind: 'phase'; phase: CurrentPhase }
   | { kind: 'workflowAgents'; finished: number; total: number }
   | { kind: 'call'; item: ToolItem }
   | { kind: 'thinking' }
@@ -642,7 +678,7 @@ export type NowLine =
 
 /**
  * What a working agent does now: stopping; waiting for the user; waiting out an API error; the
- * phase a workflow is in, or how many of its agents finished when it has no phases; waiting for
+ * phases a workflow is in, or how many of its agents finished when it has no phases; waiting for
  * the agents its last calls started; its last call (it stays until the next one starts, so fast
  * reads do not flicker); thinking; writing; the tool its progress named; starting.
  */
@@ -650,8 +686,7 @@ export function nowLine(node: AgentNode, view: Pick<AgentsView, 'find'>): NowLin
   if (node.stopping) return { kind: 'stopping' };
   if (node.state === 'needsYou') return { kind: 'waits' };
   if (node.retrying) return { kind: 'retrying' };
-  if (node.phase)
-    return { kind: 'phase', title: node.phase.title, at: node.phase.at, total: node.phase.total };
+  if (node.phase) return { kind: 'phase', phase: node.phase };
   if (node.runAgents && node.runAgents.total > 0)
     return { kind: 'workflowAgents', finished: finishedAgents(node.runAgents), total: node.runAgents.total };
   const children = node.item?.children ?? [];
