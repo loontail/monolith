@@ -122,16 +122,22 @@ export function startChatSet(sets: TabSets, id: SessionId): TabSets {
   };
 }
 
-/** The chat whose set showed last before New chat's; null: New chat is not on screen, or none did. */
-export const chatBefore = (sets: TabSets): SessionId | null =>
-  sets.shown.chatId === null ? (sets.parked.find((s) => s.chatId !== null)?.chatId ?? null) : null;
+/**
+ * The chat whose set showed last before New chat's, of those the window has not left (`left`: an
+ * archived or deleted chat); null: New chat is not on screen, or no such chat showed.
+ */
+export function chatBefore(sets: TabSets, left: (id: SessionId) => boolean = () => false): SessionId | null {
+  if (sets.shown.chatId !== null) return null;
+  return sets.parked.find((s) => s.chatId !== null && !left(s.chatId))?.chatId ?? null;
+}
 
 /** New chat has a close mark while there is a chat's set to go back to. */
-export const newClosable = (sets: TabSets): boolean => chatBefore(sets) !== null;
+export const newClosable = (sets: TabSets, left?: (id: SessionId) => boolean): boolean =>
+  chatBefore(sets, left) !== null;
 
 /** Closing New chat goes back to the set that showed before it; New chat's own tabs wait. */
-export function closeNewSet(sets: TabSets): TabSets {
-  const back = chatBefore(sets);
+export function closeNewSet(sets: TabSets, left?: (id: SessionId) => boolean): TabSets {
+  const back = chatBefore(sets, left);
   return back === null ? sets : showSet(sets, back);
 }
 

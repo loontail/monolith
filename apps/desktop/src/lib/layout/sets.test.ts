@@ -150,6 +150,12 @@ describe('closing New chat', () => {
     expect(sets.shown.active).toBe(file('a.rs').id);
     expect(closeNewSet(sets)).toBe(sets);
     expect(names(showNewSet(sets))).toEqual(['new', 'notes.md']);
+    // Never to a chat the window left: to the one before it, or nowhere.
+    const two = showNewSet(showChatSet(showChatSet(emptySets(), 'm2'), 'm1'));
+    const left = (id: string) => id === 'm1';
+    expect(chatBefore(two, left)).toBe('m2');
+    expect(closeNewSet(two, left).shown.chatId).toBe('m2');
+    expect(newClosable(showNewSet(showChatSet(emptySets(), 'm1')), left)).toBe(false);
   });
 });
 

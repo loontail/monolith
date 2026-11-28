@@ -133,6 +133,9 @@ export class LayoutStore {
   #sets = $state.raw<TabSets>(emptySets());
   /** The chat whose set showed before New chat's came on screen in this run (its view stays). */
   #left = $state<SessionId | null>(null);
+  /** Chats the window left (archived, deleted): closing New chat never goes back to one. */
+  #away = $state.raw<readonly SessionId[]>([]);
+  readonly #isAway = (id: SessionId): boolean => this.#away.includes(id);
   sideBar = $state(true);
   /** The open panel; it stays while a tab without panels shows. */
   panel = $state<PanelId | null>(null);
@@ -362,13 +365,20 @@ export class LayoutStore {
    */
   showChat(id: SessionId, projectId: ProjectId | null = null): void {
     if (projectId !== null) this.#chatProject = { id, project: projectId };
+    this.#back(id);
     this.#updateSets((sets) => showChatSet(sets, id, { stay: this.beside }));
   }
 
   /** New chat started chat `id`: New chat's tabs become the chat's, and it comes on screen. */
   startChat(id: SessionId, projectId: ProjectId | null = null): void {
     if (projectId !== null) this.#chatProject = { id, project: projectId };
+    this.#back(id);
     this.#updateSets((sets) => startChatSet(sets, id));
+  }
+
+  /** The chat is one of the window's again (an archive's Undo opened it). */
+  #back(id: SessionId): void {
+    if (this.#isAway(id)) this.#away = this.#away.filter((x) => x !== id);
   }
 
   /** New chat comes on screen with its own set of tabs, in `projectId` when given. */
@@ -398,7 +408,7 @@ export class LayoutStore {
 
   /** The tab has a close mark; New chat's has one while there is a chat to go back to. */
   closable(id: string): boolean {
-    return closable(this.#strip, id) || (id === NEW_TAB && newClosable(this.#sets));
+    return closable(this.#strip, id) || (id === NEW_TAB && newClosable(this.#sets, this.#isAway));
   }
 
   /**
@@ -406,7 +416,8 @@ export class LayoutStore {
    * is not on screen (a page that closed itself) closes wherever it is.
    */
   close(id: string): void {
-    if (id === NEW_TAB && newClosable(this.#sets)) this.#updateSets(closeNewSet);
+    if (id === NEW_TAB && newClosable(this.#sets, this.#isAway))
+      this.#updateSets((sets) => closeNewSet(sets, this.#isAway));
     else if (closable(this.#strip, id)) this.#closeShown((s) => closeTabs(s, [id]));
     else this.#close((sets) => everySet(sets, (s) => closeTabs(s, [id])));
   }
@@ -503,9 +514,11 @@ export class LayoutStore {
 
   /**
    * The window leaves the chat (archived, deleted): its documents close, and on screen New chat
-   * takes its place. Its set waits, so the Undo of an archive brings its tabs back.
+   * takes its place. Its set waits, so the Undo of an archive brings its tabs back; closing New chat
+   * never goes back to it.
    */
   leaveChat(id: SessionId): void {
+    if (!this.#isAway(id)) this.#away = [...this.#away, id];
     this.#updateSets((sets) => leaveChatSet(sets, id));
     this.#left = null;
   }
@@ -514,6 +527,7 @@ export class LayoutStore {
   dropChat(id: SessionId): void {
     const dirty = (tab: string) => this.closeHooks?.dirty?.(tab) ?? false;
     this.#updateSets((sets) => dropChatSet(sets, id, dirty));
+    this.#back(id);
   }
 
   /** The project is gone: its tabs close in every set through the guard (unsaved edits ask first). */
@@ -719,6 +733,7 @@ export class LayoutStore {
     this.#held = [];
     this.#sets = emptySets();
     this.#left = null;
+    this.#away = [];
     this.#lastProject = null;
     this.#chatProject = null;
     this.#focus = null;

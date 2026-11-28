@@ -178,9 +178,16 @@ describe('every chat has its own tabs', () => {
     store.leaveChat('m1');
     expect(ids(store)).toEqual([NEW_TAB]);
     expect(store.chatId).toBeNull();
+    // Closing New chat never goes back to it.
+    expect(store.closable(NEW_TAB)).toBe(false);
     // An archive's Undo: the documents went, the rest waited.
     store.showChat('m1', 'p1');
     expect(ids(store)).toEqual([CHAT_TAB, file('a.rs').id]);
+    store.showChat('m2', 'p2');
+    store.showChat('m1', 'p1');
+    store.leaveChat('m1');
+    store.close(NEW_TAB);
+    expect(store.chatId).toBe('m2');
   });
 
   it('a chat that is gone takes its tabs along; unsaved ones wait in New chat', () => {
