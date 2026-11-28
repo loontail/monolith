@@ -2,12 +2,16 @@
   // Compare: the disk on the left, read-only, and the text on the right, to
   // edit, side by side with `@codemirror/merge`. The arrows take a piece from the disk. Back and Keep
   // mine put the right side into the text as one undoable edit; nothing is written before Keep mine.
+  // The edge between the sides moves; the window keeps the disk's share.
   import { syntaxHighlighting } from '@codemirror/language';
   import { MergeView } from '@codemirror/merge';
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
+  import { ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
+  import { PANES } from '$lib/stores/layout.svelte';
   import { onLook } from '$lib/theme.svelte';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
@@ -19,6 +23,17 @@
 
   const t = i18n.t;
   let host: HTMLDivElement | undefined = $state();
+
+  const SPLIT = PANES.compareSplit;
+  let across = $state(0);
+  /** The disk's share, per mille, and where its side ends, px. */
+  let share = $derived(layout.paneWidth('compareSplit') ?? SPLIT.default);
+  const px = (mille: number) => Math.round((across * mille) / 1000);
+  const mille = (at: number) => (across > 0 ? Math.round((at / across) * 1000) : SPLIT.default);
+  function keep(at: number) {
+    const next = mille(at);
+    layout.setPaneWidth('compareSplit', next === SPLIT.default ? null : next);
+  }
 
   // The diff's colours: the disk's side is what goes, the text's what comes;
   // the changed words stronger. The text keeps the editor's colours on both, except on the changed
@@ -94,10 +109,41 @@
   });
 </script>
 
-<div class="grid h-full min-h-0 grid-rows-[auto_1fr]" data-compare-view>
-  <div class="grid grid-cols-2 border-b border-line text-label text-muted">
+<div
+  class="relative grid h-full min-h-0 grid-rows-[auto_1fr]"
+  style:--compare-a="{share / 10}%"
+  bind:clientWidth={across}
+  data-compare-view
+>
+  <div
+    class="grid border-b border-line text-label text-muted"
+    style:grid-template-columns="calc({share / 10}% - 0.8em) minmax(0, 1fr)"
+  >
     <span class="truncate px-[18px] py-1.5">{t('file.compare.disk')}</span>
     <span class="truncate border-l border-line px-[18px] py-1.5">{t('file.compare.mine')}</span>
   </div>
   <div bind:this={host} class="min-h-0 overflow-auto [&_.cm-mergeView]:h-full"></div>
+  {#if across > 0}
+    <!-- On the disk's edge, clear of the arrows between the sides. -->
+    <ResizeHandle
+      axis="x"
+      class="absolute inset-y-0 -ml-[3px]"
+      style="left: calc({share / 10}% - 0.8em)"
+      label={t('file.compare.width')}
+      value={px(share)}
+      min={px(SPLIT.min)}
+      max={px(SPLIT.max)}
+      default={px(SPLIT.default)}
+      onchange={(at) => layout.setPaneWidth('compareSplit', mille(at), false)}
+      onend={keep}
+      data-compare-edge
+    />
+  {/if}
 </div>
+
+<style>
+  /* The disk's side takes its share; the arrows between them their own 1.6em. */
+  [data-compare-view] :global(.cm-mergeViewEditor:first-child) {
+    flex: 0 0 calc(var(--compare-a, 50%) - 0.8em);
+  }
+</style>

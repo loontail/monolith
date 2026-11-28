@@ -84,8 +84,9 @@ export interface PaneBounds {
 
 /**
  * The parts of views whose edge the user moves: the Git tab's refs and its commit column, the menu of
- * Settings and the list of its pages that have one, a preview's tree or contents, and the Hex
- * viewer's facts. A part never moved has no width here and takes the one its view gives it.
+ * Settings and the list of its pages that have one, a preview's tree or contents, the Hex viewer's
+ * facts, and the two sides of Compare. A part never moved has no width here and takes the one its
+ * view gives it.
  */
 export const PANES = {
   gitRefs: { min: 160, max: 480, default: 228 },
@@ -95,6 +96,8 @@ export const PANES = {
   previewSide: { min: 160, max: 520, default: 220 },
   // A 64-bit number's 20 digits and their label need its own width, in the large text too.
   hexSide: { min: 256, max: 480, default: 256 },
+  // Not a width: the disk's share of Compare, per mille.
+  compareSplit: { min: 200, max: 800, default: 500 },
 } as const satisfies Record<string, PaneBounds>;
 export type PaneId = keyof typeof PANES;
 const PANE_IDS = Object.keys(PANES) as PaneId[];
