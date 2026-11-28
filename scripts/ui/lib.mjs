@@ -142,15 +142,21 @@ export const expectSafeFocus = async (page, button, asks) => {
 
 // ---- The side bar, the right panel ----
 
-/** The rows of the chats in the side bar; the first project of the rail is picked when none shows. */
+/**
+ * Shows a project's chats in the side bar: its row in the switcher, or (without `id`) the first row.
+ */
+export const pickProject = async (page, id) => {
+  await page.locator('[data-side-bar] [data-side-row="project"]').click();
+  const rows = page.locator('[data-project-switch] [data-pick-row]');
+  await (id === undefined ? rows.first() : rows.and(page.locator(`[data-value="${id}"]`))).click();
+  await pause(page);
+};
+/** The rows of the chats in the side bar; the switcher's first project is picked when none shows. */
 export const chatRows = async (page) => {
   // Right after a reload the side bar still reads its lists.
   await page.locator('[data-side-list]').waitFor({ timeout: 15_000 });
   const rows = page.locator('[data-side-list] [data-chat-row]');
-  if ((await rows.count()) === 0) {
-    await page.locator('[data-side-rail] [data-rail-project] [data-side-row]').first().click();
-    await pause(page);
-  }
+  if ((await rows.count()) === 0) await pickProject(page);
   return rows;
 };
 /** Opens the nth chat of the side bar. */

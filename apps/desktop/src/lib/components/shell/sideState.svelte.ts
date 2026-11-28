@@ -6,9 +6,9 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { ProjectId } from '$lib/ipc/client';
 
 class SideState {
-  /** The project the user picked on the rail; it gives way when a chat of another one comes in view. */
+  /** The project the user picked in the switcher; it gives way when a chat of another one comes in view. */
   picked = $state<ProjectId | null>(null);
-  /** The panel shows the Inbox (the rail's Inbox), until a project is picked or Inbox is again. */
+  /** The column lists the Inbox (its Inbox row), until a project is picked or Inbox is again. */
   inbox = $state(false);
   /** Folded: the project whose list floats beside the rail; null: none. */
   peek = $state<ProjectId | null>(null);

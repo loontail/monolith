@@ -34,7 +34,7 @@ const missing = (what: string) => ({
 
 export const projectMeta: MockArea = {
   flags: {
-    'proj-pins': 'the first two projects are pinned to the top of the rail',
+    'proj-pins': 'the first two projects are pinned to the top of the project switcher',
   },
   api: (world) => {
     const metas = world.flags.has('ref') ? pictured(world) : new Map<string, ProjectMeta>();

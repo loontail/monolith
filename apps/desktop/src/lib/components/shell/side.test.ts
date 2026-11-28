@@ -1,5 +1,5 @@
-// The side bar: which projects its rail shows, which chats its list shows and in which order, what
-// their marks and names say, and its states. Rendered on the server: what the markup holds.
+// The side bar: which projects its switcher lists, which chats its list shows and in which order,
+// what their marks and names say, and its states. Rendered on the server: what the markup holds.
 
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,13 +19,13 @@ import {
   inboxCount,
   inboxRows,
   projectMarks,
-  RAIL_RECENT,
-  railProjects,
   rowHeight,
   rowsInView,
   rowTops,
   shownProject,
   sideRows,
+  switchProjects,
+  waitingByProject,
   type SideRow,
 } from './side';
 import { side } from './sideState.svelte';
@@ -64,37 +64,42 @@ const rows = (
     pinned: options.pinned ?? [],
     mark: (c) => options.marks?.[c.session.id] ?? null,
   });
-const ids = (list: readonly SideRow[]) => list.map((r) => r.id);
+const ids = (list: readonly { readonly id: string }[]) => list.map((r) => r.id);
 
 /** Chats of p1, c1 the most recent. */
 const many = (n: number) => Array.from({ length: n }, (_, i) => chat(`c${i + 1}`, 'p1', {}, 1000 - i));
 
-describe('the rail', () => {
+describe('the projects', () => {
   const projects = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => project(id, id));
   const used = (order: string[]) => order.map((id, i) => chat(`${id}-chat`, id, {}, 100 - i));
 
-  it('shows the pinned projects in their order, then the most recently used', () => {
-    const rail = railProjects({ projects, pinned: ['g', 'b'], chats: used(['c', 'a', 'h']), shown: null });
-    expect(rail.pinned.map((p) => p.id)).toEqual(['g', 'b']);
+  it('in the switcher: the pinned ones in their order, then every other one by use', () => {
+    const listed = switchProjects({ projects, pinned: ['g', 'b'], chats: used(['c', 'a', 'h']) });
+    expect(ids(listed.pinned)).toEqual(['g', 'b']);
     // Then the ones without chats, in the core's order.
-    expect(rail.recent.map((p) => p.id)).toEqual(['c', 'a', 'h', 'd', 'e']);
-    expect(rail.recent).toHaveLength(RAIL_RECENT);
-    expect(rail.hidden).toBe(1);
+    expect(ids(listed.recent)).toEqual(['c', 'a', 'h', 'd', 'e', 'f']);
+    // A pin of a project there is not is none.
+    expect(switchProjects({ projects, pinned: ['gone'], chats: [] }).pinned).toEqual([]);
   });
 
-  it('keeps the project of the list on it, wherever it is', () => {
-    const rail = railProjects({ projects, pinned: [], chats: [], shown: 'h' });
-    expect(rail.recent.map((p) => p.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'h']);
-    // A pin of a project there is not is none.
-    expect(railProjects({ projects, pinned: ['gone'], chats: [], shown: null }).pinned).toEqual([]);
+  it('finds every project by what is typed of its name, in the same order', () => {
+    const named = [project('w', 'web-admin'), project('x', 'atlas'), project('y', 'Admin tools')];
+    const listed = switchProjects({ projects: named, pinned: ['y'], chats: [], query: ' ADMIN ' });
+    expect([ids(listed.pinned), ids(listed.recent)]).toEqual([['y'], ['w']]);
+    expect(switchProjects({ projects: named, pinned: [], chats: [], query: 'zzz' }).recent).toEqual([]);
   });
 
   it('archived chats say nothing of when a project was used', () => {
     const chats = [chat('x', 'h', { archived: true }, 999), chat('y', 'b', {}, 5)];
-    expect(railProjects({ projects, pinned: [], chats, shown: null }).recent[0]?.id).toBe('b');
+    expect(switchProjects({ projects, pinned: [], chats }).recent[0]?.id).toBe('b');
   });
 
-  it('marks a tile with the strongest of its chats: needs you, failed, works, a new result', () => {
+  it('counts the chats that need the user by project', () => {
+    const waiting = [chat('n1', 'a'), chat('n2', 'b'), chat('n3', 'a')];
+    expect(Object.fromEntries(waitingByProject(waiting))).toEqual({ a: 2, b: 1 });
+  });
+
+  it('marks a project with the strongest of its chats: needs you, failed, works, a new result', () => {
     const chats = [
       chat('w', 'a'),
       chat('f', 'a'),
@@ -114,7 +119,7 @@ describe('the rail', () => {
       gone: 'needsYou',
     };
     const got = projectMarks(chats, (c) => marks[c.session.id] ?? null);
-    // A failure outranks work on the rail (a tab puts work first).
+    // A failure outranks work for a project (a tab puts work first).
     expect(Object.fromEntries(got)).toEqual({ a: 'failed', b: 'working', c: 'needsYou' });
   });
 
@@ -381,9 +386,8 @@ describe('the side bar', () => {
       'New chat',
     );
     expect(all(html, 'data-chat-row')).toEqual(['a', 'b']);
-    // The tile is one button; Pin and the menu come beside it under the pointer (side.dom.test.ts).
+    // The tile is one button; its menu comes beside it under the pointer (side.dom.test.ts).
     for (const id of ['a', 'b']) expect(row(html, `chat:${id}`).match(/<button/gu)).toHaveLength(1);
-    expect(all(html, 'data-chat-pin')).toEqual([]);
     expect(all(html, 'data-chat-menu')).toEqual([]);
   });
 
@@ -399,7 +403,7 @@ describe('the side bar', () => {
     layout.close('git:p1');
     layout.showInbox();
     expect(row(show(), 'chat:a')).not.toContain('aria-current');
-    expect(row(show(), 'inbox')).toContain('aria-pressed="true"');
+    expect(row(show(), 'inbox')).toContain('aria-current="page"');
     layout.showNew();
     expect(row(show(), 'new')).toContain('aria-current="page"');
     layout.forget();
@@ -416,34 +420,55 @@ describe('the side bar', () => {
     expect(stops()).toEqual(['chat:b']);
   });
 
-  it('puts the projects on the rail, the one of the list marked, the rest one tab stop', () => {
+  it('heads the list with the switcher of its project, and how many chats of the others need the user', () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
     app.sessions = [chat('a', 'p1', working, 2), chat('b', 'p2', blocked, 1)];
     const html = show();
-    expect(all(html, 'data-rail-project')).toEqual(['p1', 'p2']);
-    expect(row(html, 'project:p1')).toContain('aria-current="true"');
-    expect(row(html, 'project:p2')).not.toContain('aria-current');
-    expect(row(html, 'project:p1')).toContain('tabindex="0"');
-    expect(row(html, 'project:p2')).toContain('tabindex="-1"');
-    // Their letters, and the strongest mark of their chats at the corner.
-    expect(row(html, 'project:p1')).toContain('data-letters="A"');
-    expect(row(html, 'project:p2')).toContain('data-letters="BA"');
-    expect(all(row(html, 'project:p1'), 'data-mark')).toEqual(['working']);
-    expect(all(row(html, 'project:p2'), 'data-mark')).toEqual(['needsYou']);
+    // One project: the switcher's, no rail.
+    expect(all(html, 'data-project-head')).toHaveLength(1);
+    expect(all(html, 'data-rail-project')).toEqual([]);
+    const head = row(html, 'project');
+    expect(all(head, 'data-project-head')).toEqual(['p1']);
+    expect(head).toContain('aria-label="atlas"');
+    expect(head).toContain('aria-haspopup="dialog"');
+    expect(head).toContain('data-letters="A"');
+    expect(head).toContain('aria-label="1 chat in another project needs you"');
+    // Under it New chat, Search and Inbox, then the chats; Settings at the foot.
+    expect(all(html, 'data-side-row').filter((id) => !id.startsWith('chat:'))).toEqual([
+      'toggle',
+      'project',
+      'new',
+      'search',
+      'inbox',
+      'settings',
+    ]);
     // The list is the project's in view, or the one picked.
     expect(html).toContain('data-chat-row="a"');
     side.picked = 'p2';
-    expect(show()).toContain('data-chat-row="b"');
-    expect(show()).not.toContain('data-chat-row="a"');
+    const other = show();
+    expect(all(row(other, 'project'), 'data-project-head')).toEqual(['p2']);
+    expect(other).toContain('data-chat-row="b"');
+    expect(other).not.toContain('data-chat-row="a"');
+    // Its own chat that needs the user is no other project's.
+    expect(other).not.toContain('in another project');
   });
 
-  it('folded, keeps the rail with its toggle and the brand goes to the title bar', () => {
+  it('folded, keeps a rail: its toggle, the project’s square, New chat, Search, Inbox, Settings', () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
+    app.sessions = [chat('a', 'p1', working, 2), chat('b', 'p2', blocked, 1)];
     layout.setSideBar(false);
     const html = show();
     expect(html).toContain('data-side-rail');
     expect(html).toContain('data-side-toggle');
     expect(html).not.toContain('data-side-bar');
+    // The brand goes to the title bar.
     expect(html).not.toContain('data-brand');
+    expect(all(html, 'data-side-row')).toEqual(['toggle', 'project', 'new', 'search', 'inbox', 'settings']);
+    expect(all(html, 'data-rail-project')).toEqual(['p1']);
+    // The project's letters, and the strongest mark of its chats at the corner.
+    expect(row(html, 'project')).toContain('data-letters="A"');
+    expect(row(html, 'project')).toContain('aria-current="true"');
+    expect(all(row(html, 'project'), 'data-mark')).toEqual(['working']);
   });
 
   it('says what is the case: loading, failed, no project, no chat, no folder', () => {

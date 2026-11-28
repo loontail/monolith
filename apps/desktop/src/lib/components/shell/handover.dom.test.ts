@@ -82,6 +82,12 @@ function blurOnRemoval(): () => void {
   };
 }
 
+/** Shows a project's chats in the side bar: its row in the switcher. */
+async function pickProject(id: string): Promise<void> {
+  await click('[data-side-bar] [data-side-row="project"]');
+  await click(`[data-project-switch] [data-value="${id}"]`);
+}
+
 const own = (id: string) => $(`[data-chat-view="${id}"]`);
 const composerOf = (id: string) => own(id).querySelector<HTMLElement>('[data-composer] textarea');
 const inert = (warn: { mock: { calls: unknown[][] } }) =>
@@ -109,7 +115,7 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
       // project's list first.
       await click('[data-chat-row="a"]');
       await looked();
-      await click('[data-side-row="project:p2"]');
+      await pickProject('p2');
       const row = $('[data-chat-row="c"]');
       row.focus();
       row.click();
@@ -118,7 +124,7 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
       expect(bar).not.toBeNull();
       expect(document.activeElement).toBe(bar);
 
-      await click('[data-side-row="project:p1"]');
+      await pickProject('p1');
       await click('[data-chat-row="a"]');
       await looked();
       expect(document.activeElement).toBe(composerOf('a'));
