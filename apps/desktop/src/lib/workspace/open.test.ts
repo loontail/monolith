@@ -58,6 +58,19 @@ describe('a file', () => {
     expect(layout.active).toMatchObject({ mode: 'edit', reveal: { line: 7 } });
   });
 
+  it('stays in Blame, the editor with who wrote each line, for a jump into its text or the editor', () => {
+    openFile(target('src/main.rs'), null, { mode: 'blame', keep: true });
+    openFile(target('src/main.rs'), null, { line: 7 });
+    expect(layout.active).toMatchObject({ mode: 'blame', reveal: { line: 7 } });
+    openFile(target('src/main.rs'), null, { mode: 'edit', line: 9 });
+    expect(layout.active).toMatchObject({ mode: 'blame', reveal: { line: 9 } });
+    openFile(target('src/main.rs'), null, { mode: 'edit', background: true });
+    expect(layout.active).toMatchObject({ mode: 'blame' });
+    // Edit picked as such.
+    openFile(target('src/main.rs'), null, { mode: 'edit', exact: true });
+    expect(layout.active).toMatchObject({ mode: 'edit' });
+  });
+
   it('is asked for the same place again', () => {
     openFile(target('src/main.rs'), null, { line: 7 });
     const first = layout.active.reveal?.n ?? 0;

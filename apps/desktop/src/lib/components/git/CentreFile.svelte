@@ -25,9 +25,11 @@
   import type { Centre, RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { FileMode } from '$lib/layout/strip';
+  import { targetId, type FileMode } from '$lib/layout/strip';
+  import { workspace } from '$lib/workspace';
   import { isText, modesOf } from '$lib/workspace/modes';
   import { openFile } from '$lib/workspace/open';
+  import { rootOf } from '$lib/workspace/roots';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -83,9 +85,36 @@
   /** Only a text has two ways to be shown. */
   let layouts = $derived(diffShows && !narrow && (what === null || what === 'text'));
 
+  /** The tab id of the file, a string to stay the same while the checkout is read again. */
+  let targetKey = $derived(target ? targetId('file', target) : null);
+  /** The tab id of a commit's or a stash's file found not in the work tree (deleted then, or since). */
+  let missing = $state<string | null>(null);
+  $effect(() => {
+    const key = targetKey;
+    const at = untrack(() => target);
+    if (!key || !at || (source.kind !== 'commit' && source.kind !== 'stash')) return;
+    let live = true;
+    void (async () => {
+      const root = await rootOf(at);
+      if (!root || !live) return;
+      try {
+        const read = await workspace.fsStat(root.id, [at.path]);
+        if (live && read.status === 'ok' && read.data[0]?.error === 'notFound') missing = key;
+      } catch {
+        // Not known: its tabs stay offered and say themselves what they find.
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  });
+
   /** The file is in the work tree, where its tabs show it: not deleted, nor a submodule. */
   let present = $derived(
-    target !== null && lines && !repo.files.some((e) => e.path === source.path && e.letter === 'D'),
+    target !== null &&
+      lines &&
+      missing !== targetKey &&
+      !repo.files.some((e) => e.path === source.path && e.letter === 'D'),
   );
   /** Its text is edited, and told who wrote it. */
   let textual = $derived(present && what !== 'binary' && isText(place.name, null));
@@ -97,10 +126,15 @@
     else repo.open(source, mode === 'history' ? 'diff' : 'history');
   }
 
-  /** The file in a tab of its own, kept. */
+  /** The file in a tab of its own, kept, in what was picked (Edit there is without Blame's lines). */
   function tab(next: FileMode): void {
     if (target)
-      openFile(target, null, { mode: next, keep: true, focus: next === 'preview' ? 'none' : 'editor' });
+      openFile(target, null, {
+        mode: next,
+        keep: true,
+        focus: next === 'preview' ? 'none' : 'editor',
+        exact: true,
+      });
   }
 
   function edit(line: number): void {

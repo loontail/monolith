@@ -35,6 +35,11 @@ export interface OpenOptions {
   focus?: 'editor' | 'none';
   /** Back and forward go to it themselves. */
   jump?: false;
+  /**
+   * The mode exactly as asked: otherwise Edit, asked of a tab in Blame (the editor with who wrote each
+   * line) or a jump to a line of it, leaves it in Blame.
+   */
+  exact?: boolean;
 }
 
 export function nameOf(target: TabTarget): string {
@@ -81,9 +86,10 @@ export function openFile(
     return null;
   }
   // Only what was asked for changes what an open file shows.
-  const mode =
+  const asked =
     o.mode ?? (known && reveal === null ? undefined : kind === 'browser' ? ('preview' as const) : kind);
-  if (reveal?.line && mode === 'edit' && o.jump !== false && !o.background)
+  const mode = asked === 'edit' && known?.mode === 'blame' && !o.exact ? 'blame' : asked;
+  if (reveal?.line && editorMode(mode) && o.jump !== false && !o.background)
     jumps.record({ target, line: reveal.line });
   layout.open(
     { id, kind: 'file', title, target, ...(mode ? { mode } : {}), reveal },

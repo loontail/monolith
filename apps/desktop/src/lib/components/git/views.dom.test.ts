@@ -29,8 +29,10 @@ import {
   repoList,
   repoView,
 } from '$lib/git/fake';
+import type { RootInfo } from '$lib/ipc/bindings';
 import { app, layout } from '$lib/stores';
 import { project as testProject } from '$lib/testing';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import CentreOf from './CentreFile.svelte';
 import HarnessOf from './CentreHarness.svelte';
 import ConflictOf from './ConflictView.svelte';
@@ -645,6 +647,44 @@ describe('a file in the centre (2.7)', () => {
     expect(git.project(projectId).picked).toBe(proto.key);
     expect(git.view(projectId, 'tab')?.id).toBe(proto.id);
     expect(all('[data-git-submodule]'), 'the parent’s view closed').toHaveLength(0);
+  });
+
+  it('offers no tab of a commit’s file that is not in the work tree, and the tabs of one that is', async () => {
+    const root = {
+      id: 'r1',
+      kind: 'project',
+      name: 'atlas',
+      path: 'C:\\src\\atlas',
+      readOnly: false,
+    } as RootInfo;
+    const pills = async (there: boolean) => {
+      useWorkspace({
+        ...workspaceBindings,
+        wsRoots: async () => ({ status: 'ok', data: [root] }),
+        fsStat: async (_root, paths) => ({
+          status: 'ok',
+          data: paths.map(() =>
+            there
+              ? { stat: { isDir: false, size: 1, version: null }, error: null }
+              : { stat: null, error: 'notFound' as const },
+          ),
+        }),
+      } as WorkspaceApi);
+      await withApi({ gitDiff: () => ok(drawn()) });
+      app.projects = [testProject(`views-${project}`, 'atlas', { path: root.path })];
+      const repo = git.repo(REPO_ID);
+      if (!repo) throw new Error('no repository');
+      repo.open({ kind: 'commit', id: 'c'.repeat(40), path: 'session.rs', from: null });
+      show(CentreFile, { projectId: `views-${project}`, repo, centre: repo.centre, onclose: () => {} });
+      await settle();
+      const out = all('[data-git-centre]').map((b) => b.dataset.gitCentre);
+      await cleanup();
+      app.projects = [];
+      useWorkspace(workspaceBindings);
+      return out;
+    };
+    expect(await pills(false)).toEqual(['history']);
+    expect(await pills(true)).toEqual(['edit', 'blame', 'history']);
   });
 
   it('opens Edit and Blame in the file’s own tab, and History in its place without the layout', async () => {
