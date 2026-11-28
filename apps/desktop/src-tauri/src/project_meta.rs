@@ -406,7 +406,7 @@ mod tests {
         let kept = set_chats(&s, &p, &[s1.clone(), s2.clone(), s3.clone()]).unwrap();
         assert_eq!(kept.chats, [s2.clone(), s3.clone()]);
         forget_chat(&s, &p, &s2).unwrap();
-        assert_eq!(load(&s, &p).chats, [s3.clone()]);
+        assert_eq!(load(&s, &p).chats, std::slice::from_ref(&s3));
         forget_chat(&s, &p, &SessionId::new("never")).unwrap();
         forget_chat(&s, &p, &s3).unwrap();
         assert!(s.setting_get("project.meta.p1").unwrap().is_none(), "nothing left: no row");
