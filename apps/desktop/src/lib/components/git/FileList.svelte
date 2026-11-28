@@ -14,8 +14,10 @@
     label: string;
     entries: readonly ChangeEntry[];
     selected: (entry: ChangeEntry) => boolean;
-    /** The row's one button. */
+    /** The row's button. */
     action?: (entry: ChangeEntry) => FileRowProps['action'];
+    /** The button that opens the file in Edit, shown on the row that is pointed at or focused. */
+    edit?: (entry: ChangeEntry) => FileRowProps['action'];
     onopen: (entry: ChangeEntry, event: MouseEvent) => void;
     ondblclick?: (entry: ChangeEntry) => void;
     /** The label row's button. */
@@ -33,6 +35,7 @@
     entries,
     selected,
     action,
+    edit,
     onopen,
     ondblclick,
     head,
@@ -118,6 +121,7 @@
             label={row.label}
             tab={first && i === 0 ? 0 : -1}
             action={action?.(entry)}
+            extra={edit?.(entry)}
             onclick={(e) => onopen(entry, e)}
             ondblclick={() => ondblclick?.(entry)}
             data-file-row={entryKey(entry)}

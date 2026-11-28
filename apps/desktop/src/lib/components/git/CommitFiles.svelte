@@ -1,12 +1,14 @@
 <script lang="ts">
-  // The files of a commit or a stash: a click shows the diff in
-  // place of the graph.
+  // The files of a commit or a stash: a click shows the diff in place of the graph, a click on the
+  // file that shows brings the graph back; Edit opens the file in its tab.
   import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
+  import { Pencil } from '$lib/components/ui/icons';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
   import { fileTarget, fullPath, openFile } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { openFile as openTab } from '$lib/workspace/open';
   import { copyText } from '$lib/workspace/external';
   import FileList from './FileList.svelte';
 
@@ -26,11 +28,31 @@
   let list = $state<HTMLElement>();
   const selected = (e: ChangeEntry) => repo.centre !== null && sameSource(source(e), repo.centre.source);
   const open = (e: ChangeEntry) => repo.open(source(e));
+  /** A click on the file that shows again: the graph comes back. */
+  const toggle = (e: ChangeEntry) => {
+    if (selected(e)) repo.centre = null;
+    else open(e);
+  };
+
+  const fileOf = (e: ChangeEntry) =>
+    e.letter === 'D' || e.submodule !== null ? null : fileTarget(projectId, repo.view, e.path);
 
   function edit(e: ChangeEntry) {
-    const target = e.letter === 'D' ? null : fileTarget(projectId, repo.view, e.path);
+    const target = fileOf(e);
     if (target) openFile(target);
   }
+
+  /** The file in a tab of its own, in Edit. */
+  const editor = (e: ChangeEntry) => {
+    const target = fileOf(e);
+    return target
+      ? {
+          label: t('git.files.edit'),
+          icon: Pencil,
+          onclick: () => void openTab(target, null, { mode: 'edit', keep: true, focus: 'editor' }),
+        }
+      : undefined;
+  };
 
   const rows = () => [...(list?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
   function onkeydown(event: KeyboardEvent) {
@@ -82,7 +104,8 @@
             label={t('git.details.files')}
             entries={files}
             {selected}
-            onopen={open}
+            onopen={toggle}
+            edit={editor}
             ondblclick={edit}
             more={truncated ? t('git.files.more') : undefined}
             first

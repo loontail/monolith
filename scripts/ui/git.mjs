@@ -269,6 +269,8 @@ export const scenes = {
     run: drafted('tab', async (page) => {
       await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
       await page.locator('[data-git-diff] [data-diff]').first().waitFor();
+      // The pointer leaves the row, whose Edit shows only under it.
+      await page.mouse.move(800, 600);
       await pause(page, 300);
     }),
     sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },

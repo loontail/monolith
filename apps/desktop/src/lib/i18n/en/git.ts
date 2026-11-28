@@ -39,6 +39,7 @@ export const git = area(['git.'], {
   'git.files.stage': 'Stage',
   'git.files.unstage': 'Unstage',
   'git.files.resolved': 'Mark resolved',
+  'git.files.edit': 'Edit',
   'git.files.added': '{n} added',
   'git.files.removed': '{n} removed',
   'git.files.state.M': 'modified',

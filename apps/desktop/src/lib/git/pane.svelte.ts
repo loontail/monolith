@@ -44,6 +44,11 @@ export class PaneSelection {
     this.#set(order.map(entryKey));
   }
 
+  clear(): void {
+    this.#anchor = null;
+    this.#set([]);
+  }
+
   #set(keys: readonly string[]): void {
     this.#picked.clear();
     for (const key of keys) this.#picked.add(key);

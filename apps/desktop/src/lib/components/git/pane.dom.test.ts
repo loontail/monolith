@@ -191,6 +191,38 @@ describe('the lists of a pane (2.1)', () => {
     app.projects = [];
   });
 
+  it('closes the diff that shows when its row is clicked again, in the centre and in the tab', async () => {
+    const repo = await pane('tab');
+    await click(rowButton('src/a.rs'));
+    expect(repo.centre?.source).toMatchObject({ kind: 'unstaged', path: 'src/a.rs' });
+    await click(rowButton('src/a.rs'));
+    expect(repo.centre).toBeNull();
+    expect(row('src/a.rs').getAttribute('aria-selected')).toBe('false');
+    await cleanup();
+
+    app.projects = [projectItem(`pane-${project + 1}`)];
+    await pane('panel');
+    await click(rowButton('src/a.rs'));
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff' });
+    const shown = layout.active.id;
+    await click(rowButton('src/a.rs'));
+    await settle();
+    expect(layout.tabs.map((t) => t.id)).not.toContain(shown);
+    app.projects = [];
+  });
+
+  it('opens a file in Edit from its row, not one that is deleted', async () => {
+    app.projects = [projectItem(`pane-${project + 1}`)];
+    await pane('tab', { files: [...FILES, change('src/gone.rs', { letter: 'D', added: 0, removed: 4 })] });
+    const edit = (path: string) => row(path).querySelector<HTMLElement>('[data-row-extra]');
+    expect(edit('src/gone.rs')).toBeNull();
+    await click(edit('src/a.rs') as HTMLElement);
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
+    expect(layout.active.target?.path).toBe('src/a.rs');
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    app.projects = [];
+  });
+
   it('says No changes without files, and the commit stays off', async () => {
     await pane('panel', { files: [] });
     expect($('[data-git-pane="panel"]').textContent).toContain('No changes');

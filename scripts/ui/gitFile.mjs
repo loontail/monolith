@@ -1,7 +1,7 @@
 // Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
-// Blame in the file's tab and its card, a file's history, the conflict view in the Git tab and in a
-// file's tab, and how a 20 000-line diff scrolls.
+// Blame in the file's tab and its card, a file's history, the row that closes its diff, the conflict
+// view in the Git tab and in a file's tab, and how a 20 000-line diff scrolls.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -182,6 +182,14 @@ export const scenes = {
     await shot('lines');
     await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor();
+    await pause(page, 300);
+  }),
+  // The row of the file that shows, clicked again: the graph comes back.
+  'git-diff-again': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-diff]').waitFor({ state: 'detached', timeout: 10_000 });
+    await fileRow(page, 'tab', 'session.rs').hover();
     await pause(page, 300);
   }),
   'git-history': tab('', async (page, { shot }) => {
