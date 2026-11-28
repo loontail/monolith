@@ -27,6 +27,8 @@ monolith-hosts = { path = "crates/monolith-hosts" }
 monolith-relay = { path = "crates/monolith-relay" }
 # Dev-only stand-ins for the programs beside git, and the Git hosts' fixture (never shipped).
 fake-git-tools = { path = "crates/fake-git-tools" }
+# Dev-only: the CLI fixtures (scrub, normalize, shapes, scenarios) for the tests that read them.
+scrub-fixtures = { path = "crates/scrub-fixtures" }
 
 # Shell (exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
 # tray-icon: "Keep working in the tray"; its plugin commands are not in the capability.

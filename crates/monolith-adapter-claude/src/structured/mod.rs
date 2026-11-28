@@ -236,7 +236,7 @@ pub struct EffectiveSettings {
 
 impl EffectiveSettings {
     /// As events carry it (`settingsReported`, `effortChanged.effective`).
-    pub(crate) fn payload(&self) -> Value {
+    pub fn payload(&self) -> Value {
         json!({
             "effort": self.effort,
             "ultracode": self.ultracode,

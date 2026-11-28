@@ -2678,6 +2678,7 @@ dependencies = [
  "monolith-pty",
  "monolith-workspace",
  "saphyr-parser",
+ "scrub-fixtures",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4169,6 +4170,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "regex",
+ "serde_json",
 ]
 
 [[package]]

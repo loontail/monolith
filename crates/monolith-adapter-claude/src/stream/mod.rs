@@ -43,7 +43,9 @@ mod user;
 mod workflow;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, account_plan, commands, init_event, models, plan, plan_of, plan_word};
+pub use init::{
+    EFFORT_LEVELS, account_plan, commands, init_event, initialize_events, models, plan, plan_of, plan_word,
+};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;

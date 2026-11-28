@@ -1,35 +1,29 @@
 //! What a chat's tokens and its agents' facts are counted from, on the real conversations b1,
-//! b2 (its resume) and b3 (a background agent): fixtures/claude/2.1.331/stream.
+//! b2 (its resume) and b3 (a background agent) of the newest fixtures/claude/<version>/stream.
 //!
-//! The events the mapper gives for them are kept as fixtures/claude/2.1.331/events/<name>.json
+//! The events the mapper gives for them are kept as fixtures/claude/<version>/events/<name>.json
 //! (one event per line: kind, time, payload). The UI's tests read the same files
 //! (`apps/desktop/src/lib/usage/tokens.test.ts`), so both sides agree on real frames.
 //! `MONOLITH_UPDATE_FIXTURES=1 cargo test -p monolith-adapter-claude --test usage_events`
-//! writes them again after a change here.
+//! writes them again after a change here. Every kind's shape is `event_shapes.rs`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+mod common;
 
-use monolith_adapter_claude::stream::StreamMapper;
-use monolith_core::{Event, EventKind, SessionId, Timestamp};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use monolith_core::{Event, EventKind};
 use serde_json::{Value, json};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/claude/2.1.331")
+    common::newest().1
 }
 
 /// The events of one recorded conversation, at the recording's times (ms from its start).
 fn events(name: &str) -> Vec<Event> {
-    let path = fixtures().join("stream").join(format!("{name}.ndjson"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let mut mapper = StreamMapper::new(SessionId::new("s1"));
-    text.lines()
-        .map(|l| serde_json::from_str::<Value>(l).unwrap())
-        .filter(|r| r["dir"] == "out" && r["line"].is_object())
-        .flat_map(|r| mapper.map(&r["line"], Timestamp(r["t"].as_i64().unwrap_or(0))).events)
-        .collect()
+    common::mapped(&common::recording(name))
 }
 
 fn other(e: &Event, name: &str) -> bool {
