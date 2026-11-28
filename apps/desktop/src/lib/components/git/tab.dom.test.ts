@@ -12,6 +12,7 @@ import { git } from '$lib/git';
 import type { Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
+import { identityMark, ringColor } from '$lib/identity';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
@@ -138,12 +139,22 @@ describe('the graph', () => {
     const sam = marks('sam@home.example');
     const kim = marks('k.kim@work.example');
     expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
+    // Each in the ring of their own colour, not the lane's: Sam's is the user's profile.
+    const ring = (mark: HTMLElement) =>
+      [mark.style.getPropertyValue('--ring-from'), mark.style.getPropertyValue('--ring-to')].join();
     for (const mark of sam) {
       expect(mark.classList.contains('pictured')).toBe(true);
       expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
+      expect([mark.classList.contains('identity-ring'), ring(mark)]).toEqual([
+        true,
+        identityMark('#8457c9').ring.join(),
+      ]);
+      expect(mark.style.borderColor).toBe('');
     }
     for (const mark of kim) {
       expect([mark.querySelector('img'), mark.dataset.letters]).toEqual([null, 'Ki']);
+      expect(ring(mark)).toBe(identityMark(ringColor('k.kim@work.example')).ring.join());
+      expect(mark.style.getPropertyValue('--ring-dark')).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 

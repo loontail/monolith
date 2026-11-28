@@ -1,6 +1,6 @@
-// How wide letters are drawn, for marks that must hold them (`ProfileRing`). A table, not a
-// measurement: a font that is still on its way would measure wrong, and rows of a graph have
-// hundreds of rings.
+// How wide letters are drawn, for marks that must hold them (`ProfileRing`, the graph's authors).
+// A table, not a measurement: a font that is still on its way would measure wrong, and rows of a
+// graph have hundreds of rings.
 
 /** In em of the 600 weight of Geist, rounded up: the letters that are not about as wide as most. */
 const WIDTHS: ReadonlyMap<string, number> = new Map(

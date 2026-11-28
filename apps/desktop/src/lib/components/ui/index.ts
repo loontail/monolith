@@ -44,6 +44,7 @@ export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostBadge } from './HostBadge.svelte';
 export { default as IconBadge } from './IconBadge.svelte';
 export { default as ProfileRing } from './ProfileRing.svelte';
+export { ringFit } from './letters';
 export { default as ProjectMark } from './ProjectMark.svelte';
 export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';

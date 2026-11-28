@@ -1,16 +1,20 @@
 <script lang="ts">
-  // The lanes of one row of the graph and what stands on its lane: a commit's author in a ring of the
-  // lane's colour, as their picture from the connected host or else their letters on their colour (the
-  // user's own profile has its own), a merge as a dot, a stash as a box, the uncommitted changes as a
-  // dashed ring. Lanes wider than the column move with the column's scroll (`--graph-x`).
-  import { Tip } from '$lib/components/ui';
+  // The lanes of one row of the graph and what stands on its lane: a commit's author in the ring of
+  // their colour (the user's own profile has its own), as a `ProfileRing` draws it: their picture
+  // from the connected host in it, or else their letters on a tint of it; the lane is seen by its
+  // line. A merge as a dot, a stash as a box, the uncommitted changes as a dashed ring. Lanes wider
+  // than the column move with the column's scroll (`--graph-x`).
+  import { ringFit, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
   import { laneColor, laneOf, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
-  import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
+  import { identityColor, identityMark, ringColor } from '$lib/identity';
+
+  /** An author's mark, px; its letters are 12 px. */
+  const AUTHOR = 20;
 
   interface Props {
     pieces: readonly Piece[];
@@ -37,11 +41,11 @@
   let author = $derived.by(() => {
     if (node.kind !== 'commit') return null;
     const profile = gitProfiles.ofEmail(node.email);
-    const ground = letterGround(profile ? identityColor(profile.color) : ringColor(node.email || node.name));
+    const letters = [...(profile?.initials ?? personLetters(node.name || node.email))].slice(0, 2);
     return {
-      letters: [...(profile?.initials ?? personLetters(node.name || node.email))].slice(0, 2).join(''),
-      ground,
-      ink: inkOn(ground),
+      letters: letters.join(''),
+      fit: ringFit(letters, AUTHOR, 12),
+      mark: identityMark(profile ? identityColor(profile.color) : ringColor(node.email || node.name)),
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
       face: node.face && node.face !== broken ? node.face : null,
     };
@@ -80,11 +84,15 @@
             {...props}
             role="img"
             aria-label={author.who}
-            class={['mark avatar', author.face && 'pictured']}
-            style:left="{x - 11}px"
-            style:border-color={color}
-            style:background-color={author.ground}
-            style:color={author.ink}
+            class={['mark avatar identity-ring', author.face && 'pictured']}
+            style:left="{x - AUTHOR / 2}px"
+            style:--ring-from={author.mark.ring[0]}
+            style:--ring-to={author.mark.ring[1]}
+            style:--ring-dark={author.mark.inside.dark.ground}
+            style:--ring-ink-dark={author.mark.inside.dark.ink}
+            style:--ring-light={author.mark.inside.light.ground}
+            style:--ring-ink-light={author.mark.inside.light.ink}
+            style:--fit={author.fit < 1 ? author.fit.toFixed(2) : undefined}
             data-letters={author.letters}
             data-git-node="commit"
           >
@@ -131,20 +139,20 @@
     place-items: center;
   }
   .avatar {
-    top: 4px;
-    width: 22px;
-    height: 22px;
-    border: 2px solid;
+    top: 5px;
+    width: 20px;
+    height: 20px;
     border-radius: 9999px;
     font-size: 12px;
     font-weight: 600;
     line-height: 1;
-    letter-spacing: -0.06em;
+    letter-spacing: -0.02em;
     white-space: nowrap;
     user-select: none;
   }
   .avatar::before {
     content: attr(data-letters);
+    transform: scaleX(var(--fit, 1));
   }
   .avatar.pictured::before {
     content: none;
