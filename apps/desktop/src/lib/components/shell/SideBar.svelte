@@ -343,7 +343,11 @@
       onpick={(id) => {
         if (layout.sideBar) side.picked = id;
         else {
-          anchor = rail?.querySelector<HTMLElement>(`[data-side-row="${projectRow(id)}"]`) ?? null;
+          // A project the rail does not show hangs its list from All projects.
+          anchor =
+            rail?.querySelector<HTMLElement>(`[data-side-row="${projectRow(id)}"]`) ??
+            rail?.querySelector<HTMLElement>('[data-side-row="all-projects"]') ??
+            null;
           side.peek = id;
         }
       }}
