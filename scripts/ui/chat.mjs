@@ -1,6 +1,6 @@
 // Scenes of the chat: the transcript as the reference draws it, opened
 // work and its steps, the lines a turn ends with, the dock's checklist and queue, a long turn and its
-// frames, a fold that keeps what is read in place; and the chat's menu, branches and states.
+// frames, a fold that keeps what is read in place; and the chat's menu, forks and states.
 
 import {
   findInChat,
@@ -444,21 +444,21 @@ export const scenes = {
     await chatMenuItem(page, /^Delete/);
     await pause(page, 500);
   }),
-  // Branch from here is in the menu of the chat's last message.
-  'branch-here': mock('demo,open:m1', async (page) => {
+  // Fork from here is in the menu of the chat's last message.
+  'fork-here': mock('demo,open:m1', async (page) => {
     await pause(page, 900);
     const last = await findInChat(page, page.locator('[data-user-message] [data-measure="bubble"]'));
     await last.click({ button: 'right' });
     await pause(page, 400);
   }),
-  'branch-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
-  // Branch in the chat menu: the new chat shows its parent's history and a composer, no "Loading…".
-  'chat-branch': mock('demo,open:m2', async (page) => {
+  'fork-chat': mock('demo,branched,open:m7', (page) => pause(page, 1200)),
+  // Fork in the chat menu: the new chat shows its parent's history and a composer, no "Loading…".
+  'chat-fork': mock('demo,open:m2', async (page) => {
     await pause(page, 600);
-    await chatMenuItem(page, /^Branch/);
+    await chatMenuItem(page, /^Fork/);
     await pause(page, 1500);
   }),
-  'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
+  'fork-lineage-top': mock('demo,branched,open:m7', async (page) => {
     await pause(page, 1200);
     await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 600);

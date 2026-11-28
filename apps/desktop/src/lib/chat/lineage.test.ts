@@ -1,5 +1,5 @@
 // The lineage view's rows (the parents' history by reference above dividers), the
-// bubble that offers Branch from here, and the chat menu's Branch chat item.
+// bubble that offers Fork from here, and the chat menu's Fork item.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -53,7 +53,7 @@ const section = (l: LineageLink, items: ChatItem[] = []): LineageSection => ({
 });
 
 describe('the lineage view', () => {
-  it('shows each parent’s history above its Branched divider, read-only', () => {
+  it('shows each parent’s history above its Forked divider, read-only', () => {
     const parent = timeline(
       ev('userPrompt', { text: 'remember the word lantern', attachments: [] }, 'u1'),
       ev('agentText', { text: 'Noted.', messageId: 'm1', blockIndex: 0 }),
@@ -141,7 +141,7 @@ describe('the lineage view', () => {
   });
 });
 
-describe('Branch from here', () => {
+describe('Fork from here', () => {
   const facts = { working: false, turnOpen: false, queued: 0 };
   const items = timeline(
     ev('userPrompt', { text: 'first', attachments: [] }, 'u1'),

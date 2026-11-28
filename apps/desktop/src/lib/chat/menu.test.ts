@@ -38,7 +38,7 @@ const apply = (t: ChatTimeline, ...list: SessionEvent[]) =>
 
 describe('the chat menu', () => {
   it('has four items, an archived chat four too, and nothing of a terminal', () => {
-    expect(ids(facts())).toEqual(['rename', 'branch', 'export', 'archive']);
+    expect(ids(facts())).toEqual(['rename', 'fork', 'export', 'archive']);
     expect(ids(facts({ archived: true }))).toEqual(['rename', 'export', 'unarchive', 'delete']);
     const archived = chatMenu(facts({ archived: true }));
     expect(archived.find((e) => e.id === 'delete')).toMatchObject({ divider: true, danger: true });
@@ -48,13 +48,13 @@ describe('the chat menu', () => {
   it('says why an item cannot run now', () => {
     expect(chatMenu(facts()).every((e) => e.why === null)).toBe(true);
     const fresh = facts({ started: false });
-    expect([why(fresh, 'branch'), why(fresh, 'export')]).toEqual([
+    expect([why(fresh, 'fork'), why(fresh, 'export')]).toEqual([
       'lifecycle.why.notStarted',
       'lifecycle.why.empty',
     ]);
     expect(why(fresh, 'rename')).toBeNull();
     expect(why(fresh, 'archive')).toBeNull();
-    expect(why(facts({ working: true }), 'branch')).toBe('lifecycle.why.working');
+    expect(why(facts({ working: true }), 'fork')).toBe('lifecycle.why.working');
     expect(why(facts({ working: true }), 'archive')).toBeNull();
     const offline = facts({ available: false });
     expect(chatMenu(offline).every((e) => e.why === 'lifecycle.why.offline')).toBe(true);

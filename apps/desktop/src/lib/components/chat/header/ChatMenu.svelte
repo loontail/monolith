@@ -1,15 +1,23 @@
 <script lang="ts">
-  // The chat menu: Rename, Branch, Export, Archive; of
+  // The chat menu: Rename, Fork, Export, Archive; of
   // an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now stays and
-  // says why. Branch keeps the menu open with its spinner until the new chat opened.
+  // says why. Fork keeps the menu open with its spinner until the new chat opened.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
   import { IconButton, Menu, type IconComponent } from '$lib/components/ui';
-  import { Archive, ArchiveRestore, Branch, Download, Ellipsis, Pen, Trash2 } from '$lib/components/ui/icons';
+  import {
+    Archive,
+    ArchiveRestore,
+    Download,
+    Ellipsis,
+    GitFork,
+    Pen,
+    Trash2,
+  } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { branchAndFocus, focusAfterLeaving } from '../focus';
+  import { focusAfterLeaving, forkAndFocus } from '../focus';
 
   interface Props {
     chat: SessionListItem;
@@ -23,7 +31,7 @@
 
   const ICONS: Readonly<Record<ChatMenuId, IconComponent>> = {
     rename: Pen,
-    branch: Branch,
+    fork: GitFork,
     export: Download,
     archive: Archive,
     unarchive: ArchiveRestore,
@@ -43,11 +51,11 @@
     }),
   );
 
-  async function branch(event: Event): Promise<void> {
+  async function fork(event: Event): Promise<void> {
     // The menu stays with the row's spinner until the new chat opened, which then takes the keys in
     // its composer (the menu had them, and it closes with the chat it belonged to).
     event.preventDefault();
-    await branchAndFocus(id, null, () => (open = false));
+    await forkAndFocus(id, null, () => (open = false));
   }
 
   function run(which: ChatMenuId, event: Event): void {
@@ -55,8 +63,8 @@
       case 'rename':
         rename();
         break;
-      case 'branch':
-        void branch(event);
+      case 'fork':
+        void fork(event);
         break;
       case 'export':
         void chatActions.exportMarkdown(id);
@@ -88,7 +96,7 @@
         iconSize={16}
         danger={entry.danger}
         why={entry.why ? t(entry.why) : undefined}
-        busy={entry.id === 'branch' && chatActions.branchingId === id}
+        busy={entry.id === 'fork' && chatActions.branchingId === id}
         keys={entry.id === 'rename' ? 'F2' : undefined}
         onselect={(event) => run(entry.id, event)}
       >

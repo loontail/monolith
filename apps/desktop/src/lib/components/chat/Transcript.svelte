@@ -15,7 +15,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, continuing, layout, lineage, sessions, ui } from '$lib/stores';
-  import { branchAndFocus } from './focus';
+  import { forkAndFocus } from './focus';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import AgentsLine from './rows/AgentsLine.svelte';
@@ -245,7 +245,7 @@
   // ---- What the rows can do ----
 
   // The last message, once the runtime confirmed it and nothing runs or waits after it.
-  let branchFrom = $derived(
+  let forkFrom = $derived(
     branchPoint(items, {
       working: session.working || session.sending,
       turnOpen: session.timeline.turnOpen,
@@ -323,7 +323,7 @@
         {@const item = r.item}
         <UserBubble
           {item}
-          onBranch={branchFrom?.key === r.key ? () => void branchAndFocus(id, item.itemId) : undefined}
+          onFork={forkFrom?.key === r.key ? () => void forkAndFocus(id, item.itemId) : undefined}
           onRetry={idle && session.timeline.lastUserMessage() === item
             ? () => void sessions.retry(id)
             : undefined}

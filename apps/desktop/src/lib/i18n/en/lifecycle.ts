@@ -7,7 +7,7 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.rename': 'Rename',
-  'lifecycle.branch': 'Branch',
+  'lifecycle.fork': 'Fork',
   'lifecycle.export': 'Export',
   'lifecycle.archive': 'Archive',
   'lifecycle.unarchive': 'Unarchive',

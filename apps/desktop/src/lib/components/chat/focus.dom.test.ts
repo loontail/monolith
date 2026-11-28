@@ -1,9 +1,9 @@
-// Branch opens the new chat with its composer focused, also when the menu that ran it
-// still had the keys; a branch that did not open leaves the focus alone.
+// Fork opens the new chat with its composer focused, also when the menu that ran it
+// still had the keys; a fork that did not open leaves the focus alone.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatActions, layout } from '$lib/stores';
-import { branchAndFocus } from './focus';
+import { forkAndFocus } from './focus';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -28,12 +28,12 @@ function scene(): { row: HTMLElement; box: HTMLTextAreaElement } {
   return { row, box };
 }
 
-describe('Branch and the keys', () => {
+describe('Fork and the keys', () => {
   it('gives the new chat’s composer the focus before the menu closes', async () => {
     const { box } = scene();
     vi.spyOn(chatActions, 'branch').mockResolvedValue(true);
     let focusedAtClose: Element | null = null;
-    await branchAndFocus('s1', null, () => (focusedAtClose = document.activeElement));
+    await forkAndFocus('s1', null, () => (focusedAtClose = document.activeElement));
     expect(focusedAtClose).toBe(box);
     expect(document.activeElement).toBe(box);
   });
@@ -42,7 +42,7 @@ describe('Branch and the keys', () => {
     const { row } = scene();
     vi.spyOn(chatActions, 'branch').mockResolvedValue(false);
     const close = vi.fn();
-    await branchAndFocus('s1', 'u1', close);
+    await forkAndFocus('s1', 'u1', close);
     expect(close).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(row);
   });

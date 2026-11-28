@@ -390,20 +390,20 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // Live (fake-claude), after live-start: Branch in the chat menu runs on the click; the
+  // Live (fake-claude), after live-start: Fork in the chat menu runs on the click; the
   // new chat opens with the parent's history above the divider and takes a first message;
-  // live-branch-top shows its start.
-  'live-branch': async (page) => {
+  // live-fork-top shows its start.
+  'live-fork': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Branch/ }).click();
+    await page.getByRole('menuitem', { name: /^Fork/ }).click();
     await pause(page, 6000);
-    await typeInComposer(page, 'hello from the branch');
+    await typeInComposer(page, 'hello from the fork');
     await pause(page, 3000);
   },
-  'live-branch-top': async (page) => {
+  'live-fork-top': async (page) => {
     await pause(page, 800);
-    // The branch is the chat that answered last.
+    // The fork is the chat that answered last.
     await openLatestChat(page);
     await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 800);

@@ -30,11 +30,11 @@
         : null,
   );
   const WORDS = {
-    branched: 'divider.branched',
+    branched: 'divider.forked',
     handedOff: 'divider.handedOff',
     handedFrom: 'divider.handedFrom',
   } as const;
-  // "Branched from {title}, 19:42": the words around the title, which is a link.
+  // "Forked from {title}, 19:42": the words around the title, which is a link.
   let parts = $derived.by(() => {
     if (!link) return null;
     const kind = divider.kind === 'branched' || divider.kind === 'handedFrom' ? divider.kind : 'handedOff';
