@@ -701,7 +701,7 @@ describe('a file in the centre (2.7)', () => {
     expect(await pills(true)).toEqual(['edit', 'blame', 'history']);
   });
 
-  it('opens Edit and Blame in the file’s own tab, and History in its place without the layout', async () => {
+  it('opens Edit, Blame and History in the file’s own tab, and the Git tab stays as it was', async () => {
     await withApi({
       gitDiff: () => ok(drawn()),
       gitFileHistory: () => ok({ rows: rowsOf(0, 3), more: false }),
@@ -725,14 +725,13 @@ describe('a file in the centre (2.7)', () => {
     expect(layout.active.target?.path).toBe('session.rs');
     await click($('[data-git-centre="edit"]'));
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
-    // History shows here, without Unified or Split; again, and the diff is back.
+    // History too; the file's diff stays where it was.
     await click($('[data-git-centre="history"]'));
     await settle();
-    expect(repo.centre?.mode).toBe('history');
-    expect(all('[data-git-layout]')).toHaveLength(0);
-    await click($('[data-git-centre="history"]'));
-    await settle();
-    expect(repo.centre?.mode).toBe('diff');
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'history', preview: false });
+    expect(layout.active.target?.path).toBe('session.rs');
+    expect(repo.centre).toMatchObject({ mode: 'diff', source: { kind: 'unstaged', path: 'session.rs' } });
+    expect(all('[data-git-history]')).toHaveLength(0);
     expect(all('[data-git-layout]')).toHaveLength(1);
     layout.forceClose(layout.tabs.map((t) => t.id));
     app.projects = [];

@@ -243,16 +243,55 @@ export const scenes = {
     same('Edit seen', await seen('resize.rs'), true);
     await pause(page, 300);
   }),
-  // A file's history in place of the graph, without the names of branches and tags; a commit of it is
-  // the graph again, at that commit, selected, with its details.
+  // History of a file shown in the Git tab: the file's own tab in History, the Git tab as it was; a
+  // commit there opens in the Git tab, selected, with its details.
   'git-history': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-centre="history"]').click();
+    const file = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab][data-file-mode="history"]');
+    const rows = file.locator('[data-file-history] [data-git-history-row]');
+    await rows.first().waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await shot('list');
+    const id = await rows.nth(1).getAttribute('data-git-history-row');
+    await rows.nth(1).click();
     const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
-    const rows = git.locator('[data-git-file] [data-git-history-row]');
+    await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
+    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    same('a file in place of the graph', await git.locator('[data-git-file]').count(), 0);
+    await pause(page, 300);
+  }),
+  // History from a row's menu, of a changed file and of a commit's file: the file's own tab too. One
+  // the work tree does not have (src/lib.rs of the older commits) shows it in place of the graph, and
+  // a commit there is the graph again, at that commit.
+  'git-history-menus': tab('', async (page) => {
+    const history = async (row, name) => {
+      await row.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'File history', exact: true }).click();
+      const file = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab][data-file-mode="history"]');
+      await file.locator('[data-git-history-row]').first().waitFor({ timeout: 10_000 });
+      same('the file of the tab', (await file.locator('[data-file-name]').first().innerText()).trim(), name);
+      await pause(page, 300);
+    };
+    await history(fileRow(page, 'tab', 'session.rs'), 'session.rs');
+    await page.keyboard.press('Control+Shift+KeyG');
+    const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+    await git.locator('[data-git-rows] [data-git-row]').nth(1).click();
+    const first = git.locator('[data-git-details] [data-file-row]').first();
+    await first.waitFor({ timeout: 10_000 });
+    // `<group> <path>`
+    const key = (await first.getAttribute('data-file-row')) ?? '';
+    await history(first, key.split('/').pop()?.split(' ').pop() ?? key);
+    await page.keyboard.press('Control+Shift+KeyG');
+    await git.locator('[data-git-rows] [data-git-row]', { hasText: 'Add a resize test' }).click();
+    const gone = git.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
+    await gone.waitFor({ timeout: 10_000 });
+    await gone.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'File history', exact: true }).click();
+    const rows = git.locator('[data-git-file="src/lib.rs"] [data-git-history-row]');
     await rows.nth(1).waitFor({ timeout: 10_000 });
     same('the names of branches in it', await git.locator('[data-git-file] [data-column="refs"]').count(), 0);
-    await shot('list');
+    await pause(page, 300);
     const id = await rows.nth(1).getAttribute('data-git-history-row');
     await rows.nth(1).click();
     await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });

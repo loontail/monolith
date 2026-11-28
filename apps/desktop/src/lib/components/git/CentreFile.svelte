@@ -1,11 +1,12 @@
 <script lang="ts">
   // A file in place of the graph: its header (name, folder, Unified or Split while a diff shows, the
   // pills Preview, Edit, Blame and History, and Close at the end) over its diff with the line strip, or
-  // the commits that changed it. Preview, Edit and Blame open the file in a tab of its own (Blame is
-  // its editor with who wrote each line); History shows here, and a commit of it opens in the graph. A
-  // file in conflict shows the conflict view with its own header. What does not apply is left out: the
-  // layout of a diff that is no text, the file's tabs where there is no file, Blame and History of a
-  // submodule. A narrow column shows the diff unified, without the choice, and without the folder.
+  // the commits that changed it. Preview, Edit, Blame and History open the file in a tab of its own
+  // (Blame is its editor with who wrote each line), and the Git tab stays as it was. A file the work
+  // tree does not have shows its History here; a commit of it opens in the graph. A file in conflict
+  // shows the conflict view with its own header. What does not apply is left out: the layout of a diff
+  // that is no text, the file's tabs where there is no file, Blame and History of a submodule. A narrow
+  // column shows the diff unified, without the choice, and without the folder.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -100,7 +101,7 @@
   let textual = $derived(present && what !== 'binary' && isText(place.name, null));
   let previewed = $derived(present && !narrow && modesOf(place.name, null).includes('preview'));
 
-  /** History here; again, and the diff is back. */
+  /** The History of a file the work tree does not have, here; again, and the diff is back. */
   function history(): void {
     repo.open(source, mode === 'history' ? 'diff' : 'history');
   }
@@ -191,7 +192,13 @@
         {#if textual}
           <ChipButton label={t('git.diff.blame')} onclick={() => tab('blame')} data-git-centre="blame" />
         {/if}
-        {#if lines}
+        {#if present && mode !== 'history'}
+          <ChipButton
+            label={t('git.diff.history')}
+            onclick={() => tab('history')}
+            data-git-centre="history"
+          />
+        {:else if lines}
           <ChipToggle
             label={t('git.diff.history')}
             pressed={mode === 'history'}
