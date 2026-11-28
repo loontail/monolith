@@ -25,6 +25,7 @@
 <DropdownMenu.Portal>
   <DropdownMenu.SubContent
     sideOffset={2}
+    align="start"
     alignOffset={LEVEL}
     collisionPadding={WINDOW_GAP}
     strategy="fixed"
