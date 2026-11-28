@@ -23,7 +23,8 @@
   <span
     class={cn(
       'grid size-4 place-items-center overflow-hidden rounded-full',
-      state === 'draft' && 'opacity-50',
+      // Under forced colours its dashes say it, and the avatar keeps the system's colours whole.
+      state === 'draft' && 'opacity-50 forced-colors:opacity-100',
     )}
   >
     {@render children()}
