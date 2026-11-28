@@ -105,6 +105,8 @@ const DIALOG = {
   'the dialog': { at: '[data-continue-dialog]', w: 520, radius: 14, pad: '22px' },
   // Two cards beside each other, the one it continues in drawn stronger.
   'where it continues': { at: '[data-continue-side="to"]', w: 216, radius: 8, pad: '12px 12px 14px' },
+  // The arrow between them, in its round frame.
+  'the arrow': { at: '[data-continue-arrow]', w: 28, h: 28, radius: 14 },
 };
 const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
 /** The chip's menu, then the row of the account `label`. */

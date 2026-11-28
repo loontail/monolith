@@ -9,7 +9,7 @@
   // a pending move's source, which the core takes back first (the preview names it). Its card says
   // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, Dialog, fullText, Skeleton } from '$lib/components/ui';
+  import { Button, Dialog, fullText, IconBadge, Skeleton } from '$lib/components/ui';
   import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
@@ -223,7 +223,7 @@
   {#if from && to}
     <div class="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-2" data-continue-move>
       {@render side(from, 'from')}
-      <ArrowRight size={16} class="justify-self-center text-muted" />
+      <IconBadge icon={ArrowRight} class="justify-self-center" data-continue-arrow />
       {@render side(to, 'to')}
     </div>
   {/if}

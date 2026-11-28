@@ -6,6 +6,7 @@
     BrowserProfileMark,
     CountBadge,
     HostBadge,
+    IconBadge,
     ProfileRing,
     RefPill,
     StateMark,
@@ -27,6 +28,7 @@
     RING_COLORS,
     type HostKind,
   } from '$lib/identity';
+  import { ArrowRight } from '$lib/components/ui/icons';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';
 
@@ -149,6 +151,12 @@
 <Row name="hosts">
   {#each HOSTS as kind (kind)}<HostBadge letter={hostLetter(kind)} data-measure="host-26" />{/each}
   <HostBadge letter="G" size={32} label="GitHub" data-measure="host-32" />
+</Row>
+<Row name="between two">
+  <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />
+  <IconBadge icon={ArrowRight} data-measure="icon-badge" />
+  <AccountAvatar letter="P" color={ACCOUNTS[0]} size={34} />
+  <IconBadge icon={ArrowRight} label="Continues in" />
 </Row>
 <Row name="Inbox count">
   <CountBadge value={2} label="2 chats need you" data-measure="count" />

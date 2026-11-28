@@ -404,6 +404,12 @@ export interface HostBadgeProps extends Root {
   label?: string;
 }
 
+export interface IconBadgeProps extends Root {
+  icon: IconComponent;
+  /** What it means, where the words around it do not say it; else it is not read out. */
+  label?: string;
+}
+
 export interface CountBadgeProps extends Root {
   value: number;
   label: string;

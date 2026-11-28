@@ -65,6 +65,8 @@ export const PRIMITIVE_SIZES = {
   'avatar-28': { w: 28, h: 28, radius: 14 },
   'avatar-34': { w: 34, h: 34, radius: 17 },
   'avatar-44': { w: 44, h: 44, radius: 22 },
+  // An icon in a round frame, between two things.
+  'icon-badge': { w: 28, h: 28, radius: 14 },
   'color-dots': { w: 222, h: 26 },
   // An account's signs: a circle around each, as the account's mark is one.
   'glyph-tiles': { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },

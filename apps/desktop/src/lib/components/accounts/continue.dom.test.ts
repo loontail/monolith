@@ -179,8 +179,9 @@ describe('the Continue dialog', () => {
     await until(() => all('[data-continue-line="toPersonal"]').length > 0);
     await settle();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
-    // The chat is in Claude Work: its card is "Now".
+    // The chat is in Claude Work: its card is "Now"; the arrow stands between the two.
     expect(text($('[data-continue-side="from"]'))).toMatch(/^Now Claude Work/u);
+    expect($('[data-continue-arrow]').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('says "From" where a pending move started: the chat is in another account by now', async () => {
