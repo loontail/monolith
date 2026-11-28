@@ -387,6 +387,8 @@ export const scenes = {
     'browser-beside-edge',
     'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
     async (page, { shot }) => {
+      // The reference's window: the content column is 1168 px wide.
+      await page.setViewportSize({ width: 1440, height: 900 });
       await arrived(page);
       const chat = page.locator('[data-center-view="chat"]:not([inert])');
       const wide = async () => Math.round((await chat.boundingBox()).width);
