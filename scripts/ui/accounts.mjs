@@ -664,6 +664,12 @@ export const scenes = {
         await expectThat(page, 'the card has its spinner', () =>
           document.querySelectorAll('[data-overlay="menu"] [data-account-card] .spinner').length === 1 || 'it has none',
         );
+        await expectThat(page, 'the row under it brings that sign-in forward', () => {
+          const rows = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')].map((r) =>
+            r.textContent?.trim(),
+          );
+          return (rows.includes('Show the sign-in') && !rows.includes('Sign in')) || `the rows are ${rows.join(' | ')}`;
+        });
       }),
     ]),
   ),

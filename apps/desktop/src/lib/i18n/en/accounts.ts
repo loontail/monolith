@@ -58,6 +58,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'account.signIn.other': 'This is another account now',
   'account.signIn.same': 'Same sign-in as {accounts}',
   'account.signIn.action': 'Sign in',
+  'account.signIn.show': 'Show the sign-in',
   'account.signIn.again': 'Sign in again',
   'account.signIn.useIt': 'Use it',
 

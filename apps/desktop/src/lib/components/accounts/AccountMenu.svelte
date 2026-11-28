@@ -149,11 +149,17 @@
     label={t('account.account')}
   >
     {#if mode === 'chat'}
-      {@const own = stepOf(current, conditionOf(current), false)}
+      {@const condition = conditionOf(current)}
+      {@const own = stepOf(current, condition, false)}
       <AccountCard view={current} />
+      <!-- While it signs in already, the row brings that sign-in forward instead of starting one. -->
       {#if own === 'signIn' || own === 'about'}
         <Menu.Item onselect={() => run(current, own)}>
-          {own === 'signIn' ? t('account.signIn.action') : t('continue.do.openAbout')}
+          {own === 'about'
+            ? t('continue.do.openAbout')
+            : condition.kind === 'signingIn'
+              ? t('account.signIn.show')
+              : t('account.signIn.action')}
         </Menu.Item>
       {/if}
       {#if answering && rows.some(away)}<Menu.Label>{t('account.afterAnswer')}</Menu.Label>{/if}

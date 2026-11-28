@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
-import { accounts, app, continuing, limits, sessions, ui } from '$lib/stores';
+import { accounts, app, continuing, limits, link, sessions, ui } from '$lib/stores';
 import { $, all, cleanup, click, focused, settle, show } from '../ui/dom';
 import AccountChip from './AccountChip.svelte';
 import ContinueDialog from './ContinueDialog.svelte';
@@ -126,6 +126,23 @@ describe('the account menu of a chat', () => {
     await click(card);
     await settle();
     expect(ui.settings.open).toBe(false);
+  });
+
+  it('brings its own sign-in forward while it runs, rather than offering another', async () => {
+    await world(',acc-signedout,open:done,link-wait');
+    show(AccountChip, { sessionId: CHAT.done });
+    await settle();
+    const id = app.chat(CHAT.done)?.session.profileId;
+    if (!id) throw new Error('no account');
+    await accounts.signInAgain(id, 'card');
+    await until(() => link.busy(id));
+    await click('[data-account-chip]');
+    await until(() => rows().length > 0);
+    expect($('[data-account-state="signingIn"]').textContent?.trim()).toBe('Signing in');
+    expect(rows().map(text)).not.toContain('Sign in');
+    await click(row('Show the sign-in'));
+    await until(() => link.place === 'dialog');
+    link.cancel();
   });
 });
 
