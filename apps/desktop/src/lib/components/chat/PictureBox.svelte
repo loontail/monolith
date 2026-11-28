@@ -5,9 +5,8 @@
   // whose original the runtime kept (a tool's screenshot, a pasted image) can be saved as a file of the
   // user's choice and shown in Explorer. Each is the user's click. In a narrow viewer the file's
   // actions are one menu.
-  import { IconButton, Menu, MediaViewer } from '$lib/components/ui';
+  import { CopyButton, IconButton, Menu, MediaViewer } from '$lib/components/ui';
   import {
-    Copy,
     Download,
     Ellipsis,
     File as FileIcon,
@@ -135,13 +134,7 @@
   {#snippet actions()}
     {#if picture && src}
       {@const shown = picture}
-      <IconButton
-        size="sm"
-        label={t('attachment.copy')}
-        icon={Copy}
-        onclick={() => void copyPicture(shown)}
-        data-media-copy
-      />
+      <CopyButton size="sm" label={t('attachment.copy')} copy={() => copyPicture(shown)} data-media-copy />
     {/if}
     {#if file}
       {@const found = file}

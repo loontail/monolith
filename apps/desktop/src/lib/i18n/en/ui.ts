@@ -14,6 +14,8 @@ export const ui = area(['ui.'], {
   'ui.details': 'Details',
   'ui.copy': 'Copy',
   'ui.copied': 'Copied',
+  // The clipboard refused: a Copy's tooltip, a menu row's notice, the editor's Cut and Paste.
+  'ui.clipboardFailed': 'The clipboard could not be used.',
   'ui.nothingMatches': 'Nothing matches',
   'ui.nothingToChoose': 'Nothing to choose',
   'ui.remember': 'Remember',

@@ -115,11 +115,8 @@ export const cards = area(['card.', 'form.'], {
   'card.elicitation.partial': 'Part of this form cannot be shown here',
 
   // The plan document (a tab of the chat).
-  'card.doc.copy': 'Copy',
-  'card.doc.copied': 'Copied',
   'card.doc.save': 'Save as Markdown',
   'card.doc.saveFailed': 'The plan was not saved',
-  'card.doc.copyFailed': 'The plan was not copied',
   'card.doc.empty': 'This chat has no plan',
 
   'form.error.required': 'Required.',

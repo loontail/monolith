@@ -11,8 +11,9 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
-  import { layout, notices } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
+  import { copyText } from '$lib/workspace/external';
   import { files } from '$lib/workspace/files';
   import { cn } from '$lib/utils';
   import { filePath, foldersOf } from './paths';
@@ -251,14 +252,6 @@
     event.preventDefault();
     event.stopPropagation();
   }
-
-  async function copyPath(tab: TabRef): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(filePath(tab) ?? '');
-    } catch {
-      notices.push('error', t('shell.tab.notCopied'));
-    }
-  }
 </script>
 
 <div class="flex min-w-0 items-stretch gap-[3px] pl-2">
@@ -331,7 +324,9 @@
         </ContextMenu.Item>
         {#if filePath(tab) !== null}
           <ContextMenu.Divider />
-          <ContextMenu.Item onselect={() => void copyPath(tab)}>{t('shell.tab.copyPath')}</ContextMenu.Item>
+          <ContextMenu.Item onselect={() => void copyText(filePath(tab) ?? '')}>
+            {t('shell.tab.copyPath')}
+          </ContextMenu.Item>
         {/if}
       {/if}
     </ContextMenu.Content>

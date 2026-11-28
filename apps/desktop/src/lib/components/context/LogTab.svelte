@@ -2,7 +2,7 @@
   // Context, Log: what happened to what the chat loaded, newest at the
   // bottom. It opens at the bottom and follows while it is near it; "Problems" keeps the lines that
   // need a look; Copy writes the shown lines. Long logs draw only the chunks on screen.
-  import { Button, CardList, Chips, copied, EmptyState, LogRow } from '$lib/components/ui';
+  import { CardList, Chips, CopyButton, EmptyState, LogRow } from '$lib/components/ui';
   import { day, logClock } from '$lib/context/format';
   import { asLine, isProblem, type LogItem } from '$lib/context/log';
   import { hookItems } from '$lib/context/model';
@@ -11,7 +11,6 @@
 
   let { session, scroller }: { session: LiveSession; scroller: HTMLElement | null } = $props();
   const t = i18n.t;
-  const copy = copied();
   /** From here on the rows are drawn in chunks the browser skips while they are off screen. */
   const VIRTUAL_FROM = 200;
   const CHUNK = 40;
@@ -70,9 +69,8 @@
     if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
   });
 
-  function copyAll(): void {
-    void copy.write(lines.map((l) => asLine(l.time, l.kind, l.text)).join('\n'));
-  }
+  /** What Copy writes: the lines shown. */
+  const written = () => lines.map((l) => asLine(l.time, l.kind, l.text)).join('\n');
 </script>
 
 {#snippet line(l: Line)}
@@ -118,7 +116,5 @@
 </CardList>
 
 {#if lines.length > 0}
-  <Button variant="ghost" size="sm" class="self-start" onclick={copyAll} data-log-copy>
-    {copy.on ? t('ctx.copied') : t('ctx.copy')}
-  </Button>
+  <CopyButton text={written} words="ghost" size="sm" class="self-start" data-log-copy />
 {/if}

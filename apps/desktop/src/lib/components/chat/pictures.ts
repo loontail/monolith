@@ -149,11 +149,10 @@ async function pngOf(bitmap: ImageBitmap): Promise<Blob> {
 }
 
 /**
- * Puts a picture on the clipboard as PNG (what it takes); says so, or that it could not. The
- * clipboard is asked at once, within the click, and given the picture once it is drawn.
+ * Puts a picture on the clipboard as PNG (what it takes): whether it took it (`CopyButton` says
+ * which). The clipboard is asked at once, within the click, and given the picture once it is drawn.
  */
-export async function copyPicture(picture: Picture): Promise<void> {
-  const t = i18n.t;
+export async function copyPicture(picture: Picture): Promise<boolean> {
   const png = (async () => {
     const bytes = await picture.blob();
     if (!bytes) throw new Error('not kept');
@@ -163,9 +162,9 @@ export async function copyPicture(picture: Picture): Promise<void> {
   void png.catch(() => undefined);
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-    notices.push('info', t('paths.copied'));
+    return true;
   } catch {
-    notices.push('error', t('paths.copyFailed'));
+    return false;
   }
 }
 

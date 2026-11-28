@@ -3,7 +3,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Tipped from './fixtures/Tipped.svelte';
-import { tipProps } from './tip';
+import { flashTip, tipProps } from './tip';
 import TipLayer from './TipLayer.svelte';
 
 let layer: Record<string, unknown>;
@@ -292,6 +292,42 @@ describe('what it says', () => {
     expect(shown()).toBe('Close');
     window.dispatchEvent(new FocusEvent('blur'));
     flushSync();
+    expect(shown()).toBeNull();
+  });
+});
+
+describe('a flashed one', () => {
+  it('opens at once at its element, wherever the pointer is, and goes after its time', () => {
+    const copy = element('button', tipProps({ text: 'Copy command' }));
+    const other = element('div', {});
+    pointer('pointerover', other);
+    flashTip(copy, 'Copied', 1200);
+    flushSync();
+    expect(shown()).toBe('Copied');
+    // The pointer that goes on, and words its element changes, leave it as it is.
+    pointer('pointerover', document.body);
+    pointer('pointerover', copy);
+    copy.setAttribute('data-tip', 'Copy it');
+    wait(1199);
+    expect(shown()).toBe('Copied');
+    wait(1);
+    expect(shown()).toBeNull();
+  });
+
+  it('goes sooner with a press or Esc, and takes the place of one that was open', () => {
+    const copy = element('button', tipProps({ text: 'Copy' }));
+    pointer('pointerover', copy);
+    wait(300);
+    expect(shown()).toBe('Copy');
+    flashTip(copy, 'Copied', 1200);
+    flushSync();
+    expect(shown()).toBe('Copied');
+    pointer('pointerdown', document.body);
+    expect(shown()).toBeNull();
+    flashTip(copy, 'The clipboard could not be used.', 1200, 'left');
+    flushSync();
+    expect(shown()).toBe('The clipboard could not be used.');
+    key('Escape');
     expect(shown()).toBeNull();
   });
 });

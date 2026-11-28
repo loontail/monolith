@@ -2,12 +2,14 @@
   // The one tooltip of the page (tip.ts): over 300 ms of rest on an element that has one, at once
   // while the last was open a moment ago, and at once when Tab or an arrow moves the focus there.
   // Focus that a closing menu or dialog hands back opens none. It goes with a press, a click, Esc
-  // (which still reaches whatever it closes), a scroll, the window's focus, or the element.
+  // (which still reaches whatever it closes), a scroll, the window's focus, or the element. One that
+  // an element flashes (`flashTip`: "Copied") opens at once, stays wherever the pointer goes, and
+  // goes by itself after its time.
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
   import { overlay } from '$lib/overlays.svelte';
   import Keys from './Keys.svelte';
-  import { placeTip, readTip, type TipText } from './tip';
+  import { FLASH, placeTip, readTip, type Flash, type TipText } from './tip';
 
   const RADIUS = 6;
   const REST_MS = 300;
@@ -18,7 +20,7 @@
   const STEP_MS = 150;
   const STEPS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
-  let shown = $state.raw<{ el: HTMLElement; tip: TipText; by: 'pointer' | 'focus' } | null>(null);
+  let shown = $state.raw<{ el: HTMLElement; tip: TipText; by: 'pointer' | 'focus' | 'flash' } | null>(null);
   /** What is still on its way out. */
   let leaving = $state.raw<TipText | null>(null);
   let tip = $derived(shown?.tip ?? leaving);
@@ -30,6 +32,7 @@
   let pressed: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let left: ReturnType<typeof setTimeout> | undefined;
+  let flashed: ReturnType<typeof setTimeout> | undefined;
   let closedAt = Number.NEGATIVE_INFINITY;
   let steppedAt = Number.NEGATIVE_INFINITY;
 
@@ -47,11 +50,24 @@
 
   function hide(): void {
     clearTimeout(timer);
+    clearTimeout(flashed);
     if (!shown) return;
     leaving = shown.tip;
     shown = null;
     closedAt = performance.now();
     left = setTimeout(() => (leaving = null), LEAVE_MS);
+  }
+
+  function onflash(event: Event): void {
+    const el = event.target;
+    if (!(event instanceof CustomEvent) || !(el instanceof HTMLElement) || !el.isConnected) return;
+    const { text, side, ms } = event.detail as Flash;
+    clearTimeout(timer);
+    clearTimeout(left);
+    clearTimeout(flashed);
+    leaving = null;
+    shown = { el, tip: { text, keys: [], side, lines: false }, by: 'flash' };
+    flashed = setTimeout(hide, ms);
   }
 
   function onpointerover(event: PointerEvent): void {
@@ -97,9 +113,9 @@
 
   function onscroll(event: Event): void {
     if (!shown || !(event.target instanceof Node) || !event.target.contains(shown.el)) return;
-    // Focus scrolls what it moves to into view.
-    if (shown.by === 'focus') place();
-    else hide();
+    // Focus scrolls what it moves to into view; a flashed one stays with its element.
+    if (shown.by === 'pointer') hide();
+    else place();
   }
 
   function place(): void {
@@ -119,6 +135,8 @@
     const el = shown?.el;
     if (!el) return;
     const words = new MutationObserver(() => {
+      // A flashed one says what was done, not what the element's tooltip says.
+      if (shown?.by === 'flash') return;
       const text = readTip(el);
       if (!text) hide();
       else if (shown) shown = { ...shown, tip: text };
@@ -148,6 +166,7 @@
     document.addEventListener('dragstart', hide, first);
     document.addEventListener('keydown', onkeydown, first);
     document.addEventListener('scroll', onscroll, first);
+    document.addEventListener(FLASH, onflash, { signal });
     // The focus moves also while the page is drawn: an element that has it is taken out, or one that
     // is put in takes it. Svelte's own listeners hear that outside of what is being drawn.
     const focus = [
@@ -163,6 +182,7 @@
       for (const off of focus) off();
       clearTimeout(timer);
       clearTimeout(left);
+      clearTimeout(flashed);
     };
   });
 </script>

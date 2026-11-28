@@ -600,7 +600,6 @@ export const git = area(['git.'], {
   'git.dialog.allow': 'Allow',
   'git.dialog.output': 'Output',
   'git.dialog.outputGone': 'The output is not kept any more.',
-  'git.dialog.copy': 'Copy',
   'git.dialog.close': 'Close',
   'git.dialog.commitAnyway': 'Commit anyway',
   'git.dialog.keptOut': '{files} holds an AI sign-in and stays out.',
