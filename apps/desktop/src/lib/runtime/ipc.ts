@@ -321,10 +321,10 @@ export const ipcRuntime: Runtime = {
   replayMarker: true,
   profiles: {
     list: () => run(() => commands.profilesList()),
-    linkStart: (label, mode, onEvent) => {
+    linkStart: (label, look, mode, onEvent) => {
       const { cols, rows } = sizeOf(mode);
       return linkRun(mode, onEvent, ({ output, events }) =>
-        commands.profileLinkStart(label, mode.mode, cols, rows, output, events),
+        commands.profileLinkStart(label, look, mode.mode, cols, rows, output, events),
       );
     },
     linkRetry: (linkId, mode, onEvent) => {
@@ -357,6 +357,7 @@ export const ipcRuntime: Runtime = {
     checkSignIn: (profileId, confirm) =>
       run(() => commands.profileCheckSignIn(profileId, acceptFingerprint(confirm))),
     rename: (profileId, label) => run(() => commands.profileRename(profileId, label)),
+    setLook: (profileId, look) => run(() => commands.profileSetLook(profileId, look)),
     logout: (profileId, stopChats) => run(() => commands.profileLogout(profileId, stopChats)),
     remove: (profileId, stopChats) => run(() => commands.profileRemove(profileId, stopChats)),
     models: (profileId) =>

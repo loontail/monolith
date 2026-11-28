@@ -29,6 +29,7 @@ export const notConnected: Runtime = {
     signInAttach: refuse,
     checkSignIn: refuse,
     rename: refuse,
+    setLook: refuse,
     logout: refuse,
     remove: refuse,
     models: refuse,

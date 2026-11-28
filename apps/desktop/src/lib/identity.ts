@@ -42,6 +42,14 @@ export const AUTHOR_RINGS: readonly string[] = [
   '#4a7193',
 ];
 
+/** The colour a new account takes: the first none of `used` has, else they start over (the core's
+ * `next_color`). */
+export function nextAccountColor(used: readonly string[]): string {
+  const taken = new Set(used.map((c) => c.toLowerCase()));
+  const free = AVATAR_COLORS.find((c) => !taken.has(c));
+  return free ?? (AVATAR_COLORS[used.length % AVATAR_COLORS.length] as string);
+}
+
 /** Colours come from the database: only #rrggbb reaches a style property. */
 export function safeColor(value: string, fallback = 'var(--fg-faint)'): string {
   return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;

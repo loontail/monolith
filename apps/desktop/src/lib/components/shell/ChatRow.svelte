@@ -7,7 +7,7 @@
   import { chatMark, markName } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { layout, sessions, ui } from '$lib/stores';
+  import { accounts, layout, sessions, ui } from '$lib/stores';
   import { handInto } from './focus';
   import { chatTitle } from './registry';
   import { chatRow } from './side';
@@ -43,6 +43,7 @@
     <AccountAvatar
       letter={accountLetter(item.profileLabel)}
       color={item.profileColor}
+      glyph={accounts.view(item.session.profileId)?.glyph}
       size={16}
       label={item.profileLabel}
       data-account-avatar={item.session.profileId}

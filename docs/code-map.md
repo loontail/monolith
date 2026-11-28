@@ -180,6 +180,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - New event kind: `EventKind` + `persistence()` row + area parser in `ui/chat/events/` + its union variant (+ conformance tables if fake-claude differs).
 - Bindable keys: `BindableId` (`ui/keys/actions.ts`) and `BINDABLE` in `app/settings.rs` (`the_bindable_actions_are_the_ones_of_the_ui`).
 - Look: `ui/theme.svelte.ts` (families, defaults, `LOOK_KEY`), `--ground` in `src/styles/tokens.css`, `app/look.rs` (`fonts_grounds_and_defaults_are_the_ones_of_the_ui`), lists in `app/settings.rs`.
+- Signs of accounts and browser profiles: `monolith_core::mark::GLYPHS` and `MARK_GLYPHS` (`ui/identity.ts`; drawings `ui/components/ui/glyphs.ts`, names `ui/glyphNames.ts`), test `the_signs_are_the_ones_the_ui_draws` (`app/accounts.rs`). Account colours: `accounts::COLORS` and `AVATAR_COLORS`.
 - Tokens: `src/styles/tokens.css`, `ui/palette.ts` `TOKENS`, `apps/desktop/src-viewers/pdf/viewer.css`, `src-viewers/model/style.css`.
 - Autostart names: `app/autostart.rs`, `windows/installer-hooks.nsh`, `productName` in `tauri.conf.json`.
 - Panels: `PANELS` and `PANEL_IDS`. Source-scan twins: both `source_scan.rs`. Dev-script clean-env allowlists: psm1 `$script:AssignAllowNames`, `$script:FakeClaudeKnobPrefix` (`scripts/clean-env-fake.test.mjs`).

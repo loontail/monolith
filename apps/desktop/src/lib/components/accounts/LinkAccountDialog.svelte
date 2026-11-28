@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Link an AI account: a name, and the CLI's own
-  // sign-in. The account exists once that worked; Cancel, Esc and a closed window leave nothing.
+  // Link an AI account: a name, its icon and colour, and the
+  // CLI's own sign-in. The account exists once that worked; Cancel, Esc and a closed window leave
+  // nothing.
   import { tick, untrack } from 'svelte';
   import { AGENT, MAX_LABEL, PROGRAM } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
@@ -9,6 +10,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LabelProblem } from '$lib/accounts/names';
   import { cli, link } from '$lib/stores';
+  import AccountLookPicker from './AccountLookPicker.svelte';
   import { programPage } from './program';
   import SignInConsole from './SignInConsole.svelte';
   import SignInSteps from './SignInSteps.svelte';
@@ -133,6 +135,15 @@
             </p>
           </div>
         {/if}
+        <!-- The look it is linked in: its sign over its colour, as the mark of the account shows it. -->
+        <div class="flex min-w-0 items-start justify-between gap-3 px-3.5 py-[11px]" data-link-look>
+          <span class="pt-2">{t('mark.glyphs')}</span>
+          <AccountLookPicker
+            label={link.label}
+            look={link.look}
+            onchange={(change) => link.restyle(change)}
+          />
+        </div>
       {/if}
     </CardList>
   {/if}

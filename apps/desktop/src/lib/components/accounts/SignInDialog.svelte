@@ -31,7 +31,12 @@
   {:else}
     {#if view}
       <div class="flex min-w-0 items-center gap-3">
-        <AccountAvatar letter={accountLetter(view.profile.label)} color={view.profile.color} size={34} />
+        <AccountAvatar
+          letter={accountLetter(view.profile.label)}
+          color={view.profile.color}
+          glyph={view.glyph}
+          size={34}
+        />
         <span class="grid min-w-0">
           <span class="truncate">{view.profile.label}</span>
           <span class="truncate text-muted">{planText(view)}</span>

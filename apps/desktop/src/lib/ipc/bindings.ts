@@ -171,11 +171,11 @@ export const commands = {
 	profileRemove: (profileId: ProfileId, stopChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_remove", { profileId, stopChats }, options)),
 	/**
 	 *  Links an AI account: the CLI's own sign-in for a new folder; the account is stored when it
-	 *  worked. `onEvents` gets `started`, `exited`, then `linked` or `linkEnded`; `onOutput` the
-	 *  console's bytes (`mode: console`). Refused: `labelInvalid`, `labelTaken`, `programMissing`,
-	 *  `programTooOld`, `linkRunning`.
+	 *  worked, in `look` (null: the next colour and its letter). `onEvents` gets `started`, `exited`,
+	 *  then `linked` or `linkEnded`; `onOutput` the console's bytes (`mode: console`). Refused:
+	 *  `labelInvalid`, `labelTaken`, `lookInvalid`, `programMissing`, `programTooOld`, `linkRunning`.
 	 */
-	profileLinkStart: (label: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_start", { label, mode, cols, rows, onOutput, onEvents }, options)),
+	profileLinkStart: (label: string, look: AccountLook | null, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_start", { label, look, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  The sign-in of a link again, in the same folder; one that still runs ends first (`Open again`,
 	 *  `Use a console`, `Try again`). `noLink`: the account was linked, or the link was cancelled.
@@ -742,6 +742,11 @@ export const commands = {
 	/**  Renames an account. Refused: `labelInvalid`, `labelTaken`. */
 	profileRename: (profileId: ProfileId, label: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_rename", { profileId, label }, options)),
 	/**
+	 *  How an account looks: one of the accounts' colours (or the one it has) and one of the signs
+	 *  (`initial`: its letter). Refused: `lookInvalid`, `profileRemoved`.
+	 */
+	profileSetLook: (profileId: ProfileId, look: AccountLook, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_look", { profileId, look }, options)),
+	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
 	 */
@@ -1279,6 +1284,14 @@ export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#
  */
 export type AccountChanged = {
 	profileId: ProfileId,
+};
+
+/**  How an account looks: one of its colours and one of the signs. */
+export type AccountLook = {
+	/**  One of the accounts' colours, #rrggbb. */
+	color: string,
+	/**  One of `monolith_core::mark::GLYPHS`; `initial` is its letter. */
+	glyph: string,
 };
 
 /**
@@ -6634,6 +6647,11 @@ export type ProfileView_Deserialize = {
 	/**  The plan the CLI last named (accounts.rs). */
 	plan?: AccountPlan | null,
 	/**
+	 *  The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
+	 *  letter).
+	 */
+	glyph: string,
+	/**
 	 *  An organization's account: the accounts its chats may continue in (the user's switches);
 	 *  empty for any other account, whose chats continue anywhere.
 	 */
@@ -6666,6 +6684,11 @@ export type ProfileView_Serialize = {
 	pendingIdentity: string | null,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan: AccountPlan | null,
+	/**
+	 *  The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
+	 *  letter).
+	 */
+	glyph: string,
 	/**
 	 *  An organization's account: the accounts its chats may continue in (the user's switches);
 	 *  empty for any other account, whose chats continue anywhere.

@@ -8,9 +8,14 @@
     account,
     size,
   }: {
-    account: Pick<ProfileView, 'profile'>;
+    account: Pick<ProfileView, 'profile' | 'glyph'>;
     size: NonNullable<AccountAvatarProps['size']>;
   } = $props();
 </script>
 
-<AccountAvatar letter={accountLetter(account.profile.label)} color={account.profile.color} {size} />
+<AccountAvatar
+  letter={accountLetter(account.profile.label)}
+  color={account.profile.color}
+  glyph={account.glyph}
+  {size}
+/>

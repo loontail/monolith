@@ -319,6 +319,19 @@ export const scenes = {
     await page.locator('[data-limit]').first().waitFor();
     await pause(page, 300);
   }),
+  // Its icon and colour, changed: every mark of the account follows, the side bar's too.
+  ...accounts('accounts-look', '', async (page) => {
+    const card = page.locator('[data-settings-group="look"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.locator('[data-glyph-tile="rocket"]').click();
+    await card.getByRole('radio', { name: 'Magenta' }).click();
+    await pause(page, 500);
+    await byPointer(page);
+    await expectThat(page, 'the head shows the sign', () =>
+      document.querySelector('[data-detail-head] [data-identity]')?.getAttribute('data-glyph') === 'rocket' ||
+      'it does not',
+    );
+  }),
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
@@ -397,6 +410,13 @@ export const scenes = {
   ...accounts('link-refused', ',link-refused', (page) => signIn(page, 2000)),
   ...accounts('link-fail', ',link-fail', (page) => signIn(page, 2000)),
   ...accounts('link-taken', ',link-taken', (page) => signIn(page, 500)),
+  // An icon and a colour chosen before the sign-in.
+  ...accounts('link-look', '', async (page) => {
+    await openLink(page);
+    await page.locator('[data-link-look] [data-glyph-tile="briefcase"]').click();
+    await page.locator('[data-link-look]').getByRole('radio', { name: 'Indigo' }).click();
+    await pause(page, 300);
+  }),
   ...accounts('link-empty', '', async (page) => {
     await openLink(page);
     await page.keyboard.press('Control+A');

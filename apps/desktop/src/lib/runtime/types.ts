@@ -34,6 +34,7 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  AccountLook,
   AccountPlan,
   LinkEnd,
   LinkPhase,

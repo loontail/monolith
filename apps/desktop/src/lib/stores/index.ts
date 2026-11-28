@@ -105,6 +105,7 @@ export function waitingChats(): SessionListItem[] {
 export const link: LinkStore = new LinkStore({
   rt: runtime,
   labels: () => accounts.live.map((v) => v.profile.label),
+  colors: () => accounts.live.map((v) => v.profile.color),
   view: (id) => accounts.view(id),
   changed: () => accounts.reload(),
   done: (id, linked) => {

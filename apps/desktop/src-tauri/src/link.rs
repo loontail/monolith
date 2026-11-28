@@ -3,8 +3,9 @@
 //! An account is stored only after the CLI reported a usable sign-in. Until then there is a
 //! folder with a marker in it (`signin::LINK_MARKER`) and the link here, one at a time:
 //!
-//! - [`start`]: the name is checked, the colour given, the folder made, and the CLI's own sign-in
-//!   runs for it, in the browser or in a console (profiles.rs runs it, as for an account).
+//! - [`start`]: the name is checked, the colour the user chose (or the next one) given, the folder
+//!   made, and the CLI's own sign-in runs for it, in the browser or in a console (profiles.rs runs
+//!   it, as for an account). The sign the user chose waits with the link.
 //! - The sign-in ends: `auth status` decides. Usable: the account is stored in one transaction, the
 //!   marker goes, `linked` and `account-changed` tell the UI. Anything else, the check that failed
 //!   included, is said with `linkEnded`, and nothing is stored.
@@ -25,7 +26,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-use crate::accounts::{self, AccountMeta};
+use crate::accounts::{self, AccountLook, AccountMeta};
 use crate::ops::ProfileOp;
 use crate::profiles::{self, After, ProfileState, ProfileView, SignInState};
 use crate::runtime::{CommandError, Runtime};
@@ -84,6 +85,8 @@ struct Link {
     id: String,
     /// Not stored.
     profile: Profile,
+    /// The sign chosen for it, kept with the account (`None`: its letter).
+    glyph: Option<String>,
     /// Which sign-in of the link; a later one's end is not an earlier one's.
     attempt: u64,
     phase: LinkPhase,
@@ -245,13 +248,14 @@ impl Running {
 struct Reserved<'a>(&'a Links);
 
 impl Reserved<'_> {
-    fn take(self, profile: Profile) -> String {
+    fn take(self, profile: Profile, glyph: Option<String>) -> String {
         let mut inner = self.0.lock();
         inner.made += 1;
         let id = format!("link-{}", inner.made);
         inner.link = Some(Link {
             id: id.clone(),
             profile,
+            glyph,
             attempt: 0,
             phase: LinkPhase::Browser,
             terminal: None,
@@ -286,17 +290,24 @@ async fn program(rt: &Runtime) -> Result<(), CommandError> {
     Err(CommandError::new(crate::runtime::CommandErrorKind::Unavailable, Some(code), e.to_string()))
 }
 
-/// The folder of a new link (blocking).
-fn create(rt: &Runtime, label: &str) -> Result<Profile, CommandError> {
+/// The folder of a new link (blocking), in the look the user chose; without one, the next colour
+/// and the letter. The sign comes back to wait with the link.
+fn create(rt: &Runtime, label: &str, look: Option<&AccountLook>) -> Result<(Profile, Option<String>), CommandError> {
     let label = accounts::free_label(rt, label, None)?;
-    let used: Vec<String> =
-        rt.db()?.list_profiles()?.into_iter().filter(|p| !profiles::is_removed(rt, &p.id)).map(|p| p.color).collect();
-    Ok(rt.adapter.new_profile(&label, accounts::next_color(&used), now())?)
+    let (color, glyph) = match look {
+        Some(look) => look.checked()?,
+        None => {
+            let live = rt.db()?.list_profiles()?.into_iter().filter(|p| !profiles::is_removed(rt, &p.id));
+            (accounts::next_color(&live.map(|p| p.color).collect::<Vec<_>>()), None)
+        }
+    };
+    Ok((rt.adapter.new_profile(&label, color, now())?, glyph))
 }
 
 async fn start(
     rt: Arc<Runtime>,
     label: String,
+    look: Option<AccountLook>,
     mode: LoginMode,
     size: (u16, u16),
     channels: Channels,
@@ -305,12 +316,14 @@ async fn start(
     rt.check_not_ending()?;
     let reserved = rt.links.reserve()?;
     program(&rt).await?;
-    let made = {
+    let (made, glyph) = {
         let rt = Arc::clone(&rt);
-        tauri::async_runtime::spawn_blocking(move || create(&rt, &label)).await.map_err(CommandError::join)??
+        tauri::async_runtime::spawn_blocking(move || create(&rt, &label, look.as_ref()))
+            .await
+            .map_err(CommandError::join)??
     };
     tracing::info!(profile = %made.id, "linking an account");
-    let link_id = reserved.take(made.clone());
+    let link_id = reserved.take(made.clone(), glyph);
     match sign_in(&rt, &link_id, mode, size, channels).await {
         Ok(terminal_id) => Ok(LinkStarted { link_id, terminal_id }),
         Err(e) => {
@@ -438,9 +451,9 @@ fn verdict(profile: &Profile, check: &SignInCheck, enforced: bool) -> Verdict {
     }
 }
 
-/// Stores the account (blocking): its row, its state and its plan in one transaction; then it is
-/// no link any more.
-fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck) -> Result<(), CommandError> {
+/// Stores the account (blocking): its row, its state, its plan and its sign in one transaction;
+/// then it is no link any more.
+fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, glyph: Option<String>) -> Result<(), CommandError> {
     let at = now();
     let state = ProfileState {
         sign_in: Some(SignInState::SignedIn),
@@ -450,7 +463,8 @@ fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck) -> Result<(), Com
     };
     let json = |e: serde_json::Error| CommandError::invalid(e.to_string());
     let mut settings = vec![(profiles::state_key(&profile.id), serde_json::to_value(&state).map_err(json)?)];
-    if let Some(meta) = check.status.plan.as_deref().and_then(|word| AccountMeta::of_word(word, at)) {
+    let plan = check.status.plan.as_deref().and_then(|word| AccountMeta::of_word(word, at));
+    if let Some(meta) = accounts::first_meta(plan, glyph) {
         settings.push((accounts::meta_key(&profile.id), serde_json::to_value(&meta).map_err(json)?));
     }
     rt.db()?.insert_profile(profile, &settings)?;
@@ -506,7 +520,7 @@ async fn settle(rt: &Arc<Runtime>, link_id: &str, profile: &Profile) -> Result<S
             // Under the lock: after a cancel nothing is stored, and a cancel after this finds no link.
             let mut inner = rt.links.lock();
             match inner.link.as_ref().filter(|l| l.id == id) {
-                Some(link) if !link.cancelled => store(&rt, &usable, &check)?,
+                Some(link) if !link.cancelled => store(&rt, &usable, &check, link.glyph.clone())?,
                 _ => return Ok(Settled::Cancelled),
             }
             inner.link = None;
@@ -581,7 +595,8 @@ async fn finish_left(rt: &Arc<Runtime>, left: LeftLink) -> Result<bool, CommandE
     let rt = Arc::clone(rt);
     tauri::async_runtime::spawn_blocking(move || {
         usable.label = accounts::numbered_label(&rt, &usable.label, &usable.id)?;
-        store(&rt, &usable, &check)?;
+        // The sign waited with the link of that run: the account shows its letter.
+        store(&rt, &usable, &check, None)?;
         Ok(true)
     })
     .await
@@ -589,14 +604,16 @@ async fn finish_left(rt: &Arc<Runtime>, left: LeftLink) -> Result<bool, CommandE
 }
 
 /// Links an AI account: the CLI's own sign-in for a new folder; the account is stored when it
-/// worked. `onEvents` gets `started`, `exited`, then `linked` or `linkEnded`; `onOutput` the
-/// console's bytes (`mode: console`). Refused: `labelInvalid`, `labelTaken`, `programMissing`,
-/// `programTooOld`, `linkRunning`.
+/// worked, in `look` (null: the next colour and its letter). `onEvents` gets `started`, `exited`,
+/// then `linked` or `linkEnded`; `onOutput` the console's bytes (`mode: console`). Refused:
+/// `labelInvalid`, `labelTaken`, `lookInvalid`, `programMissing`, `programTooOld`, `linkRunning`.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn profile_link_start(
     rt: State<'_, Arc<Runtime>>,
     label: String,
+    look: Option<AccountLook>,
     mode: LoginMode,
     cols: u16,
     rows: u16,
@@ -604,7 +621,7 @@ pub async fn profile_link_start(
     on_events: Channel<TerminalEvent>,
 ) -> Result<LinkStarted, CommandError> {
     let channels = Channels { output: on_output, events: on_events };
-    start(Arc::clone(&rt), label, mode, (cols, rows), channels).await
+    start(Arc::clone(&rt), label, look, mode, (cols, rows), channels).await
 }
 
 /// The sign-in of a link again, in the same folder; one that still runs ends first (`Open again`,

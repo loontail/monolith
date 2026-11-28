@@ -2,10 +2,11 @@
 // out, remove, sign in again), linking a new one in every way that can go. Nothing here is real
 // data; paths use placeholders.
 
+import { AVATAR_COLORS, MARK_GLYPHS } from '$lib/identity';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import type { AccountPlan, LinkEnd, ProfileView, SignInState } from '$lib/runtime/types';
+import type { AccountLook, AccountPlan, LinkEnd, ProfileView, SignInState } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
 import { fail, later, ok, wait, type MockArea } from './registry';
 
@@ -65,6 +66,7 @@ export function mockView(
     loginTerminal: null,
     pendingIdentity: null,
     plan: null,
+    glyph: 'initial',
     continueTo: [],
     ...extra,
   };
@@ -251,16 +253,27 @@ export const accounts: MockArea = {
       };
     };
     /** The link in progress. */
-    let link: { id: string; label: string; run: SignInRun | null } | null = null;
+    let link: { id: string; label: string; look: AccountLook; run: SignInRun | null } | null = null;
 
-    const runLink = (id: string, label: string, mode: SignInMode, on: SignInHandler): LinkRun => {
+    /** As the core checks a look: one of the accounts' colours and one of the signs. */
+    const lookOk = (look: AccountLook) =>
+      AVATAR_COLORS.some((c) => c.toLowerCase() === look.color.toLowerCase()) &&
+      (MARK_GLYPHS as readonly string[]).includes(look.glyph);
+
+    const runLink = (
+      id: string,
+      label: string,
+      look: AccountLook,
+      mode: SignInMode,
+      on: SignInHandler,
+    ): LinkRun => {
       link?.run?.cancel();
       const signIn = new MockSignIn(world.flags, on, () => {
         const profileId = `mocknew${world.nextId()}`;
-        const colors = ['#3d4450', '#b03f8e', '#5a5fd0'];
-        const color = colors[world.views.length % colors.length] ?? '#3d4450';
-        const view = mockView(mockProfile(profileId, label, color, true, world.now), 'signedIn', world.now, {
+        const profile = mockProfile(profileId, label, look.color.toLowerCase(), true, world.now);
+        const view = mockView(profile, 'signedIn', world.now, {
           plan: PLAN.pro,
+          glyph: look.glyph,
           ...(world.flags.has('link-same') && world.views[0]
             ? { sameAccountAs: [world.views[0].profile.id] }
             : {}),
@@ -271,7 +284,7 @@ export const accounts: MockArea = {
         changed(profileId);
       });
       const run = signIn.run(mode);
-      link = { id, label, run };
+      link = { id, label, look, run };
       return { ...run, linkId: id };
     };
 
@@ -294,16 +307,17 @@ export const accounts: MockArea = {
           handlers.add(handler);
           return () => handlers.delete(handler);
         },
-        linkStart: async (label, mode, on) => {
+        linkStart: async (label, look, mode, on) => {
           await wait(200);
           if (world.flags.has('link-taken')) return fail('labelTaken', 'another account has this name');
+          if (!lookOk(look)) return fail('lookInvalid', 'no colour or sign of an account', 'invalidValue');
           if (link) return fail('linkRunning', 'another account is being linked');
-          return ok(runLink(`link-${world.nextId()}`, label, mode, on));
+          return ok(runLink(`link-${world.nextId()}`, label, look, mode, on));
         },
         linkRetry: async (linkId, mode, on) => {
           await wait(200);
           if (link?.id !== linkId) return fail('noLink', 'this link is not in progress any more');
-          return ok(runLink(linkId, link.label, mode, on));
+          return ok(runLink(linkId, link.label, link.look, mode, on));
         },
         linkCancel: async () => {
           link?.run?.cancel();
@@ -330,6 +344,17 @@ export const accounts: MockArea = {
         rename: async (profileId, label) => {
           const view = world.viewOf(profileId);
           return put(profileId, view ? { profile: { ...view.profile, label } } : {});
+        },
+        setLook: async (profileId, look) => {
+          const view = world.viewOf(profileId);
+          // The colour it has is one, also where the list has it no more.
+          const own = { ...look, color: AVATAR_COLORS[0] ?? look.color };
+          const same = view?.profile.color.toLowerCase() === look.color.toLowerCase();
+          if (!lookOk(same ? own : look))
+            return fail('lookInvalid', 'no colour or sign of an account', 'invalidValue');
+          if (view?.removed) return fail('profileRemoved', 'the account was removed');
+          const color = look.color.toLowerCase();
+          return put(profileId, view ? { profile: { ...view.profile, color }, glyph: look.glyph } : {});
         },
         logout: async (profileId) => {
           await wait(300);
