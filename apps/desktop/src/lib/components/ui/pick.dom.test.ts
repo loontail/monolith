@@ -133,6 +133,26 @@ describe('a pick list with its own field', () => {
   });
 });
 
+describe('a pick list of a choice there is now', () => {
+  it('opens on it, highlights the first match while a name is typed, and it again without one', async () => {
+    show(Picking, { log, names: NAMES, current: 'lib.rs' });
+    await click('#trigger');
+    expect(on()).toBe('lib.rs');
+    await type('s');
+    expect(on()).toBe('session.rs');
+    await type('');
+    expect(on()).toBe('lib.rs');
+    await press('Enter');
+    expect(seen).toEqual(['pick lib.rs']);
+  });
+
+  it('opens on the first row where the choice is none of its rows', async () => {
+    show(Picking, { log, names: NAMES, current: 'gone.rs' });
+    await click('#trigger');
+    expect(on()).toBe('session.rs');
+  });
+});
+
 describe('a pick list whose rows come later', () => {
   it('says so instead of that nothing matches', async () => {
     show(Picking, { log, names: [], loading: true });

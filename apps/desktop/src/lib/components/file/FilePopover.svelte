@@ -13,7 +13,7 @@
     Pressable,
     Switch,
   } from '$lib/components/ui';
-  import { Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
+  import { Check, Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ExternalTarget } from '$lib/ipc/bindings';
@@ -143,6 +143,10 @@
   let shownEncodings = $derived(
     ENCODINGS.filter(([id, label]) => `${id} ${t(label)}`.toLowerCase().includes(query.trim().toLowerCase())),
   );
+  /** The file's encoding among those it can be read in or saved with; null: none of them. */
+  let encodingNow = $derived(
+    ENCODINGS.find(([id]) => id.toLowerCase() === doc.meta?.encoding.toLowerCase())?.[0] ?? null,
+  );
 
   function language(next: string | null): void {
     open = false;
@@ -205,22 +209,21 @@
   }
 </script>
 
+<!-- A list of a step, as a menu's: it opens on the choice there is now, checked at the right. -->
 {#snippet choices(
   label: string,
   placeholder: string,
   rows: readonly { value: string; label: string; hint?: string }[],
+  current: string | null,
   onpick: (value: string) => void,
 )}
-  <PickList.Root bind:value={query} {label}>
-    <PickList.Field {placeholder} class="mb-1.5 w-full shrink-0" spellcheck={false} />
+  <PickList.Root bind:value={query} {label} {current}>
+    <PickList.Field {placeholder} spellcheck={false} />
     <PickList.List max={PickList.listPx({ rows: 8 })}>
       {#each rows as row (row.value)}
-        <PickList.Item
-          value={row.value}
-          label={row.label}
-          hint={row.hint}
-          onselect={() => onpick(row.value)}
-        />
+        <PickList.Item value={row.value} label={row.label} hint={row.hint} onselect={() => onpick(row.value)}>
+          {#snippet right()}{#if row.value === current}<Check size={16} class="text-fg" />{/if}{/snippet}
+        </PickList.Item>
       {/each}
       <PickList.Empty />
     </PickList.List>
@@ -240,9 +243,10 @@
       </Pressable>
     {/snippet}
   </Popover.Trigger>
+  <!-- Its facts have the room of a card; the lists and the rows of a step are a menu's. -->
   <Popover.Content
     width={344}
-    pad="info"
+    pad={step === 'facts' ? 'info' : 'list'}
     offset={8}
     label={name}
     data-measure="file-popover"
@@ -257,6 +261,7 @@
           ...(query.trim() === '' ? [{ value: '', label: t('file.pop.plain') }] : []),
           ...shownLanguages.map((one) => ({ value: one, label: one })),
         ],
+        doc.language ?? '',
         (value) => language(value === '' ? null : value),
       )}
     {:else if step === 'reopen' || step === 'saveWith'}
@@ -268,6 +273,7 @@
         t(step === 'reopen' ? 'file.pop.reopen' : 'file.pop.saveWith'),
         t('file.pop.findEncoding'),
         shownEncodings.map(([id, label]) => ({ value: id, label: id, hint: t(label) })),
+        encodingNow,
         encoding,
       )}
     {:else if step === 'server'}

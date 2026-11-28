@@ -657,6 +657,11 @@ export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'tit
   highlight?: 'first' | 'none';
   /** For a field outside the list: it takes `{@attach control.field}`. */
   control?: PickControl;
+  /**
+   * The value of the row that is the choice now (its check at the right): it is lit and in sight when
+   * the list opens, and again while nothing is typed.
+   */
+  current?: string | null;
   children: Snippet;
 }
 
