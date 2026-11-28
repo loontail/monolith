@@ -708,6 +708,21 @@ export const scenes = {
   'git-menu-commit': tab('', (page) => menuOf(page, row(page, 3))),
   'git-menu-work': tab('', (page) => menuOf(page, row(page, 0))),
   'git-menu-local': tab('', (page) => menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'))),
+  // A branch checked out in another worktree, as git has it: its pill in the graph is a worktree's,
+  // its row says where it is, and its menu opens that worktree instead of switching to it.
+  'git-worktree-branch': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'Stage by hunk' }).locator('[data-ref]').first();
+    same('the pill', [await pill.getAttribute('data-ref'), (await pill.textContent())?.trim()], [
+      'worktree',
+      'task/git-hunks',
+    ]);
+    const local = page.locator('[data-ref-row="local task/git-hunks"]');
+    same('the row’s mark', await local.getByRole('img', { name: 'Worktree' }).count(), 1);
+    same('the plain branch', await page.locator('[data-ref-row="local task/usage-ring"] [role="img"]').count(), 0);
+    await menuOf(page, local);
+    same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
+  }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
   'git-menu-remotes': tab('', (page) =>
     menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),

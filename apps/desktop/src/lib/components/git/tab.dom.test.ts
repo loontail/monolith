@@ -37,6 +37,20 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
+describe('a branch checked out in another worktree', () => {
+  it('is a worktree’s tip, says where it is, and git does not switch to it here', async () => {
+    await repo.needRefs();
+    const tip = repo.refs?.tips.find((t) => t.name === 'task/git-hunks');
+    const local = repo.refs?.locals.find((b) => b.name === 'task/git-hunks');
+    expect([tip?.kind, local?.worktree]).toEqual(['worktree', 'C:\\src\\atlas-worktrees\\git-hunks']);
+    expect(repo.refs?.tips.find((t) => t.name === 'task/usage-ring')?.kind).toBe('local');
+    const result = await repo.act({ op: 'switch', to: { kind: 'local', name: 'task/git-hunks' } });
+    expect(result?.kind).toBe('failed');
+    expect(repo.failure?.failure.code).toBe('checkedOutElsewhere');
+    expect(repo.head?.branch).toBe('main');
+  });
+});
+
 describe('Esc', () => {
   it('leaves the message for the row of the files Tab comes back to', async () => {
     show(WorkingPane, { projectId: ATLAS, repo, where: 'tab' });
