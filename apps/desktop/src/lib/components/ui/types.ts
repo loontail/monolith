@@ -627,6 +627,8 @@ export interface MenuSegmentsProps<V extends string> {
   items: readonly Pick<Choice<V>, 'value' | 'label' | 'why'>[];
   /** The line under the row: what the one under the pointer or the keys does, else the current one. */
   hint?: (value: V) => string;
+  /** Why none of them can be had now: the row stays, faded, and its line says this. */
+  why?: string;
   onchange: (value: V) => void;
 }
 
