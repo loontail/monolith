@@ -117,6 +117,7 @@
    * account's look runs at a time; what is chosen meanwhile goes in the next, only the last of it.
    */
   let wanted = $state.raw<Partial<Record<string, AccountLook>>>({});
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   const saving = new Set<string>();
   const lookOf = (view: ProfileView): AccountLook =>
     wanted[view.profile.id] ?? { color: view.profile.color, glyph: view.glyph };
