@@ -92,6 +92,39 @@
   /** Where the chat starts: its worktree's branch, else the folder's. */
   let place = $derived(worktree ? shortBranch(worktree.branch) : (head ?? t('home.start.folder')));
   let label = $derived(projectsShown ? project.name : place);
+  /** Rows in sight over Add project, which stays at the list's foot while the others scroll. */
+  const ROWS = 8;
+  /** How high the list stands; null: as high as its rows, while no more than `ROWS` (and one) are. */
+  let listPx = $state<number | null>(null);
+
+  /**
+   * `{@attach endAtRow}` on the list: it ends at a row's foot, its rows of two lines and the words
+   * and line between its groups whatever they are. Over Add project `ROWS` show; while a name is
+   * typed, or in the branch's list, one more row takes Add project's room.
+   */
+  const endAtRow: Attachment<HTMLElement> = (list) => {
+    const fit = () => {
+      const adds = [...list.querySelectorAll<HTMLElement>('[data-pick-add]')];
+      const rows = [...list.querySelectorAll<HTMLElement>('[data-pick-row]:not([data-pick-add])')];
+      const last = rows[adds.length > 0 ? ROWS - 1 : ROWS];
+      if (!last || rows.length <= ROWS + (adds.length > 0 ? 0 : 1)) {
+        listPx = null;
+        return;
+      }
+      // The popover comes in scaled: what is on screen, back to the list's own size.
+      const box = list.getBoundingClientRect();
+      const scale = box.height / parseFloat(getComputedStyle(list).height) || 1;
+      const foot = (last.getBoundingClientRect().bottom - box.top) / scale + list.scrollTop;
+      const under = adds.reduce((sum, add) => sum + add.getBoundingClientRect().height / scale, 0);
+      // Nothing is laid out (no window): the list keeps its rows.
+      listPx = foot > 0 ? foot + under : null;
+    };
+    fit();
+    // Rows come and go as a name is typed and the worktrees are read.
+    const watch = new MutationObserver(fit);
+    watch.observe(list, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  };
   /** The name is longer than the plate's room: it is in the tooltip. */
   const cut = new Cut();
   /** A plate that gives way keeps this many characters of its name, or all of a shorter one. */
@@ -178,7 +211,7 @@
       {#if projectsShown && projects.length >= FIND_FROM}
         <PickList.Field placeholder={t('home.project.find')} />
       {/if}
-      <PickList.List max={420} class="has-data-pick-add:scroll-pb-20">
+      <PickList.List max={listPx} class="has-data-pick-add:scroll-pb-20" {@attach endAtRow}>
         {#if projectsShown && shown.length > 0}
           <PickList.Group label={t('home.project')}>
             {#each shown as row (row.id)}

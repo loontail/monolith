@@ -187,10 +187,10 @@ const manyProjects = (name, flags) =>
     // The rows that add stay at the foot while the others go on under them: the projects alone.
     await expectLook(page, 'the project list', { rows: '[role="option"]:not([data-pick-add])' });
     await shootMenu(page, tools, name, chip);
-    // While a name is typed the rows that add are gone, and rows take their room, none cut.
+    // While a name is typed Add project is gone, and a row takes its room, none cut.
     await page.keyboard.type('service');
     await pause(page, 400);
-    await expectCut(list, 'the projects found', 10);
+    await expectCut(list, 'the projects found', 9);
     await shootMenu(page, tools, `${name}-found`, chip);
   });
 
