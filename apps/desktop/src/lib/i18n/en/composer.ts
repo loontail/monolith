@@ -1,4 +1,4 @@
-// English UI strings for the composer and its model, permission and effort menus.
+// English UI strings for the composer and its model and effort, permission and Ultracode plates.
 
 import { area } from './area';
 
@@ -36,7 +36,8 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.why.trust': 'The folder’s trust is being asked',
   'composer.later': 'Applies with the next message',
   'composer.contextLeft': '{percent}% context left',
-  'composer.context.figure': '{used} / {window}',
+  'composer.context.of': '/ {window}',
+  'composer.context.label': 'Context: {figure}',
   'composer.context.percent': '{percent}%',
   'composer.context.tip': 'Context: {percent}% used, {title}',
   'composer.context.tipPlain': 'Context: {title}',
@@ -54,6 +55,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'model.chip': 'Model: {model}',
   'model.default': 'Default model',
   'model.isDefault': 'Default',
+  'model.effortUpTo': 'effort up to {level}',
   'model.credits': 'Uses credits',
   'model.credits.title': 'Use {model}?',
   'model.credits.text': 'It is billed to usage credits.',
@@ -71,21 +73,33 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.auto.hint': 'Checks each action itself',
   'mode.bypass': 'Bypass',
   'mode.bypass.hint': 'Never asks',
+  'mode.bypass.setup': 'Never asks · turned on in its dialog',
+  'mode.thisChat': 'This chat only',
   'mode.dontAsk': 'Don’t ask',
   'mode.off.policy': 'Set by your organization',
   'mode.off.model': '{model} has no Auto',
   'mode.off.unknown': 'Known once the models are read',
 
   'effort.label': 'Effort',
-  'effort.chip': 'Effort: {effort}',
+  'effort.about': 'how long it thinks',
+  'effort.hintLine': '{level}: {hint}',
   'effort.default': 'Default',
   'effort.low': 'Low',
   'effort.medium': 'Medium',
   'effort.high': 'High',
   'effort.xhigh': 'Extra high',
   'effort.max': 'Max',
+  'effort.default.hint': 'the model’s own level',
+  'effort.low.hint': 'answers quickly and thinks little; uses the least of the limit',
+  'effort.medium.hint': 'thinks before each step; a balance of speed and care',
+  'effort.high.hint': 'thinks longer on each step; slower, uses more of the limit',
+  'effort.xhigh.hint': 'thinks longer still, for hard problems; uses much of the limit',
+  'effort.max.hint': 'thinks as long as it needs; the slowest, uses the most of the limit',
+  'effort.notFor': '{model} does not have this level',
   'effort.capped': '{level}, capped',
   'effort.ultracode': 'Ultracode',
   'effort.ultracode.hint': 'Plans big tasks as workflows',
+  'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',
   'effort.ultracode.off': 'Not available for this model',
+  'effort.ultracode.unknown': 'Known once the models are read',
 });

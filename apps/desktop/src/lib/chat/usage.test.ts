@@ -141,18 +141,19 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(meter()).toContain('3k / 200k');
   });
 
-  it('says the figure in its words, short in a narrow composer, and the tokens in its tooltip', () => {
+  it('says the figure, short in a narrow composer, and what is left and the tokens in its tooltip', () => {
     const t = i18n.t;
     const use = (contextTokens: number, contextWindow: number | null = 200_000): ContextUse => {
       const u = contextUse({ contextTokens, contextWindow, contextAt: 1 }, null);
       if (!u) throw new Error('no use');
       return u;
     };
-    expect(meterWords(use(42_000), false, false, t)).toBe('42k / 200k');
-    expect(meterWords(use(42_000), false, true, t)).toBe('21%');
-    expect(meterWords(use(42_000, null), false, false, t)).toBe('42k');
-    expect(meterWords(use(170_000), true, false, t)).toBe('15% context left');
-    expect(meterWords(use(170_000), true, true, t)).toBe('85%');
+    expect(meterWords(use(42_000), false, t)).toBe('42k / 200k');
+    expect(meterWords(use(42_000), true, t)).toBe('21%');
+    expect(meterWords(use(42_000, null), false, t)).toBe('42k');
+    // Low, the figure stays (in amber); what is left leads its tooltip.
+    expect(meterWords(use(170_000), false, t)).toBe('170k / 200k');
+    expect(meterWords(use(170_000), true, t)).toBe('85%');
     // A report names where the CLI compacts.
     const reported = contextUse(
       { contextTokens: null, contextWindow: null, contextAt: null },

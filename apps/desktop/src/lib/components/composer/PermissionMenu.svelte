@@ -1,18 +1,16 @@
 <script lang="ts">
-  // The permission chip and its menu: the modes in their words
-  // with what each does, and in a chat Bypass after a divider. A mode that cannot be had stays in
-  // the menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is not
-  // opted in opens the dialog with it; New chat never offers it.
-  import { Button, Menu, Tip } from '$lib/components/ui';
-  import { Shield, ShieldOff } from '$lib/components/ui/icons';
+  // The permission plate and its menu: the modes in their words with what each does, and in a chat
+  // Bypass in a group of its own, "This chat only". A mode that cannot be had stays in the menu with
+  // the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is not opted in
+  // opens the dialog with it; New chat never offers it. While it is on, the plate is a calm amber.
+  import { Menu, Plate, Tip } from '$lib/components/ui';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
   import { autoAvailable, modelTitle } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modeOff } from '$lib/policy/model';
   import { BYPASS_MODE, PERMISSION_MODES, type ChatMode, type ModelInfo } from '$lib/runtime/types';
-  import { Cut } from './cut.svelte';
-  import { composerWidth, NARROW } from './width';
+  import { besideField } from './width';
 
   let {
     mode,
@@ -27,7 +25,7 @@
     onpick,
     onbypass,
   }: {
-    /** The mode the chip shows (what runs, or the pick on its way). */
+    /** The mode the plate shows (what runs, or the pick on its way). */
     mode: string;
     /** The model's catalog row, when known (Auto needs a model that has it). */
     model: ModelInfo | null;
@@ -35,7 +33,7 @@
     autoPolicy?: boolean;
     /** The chat's Bypass row; null: New chat, which never offers it. */
     bypass?: BypassRow | null;
-    /** New chat: why it asks first though Auto was wanted (the chip's tooltip). */
+    /** New chat: why it asks first though Auto was wanted (the plate's tooltip). */
     off?: 'policy' | 'model' | null;
     pending?: boolean;
     later?: boolean;
@@ -47,12 +45,14 @@
   } = $props();
 
   const t = i18n.t;
+  /** Upwards the menu opens over the composer's field, at the plate's left; downwards under the plate. */
+  const beside = besideField();
+  let plate = $state<HTMLButtonElement | null>(null);
+  let over = $derived(side === 'top' ? beside(plate) : undefined);
   let bypassed = $derived(mode === BYPASS_MODE);
   let label = $derived(modeName(mode, t));
-  const width = composerWidth();
-  /** The chip shows its icon only, or less of its name than it has: its name is in its tooltip. */
-  let narrow = $derived(width() < NARROW.mode);
-  const cut = new Cut();
+  /** The plate shows less of its name than it has: its name is in its tooltip. */
+  let cut = $state(false);
 
   function reason(kind: 'policy' | 'model' | null): string | undefined {
     if (kind === 'policy') return t('mode.off.policy');
@@ -65,7 +65,7 @@
     return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
   }
 
-  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (narrow || cut.value ? label : '')));
+  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (cut ? label : '')));
 
   function pick(value: string): void {
     if (value !== BYPASS_MODE) onpick(value as ChatMode);
@@ -79,31 +79,28 @@
     {#snippet child({ props })}
       <Tip text={tip}>
         {#snippet children({ props: tip })}
-          <Button
+          <Plate
             {...props}
             {...tip}
-            variant="ghost"
-            size="chip"
-            icon={bypassed ? ShieldOff : Shield}
+            bind:ref={plate}
+            bind:cut
             chevron
+            tone={bypassed ? 'attention' : undefined}
+            {later}
             busy={pending}
-            class="min-w-0 shrink @max-[500px]/composer:shrink-0"
+            class="max-w-[180px] shrink"
             aria-label={t('mode.chip', { mode: label })}
             data-chip="mode"
             data-mode-chip={bypassed ? 'bypass' : undefined}
           >
-            <span
-              class={['min-w-0 truncate @max-[500px]/composer:sr-only', bypassed && 'text-attention']}
-              {@attach cut.attach}
-            >
-              {label}
-            </span>
-          </Button>
+            {label}
+          </Plate>
         {/snippet}
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={300} {side} align="start" label={t('mode.label')}>
+  <Menu.Content width={300} {over} {side} offset={6} align="start" label={t('mode.label')}>
+    <Menu.Label>{t('mode.label')}</Menu.Label>
     <Menu.Picks value={mode} onchange={pick}>
       {#each PERMISSION_MODES as m (m)}
         <Menu.Pick
@@ -116,10 +113,11 @@
       {/each}
       {#if bypass}
         <Menu.Divider />
+        <Menu.Label>{t('mode.thisChat')}</Menu.Label>
         <Menu.Pick
           value={BYPASS_MODE}
           why={bypass.kind === 'off' ? t(BLOCK_TEXT[bypass.reason]) : undefined}
-          detail={t('mode.bypass.hint')}
+          detail={t(bypass.kind === 'setup' ? 'mode.bypass.setup' : 'mode.bypass.hint')}
           tone="attention"
         >
           {t('mode.bypass')}

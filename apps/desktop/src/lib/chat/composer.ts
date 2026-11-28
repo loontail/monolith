@@ -489,4 +489,13 @@ export const EFFORT_LABEL: Readonly<Record<Effort, MessageKey>> = {
   max: 'effort.max',
 };
 
+/** What a level does, for the line under the effort switch. */
+export const EFFORT_HINT: Readonly<Record<Effort, MessageKey>> = {
+  low: 'effort.low.hint',
+  medium: 'effort.medium.hint',
+  high: 'effort.high.hint',
+  xhigh: 'effort.xhigh.hint',
+  max: 'effort.max.hint',
+};
+
 export { EFFORTS, PERMISSION_MODES };
