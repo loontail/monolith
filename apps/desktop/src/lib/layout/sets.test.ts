@@ -252,4 +252,19 @@ describe('storage', () => {
     const twice = restoreSets({ chatId: 'm1', sets: [{ chatId: 'm1', open: [file('a.rs')] }] }, known);
     expect(twice.parked).toEqual([]);
   });
+
+  it('joins New chat’s tabs to those of a chat on screen that is gone, its closed ones too', () => {
+    let sets = opened(showNewSet(emptySets()), file('notes.md'), file('old.md'));
+    sets = withShown(sets, closeTabs(sets.shown, [file('old.md').id]));
+    sets = opened(showChatSet(sets, 'm9'), file('a.rs'), git(P));
+    expect(sets.parked.map((s) => s.chatId)).toEqual([null]);
+    // m9 is archived by the next start: its set is New chat's now, and New chat's own joins it.
+    const back = sound(round(sets));
+    expect(back.shown.chatId).toBeNull();
+    expect(names(back)).toEqual(['new', 'a.rs', 'git', 'notes.md']);
+    // The tab that was on screen still is; New chat's join behind it.
+    expect(back.shown.active).toBe(gitId(P));
+    expect(back.shown.closed.map((t) => t.title)).toEqual(['old.md']);
+    expect(back.parked).toEqual([]);
+  });
 });

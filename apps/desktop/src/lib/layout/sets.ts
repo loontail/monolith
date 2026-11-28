@@ -12,6 +12,7 @@ import {
   closeTabs,
   dropChat,
   emptyStrip,
+  MAX_CLOSED,
   NEW_TAB,
   openTab,
   restore,
@@ -150,6 +151,10 @@ export function leaveChatSet(sets: TabSets, id: SessionId): TabSets {
   return left.shown.chatId === id ? showNewSet(left) : left;
 }
 
+/** `tabs` open in `s` behind its own tabs, none of them coming on screen. */
+const joinTabs = (s: Strip, tabs: readonly TabRef[]): Strip =>
+  tabs.reduce((d, t) => openTab(d, t, { keep: !t.preview, background: true }), s);
+
 /**
  * A chat that is gone takes its set along: the tabs `stays` names (unsaved edits) wait in New
  * chat's set, the others close.
@@ -161,7 +166,7 @@ export function dropChatSet(sets: TabSets, id: SessionId, stays: (id: string) =>
   const rest: TabSets = { ...left, parked: left.parked.filter((s) => s !== own) };
   const kept = own.open.filter((t) => stays(t.id));
   if (kept.length === 0) return rest;
-  const into = (s: Strip) => kept.reduce((d, t) => openTab(d, t, { keep: !t.preview, background: true }), s);
+  const into = (s: Strip) => joinTabs(s, kept);
   if (rest.shown.chatId === null) return withShown(rest, into(rest.shown));
   const draft = rest.parked.find((s) => s.chatId === null);
   return {
@@ -202,12 +207,13 @@ export function storableSets(sets: TabSets): StoredSets {
 /**
  * The sets read back from storage. A record of one strip, as an earlier version kept it, is the set
  * on screen. A waiting set of a chat that is gone or archived is left out; the one on screen keeps
- * its tabs in New chat's place (strip.ts `restore`).
+ * its tabs in New chat's place (strip.ts `restore`), and New chat's own tabs, open and closed, join
+ * them there.
  */
 export function restoreSets(raw: unknown, known: Known): TabSets {
   const k = { chats: [...known.chats], projects: [...known.projects] };
   const chats = new Set(k.chats);
-  const shown = restore(raw, k);
+  let shown = restore(raw, k);
   const value =
     raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const seen = new Set<SessionId | null>([shown.chatId]);
@@ -216,9 +222,22 @@ export function restoreSets(raw: unknown, known: Known): TabSets {
     const chat = item !== null && typeof item === 'object' ? (item as Record<string, unknown>).chatId : null;
     if (typeof chat === 'string' && !chats.has(chat)) continue;
     const s = restore(item, k);
+    // There is one New chat: its waiting set joins the one on screen when that is New chat's.
+    if (s.chatId === null && shown.chatId === null) {
+      shown = mergeSets(shown, s);
+      continue;
+    }
     if (seen.has(s.chatId)) continue;
     seen.add(s.chatId);
     parked.push(s);
   }
   return { shown, parked };
+}
+
+/** `from`'s tabs join `into`'s behind its own: the open ones open, the closed ones can come back. */
+function mergeSets(into: Strip, from: Strip): Strip {
+  const joined = joinTabs(into, from.open);
+  const here = new Set([...joined.open, ...joined.closed].map((t) => t.id));
+  const closed = [...joined.closed, ...from.closed.filter((t) => !here.has(t.id))].slice(0, MAX_CLOSED);
+  return { ...joined, closed };
 }
