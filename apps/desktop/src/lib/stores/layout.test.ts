@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composerProject } from '$lib/chats';
 import type { SessionListItem_Serialize } from '$lib/ipc/bindings';
 import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
+import { SETS_KEY } from '$lib/layout/sets';
 import { CHAT_TAB, gitId, INBOX_TAB, MAX_TABS, NEW_TAB, targetId } from '$lib/layout/strip';
 import { chat, project } from '$lib/testing';
 import { AppStore, type AppApi, type Lists } from './app.svelte';
@@ -676,7 +677,7 @@ describe('storage', () => {
     expect(again.active.id).toBe(file('a.rs').id);
   });
 
-  it('a reload brings back every chat’s tabs, and reads the one strip an earlier version stored', () => {
+  it('a reload brings back every project’s tabs, and reads once what an earlier version stored', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m1', 'p1');
@@ -704,14 +705,36 @@ describe('storage', () => {
         { chatId: 'm3', open: [file('a.rs'), file('b.rs')].map((t) => ({ ...t, projectId: 'p1' })) },
       ],
     };
-    const joined = make(memory({ [LAYOUT_KEY]: JSON.stringify(perChat) })).store;
+    const kept = memory({ [LAYOUT_KEY]: JSON.stringify(perChat) });
+    const joined = make(kept).store;
     expect(ids(joined)).toEqual([CHAT_TAB, file('b.rs').id, file('a.rs').id]);
     joined.showChat('m3', 'p1');
     expect(ids(joined)).toEqual([CHAT_TAB, file('b.rs').id, file('a.rs').id]);
     joined.showChat('m2', 'p2');
     expect(ids(joined)).toEqual([CHAT_TAB, gitId('p2')]);
-    // Written back as one set per project.
+    // Written back as one set per project, and the earlier version's fields are gone.
     joined.flush();
+    const raw = kept.getItem(LAYOUT_KEY) ?? 'null';
+    const written = JSON.parse(raw) as Record<string, unknown>;
+    const sets = (written[SETS_KEY] as { sets: { projectId: string; chatId: string | null }[] }).sets;
+    expect(sets.map((x) => [x.projectId, x.chatId])).toEqual([
+      ['p2', 'm2'],
+      ['p1', 'm3'],
+    ]);
+    for (const key of ['chatId', 'open', 'active', 'recent', 'closed', 'sets'])
+      expect(written, key).not.toHaveProperty(key);
+    // Read again, the same tabs come back from the new key alone.
+    const read = make(memory({ [LAYOUT_KEY]: raw })).store;
+    expect(read.chatId).toBe('m2');
+    expect(ids(read)).toEqual([CHAT_TAB, gitId('p2')]);
+    read.showChat('m3', 'p1');
+    expect(ids(read)).toEqual([CHAT_TAB, file('b.rs').id, file('a.rs').id]);
+    // An old field beside the new key is never merged again.
+    const both = { ...written, chatId: 'm1', open: [{ ...file('c.rs'), projectId: 'p1' }] };
+    const twice = make(memory({ [LAYOUT_KEY]: JSON.stringify(both) })).store;
+    expect(ids(twice)).toEqual([CHAT_TAB, gitId('p2')]);
+    twice.showChat('m1', 'p1');
+    expect(ids(twice)).toEqual([CHAT_TAB, file('b.rs').id, file('a.rs').id]);
   });
 
   it('a project that is removed takes its own tabs along; only edits the user keeps join the tabs on screen', () => {

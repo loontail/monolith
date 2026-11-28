@@ -348,11 +348,29 @@ describe('an earlier version’s sets, one per chat', () => {
     expect(fresh.before).toEqual({ chatId: 'm1', tab: CHAT_TAB });
   });
 
-  it('leave out a waiting set of a chat that is gone; on screen its tabs stay at New chat', () => {
+  it('leave out a waiting set of a chat that is gone; on screen its tabs stay at its project’s New chat', () => {
+    // m9 is archived: it is not among the chats, yet its project is known.
     const old = { ...strip('m9', [file('a.rs')]), sets: [strip('m7', [file('z.rs')]), strip('m1', [])] };
     const back = sound(restoreSets(old, known));
-    expect(back.shown).toMatchObject({ projectId: Q, chatId: null });
+    expect(back.shown).toMatchObject({ projectId: P, chatId: null });
     expect(names(back)).toEqual(['new', 'a.rs']);
     expect(allTabs(back).map((t) => t.title)).toEqual(['a.rs']);
+    expect(back.parked).toEqual([]);
+    // Closing New chat goes back to the chat that showed before.
+    expect(back.before).toEqual({ chatId: 'm1', tab: CHAT_TAB });
+    // A chat of no project the app knows: its tabs stay at the composer's project's New chat.
+    const lost = sound(
+      restoreSets({ ...strip('m9', [file('x.rs', Q)]) }, { ...known, projectOf: () => 'p9' }),
+    );
+    expect(lost.shown).toMatchObject({ projectId: Q, chatId: null });
+    expect(names(lost)).toEqual(['new', 'x.rs']);
+    // A chat that is there, of a project that is not, heads no set.
+    const moved = sound(
+      restoreSets(strip('m1', [file('x.rs', Q)]), {
+        ...known,
+        projectOf: (id) => (id === 'm1' ? 'p9' : projectOf(id)),
+      }),
+    );
+    expect(moved.shown).toMatchObject({ projectId: Q, chatId: null });
   });
 });

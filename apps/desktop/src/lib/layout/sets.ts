@@ -316,10 +316,12 @@ function readSets(kept: Raw, known: SetsKnown): TabSets {
  * An earlier version's record: the set on screen (its own fields) and the others (`sets`), one per
  * chat and one of New chat, the last shown first. A chat's set joins its project's, New chat's the
  * composer's project's, the more recent leading (`mergeSets`); a set of a chat that is gone or
- * archived is left out, unless it was on screen: then New chat's place keeps its tabs.
+ * archived is left out, unless it was on screen: then its project's New chat keeps its tabs (the
+ * composer's project's when the chat's project is not known either).
  */
 function migrate(value: Raw, known: SetsKnown): TabSets {
   const chats = new Set(known.chats);
+  const projects = new Set(known.projects);
   const items = [value, ...(Array.isArray(value.sets) ? value.sets.slice(0, MAX_STORED_SETS) : [])];
   const groups = new Map<ProjectId | null, Strip>();
   const heads: Before[] = [];
@@ -327,9 +329,14 @@ function migrate(value: Raw, known: SetsKnown): TabSets {
     const chat = text(record(item)?.chatId);
     if (i > 0 && chat !== null && !chats.has(chat)) return;
     const read = restore(item, { chats: known.chats, projects: known.projects });
-    const projectId = read.chatId === null ? known.composer : known.projectOf(read.chatId);
-    const s: Strip = { ...read, projectId };
-    if (read.chatId !== null) heads.push({ chatId: read.chatId, tab: read.active });
+    // The stored chat's project, an archived chat's too: the set on screen stays in its project.
+    const owner = chat === null ? null : known.projectOf(chat);
+    const ours = owner !== null && projects.has(owner);
+    const projectId = ours ? owner : known.composer;
+    // A chat of a project that is not known heads no set of another project.
+    const head = ours ? read.chatId : null;
+    const s: Strip = { ...showHead(read, head, { stay: true }), projectId };
+    if (head !== null) heads.push({ chatId: head, tab: s.active });
     const there = groups.get(projectId);
     groups.set(projectId, there ? mergeSets(there, s) : s);
   });
