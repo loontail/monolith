@@ -290,11 +290,15 @@ export function hiddenFocus(page) {
     const controls = document.querySelectorAll(
       'button, a[href], input, select, textarea, summary, [tabindex], [contenteditable="true"]',
     );
+    // The ring shows only where the keys moved the focus (lib/keys/modality.ts): as if they had.
+    const keyed = document.documentElement.hasAttribute('data-keys');
+    document.documentElement.setAttribute('data-keys', '');
     for (const el of controls) {
       if (!el.isConnected || el.tabIndex < 0 || el.closest('[inert]') || el.getClientRects().length === 0) continue;
       // Editors, terminals and documents have focus of their own (a caret); a handle shows a line
       // (2.10). The text of an editor that cannot be edited has no caret: it needs a ring.
-      const caret = el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false';
+      const caret =
+        (el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false') || el.matches('[data-inline-input]');
       if (caret || el.closest('.xterm, iframe') || el.matches('.cursor-col-resize, .cursor-row-resize')) continue;
       document.activeElement?.blur?.();
       const before = look(el);
@@ -327,8 +331,11 @@ export function hiddenFocus(page) {
         if (a.underline !== was.underline && a.underline.includes('underline')) other = true;
         best = Math.max(best, contrast(a.ground, was.ground));
       });
-      if (!other && best < 3) report(el, best === 1 ? 'nothing changes' : `a change of ${best.toFixed(1)}:1`);
+      // A text field has its caret: its border steps up from the edge to the focus colour, no more.
+      const least = el.matches('input, textarea') ? 1.4 : 3;
+      if (!other && best < least) report(el, best === 1 ? 'nothing changes' : `a change of ${best.toFixed(1)}:1`);
     }
+    if (!keyed) document.documentElement.removeAttribute('data-keys');
     document.activeElement?.blur?.();
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== still);
     return [...found].map(([key, v]) => `${key} "${v.name}" (${v.count}x)`);

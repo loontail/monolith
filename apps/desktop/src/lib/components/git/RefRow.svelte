@@ -125,9 +125,9 @@
 {/snippet}
 
 <style>
-  /* The list has the focus, the row the ring. */
-  :global([role='listbox']:focus-visible) .row[data-cursor] {
-    outline: 2px solid var(--primary);
+  /* The list has the focus of the keys, the row the ring. */
+  :global(:root[data-keys] [role='listbox']:focus-visible) .row[data-cursor] {
+    outline: 1px solid var(--focus);
     outline-offset: -2px;
   }
 </style>

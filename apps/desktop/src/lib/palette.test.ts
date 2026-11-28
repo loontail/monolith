@@ -249,6 +249,20 @@ describe('contrast', () => {
     }
   });
 
+  it('the focus is a step over a field’s edge on every ground, and never the text colour', () => {
+    const token = /^var\(--([a-z-]+)\)$/.exec(DERIVED.focus ?? '')?.[1] as keyof Tokens | undefined;
+    expect(token).toBeDefined();
+    for (const theme of themes) {
+      const t = TOKENS[theme];
+      const focus = t[token as keyof Tokens];
+      expect([focus === t.fg, focus === t.primary], theme).toEqual([false, false]);
+      for (const [name, ground] of Object.entries(grounds(t)))
+        expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThan(
+          contrast(rgb(t.edge), ground),
+        );
+    }
+  });
+
   it('a selected row is seen on its surface, and more than a hovered one', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];

@@ -93,7 +93,7 @@
     <div
       id="{id}-card"
       data-card
-      class="overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-fg [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
+      class="overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
     >
       {@render children()}
     </div>

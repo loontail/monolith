@@ -1,9 +1,10 @@
 <script lang="ts">
   // The header of a chat: its title (a fork that kept its parent's says so, as its tab does), renamed
-  // in place with F2, a double click or the menu, the branch of its worktree, its account and the chat
-  // menu. The four panel buttons are the shell's.
-  import { tick, untrack } from 'svelte';
-  import { Input, Tip } from '$lib/components/ui';
+  // in place with F2, a double click or the menu (the text itself takes the caret, at its end; the
+  // bar is its place), the branch of its worktree, its account and the chat menu. The four panel
+  // buttons are the shell's.
+  import { untrack } from 'svelte';
+  import { InlineInput, inlinePlace, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -34,7 +35,6 @@
   const edit = new TitleEdit();
   /** The title when the edit began: what an unchanged draft is. */
   let was = '';
-  let field: HTMLInputElement | null = $state(null);
 
   let title = $derived(session?.title ?? chat.session.title);
   let shown = $derived(plainTitle(title));
@@ -46,13 +46,10 @@
   let worktree = $derived(worktrees.get(worktreeId));
   let removed = $derived(!!worktree?.removedAt);
 
-  async function rename(): Promise<void> {
-    if (!sessions.available) return;
+  function rename(): void {
+    if (!sessions.available || edit.editing) return;
     was = title;
     edit.begin(title);
-    await tick();
-    field?.focus();
-    field?.select();
   }
 
   async function save(): Promise<void> {
@@ -78,34 +75,32 @@
     // Beside a page the keys are the column's that has the focus.
     if (layout.active.kind !== 'chat' && !at?.closest('[data-center-view="chat"]')) return;
     event.preventDefault();
-    void rename();
+    rename();
   }
 </script>
 
 <svelte:window {onkeydown} />
 
 <HeaderBar>
-  {#if edit.editing}
-    <Input
-      bind:ref={field}
-      bind:value={edit.draft}
-      size="xs"
-      class="-ml-[7px] max-w-[480px]"
-      aria-label={t('shell.chat.title')}
-      maxlength={200}
-      onkeydown={fieldKeys}
-      onblur={() => void save()}
-    />
-  {:else}
-    <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename it, too) -->
-    <span
-      class={cn('min-w-10 truncate', shown ? 'font-semibold' : 'text-muted')}
-      ondblclick={() => void rename()}
-      data-chat-title
-    >
+  <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename it, too) -->
+  <span
+    class={cn('min-w-10 truncate', shown || edit.editing ? 'font-semibold' : 'text-muted')}
+    ondblclick={rename}
+    {@attach (title) => inlinePlace(title.closest<HTMLElement>('[data-header]') ?? title)}
+    data-chat-title
+  >
+    {#if edit.editing}
+      <InlineInput
+        bind:value={edit.draft}
+        aria-label={t('shell.chat.title')}
+        maxlength={200}
+        onkeydown={fieldKeys}
+        onblur={() => void save()}
+      />
+    {:else}
       {shown ? chatTitle(chat) : t('shell.tab.new')}
-    </span>
-  {/if}
+    {/if}
+  </span>
   {#if worktree}
     <Tip text={removed ? t('shell.chat.worktreeRemoved') : worktree.path}>
       {#snippet children({ props })}
@@ -125,6 +120,6 @@
   {/if}
   {#snippet end()}
     <AccountChip sessionId={chat.session.id} />
-    <ChatMenu {chat} {session} rename={() => void rename()} />
+    <ChatMenu {chat} {session} {rename} />
   {/snippet}
 </HeaderBar>

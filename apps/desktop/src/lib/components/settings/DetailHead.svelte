@@ -1,12 +1,13 @@
 <script lang="ts">
   // The head of a thing in Settings: its picture, its name and what it is,
   // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
-  // Renaming edits the name in place, at its size, the line under it staying: Enter or leaving it
-  // saves, Esc keeps the old one. What is wrong with the new one, or why it was not saved, stands in
-  // the place of that line, and the field stays open with it, also when the focus left it. After Enter
-  // or Esc the focus goes back to what started it (the list's row, or the menu's button).
-  import { tick, type Snippet } from 'svelte';
-  import { fullText, IconButton, Input, Menu, Pressable } from '$lib/components/ui';
+  // Renaming edits the name in place: a double click on it, F2 or the menu make the name itself take
+  // the caret, at its end, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
+  // it was not saved, stands in the place of that line, and the field stays open with it, also when
+  // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
+  // the menu's button).
+  import type { Snippet } from 'svelte';
+  import { fullText, IconButton, InlineInput, inlinePlace, Menu, Pressable } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -43,7 +44,6 @@
   const t = i18n.t;
   const id = $props.id();
 
-  let field = $state<HTMLInputElement | null>(null);
   let value = $state('');
   let problem = $state<string | null>(null);
   let saving = $state(false);
@@ -52,7 +52,8 @@
   /** What had the focus when renaming began. */
   let back: HTMLElement | null = null;
 
-  $effect(() => {
+  // Before the field comes and takes the focus.
+  $effect.pre(() => {
     if (!renaming) return;
     // A menu's row goes with the menu: its button stands for it.
     const active = document.activeElement;
@@ -62,14 +63,10 @@
         : null;
   });
 
-  $effect(() => {
+  $effect.pre(() => {
     if (!renaming || !rename) return;
     value = rename.value;
     problem = null;
-    void tick().then(() => {
-      field?.focus();
-      field?.select();
-    });
   });
 
   /** The field closes; after Enter or Esc the focus goes back, before the field is gone. */
@@ -132,22 +129,20 @@
   <span class="flex shrink-0">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
-      <!-- The name's own size and height, a line under it: nothing below moves. -->
-      <Input
-        bind:ref={field}
-        bind:value
-        bare="line"
-        size="page"
-        maxlength={rename.max}
-        spellcheck={false}
-        disabled={saving}
-        invalid={problem !== null}
-        aria-label={t('settings.state.name')}
-        aria-describedby={problem === null ? undefined : `${id}-problem`}
-        {onkeydown}
-        oninput={edited}
-        onblur={leave}
-      />
+      <!-- The name's own size and height: nothing below moves. The line is the field's place. -->
+      <div class="flex min-w-0 text-page" {@attach inlinePlace}>
+        <InlineInput
+          bind:value
+          maxlength={rename.max}
+          disabled={saving}
+          invalid={problem !== null}
+          aria-label={t('settings.state.name')}
+          aria-describedby={problem === null ? undefined : `${id}-problem`}
+          {onkeydown}
+          oninput={edited}
+          onblur={leave}
+        />
+      </div>
       <!-- The line under the name keeps its height; what is wrong takes its place. -->
       {#if problem !== null || sub !== undefined}
         <div class="grid min-h-[1lh] min-w-0 items-center">
@@ -161,7 +156,13 @@
         </div>
       {/if}
     {:else}
-      <h3 class="min-w-0 truncate text-page" use:fullText>{title}</h3>
+      <h3
+        class="min-w-0 truncate text-page"
+        ondblclick={rename ? () => (renaming = true) : undefined}
+        use:fullText
+      >
+        {title}
+      </h3>
       {#if sub !== undefined && mono}
         <Pressable
           class="flex min-w-0 text-left font-mono text-code text-muted select-text over:text-fg"

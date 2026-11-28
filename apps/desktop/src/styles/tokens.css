@@ -146,6 +146,9 @@
   --surface: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
+  /* What has the focus: the ring the keys show, a focused field's border. One step over a field's
+     edge, never the text colour. */
+  --focus: var(--fg-faint);
   --on-attention: #1c1303;
   --scrim: rgb(0 0 0 / 55%);
   /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */

@@ -382,7 +382,7 @@
     '@container/composer relative grid gap-2.5 rounded-md border border-edge surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors',
     // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
     // attach" in place of the draft and the row.
-    dragging ? 'border-dashed veil-hover' : 'focus-within:border-fg',
+    dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
   )}
   role="group"
   aria-label={label}

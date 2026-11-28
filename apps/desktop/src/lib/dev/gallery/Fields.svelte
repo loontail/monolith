@@ -5,6 +5,7 @@
     Field,
     FieldToggle,
     FilePick,
+    InlineInput,
     Input,
     SearchField,
     Select,
@@ -51,7 +52,7 @@
   <Input size="xs" class="w-[160px]" aria-label="Tiny" value="resize.rs" data-measure="input-xs" />
   <!-- A bare field is a strip's: the strip shows its focus. -->
   <div
-    class="flex h-[30px] w-[180px] items-center rounded-md border border-line px-2.5 focus-within:border-fg"
+    class="flex h-[30px] w-[180px] items-center rounded-md border border-line px-2.5 focus-within:border-focus"
   >
     <Input bare aria-label="Bare" placeholder="Find in page" />
   </div>
@@ -61,8 +62,10 @@
     aria-label="Bare, among controls"
     placeholder="or say what to do instead"
   />
-  <!-- A page's title renamed in place (a thing's head in Settings). -->
-  <Input bare="line" size="page" class="w-[220px]" aria-label="Title, renamed" value="Claude Personal" />
+  <!-- A page's title renamed in place (a thing's head in Settings): the text itself, at its size. -->
+  <div class="flex w-[220px] text-page">
+    <InlineInput aria-label="Title, renamed" value="Claude Personal" />
+  </div>
   <Input class="w-[220px]" aria-label="Address" value="localhost:5173">
     {#snippet leading()}<Globe size={16} class="shrink-0 text-muted" />{/snippet}
     {#snippet trailing()}<span class="text-label text-muted">Web</span>{/snippet}
@@ -125,7 +128,7 @@
   </span>
   <!-- A bare field's edge and focus are its card's. -->
   <span
-    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-fg"
+    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-focus"
   >
     <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
   </span>

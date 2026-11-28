@@ -58,7 +58,7 @@
   class={cn(
     'focus-inset flex h-7 min-w-0 items-center gap-[9px] rounded-sm pr-2 text-row select-none',
     selected ? 'bg-selected' : 'hover:bg-hover',
-    focused && 'outline-2 -outline-offset-2 outline-primary',
+    focused && 'focus-cursor',
     color,
     className,
   )}

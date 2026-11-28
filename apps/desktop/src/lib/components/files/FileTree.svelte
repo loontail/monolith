@@ -22,6 +22,7 @@
     Spinner,
     Tip,
     TreeRow,
+    type TreeRowProps,
   } from '$lib/components/ui';
   import { Link2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -205,6 +206,16 @@
 
   function entryAt(path: string): TreeEntry | null {
     return tree.folders.get(parentOf(path))?.entries.find((e) => e.name === nameOf(path)) ?? null;
+  }
+
+  /** The letter a row's name is coloured by: of git's changes, or of a file gone from the disk. */
+  function statusOf(entry: TreeEntry, path: string): TreeRowProps['status'] {
+    const at = markOf(root.path, path);
+    if (entry.isDir) {
+      const mark = marks.empty ? null : marks.folder(at);
+      return mark === 'added' ? 'A' : mark ? 'M' : null;
+    }
+    return entry.ghost ? 'D' : marks.empty ? null : marks.letter(at);
   }
 
   function statOf(path: string) {
@@ -738,19 +749,22 @@
       {/if}
     </div>
   {:else if row.kind === 'edit'}
-    {@const folder =
-      editing?.mode === 'newFolder' || (editing?.mode === 'rename' && !!entryAt(editing.path)?.isDir)}
+    {@const renamed = editing?.mode === 'rename' ? entryAt(editing.path) : null}
+    {@const folder = editing?.mode === 'newFolder' || !!renamed?.isDir}
+    <!-- A rename keeps the row's look: its ground and its name's colour stay while it is edited. -->
     <TreeRow
       depth={row.depth}
       kind={folder ? 'folder' : 'file'}
       name={nameValue}
+      status={renamed && editing?.mode === 'rename' ? statusOf(renamed, editing.path) : null}
+      ignored={!!renamed && (renamed.ignored || renamed.hidden)}
+      selected={editing?.mode === 'rename' && tree.selected.has(editing.path)}
       onclick={() => {}}
       data-tree-edit
     >
       {#snippet edit()}
         <NameBox
           bind:value={nameValue}
-          selectStem={editing?.mode === 'rename' && !folder}
           problem={nameError}
           oncommit={(name, leaving) => void commitName(name, leaving)}
           oncancel={cancelName}
@@ -760,10 +774,7 @@
     </TreeRow>
   {:else}
     {@const entry = row.entry}
-    {@const at = markOf(root.path, row.path)}
-    {@const folderMark = entry.isDir && !marks.empty ? marks.folder(at) : null}
-    {@const letter = entry.ghost ? 'D' : !entry.isDir && !marks.empty ? marks.letter(at) : null}
-    {@const status = entry.isDir ? (folderMark === 'added' ? 'A' : folderMark ? 'M' : null) : letter}
+    {@const status = statusOf(entry, row.path)}
     <Tip text={row.path} off={row.path === entry.name}>
       {#snippet children({ props })}
         <TreeRow
@@ -837,7 +848,7 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
-            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-inset"
+            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region"
             role="tree"
             tabindex={tree.focused && entries.some((r) => r.path === tree.focused) ? -1 : 0}
             aria-label={t('files.label', { folder: root.name })}
@@ -847,8 +858,9 @@
             {onfocusin}
             {onfocusout}
             onclick={(e) => {
-              // A click beside the rows selects nothing.
-              if (!(e.target as Element | null)?.closest('[data-file-row]')) tree.selected.clear();
+              // A click beside the rows selects nothing; one in the row being named is the name's.
+              if (!(e.target as Element | null)?.closest('[data-file-row], [data-tree-edit]'))
+                tree.selected.clear();
             }}
             oncontextmenucapture={oncontextmenu}
             data-tree-top

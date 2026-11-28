@@ -328,9 +328,33 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
     ]);
-    // The border of a focused field is the text colour, in any of the three forms.
+    // The border of a focused field is the focus colour, a step over its edge, in any of the three
+    // forms; not the text colour, which stands out like a frame.
     expect(
-      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!fg|primary)[a-z][\w-]*/g),
+      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!focus(?![\w-]))[a-z][\w-]*/g),
     ).toEqual([]);
+    expect(hits(components, /:focus\]:(?:border(?:-[trblxy])?|ring)-(?:fg|primary)(?![\w-])/g)).toEqual([]);
+  });
+
+  it('is ringed only where the keys moved it (lib/keys/modality.ts), never after a click', () => {
+    // Classes: an outline on a focus comes from a utility of theme.css or the `keys` variant.
+    expect(
+      hits(
+        components,
+        /(?<![\w:-])(?:group-|peer-)?focus-visible(?:\/[\w-]+)?:-?outline-(?!none|hidden)[\w-]+/g,
+      ),
+    ).toEqual([]);
+    // Rules: what draws an outline on `:focus-visible` says that the keys moved it.
+    const drawn = sources.flatMap(({ path, text }) =>
+      [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*:focus-visible[^{};]*)\{([^{}]*)\}/g)]
+        .filter(
+          (m) =>
+            /outline:(?!\s*none)/.test(m[2] as string) &&
+            (m[1] as string).replace(/:not\([^)]*\)/g, '').includes(':focus-visible') &&
+            !(m[1] as string).includes('[data-keys]'),
+        )
+        .map((m) => `${path}: ${(m[1] as string).trim()}`),
+    );
+    expect(drawn).toEqual([]);
   });
 });

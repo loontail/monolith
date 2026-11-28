@@ -618,6 +618,7 @@
             aria-multiselectable="true"
             aria-label={label}
             aria-activedescendant={active}
+            data-row-ring
             onscroll={(e) => {
               top = e.currentTarget.scrollTop;
               left = e.currentTarget.scrollLeft;
@@ -652,11 +653,7 @@
                   id="{id}-r{i}"
                   role="option"
                   aria-selected={picked(row)}
-                  class={[
-                    'absolute inset-x-0',
-                    i === cursor &&
-                      'group-focus-visible/diff:outline-2 group-focus-visible/diff:-outline-offset-2 group-focus-visible/diff:outline-primary',
-                  ]}
+                  class={['absolute inset-x-0', i === cursor && 'group-focus-visible/diff:focus-cursor']}
                   style="top: {PAD + (offsets[i] ?? 0)}px"
                   data-row={i}
                 >

@@ -19,6 +19,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-edge: var(--edge);
+  --color-focus: var(--focus);
   --color-fg: var(--fg);
   --color-nav: var(--fg-nav);
   --color-muted: var(--fg-muted);
@@ -109,6 +110,8 @@
 /* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
 @custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
 @custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
+/* The keys moved the focus last, not the pointer or a script (lib/keys/modality.ts). */
+@custom-variant keys (:root[data-keys] &);
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 @utility surface-ground {
@@ -184,6 +187,22 @@
 @utility focus-inset {
   &:focus-visible {
     outline-offset: -2px;
+  }
+}
+
+/* A row that stands for the focus of the list that has it (its `aria-activedescendant`, a tree's
+   cursor): the ring a focused row has, while the keys move it. */
+@utility focus-cursor {
+  :root[data-keys] & {
+    outline: 1px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A scroll region, or a box that takes the focus only so that its keys work: never a ring. */
+@utility focus-region {
+  &:focus-visible {
+    outline: none;
   }
 }
 
@@ -282,9 +301,22 @@
     outline: none;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--primary);
+  /* A quiet ring in the element's own corners, only where the keys moved the focus: a click, or a
+     script that moves it (a dialog's first button, a menu's row), shows none. */
+  :root[data-keys] :focus-visible {
+    outline: 1px solid var(--focus);
     outline-offset: 1px;
+  }
+
+  /* A list that names its focused row (`aria-activedescendant`) and marks that row itself
+     (`data-row-ring`: the row's `focus-cursor`, a pick list's lit row) has no ring of its own. While
+     it names none (the row is scrolled away, or there is none yet) it has one, as has a list whose
+     rows mark nothing but the selection. */
+  :root[data-keys] [data-row-ring][aria-activedescendant]:focus-visible {
+    outline: none;
+  }
+
+  :focus-visible {
     /* Room for the ring when the focus scrolls a control into view. */
     scroll-margin: 4px;
   }
@@ -384,17 +416,19 @@ html[data-pane-live] [data-overlay='popover'] {
     --primary-hover: Highlight;
     --on-primary: Canvas;
   }
-  :focus-visible {
+  :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant]) {
     outline: 2px solid CanvasText !important;
   }
-  [aria-selected='true']:not(:focus-visible),
-  [aria-pressed='true']:not(:focus-visible),
-  [aria-current]:not([aria-current='false'], :focus-visible) {
+  /* What is selected, pressed or current, unless the focus ring is drawn on it: a focus that the
+     keys did not move draws none, so there the mark stays. */
+  [aria-selected='true']:not(:root[data-keys] :focus-visible),
+  [aria-pressed='true']:not(:root[data-keys] :focus-visible),
+  [aria-current]:not([aria-current='false'], :root[data-keys] :focus-visible) {
     outline: 1px solid Highlight;
     outline-offset: -1px;
   }
   /* Over a button's own edge: twice as thick. */
-  [aria-pressed='true']:not(:focus-visible) {
+  [aria-pressed='true']:not(:root[data-keys] :focus-visible) {
     outline-width: 2px;
   }
   [data-mark],

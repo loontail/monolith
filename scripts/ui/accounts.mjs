@@ -374,11 +374,31 @@ export const scenes = {
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
+    // The caret stands at the end of the name: the new one replaces all of it.
+    await page.keyboard.press('Control+A');
     await page.keyboard.type('Claude Work');
     await page.keyboard.press('Enter');
     await pause(page, 400);
     await expectThat(page, 'a name that is taken is said', () =>
       document.querySelector('[data-detail-head] [role="alert"]')?.textContent?.includes('already') || 'it is not',
+    );
+  }),
+  // A double click on the name renames it as the menu does: the name is the field, the caret at its end.
+  ...accounts('accounts-rename-dblclick', '', async (page) => {
+    const name = await page.locator('[data-detail-head] h3').textContent();
+    await page.locator('[data-detail-head] h3').dblclick();
+    await page.locator('[data-detail-head] [data-inline-input]').waitFor();
+    await pause(page, 300);
+    await expectThat(
+      page,
+      'the name is the field, the caret at its end',
+      (was) => {
+        const el = document.activeElement;
+        if (!el?.matches('[data-detail-head] [data-inline-input]')) return `the focus is on ${el?.tagName}`;
+        if (el.value !== was) return `it says ${el.value}`;
+        return (el.selectionStart === el.value.length && el.selectionEnd === el.value.length) || 'the caret is not at the end';
+      },
+      name?.trim(),
     );
   }),
   ...accounts('accounts-sign-out', '', (page) => dots(page, 'Sign out')),

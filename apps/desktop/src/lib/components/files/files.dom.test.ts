@@ -255,6 +255,52 @@ describe('the tree’s Delete', () => {
   });
 });
 
+describe('the tree’s rename', () => {
+  afterEach(() => useWorkspace(workspaceBindings));
+
+  it('keeps the name being typed on a press in its row beside it, and the row its ground', async () => {
+    const renamed: string[][] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      fsRename: async (_root: string, from: string, to: string) => {
+        renamed.push([from, to]);
+        return { status: 'ok', data: null };
+      },
+    } as unknown as WorkspaceApi);
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => ({ status: 'ok', data: { entries: [entry('a.rs')], truncated: false } }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    await click('[data-file-row="a.rs"]');
+    await press('F2');
+    const row = $('[data-tree-edit]');
+    const field = $('[data-tree-edit] [data-inline-input]') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect(row.getAttribute('aria-selected')).toBe('true');
+    field.value = 'b';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    // Past the moment in which the field takes back a focus that a closing menu gave away.
+    await new Promise((done) => setTimeout(done, 350));
+    // A press the page does not take moves the focus to the row it is in, as the browser does.
+    const box = $('[data-tree-edit] [data-name-box]');
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+    box.dispatchEvent(down);
+    if (!down.defaultPrevented) row.focus();
+    box.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await settle();
+    expect(renamed).toEqual([]);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('b');
+    expect($('[data-tree-edit]').getAttribute('aria-selected')).toBe('true');
+  });
+});
+
 describe('the tree’s questions', () => {
   const NAME = 'invoice\u202etxt.exe';
   const SHOWN = 'invoice⟨U+202E⟩txt.exe';
