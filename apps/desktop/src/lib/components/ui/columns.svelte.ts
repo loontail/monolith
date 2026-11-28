@@ -41,8 +41,13 @@ function own(): Store | null {
 
 /** The widths that were dragged, of every table. */
 export class ColumnStore {
-  #tables = $state.raw<Readonly<Record<string, Widths>>>({});
-  #loaded = false;
+  /** What this run changed, over what was read; null until it changes something. */
+  #tables = $state.raw<Readonly<Record<string, Widths>> | null>(null);
+  /**
+   * What the storage had, read the first time a width is asked for. Not state: that is often from
+   * inside a derived value, which may not change state.
+   */
+  #read: Readonly<Record<string, Widths>> | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
   readonly #store: () => Store | null;
 
@@ -52,18 +57,14 @@ export class ColumnStore {
 
   /** A table's dragged widths. */
   of(table: string): Widths {
-    this.#load();
-    return this.#tables[table] ?? {};
+    return this.#all()[table] ?? {};
   }
 
   set(table: string, id: string, width: number): void {
-    this.#load();
-    const { [table]: before = {}, ...rest } = this.#tables;
+    const { [table]: before = {}, ...rest } = this.#all();
     // The table dragged last goes last, so the first ones give way.
     const kept = Object.entries(rest).slice(-(MOST - 1));
-    this.#tables = { ...Object.fromEntries(kept), [table]: { ...before, [id]: width } };
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.flush(), SAVE_MS);
+    this.#change({ ...Object.fromEntries(kept), [table]: { ...before, [id]: width } });
   }
 
   /** Writes now what waits to be written. */
@@ -72,36 +73,49 @@ export class ColumnStore {
     clearTimeout(this.#timer);
     this.#timer = null;
     try {
-      this.#store()?.setItem(COLUMNS_KEY, JSON.stringify({ v: 1, tables: this.#tables }));
+      this.#store()?.setItem(COLUMNS_KEY, JSON.stringify({ v: 1, tables: this.#all() }));
     } catch {
       // A full or closed storage: the widths last for this run.
     }
   }
 
-  #load(): void {
-    if (this.#loaded) return;
-    this.#loaded = true;
-    try {
-      const value: unknown = JSON.parse(this.#store()?.getItem(COLUMNS_KEY) ?? 'null');
-      const record = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-      if (record.v !== 1 || typeof record.tables !== 'object' || record.tables === null) return;
-      const tables: Record<string, Widths> = {};
-      for (const [table, widths] of Object.entries(record.tables as Record<string, unknown>)) {
-        if (typeof widths !== 'object' || widths === null) continue;
-        const numbers = Object.entries(widths).filter(
-          (e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]),
-        );
-        tables[table] = Object.fromEntries(numbers);
-      }
-      this.#tables = tables;
-    } catch {
-      // Unreadable: nothing was dragged.
-    }
+  #change(tables: Readonly<Record<string, Widths>>): void {
+    this.#tables = tables;
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.flush(), SAVE_MS);
   }
+
+  #all(): Readonly<Record<string, Widths>> {
+    return this.#tables ?? (this.#read ??= parse(this.#store()));
+  }
+}
+
+/** The record in the storage; what cannot be read is nothing dragged. */
+function parse(store: Store | null): Record<string, Widths> {
+  let value: unknown;
+  try {
+    value = JSON.parse(store?.getItem(COLUMNS_KEY) ?? 'null');
+  } catch {
+    return {};
+  }
+  const record = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  if (record.v !== 1 || typeof record.tables !== 'object' || record.tables === null) return {};
+  const tables: Record<string, Widths> = {};
+  for (const [table, widths] of Object.entries(record.tables as Record<string, unknown>)) {
+    if (typeof widths !== 'object' || widths === null) continue;
+    const numbers = Object.entries(widths).filter(
+      (e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]),
+    );
+    tables[table] = Object.fromEntries(numbers);
+  }
+  return tables;
 }
 
 /** The one of the app. */
 export const columnStore = new ColumnStore();
+
+// What the last moments dragged is written before the page goes.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => columnStore.flush());
 
 const clamp = (n: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, n)));
 
