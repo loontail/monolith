@@ -3,14 +3,14 @@
   // gutter left of the numbers (workspace/editor/blame.ts). The pointer over a line's "who" brings
   // its commit's card after 300 ms; a click opens the commit in the Git tab. The text's menu brings
   // the card of the caret's line with the focus in it, Open commit there. What keeps the lines
-  // from being told (no repository, a file git does not track, one too long, a failure) is a strip
-  // over the text, which stays editable.
+  // from being told (no repository, a file git does not track, one too long, lines git counts
+  // otherwise, a failure) is a strip over the text, which stays editable.
   import { untrack } from 'svelte';
   import { Button, Strip } from '$lib/components/ui';
   import { CircleX, Info } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import { gitApi, type BlameCommit, type GitError } from '$lib/git/api';
-  import { commitsOf, gitLineCount, keptLines } from '$lib/git/blame';
+  import { commitsOf, gitLinesOf, keptLines } from '$lib/git/blame';
   import { errorOf } from '$lib/git/errors';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -19,6 +19,7 @@
   import type { TabRef } from '$lib/layout/strip';
   import { type BlamedLine, blameGutter, blameLines, blameNow, blameSlot } from '$lib/workspace/editor/blame';
   import type { Buffer } from '$lib/workspace/editor/buffer';
+  import { kindOf } from '$lib/workspace/eol';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import BlameCard from '../git/BlameCard.svelte';
   import { FOLDER_TEXT } from './GitState.svelte';
@@ -89,18 +90,22 @@
   let got = $state.raw<Got>({ kind: 'reading' });
   let turn = 0;
 
-  /** git's lines laid on the editor's text: the saved one, and where each of its lines is now. */
+  /**
+   * git's lines laid on the editor's text: the saved one, and where each of its lines is now. A line
+   * of git's with a lone `\r` is several of the editor's, each told the same commit.
+   */
   function lay(commits: readonly (BlameCommit | null)[]): boolean {
     const saved = buffer.saved;
-    const count = gitLineCount(saved.lines, saved.line(saved.lines).text);
-    if (count !== commits.length) return false;
-    const before = Array.from({ length: count }, (_, i) => saved.line(i + 1).text);
+    const ends = Array.from(buffer.savedBreaks, (code) => kindOf(code) !== 'cr');
+    const of = gitLinesOf(saved.lines, saved.line(saved.lines).text, ends);
+    if (of.reduce((most, g) => Math.max(most, g + 1), 0) !== commits.length) return false;
+    const before = Array.from({ length: saved.lines }, (_, i) => saved.line(i + 1).text);
     const now = buffer.state.doc;
     const after = now.eq(saved) ? before : Array.from({ length: now.lines }, (_, i) => now.line(i + 1).text);
     const at = after === before ? before.map((_, i) => i + 1) : keptLines(before, after);
     const lines: BlamedLine[] = [];
-    commits.forEach((commit, i) => {
-      const line = at[i];
+    of.forEach((g, i) => {
+      const [commit, line] = [commits[g], at[i]];
       if (commit && line) lines.push({ line, commit, text: before[i] ?? '' });
     });
     buffer.apply({ effects: blameLines(lines, minute.now) });
@@ -125,9 +130,14 @@
         buffer.apply({ effects: blameLines([], minute.now) });
         return;
       }
-      // The file changed between its save and git's read: once more.
-      if (lay(commitsOf(r.data)) || attempt === 1) {
+      // The file changed between its save and git's read: once more; then it is said.
+      if (lay(commitsOf(r.data))) {
         got = { kind: 'ok' };
+        return;
+      }
+      if (attempt === 1) {
+        got = { kind: 'said', text: 'git.blame.unlaid' };
+        buffer.apply({ effects: blameLines([], minute.now) });
         return;
       }
     }
