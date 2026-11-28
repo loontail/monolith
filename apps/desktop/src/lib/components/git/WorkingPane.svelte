@@ -15,11 +15,10 @@
   import { Check, Minus, Pencil, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
-  import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, closeDiff, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { layout } from '$lib/stores';
   import { openFile as openTab } from '$lib/workspace/open';
   import CommitBlock from './CommitBlock.svelte';
   import FileList from './FileList.svelte';
@@ -77,11 +76,13 @@
   function open(entry: ChangeEntry, event: MouseEvent) {
     if (event.ctrlKey || event.metaKey) picked.toggle(entry);
     else if (event.shiftKey) picked.extend(entry, order);
+    // The second click of a double click: the first one did its part, the double click opens the file.
+    else if (event.detail > 1) return;
     else if (!entry.folder && shows(entry)) {
-      // The file that shows, again: its diff goes.
+      // The file that shows, again: its diff goes (a kept tab stays, with what it showed before).
       picked.clear();
       if (where === 'tab') repo.centre = null;
-      else layout.close(layout.active.id);
+      else closeDiff();
     } else {
       picked.only(entry);
       // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel.

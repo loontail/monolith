@@ -5,6 +5,7 @@ import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
+import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
@@ -65,8 +66,32 @@ export function openDiff(
     openCentre(projectId, repo, sourceOf(entry));
     return;
   }
-  git.setDiffSource(targetId('file', target), { kind: kindOf(entry), from: entry.from });
+  const id = targetId('file', target);
+  const open = layout.tabs.find((tab) => tab.id === id);
+  if (!open) before.delete(id);
+  else if (open.mode && open.mode !== 'diff') before.set(id, open.mode);
+  git.setDiffSource(id, { kind: kindOf(entry), from: entry.from });
   openFile(target, true, 'diff');
+}
+
+/** What a file's open tab showed before a row of Changes turned it to its Diff, by tab id. */
+const before = new Map<string, FileMode>();
+
+/**
+ * The Diff a row of Changes shows in the active tab goes again: a preview closes, a kept tab shows
+ * what it showed before (its text, its edits and its place stay), else what its file opens in.
+ */
+export function closeDiff(): void {
+  const tab = layout.active;
+  if (tab.kind !== 'file' || tab.mode !== 'diff') return;
+  const was = before.get(tab.id);
+  before.delete(tab.id);
+  if (tab.preview) {
+    layout.close(tab.id);
+    return;
+  }
+  const kind = defaultMode(tab.title, null, false);
+  layout.patch(tab.id, { mode: was ?? (kind === 'browser' ? 'edit' : kind) });
 }
 
 /** A file in conflict, in its view. */

@@ -28,8 +28,12 @@
   let list = $state<HTMLElement>();
   const selected = (e: ChangeEntry) => repo.centre !== null && sameSource(source(e), repo.centre.source);
   const open = (e: ChangeEntry) => repo.open(source(e));
-  /** A click on the file that shows again: the graph comes back. */
-  const toggle = (e: ChangeEntry) => {
+  /**
+   * A click on the file that shows again: the graph comes back. The second click of a double click
+   * leaves it be: the double click opens the file.
+   */
+  const toggle = (e: ChangeEntry, event: MouseEvent) => {
+    if (event.detail > 1) return;
     if (selected(e)) repo.centre = null;
     else open(e);
   };
