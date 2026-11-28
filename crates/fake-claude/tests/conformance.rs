@@ -775,6 +775,11 @@ const FAKE_ONLY: &[(&str, &str)] = &[
     ("event taskStarted taskType=local_workflow", "e8-workflow"),
     ("event taskStarted workflowName:string", "e8-workflow"),
     ("event taskEnded kind=workflow", "e8-workflow"),
+    // Its agents' progress as 2.1.331 reports it (the fake's workflow), and the phases its end
+    // carries: no recording has a workflow yet.
+    ("frame system/task_progress", "e8-workflow"),
+    ("event taskProgress", "e8-workflow"),
+    ("event taskEnded workflow", "e8-workflow"),
     ("frame user tool_use_result.runId", "e8-workflow"),
     ("frame user tool_use_result.scriptPath", "e8-workflow"),
     ("frame user tool_use_result.summary", "e8-workflow"),
