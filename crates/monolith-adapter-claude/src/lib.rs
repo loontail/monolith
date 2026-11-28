@@ -97,6 +97,9 @@ mod source_scan;
 pub mod stage;
 pub mod stream;
 pub mod structured;
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod test_fixtures;
 pub mod tools;
 pub mod trust;
 pub mod vendor;

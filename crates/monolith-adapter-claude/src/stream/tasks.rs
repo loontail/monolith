@@ -775,7 +775,7 @@ mod tests {
         let mut m = mapper();
         let mut started = None;
         let mut ended = None;
-        for l in include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson").lines() {
+        for l in crate::test_fixtures::recording("b3-background").lines() {
             let r: Value = serde_json::from_str(l).unwrap();
             if r["dir"] != "out" || !r["line"].is_object() {
                 continue;

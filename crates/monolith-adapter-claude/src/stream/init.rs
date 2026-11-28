@@ -308,7 +308,7 @@ mod tests {
     /// fixture's is `Claude <Plan>` (the plan itself is replaced there).
     #[test]
     fn the_plans_display_name_gives_its_plain_word() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let text = &crate::test_fixtures::recording("a1-control");
         let reply: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
         let account = &reply["line"]["response"]["response"]["account"];
         let real = account["subscriptionType"].as_str().unwrap();

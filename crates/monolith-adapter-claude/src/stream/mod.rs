@@ -813,7 +813,7 @@ mod tests {
     fn paths_with_account_ids_reach_no_event() {
         use crate::structured::ControlSubtype;
         assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != "file_suggestions"));
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/c6-suggestions.ndjson");
+        let text = &crate::test_fixtures::recording("c6-suggestions");
         assert!(text.contains("synced"), "the fixture has the paths");
         let mut m = mapper();
         let mut answers = 0;

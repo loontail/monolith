@@ -640,7 +640,7 @@ mod tests {
     /// like the published one is none.
     #[test]
     fn commands_that_change_while_skills_load_are_one_event() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let text = &crate::test_fixtures::recording("a1-control");
         let mut m = crate::stream::StreamMapper::new(monolith_core::SessionId::new("s1"));
         let mut fold = CommandFold::default();
         let mut now = 0;
@@ -685,7 +685,7 @@ mod tests {
     /// The whole real `/` list (a1-control:2): 57 commands, each with its origin.
     #[test]
     fn the_real_command_list_maps_to_its_origins() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let text = &crate::test_fixtures::recording("a1-control");
         let reply: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
         let list = crate::stream::commands(reply["line"]["response"]["response"].get("commands"));
         assert_eq!(list.len(), 57);
