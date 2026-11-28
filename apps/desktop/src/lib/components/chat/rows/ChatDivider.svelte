@@ -1,8 +1,10 @@
 <script lang="ts">
   // A divider of the conversation: the context was compacted, the chat goes on in another account,
-  // its history is a parent's up to here, a summary of it started another chat, or a summary of
-  // another chat started this one.
-  import { Button, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
+  // its history is a parent's up to here (it forked), a summary of it started another chat, or a
+  // summary of another chat started this one. Those that name a chat are one centred line between
+  // the rules: the fork's sign, the words, the chat's title as a quiet link cut to fit, the time.
+  import { Button, Divider, ErrorState, fullText, LoadingState, Pressable } from '$lib/components/ui';
+  import { GitFork } from '$lib/components/ui/icons';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -29,21 +31,24 @@
         ? { id: divider.item.sessionId, title: divider.item.title, at: divider.item.at }
         : null,
   );
+  /** The words of each, and whether its time stands after them. */
   const WORDS = {
-    branched: 'divider.forked',
-    handedOff: 'divider.handedOff',
-    handedFrom: 'divider.handedFrom',
+    branched: { key: 'divider.forked', time: true },
+    handedOff: { key: 'divider.handedOff', time: true },
+    handedFrom: { key: 'divider.handedFrom', time: false },
   } as const;
-  // "Forked from {title}, 19:42": the words around the title, which is a link.
+  // "Forked from {title}": the words around the title, which is a link; then "· 19:42".
   let parts = $derived.by(() => {
     if (!link) return null;
     const kind = divider.kind === 'branched' || divider.kind === 'handedFrom' ? divider.kind : 'handedOff';
-    const words = t(WORDS[kind], {
-      title: '\u0000',
-      time: formatStamp(link.at),
-    });
-    const [before = '', after = ''] = words.split('\u0000');
-    return { before, after, title: plainTitle(link.title) || t('shell.tab.new') };
+    const [before = '', after = ''] = t(WORDS[kind].key, { title: '\u0000' }).split('\u0000');
+    return {
+      before: before.trimEnd(),
+      after: after.trimStart(),
+      title: plainTitle(link.title) || t('shell.tab.new'),
+      time: WORDS[kind].time ? formatStamp(link.at) : null,
+      fork: kind === 'branched',
+    };
   });
 </script>
 
@@ -85,16 +90,32 @@
     {/if}
   {:else if parts && link}
     {@const target = link.id}
+    <!-- The words and the time never wrap; the title gives way, whole in its tooltip. -->
     <div
       class="flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line"
+      data-measure="chat-divider"
     >
-      <span class="min-w-0 text-center wrap-anywhere">
-        {parts.before}{#if target !== null}<Pressable
-            class="inline rounded-xs text-fg underline decoration-muted underline-offset-3"
+      <span class="flex max-w-[min(100%,36rem)] min-w-0 items-center gap-1.5 whitespace-nowrap">
+        {#if parts.fork}<GitFork size={13} class="shrink-0 text-faint" />{/if}
+        {#if parts.before}<span class="shrink-0">{parts.before}</span>{/if}
+        {#if target !== null}
+          <Pressable
+            class="min-w-0 rounded-xs text-fg decoration-muted underline-offset-3 hover:underline"
             onclick={() => onOpen(target)}
+            data-divider-link
           >
-            {parts.title}
-          </Pressable>{:else}{parts.title}{/if}{parts.after}
+            <span class="block truncate" use:fullText>{parts.title}</span>
+          </Pressable>
+        {:else}
+          <span class="min-w-0 truncate" use:fullText>{parts.title}</span>
+        {/if}
+        {#if parts.after}<span class="shrink-0">{parts.after}</span>{/if}
+        {#if parts.time}
+          <span class="shrink-0 text-faint" data-divider-time>
+            <span aria-hidden="true">·</span>
+            {parts.time}
+          </span>
+        {/if}
       </span>
     </div>
   {/if}

@@ -46,13 +46,23 @@ describe('lineage dividers', () => {
   it('name the parent as a link to it, and keep a stub for a deleted one', () => {
     const opened: string[] = [];
     const parent = show(ChatDivider, { divider: branched(), onOpen: (id: string) => opened.push(id) });
-    expect(text(parent)).toMatch(/^Forked from Fix login bug ?, /u);
+    // One line: the fork's sign, the words, the title, the time after a dot.
+    expect(text(parent)).toMatch(/^Forked from Fix login bug · \S/u);
+    expect(parent).toContain('lucide-git-fork');
+    expect(parent).toContain('data-divider-time');
+    expect(parent).toContain('whitespace-nowrap');
+    expect(parent).not.toContain('wrap-anywhere');
     // Its link is a control, so the row is no separator (whose children are presentational).
     expect(parent).not.toContain('role="separator"');
     expect(parent).toContain('<button');
+    expect(parent).toMatch(/<button[^>]*class="[^"]*\btruncate|<button[\s\S]*?class="block truncate"/u);
     const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {} });
-    expect(text(gone)).toMatch(/^Forked from Fix login bug, /u);
+    expect(text(gone)).toMatch(/^Forked from Fix login bug · \S/u);
     expect(gone).not.toContain('<button');
+    // A summary's start names its chat the same way, without the fork's sign or a time.
+    const handed = show(ChatDivider, { divider: { ...branched(), kind: 'handedFrom' }, onOpen: () => {} });
+    expect(text(handed)).toBe('Handed off from Fix login bug');
+    expect(handed).not.toContain('lucide-git-fork');
     const failed = show(ChatDivider, {
       divider: { kind: 'parent', title: 'Fix login bug', error: 'database is locked' },
       onOpen: () => {},

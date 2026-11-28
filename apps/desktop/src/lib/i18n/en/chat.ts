@@ -231,8 +231,8 @@ export const chat = area(
     'divider.compacted': 'Context compacted',
     'divider.moved': 'Continued in {account}, {time}',
     'divider.undo': 'Undo',
-    'divider.forked': 'Forked from {title}, {time}',
-    'divider.handedOff': 'Handed off to {title}, {time}',
+    'divider.forked': 'Forked from {title}',
+    'divider.handedOff': 'Handed off to {title}',
     'divider.handedFrom': 'Handed off from {title}',
     'divider.failed': '{title} could not be read: {reason}',
 
