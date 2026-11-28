@@ -19,7 +19,14 @@
     type ProfileRingProps,
     type RefPillProps,
   } from '$lib/components/ui';
-  import { AVATAR_COLORS, AUTHOR_RINGS, hostLetter, RING_COLORS, type HostKind } from '$lib/identity';
+  import {
+    AVATAR_COLORS,
+    AUTHOR_RINGS,
+    hostLetter,
+    MARK_GLYPHS,
+    RING_COLORS,
+    type HostKind,
+  } from '$lib/identity';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';
 
@@ -75,6 +82,26 @@
   <AccountAvatar letter="W" color={ACCOUNTS[1]} label="Claude Work" />
   <AccountAvatar letter="?" color="nonsense" label="A colour that is none" />
 </Row>
+<Row name="accounts, signs">
+  {#each MARK_GLYPHS as glyph, i (glyph)}
+    <AccountAvatar
+      letter="P"
+      {glyph}
+      color={AVATAR_COLORS[i % AVATAR_COLORS.length] ?? ACCOUNTS[0]}
+      size={26}
+    />
+  {/each}
+</Row>
+<Row name="accounts, signs, 16">
+  {#each MARK_GLYPHS as glyph, i (glyph)}
+    <AccountAvatar
+      letter="P"
+      {glyph}
+      color={AVATAR_COLORS[i % AVATAR_COLORS.length] ?? ACCOUNTS[0]}
+      size={16}
+    />
+  {/each}
+</Row>
 <Row name="Git profiles">
   {#each RING_SIZES as size, i (size)}
     <ProfileRing initials="Pe" color={RING_COLORS[i] ?? RINGS[0]} {size} data-measure="ring-{size}" />
@@ -94,6 +121,16 @@
   {/each}
   <BrowserProfileMark label="Work" color={RINGS[1]} size={18} alone />
   <BrowserProfileMark label="A colour that is none" color="nonsense" size={24} alone />
+</Row>
+<Row name="browser profiles, signs">
+  {#each MARK_GLYPHS as glyph, i (glyph)}
+    <BrowserProfileMark
+      label="Personal"
+      {glyph}
+      color={RING_COLORS[i % RING_COLORS.length] ?? RINGS[0]}
+      size={24}
+    />
+  {/each}
 </Row>
 <!-- Letters of every width stay in their ring. -->
 {#each [18, 20, 24, 44] as const as size (size)}

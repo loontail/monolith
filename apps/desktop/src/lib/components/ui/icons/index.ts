@@ -214,3 +214,17 @@ export { default as WifiOff } from '@lucide/svelte/icons/wifi-off';
 export { default as Workflow } from '@lucide/svelte/icons/workflow';
 export { default as Wrench } from '@lucide/svelte/icons/wrench';
 export { default as X } from '@lucide/svelte/icons/x';
+
+// Lucide's, as the signs an account or a browser profile can have (`MARK_GLYPHS`, lib/identity.ts);
+// Building2, FlaskConical, Globe and Moon are above.
+export { default as Briefcase } from '@lucide/svelte/icons/briefcase';
+export { default as Code } from '@lucide/svelte/icons/code';
+export { default as Coffee } from '@lucide/svelte/icons/coffee';
+export { default as GraduationCap } from '@lucide/svelte/icons/graduation-cap';
+export { default as Heart } from '@lucide/svelte/icons/heart';
+export { default as House } from '@lucide/svelte/icons/house';
+export { default as Leaf } from '@lucide/svelte/icons/leaf';
+export { default as Mountain } from '@lucide/svelte/icons/mountain';
+export { default as Rocket } from '@lucide/svelte/icons/rocket';
+export { default as Star } from '@lucide/svelte/icons/star';
+export { default as User } from '@lucide/svelte/icons/user';
