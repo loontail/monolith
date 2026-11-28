@@ -1,6 +1,7 @@
 // The columns a table's head resizes (ColumnWidths): their widths in the room the table has, what
 // gives way when it is too narrow, how far a column may be dragged, and that what was dragged is kept
-// per table, shared by two views of one and written once a moment after the last change.
+// per table, shared by two views of one, written once a moment after the last change, and forgotten
+// on a double click.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COLUMNS_KEY, ColumnStore, ColumnWidths, SAVE_MS, type ColumnSpec } from './columns.svelte';
@@ -85,5 +86,23 @@ describe('the columns of a table', () => {
     const none = new ColumnWidths('t', SPECS, new ColumnStore(() => null));
     none.set('refs', 200);
     expect(none.width('refs')).toBe(200);
+  });
+
+  it('forget a drag, and have their own width again as their content changes it', () => {
+    vi.useFakeTimers();
+    const { store, items } = memory('{"v":1,"tables":{"t":{"refs":100},"u":{"refs":90}}}');
+    const columns = new ColumnWidths('t', SPECS, new ColumnStore(() => store));
+    columns.room = 1000;
+    columns.prefer('graph', 100);
+    columns.set('graph', 300);
+    expect(columns.width('graph')).toBe(300);
+    columns.reset('graph');
+    expect(columns.width('graph')).toBe(100);
+    columns.prefer('graph', 240);
+    expect(columns.width('graph')).toBe(240);
+    columns.reset('refs');
+    columns.reset('when');
+    vi.advanceTimersByTime(SAVE_MS);
+    expect(JSON.parse(items.get(COLUMNS_KEY) ?? '')).toEqual({ v: 1, tables: { u: { refs: 90 } } });
   });
 });

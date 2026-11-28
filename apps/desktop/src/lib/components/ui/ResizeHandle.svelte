@@ -15,6 +15,7 @@
     reverse = false,
     onchange,
     onend,
+    onreset,
     class: className,
     ...rest
   }: ResizeHandleProps = $props();
@@ -75,6 +76,7 @@
   }
 
   function restore() {
+    if (onreset) return onreset();
     const before = value;
     set(initial);
     if (value !== before) onend?.(value);

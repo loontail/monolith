@@ -67,6 +67,16 @@ export class ColumnStore {
     this.#change({ ...Object.fromEntries(kept), [table]: { ...before, [id]: width } });
   }
 
+  /** Forgets a column's drag: it has its own width again. */
+  clear(table: string, id: string): void {
+    const all = this.#all();
+    const widths = all[table];
+    if (!widths || !(id in widths)) return;
+    const { [id]: _gone, ...left } = widths;
+    const { [table]: _table, ...rest } = all;
+    this.#change(Object.keys(left).length > 0 ? { ...rest, [table]: left } : rest);
+  }
+
   /** Writes now what waits to be written. */
   flush(): void {
     if (this.#timer === null) return;
@@ -199,6 +209,11 @@ export class ColumnWidths {
     const spec = this.#spec(id);
     if (!spec || spec.fill) return;
     this.#store.set(this.#table, id, clamp(width, spec.min, spec.max));
+  }
+
+  /** A column's drag is forgotten: it has its own width again, as its content changes it. */
+  reset(id: string): void {
+    this.#store.clear(this.#table, id);
   }
 
   /** The widths as the CSS variables `--col-<id>` the rows read. */

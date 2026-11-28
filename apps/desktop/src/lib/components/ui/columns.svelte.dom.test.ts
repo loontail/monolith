@@ -1,5 +1,6 @@
 // A table's head (ColumnHeads) over its columns (ColumnWidths): it draws the widths that were kept,
-// read from inside the values derived of them.
+// read from inside the values derived of them, and a double click on a line forgets the drag, so that
+// the column follows its content again.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -43,5 +44,24 @@ describe('ColumnHeads', () => {
     }));
     const columns = new ColumnWidths('t', SPECS, store);
     expect(width(heads(columns), 'refs')).toBe('100px');
+  });
+
+  it('forgets a drag on a double click: the column has its content’s width again', () => {
+    const columns = new ColumnWidths('t', SPECS, new ColumnStore(() => null));
+    columns.room = 1000;
+    columns.prefer('graph', 90);
+    const root = heads(columns);
+    columns.set('graph', 300);
+    flushSync();
+    expect(width(root, 'graph')).toBe('300px');
+    root
+      .querySelector('[data-column-resize="graph"]')
+      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    flushSync();
+    expect(width(root, 'graph')).toBe('90px');
+    // Another repository's lanes: the column follows them.
+    columns.prefer('graph', 200);
+    flushSync();
+    expect(width(root, 'graph')).toBe('200px');
   });
 });

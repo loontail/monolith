@@ -1,6 +1,6 @@
 <script lang="ts">
   // The head of a table whose columns are resized (`ColumnWidths`): the names, and a faint line between
-  // two columns that is dragged, or moved with the arrows, and put back with a double click. The line
+  // two columns that is dragged, or moved with the arrows; a double click forgets the drag. The line
   // after the column that fills sizes the one after it. A column the table left out has no head.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -49,6 +49,7 @@
             reverse={line.reverse}
             label={t('ui.columns.width', { column: line.label })}
             onchange={(width) => columns.set(line.id, width)}
+            onreset={() => columns.reset(line.id)}
             data-column-resize={line.id}
           />
         {/if}
