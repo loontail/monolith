@@ -168,7 +168,8 @@
   };
 </script>
 
-<!-- Editing, its edge is in the text colour: drawn by the focus itself, so it is there at once. -->
+<!-- Editing, its edge takes the focus colour, one step over its resting edge: drawn by the focus
+     itself, so it is there at once. -->
 <div
   bind:this={box}
   class="relative mx-2 flex h-8 min-w-0 flex-1 items-center gap-[9px] rounded-md border border-line surface-card pr-[5px] pl-1 has-[[data-browser-address]:focus]:border-focus"
