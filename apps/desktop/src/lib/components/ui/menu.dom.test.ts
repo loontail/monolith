@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Menus from './fixtures/Menus.svelte';
+import { SUB_OPEN_DELAY } from './menu/place';
 
 let seen: string[] = [];
 const log = (what: string) => void seen.push(what);
@@ -270,6 +271,24 @@ describe('a menu of actions', () => {
     await press('Enter');
     expect(seen).toEqual(['ignore folder']);
     expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it('opens a submenu where the pointer rests on its row, not where it passes over it', async () => {
+    show(Menus, { log });
+    await click('#action');
+    const ignore = row('Ignore');
+    const move = () => ignore.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    move();
+    ignore.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await new Promise((done) => setTimeout(done, SUB_OPEN_DELAY + 40));
+    await settle();
+    expect(all('[role="menu"]')).toHaveLength(1);
+    move();
+    await settle();
+    expect(all('[role="menu"]')).toHaveLength(1);
+    await new Promise((done) => setTimeout(done, SUB_OPEN_DELAY + 40));
+    await settle();
+    expect(all('[role="menu"]')).toHaveLength(2);
   });
 
   it('toggles', async () => {
