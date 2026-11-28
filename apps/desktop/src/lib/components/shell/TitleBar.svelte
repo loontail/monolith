@@ -1,13 +1,15 @@
 <script lang="ts">
-  // The title bar of the frameless window, right of the side bar: the one tab strip, a gap that
-  // always drags the window, the terminal's toggle and the window's own controls. Nothing else lives
-  // here: the brand stands over the side bar's column, the side bar's toggle is the column's or the
-  // rail's. The whole bar drags the window (Tauri's `deep`): buttons and tabs opt out by
-  // themselves, a double click on free space maximizes.
+  // The title bar of the frameless window, right of the side bar: while the side bar is folded its
+  // toggle first (where the side bar's band has it, so a window whose system buttons stand at the
+  // left only gives it more room), the one tab strip, a gap that always drags the window, the
+  // terminal's toggle and the window's own controls. The brand stands over the side bar's column
+  // only. The whole bar drags the window (Tauri's `deep`): buttons and tabs opt out by themselves, a
+  // double click on free space maximizes.
   import { IconButton } from '$lib/components/ui';
-  import { BottomPanel } from '$lib/components/ui/icons';
+  import { BottomPanel, SideBar as SideBarIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, layout } from '$lib/stores';
+  import { toggleSideBar } from './actions';
   import { ready } from './start';
   import TabStrip from './TabStrip.svelte';
   import WindowControls from './WindowControls.svelte';
@@ -20,6 +22,19 @@
   class="relative z-bar flex h-11 shrink-0 items-stretch surface-ground"
   data-measure="title-bar"
 >
+  {#if !layout.sideBar}
+    <div class="flex shrink-0 items-center pr-1.5 pl-[11px]">
+      <IconButton
+        label={t('shell.window.side')}
+        keys={keymap.caps('leftSide')}
+        icon={SideBarIcon}
+        tip="bottom"
+        onclick={toggleSideBar}
+        data-measure="title-toggle"
+        data-side-toggle
+      />
+    </div>
+  {/if}
   {#if ready()}<TabStrip />{/if}
   <!-- Always free for dragging the window, however many tabs are open. -->
   <div class="min-w-14 flex-1" aria-hidden="true" data-drag-gap></div>

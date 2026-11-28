@@ -453,22 +453,15 @@ describe('the side bar', () => {
     expect(other).not.toContain('in another project');
   });
 
-  it('folded, keeps a rail: its toggle, the project’s square, New chat, Search, Inbox, Settings', () => {
+  it('folded, is gone: no rail, no toggle of its own, no brand', () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
     app.sessions = [chat('a', 'p1', working, 2), chat('b', 'p2', blocked, 1)];
     layout.setSideBar(false);
     const html = show();
-    expect(html).toContain('data-side-rail');
-    expect(html).toContain('data-side-toggle');
     expect(html).not.toContain('data-side-bar');
-    // No brand: the tabs start right after the rail.
+    expect(html).not.toContain('data-side-toggle');
     expect(html).not.toContain('data-brand');
-    expect(all(html, 'data-side-row')).toEqual(['toggle', 'project', 'new', 'search', 'inbox', 'settings']);
-    expect(all(html, 'data-rail-project')).toEqual(['p1']);
-    // The project's letters, and the strongest mark of its chats at the corner.
-    expect(row(html, 'project')).toContain('data-letters="A"');
-    expect(row(html, 'project')).toContain('aria-current="true"');
-    expect(all(row(html, 'project'), 'data-mark')).toEqual(['working']);
+    expect(all(html, 'data-side-row')).toEqual([]);
   });
 
   it('says what is the case: loading, failed, no project, no chat, no folder', () => {

@@ -1,5 +1,4 @@
-// The side bar's own view state: the project its list shows, or its Inbox instead; while it is
-// folded to its rail, the project whose list (or the Inbox) floats over the window; the projects
+// The side bar's own view state: the project its list shows, or its Inbox instead; the projects
 // whose archived chats show. Never stored: at a start the list shows the project in view.
 
 import { SvelteSet } from 'svelte/reactivity';
@@ -10,10 +9,6 @@ class SideState {
   picked = $state<ProjectId | null>(null);
   /** The column lists the Inbox (its Inbox row), until a project is picked or Inbox is again. */
   inbox = $state(false);
-  /** Folded: the project whose list floats beside the rail; null: none. */
-  peek = $state<ProjectId | null>(null);
-  /** Folded: the Inbox floats beside the rail. */
-  peekInbox = $state(false);
   /** The projects whose list shows their archived chats under "Archived N". */
   archived = new SvelteSet<ProjectId>();
 
@@ -21,12 +16,6 @@ class SideState {
   show(id: ProjectId): void {
     this.picked = id;
     this.inbox = false;
-  }
-
-  /** Folded: a project's list floats, or the Inbox does (`null`), or nothing does any more. */
-  float(id: ProjectId | 'inbox' | null): void {
-    this.peek = id === 'inbox' ? null : id;
-    this.peekInbox = id === 'inbox';
   }
 
   toggleArchived(id: ProjectId): void {

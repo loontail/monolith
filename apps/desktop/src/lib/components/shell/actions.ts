@@ -2,6 +2,7 @@
 // (Send, New line, Allow once, Deny, Stop) are the chat area's; Save, the modes and the jumps are a
 // file tab's.
 
+import { tick } from 'svelte';
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectId, type ProjectItem } from '$lib/ipc/client';
 import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
@@ -29,11 +30,18 @@ export function findFile(query = ''): void {
 /** The focus is in what `selector` matches. */
 const focusIn = (selector: string): boolean => globalThis.document?.activeElement?.closest(selector) != null;
 
-/** Hides or shows the side bar; the focus in it goes to its toggle, which stays in its place. */
+/**
+ * Hides or shows the side bar. Its toggle stands in its band while it shows and at the head of the
+ * title bar while it does not: the focus on the toggle, or in the side bar going, goes to the one
+ * that stands now.
+ */
 export function toggleSideBar(): void {
-  if (layout.sideBar && focusIn('[data-side-bar]'))
-    document.querySelector<HTMLElement>('[data-side-toggle]')?.focus({ preventScroll: true });
+  const follows = focusIn('[data-side-toggle]') || (layout.sideBar && focusIn('[data-side-bar]'));
   layout.setSideBar(!layout.sideBar);
+  if (follows)
+    void tick().then(() =>
+      globalThis.document?.querySelector<HTMLElement>('[data-side-toggle]')?.focus({ preventScroll: true }),
+    );
 }
 
 /**

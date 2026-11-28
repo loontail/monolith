@@ -25,7 +25,6 @@ const SIDE_BAR = {
   'side-switch': { w: 243, h: 52, radius: 8 },
   'side-row': { w: 243, h: 30, radius: 6 },
 };
-const RAIL = { 'side-rail': { w: 52, h: 900 } };
 const TITLE = {
   'title-bar': { w: 1180, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
@@ -166,9 +165,9 @@ export const scenes = {
   ...ref('plusf', { sizes: { ...WINDOW, ...HEADER, ...PLUS_FILE } }),
   ...ref('plusg', { sizes: { ...WINDOW, ...HEADER, ...PLUS_GIT } }),
   ...ref('tabs', { sizes: WINDOW }),
-  // Folded: the rail alone beside the title bar.
+  // Folded: no side bar, its toggle at the head of the title bar.
   ...ref('bare', {
-    sizes: { ...TITLE, 'title-bar': { w: 1388, h: 44 }, ...RAIL, ...HEADER },
+    sizes: { ...TITLE, 'title-bar': { w: 1440, h: 44 }, ...HEADER },
   }),
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
@@ -197,13 +196,13 @@ export const scenes = {
 
   // The side bar's lists and states.
   'side-chats': mock('card-permission,open:m2', (page) => pause(page, 700)),
-  // Folded: the rail alone, the brand on the title bar, and the project's list over the window.
+  // Folded: no side bar; its toggle heads the title bar, the tabs right after it.
   'side-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
     await page.locator('[data-side-toggle]').click();
     await pause(page, 300);
-    await page.locator('[data-side-rail] [data-side-row="project"]').click();
-    await pause(page, 500);
+    same('no side bar', await page.locator('[data-side-bar]').count(), 0);
+    same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
   // The switcher's list: the pinned projects, then the others by use, each once.
@@ -294,13 +293,6 @@ export const scenes = {
     await page.locator('[data-side-inbox-open]').click();
     await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
     same('it stays beside the whole Inbox', await page.locator('[data-inbox-head]').count(), 1);
-  }),
-  'side-inbox-folded': mock('ref,open:done', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-side-toggle]').click();
-    await pause(page, 300);
-    await page.locator('[data-side-row="inbox"]').click();
-    await pause(page, 500);
   }),
   // A project's archived chats, under "Archived N" at the end of its list.
   'side-archived': mock('archived,open:m1', async (page) => {

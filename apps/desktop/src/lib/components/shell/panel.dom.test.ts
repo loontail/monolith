@@ -1,6 +1,7 @@
 // The right panel's frame and its buttons: where the
 // buttons stand, what they and the keys do, and where the focus goes.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
@@ -12,6 +13,10 @@ import Frame from './fixtures/Frame.svelte';
 import { panelContext } from './panel';
 import { PANELS } from './registry';
 import SideBar from './SideBar.svelte';
+import TitleBar from './TitleBar.svelte';
+
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 
 const inTab = () => all('#tab [data-panel-button]').map((el) => el.dataset.panelButton);
 const inPanel = () => all('[data-panel] [data-panel-button]').map((el) => el.dataset.panelButton);
@@ -233,18 +238,20 @@ describe('the keys that hide a side', () => {
     expect([panel(), document.activeElement]).toEqual(['files', button('files')]);
   });
 
-  it('leave the focus of the side bar on its toggle, which keeps its place folded', async () => {
+  it('leave the focus of the side bar on its toggle, at the head of the title bar while it is folded', async () => {
     app.loaded = app.chatsRead = app.projectsRead = true;
     layout.setSideBar(true);
     show(SideBar, {});
+    show(Bar, {});
     await settle();
-    const toggle = $('[data-side-toggle]');
     $('[data-side-bar] [data-side-row="search"]').focus();
     runAction('leftSide');
-    expect([layout.sideBar, document.activeElement]).toEqual([false, toggle]);
-    // Shown again, nothing moves the focus.
+    await settle();
+    expect([layout.sideBar, document.activeElement]).toEqual([false, $('header [data-side-toggle]')]);
+    // Shown again, the toggle in the side bar's band has it.
     runAction('leftSide');
-    expect([layout.sideBar, document.activeElement]).toEqual([true, toggle]);
+    await settle();
+    expect([layout.sideBar, document.activeElement]).toEqual([true, $('[data-side-bar] [data-side-toggle]')]);
     app.loaded = app.chatsRead = app.projectsRead = false;
   });
 });

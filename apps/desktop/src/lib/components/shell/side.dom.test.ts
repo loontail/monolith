@@ -3,6 +3,7 @@
 // project's chats (its digits, Alt with the arrows, its menus); folded, the arrows go along the rail
 // and Right opens the project's list over the window.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
@@ -14,6 +15,10 @@ import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
 import SideBar from './SideBar.svelte';
 import { side } from './sideState.svelte';
+import TitleBar from './TitleBar.svelte';
+
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 
 /** What has the focus: its row, or the words of a button that is none. */
 const at = () => {
@@ -35,7 +40,6 @@ beforeEach(() => {
   app.sessions = [];
   app.loaded = app.chatsRead = app.projectsRead = true;
   side.picked = null;
-  side.peek = null;
 });
 afterEach(async () => {
   await cleanup();
@@ -44,7 +48,6 @@ afterEach(async () => {
   app.sessions = [];
   app.loaded = app.chatsRead = app.projectsRead = false;
   side.picked = null;
-  side.peek = null;
   layout.setSideBar(true);
 });
 
@@ -99,38 +102,22 @@ describe('the arrows', () => {
     const box = $('[data-side-list]');
     expect(box.scrollTop).toBe(60 * 32 - 2 - box.clientHeight);
   });
+});
 
-  it('folded, go along the rail, into the list over the window and back to the square', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
-    layout.setSideBar(false);
+describe('folded', () => {
+  it('the side bar is gone: its toggle heads the title bar, and the focus goes with it', async () => {
     show(SideBar, {});
+    show(Bar, {});
     await settle();
-    $('[data-side-toggle]').focus();
-    expect(await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'])).toEqual([
-      'project',
-      'new',
-      'search',
-      'inbox',
-      'settings',
-    ]);
-    // The project in view keeps its line on the rail.
-    expect($('[data-side-rail] [data-side-row="project"]').getAttribute('aria-current')).toBe('true');
-    $('[data-side-rail] [data-side-row="project"]').focus();
-    await press('ArrowRight');
+    $('[data-side-bar] [data-side-toggle]').focus();
+    $('[data-side-toggle]').click();
     await settle();
-    expect(side.peek).toBe('p1');
-    expect(at()).toBe('new');
-    // The switcher heads the list over the window.
-    expect(await walk(['End', 'Home', 'ArrowDown', 'ArrowDown'])).toEqual([
-      'chat:b',
-      'project',
-      'new',
-      'chat:a',
-    ]);
-    await press('ArrowLeft');
+    expect([layout.sideBar, document.querySelector('[data-side-bar]')]).toEqual([false, null]);
+    expect(document.activeElement).toBe($('header [data-side-toggle]'));
+    $('header [data-side-toggle]').click();
     await settle();
-    expect(side.peek).toBeNull();
-    expect(document.activeElement).toBe($('[data-side-rail] [data-side-row="project"]'));
+    expect(document.activeElement).toBe($('[data-side-bar] [data-side-toggle]'));
+    expect(document.querySelector('header [data-side-toggle]')).toBeNull();
   });
 });
 
@@ -280,26 +267,6 @@ describe('the switcher', () => {
     expect(document.querySelector('[data-project-switch]')).toBeNull();
     projectMeta.editing = null;
   });
-
-  it('folded, heads the list over the window: picked there, the other project’s list floats', async () => {
-    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1)];
-    layout.setSideBar(false);
-    show(SideBar, {});
-    await settle();
-    expect(document.querySelector('[data-side-bar]')).toBeNull();
-    $('[data-side-rail] [data-side-row="project"]').click();
-    await settle();
-    expect(side.peek).toBe('p1');
-    await click('[data-side-peek] [data-side-row="project"]');
-    await click('[data-project-switch] [data-value="p2"]');
-    expect([side.peek, side.picked]).toEqual(['p2', 'p2']);
-    expect($('[data-side-rail] [data-rail-project]').dataset.railProject).toBe('p2');
-    const tile = $('[data-side-peek="p2"] [data-chat-row="b"]');
-    tile.click();
-    await settle();
-    expect([side.peek, layout.chatId]).toEqual([null, 'b']);
-  });
 });
 
 describe('a tile’s menu', () => {
@@ -403,7 +370,6 @@ describe('the Inbox', () => {
   afterEach(() => {
     for (const id of ['n', 'f', 'r']) sessions.live.delete(id);
     side.inbox = false;
-    side.float(null);
   });
 
   it('its row lists it in the column, over every project, and the project’s chats again', async () => {
@@ -443,18 +409,6 @@ describe('the Inbox', () => {
     await click('[data-side-bar] [data-side-row="project"]');
     expect([side.inbox, document.querySelector('[data-project-switch]')]).toEqual([false, null]);
     expect(document.querySelector('[data-inbox-head]')).toBeNull();
-  });
-
-  it('folded, floats over the window, and a chat chosen closes it', async () => {
-    app.sessions = [chat('f', 'p1', { status: { state: 'failed' } }, 2)];
-    layout.setSideBar(false);
-    show(SideBar, {});
-    await settle();
-    await click('[data-side-row="inbox"]');
-    expect(side.peekInbox).toBe(true);
-    $('[data-side-peek="inbox"] [data-chat-row="f"]').click();
-    await settle();
-    expect([side.peekInbox, layout.chatId]).toEqual([false, 'f']);
   });
 });
 
