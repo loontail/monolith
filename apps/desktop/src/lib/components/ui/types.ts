@@ -1036,6 +1036,15 @@ export interface TabsProps<V extends string> extends Root {
   onchange?: (value: V) => void;
 }
 
+export interface ColumnHeadsProps extends Root {
+  /** The table's columns (`ColumnWidths`). */
+  columns: ColumnWidths;
+  /** Each column's name, in the order they stand. */
+  heads: readonly { id: string; label: string; class?: string }[];
+  /** More in a column's head, after its name. */
+  cell?: Snippet<[id: string]>;
+}
+
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   axis: 'x' | 'y';
   value: number;
@@ -1053,15 +1062,6 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
    * though that is more than the room it has now.
    */
   onreset?: () => void;
-}
-
-export interface ColumnHeadsProps extends Root {
-  /** The table's columns (`ColumnWidths`). */
-  columns: ColumnWidths;
-  /** Each column's name, in the order they stand. */
-  heads: readonly { id: string; label: string; class?: string }[];
-  /** More in a column's head, after its name. */
-  cell?: Snippet<[id: string]>;
 }
 
 // ---- States and messages ----
