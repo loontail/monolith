@@ -1,9 +1,9 @@
 // How the graph's lanes are drawn: rows 30 px high, lanes 20 px apart however many there are (a
-// graph wider than its column scrolls in it), the node in the middle of its row, and a round corner
-// where a line turns into another lane.
+// graph wider than its column scrolls in it), the node in the middle of its row, a round corner
+// where a line turns into another lane, and an S where a line past the node steps aside.
 
 import type { ColumnSpec } from '$lib/components/ui';
-import type { Piece } from './layout';
+import { HUES, type Piece } from './layout';
 
 export const ROW = 30;
 const MID = ROW / 2;
@@ -47,8 +47,8 @@ export type GraphNode =
       readonly face?: string | null;
     };
 
-/** There are six lane colours. */
-export const laneColor = (lane: number): string => `var(--lane-${lane % 6})`;
+/** The colour of a line's hue: there are `HUES`. */
+export const laneColor = (hue: number): string => `var(--lane-${hue % HUES})`;
 
 /**
  * The lane a line belongs to, whose colour it has: the one it runs down in. A line into a node came
@@ -60,7 +60,8 @@ export const laneOf = (piece: Piece): number => (piece.kind === 'out' ? piece.to
 
 export function piecePath({ kind, from, to }: Piece): string {
   const [x0, x1] = [nodeX(from), nodeX(to)];
-  if (kind === 'through') return `M${x0} 0V${ROW}`;
+  if (kind === 'through')
+    return from === to ? `M${x0} 0V${ROW}` : `M${x0} 0C${x0} ${MID} ${x1} ${MID} ${x1} ${ROW}`;
   if (from === to) return kind === 'into' ? `M${x0} 0V${MID}` : `M${x0} ${MID}V${ROW}`;
   const r = RADIUS;
   const d = x1 > x0 ? r : -r;

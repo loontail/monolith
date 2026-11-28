@@ -186,7 +186,7 @@ describe('a pill of several names', () => {
         at: 0,
         subject: 's',
       },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips,
       selected: false,
@@ -200,7 +200,7 @@ describe('a pill of several names', () => {
     show(GraphRow, {
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [
         { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
@@ -236,7 +236,7 @@ describe('a pill of several names', () => {
         at: 0,
         subject: 'm',
       },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [{ oid: at, kind: 'remote', name: 'origin/task/x', full: 'refs/remotes/origin/task/x' }],
       remotes: ['origin'],

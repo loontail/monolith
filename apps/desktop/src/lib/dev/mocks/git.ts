@@ -707,7 +707,23 @@ class MockGit {
       main.content.remoteBranches = [{ remote: 'origin', name: 'main', oid: main.content.head ?? '' }];
       main.content.tags = [];
       main.content.worktrees = [];
-      main.content.stashes = [];
+      // A stash on a commit whose lanes beside it are all taken, as in a busy history.
+      const base = main.content.commits.find((c) => c.subject === 'Main step 2');
+      main.content.stashes = base
+        ? [
+            {
+              ref: {
+                index: 0,
+                oid: oid('lanes stash'),
+                message: 'WIP on main: Main step 2',
+                branch: 'main',
+                at: base.at + MINUTE,
+                base: base.id,
+              },
+              files: [change('src/lib.rs', 'M', 2, 1, { group: 'staged' })],
+            },
+          ]
+        : [];
     }
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);

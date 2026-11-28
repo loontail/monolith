@@ -72,9 +72,10 @@
   let remotes = $derived(repo.refs?.remotes.map((r) => r.name) ?? []);
   let first = $derived<CellRow>({
     lane: 0,
+    hue: 0,
     pieces:
       graph.head !== null && graph.commits.length > 0
-        ? [{ kind: 'out', from: 0, to: 0, dashed: true, work: true }]
+        ? [{ kind: 'out', from: 0, to: 0, hue: 0, dashed: true, work: true }]
         : [],
   });
   let failure = $derived(
