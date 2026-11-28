@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike } from './layout';
-import { columnWidth, laneOf, nodeX, pitchFor, piecePath, ROW } from './paths';
+import { laneOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -40,10 +40,10 @@ function endOf(path: string): [number, number] {
 }
 
 /** The picture's lines as whole paths: the pieces of the rows, one after the other where they meet. */
-function picture(rows: readonly CellRow[], pitch = 17): string[] {
+function picture(rows: readonly CellRow[]): string[] {
   const pieces = rows.flatMap((row, r) =>
     row.pieces.map((piece) =>
-      piecePath(piece, pitch)
+      piecePath(piece)
         .replace(/M(\d+) (\d+)/u, (_, x: string, y: string) => `M${x} ${Number(y) + r * ROW}`)
         .replace(/V(\d+)/gu, (_, y: string) => `V${Number(y) + r * ROW}`),
     ),
@@ -85,9 +85,9 @@ describe('the lanes of the graph (5.4)', () => {
     expect(rows[0]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, dashed: true, work: true });
     const lines = picture([WORK, ...rows]);
     expect(lines).toContain('M14 15V45');
-    expect(lines).toContain('M14 165H40q8 0 8 8V255');
-    expect(lines).toContain('M31 195V277q0 8 -8 8H14');
-    expect(lines).toContain('M48 255V307q0 8 -8 8H14');
+    expect(lines).toContain('M14 165H46q8 0 8 8V255');
+    expect(lines).toContain('M34 195V277q0 8 -8 8H14');
+    expect(lines).toContain('M54 255V307q0 8 -8 8H14');
   });
 
   it('keeps going over pages as in one', () => {
@@ -212,22 +212,16 @@ describe('the colour of a line', () => {
 });
 
 describe('the paths of a row (5.4)', () => {
-  it('draws the pieces with the radius of the pitch', () => {
-    expect(piecePath({ kind: 'through', from: 2, to: 2 }, 17)).toBe('M48 0V30');
-    expect(piecePath({ kind: 'into', from: 0, to: 0 }, 17)).toBe('M14 0V15');
-    expect(piecePath({ kind: 'out', from: 1, to: 1 }, 17)).toBe('M31 15V30');
-    expect(piecePath({ kind: 'into', from: 1, to: 0 }, 17)).toBe('M31 0V7q0 8 -8 8H14');
-    expect(piecePath({ kind: 'out', from: 0, to: 2 }, 17)).toBe('M14 15H40q8 0 8 8V30');
-    expect(piecePath({ kind: 'into', from: 1, to: 0 }, 9)).toBe('M23 0V10q0 5 -5 5H14');
+  it('draws the pieces with round corners', () => {
+    expect(piecePath({ kind: 'through', from: 2, to: 2 })).toBe('M54 0V30');
+    expect(piecePath({ kind: 'into', from: 0, to: 0 })).toBe('M14 0V15');
+    expect(piecePath({ kind: 'out', from: 1, to: 1 })).toBe('M34 15V30');
+    expect(piecePath({ kind: 'into', from: 1, to: 0 })).toBe('M34 0V7q0 8 -8 8H14');
+    expect(piecePath({ kind: 'out', from: 0, to: 2 })).toBe('M14 15H46q8 0 8 8V30');
   });
 
-  it('grows the column by 17 a lane over 5, then narrows the pitch', () => {
-    expect(columnWidth(1)).toBe(84);
-    expect(columnWidth(5)).toBe(84);
-    expect(columnWidth(6)).toBe(101);
-    expect(columnWidth(40)).toBe(220);
-    expect(pitchFor(13)).toBe(17);
-    expect(pitchFor(14)).toBe(9);
-    expect(nodeX(3, 17)).toBe(65);
+  it('keeps the lanes 20 px apart however many there are', () => {
+    expect([lanesWidth(1), lanesWidth(5), lanesWidth(40)]).toEqual([28, 108, 808]);
+    expect([nodeX(0), nodeX(3), nodeX(39)]).toEqual([14, 74, 794]);
   });
 });

@@ -1,6 +1,7 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
-// block scroll with the files; the pill of several names lists them one a line.
+// block scroll with the files; the pill of several names lists them one a line, a branch here and on
+// a remote is one pill, an author stands on the lane.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,11 +12,13 @@ import type { Tip } from '$lib/git/api';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
+import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
+const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 
@@ -94,6 +97,37 @@ async function measured(height: number): Promise<HTMLElement> {
   }
 }
 
+describe('the graph', () => {
+  /** The rows the graph shows of the atlas, as the core has them (with or without changes). */
+  async function rows(flags: string): Promise<HTMLElement[]> {
+    await installDevMocks(flags);
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const shown = view ? git.repo(view.id) : undefined;
+    if (!shown) throw new Error('no atlas');
+    const stop = shown.look('tab');
+    await shown.refresh();
+    show(GraphView, { projectId: ATLAS, repo: shown, visible: true });
+    await settle();
+    await shown.graph.ensure(shown.graph.commits[3]?.id ?? '');
+    await settle();
+    stop();
+    return all('[data-git-rows] [data-git-row]');
+  }
+
+  it('has the row of the changes only when there are some, and each stash before its commit', async () => {
+    const dirty = await rows('ref');
+    expect(dirty[0]?.dataset.gitRow).toBe('work');
+    // The stash of the atlas was made on its second commit.
+    const stash = dirty.findIndex((r) => r.hasAttribute('data-git-stash-row'));
+    expect([stash, dirty[stash + 1]?.textContent]).toEqual([2, expect.stringContaining('Add a resize test')]);
+    await cleanup();
+    const clean = await rows('ref,git-clean');
+    expect(clean[0]?.dataset.gitRow).toHaveLength(40);
+    expect(all('[data-git-node="work"]')).toHaveLength(0);
+  });
+});
+
 describe('a pill of several names', () => {
   const tip = (name: string): Tip => ({
     oid: 'a'.repeat(40),
@@ -119,6 +153,59 @@ describe('a pill of several names', () => {
     });
     return $('[data-git-row] [data-tip]');
   };
+
+  it('makes one of a branch here and on a remote, says where it is, and counts the others', () => {
+    const at = 'a'.repeat(40);
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, pieces: [] },
+      lanes: 1,
+      tips: [
+        { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
+        { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+      ],
+      remotes: ['origin'],
+      selected: false,
+      onclick: () => {},
+    });
+    const pills = all('[data-git-row] [data-ref]');
+    expect(pills.map((p) => [p.dataset.ref, p.textContent?.trim()])).toEqual([['head', 'main']]);
+    const places = all('[data-ref-place]').map((p) => p.dataset.refPlace);
+    expect(places).toEqual(['local', 'remote']);
+    expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
+    // The author stands on the lane, named; there is no column of authors.
+    const mark = $('[data-git-node="commit"]');
+    expect([mark.getAttribute('aria-label'), mark.dataset.tip]).toEqual([
+      'Sam, s@x.example',
+      'Sam, s@x.example',
+    ]);
+    expect(all('[data-author-profile]')).toHaveLength(0);
+  });
+
+  it('draws a merge as a dot, and a remote pill names its remote', async () => {
+    const at = 'b'.repeat(40);
+    show(GraphRow, {
+      id: 'r',
+      commit: {
+        id: at,
+        parents: ['1'.repeat(40), '2'.repeat(40)],
+        author: { name: 'Sam', email: '' },
+        at: 0,
+        subject: 'm',
+      },
+      cells: { lane: 0, pieces: [] },
+      lanes: 1,
+      tips: [{ oid: at, kind: 'remote', name: 'origin/task/x', full: 'refs/remotes/origin/task/x' }],
+      remotes: ['origin'],
+      selected: false,
+      onclick: () => {},
+    });
+    expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
+    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
+    expect($('[data-git-row] [data-tip]').dataset.tip).toBe('origin/task/x');
+  });
 
   it('lists them one a line, and the first twelve of many', async () => {
     const two = row([tip('main'), tip('origin/main')]);

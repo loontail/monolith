@@ -458,6 +458,43 @@ function rebase(repo: Repo): void {
   repo.content.pending = 'Commit box keeps the draft';
 }
 
+/** An octopus merge of `branches` branches of three commits each, all made on one commit. */
+function octopus(now: number, branches: number): Commit[] {
+  const id = (b: number, n: number) => oid(`octopus ${b} ${n}`);
+  const base = oid('octopus base');
+  const top: Commit = {
+    id: oid('octopus'),
+    parents: [id(0, 0), ...Array.from({ length: branches }, (_, b) => id(b + 1, 0))],
+    author: SAM,
+    at: now - 5 * MINUTE,
+    subject: `Merge ${branches} branches`,
+    body: '',
+    files: [],
+  };
+  const rows: Commit[] = [top];
+  for (let n = 0; n < 3; n++)
+    for (let b = 0; b <= branches; b++)
+      rows.push({
+        id: id(b, n),
+        parents: [n < 2 ? id(b, n + 1) : base],
+        author: b % 2 === 0 ? SAM : KIM,
+        at: now - (10 + n * 60 + b) * MINUTE,
+        subject: b === 0 ? `Main step ${n + 1}` : `Branch ${b}: step ${3 - n}`,
+        body: '',
+        files: [change('src/lib.rs', 'M', 1, 1, { group: 'staged' })],
+      });
+  rows.push({
+    id: base,
+    parents: [],
+    author: SAM,
+    at: now - 400 * MINUTE,
+    subject: 'Start',
+    body: '',
+    files: [],
+  });
+  return rows;
+}
+
 const big = (now: number, count: number): Commit[] =>
   Array.from({ length: count }, (_, i) => {
     const merge = i % 9 === 4 && i + 6 < count;
@@ -585,6 +622,23 @@ class MockGit {
           },
         ),
       );
+    if (on('git-lanes')) {
+      main.content.commits = octopus(this.#now, 14);
+      main.content.head = main.content.commits[0]?.id ?? null;
+      main.content.locals = [
+        { name: 'main', oid: main.content.head ?? '', upstream: 'origin/main', worktree: null },
+        ...Array.from({ length: 14 }, (_, b) => ({
+          name: `task/branch-${b + 1}`,
+          oid: main.content.commits[b + 2]?.id ?? '',
+          upstream: null,
+          worktree: null,
+        })),
+      ];
+      main.content.remoteBranches = [{ remote: 'origin', name: 'main', oid: main.content.head ?? '' }];
+      main.content.tags = [];
+      main.content.worktrees = [];
+      main.content.stashes = [];
+    }
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);
       main.content.head = main.content.commits[0]?.id ?? null;
@@ -1705,6 +1759,7 @@ export const git: MockArea = {
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
     'git-big': '20 000 commits',
+    'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',

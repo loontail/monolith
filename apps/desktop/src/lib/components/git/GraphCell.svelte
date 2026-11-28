@@ -1,71 +1,113 @@
 <script lang="ts">
-  // The lanes of one row of the graph.
+  // The lanes of one row of the graph and what stands on its lane: a commit's author as their letters
+  // on their colour in a ring of the lane's (the user's own profile has its own), a merge as a dot, a
+  // stash as a box, the uncommitted changes as a dashed ring. Lanes wider than the column move with
+  // the column's scroll (`--graph-x`).
+  import { Tip } from '$lib/components/ui';
+  import { Archive } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { gitProfiles } from '$lib/git-profiles';
+  import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
-  import {
-    columnWidth,
-    laneColor,
-    laneOf,
-    MAX_LANES,
-    nodeX,
-    OVERHANG,
-    piecePath,
-    pitchFor,
-    rightOf,
-    ROW,
-  } from '$lib/git/graph/paths';
+  import { laneColor, laneOf, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
+  import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
 
   interface Props {
     pieces: readonly Piece[];
     lane: number;
     /** Lanes of the whole graph. */
     lanes: number;
-    /** The uncommitted changes. */
+    node: GraphNode;
+    /** There are uncommitted changes: their line to HEAD is drawn. */
     work?: boolean;
   }
 
-  let { pieces, lane, lanes, work = false }: Props = $props();
+  let { pieces, lane, lanes, node, work = true }: Props = $props();
 
-  let pitch = $derived(pitchFor(lanes));
-  let width = $derived(columnWidth(lanes) + OVERHANG);
-  let shown = $derived(pieces.filter((p) => rightOf(p) < MAX_LANES));
+  void gitProfiles.ensure();
+
+  let width = $derived(lanesWidth(lanes));
+  let shown = $derived(work ? pieces : pieces.filter((p) => !p.work));
+  let x = $derived(nodeX(lane));
+  let color = $derived(laneColor(lane));
+
+  let author = $derived.by(() => {
+    if (node.kind !== 'commit') return null;
+    const profile = gitProfiles.ofEmail(node.email);
+    const ground = letterGround(profile ? identityColor(profile.color) : ringColor(node.email || node.name));
+    return {
+      letters: [...(profile?.initials ?? personLetters(node.name || node.email))].slice(0, 2).join(''),
+      ground,
+      ink: inkOn(ground),
+      who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
+    };
+  });
 </script>
 
-<svg
-  class="absolute top-0"
-  style:left="-{OVERHANG}px"
-  {width}
-  height={ROW}
-  viewBox="0 0 {width} {ROW}"
-  aria-hidden="true"
-  data-git-lanes
->
-  {#each shown as piece, i (i)}
-    <!-- A dashed line goes on where the row above left it. -->
-    <path
-      d={piecePath(piece, pitch)}
-      style:stroke={laneColor(laneOf(piece))}
-      stroke-dasharray={piece.dashed ? '3 3' : undefined}
-      stroke-dashoffset={piece.dashed && piece.kind !== 'out' ? 3 : undefined}
-    />
-  {/each}
-  {#if lane < MAX_LANES}
-    <circle
-      class={work ? 'work' : 'node'}
-      cx={nodeX(lane, pitch)}
-      cy={ROW / 2}
-      r={work ? 5 : 5.5}
-      style:fill={work ? undefined : laneColor(lane)}
-      style:stroke={work ? laneColor(lane) : undefined}
-    />
-  {/if}
-</svg>
+<span class="absolute inset-0 overflow-hidden" data-git-lanes-cell>
+  <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
+    <svg
+      class="absolute inset-0"
+      {width}
+      height={ROW}
+      viewBox="0 0 {width} {ROW}"
+      aria-hidden="true"
+      data-git-lanes
+    >
+      {#each shown as piece, i (i)}
+        <!-- A dashed line goes on where the row above left it. -->
+        <path
+          d={piecePath(piece)}
+          style:stroke={laneColor(laneOf(piece))}
+          stroke-dasharray={piece.dashed ? '3 3' : undefined}
+          stroke-dashoffset={piece.dashed && piece.kind !== 'out' ? 3 : undefined}
+        />
+      {/each}
+      {#if node.kind === 'merge'}
+        <circle class="merge" cx={x} cy={ROW / 2} r="4.5" style:fill={color} data-git-node="merge" />
+      {:else if node.kind === 'work'}
+        <circle class="work" cx={x} cy={ROW / 2} r="5" style:stroke={color} data-git-node="work" />
+      {/if}
+    </svg>
+    {#if author}
+      <Tip text={author.who}>
+        {#snippet children({ props })}
+          <span
+            {...props}
+            role="img"
+            aria-label={author.who}
+            class="mark avatar"
+            style:left="{x - 11}px"
+            style:border-color={color}
+            style:background-color={author.ground}
+            style:color={author.ink}
+            data-letters={author.letters}
+            data-git-node="commit"
+          ></span>
+        {/snippet}
+      </Tip>
+    {:else if node.kind === 'stash'}
+      <span
+        class="mark stash surface-ground text-muted"
+        style:left="{x - 9}px"
+        style:border-color={color}
+        data-git-node="stash"
+      >
+        <Archive size={11} />
+      </span>
+    {/if}
+  </span>
+</span>
 
 <style>
+  .lanes {
+    transform: translateX(var(--graph-x, 0px));
+  }
   path {
     fill: none;
     stroke-width: 2px;
   }
-  .node {
+  .merge {
     stroke: var(--ground);
     stroke-width: 1.5px;
   }
@@ -74,12 +116,42 @@
     stroke-width: 2px;
     stroke-dasharray: 3 2;
   }
+  .mark {
+    position: absolute;
+    display: grid;
+    place-items: center;
+  }
+  .avatar {
+    top: 4px;
+    width: 22px;
+    height: 22px;
+    border: 2px solid;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.06em;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .avatar::before {
+    content: attr(data-letters);
+  }
+  .stash {
+    top: 6px;
+    width: 18px;
+    height: 18px;
+    border: 1.5px dashed;
+    border-radius: 5px;
+  }
   @media (forced-colors: active) {
     path,
-    .work {
+    .work,
+    .mark {
       stroke: CanvasText !important;
+      border-color: CanvasText !important;
     }
-    .node {
+    .merge {
       fill: CanvasText !important;
     }
   }
