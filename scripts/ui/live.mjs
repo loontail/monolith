@@ -643,7 +643,7 @@ export const scenes = {
     if ((await finished.count()) < 3) throw new Error('the parent and the two it started did not all stop');
     if ((await page.locator(`[data-agents-group="finished"] [data-agent-row="${parent}"]`).count()) !== 1)
       throw new Error('the parent is not among the finished');
-    await page.locator('[data-agents-group="background"] [data-agent-row]').first().click();
+    await page.locator('[data-agents-group="commands"] [data-agent-row]').first().click();
     await page.locator('[data-agent-output]').waitFor();
     await pause(page, 4500);
   },

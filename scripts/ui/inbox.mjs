@@ -206,7 +206,7 @@ export const scenes = {
     await openPanel(page, 'agents');
     const panel = '[data-panel="agents"]';
     if (
-      (await page.locator(`${panel} [data-agents-group="background"] [data-agent-row="ref_dev"]`).count()) !==
+      (await page.locator(`${panel} [data-agents-group="commands"] [data-agent-row="ref_dev"]`).count()) !==
       1
     )
       fail('Stop all took the dev server');
