@@ -17,7 +17,7 @@
   import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
   import { NAME_MAX, RESOURCE_COUNT_MAX, TRANSFER_MAX, type FromFrame } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
@@ -167,9 +167,7 @@
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[
-        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
-      ]}
+      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   </div>

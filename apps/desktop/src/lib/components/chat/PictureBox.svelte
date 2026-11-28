@@ -1,20 +1,13 @@
 <script lang="ts">
   // Pictures in the media viewer, with what can be done with the one shown: Copy, and where it is a
   // file of the chat's roots (or shows a page of one): open it in a tab, show it in the Files panel
-  // (where the panel's tree is of its folder), open it in the default app, show it in Explorer. A
-  // stored one whose original is kept can be shown in Explorer. Each is the user's click. In a narrow
+  // (where the panel's tree is of its folder), show it in Explorer. A stored one whose original is
+  // kept can be shown in Explorer. Each is the user's click. In a narrow
   // viewer the file's actions are one menu.
   import { IconButton, Menu, MediaViewer } from '$lib/components/ui';
-  import {
-    Copy,
-    Ellipsis,
-    File as FileIcon,
-    FolderOpen,
-    Locate,
-    SquareArrowOutUpRight,
-  } from '$lib/components/ui/icons';
+  import { Copy, Ellipsis, File as FileIcon, FolderOpen, Locate } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { defaultAppAllows, openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { filesPanel, treeShows } from '$lib/workspace/filesPanel.svelte';
   import type { Resolved } from '$lib/workspace/links';
   import { openResolved } from '$lib/workspace/open';
@@ -57,17 +50,15 @@
   });
 
   /**
-   * The file of the one shown, whether its default app may open it and whether the Files panel's
-   * tree is of its folder; else the original the runtime keeps of a stored one.
+   * The file of the one shown and whether the Files panel's tree is of its folder; else the original
+   * the runtime keeps of a stored one.
    */
   let file = $state.raw<Resolved | null>(null);
-  let byDefault = $state(false);
   let inTree = $state(false);
   let kept = $state.raw<Kept | null>(null);
   $effect(() => {
     const now = picture;
     file = null;
-    byDefault = false;
     inTree = false;
     kept = null;
     if (!now) return;
@@ -82,16 +73,11 @@
         if (!alive) return;
         if (!found || found.isDir) return own();
         file = found;
-        const name = found.target.path.split('/').at(-1) ?? '';
         // The panel shows folders of the chat's roots, never its stored pictures or a picked file.
         const folder = !found.root.isFile && found.root.kind !== 'attachments';
         const context = panelContext();
-        const [allowed, shows] = await Promise.all([
-          defaultAppAllows(name),
-          folder ? treeShows(context.chat, context.projectId, found.root.path) : false,
-        ]);
+        const shows = folder ? await treeShows(context.chat, context.projectId, found.root.path) : false;
         if (!alive) return;
-        byDefault = allowed;
         inTree = shows;
       });
     return () => {
@@ -160,20 +146,11 @@
             data-media-files
           />
         {/if}
-        {#if byDefault}
-          <IconButton
-            size="sm"
-            label={t('attachment.openDefault')}
-            icon={SquareArrowOutUpRight}
-            onclick={() => void openWith(found.root, found.target.path, 'default')}
-            data-media-default
-          />
-        {/if}
         <IconButton
           size="sm"
           label={t('paths.menu.explorer')}
           icon={FolderOpen}
-          onclick={() => void openWith(found.root, found.target.path, 'explorer')}
+          onclick={() => void reveal(found.root, found.target.path)}
           data-media-explorer
         />
       </span>
@@ -196,18 +173,7 @@
                 {t('attachment.showInFiles')}
               </Menu.Item>
             {/if}
-            {#if byDefault}
-              <Menu.Item
-                icon={SquareArrowOutUpRight}
-                onselect={() => void openWith(found.root, found.target.path, 'default')}
-              >
-                {t('attachment.openDefault')}
-              </Menu.Item>
-            {/if}
-            <Menu.Item
-              icon={FolderOpen}
-              onselect={() => void openWith(found.root, found.target.path, 'explorer')}
-            >
+            <Menu.Item icon={FolderOpen} onselect={() => void reveal(found.root, found.target.path)}>
               {t('paths.menu.explorer')}
             </Menu.Item>
           </Menu.Content>
@@ -219,7 +185,7 @@
         size="sm"
         label={t('paths.menu.explorer')}
         icon={FolderOpen}
-        onclick={() => void openWith(original.root, original.path, 'explorer')}
+        onclick={() => void reveal(original.root, original.path)}
         data-media-explorer
       />
     {/if}

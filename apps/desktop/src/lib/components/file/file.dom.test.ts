@@ -65,8 +65,6 @@ function disk(): void {
       ),
     watchRoot: async () => 1,
     wsUnwatch: async () => ok(null),
-    externalApps: async () => ok([]),
-    defaultAppAllowed: async (names) => ok(names.map((n) => !n.endsWith('.py'))),
   };
   useWorkspace({ ...workspaceBindings, ...api } as WorkspaceApi);
 }
@@ -233,19 +231,14 @@ describe('the popover of a file', () => {
     expect([doc.isDirty, (doc.buffer as Buffer).state.doc.toString()]).toEqual([false, TEXT]);
   });
 
-  it('offers the default app only where the core lets it open the file', async () => {
-    for (const [path, offered] of [
-      ['notes.md', true],
-      ['build.py', false],
-    ] as const) {
-      const { tab, doc } = await tabOf(path, false);
-      doc.root = ROOT;
-      mountOf(FilePopover, { tab, doc, mode: 'preview', name: path });
-      await click('[data-file-name]');
-      await settle();
-      expect(document.querySelector('[data-do="default"]') !== null, path).toBe(offered);
-      await cleanup();
-    }
+  it('copies its paths, shows it in Explorer and reloads it, and hands it to no other app', async () => {
+    const { tab, doc } = await tabOf('notes.md', false);
+    doc.root = ROOT;
+    mountOf(FilePopover, { tab, doc, mode: 'preview', name: 'notes.md' });
+    await click('[data-file-name]');
+    await settle();
+    const actions = [...document.querySelectorAll<HTMLElement>('[data-do]')].map((el) => el.dataset.do);
+    expect(actions).toEqual(['path', 'relative', 'explorer', 'reload']);
   });
 });
 

@@ -101,8 +101,8 @@ describe('a chat’s media viewer', () => {
         status: 'ok',
         data: paths.map(() => ({ stat: { kind: 'image', size: 10 } as never, error: null })),
       }),
-      openExternal: async (rootId, path, target) => {
-        opened.push(`${rootId}:${path}:${target}`);
+      fsReveal: async (rootId, path) => {
+        opened.push(`${rootId}:${path}`);
         return { status: 'ok', data: null };
       },
     });
@@ -115,7 +115,7 @@ describe('a chat’s media viewer', () => {
     await settle();
     expect(opened).toEqual([]);
     await click($('[data-media-explorer]'));
-    expect(opened).toEqual([`att:${hash}:explorer`]);
+    expect(opened).toEqual([`att:${hash}`]);
   });
 
   it('closes when the picture it shows leaves the chat', async () => {

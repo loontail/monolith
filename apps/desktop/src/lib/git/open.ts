@@ -5,7 +5,7 @@ import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
 import { workspace } from '$lib/workspace';
-import { openWith } from '$lib/workspace/external';
+import { reveal } from '$lib/workspace/external';
 import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
@@ -260,7 +260,7 @@ export function openFile(target: TabTarget, preview = false, mode?: FileMode): v
 /** A file or a folder in Explorer. */
 export async function showInExplorer(target: TabTarget): Promise<void> {
   const root = await rootOf(target);
-  if (root) await openWith(root, target.path, 'explorer');
+  if (root) await reveal(root, target.path);
 }
 
 /** The whole path of a file of a checkout, as Windows spells it. */

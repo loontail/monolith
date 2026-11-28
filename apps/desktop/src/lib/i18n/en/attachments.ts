@@ -14,5 +14,4 @@ export const attachments = area(['attachment.'], {
   'attachment.viewer': 'Images of the chat',
   'attachment.copy': 'Copy image',
   'attachment.showInFiles': 'Show in the Files panel',
-  'attachment.openDefault': 'Open in the default app',
 });

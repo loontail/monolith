@@ -90,7 +90,7 @@ const VIEWERS = [
   ["notebook", "weekly.ipynb", '[data-notebook-viewer="ok"]'],
   ["font", "sans.ttf", '[data-font-viewer]:not([data-font-viewer="loading"])'],
   ["model", "bracket.stl", "[data-model-viewer] [data-viewer-unavailable]"],
-  ["cad", "part.step", '[data-cad-viewer="installed"]'],
+  ["cad", "part.step", '[data-cad-viewer]'],
 ];
 
 export const scenes = {

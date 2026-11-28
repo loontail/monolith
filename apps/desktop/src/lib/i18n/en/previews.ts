@@ -11,7 +11,7 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'preview.image.checker': 'Checkerboard behind transparency',
   'preview.image.failed': 'This image could not be shown.',
   'preview.media.failed': 'This file could not be played.',
-  'preview.media.unsupported': 'The player does not support this format. Open it with its own app.',
+  'preview.media.unsupported': 'The player does not support this format.',
   'preview.media.maybe': 'This format may not play here',
   'preview.markdown.tooLarge': 'This Markdown file is too large to render. Open it as text.',
   'preview.json.tooLarge': 'This file is larger than {size}. Open it as text.',
@@ -33,8 +33,7 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'preview.hex.little': 'Little-endian',
   'preview.hex.big': 'Big-endian',
   'preview.hex.offset': 'Offset {offset}',
-  'preview.external.note':
-    'Monolith does not show this kind of file yet. Open it with its own app, or look at its bytes.',
+  'preview.external.note': 'Monolith does not show this kind of file yet. You can look at its bytes.',
   'preview.external.bytes': 'Show bytes',
 
   'paths.menu.open': 'Open',
@@ -42,10 +41,7 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'paths.menu.explorer': 'Show in Explorer',
   'paths.menu.copyPath': 'Copy path',
   'paths.menu.copyRelative': 'Copy relative path',
-  'paths.open.executable': 'Windows would run this file. Use Show in Explorer instead.',
-  'paths.open.notInstalled': '{app} is not installed.',
-  'paths.open.folder': 'A folder opens in Explorer.',
-  'paths.open.failed': 'The file could not be opened.',
+  'paths.reveal.failed': 'The file could not be shown in Explorer.',
   'paths.copied': 'Copied.',
   'paths.copyFailed': 'The clipboard could not be used.',
 

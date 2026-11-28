@@ -2,7 +2,7 @@
 // the name, with the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
 // PDF, static HTML and 3D models open in viewer frames (a second origin without IPC);
 // office files, books, notebooks, archives, data and fonts are parsed in Rust
-// and shown as plain text, tables and pictures; the rest opens with its own app on a click.
+// and shown as plain text, tables and pictures; the rest shows its facts and, on a click, its bytes.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
 
@@ -37,9 +37,9 @@ export type ViewerKind =
   | 'tree'
   /** A 3D model in a viewer frame. */
   | 'model'
-  /** STEP, IGES, BREP: the user's FreeCAD on a click, when installed. */
+  /** STEP, IGES, BREP: not drawn; Explorer or the bytes on a click. */
   | 'cad'
-  /** Known but not shown here (other images and archives): facts and Open with. */
+  /** Known but not shown here (other images and archives): facts, Explorer and the bytes. */
   | 'external';
 
 /** Images Chromium shows itself through `<img>`. */

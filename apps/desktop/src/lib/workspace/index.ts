@@ -4,7 +4,7 @@
 // call goes through the core's guard; nothing here builds a path the core did not hand out.
 //
 // The previews' reads (ranges, line indexes, table pages, watching), the picked
-// file, `open_external`, and the `monolith-fs` address of a root's file.
+// file, Show in Explorer (`fs_reveal`), and the `monolith-fs` address of a root's file.
 //
 // Quick open over the root's file index, find in files streamed over a channel
 // (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
@@ -38,10 +38,8 @@ export type WorkspaceApi = Pick<
   | 'fsTablePage'
   | 'wsWatch'
   | 'wsUnwatch'
-  | 'openExternal'
-  // Which of the editors this computer has, and which files its default app may open.
-  | 'externalApps'
-  | 'defaultAppAllowed'
+  // Show in Explorer.
+  | 'fsReveal'
   | 'fsOpenText'
   | 'fsAccess'
   | 'fsWriteText'
@@ -64,8 +62,6 @@ export type WorkspaceApi = Pick<
   | 'fsCapabilityUrl'
   | 'fsCapabilityRevoke'
   | 'viewerStatus'
-  // Whether the user has FreeCAD (STEP, IGES, BREP).
-  | 'cadStatus'
   // Previews of spreadsheets, databases, documents, books, notebooks, archives and
   // fonts, and the user's LibreOffice (on a click).
   | 'previewTables'

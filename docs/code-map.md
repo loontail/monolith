@@ -121,7 +121,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 ## Workspace and files
 
 - `crates/monolith-workspace`: every file op for previews and the IDE; `guard.rs` `resolve`, `deny.rs`, `write.rs`, `ops.rs` (Recycle Bin), `held.rs`, `watch.rs`, `index.rs` (quick open), `walk.rs`/`search.rs`, `preview.rs` → `crates/monolith-preview` (bytes in, models out); errors are `FsErrorCode`, no paths logged.
-- `app/workspace/`: `mod.rs` (roots `ws_roots`, `ws_refused_roots`; `deny_spec` with `ACCOUNT_FILES`, adapter `CREDENTIAL_NAMES`/`is_protected_entry`, `policy::MANAGED_DIR` view-only), `fs.rs`, `ops.rs`, `drafts.rs`, `preview.rs`, `search.rs`; `open_external` → `app/external.rs`.
+- `app/workspace/`: `mod.rs` (roots `ws_roots`, `ws_refused_roots`; `deny_spec` with `ACCOUNT_FILES`, adapter `CREDENTIAL_NAMES`/`is_protected_entry`, `policy::MANAGED_DIR` view-only), `fs.rs`, `ops.rs`, `drafts.rs`, `preview.rs`, `search.rs`; Show in Explorer `fs_reveal` → `app/external.rs`. No file is handed to another editor or app.
 - UI: `ui/workspace/` (port `index.ts`, `store.svelte.ts`, `editor/`, `find/`, `lsp/`), `ui/components/file/` (FileTab, CodeEditor, CompareView), `ui/components/files/` (FilesPanel, FileTree, find and replace), `ui/components/viewers/`.
 
 ## Git
@@ -202,7 +202,7 @@ Calls to the `windows` crate, `webview2_com`, `std::os::windows`, the registry o
 - LSP archive links: `crates/monolith-lsp-manager/src/extract.rs`.
 - Browser engine (WebView2, child windows, listeners, processes): `crates/monolith-browser/src/windows/` only, behind `BrowserEngine` (`unsupported.rs` elsewhere).
 - Desktop helpers (DACL, known folders, pickers, registry, Credential Manager, WSL, window placement, focus, dialogs, AUMID): `app/platform/windows.rs`; stubs `app/platform/mod.rs`.
-- Shell integration (`ShellExecuteW`, pickers, `AssocIsDangerous`): `app/external.rs` (FreeCAD folders `app/external/freecad.rs`).
+- Shell integration (Show in Explorer, the save dialog): `app/external.rs`.
 - Single instance and show event: `app/instance.rs`. Toasts and taskbar overlay: `app/notifications.rs`. Main window WebView2 (accelerators, viewer handler): `app/window.rs`. Reserved names and UTF-16 length: `app/projects.rs`.
 - Test doubles: `crates/fake-claude/src/console.rs`, `chat/scenarios/vanish.rs`.
 - Only inside `#[cfg(test)]`: `monolith-git` `locks.rs`, `programs.rs`, `settings_file.rs`, `stash.rs`; `monolith-workspace` `held.rs`; `adapter/trust.rs`; `monolith-browser` `data.rs`; `app/git/launcher.rs`, `app/git/state.rs`.
