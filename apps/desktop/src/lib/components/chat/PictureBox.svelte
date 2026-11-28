@@ -1,9 +1,20 @@
 <script lang="ts">
-  // Pictures of one row in the lightbox, with what can be done with one: Copy, and its file when it
-  // has one.
-  import { IconButton, Lightbox } from '$lib/components/ui';
-  import { Copy, File as FileIcon } from '$lib/components/ui/icons';
+  // Pictures in the media viewer, with what can be done with the one shown: Copy, and where it is a
+  // file of the chat's roots (or shows a page of one): open it in a tab, show it in the Files panel,
+  // open it in the default app, show it in Explorer. Each is the user's click.
+  import { IconButton, MediaViewer } from '$lib/components/ui';
+  import {
+    Copy,
+    File as FileIcon,
+    FolderOpen,
+    Locate,
+    SquareArrowOutUpRight,
+  } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { defaultAppAllows, openWith } from '$lib/workspace/external';
+  import { filesPanel } from '$lib/workspace/filesPanel.svelte';
+  import type { Resolved } from '$lib/workspace/links';
+  import { openResolved } from '$lib/workspace/open';
   import { copyPicture, type Picture } from './pictures';
 
   interface Props {
@@ -11,9 +22,11 @@
     /** Which one shows; null: none. */
     at: number | null;
     onchange: (at: number | null) => void;
+    /** Over the chat's column, or over the window. */
+    scope?: 'area' | 'window';
   }
 
-  let { pictures, at, onchange }: Props = $props();
+  let { pictures, at, onchange, scope = 'window' }: Props = $props();
   const t = i18n.t;
 
   let picture = $derived(at === null ? null : (pictures[at] ?? null));
@@ -39,35 +52,116 @@
     };
   });
 
-  function step(by: number): void {
-    if (at !== null) onchange((at + by + pictures.length) % pictures.length);
+  /** The file of the one shown, and whether its default app may open it. */
+  let file = $state.raw<Resolved | null>(null);
+  let byDefault = $state(false);
+  $effect(() => {
+    const now = picture;
+    file = null;
+    byDefault = false;
+    if (!now?.file) return;
+    let alive = true;
+    void now
+      .file()
+      .catch(() => null)
+      .then(async (found) => {
+        if (!alive || !found || found.isDir) return;
+        file = found;
+        const name = found.target.path.split('/').at(-1) ?? '';
+        const allowed = await defaultAppAllows(name);
+        if (alive) byDefault = allowed;
+      });
+    return () => {
+      alive = false;
+    };
+  });
+  /** The Files panel shows folders of the chat's roots, never its stored pictures or a picked file. */
+  let inTree = $derived(file !== null && !file.root.isFile && file.root.kind !== 'attachments');
+
+  /** Leaves the viewer for what the user asked for. */
+  function away(then: () => void): void {
+    onchange(null);
+    then();
   }
-  let several = $derived(pictures.length > 1);
+
+  /** The strip's small pictures, each asked for once (not state: the promise is what is shown). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const thumbs = new Map<string, Promise<string | null>>();
+  function thumbOf(one: Picture): Promise<string | null> {
+    let hit = thumbs.get(one.key);
+    if (!hit) {
+      hit = one.thumb().catch(() => null);
+      thumbs.set(one.key, hit);
+    }
+    return hit;
+  }
+  let byKey = $derived(new Map(pictures.map((p) => [p.key, p])));
 </script>
 
-<Lightbox
+<MediaViewer
   open={picture !== null}
-  label={picture?.label ?? ''}
+  label={t('attachment.viewer')}
+  items={pictures}
+  at={at ?? 0}
   {src}
   failed={gone ? t('attachment.missing') : undefined}
-  onprev={several ? () => step(-1) : undefined}
-  onnext={several ? () => step(1) : undefined}
+  {scope}
+  onchange={(next) => onchange(next)}
   onclose={() => onchange(null)}
 >
+  {#snippet thumb(item)}
+    {@const one = byKey.get(item.key)}
+    {#if one}
+      {#await thumbOf(one) then url}
+        {#if url}<img src={url} alt="" draggable="false" class="size-full object-cover" />{/if}
+      {/await}
+    {/if}
+  {/snippet}
   {#snippet actions()}
     {#if picture && src}
       {@const shown = picture}
-      <IconButton label={t('ui.copy')} icon={Copy} onclick={() => void copyPicture(shown)} />
-      {#if shown.open}
+      <IconButton
+        size="sm"
+        label={t('attachment.copy')}
+        icon={Copy}
+        onclick={() => void copyPicture(shown)}
+        data-media-copy
+      />
+    {/if}
+    {#if file}
+      {@const found = file}
+      <IconButton
+        size="sm"
+        label={t('work.openFile')}
+        icon={FileIcon}
+        onclick={() => away(() => openResolved(found, null, { keep: false }))}
+        data-media-open
+      />
+      {#if inTree}
         <IconButton
-          label={t('work.openFile')}
-          icon={FileIcon}
-          onclick={() => {
-            onchange(null);
-            shown.open?.();
-          }}
+          size="sm"
+          label={t('attachment.showInFiles')}
+          icon={Locate}
+          onclick={() => away(() => filesPanel.reveal(found.target))}
+          data-media-files
         />
       {/if}
+      {#if byDefault}
+        <IconButton
+          size="sm"
+          label={t('attachment.openDefault')}
+          icon={SquareArrowOutUpRight}
+          onclick={() => void openWith(found.root, found.target.path, 'default')}
+          data-media-default
+        />
+      {/if}
+      <IconButton
+        size="sm"
+        label={t('paths.menu.explorer')}
+        icon={FolderOpen}
+        onclick={() => void openWith(found.root, found.target.path, 'explorer')}
+        data-media-explorer
+      />
     {/if}
   {/snippet}
-</Lightbox>
+</MediaViewer>

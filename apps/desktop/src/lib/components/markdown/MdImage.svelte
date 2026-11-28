@@ -1,6 +1,6 @@
 <script lang="ts">
   // A Markdown image: a local image file inside the roots loads through `monolith-fs` once
-  // the view's resolver answers, and a click shows it large; anything else, and anything that fails
+  // the view's resolver answers, and a click shows it large where the view can; anything else, and anything that fails
   // to load, is its alt text and address as text. Nothing remote is ever requested.
   import { Pressable } from '$lib/components/ui';
   import { localImage, markdownImages, type MarkdownImage } from './images';
@@ -10,7 +10,6 @@
 
   let image = $state.raw<MarkdownImage | null>(null);
   let failed = $state(false);
-  let large = $state(false);
   $effect(() => {
     const address = href;
     image = null;
@@ -33,4 +32,4 @@
 </script>
 
 <!-- prettier-ignore -->
-{#if image && !failed && !image.picture}<img src={image.src} alt={alt || href} class="md-image" draggable="false" data-md-image onerror={() => (failed = true)} />{:else if image?.picture && !failed}<Pressable class="inline p-0" onclick={() => (large = true)}><img src={image.src} alt={alt || href} class="md-image" draggable="false" data-md-image onerror={() => (failed = true)} /></Pressable>{#if large}{#await import('../chat/PictureBox.svelte') then m}<m.default pictures={[image.picture]} at={0} onchange={(at) => (large = at !== null)} />{/await}{/if}{:else}{text}{/if}
+{#if image && !failed && !image.show}<img src={image.src} alt={alt || href} class="md-image" draggable="false" data-md-image onerror={() => (failed = true)} />{:else if image?.show && !failed}<Pressable class="inline p-0" aria-label={alt || href} onclick={image.show}><img src={image.src} alt={alt || href} class="md-image" draggable="false" data-md-image onerror={() => (failed = true)} /></Pressable>{:else}{text}{/if}

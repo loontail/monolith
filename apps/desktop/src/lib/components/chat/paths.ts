@@ -6,14 +6,15 @@
 // link only once the core found it in the chat's roots, and a right click opens the path menu.
 
 import { getContext, setContext } from 'svelte';
+import { markdownKey } from '$lib/chat/media';
 import { sessions } from '$lib/stores';
-import { fileUrl, workspace } from '$lib/workspace';
+import { workspace } from '$lib/workspace';
 import { createResolver, touchedPaths, type Resolved } from '$lib/workspace/links';
 import { openResolved, type OpenOptions } from '$lib/workspace/open';
-import { viewerOf } from '$lib/workspace/preview';
 import { setMarkdownImages } from '../markdown/images';
+import { mediaViewer } from './mediaViewer.svelte';
 import { PathMenuState } from './pathMenuState.svelte';
-import { filePicture } from './pictures';
+import { imageAddress } from './pictures';
 
 export interface PathMenuItem {
   /** The path as written. */
@@ -54,7 +55,8 @@ export function clickOptions(event: MouseEvent): { keep: boolean; background: bo
 /**
  * What everything below shows of a chat's paths, while a component is set up: they are resolved by the
  * core in the chat's roots, else as the one file the chat touched that ends with the path, the ones on
- * screen together (one batch per tick); a Markdown image inside the roots loads through `monolith-fs`.
+ * screen together (one batch per tick); a Markdown image inside the roots loads through `monolith-fs`,
+ * and a click shows it in the chat's media viewer.
  * The returned state is the path menu's (PathMenu.svelte).
  */
 export function provideChatPaths(chatId: string): PathMenuState {
@@ -73,13 +75,8 @@ export function provideChatPaths(chatId: string): PathMenuState {
   });
   setMarkdownImages({
     resolve: async (href) => {
-      const found = await resolver.resolve(href);
-      const viewer = found && !found.isDir ? viewerOf(found.target.path, found.stat) : null;
-      if (!found || (viewer !== 'image' && viewer !== 'svg')) return null;
-      const src = fileUrl(found.root, found.target.path);
-      if (src === null) return null;
-      const open = () => openResolved(found, null, { keep: false });
-      return { src, picture: filePicture(found.root, found.target.path, src, open) };
+      const src = imageAddress(await resolver.resolve(href));
+      return src === null ? null : { src, show: () => mediaViewer.show(chatId, markdownKey(href)) };
     },
   });
   return menu;

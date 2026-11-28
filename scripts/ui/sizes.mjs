@@ -234,9 +234,11 @@ export const LAYER_SIZES = {
   info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
   search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
-  lightbox: {
-    'a picture as large as it is': { at: '[data-overlay="dialog"] img', w: 480, h: 300, radius: 6 },
-    'what can be done with it': { at: '[data-overlay="dialog"] .absolute.top-4', h: 40, radius: 8, pad: '4px' },
+  media: {
+    'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
+    'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 8, pad: '4px' },
+    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 8, pad: '4px' },
+    'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 8, pad: '6px' },
   },
 };
 

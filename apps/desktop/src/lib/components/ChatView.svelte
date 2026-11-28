@@ -11,6 +11,7 @@
   import { modalOpen } from '$lib/keys/modal';
   import { accounts, app, keymap, sessions } from '$lib/stores';
   import ChatDock from './chat/dock/ChatDock.svelte';
+  import { mediaViewer } from './chat/mediaViewer.svelte';
   import { provideChatPaths } from './chat/paths';
   import { provideRowSources } from './chat/rows/sources';
   import StopDialog from './chat/StopDialog.svelte';
@@ -65,11 +66,21 @@
 
   // What the screen reader is told: a live finished turn or a new card, never a replay.
   let announcement = $derived(session?.parts.activity.announcement ?? null);
+
+  // The media viewer stands over this column while the chat is on screen; it closes as it goes. It
+  // loads with the first picture clicked, and stays for the focus to come back as it closes.
+  let mediaUsed = $state(false);
+  $effect(() => {
+    if (visible && mediaViewer.keyIn(id) !== null) mediaUsed = true;
+  });
+  $effect(() => {
+    if (!visible) untrack(() => mediaViewer.close(id));
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class="@container/chat flex h-full min-h-0 min-w-0 flex-col"
+  class="@container/chat relative flex h-full min-h-0 min-w-0 flex-col"
   aria-label={session?.title ?? chat.session.title}
   {onkeydown}
   data-chat-column
@@ -131,6 +142,11 @@
       {/key}
     {/if}
   </div>
+  {#if mediaUsed && session}
+    {#await import('./chat/ChatMedia.svelte') then m}
+      <m.default chatId={id} timeline={session.timeline} {visible} />
+    {/await}
+  {/if}
 </section>
 {#if pathMenu.used}
   <!-- The path menu loads the first time it opens. -->

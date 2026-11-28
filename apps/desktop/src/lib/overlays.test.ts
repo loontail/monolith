@@ -153,7 +153,7 @@ describe('the primitives', () => {
   it('that float are known', () => {
     expect(floats.map((f) => f.name.replaceAll('\\', '/')).sort()).toEqual([
       'Dialog.svelte',
-      'Lightbox.svelte',
+      'MediaViewer.svelte',
       'NoticeCard.svelte',
       'PopoverContent.svelte',
       'TipLayer.svelte',

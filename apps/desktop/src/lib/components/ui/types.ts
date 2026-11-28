@@ -754,18 +754,34 @@ export interface ConfirmDialogProps {
   children?: Snippet;
 }
 
-export interface LightboxProps {
-  open: boolean;
-  /** What the picture is. */
+/** One of the media a `MediaViewer` goes through. */
+export interface MediaViewerItem {
+  key: string;
+  /** What it is: its name in the strip and over it. */
   label: string;
+}
+
+export interface MediaViewerProps {
+  open: boolean;
+  /** What all of them are ("Images of the chat"). */
+  label: string;
+  items: readonly MediaViewerItem[];
+  /** The one shown, an index of `items`. */
+  at: number;
   /** Its address; null while it is found. */
   src: string | null;
   /** Why there is none. */
   failed?: string | undefined;
-  onprev?: (() => void) | undefined;
-  onnext?: (() => void) | undefined;
+  /**
+   * Over what: the nearest positioned parent (`area`, a chat's column), or the whole window. In an
+   * area a click elsewhere in the app closes it and goes on to what it pressed.
+   */
+  scope?: 'area' | 'window';
+  onchange: (at: number) => void;
   onclose: () => void;
-  /** What can be done with it: icon buttons. */
+  /** A small picture of one in the strip, which is shown while there are several. */
+  thumb?: Snippet<[MediaViewerItem]>;
+  /** What can be done with the one shown: icon buttons beside the close mark. */
   actions?: Snippet;
 }
 

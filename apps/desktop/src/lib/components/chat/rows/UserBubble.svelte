@@ -2,12 +2,15 @@
   // The user's message: a quiet surface at the right, its files above it. A long one is cut until it
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { tick } from 'svelte';
-  import { Button, ContextMenu, focusInstead, Tip } from '$lib/components/ui';
+  import { Button, ContextMenu, focusInstead, Pressable, Tip } from '$lib/components/ui';
   import { File as FileIcon } from '$lib/components/ui/icons';
   import { formatDateTime } from '$lib/chat/format';
+  import { attachmentKey } from '$lib/chat/media';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { staysInLog } from '$lib/components/chat/focus';
+  import { mediaViewer } from '$lib/components/chat/mediaViewer.svelte';
+  import { chatPaths } from '$lib/components/chat/paths';
   import { i18n } from '$lib/i18n/index.svelte';
   import { copyText } from '$lib/workspace/external';
 
@@ -21,6 +24,8 @@
 
   let { item, onBranch, onRetry }: Props = $props();
   const t = i18n.t;
+  /** The chat whose media viewer a click on a picture opens. */
+  const chatId = chatPaths()?.chatId ?? null;
 
   /** Lines shown before "Show all". */
   const LINES = 12;
@@ -65,13 +70,35 @@
     <div class="flex max-w-[78%] flex-wrap justify-end gap-2">
       {#each item.attachments as a, i (i)}
         {#if a.kind === 'image' && (a.url || a.image)}
-          <!-- A new message's local preview, else the thumbnail the runtime kept. -->
-          <AttachmentImage
-            image={a.image}
-            url={a.url}
-            alt={t('user.attachment', { name: a.name })}
-            class="size-20 rounded-md"
-          />
+          {@const key = attachmentKey(a)}
+          <!-- A new message's local preview, else the thumbnail the runtime kept; a click shows it
+               large among the chat's pictures. -->
+          {#if chatId && key}
+            {@const id = chatId}
+            <Pressable
+              class="overflow-hidden rounded-md"
+              aria-label={t('user.attachment', { name: a.name })}
+              onclick={(e: MouseEvent) => {
+                e.stopPropagation();
+                mediaViewer.show(id, key);
+              }}
+              data-attachment-open
+            >
+              <AttachmentImage
+                image={a.image}
+                url={a.url}
+                alt={t('user.attachment', { name: a.name })}
+                class="size-20 rounded-md"
+              />
+            </Pressable>
+          {:else}
+            <AttachmentImage
+              image={a.image}
+              url={a.url}
+              alt={t('user.attachment', { name: a.name })}
+              class="size-20 rounded-md"
+            />
+          {/if}
         {:else}
           <Tip text={a.name}>
             {#snippet children({ props })}
