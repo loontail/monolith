@@ -458,6 +458,24 @@ export const scenes = {
     await chatMenuItem(page, /^Fork/);
     await pause(page, 1500);
   }),
+  // A fork of a fork: named after its parent's name in the sidebar, its tab and its divider.
+  'fork-of-fork': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Fork/);
+    await pause(page, 1500);
+    const rows = await page.locator('[data-chat-row]').allInnerTexts();
+    if (!rows.some((r) => r.includes('Fork of Fork of')))
+      throw new Error(`no row names the fork of a fork: ${rows.join(' | ')}`);
+    await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 600);
+    const links = await page
+      .locator('[data-divider="branched"]')
+      .evaluateAll((els) => els.map((e) => (e.textContent ?? '').replace(/\s+/gu, ' ').trim()));
+    if (!links.some((l) => l.includes('Forked from Fork of')))
+      throw new Error(`no divider names the parent fork: ${links.join(' | ')}`);
+    await page.locator('[data-divider="branched"]').last().scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
   'fork-lineage-top': mock('demo,branched,open:m7', async (page) => {
     await pause(page, 1200);
     await page.locator(LOG).evaluate((el) => el.scrollTo({ top: 0 }));
