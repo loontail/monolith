@@ -25,6 +25,7 @@
 //! output fields are read, never a credential file (hard constraint 2). The UI shows the range from the
 //! value minus 3 days to the value, and warns from 10 days before it.
 
+use std::fmt;
 use std::sync::Arc;
 
 use monolith_adapter_claude::identity::{pin_fingerprint, same_account};
@@ -76,7 +77,7 @@ pub(crate) fn state_key(id: &ProfileId) -> String {
 }
 
 /// One profile as the UI shows it.
-#[derive(Clone, Debug, Serialize, specta::Type)]
+#[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileView {
     pub profile: Profile,
@@ -112,6 +113,31 @@ pub struct ProfileView {
     pub email: Option<String>,
     /// Its organization's name, likewise.
     pub organization: Option<String>,
+}
+
+// Its `Debug` leaves out the e-mail and the organization: a log never has them.
+impl fmt::Debug for ProfileView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let redacted = |text: &Option<String>| text.as_ref().map(|_| "[redacted]");
+        f.debug_struct("ProfileView")
+            .field("profile", &self.profile)
+            .field("sign_in", &self.sign_in)
+            .field("message", &self.message)
+            .field("wrong_kind", &self.wrong_kind)
+            .field("login_expires_at", &self.login_expires_at)
+            .field("checked_at", &self.checked_at)
+            .field("same_account_as", &self.same_account_as)
+            .field("removed", &self.removed)
+            .field("running_sessions", &self.running_sessions)
+            .field("login_terminal", &self.login_terminal)
+            .field("pending_identity", &self.pending_identity)
+            .field("plan", &self.plan)
+            .field("glyph", &self.glyph)
+            .field("continue_to", &self.continue_to)
+            .field("email", &redacted(&self.email))
+            .field("organization", &redacted(&self.organization))
+            .finish()
+    }
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -863,6 +889,20 @@ mod tests {
         out.verdict = SignInVerdict::NotSignedIn;
         apply_check(&rt, &id, &out, None).unwrap();
         assert_eq!(facts(&rt), (None, None), "signed out");
+    }
+
+    /// A view with an e-mail and an organization prints neither: a log never has them.
+    #[test]
+    fn a_view_prints_no_email_and_no_organization() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", Some(pin("o1", "h1")))).unwrap();
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
+        let v = view_of(&rt, &id).unwrap();
+        assert_eq!(v.email.as_deref(), Some("a@example.invalid"));
+        let printed = format!("{v:?} {v:#?}");
+        assert!(!printed.contains("example.invalid") && !printed.contains("Example"), "{printed}");
+        assert!(printed.contains("ab12cd34") && printed.contains("[redacted]"), "{printed}");
     }
 
     /// Accepting a changed identity needs the fingerprint of the account

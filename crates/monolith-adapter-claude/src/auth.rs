@@ -79,13 +79,22 @@ impl fmt::Debug for AccountEmail {
 }
 
 /// `auth status` with the account e-mail and the organization's name, when the CLI reports
-/// them (the field names are pending a CLI check).
-#[derive(Debug)]
+/// them (the field names are pending a CLI check). Its `Debug` prints neither.
 pub struct AuthReport {
     pub status: AuthStatus,
     pub email: Option<AccountEmail>,
     /// As reported, untrimmed: [`crate::facts::AccountFacts::of`] decides whether it is shown.
     pub organization_name: Option<String>,
+}
+
+impl fmt::Debug for AuthReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthReport")
+            .field("status", &self.status)
+            .field("email", &self.email)
+            .field("organization_name", &self.organization_name.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 /// [`auth_status`] plus the reported e-mail (for the identity pin only).
@@ -410,14 +419,16 @@ mod tests {
     }
 
     #[test]
-    fn the_email_is_found_but_never_printed() {
+    fn the_email_and_the_organization_are_found_but_never_printed() {
         let r = parse_auth_report(
-            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"}}",
+            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"},\"orgName\":\"Example Org\"}",
             Some(0),
         )
         .unwrap();
         assert_eq!(r.email.as_ref().map(AccountEmail::expose), Some("a@example.com"));
-        assert!(!format!("{r:?}").contains("example.com"));
+        assert_eq!(r.organization_name.as_deref(), Some("Example Org"));
+        let printed = format!("{r:?}");
+        assert!(!printed.contains("example.com") && !printed.contains("Example Org"), "{printed}");
         let r = parse_auth_report("{\"loggedIn\":true,\"email\":\"not-an-address\"}", Some(0)).unwrap();
         assert!(r.email.is_none());
         let r = parse_auth_report("{\"loggedIn\":false}", Some(1)).unwrap();
