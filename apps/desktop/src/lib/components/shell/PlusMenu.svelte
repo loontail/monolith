@@ -1,12 +1,12 @@
 <script lang="ts">
   // The + after the last tab: it opens a file, a project's Git or an empty browser
   // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead.
-  import { Button, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
-  import { File, Folder, Git, Globe, Plus } from '$lib/components/ui/icons';
+  import { Button, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
+  import { File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
-  import { app, browser, layout, ui } from '$lib/stores';
+  import { app, browser, layout, projectMeta, ui } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { openFile } from '$lib/workspace/open';
@@ -101,13 +101,12 @@
         <PickList.Add value="add-project" label={t('shell.side.addProject')} onselect={() => void add()} />
       {:else}
         {#each app.projects as project (project.id)}
-          <PickList.Item
-            value={project.id}
-            icon={Folder}
-            iconSize={18}
-            label={project.name}
-            onselect={() => onpick(project.id)}
-          />
+          {@const look = projectMeta.look(project)}
+          <PickList.Item value={project.id} label={project.name} onselect={() => onpick(project.id)}>
+            {#snippet leading()}
+              <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={18} />
+            {/snippet}
+          </PickList.Item>
         {/each}
       {/if}
     </PickList.List>

@@ -7,16 +7,17 @@
   // they are being read, or why they could not be), and "New worktree", disabled with the reason
   // where the folder has no repository. While a name is typed only the projects are listed. A pick
   // is the draft's: it chooses where this one chat starts. A plate that gives way keeps the first
-  // characters of its name.
+  // characters of its name. A project, and its own folder, is its square, as on the rail.
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { Button, PickList, Popover, StateMark, Tip } from '$lib/components/ui';
+  import { Button, PickList, Popover, ProjectMark, StateMark, Tip } from '$lib/components/ui';
   import type { ChatMark } from '$lib/attention/marks';
-  import { Branch, Check, Folder, Plus } from '$lib/components/ui/icons';
+  import { Branch, Check, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { matchRanges } from '$lib/chat/composer';
   import { pathKey } from '$lib/git/marks';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { ProjectId, Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
   import { Cut } from './cut.svelte';
@@ -36,6 +37,7 @@
     worktree,
     head = null,
     mark = () => null,
+    look = madeLook,
     worktreesState = null,
     newWorktreeWhy = null,
     disabled = false,
@@ -58,6 +60,8 @@
     head?: string | null;
     /** The strongest mark of a project's chats. */
     mark?: (id: ProjectId) => ChatMark | null;
+    /** How a project is drawn; without the user's pick, as it is made from its name and folder. */
+    look?: (project: ProjectRow) => ProjectLook;
     /** The worktrees are being read, or why they could not be. */
     worktreesState?: 'loading' | { message: string } | null;
     /** Why no worktree can be made of the project's folder; null: it can. */
@@ -92,6 +96,8 @@
   /** Where the chat starts: its worktree's branch, else the folder's. */
   let place = $derived(worktree ? shortBranch(worktree.branch) : (head ?? t('home.start.folder')));
   let label = $derived(projectsShown ? project.name : place);
+  /** The plate shows the project's square: the project's own, or where it starts is its folder. */
+  let squared = $derived(projectsShown || (!worktree && head === null));
   /** Rows in sight over Add project, which stays at the list's foot while the others scroll. */
   const ROWS = 8;
   /** How high the list stands; null: as high as its rows, while no more than `ROWS` (and one) are. */
@@ -163,6 +169,13 @@
   }
 </script>
 
+{#snippet ownSquare()}{@render square(project, 16)}{/snippet}
+
+{#snippet square(row: ProjectRow, size: number)}
+  {@const shown = look(row)}
+  <ProjectMark glyph={shown.glyph} letters={shown.letters} color={shown.color} {size} />
+{/snippet}
+
 <!-- The check's place is kept on every row: the marks stand in one column. -->
 {#snippet checked(on: boolean)}
   {#if on}<Check size={16} class="text-fg" />{:else}<span class="w-4 shrink-0" aria-hidden="true"></span>{/if}
@@ -178,7 +191,7 @@
             {...tip}
             variant="ghost"
             size="sm"
-            icon={projectsShown || (!worktree && head === null) ? Folder : Branch}
+            icon={squared ? undefined : Branch}
             chevron
             class="shrink"
             aria-label={projectsShown
@@ -187,6 +200,7 @@
             data-chip={part}
             data-measure="{part}-plate"
           >
+            {#snippet leading()}{@render square(project, 16)}{/snippet}
             <!-- It gives way to its first characters, never to its chevron alone. -->
             <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
               <span class="min-w-0 truncate leading-normal" {@attach cut.attach} {@attach keep(label)}>
@@ -220,9 +234,9 @@
                 label={row.name}
                 match={matchRanges(row.name, typed)}
                 sub={row.path}
-                icon={Folder}
                 onselect={() => pick(() => onproject(row.id))}
               >
+                {#snippet leading()}{@render square(row, 20)}{/snippet}
                 {#snippet right()}
                   {@const state = mark(row.id)}
                   {#if row.missing}<span class="text-attention">{t('home.project.missing')}</span>{/if}
@@ -243,7 +257,8 @@
               value={FOLDER}
               label={head ?? t('home.start.folder')}
               sub={head === null ? undefined : t('home.start.folder')}
-              icon={head === null ? Folder : Branch}
+              icon={head === null ? undefined : Branch}
+              leading={head === null ? ownSquare : undefined}
               onselect={() => pick(() => onworktree(null))}
             >
               {#snippet right()}{@render checked(!worktree)}{/snippet}
