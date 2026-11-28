@@ -169,8 +169,10 @@
     blame: t('file.mode.blame'),
     history: t('file.mode.history'),
   });
-  /** A diff of text shows Unified or Split. */
-  let layouts = $derived(mode === 'diff' && !merge && doc !== null && !isPicture(doc.name, doc.stat));
+  /** A diff of text shows Unified or Split: not one of bytes, a picture or a document. */
+  let layouts = $derived(
+    mode === 'diff' && !merge && doc !== null && !bytes && !isPicture(doc.name, doc.stat),
+  );
 
   const MODE: Readonly<Record<string, FileMode>> = {
     modePreview: 'preview',
