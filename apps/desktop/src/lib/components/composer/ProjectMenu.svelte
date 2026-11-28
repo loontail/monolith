@@ -171,7 +171,7 @@
 
 {#snippet ownSquare()}{@render square(project, 16)}{/snippet}
 
-{#snippet square(row: ProjectRow, size: number)}
+{#snippet square(row: ProjectRow, size: 16 | 20)}
   {@const shown = look(row)}
   <ProjectMark glyph={shown.glyph} letters={shown.letters} color={shown.color} {size} />
 {/snippet}
