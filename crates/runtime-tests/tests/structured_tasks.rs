@@ -436,6 +436,12 @@ async fn a_process_that_outlives_its_input_is_finishing_background_work() {
 async fn task_output_tails_the_file_or_asks_the_cli_at_its_rate() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "60000")).await;
     let profile = h.signed_in_profile().await;
+    // An account whose chats ran in many folders: the CLI keeps a folder of its own for each,
+    // and this chat's comes after a hundred of them.
+    let claude = h.paths.profile_tmp_dir(&profile.id).join("claude");
+    for i in 0..100 {
+        std::fs::create_dir_all(claude.join(format!("{i:016x}")).join("old-conversation").join("tasks")).unwrap();
+    }
     let (chat, _rec, _) = after_turn(&h, &profile, "bgshell please").await;
     let by = UserAction::clicked("session_task_output");
     let stdin = stdin_lines(&h).len();

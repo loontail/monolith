@@ -46,7 +46,9 @@ pub struct TaskEntry {
     pub background: bool,
     /// Started and not ended yet.
     pub running: bool,
-    /// `task_notification.output_file`: read only by the runtime (never shown, never an event).
+    /// The file the CLI named for its output: a shell's launch result names it while it runs,
+    /// `task_notification.output_file` at its end, the runtime's own look when neither did. Read
+    /// only by the runtime (never shown, never an event).
     pub output_file: Option<String>,
     /// A workflow run's phases as its last list said ([`super::workflow::progress`]): every
     /// progress event of the run carries them, so a frame without a list loses nothing.
@@ -116,6 +118,24 @@ impl StreamMapper {
         })
     }
 
+    /// Where a task's output goes: the file its launch result named (a shell in the
+    /// background, before or after its `task_started`), or the one the runtime found.
+    pub fn note_output_file(&mut self, task_id: &str, path: String) {
+        match self.tasks.get_mut(task_id) {
+            Some(entry) => entry.output_file = Some(path),
+            None => {
+                let entry = TaskEntry {
+                    kind: "shell",
+                    background: true,
+                    running: true,
+                    output_file: Some(path),
+                    ..TaskEntry::default()
+                };
+                self.put_task(task_id, entry);
+            }
+        }
+    }
+
     /// Backgrounded tasks still running (ambient included), for the close predicate.
     fn running_background(&self) -> usize {
         self.tasks.values().filter(|t| t.running && t.background).count()
@@ -182,7 +202,8 @@ impl StreamMapper {
             ambient,
             background: background || known.as_ref().is_some_and(|t| t.background),
             running: true,
-            output_file: None,
+            // Named by a launch result that came first.
+            output_file: known.as_ref().and_then(|t| t.output_file.clone()),
             workflow: None,
         };
         if kind == "agent"
@@ -991,6 +1012,54 @@ mod tests {
 
     /// Transient task frames go out in frames at least 16 ms apart, the latest per task,
     /// and a frame of a task that ended first is dropped.
+    /// b3-background:25-26, the real frames: a background shell's file is known from its launch
+    /// result, while it runs (its `task_notification` comes only at its end), and stays.
+    #[test]
+    fn a_running_shell_knows_its_output_file_from_its_launch() {
+        let path = r"C:\Users\<user>\AppData\Local\Monolith-dev\profiles\spike-a\tmp\claude\7168faf0f15882de\00000000-0000-4000-8000-000000000542\tasks\b4x6ulr4d.output";
+        let mut m = mapper();
+        let mut launched = false;
+        for l in include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson").lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] != "out" || !r["line"].is_object() {
+                continue;
+            }
+            m.map(&r["line"], Timestamp(1));
+            if !launched && r["line"]["tool_use_result"]["backgroundTaskId"] == "b4x6ulr4d" {
+                launched = true;
+                let t = m.task("b4x6ulr4d").unwrap();
+                assert!(t.running && t.background && t.kind == "shell");
+                assert_eq!(t.output_file.as_deref(), Some(path), "named by the launch, before the task's end");
+            }
+        }
+        assert!(launched);
+        let t = m.task("b4x6ulr4d").unwrap();
+        assert!(!t.running);
+        assert_eq!(t.output_file.as_deref(), Some(path));
+        // A foreground shell names no file: the CLI holds its output (`output_file: ""` at its end).
+        assert_eq!(m.task("bn3wocd02").unwrap().output_file, None);
+    }
+
+    /// The launch result can come before `task_started`: its file stays with the task.
+    #[test]
+    fn a_launch_result_before_the_task_start_keeps_its_file() {
+        let mut m = mapper();
+        m.map(&json!({ "type": "assistant", "message": { "id": "m1", "content": [
+            { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "npm run dev", "run_in_background": true } }
+        ] } }), Timestamp(1));
+        m.map(&json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1",
+            "content": "Command running in background with ID: bx1. Output is being written to: C:\\tmp\\claude\\p\\c\\tasks\\bx1.output. You will be notified when it completes." }] },
+            "tool_use_result": { "stdout": "", "stderr": "", "interrupted": false, "backgroundTaskId": "bx1" } }), Timestamp(2));
+        m.map(
+            &json!({ "type": "system", "subtype": "task_started", "task_id": "bx1", "tool_use_id": "t1",
+            "description": "npm run dev", "task_type": "local_bash", "is_backgrounded": true }),
+            Timestamp(3),
+        );
+        let t = m.task("bx1").unwrap();
+        assert_eq!(t.output_file.as_deref(), Some(r"C:\tmp\claude\p\c\tasks\bx1.output"));
+        assert!(t.running && t.kind == "shell");
+    }
+
     #[test]
     fn progress_frames_are_coalesced_into_frames_of_16_ms() {
         let mut f = ProgressFrames::default();

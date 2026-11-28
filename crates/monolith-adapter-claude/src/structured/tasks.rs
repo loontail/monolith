@@ -11,7 +11,8 @@
 //!
 //! A task's output comes from a passive tail of the CLI's output file where one exists
 //! (no stdin write, at most once a second), else from `get_task_output` (at most every 2 s
-//! per task). The file is read only as a plain file with one name whose open handle lies in
+//! per task). The file is the one the CLI named (a shell's launch result while it runs, the
+//! task's end), else the one found by the task's id ([`find_output`]). The file is read only as a plain file with one name whose open handle lies in
 //! the profile's `CLAUDE_CODE_TMPDIR` ([`tail`]): an agent can put a link or a hard link to
 //! another account's credentials at that name, and nothing makes Monolith read it. Output is
 //! untrusted text: terminal sequences and controls are removed, secret-shaped words masked.
@@ -26,8 +27,10 @@ use crate::platform::{self, OpenedFile};
 pub const MAX_OUTPUT_BYTES: u64 = 8 << 10;
 /// The output file is read at most this often per task.
 const TAIL_EVERY_MS: i64 = 1000;
-/// Folders under `<tmp>\claude\` looked through for an output file at most.
-const MAX_PROJECT_DIRS: usize = 64;
+/// Folders under `<tmp>\claude\` (one per folder a chat of the account ran in, kept for as long
+/// as the CLI keeps its sessions) and under those (one per conversation) looked into for an
+/// output file the CLI did not name, at most.
+const MAX_LOOKS: usize = 4096;
 
 /// What asked for a task's output: the user's click, or the expander the user opened
 /// while it shows.
@@ -116,9 +119,9 @@ pub fn strip_terminal(text: &str) -> String {
 }
 
 /// The output file of `task_id` inside `tmp` (the profile's `CLAUDE_CODE_TMPDIR`): the one
-/// the CLI named (`output_file`), else `<tmp>\claude\<project>\<conversation>\tasks\<id>.output`.
-/// None when there is none or it lies outside `tmp` (links resolved). What is there when it is
-/// read is [`tail`]'s to check.
+/// the CLI named (`output_file`), else the one [`find_output`] finds. None when there is none
+/// or it lies outside `tmp` (links resolved). What is there when it is read is [`tail`]'s to
+/// check.
 pub(super) fn output_file(
     tmp: &Path,
     named: Option<&str>,
@@ -130,23 +133,44 @@ pub(super) fn output_file(
     }
     let root = std::fs::canonicalize(tmp).ok()?;
     let candidate = match named.map(PathBuf::from).filter(|p| p.is_absolute()) {
-        Some(p) => Some(p),
-        None => {
-            let conversation = conversation.filter(|c| control::safe_id(c))?;
-            let base = root.join("claude");
-            std::fs::read_dir(&base)
-                .ok()?
-                .flatten()
-                .take(MAX_PROJECT_DIRS)
-                .map(|d| d.path().join(conversation).join("tasks").join(format!("{task_id}.output")))
-                .find(|p| p.is_file())
-        }
-    }?;
+        Some(p) => p,
+        None => find_output(&root.join("claude"), conversation.filter(|c| control::safe_id(c)), task_id)?,
+    };
     let real = std::fs::canonicalize(&candidate).ok()?;
     if !real.starts_with(&root) || !real.is_file() {
         return None;
     }
     Some(real)
+}
+
+/// `<base>\<project>\<conversation>\tasks\<id>.output` for a task whose file the CLI did not
+/// name: the chat's conversation in every project folder first, then every other conversation
+/// (a task id is the CLI's random name, so it is this task's wherever it lies), at most
+/// [`MAX_LOOKS`] folders. The project folder is the CLI's hash of the folder the chat runs in;
+/// an account that ran chats in many folders has many, in no order that helps.
+fn find_output(base: &Path, conversation: Option<&str>, task_id: &str) -> Option<PathBuf> {
+    let name = format!("{task_id}.output");
+    let projects: Vec<PathBuf> = std::fs::read_dir(base).ok()?.flatten().take(MAX_LOOKS).map(|d| d.path()).collect();
+    if let Some(c) = conversation
+        && let Some(p) = projects.iter().map(|d| d.join(c).join("tasks").join(&name)).find(|p| p.is_file())
+    {
+        return Some(p);
+    }
+    let mut looks = projects.len();
+    for project in &projects {
+        let Ok(conversations) = std::fs::read_dir(project) else { continue };
+        for c in conversations.flatten() {
+            looks += 1;
+            if looks > MAX_LOOKS {
+                return None;
+            }
+            let p = c.path().join("tasks").join(&name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 /// The last [`MAX_OUTPUT_BYTES`] of the output file at `path`, read only as a plain file with
@@ -318,15 +342,22 @@ impl ChatSession {
         };
         let tmp = self.shared.adapter.config.paths.profile_tmp_dir(&profile);
         let named = entry.as_ref().and_then(|e| e.output_file.clone());
+        let looked = named.is_none();
         let id = task_id.to_string();
         let file = tokio::task::spawn_blocking(move || {
-            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| tail(&tmp, &p))
+            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| (tail(&tmp, &p), p))
         })
         .await
         .map_err(|e| CoreError::Io(e.to_string()))?;
         let out = match file {
-            Some(Ok(out)) => out,
-            Some(Err(e)) => return Err(not_available(format!("the output file cannot be read: {e}"))),
+            Some((Ok(out), path)) => {
+                // Found without a name: the next read goes straight to it.
+                if looked {
+                    lock(&self.shared.mapper).note_output_file(task_id, path.display().to_string());
+                }
+                out
+            }
+            Some((Err(e), _)) => return Err(not_available(format!("the output file cannot be read: {e}"))),
             None => {
                 let proc = self.shared.live_proc()?;
                 let request = ReadRequest::GetTaskOutput { task_id: task_id.to_string() };
@@ -416,10 +447,37 @@ mod tests {
         assert!(output_file(&root, Some(&outside.display().to_string()), None, "bash_1").is_none());
         let up = root.join("claude").join("..").join("..").join("elsewhere.output");
         assert!(output_file(&root, Some(&up.display().to_string()), None, "bash_1").is_none());
-        // Ids with path characters, unknown conversations and tasks find nothing.
+        // Ids with path characters and unknown tasks find nothing; a task's file is found by its
+        // id in another conversation of the account too, or without one.
         assert!(output_file(&root, None, Some("conv-1"), "..\\bash_1").is_none());
-        assert!(output_file(&root, None, Some("conv-2"), "bash_1").is_none());
         assert!(output_file(&root, None, Some("conv-1"), "bash_2").is_none());
+        assert_eq!(output_file(&root, None, Some("conv-2"), "bash_1").as_deref(), Some(found.as_path()));
+        assert_eq!(output_file(&root, None, None, "bash_1").as_deref(), Some(found.as_path()));
+    }
+
+    /// The cause of "No output yet" while a command printed for minutes: the CLI makes one
+    /// folder under `<tmp>\claude\` per folder a chat of the account ran in (b3, d1 and d3 each
+    /// have their own) and keeps them, and the file of a running command was looked for in
+    /// the first 64 only. Past them it is found, and so is one in another conversation.
+    #[test]
+    fn a_running_commands_file_is_found_past_many_project_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        for i in 0..100 {
+            std::fs::create_dir_all(root.join("claude").join(format!("{i:016x}")).join("conv-old").join("tasks"))
+                .unwrap();
+        }
+        let ours = root.join("claude").join("ffffffffffffffff");
+        let tasks = ours.join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        std::fs::write(tasks.join("bnqpy9t09.output"), "  VITE v8.3.8  ready in 412 ms\n").unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bnqpy9t09").expect("past the first 64 folders");
+        assert_eq!(tail(&root, &found).unwrap().text, "  VITE v8.3.8  ready in 412 ms\n");
+        // Written under another conversation than the chat's.
+        let other = ours.join("conv-agent").join("tasks");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("b2.output"), "ok\n").unwrap();
+        assert!(output_file(&root, None, Some("conv-1"), "b2").is_some());
     }
 
     /// `mklink /J`; false where the machine does not allow it (the test then has nothing to check).
