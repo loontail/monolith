@@ -1,10 +1,13 @@
 <script lang="ts">
-  // The media viewer of a chat, over its column: every picture of the chat in the order they came
+  // The media viewer of a chat, over its column (or over the window, from the chat's Agents panel
+  // while the chat is not on screen): every picture of the chat in the order they came
   // (ui/chat/media.ts), at the one that was clicked. A Markdown image counts once the core found its
-  // file in the chat's roots, as the answer shows it; a Read's picture or page opens its file.
-  import { onDestroy } from 'svelte';
+  // file in the chat's roots, as the text shows it; one the list does not hold (a plan's, an agent's
+  // report the timeline has not) comes after them while the viewer is open. A Read's picture or page
+  // opens its file.
+  import { onDestroy, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
-  import { chatMedia, type ChatMedia } from '$lib/chat/media';
+  import { chatMedia, markdownHref, markdownMedia, type ChatMedia } from '$lib/chat/media';
   import type { ChatTimeline } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Resolved } from '$lib/workspace/links';
@@ -17,14 +20,41 @@
     chatId,
     timeline,
     visible = true,
-  }: { chatId: string; timeline: ChatTimeline; visible?: boolean } = $props();
+    scope = 'area',
+  }: {
+    chatId: string;
+    timeline: ChatTimeline;
+    /** This is where the chat's viewer is drawn now. */
+    visible?: boolean;
+    scope?: 'area' | 'window';
+  } = $props();
   const t = i18n.t;
   const paths = chatPaths();
 
   /** The picture shown; null while the viewer is closed, when nothing of the chat is looked at. */
   let key = $derived(visible ? mediaViewer.keyIn(chatId) : null);
   let open = $derived(key !== null);
-  let media = $derived(open ? chatMedia(timeline.items, t, timeline.queued) : []);
+
+  /** Markdown images shown that the chat's list does not hold, while the viewer is open. */
+  let extra = $state.raw<readonly ChatMedia[]>([]);
+  let listed = $derived(open ? chatMedia(timeline.items, t, timeline.queued) : []);
+  $effect.pre(() => {
+    const now = key;
+    if (now === null) {
+      if (untrack(() => extra.length > 0)) extra = [];
+      return;
+    }
+    const href = markdownHref(now);
+    if (href === null) return;
+    untrack(() => {
+      if (listed.some((m) => m.key === now) || extra.some((m) => m.key === now)) return;
+      const one = markdownMedia(href);
+      if (one) extra = [...extra, one];
+    });
+  });
+  let media = $derived(
+    extra.length === 0 ? listed : [...listed, ...extra.filter((m) => !listed.some((l) => l.key === m.key))],
+  );
 
   // ---- Markdown images: their files ----
 
@@ -92,12 +122,35 @@
     const i = key === null ? -1 : pictures.findIndex((p) => p.key === key);
     return i < 0 ? null : i;
   });
+
+  // ---- The one shown goes ----
+
+  /** Where the one shown stood among the media, and what it was called. Not state: only read when it went. */
+  let last: { at: number; label: string } | null = null;
+  // The one shown left the chat's pictures: the same picture under another key (a new message's
+  // preview, stored once its chat was read again) is shown on; anything else closes the viewer.
+  $effect.pre(() => {
+    const now = key;
+    if (now === null) return;
+    const i = media.findIndex((m) => m.key === now);
+    if (i >= 0) {
+      last = { at: i, label: media[i]?.label ?? '' };
+      return;
+    }
+    untrack(() => {
+      const was = last;
+      const same = was ? media[was.at] : undefined;
+      if (same && was && same.label === was.label && same.origin.kind === 'stored')
+        mediaViewer.show(chatId, same.key);
+      else mediaViewer.close(chatId);
+    });
+  });
 </script>
 
 <PictureBox
   {pictures}
   {at}
-  scope="area"
+  {scope}
   onchange={(next) => {
     const to = next === null ? null : pictures[next];
     if (to) mediaViewer.show(chatId, to.key);

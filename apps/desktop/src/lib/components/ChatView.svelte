@@ -74,7 +74,7 @@
     if (visible && mediaViewer.keyIn(id) !== null) mediaUsed = true;
   });
   $effect(() => {
-    if (!visible) untrack(() => mediaViewer.close(id));
+    if (visible) return mediaViewer.host(id, 'column');
   });
 </script>
 

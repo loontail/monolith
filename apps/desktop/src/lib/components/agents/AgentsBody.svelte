@@ -9,6 +9,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app, sessions, ui } from '$lib/stores';
+  import { mediaViewer } from '../chat/mediaViewer.svelte';
   import { provideChatPaths } from '../chat/paths';
   import { provideRowSources } from '../chat/rows/sources';
   import AgentList from './AgentList.svelte';
@@ -25,6 +26,15 @@
   provideRowSources(() => session);
   const pathMenu = provideChatPaths(id);
   let cwd = $derived(session?.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null);
+
+  // A picture clicked here shows over the chat's column while the chat is on screen; else (the panel
+  // beside a file or a document) over the window. It loads with the first picture clicked.
+  $effect(() => mediaViewer.host(id, 'panel'));
+  let mediaHere = $derived(mediaViewer.placeOf(id) === 'panel');
+  let mediaUsed = $state(false);
+  $effect(() => {
+    if (mediaHere && mediaViewer.keyIn(id) !== null) mediaUsed = true;
+  });
 
   // The panel can show before the chat did: its events are read the same way.
   $effect(() => {
@@ -123,6 +133,11 @@
     <AgentList {view} {marked} onopen={show} />
   {/if}
 </div>
+{#if mediaUsed && session}
+  {#await import('../chat/ChatMedia.svelte') then m}
+    <m.default chatId={id} timeline={session.timeline} visible={mediaHere} scope="window" />
+  {/await}
+{/if}
 {#if pathMenu.used}
   <!-- The path menu loads the first time it opens. -->
   {#await import('../chat/PathMenu.svelte') then m}

@@ -1,12 +1,12 @@
 // The media of a chat in the order they came, as its media viewer goes through them: the images a
 // message carried, those a tool result carried (a document's pages among them), and the Markdown
-// images of the answers that may load (a local image file; the view finds it in the chat's roots).
-// A picture shown twice counts once, where it came first. Subagents' and forked skills' rows count
-// where they stand.
+// images that may load (a local image file; the view finds it in the chat's roots) of every text the
+// chat shows: answers (withdrawn ones too), thoughts, and what subagents reported. A picture shown
+// twice counts once, where it came first. Subagents' and forked skills' rows count where they stand.
 
-import type { Inline, Block } from '$lib/markdown';
 import { localImage } from '$lib/components/markdown/images';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import { parseMarkdown, type Block, type Inline } from '$lib/markdown';
 import { readFacts } from './cards';
 import type { ImageRef } from './events';
 import type { ChatItem, ToolItem, UserItem } from './timeline.svelte';
@@ -34,6 +34,9 @@ export const storedKey = (hash: string): string => `img:${hash}`;
 export const localKey = (url: string): string => `url:${url}`;
 export const markdownKey = (href: string): string => `md:${href.trim()}`;
 
+/** The address a Markdown image's key holds; null for the key of another picture. */
+export const markdownHref = (key: string): string | null => (key.startsWith('md:') ? key.slice(3) : null);
+
 /** The key of a message's attachment in the media, or null when it shows none. */
 export function attachmentKey(a: { image?: ImageRef | null; url?: string | null }): string | null {
   if (a.image) return storedKey(a.image.hash);
@@ -54,7 +57,12 @@ export function firstPageOf(tool: Pick<ToolItem, 'toolKind' | 'result'>): number
   return facts && (facts.type === 'pdf' || facts.type === 'parts') ? (facts.firstPage ?? 1) : null;
 }
 
-function* inlineImages(nodes: readonly Inline[]): Generator<{ href: string; alt: string }> {
+interface Written {
+  href: string;
+  alt: string;
+}
+
+function* inlineImages(nodes: readonly Inline[]): Generator<Written> {
   for (const node of nodes) {
     if (node.t === 'image') yield { href: node.href, alt: node.alt };
     else if (node.t === 'strong' || node.t === 'em' || node.t === 'del' || node.t === 'link')
@@ -62,7 +70,7 @@ function* inlineImages(nodes: readonly Inline[]): Generator<{ href: string; alt:
   }
 }
 
-function* blockImages(blocks: readonly Block[]): Generator<{ href: string; alt: string }> {
+function* blockImages(blocks: readonly Block[]): Generator<Written> {
   for (const block of blocks) {
     if (block.t === 'heading' || block.t === 'p') yield* inlineImages(block.children);
     else if (block.t === 'quote') yield* blockImages(block.blocks);
@@ -72,16 +80,41 @@ function* blockImages(blocks: readonly Block[]): Generator<{ href: string; alt: 
   }
 }
 
+type Parsed = WeakMap<object, { text: string; images: readonly Written[] }>;
+/** The images of each text that has no blocks of its own, parsed again only when it changed. */
+const thoughts: Parsed = new WeakMap();
+const results: Parsed = new WeakMap();
+const summaries: Parsed = new WeakMap();
+
+function imagesOf(cache: Parsed, owner: object, text: string): readonly Written[] {
+  const known = cache.get(owner);
+  if (known?.text === text) return known.images;
+  // No image without its `](`: most texts are never parsed.
+  const images = text.includes('](') ? [...blockImages(parseMarkdown(text))] : [];
+  cache.set(owner, { text, images });
+  return images;
+}
+
 const nameOf = (path: string): string => path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path;
+
+/** A Markdown image as the media hold it; null for one that never loads (remote, no image file). */
+export function markdownMedia(href: string, alt = ''): ChatMedia | null {
+  if (!localImage(href)) return null;
+  const at = href.trim();
+  return { key: markdownKey(at), origin: { kind: 'markdown', href: at }, label: alt || nameOf(at), file: at };
+}
 
 /** Every picture of `items` (and of the messages still queued after them), the first time it shows. */
 export function chatMedia(items: readonly ChatItem[], t: T, queued: readonly UserItem[] = []): ChatMedia[] {
   const out: ChatMedia[] = [];
   const seen = new Set<string>();
-  const add = (media: ChatMedia) => {
-    if (seen.has(media.key)) return;
+  const add = (media: ChatMedia | null) => {
+    if (!media || seen.has(media.key)) return;
     seen.add(media.key);
     out.push(media);
+  };
+  const markdown = (images: Iterable<Written>) => {
+    for (const image of images) add(markdownMedia(image.href, image.alt));
   };
 
   const user = (item: UserItem) => {
@@ -97,18 +130,9 @@ export function chatMedia(items: readonly ChatItem[], t: T, queued: readonly Use
   const walk = (list: readonly ChatItem[]) => {
     for (const item of list) {
       if (item.kind === 'user') user(item);
-      else if (item.kind === 'text') {
-        if (item.retracted) continue;
-        for (const image of blockImages(item.blocks)) {
-          if (!localImage(image.href)) continue;
-          const href = image.href.trim();
-          add({
-            key: markdownKey(href),
-            origin: { kind: 'markdown', href },
-            label: image.alt || nameOf(href),
-            file: href,
-          });
-        }
+      else if (item.kind === 'text') markdown(blockImages(item.blocks));
+      else if (item.kind === 'thinking') {
+        if (item.readable) markdown(imagesOf(thoughts, item, item.text));
       } else if (item.kind === 'tool') {
         const images = item.denial ? [] : (item.result?.images ?? []);
         const page = firstPageOf(item);
@@ -122,7 +146,12 @@ export function chatMedia(items: readonly ChatItem[], t: T, queued: readonly Use
           }),
         );
         walk(item.children);
-      } else if (item.kind === 'subagent') walk(item.children);
+      } else if (item.kind === 'subagent') {
+        walk(item.children);
+        // What it reported, under its steps: its call's result, and its task's own answer.
+        markdown(imagesOf(results, item, item.result?.text ?? ''));
+        if (item.report) markdown(imagesOf(summaries, item, item.summary ?? ''));
+      }
     }
   };
 

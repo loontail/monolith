@@ -1,7 +1,8 @@
 <script lang="ts">
   // The images a tool result carried, as thumbnails; a click shows the original in the chat's media
-  // viewer, among all of the chat's pictures (outside a chat, over the window with these alone). With
-  // `page` they are the pages of a document from that one on. A replayed chat shows the same.
+  // viewer, among all of the chat's pictures (where no view of the chat draws one, over the window with
+  // these alone). With `page` they are the pages of a document from that one on. A replayed chat shows
+  // the same.
   import { Pressable, Tip } from '$lib/components/ui';
   import type { ImageRef } from '$lib/chat/events';
   import { storedKey, toolImageLabel } from '$lib/chat/media';
@@ -19,12 +20,18 @@
   let at = $state<number | null>(null);
   // A read's facts hold the pages it took, not how many the document has: "Page 4", never "of".
   const label = (i: number): string => toolImageLabel(t, i, page);
-  let pictures = $derived(chat ? [] : images.map((image, i) => storedPicture(image, label(i))));
+  let own = $derived(!chat || mediaViewer.placeOf(chat.chatId) === null);
+  /** Its own viewer loads with the first picture it shows, and stays for the focus to come back. */
+  let used = $state(false);
+  let pictures = $derived(own && used ? images.map((image, i) => storedPicture(image, label(i))) : []);
 
   function show(i: number): void {
     const image = images[i];
-    if (chat && image) mediaViewer.show(chat.chatId, storedKey(image.hash));
-    else at = i;
+    if (chat && image && !own) mediaViewer.show(chat.chatId, storedKey(image.hash));
+    else {
+      used = true;
+      at = i;
+    }
   }
 </script>
 
@@ -47,6 +54,6 @@
     </Tip>
   {/each}
 </div>
-{#if !chat}
+{#if own && used}
   <PictureBox {pictures} {at} onchange={(next) => (at = next)} />
 {/if}

@@ -182,6 +182,53 @@ describe('the media of a chat', () => {
     });
   });
 
+  it('hold the Markdown images of thoughts and of what a subagent reported, after its steps', () => {
+    const timeline = new ChatTimeline(() => {});
+    timeline.apply(
+      events(
+        ev('agentThinking', {
+          messageId: 'th',
+          blockIndex: 0,
+          text: 'Compare with ![before](shots/before.png).',
+          redacted: false,
+        }),
+        ev('toolCallStarted', {
+          toolUseId: 'a1',
+          name: 'Agent',
+          kind: 'task',
+          input: { description: 'Shoot the page', prompt: 'Shoot it.' },
+          parentToolUseId: null,
+        }),
+        ev('subagentStarted', {
+          toolUseId: 'a1',
+          agentType: 'general-purpose',
+          description: 'Shoot the page',
+        }),
+        ev('toolCallStarted', {
+          toolUseId: 'r1',
+          name: 'Read',
+          kind: 'read',
+          input: { file_path: 'shots/one.png' },
+          parentToolUseId: 'a1',
+        }),
+        ev('toolCallFinished', {
+          toolUseId: 'r1',
+          result: { text: 'Image.', truncated: false, bytes: 6, images: 1, attachments: [stored(CHILD)] },
+          structured: { v: 1, kind: 'read', tool: 'Read', type: 'image', filePath: 'shots/one.png' },
+        }),
+        ev('toolCallFinished', {
+          toolUseId: 'a1',
+          result: { text: 'Done: ![the page](out/screen.png)', truncated: false, bytes: 30 },
+        }),
+      ),
+    );
+    expect(chatMedia(timeline.items, i18n.t).map((m) => [m.key, m.label])).toEqual([
+      [markdownKey('shots/before.png'), 'before'],
+      [storedKey(CHILD), i18n.t('attachment.toolImage', { index: 1 })],
+      [markdownKey('out/screen.png'), 'the page'],
+    ]);
+  });
+
   it('the key of an attachment is the one of its picture', () => {
     const image = { sessionId: 's', hash: SENT, mediaType: 'image/png', width: null, height: null };
     expect(attachmentKey({ image, url: 'blob:x' })).toBe(storedKey(SENT));
