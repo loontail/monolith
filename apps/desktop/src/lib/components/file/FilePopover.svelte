@@ -42,7 +42,6 @@
   import { openFile } from '$lib/workspace/open';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { filePath } from '../shell/paths';
-  import ActionRow from './ActionRow.svelte';
   import FactRow from './FactRow.svelte';
   import { filePopover, type FileStep } from './popover.svelte';
 
@@ -277,7 +276,7 @@
       <div class="grid" role="group" aria-label={t('file.pop.server')}>
         {#if entry && server}
           {@const key = entry}
-          <ActionRow
+          <Popover.Action
             label={t('file.pop.restart')}
             onclick={(e) => {
               open = false;
@@ -285,7 +284,7 @@
             }}
           />
           {#if server.status === 'running'}
-            <ActionRow
+            <Popover.Action
               label={t('file.pop.stop')}
               onclick={(e) => {
                 open = false;
@@ -293,7 +292,7 @@
               }}
             />
           {/if}
-          <ActionRow
+          <Popover.Action
             label={t('file.pop.output')}
             onclick={(e) => {
               open = false;
@@ -302,7 +301,7 @@
           />
         {:else if entry && served?.kind === 'untrusted'}
           {@const key = entry}
-          <ActionRow
+          <Popover.Action
             label={t('file.pop.trust')}
             onclick={(e) => {
               open = false;
@@ -311,7 +310,7 @@
           />
         {:else if entry && served?.kind === 'needsReview'}
           {@const key = entry}
-          <ActionRow
+          <Popover.Action
             label={t('file.pop.review')}
             onclick={() => {
               open = false;
@@ -320,7 +319,7 @@
           />
         {:else if entry && served?.kind === 'error'}
           {@const key = entry}
-          <ActionRow
+          <Popover.Action
             label={t('file.pop.restart')}
             onclick={(e) => {
               open = false;
@@ -328,9 +327,9 @@
             }}
           />
         {:else if view?.state === 'notInstalled' || served?.kind === 'notConfigured'}
-          <ActionRow label={t('file.pop.install')} onclick={languageSettings} />
+          <Popover.Action label={t('file.pop.install')} onclick={languageSettings} />
         {:else}
-          <ActionRow label={t('file.pop.settings')} onclick={languageSettings} />
+          <Popover.Action label={t('file.pop.settings')} onclick={languageSettings} />
         {/if}
       </div>
     {:else}
@@ -500,10 +499,15 @@
 
       {#if !unsaved}
         <div class="-mx-2 -mb-2 grid pt-2" role="group" aria-label={t('file.pop.actions')}>
-          <ActionRow icon={Copy} label={t('file.pop.copyPath')} onclick={() => copy(path)} data-do="path" />
+          <Popover.Action
+            icon={Copy}
+            label={t('file.pop.copyPath')}
+            onclick={() => copy(path)}
+            data-do="path"
+          />
           {#if relative !== null}
             {@const text = relative}
-            <ActionRow
+            <Popover.Action
               icon={Copy}
               label={t('file.pop.copyRelative')}
               onclick={() => copy(text)}
@@ -511,14 +515,14 @@
             />
           {/if}
           {#if doc.root}
-            <ActionRow
+            <Popover.Action
               icon={FolderOpen}
               label={t('file.pop.reveal')}
               onclick={() => away('explorer')}
               data-do="explorer"
             />
             {#each APPS.filter((app) => installed.includes(app.target)) as app (app.target)}
-              <ActionRow
+              <Popover.Action
                 icon={ExternalLink}
                 label={t('file.pop.openIn', { app: app.name })}
                 onclick={() => away(app.target)}
@@ -526,7 +530,7 @@
               />
             {/each}
             {#if defaultApp}
-              <ActionRow
+              <Popover.Action
                 icon={ExternalLink}
                 label={t('file.pop.openDefault')}
                 onclick={() => away('default')}
@@ -534,7 +538,12 @@
               />
             {/if}
             {#if !doc.isDirty}
-              <ActionRow icon={RotateCw} label={t('file.pop.reload')} onclick={reload} data-do="reload" />
+              <Popover.Action
+                icon={RotateCw}
+                label={t('file.pop.reload')}
+                onclick={reload}
+                data-do="reload"
+              />
             {/if}
           {/if}
         </div>

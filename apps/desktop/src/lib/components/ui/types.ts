@@ -641,6 +641,11 @@ export interface PopoverHeadProps {
   right?: Snippet;
 }
 
+export interface PopoverActionProps extends Omit<PressableProps, 'children' | 'class' | 'inset' | 'title'> {
+  label: string;
+  icon?: IconComponent;
+}
+
 // ---- Pick lists ----
 
 export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
