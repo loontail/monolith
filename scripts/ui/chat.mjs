@@ -3,6 +3,7 @@
 // frames, a fold that keeps what is read in place; and the chat's menu, forks and states.
 
 import {
+  checked,
   findInChat,
   framesP95,
   framesWhile,
@@ -14,6 +15,7 @@ import {
   pause,
   ref,
   renameChat,
+  same,
   scriptTime,
   scrollChat,
   step,
@@ -49,6 +51,15 @@ async function wheelScroll(page, scroller, by, steps) {
   await pause(page, 300);
   return frames;
 }
+/** What the live line says, and the count in it ("↓ 1.2k tokens" is 1200). */
+const liveCount = (page) =>
+  page.locator(`${LOG} [data-live]`).last().evaluate((el) => {
+    // The line itself, without Run in background beside it.
+    const line = (el.firstElementChild?.textContent ?? '').replace(/\s+/gu, ' ').trim();
+    const said = el.querySelector('[data-live-tokens]')?.textContent ?? '';
+    const n = /↓ ([\d.]+)(k?)/u.exec(said);
+    return { line, tokens: n ? Number(n[1]) * (n[2] ? 1000 : 1) : 0 };
+  });
 const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${max.toFixed(1)} ms (${frames} frames)`;
 
 // ---- The reference ----
@@ -189,6 +200,28 @@ export const scenes = {
     await pause(page, 300);
     const clock = await page.locator(`${LOG} [data-step-time]`).last().textContent();
     if (!/^\d+s$/u.test(clock ?? '')) throw new Error(`the running step says no time (${clock})`);
+  }),
+  // The live line counts what the model wrote in the turn, as the CLI's spinner does: while it thinks
+  // the CLI's estimate grows; while a command runs nothing grows.
+  'chat-live-thinking': checked('chat-live-thinking', 'demo,thinking,open:m1', async (page) => {
+    const tokens = page.locator(`${LOG} [data-live="thinking"] [data-live-tokens]`);
+    await tokens.waitFor({ timeout: 10_000 });
+    await pause(page, 1_500);
+    const before = await liveCount(page);
+    await pause(page, 1_800);
+    const after = await liveCount(page);
+    if (!/^Thinking \d+:\d\d · ↓ [\d.]+k? tokens$/u.test(after.line))
+      throw new Error(`the live line says "${after.line}"`);
+    if (!(after.tokens > before.tokens)) throw new Error(`the count did not grow: ${before.tokens}, ${after.tokens}`);
+  }),
+  'chat-live-tool': checked('chat-live-tool', 'demo,live-tool,open:m1', async (page) => {
+    await page.locator(`${LOG} [data-live="call"]`, { hasText: 'cargo test' }).waitFor({ timeout: 15_000 });
+    await pause(page, 600);
+    const before = await liveCount(page);
+    await pause(page, 1_500);
+    const after = await liveCount(page);
+    same('the live line', after.line.replace(/\d+:\d\d/u, '0:00'), 'Running cargo test -p monolith-pty 0:00 · ↓ 2k tokens');
+    same('the count while the command runs', after.tokens, before.tokens);
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
