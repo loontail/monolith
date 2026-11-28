@@ -21,6 +21,7 @@
     'SideBar',
     'Sliders',
     'SplitView',
+    'Stash',
     'Stop',
     'WindowMax',
     'WindowMin',

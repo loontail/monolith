@@ -3,7 +3,6 @@
   // tools centred over the graph, nothing over the commit column.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {
-    Archive,
     ArrowDownToLine,
     ArrowUpFromLine,
     Branch,
@@ -11,6 +10,7 @@
     Pop,
     Redo2,
     RotateCw,
+    Stash,
     Undo2,
   } from '$lib/components/ui/icons';
   import { git, gitOps } from '$lib/git';
@@ -54,7 +54,7 @@
     push: ArrowUpFromLine,
     publish: ArrowUpFromLine,
     branch: Branch,
-    stash: Archive,
+    stash: Stash,
     pop: Pop,
   } as const;
   const LABELS = {

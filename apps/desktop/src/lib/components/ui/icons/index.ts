@@ -1,6 +1,7 @@
 // Every icon of the app: lucide's under their lucide
 // names, and our own where lucide has no equal. Nothing else imports lucide; what is not imported
-// from here is not in the build. The stroke is 1.6 (styles/theme.css).
+// from here is not in the build. Every one is drawn at a size of ICON_SIZES with the same 1.25 px
+// line, whatever its size (styles/theme.css), and one concept has one icon wherever it shows.
 
 export { default as RawIcon } from './RawIcon.svelte';
 export type { IconProps } from './types';
@@ -23,6 +24,7 @@ export { default as Servers } from './Servers.svelte';
 export { default as SideBar } from './SideBar.svelte';
 export { default as Sliders } from './Sliders.svelte';
 export { default as SplitView } from './SplitView.svelte';
+export { default as Stash } from './Stash.svelte';
 export { default as Stop } from './Stop.svelte';
 export { default as WindowMax } from './WindowMax.svelte';
 export { default as WindowMin } from './WindowMin.svelte';
@@ -99,6 +101,7 @@ export { default as FlaskConical } from '@lucide/svelte/icons/flask-conical';
 export { default as FoldVertical } from '@lucide/svelte/icons/fold-vertical';
 export { default as Folder } from '@lucide/svelte/icons/folder';
 export { default as FolderCog } from '@lucide/svelte/icons/folder-cog';
+export { default as FolderDown } from '@lucide/svelte/icons/folder-down';
 export { default as FolderGit2 } from '@lucide/svelte/icons/folder-git-2';
 export { default as FolderLock } from '@lucide/svelte/icons/folder-lock';
 export { default as FolderOpen } from '@lucide/svelte/icons/folder-open';

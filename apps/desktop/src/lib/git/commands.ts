@@ -3,19 +3,19 @@
 
 import { tick } from 'svelte';
 import type { IconComponent } from '$lib/components/ui';
+// The icons are the toolbar's and the refs column's, so a command looks like the control it stands for.
 import {
-  Archive,
   ArrowDownToLine,
   ArrowUpFromLine,
   Branch,
-  Copy,
-  FolderGit2,
-  GitBranchPlus,
+  Cloud,
+  FolderDown,
+  Git,
   GitCommitHorizontal,
   Pop,
   Redo2,
   RotateCw,
-  Server,
+  Stash,
   Undo2,
 } from '$lib/components/ui/icons';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -127,7 +127,7 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
   tool(
     'branch',
     'git.dialog.newBranch',
-    GitBranchPlus,
+    Branch,
     async (repo) => {
       const at = shown();
       if (!at) return;
@@ -138,14 +138,14 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
     },
     'create',
   ),
-  tool('stash', 'git.tool.stash', Archive, (repo) => repo.stash()),
+  tool('stash', 'git.tool.stash', Stash, (repo) => repo.stash()),
   tool('pop', 'git.tool.pop', Pop, (repo) => repo.pop(), 'stash'),
   tool('undo', 'git.tool.undo', Undo2, (repo) => repo.undo()),
   tool('redo', 'git.tool.redo', Redo2, (repo) => repo.redo()),
   {
     id: 'git-create-repository',
     label: 'git.state.create',
-    icon: FolderGit2,
+    icon: Git,
     words: 'git init',
     shown: () => layout.projectId !== null && git.project(layout.projectId).folder?.state === 'none',
     run: () => {
@@ -155,7 +155,7 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
   {
     id: 'git-clone',
     label: 'git.command.clone',
-    icon: Copy,
+    icon: FolderDown,
     words: 'git repository',
     shown: () => layout.projectId !== null && git.project(layout.projectId).folder?.state === 'none',
     run: () => {
@@ -165,7 +165,7 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
   {
     id: 'git-add-remote',
     label: 'git.ref.addRemote',
-    icon: Server,
+    icon: Cloud,
     words: 'git origin',
     shown: () => !!shown()?.repo.detail,
     run: () => {

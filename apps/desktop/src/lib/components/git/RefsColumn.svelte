@@ -4,7 +4,7 @@
   // what the row is for.
   import { tick } from 'svelte';
   import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
-  import { Archive, Branch, Cloud, Folder, GitPullRequest, Tag } from '$lib/components/ui/icons';
+  import { Branch, Cloud, Folder, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openWorktree } from '$lib/git/open';
@@ -42,7 +42,7 @@
     remote: Cloud,
     prs: GitPullRequest,
     worktrees: Folder,
-    stashes: Archive,
+    stashes: Stash,
     tags: Tag,
   };
   let prLabel = $derived<MessageKey>(repo.prs?.label === 'mergeRequests' ? 'git.pr.merges' : 'git.pr.pulls');
