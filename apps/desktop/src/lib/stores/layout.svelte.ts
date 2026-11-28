@@ -1,6 +1,5 @@
 // The window's layout: the one tab strip, the side
-// bar, the right panel, the terminal's height, the page beside the chat and the widths the user gave
-// the parts of views (`PANES`). A per-window
+// bar, the right panel, the terminal's height and the page beside the chat. A per-window
 // convenience kept in the webview's storage as one record, never a setting and never sent
 // anywhere. Opening a tab never writes to a chat (hard constraint 4).
 //
