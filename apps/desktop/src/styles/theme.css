@@ -293,9 +293,11 @@
     outline-offset: 1px;
   }
 
-  /* A list that names its focused row (`aria-activedescendant`) has no ring of its own: the row
-     shows the focus. While it names none (the row is scrolled away, or there is none yet), it does. */
-  :root[data-keys] [aria-activedescendant]:focus-visible {
+  /* A list that names its focused row (`aria-activedescendant`) and marks that row itself
+     (`data-row-ring`: the row's `focus-cursor`, a pick list's lit row) has no ring of its own. While
+     it names none (the row is scrolled away, or there is none yet) it has one, as has a list whose
+     rows mark nothing but the selection. */
+  :root[data-keys] [data-row-ring][aria-activedescendant]:focus-visible {
     outline: none;
   }
 
@@ -391,7 +393,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --primary-hover: Highlight;
     --on-primary: Canvas;
   }
-  :root[data-keys] :focus-visible:not([aria-activedescendant]) {
+  :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant]) {
     outline: 2px solid CanvasText !important;
   }
   /* What is selected, pressed or current, unless the focus ring is drawn on it: a focus that the

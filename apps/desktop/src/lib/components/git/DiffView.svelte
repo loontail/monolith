@@ -601,6 +601,7 @@
             aria-multiselectable="true"
             aria-label={label}
             aria-activedescendant={active}
+            data-row-ring
             onscroll={(e) => {
               top = e.currentTarget.scrollTop;
               left = e.currentTarget.scrollLeft;

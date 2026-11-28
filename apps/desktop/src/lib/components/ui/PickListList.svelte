@@ -29,6 +29,7 @@
   role={control.hasRows ? 'listbox' : undefined}
   aria-label={pick.label}
   aria-activedescendant={control.hasField ? undefined : control.activeId}
+  data-row-ring
   tabindex={control.hasField ? undefined : 0}
   class={cn(
     'min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',

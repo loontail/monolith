@@ -258,6 +258,7 @@
         role={entries ? 'tree' : undefined}
         aria-label={entries ? target.path : undefined}
         aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
+        data-row-ring
         data-archive-tree
       >
         {#if !listing}

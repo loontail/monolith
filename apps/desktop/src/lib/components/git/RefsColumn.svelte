@@ -234,6 +234,7 @@
             tabindex="0"
             aria-label={t('git.ref.list')}
             aria-activedescendant={idOf(rows[at])}
+            data-row-ring
             class="refs shrink-0 rounded-sm focus-inset"
             {onkeydown}
             {oncontextmenucapture}
