@@ -1,6 +1,6 @@
 <script lang="ts">
   // An avatar of 16 px in the ring of what goes on with it (a chat's account, at the head of its
-  // tab strip and on its tile in the side bar): a spinner turns around it while it works, amber
+  // tab strip): a spinner turns around it while it works, amber
   // needs the user, red failed, green has a new result, dashes are a draft that has not started; at
   // rest it stands alone. The avatar is cut to a circle. Both are drawn about one centre, so the
   // ring sits even at any zoom: the box is 24 px, the avatar its middle 16, the ring's 1.5 px line

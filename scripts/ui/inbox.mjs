@@ -247,7 +247,7 @@ export const scenes = {
   'inbox-idle-agent': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
     // Its turn is over by then.
     await pause(page, 3000);
-    if ((await page.locator('[data-chat-row="m1"] [data-ring="working"]').count()) !== 1)
+    if ((await page.locator('[data-chat-row="m1"] [data-chat-status="working"]').count()) !== 1)
       fail('the chat does not spin in the side bar');
     if ((await page.locator('[data-tab-kind="chat"][data-tab-mark="working"]').count()) !== 1)
       fail("the chat's tab does not spin");
