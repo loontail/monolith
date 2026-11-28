@@ -178,6 +178,21 @@ describe('the rows of the Limits card', () => {
     ).toMatchObject({ value: '100%', detail: 'Resets at 23:00, in 3 h 30 min' });
   });
 
+  it('count down to a reset under a day away, past midnight too', () => {
+    const late = at(24, 23, 0);
+    expect(
+      windowRows(
+        of([w('five_hour', 40, { resetsAt: at(25, 3) }), w('seven_day', 5, { resetsAt: at(25, 22) })]),
+        late,
+        t,
+      ).map((r) => r.detail),
+    ).toEqual(['Resets tomorrow at 03:00, in 4 h', 'Resets tomorrow at 22:00, in 23 h']);
+    // A day and more away: the day says it.
+    expect(windowRows(of([w('seven_day', 5, { resetsAt: at(25, 23, 30) })]), late, t)[0]?.detail).toBe(
+      'Resets on Wednesday at 23:30',
+    );
+  });
+
   it('say over them when the figures came', () => {
     const seen = (ago: number) => updated(of([w('five_hour', 20, { at: NOW - ago })]), NOW, t);
     expect(updated(of([]), NOW, t)).toBeNull();
@@ -230,6 +245,18 @@ describe('the card of a chat’s account', () => {
       ['5 hours', null, '-', null],
       ['Week', 50, '50%', 'Dec 1'],
       ['Ten hour', 100, '100%', null],
+    ]);
+    // A five hours' window late in the evening resets after midnight: the clock, not the day.
+    const late = at(24, 23, 0);
+    expect(
+      cardWindows(
+        of([w('five_hour', 40, { resetsAt: at(25, 3) }), w('seven_day', 5, { resetsAt: at(26, 9) })]),
+        late,
+        t,
+      ).map((x) => [x.resets, x.resetsText]),
+    ).toEqual([
+      ['03:00', 'Resets tomorrow at 03:00, in 4 h'],
+      ['Thu', 'Resets on Thursday at 09:00'],
     ]);
   });
 });

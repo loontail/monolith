@@ -118,6 +118,10 @@ function moment(ts: number, now: number, at: MessageKey, on: MessageKey, t: Tran
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Under a day away: the clock names it alone, and how long is left is worth saying. */
+const soon = (ts: number, now: number): boolean => ts - now < DAY;
 
 /** "2 h 14 min", "45 min", "1 min": how long until `ts`, by whole minutes up. */
 function timeLeft(ts: number, now: number, t: Translate): string {
@@ -128,10 +132,16 @@ function timeLeft(ts: number, now: number, t: Translate): string {
   return rest === 0 ? t('limit.left.hours', { hours }) : t('limit.left.both', { hours, minutes: rest });
 }
 
-/** When a window resets: "Resets at 21:00, in 2 h 14 min", "Resets on Friday at 09:00", "Resets on Dec 3". */
+/**
+ * When a window resets: "Resets at 21:00, in 2 h 14 min", past midnight "Resets tomorrow at 03:00,
+ * in 4 h" (under a day away the time left counts most), "Resets on Friday at 09:00", "Resets on Dec 3".
+ */
 function resets(ts: number, now: number, t: Translate): string {
   const near = nearness(ts, now);
-  if (near === 'today') return t('limit.resetsAtIn', { time: clock(ts), left: timeLeft(ts, now, t) });
+  if (soon(ts, now)) {
+    const words = { time: clock(ts), left: timeLeft(ts, now, t) };
+    return near === 'today' ? t('limit.resetsAtIn', words) : t('limit.resetsTomorrowAtIn', words);
+  }
   if (near === 'week') return t('limit.resetsOnAt', { day: weekday(ts, 'long'), time: clock(ts) });
   return t('limit.resetsOn', { day: date(ts, now) });
 }
@@ -186,7 +196,10 @@ export interface CardWindow {
   /** Null: no figure, the bar is empty. */
   percent: number | null;
   value: string;
-  /** When it resets, as short as a column: "21:00", "Fri", "Dec 3"; null: not known, or it did. */
+  /**
+   * When it resets, as short as a column: "21:00" under a day away (past midnight too), "Fri",
+   * "Dec 3"; null: not known, or it did.
+   */
   resets: string | null;
   /** The same in words: "Resets at 21:00, in 2 h 14 min". */
   resetsText: string | null;
@@ -216,7 +229,7 @@ export function cardWindows(limits: AccountLimits, now: number, t: Translate): C
         resets:
           at === null
             ? null
-            : near === 'today'
+            : soon(at, now)
               ? clock(at)
               : near === 'week'
                 ? weekday(at, 'short')

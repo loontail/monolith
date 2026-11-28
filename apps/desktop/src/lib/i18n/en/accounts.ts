@@ -115,6 +115,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'limit.window.weekApps': 'Week, other apps',
   'limit.window.extra': 'Extra usage',
   'limit.resetsAtIn': 'Resets at {time}, in {left}',
+  'limit.resetsTomorrowAtIn': 'Resets tomorrow at {time}, in {left}',
   'limit.resetsOnAt': 'Resets on {day} at {time}',
   'limit.resetsOn': 'Resets on {day}',
   'limit.resetAt': 'Reset at {time}',
