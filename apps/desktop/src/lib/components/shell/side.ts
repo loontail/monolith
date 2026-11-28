@@ -2,7 +2,7 @@
 // recently used), and the chats of the one project its list shows, as rows of a few heights, so a
 // list of any length draws only the rows in view. Pure.
 
-import { strongest, type ChatMark } from '$lib/attention/marks';
+import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
@@ -64,13 +64,25 @@ export function railProjects({ projects, pinned, chats, shown }: RailInput): Rai
   return { pinned: pins, recent, hidden: others.length - recent.length };
 }
 
-/** The strongest mark of each project's chats (archived ones aside). */
+/**
+ * What a project's tile says first of its chats: needs you, then failed, then works, then a new
+ * result. A failure outranks work here (a tab and the Inbox put work first): the rail is where a
+ * project that went wrong is found.
+ */
+export const PROJECT_MARKS: readonly ChatMark[] = ['needsYou', 'failed', 'working', 'result'];
+
+/** The strongest mark of each project's chats (archived ones aside), in the rail's order. */
 export function projectMarks(
   chats: readonly SessionListItem[],
   mark: (chat: SessionListItem) => ChatMark | null,
 ): Map<ProjectId, ChatMark | null> {
   const out = new Map<ProjectId, ChatMark | null>();
-  for (const [project, own] of chatsByProject(chats)) out.set(project, strongest(own.map(mark)));
+  for (const [project, own] of chatsByProject(chats)) {
+    let best: ChatMark | null = null;
+    for (const m of own.map(mark))
+      if (m && (best === null || PROJECT_MARKS.indexOf(m) < PROJECT_MARKS.indexOf(best))) best = m;
+    out.set(project, best);
+  }
   return out;
 }
 

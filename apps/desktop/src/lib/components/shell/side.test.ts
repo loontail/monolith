@@ -16,6 +16,7 @@ import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
 import SideBar from './SideBar.svelte';
 import {
+  projectMarks,
   RAIL_RECENT,
   railProjects,
   rowHeight,
@@ -89,6 +90,30 @@ describe('the rail', () => {
   it('archived chats say nothing of when a project was used', () => {
     const chats = [chat('x', 'h', { archived: true }, 999), chat('y', 'b', {}, 5)];
     expect(railProjects({ projects, pinned: [], chats, shown: null }).recent[0]?.id).toBe('b');
+  });
+
+  it('marks a tile with the strongest of its chats: needs you, failed, works, a new result', () => {
+    const chats = [
+      chat('w', 'a'),
+      chat('f', 'a'),
+      chat('r', 'b'),
+      chat('w2', 'b'),
+      chat('n', 'c'),
+      chat('f2', 'c'),
+      chat('gone', 'd', { archived: true }),
+    ];
+    const marks: Record<string, ChatMark> = {
+      w: 'working',
+      f: 'failed',
+      r: 'result',
+      w2: 'working',
+      n: 'needsYou',
+      f2: 'failed',
+      gone: 'needsYou',
+    };
+    const got = projectMarks(chats, (c) => marks[c.session.id] ?? null);
+    // A failure outranks work on the rail (a tab puts work first).
+    expect(Object.fromEntries(got)).toEqual({ a: 'failed', b: 'working', c: 'needsYou' });
   });
 
   it('lists the project picked, else the one in view, else the first pinned, else the first', () => {
