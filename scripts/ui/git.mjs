@@ -697,8 +697,8 @@ export const scenes = {
     same('the stash row is picked and drawn', await picked.count(), 1);
     await picked.scrollIntoViewIfNeeded();
   }),
-  // Sam's picture from the connected host stands in the ring of his colour; Kim, who has none
-  // there, keeps the letters.
+  // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
+  // the letters on her own colour.
   'git-avatars': tab('', async (page) => {
     await ready(page);
     await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
