@@ -148,6 +148,18 @@ class FilesPanel {
     layout.openPanel('files', { list });
   }
 
+  /** A file the tree is asked to show (FileTree takes it); `at` makes a second ask a new one. */
+  revealing = $state.raw<{ target: TabTarget; at: number } | null>(null);
+
+  /**
+   * Shows a file in the tree beside the tab on screen: the panel opens on it, its folders open, and
+   * it is selected. The tree of another folder leaves it.
+   */
+  reveal(target: TabTarget): void {
+    this.revealing = { target, at: Date.now() };
+    this.show('tree');
+  }
+
   #asked = 0;
 
   /**
