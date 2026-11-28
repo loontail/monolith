@@ -187,14 +187,6 @@ export function showHead(s: Strip, chatId: SessionId | null, options: { stay?: b
   return options.stay ? next : activate(next, head);
 }
 
-/**
- * The chat New chat started: its tab takes New chat's place, and the documents stay. While another
- * chat is the head the set stays as it is.
- */
-export function startChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
-  return s.chatId !== null && s.chatId !== id ? s : showHead(s, id, options);
-}
-
 /** Inbox comes on screen after the set's tabs. */
 export function showTemp(s: Strip, kind: TempKind): Strip {
   if (s.temp === kind) return s;

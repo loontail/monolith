@@ -48,7 +48,8 @@
     const own = layout.tabs.filter(
       (tab) => tab.id === active || TABS[tab.kind].keep === 'always' || kept.includes(tab.id),
     );
-    // New chat's tabs: the chat that showed before them stays, hidden, for the way back.
+    // While New chat heads the set, the chat that headed it before stays mounted, hidden, for the way
+    // back.
     return layout.keptChat ? [...own, layout.keptChat] : own;
   });
 

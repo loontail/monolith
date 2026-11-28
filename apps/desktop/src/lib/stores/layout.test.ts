@@ -621,7 +621,7 @@ describe('a page beside the chat', () => {
     expect(store.chatOnScreen).toBeNull();
   });
 
-  it('the chat beside it opened again leaves the page; another chat brings its own tabs', () => {
+  it('the chat beside it opened again leaves the page; a chat of another project brings that project’s tabs', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     store.open(page(1), { keep: true });
@@ -633,7 +633,7 @@ describe('a page beside the chat', () => {
     store.showChat('m2', 'p2');
     expect(ids(store)).toEqual([CHAT_TAB]);
     expect(store.chatOnScreen).toBe('m2');
-    // The page waits with its chat.
+    // The page waits among its project's tabs.
     store.showChat('m1', 'p1');
     expect(ids(store)).toEqual([CHAT_TAB, 'browser:1']);
     expect(store.active.id).toBe(CHAT_TAB);
