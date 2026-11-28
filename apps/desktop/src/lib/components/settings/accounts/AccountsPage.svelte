@@ -5,8 +5,12 @@
 
 <script lang="ts">
   // Settings, AI accounts: the accounts in the order
-  // they were linked, and the chosen one: its sign-in, its limits, what its organization set, for
-  // an organization's account where its chats may continue, and its icon and colour.
+  // they were linked, and the chosen one by what each card is about: its e-mail under its name, its
+  // sign-in, its limits at once with when each resets, what is known of the account (plan,
+  // organization, folder, program) and where the vendor looks after the rest, what its organization
+  // set, for an organization's account where its chats may continue, and its icon and colour. What
+  // the CLI says of a signed-in account it has not said yet in this run is asked once, as the page
+  // shows it.
   import { untrack } from 'svelte';
   import { labelProblem, MAX_LABEL, planText, PROGRAM, type LabelProblem } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
@@ -18,6 +22,8 @@
   import { accountFacts, accountWith } from '$lib/settings/index';
   import type { SettingsFocus } from '$lib/settings/sections';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
+  import AccountAbout from '../../accounts/AccountAbout.svelte';
+  import { openAccountFolder } from '../../accounts/folder';
   import AccountLookPicker from '../../accounts/AccountLookPicker.svelte';
   import AccountMark from '../../accounts/AccountMark.svelte';
   import ContinueRules from '../../accounts/ContinueRules.svelte';
@@ -78,6 +84,12 @@
 
   $effect(() => {
     if (shown !== null) void policy.ensure(shown);
+  });
+
+  // Its e-mail and organization, where this run has not heard them yet.
+  $effect(() => {
+    const id = shown;
+    if (id !== null) untrack(() => void accounts.learn(id));
   });
 
   // The page says what is, also what changed outside the app.
@@ -175,7 +187,7 @@
     {@const rules = orgRules(policy.view(id))}
     <DetailHead
       title={view.profile.label}
-      sub={planText(view)}
+      sub={view.email ?? planText(view)}
       bind:renaming
       rename={{
         value: view.profile.label,
@@ -187,6 +199,9 @@
       {#snippet media()}<AccountMark account={view} size={44} />{/snippet}
       {#snippet menu()}
         <Menu.Item onselect={() => (renaming = true)}>{t('account.rename')}</Menu.Item>
+        {#if view.profile.homeDir && !view.removed}
+          <Menu.Item onselect={() => void openAccountFolder(id)}>{t('account.openFolder')}</Menu.Item>
+        {/if}
         {#if view.signIn !== 'signedOut' && view.signIn !== 'needsSignIn'}
           <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.signOut')}</Menu.Item>
         {/if}
@@ -222,6 +237,8 @@
     <SignInCard {view} />
 
     {#if view.signIn === 'signedIn'}<LimitsCard {id} />{/if}
+
+    <AccountAbout {view} />
 
     {#if rules.length > 0}
       <CardList

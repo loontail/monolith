@@ -1,7 +1,8 @@
 // Scenes of the AI accounts: their
-// page in Settings, linking one, signing in again, the questions before signing out and removing, the
-// pill of a chat with its menu (the chat's own account as the card at its head) and the chip of New
-// chat, the Continue dialog, as the reference draws them, and every state of them.
+// page in Settings (what is known of each, where the vendor looks after the rest), linking one,
+// signing in again, the questions before signing out and removing, the pill of a chat with its menu
+// (the chat's own account as the card at its head) and the chip of New chat, the Continue dialog's
+// two cards, as the reference draws them, and every state of them.
 
 import { mock, openSettings, pause, ref } from './lib.mjs';
 
@@ -374,6 +375,45 @@ export const scenes = {
     await expectThat(page, 'the card is lit', () =>
       document.querySelector('[data-setting-row="look"]')?.hasAttribute('data-lit') || 'it is not',
     );
+  }),
+  // What is known of the account, under its limits, and where the vendor looks after the rest.
+  ...accounts('accounts-facts', '', async (page) => {
+    await page.locator('[data-account-site]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+    await expectThat(page, 'the e-mail is under the name, the facts in their card', () => {
+      const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
+      if (!head.includes('polina@example.com')) return `the head says ${head}`;
+      const card = document.querySelector('[data-settings-group="account"]')?.textContent ?? '';
+      return (/Plan\s*Max/u.test(card) && card.includes('Profile folder') && /Claude Code\s*\d/u.test(card)) || `it says ${card}`;
+    });
+  }),
+  ...accounts('accounts-facts-work', '', async (page) => {
+    await account(page, 'Claude Work').click();
+    await page.locator('[data-account-fact="organization"]').scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
+  // Nothing was heard of Claude Client in this run: its page asks the CLI once, and its e-mail comes.
+  ...accounts('accounts-learn', '', async (page) => {
+    await account(page, 'Claude Client').click();
+    await page.locator('[data-detail-head]', { hasText: '@example.com' }).waitFor();
+    await pause(page, 300);
+  }),
+  // The login of the user's own setup has no folder of Monolith's: no row for it.
+  ...accounts('accounts-own-setup', ',acc-own-setup', async (page) => {
+    await expectThat(page, 'there is no folder to open', () =>
+      document.querySelector('[data-account-fact="folder"]') === null || 'there is one',
+    );
+  }),
+  ...accounts('accounts-folder-failed', ',acc-folder-fails', async (page) => {
+    await page.locator('[data-account-fact="folder"] button').click();
+    await page.locator('[data-settings-group="account"] [role="alert"]').waitFor();
+    await pause(page, 300);
+  }),
+  // The vendor's site opens in the system browser, behind the dialog that shows the address.
+  ...accounts('accounts-site', '', async (page) => {
+    await page.locator('[data-account-site] button').click();
+    await page.getByText('https://claude.ai/settings').first().waitFor();
+    await pause(page, 400);
   }),
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {

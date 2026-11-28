@@ -150,6 +150,12 @@ const ACCOUNT_ROWS: readonly (ThingRow & { readonly has: (facts: AccountFacts) =
     has: (facts) => facts.signedIn,
   },
   {
+    row: 'account',
+    label: 'account.card.account',
+    words: 'e-mail email plan organization profile folder version billing subscription',
+    has: () => true,
+  },
+  {
     row: 'continue-in',
     label: 'continue.rules.card',
     words: 'organization continue move hand off',

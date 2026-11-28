@@ -18,8 +18,6 @@ export type LimitState =
 
 /** From here on a window is worth a word, %. */
 export const LOW = 80;
-/** Figures this old are said to be, ms. */
-const OLD_MS = 6 * 60 * 60 * 1000;
 
 const MODEL_WINDOWS: ReadonlySet<string> = new Set(['seven_day_opus', 'seven_day_sonnet', 'model_scoped']);
 /** What other programs use of the account: no chat waits for it. */
@@ -119,6 +117,7 @@ function moment(ts: number, now: number, at: MessageKey, on: MessageKey, t: Tran
 }
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 /** "2 h 14 min", "45 min", "1 min": how long until `ts`, by whole minutes up. */
 function timeLeft(ts: number, now: number, t: Translate): string {
@@ -144,7 +143,7 @@ const percentText = (used: number): string =>
 /** What is used of a window that did not reset since it was reported; null: no figure. */
 const usedOf = (w: PlanWindow): number | null => w.usedPercent ?? (refuses(w) ? 100 : null);
 
-/** One row per window; what it says besides its figure only when it matters. */
+/** One row per window, each with when it resets, where that is known. */
 export function windowRows(limits: AccountLimits, now: number, t: Translate): WindowRow[] {
   return [...limits.windows]
     .sort((a, b) => rank(a) - rank(b))
@@ -154,17 +153,12 @@ export function windowRows(limits: AccountLimits, now: number, t: Translate): Wi
         const detail = moment(w.resetsAt, now, 'limit.resetAt', 'limit.resetOn', t);
         return { ...row, percent: null, value: '-', detail };
       }
-      const full = refuses(w);
-      const used = w.usedPercent ?? (full ? 100 : null);
-      const matters = full || (used !== null && used > LOW);
+      const used = usedOf(w);
       return {
         ...row,
         percent: used,
         value: used === null ? '-' : percentText(used),
-        detail:
-          matters && w.resetsAt !== null
-            ? moment(w.resetsAt, now, 'limit.resetsAt', 'limit.resetsOn', t)
-            : null,
+        detail: w.resetsAt === null ? null : resets(w.resetsAt, now, t),
       };
     });
 }
@@ -175,12 +169,13 @@ export function seenAt(limits: AccountLimits | null): number | null {
   return at.length > 0 ? Math.max(...at) : null;
 }
 
-/** "Last seen at 19:40", when the figures are old or one has reset since; null: they are fresh. */
-export function lastSeen(limits: AccountLimits, now: number, t: Translate): string | null {
+/** "Updated just now", "Updated 4 min ago", "Updated at 14:20", "Updated on Friday"; null: none was reported. */
+export function updated(limits: AccountLimits, now: number, t: Translate): string | null {
   const at = seenAt(limits);
   if (at === null) return null;
-  if (now - at <= OLD_MS && !limits.windows.some((w) => isPast(w, now))) return null;
-  return moment(at, now, 'limit.seenAt', 'limit.seenOn', t);
+  if (now - at < MINUTE) return t('limit.updatedNow');
+  if (now - at < HOUR) return t('limit.updatedAgo', { minutes: Math.floor((now - at) / MINUTE) });
+  return moment(at, now, 'limit.updatedAt', 'limit.updatedOn', t);
 }
 
 // ---- The card at the head of a chat's account menu ----

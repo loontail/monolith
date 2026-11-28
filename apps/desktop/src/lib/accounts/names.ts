@@ -1,6 +1,7 @@
 // What an AI account is called: the name the user
 // gave it, shown whole wherever there is room, a short one where there is none, and the plan the CLI
-// named. No e-mail is ever shown: the core sends none.
+// named. Its e-mail stands beside them only where the core knows it (its view's `email`, from the
+// CLI's own `auth status` in this run).
 
 import { hasHidden } from '$lib/cards/visibleText';
 import type { ProfileView } from '$lib/runtime/types';
@@ -9,6 +10,8 @@ import type { ProfileView } from '$lib/runtime/types';
 export const AGENT = 'Claude';
 /** The program that answers for it. */
 export const PROGRAM = 'Claude Code';
+/** Where the vendor looks after an account: its plan, billing and the rest. */
+export const ACCOUNT_SITE = { url: 'https://claude.ai/settings', host: 'claude.ai' } as const;
 
 /** The vendor's word that new labels start with. */
 const VENDOR = /^claude\s+(?=\S)/iu;

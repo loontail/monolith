@@ -51,6 +51,9 @@ export class AccountsStore {
   /** They were asked for once, whatever the answer. */
   #settled = $state(false);
   #listening = false;
+  /** The accounts whose facts were asked of the CLI in this run. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  #learnt = new Set<ProfileId>();
   /** Reads asked for, and the last one: an answer older than another is no news. */
   #reads = 0;
   #latest: { n: number; done: Promise<void> } | null = null;
@@ -121,6 +124,20 @@ export class AccountsStore {
     } else this.failed = views.error;
     if (memory.status === 'ok') this.memory = memory.data;
     this.#settled = true;
+  }
+
+  /**
+   * What the CLI's own `auth status` says of a signed-in account whose e-mail is not known in this
+   * run (its page in Settings is shown): asked once per run and account, as "Check sign-in" asks it.
+   * Its answer is the account's view like any check's; a refusal (another step of the account runs)
+   * leaves it as it was.
+   */
+  async learn(id: ProfileId): Promise<void> {
+    const view = this.view(id);
+    if (!view || view.removed || view.signIn !== 'signedIn' || view.email || this.#learnt.has(id)) return;
+    this.#learnt.add(id);
+    const result = await call(() => this.#deps.rt().profiles.checkSignIn(id, null));
+    if (result.status === 'ok') this.#take(result.data);
   }
 
   /** The account a new chat in `project` starts under; `pick`: the draft's own. */
