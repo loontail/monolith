@@ -141,7 +141,7 @@ describe('the graph', () => {
     expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
     // Each in the ring of their own colour, not the lane's: Sam's is the user's profile.
     const ring = (mark: HTMLElement) =>
-      [mark.style.getPropertyValue('--ring-from'), mark.style.getPropertyValue('--ring-to')].join();
+      [mark.style.getPropertyValue('--rim-from'), mark.style.getPropertyValue('--rim-to')].join();
     for (const mark of sam) {
       expect(mark.classList.contains('pictured')).toBe(true);
       expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
@@ -154,7 +154,7 @@ describe('the graph', () => {
     for (const mark of kim) {
       expect([mark.querySelector('img'), mark.dataset.letters]).toEqual([null, 'Ki']);
       expect(ring(mark)).toBe(identityMark(ringColor('k.kim@work.example')).ring.join());
-      expect(mark.style.getPropertyValue('--ring-dark')).toMatch(/^#[0-9a-f]{6}$/);
+      expect(mark.style.getPropertyValue('--rim-dark')).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 

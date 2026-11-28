@@ -89,7 +89,7 @@ describe('identity', () => {
   /** The colours a mark's style gives, by their property. */
   const shades = (style: string) =>
     Object.fromEntries(
-      [...style.matchAll(/(--(?:fill|ring)[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]),
+      [...style.matchAll(/(--(?:fill|rim)[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]),
     );
 
   it('an avatar draws one letter on a diagonal of its colour, and is decoration without a name', () => {
@@ -179,18 +179,18 @@ describe('identity', () => {
     expect(ring.class).toContain('rounded-full');
     const { ring: ends, inside } = identityMark(RING_COLORS[2] as string);
     expect(shades(ring.style ?? '')).toEqual({
-      '--ring-from': ends[0],
-      '--ring-to': ends[1],
-      '--ring-dark': inside.dark.ground,
-      '--ring-ink-dark': inside.dark.ink,
-      '--ring-light': inside.light.ground,
-      '--ring-ink-light': inside.light.ink,
+      '--rim-from': ends[0],
+      '--rim-to': ends[1],
+      '--rim-dark': inside.dark.ground,
+      '--rim-ink-dark': inside.dark.ink,
+      '--rim-light': inside.light.ground,
+      '--rim-ink-light': inside.light.ink,
     });
     // Without a colour: the neutral ring, and no colour of its own.
     const neutral = tag(show(ProfileRing, { initials: 'Pe', color: '', size: 20 }));
     expect(neutral.class).not.toContain('identity-ring');
     expect(neutral.class).toContain('border-line-strong');
-    expect(neutral.style).not.toContain('--ring');
+    expect(neutral.style).not.toContain('--rim');
   });
 
   it('lets only #rrggbb into a style', () => {

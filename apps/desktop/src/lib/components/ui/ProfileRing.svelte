@@ -29,12 +29,12 @@
   )}
   style:width="{size}px"
   style:height="{size}px"
-  style:--ring-from={mark?.ring[0]}
-  style:--ring-to={mark?.ring[1]}
-  style:--ring-dark={mark?.inside.dark.ground}
-  style:--ring-ink-dark={mark?.inside.dark.ink}
-  style:--ring-light={mark?.inside.light.ground}
-  style:--ring-ink-light={mark?.inside.light.ink}
+  style:--rim-from={mark?.ring[0]}
+  style:--rim-to={mark?.ring[1]}
+  style:--rim-dark={mark?.inside.dark.ground}
+  style:--rim-ink-dark={mark?.inside.dark.ink}
+  style:--rim-light={mark?.inside.light.ground}
+  style:--rim-ink-light={mark?.inside.light.ink}
   style:font-size="{text}px"
   style={fit < 1 ? `--fit: ${fit.toFixed(2)}` : undefined}
   data-identity
