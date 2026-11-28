@@ -325,7 +325,7 @@ export function checkComposer(page) {
     for (const card of document.querySelectorAll('[data-measure="composer"]')) {
       if (card.getClientRects().length === 0) continue;
       const box = card.getBoundingClientRect();
-      for (const el of card.querySelectorAll('[data-send], [data-stop], [data-context-left], [data-chip]')) {
+      for (const el of card.querySelectorAll('[data-send], [data-stop], [data-context-meter], [data-chip]')) {
         const at = el.getBoundingClientRect();
         if (at.width > 0 && (at.left < box.left - 0.5 || at.right > box.right + 0.5))
           out.push(`${el.getAttribute('aria-label') ?? el.textContent.trim()} runs out of the composer`);
