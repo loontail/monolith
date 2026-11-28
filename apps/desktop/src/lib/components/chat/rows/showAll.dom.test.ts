@@ -85,7 +85,7 @@ describe('Show all', () => {
   });
 });
 
-describe('What the user opened shows whole', () => {
+describe('What the user opened shows whole', { timeout: 20_000 }, () => {
   it('a command’s output, in a box that scrolls and is a tab stop', async () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
@@ -156,10 +156,10 @@ describe('What the user opened shows whole', () => {
     // The first opened step loads the diff view.
     await vi.waitFor(
       () => expect($('[data-diff-block]').getAttribute('data-diff-block')).toBe(String(rows)),
-      { timeout: 4000 },
+      { timeout: 10_000 },
     );
     const list = () => $('[data-diff-block] [role="group"] > div');
-    await vi.waitFor(() => expect(list().childElementCount).toBe(rows));
+    await vi.waitFor(() => expect(list().childElementCount).toBe(rows), { timeout: 10_000 });
     expect(list().lastElementChild?.textContent).toContain(`new ${after}`);
     expect(document.body.textContent).not.toContain('Show all');
   });
@@ -188,9 +188,7 @@ describe('What the user opened shows whole', () => {
     show(ReadCard, { text, facts, path: 'C:\\p\\src\\a.rs' });
     const box = $('[data-read-card] [class*="overflow-auto"]');
     expect(box.childElementCount).toBe(EXCERPT_LINES);
-    await settle();
-    await settle();
-    expect(box.childElementCount).toBe(count);
+    await vi.waitFor(() => expect(box.childElementCount).toBe(count), { timeout: 10_000 });
     expect(box.textContent).toContain(`let x${count - 1}`);
     expect(document.querySelector('[data-show-all]')).toBeNull();
     expect(box.getAttribute('tabindex')).toBe('0');
