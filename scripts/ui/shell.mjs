@@ -6,14 +6,16 @@ import { checked, mock, openFirstChat, openPanel, pause, press, ref, same } from
 
 // ---- What the shell measures, as the reference does ----
 
+// The rail of the window's height, and the list beside it under the brand.
 const SIDE_BAR = {
-  'title-left': { w: 272, h: 44 },
-  'side-bar': { w: 272, h: 856 },
-  'side-row': { w: 255, h: 30, radius: 6 },
-  'side-projects': { w: 255, h: 48 },
+  'side-rail': { w: 52, h: 900 },
+  'title-left': { w: 247, h: 44 },
+  'side-bar': { w: 248, h: 900 },
+  'side-row': { w: 231, h: 30, radius: 6 },
+  'side-head': { w: 247, h: 48 },
 };
 const TITLE = {
-  'title-bar': { w: 1440, h: 44 },
+  'title-bar': { w: 1140, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 44, h: 44 },
@@ -126,7 +128,10 @@ export const scenes = {
   ...ref('plusf', { sizes: { ...WINDOW, ...HEADER, ...PLUS_FILE } }),
   ...ref('plusg', { sizes: { ...WINDOW, ...HEADER, ...PLUS_GIT } }),
   ...ref('tabs', { sizes: WINDOW }),
-  ...ref('bare', { sizes: { ...TITLE, ...HEADER } }),
+  // Folded: the rail alone beside the title bar.
+  ...ref('bare', {
+    sizes: { ...TITLE, 'title-bar': { w: 1388, h: 44 }, 'side-rail': SIDE_BAR['side-rail'], ...HEADER },
+  }),
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
   ...ref('files', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
@@ -154,19 +159,61 @@ export const scenes = {
 
   // The side bar's lists and states.
   'side-chats': mock('card-permission,open:m2', (page) => pause(page, 700)),
+  // Folded: the rail alone, the brand on the title bar, and a project's list over the window.
   'side-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
-    const monolith = page.getByRole('button', {
-      name: 'monolith',
-      exact: true,
-    });
-    if ((await monolith.getAttribute('aria-expanded')) === 'true') await monolith.click();
-    await pause(page, 400);
+    await page.locator('[data-side-toggle]').click();
+    await pause(page, 300);
+    await page.locator('[data-rail-project="mockp1"] [data-side-row]').click();
+    await pause(page, 500);
   }),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  'side-all': mock('many', async (page) => {
-    await page.locator('[data-side-row^="more:"]').first().click();
+  // Every project, the pinned ones first: All projects.
+  'side-all': mock('many,proj-pins', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-side-row="all-projects"]').click();
     await pause(page, 400);
+  }),
+  // The menu of a project's tile, and of a chat's.
+  'side-menus': mock('ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-rail-project="billing-api"]').click({ button: 'right' });
+    await pause(page, 400);
+    await shot('side-menus-project');
+    await press(page, 'Escape');
+    await page.locator('[data-chat-tile="decide"]').hover();
+    await pause(page, 300);
+    await shot('side-menus-hover');
+    await page.locator('[data-chat-tile="decide"] [data-chat-menu]').click();
+    await pause(page, 400);
+  }),
+  // A pinned project dragged above the other: the rail keeps the order, the list stays.
+  'side-drag': checked('side-drag', 'ref,open:done', async (page) => {
+    await pause(page, 900);
+    const order = () =>
+      page.locator('[data-rail-project]').evaluateAll((all) => all.map((el) => el.dataset.railProject));
+    same('the pinned first', (await order()).slice(0, 2), ['atlas', 'billing-api']);
+    const from = await box(page, '[data-rail-project="billing-api"]');
+    await page.mouse.move(from.x + 26, from.y + 17);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 26, from.y + 10, { steps: 4 });
+    await page.mouse.move(from.x + 26, from.y - 24, { steps: 8 });
+    await page.mouse.up();
+    await pause(page, 500);
+    same('dragged above', (await order()).slice(0, 2), ['billing-api', 'atlas']);
+    same('the list it showed', await page.locator('[data-project-head]').getAttribute('data-project-head'), 'atlas');
+  }),
+  // The icon of a project: its dialog from the head of the list.
+  'side-look': mock('ref,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-project-head] [data-project-icon]').click();
+    await pause(page, 500);
+  }),
+  'side-look-letters': mock('ref,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-rail-project="billing-api"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Change icon…' }).click();
+    await pause(page, 500);
   }),
   // Nothing is concluded before the lists are read: no tab, an empty centre with its spinner.
   'window-loading': checked('window-loading', 'chats-slow', async (page) => {
@@ -190,24 +237,22 @@ export const scenes = {
     await pause(page, 900);
     await page.locator('[data-side-row="search"]').focus();
     await press(page, 'ArrowDown');
-    same('the row under Search', await focus(page), 'row inbox');
+    same('the button under Search', await focus(page), 'row inbox');
     await press(page, 'ArrowDown');
-    same('the row under Inbox', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowDown', 'ArrowDown');
-    same('two rows further', await focus(page), 'row chat:decide');
+    same('the tile under Inbox', await focus(page), 'row project:atlas');
+    await press(page, 'ArrowRight');
+    same('Right of the tile: the chat on screen', await focus(page), 'row chat:done');
+    await press(page, 'ArrowDown');
+    same('the chat under it', await focus(page), 'row chat:sketch');
     await press(page, 'ArrowLeft');
     same('Left of a chat', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowLeft');
-    same('Left of a project', await page.locator('[data-chat-row="decide"]').count(), 0);
-    await press(page, 'ArrowDown');
-    // The core's order, by folder, as the picture has it.
-    same('the project after it', await focus(page), 'row project:loontail-launcher');
-    await press(page, 'ArrowRight', 'ArrowDown', 'Enter');
-    same(
-      'Enter',
-      await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
-      'tray',
-    );
+    await press(page, 'ArrowDown', 'ArrowDown');
+    // The pinned ones first, then the most recently used.
+    same('two tiles further', await focus(page), 'row project:loontail-launcher');
+    await press(page, 'Enter');
+    same('Enter shows its chats', await page.locator('[data-side-list] [data-chat-row]').count(), 1);
+    await press(page, 'ArrowRight', 'Enter');
+    same('Enter on a chat', await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'), 'tray');
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
     same('End', await focus(page), 'row settings');

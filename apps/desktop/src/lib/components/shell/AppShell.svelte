@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The window: the title bar with the one tab strip,
-  // then the side bar and the content: the centre with the active tab, the terminal panel under it,
-  // and the right panel beside both, which floats over them under 1100 px.
+  // The window: the side bar's rail of its full height and, unfolded, the list of a project beside
+  // it; then the title bar with the one tab strip over the content: the centre with the active tab,
+  // the terminal panel under it, and the right panel beside both, which floats over them under 1100 px.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
@@ -153,12 +153,12 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider>
-  <div class="flex h-screen flex-col overflow-hidden surface-ground">
-    <TitleBar />
-    <div class="flex min-h-0 flex-1">
-      {#if layout.sideBar}<SideBar />{/if}
+  <div class="flex h-screen overflow-hidden surface-ground">
+    <SideBar />
+    <div class="flex min-w-0 flex-1 flex-col">
+      <TitleBar />
       <div
-        class="content flex min-w-0 flex-1 flex-col"
+        class="content flex min-h-0 min-w-0 flex-1 flex-col"
         bind:clientWidth={contentWidth}
         data-measure="content"
       >

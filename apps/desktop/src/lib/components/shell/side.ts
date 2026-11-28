@@ -1,96 +1,244 @@
-// What the side bar lists: every project with the chats it shows,
-// as rows of one height, so a list of any length draws only the rows in view. Pure.
+// What the side bar shows: the projects of its rail (the pinned ones in their order, then the most
+// recently used), and the chats of the one project its list shows, as rows of a few heights, so a
+// list of any length draws only the rows in view. Pure.
 
 import { strongest, type ChatMark } from '$lib/attention/marks';
-import { chatsByProject, listedChats, nestForks } from '$lib/chats';
+import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
+import type { SessionId } from '$lib/runtime/types';
 
-export interface SideGroup {
-  readonly project: ProjectItem;
-  readonly expanded: boolean;
-  /** A collapsed project shows the strongest mark of its chats. */
-  readonly mark: ChatMark | null;
-  /** The chats an expanded project shows, the most recent first. */
-  readonly shown: readonly SessionListItem[];
-  /** "Show all" or "Show fewer" stands after them. */
-  readonly more: 'all' | 'fewer' | null;
-  /** It has no chat at all. */
-  readonly empty: boolean;
-}
+// ---- The rail ----
 
-export interface SideInput {
+/** How many projects that are not pinned the rail shows, the most recently used first. */
+export const RAIL_RECENT = 5;
+
+export interface RailInput {
+  /** In the core's order. */
   projects: readonly ProjectItem[];
+  /** The pinned ones, in their order. */
+  pinned: readonly ProjectId[];
   chats: readonly SessionListItem[];
-  /** The chat of the first tab. */
-  openId: string | null;
-  expanded: { has(id: ProjectId): boolean };
-  /** Projects that list every chat. */
-  allShown: { has(id: ProjectId): boolean };
-  mark(chat: SessionListItem): ChatMark | null;
+  /** The project the list shows: on the rail whatever its place. */
+  shown: ProjectId | null;
 }
 
-export function sideGroups({ projects, chats, openId, expanded, allShown, mark }: SideInput): SideGroup[] {
-  const byProject = chatsByProject(chats);
-  return projects.map((project): SideGroup => {
-    const own = byProject.get(project.id) ?? [];
-    const base = { project, empty: own.length === 0 };
-    if (!expanded.has(project.id))
-      return { ...base, expanded: false, mark: strongest(own.map(mark)), shown: [], more: null };
-    const few = listedChats(own, { all: false, openId, marks: mark });
-    const all = allShown.has(project.id);
-    // Every chat may be listed anyway; then there are none to fold away.
-    const more = few.hidden === 0 ? null : all ? 'fewer' : 'all';
-    return { ...base, expanded: true, mark: null, shown: all ? own : few.shown, more };
-  });
+export interface Rail {
+  readonly pinned: readonly ProjectItem[];
+  readonly recent: readonly ProjectItem[];
+  /** Projects only "All projects" lists. */
+  readonly hidden: number;
 }
 
-// ---- The rows ----
+/** When a project was used last: its most recent chat's activity; 0 without chats. */
+export function lastUsed(chats: readonly SessionListItem[]): Map<ProjectId, number> {
+  const out = new Map<ProjectId, number>();
+  for (const chat of chats) {
+    if (chat.session.archived) continue;
+    const at = lastActivity(chat);
+    if (at > (out.get(chat.session.projectId) ?? 0)) out.set(chat.session.projectId, at);
+  }
+  return out;
+}
 
-/** Each row's height with the gap after it, px. */
-export const ROW_PX = 31;
+/** The projects others are not pinned, the most recently used first, else in the core's order. */
+export function byUse(projects: readonly ProjectItem[], chats: readonly SessionListItem[]): ProjectItem[] {
+  const used = lastUsed(chats);
+  return projects
+    .map((project, at) => ({ project, at, used: used.get(project.id) ?? 0 }))
+    .sort((a, b) => b.used - a.used || a.at - b.at)
+    .map((x) => x.project);
+}
 
-/** A row: `id` names it (`data-side-row`); the empty one is words, not a place to go to. */
+export function railProjects({ projects, pinned, chats, shown }: RailInput): Rail {
+  const pins = pinned.flatMap((id) => projects.filter((p) => p.id === id));
+  const pinnedIds = new Set(pins.map((p) => p.id));
+  const others = byUse(
+    projects.filter((p) => !pinnedIds.has(p.id)),
+    chats,
+  );
+  const recent = others.slice(0, RAIL_RECENT);
+  // The project in the list is on the rail too, after the recent ones.
+  const extra = others.slice(RAIL_RECENT).find((p) => p.id === shown);
+  if (extra) recent.push(extra);
+  return { pinned: pins, recent, hidden: others.length - recent.length };
+}
+
+/** The strongest mark of each project's chats (archived ones aside). */
+export function projectMarks(
+  chats: readonly SessionListItem[],
+  mark: (chat: SessionListItem) => ChatMark | null,
+): Map<ProjectId, ChatMark | null> {
+  const out = new Map<ProjectId, ChatMark | null>();
+  for (const [project, own] of chatsByProject(chats)) out.set(project, strongest(own.map(mark)));
+  return out;
+}
+
+/**
+ * The project the list shows: the one the user picked on the rail, else the one in view, else the
+ * first pinned one, else the first one.
+ */
+export function shownProject(
+  projects: readonly ProjectItem[],
+  picked: ProjectId | null,
+  inView: ProjectId | null,
+  pinned: readonly ProjectId[],
+): ProjectItem | null {
+  const find = (id: ProjectId | null | undefined) =>
+    id === null || id === undefined ? undefined : projects.find((p) => p.id === id);
+  return find(picked) ?? find(inView) ?? find(pinned[0]) ?? projects[0] ?? null;
+}
+
+// ---- The list ----
+
+/**
+ * A row: `id` names it (`data-side-row`). A chat's tile has one line; one that needs the user, or
+ * failed, says why on a second.
+ */
 export type SideRow =
-  | {
-      readonly kind: 'project' | 'missing' | 'empty' | 'more';
-      readonly id: string;
-      readonly group: SideGroup;
-    }
+  | { readonly kind: 'label'; readonly id: string; readonly label: 'pinned' | 'chats' }
+  | { readonly kind: 'missing' | 'empty'; readonly id: string }
   | {
       readonly kind: 'chat';
       readonly id: string;
-      readonly group: SideGroup;
       readonly chat: SessionListItem;
       /** How deep under the chat it forks: 0 for one of its own, 1 for a fork, 2 for a fork's fork... */
       readonly depth: number;
+      readonly pinned: boolean;
+      readonly mark: ChatMark | null;
+      /** It says why it needs the user, or why it stopped. */
+      readonly reason: boolean;
     };
 
 export const projectRow = (id: ProjectId): string => `project:${id}`;
 export const chatRow = (id: string): string => `chat:${id}`;
 
-/** The rows of the list, in their order. */
-export function sideRows(groups: readonly SideGroup[]): SideRow[] {
+export interface ListInput {
+  project: ProjectItem;
+  /** The project's chats; archived ones are left out. */
+  chats: readonly SessionListItem[];
+  /** Its pinned chats, in their order. */
+  pinned: readonly SessionId[];
+  mark(chat: SessionListItem): ChatMark | null;
+}
+
+/** A mark that is said in words on the tile's second line. */
+export const hasReason = (mark: ChatMark | null): boolean => mark === 'needsYou' || mark === 'failed';
+
+/** A chat's tile. */
+export function tileOf(
+  chat: SessionListItem,
+  {
+    mark = null,
+    depth = 0,
+    pinned = false,
+  }: { mark?: ChatMark | null; depth?: number; pinned?: boolean } = {},
+): Extract<SideRow, { kind: 'chat' }> {
+  return { kind: 'chat', id: chatRow(chat.session.id), chat, depth, pinned, mark, reason: hasReason(mark) };
+}
+
+/**
+ * The rows of a project's list: a missing folder first, then its pinned chats under "Pinned", then
+ * the others, the most recent first with each fork right under the chat it continues ("Chats" only
+ * where "Pinned" stands above).
+ */
+export function sideRows({ project, chats, pinned, mark }: ListInput): SideRow[] {
+  const own = chatsByProject(chats).get(project.id) ?? [];
   const rows: SideRow[] = [];
-  for (const group of groups) {
-    const { id } = group.project;
-    rows.push({ kind: 'project', id: projectRow(id), group });
-    if (!group.expanded) continue;
-    if (group.project.missing) rows.push({ kind: 'missing', id: `missing:${id}`, group });
-    // A fork stands right under the chat it continues.
-    for (const { chat, depth } of nestForks(group.shown))
-      rows.push({ kind: 'chat', id: chatRow(chat.session.id), group, chat, depth });
-    if (group.empty) rows.push({ kind: 'empty', id: `empty:${id}`, group });
-    if (group.more) rows.push({ kind: 'more', id: `more:${id}`, group });
+  if (project.missing) rows.push({ kind: 'missing', id: `missing:${project.id}` });
+  const chat = (item: SessionListItem, depth: number, isPinned: boolean): SideRow =>
+    tileOf(item, { mark: mark(item), depth, pinned: isPinned });
+  const top = pinned.flatMap((id) => own.filter((c) => c.session.id === id));
+  const topIds = new Set(top.map((c) => c.session.id));
+  if (top.length > 0) {
+    rows.push({ kind: 'label', id: `label:pinned:${project.id}`, label: 'pinned' });
+    for (const item of top) rows.push(chat(item, 0, true));
   }
+  const rest = own.filter((c) => !topIds.has(c.session.id));
+  if (top.length > 0 && rest.length > 0)
+    rows.push({ kind: 'label', id: `label:chats:${project.id}`, label: 'chats' });
+  for (const { chat: item, depth } of nestForks(rest)) rows.push(chat(item, depth, false));
+  if (own.length === 0) rows.push({ kind: 'empty', id: `empty:${project.id}` });
   return rows;
+}
+
+/** A row that takes the focus (labels and "No chats yet" are words). */
+export const focusable = (row: SideRow): boolean => row.kind === 'chat' || row.kind === 'missing';
+
+// ---- Time ----
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+const MONTH = 30.4375 * DAY;
+const YEAR = 365.25 * DAY;
+
+/** [up to this long, the length of its unit, its words]: days up to 13, weeks up to 8. */
+const AGES: readonly (readonly [until: number, unit: number, words: MessageKey])[] = [
+  [HOUR, MINUTE, 'shell.side.age.minutes'],
+  [DAY, HOUR, 'shell.side.age.hours'],
+  [14 * DAY, DAY, 'shell.side.age.days'],
+  [9 * WEEK, WEEK, 'shell.side.age.weeks'],
+  [24 * MONTH, MONTH, 'shell.side.age.months'],
+];
+
+/** How long ago a chat was used, as short as a tile has room for: "now", "4m", "3h", "2d", "1w". */
+export function tinyAge(at: number, now: number, t: (key: MessageKey, params?: Params) => string): string {
+  const ms = now - at;
+  if (!(ms >= MINUTE)) return t('shell.side.age.now');
+  const step = AGES.find(([until]) => ms < until);
+  return t(step?.[2] ?? 'shell.side.age.years', { n: Math.floor(ms / (step?.[1] ?? YEAR)) });
+}
+
+// ---- Heights ----
+
+/** The gap between rows, px. */
+export const ROW_GAP = 2;
+/** A row of one line, px. */
+export const ROW_PX = 30;
+/** What the second line of a tile adds, px. */
+export const REASON_PX = 16;
+/** A group's name, px. */
+export const LABEL_PX = 26;
+
+/** A row's height, without the gap after it. */
+export function rowHeight(row: SideRow): number {
+  if (row.kind === 'label') return LABEL_PX;
+  if (row.kind === 'chat' && row.reason) return ROW_PX + REASON_PX;
+  return ROW_PX;
+}
+
+/** Where each row starts, and the height of all of them (without a gap after the last). */
+export function rowTops(rows: readonly SideRow[]): { tops: number[]; total: number } {
+  const tops: number[] = [];
+  let y = 0;
+  for (const row of rows) {
+    tops.push(y);
+    y += rowHeight(row) + ROW_GAP;
+  }
+  return { tops, total: Math.max(0, y - ROW_GAP) };
 }
 
 /** Rows drawn above and below the view. */
 const AROUND = 8;
 
+/** The first row that ends below `y`. */
+function rowAt(tops: readonly number[], y: number): number {
+  let lo = 0;
+  let hi = tops.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((tops[mid + 1] ?? Infinity) <= y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** The rows in view, [from, to), of a list scrolled by `top` in a box `height` tall. */
-export function rowsInView(count: number, top: number, height: number): [from: number, to: number] {
-  const from = Math.max(0, Math.floor(top / ROW_PX) - AROUND);
-  const to = Math.min(count, Math.ceil((top + height) / ROW_PX) + AROUND);
+export function rowsInView(tops: readonly number[], top: number, height: number): [from: number, to: number] {
+  const count = tops.length;
+  const from = Math.max(0, rowAt(tops, top) - AROUND);
+  const to = Math.min(count, rowAt(tops, top + height) + 1 + AROUND);
   return [Math.min(from, to), to];
 }

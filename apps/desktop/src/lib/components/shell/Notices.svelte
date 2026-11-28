@@ -9,8 +9,9 @@
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and
   // the browser's page makes room (where not even a card has room beside a dialog, they wait unseen
   // until it closes); while the Settings window is open, at the foot of its page. The stack never
-  // grows past its place: it scrolls, and a new notice is scrolled to. An info goes after a while
-  // that does not pass while the pointer or the focus is on it; an error stays until it is closed.
+  // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they keep clear of the
+  // side bar's rail. An info goes after a while that does not pass while the pointer or the focus is
+  // on it; an error stays until it is closed.
   import { tick } from 'svelte';
   import { NoticeCard } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
@@ -50,14 +51,20 @@
 
   /** The newest card is in view: it stays there while the stack's room changes. */
   let pinned = true;
+  /** Where the stack scrolled itself to: its own scroll says nothing of where the user wants it. */
+  let ownTop = -1;
 
   function onscroll(): void {
-    if (stack) pinned = stack.scrollTop + stack.clientHeight >= stack.scrollHeight - 2;
+    if (!stack || stack.scrollTop === ownTop) return;
+    ownTop = -1;
+    pinned = stack.scrollTop + stack.clientHeight >= stack.scrollHeight - 2;
   }
 
   async function keepNewest(): Promise<void> {
     await tick();
-    if (stack && pinned) stack.scrollTop = stack.scrollHeight;
+    if (!stack || !pinned) return;
+    stack.scrollTop = stack.scrollHeight;
+    ownTop = stack.scrollTop;
   }
 
   function placeAgain(): void {
@@ -108,6 +115,17 @@
     };
   });
 
+  // In the side bar their room changes with what stands above them (a project's head comes once the
+  // lists are read), and a card with it (its words wrap again beside a scroll bar): the newest stays
+  // in view.
+  $effect(() => {
+    void notices.items;
+    if (place !== 'side' || !here || !stack) return;
+    const sizes = new ResizeObserver(() => void keepNewest());
+    for (const el of [stack, ...stack.children]) sizes.observe(el);
+    return () => sizes.disconnect();
+  });
+
   // A new notice, and the stack that takes them over, show the newest.
   let newest = 0;
   $effect(() => {
@@ -131,7 +149,7 @@
   {onscroll}
   class={cn(
     'flex min-h-0 flex-col gap-1.5 overflow-y-auto',
-    place === 'floating' && 'fixed left-3 z-notice max-w-[calc(100vw-24px)] empty:hidden',
+    place === 'floating' && 'fixed left-16 z-notice max-w-[calc(100vw-76px)] empty:hidden',
     floating && waiting && 'pointer-events-none invisible',
     place === 'side' && 'mt-auto max-h-[60%] shrink-0 [&:has(>*)]:pb-2',
     place === 'window' && 'max-h-[40%] shrink-0 px-[34px] [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',

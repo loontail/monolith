@@ -3,7 +3,7 @@
 // file tab's.
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
-import { api, type ProjectItem } from '$lib/ipc/client';
+import { api, type ProjectId, type ProjectItem } from '$lib/ipc/client';
 import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
 import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
@@ -53,10 +53,10 @@ export function worktreeOf(projectId: string | null): string | null {
   return worktrees.get(chat.session.worktreeId)?.path ?? null;
 }
 
-/** New chat comes on screen with the keys in its composer, wherever they were. */
-export function newChat(): void {
+/** New chat comes on screen (in `projectId`, when given) with the keys in its composer, wherever they were. */
+export function newChat(projectId?: ProjectId): void {
   ui.closeSearch();
-  ui.newChat();
+  ui.newChat(projectId);
   handInto(layout.active.id);
 }
 
@@ -98,7 +98,7 @@ function findInFile(query: ':' | '@'): void {
 }
 
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
-  newChat,
+  newChat: () => newChat(),
   search: () => ui.toggleSearch(),
   commands: () => {
     if (ui.search.open && ui.searchScope === 'commands') ui.closeSearch();

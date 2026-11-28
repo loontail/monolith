@@ -1,5 +1,5 @@
-// The side bar: which chats it lists, what their marks and names
-// say, and its states. Rendered on the server: what the markup holds.
+// The side bar: which projects its rail shows, which chats its list shows and in which order, what
+// their marks and names say, and its states. Rendered on the server: what the markup holds.
 
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,17 @@ import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
 import SideBar from './SideBar.svelte';
-import { ROW_PX, rowsInView, sideGroups, sideRows } from './side';
+import {
+  RAIL_RECENT,
+  railProjects,
+  rowHeight,
+  rowsInView,
+  rowTops,
+  shownProject,
+  sideRows,
+  type SideRow,
+} from './side';
+import { side } from './sideState.svelte';
 
 const working = { status: { state: 'working' as const } };
 const blocked = { status: { state: 'blocked' as const, kind: 'permission' as const } };
@@ -31,7 +41,7 @@ const textOf = (html: string) =>
     .trim();
 const all = (html: string, name: string) =>
   [...html.matchAll(new RegExp(`${name}="([^"]*)"`, 'gu'))].map((m) => m[1] ?? '');
-/** The markup of one row, as a button or a plain line. */
+/** The markup of one row, as a button. */
 function row(html: string, name: string): string {
   const found = [...html.matchAll(/<button\b[\s\S]*?<\/button>/gu)].find((m) =>
     m[0].includes(`data-side-row="${name}"`),
@@ -40,86 +50,105 @@ function row(html: string, name: string): string {
   return found[0];
 }
 
-const groups = (
+const ATLAS = project('p1', 'atlas');
+const rows = (
   chats: readonly SessionListItem[],
-  options: {
-    expanded?: string[];
-    all?: string[];
-    openId?: string | null;
-    marks?: Record<string, ChatMark>;
-  } = {},
+  options: { pinned?: string[]; marks?: Record<string, ChatMark>; missing?: boolean } = {},
 ) =>
-  sideGroups({
-    projects: [project('p1', 'atlas'), project('p2', 'billing', { missing: true })],
+  sideRows({
+    project: options.missing ? { ...ATLAS, missing: true } : ATLAS,
     chats,
-    openId: options.openId ?? null,
-    expanded: new Set(options.expanded ?? ['p1', 'p2']),
-    allShown: new Set(options.all ?? []),
+    pinned: options.pinned ?? [],
     mark: (c) => options.marks?.[c.session.id] ?? null,
   });
+const ids = (list: readonly SideRow[]) => list.map((r) => r.id);
 
 /** Chats of p1, c1 the most recent. */
 const many = (n: number) => Array.from({ length: n }, (_, i) => chat(`c${i + 1}`, 'p1', {}, 1000 - i));
 
-describe('what the side bar lists', () => {
-  it('is the five most recent chats, and every one that needs the user, works or is open', () => {
-    const marks = { c7: 'needsYou', c9: 'working', c8: 'result', c11: 'failed' } as const;
-    const [atlas] = groups(many(12), { marks, openId: 'c10' });
-    expect(atlas?.shown.map((c) => c.session.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c7', 'c9', 'c10']);
-    expect(atlas?.more).toBe('all');
+describe('the rail', () => {
+  const projects = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => project(id, id));
+  const used = (order: string[]) => order.map((id, i) => chat(`${id}-chat`, id, {}, 100 - i));
+
+  it('shows the pinned projects in their order, then the most recently used', () => {
+    const rail = railProjects({ projects, pinned: ['g', 'b'], chats: used(['c', 'a', 'h']), shown: null });
+    expect(rail.pinned.map((p) => p.id)).toEqual(['g', 'b']);
+    // Then the ones without chats, in the core's order.
+    expect(rail.recent.map((p) => p.id)).toEqual(['c', 'a', 'h', 'd', 'e']);
+    expect(rail.recent).toHaveLength(RAIL_RECENT);
+    expect(rail.hidden).toBe(1);
   });
 
-  it('lists a sixth chat that waits', () => {
-    const [atlas] = groups(many(6), { marks: { c6: 'needsYou' } });
-    expect(atlas?.shown).toHaveLength(6);
-    expect(atlas?.more).toBeNull();
+  it('keeps the project of the list on it, wherever it is', () => {
+    const rail = railProjects({ projects, pinned: [], chats: [], shown: 'h' });
+    expect(rail.recent.map((p) => p.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'h']);
+    // A pin of a project there is not is none.
+    expect(railProjects({ projects, pinned: ['gone'], chats: [], shown: null }).pinned).toEqual([]);
   });
 
-  it('folds the rest away again, unless nothing would be hidden', () => {
-    expect(groups(many(7), { all: ['p1'] })[0]).toMatchObject({ more: 'fewer' });
-    expect(groups(many(5), { all: ['p1'] })[0]?.more).toBeNull();
-    const marks = { c6: 'working', c7: 'needsYou' } as const;
-    expect(groups(many(7), { all: ['p1'], marks })[0]?.more).toBeNull();
+  it('archived chats say nothing of when a project was used', () => {
+    const chats = [chat('x', 'h', { archived: true }, 999), chat('y', 'b', {}, 5)];
+    expect(railProjects({ projects, pinned: [], chats, shown: null }).recent[0]?.id).toBe('b');
   });
 
-  it('shows the strongest mark of a collapsed project, and of an expanded one none', () => {
-    const marks = { c1: 'result', c2: 'failed', c3: 'working' } as const;
-    expect(groups(many(6), { expanded: [], marks })[0]).toMatchObject({ mark: 'working', shown: [] });
-    expect(groups(many(6), { expanded: [], marks: { ...marks, c6: 'needsYou' } })[0]?.mark).toBe('needsYou');
-    expect(groups(many(6), { marks })[0]?.mark).toBeNull();
+  it('lists the project picked, else the one in view, else the first pinned, else the first', () => {
+    expect(shownProject(projects, 'c', 'd', ['e'])?.id).toBe('c');
+    expect(shownProject(projects, 'gone', 'd', ['e'])?.id).toBe('d');
+    expect(shownProject(projects, null, null, ['e'])?.id).toBe('e');
+    expect(shownProject(projects, null, null, [])?.id).toBe('a');
+    expect(shownProject([], null, null, [])).toBeNull();
+  });
+});
+
+describe('the list', () => {
+  it('is every chat of the project, the most recent first, archived ones aside', () => {
+    const chats = [...many(12), chat('gone', 'p1', { archived: true }, 2000), chat('other', 'p2', {}, 3000)];
+    expect(ids(rows(chats))).toEqual(many(12).map((c) => `chat:${c.session.id}`));
+    expect(ids(rows([chat('gone', 'p1', { archived: true })]))).toEqual(['empty:p1']);
   });
 
-  it('leaves archived chats out', () => {
-    const chats = [...many(2), chat('gone', 'p1', { archived: true }, 2000)];
-    expect(groups(chats)[0]?.shown.map((c) => c.session.id)).toEqual(['c1', 'c2']);
-    expect(groups([chat('gone', 'p1', { archived: true })])[0]?.empty).toBe(true);
-  });
-
-  it('is rows of one height, in the order they stand', () => {
-    const ids = (list: ReturnType<typeof groups>) => sideRows(list).map((row) => row.id);
-    expect(ids(groups(many(6)))).toEqual([
-      'project:p1',
-      'chat:c1',
-      'chat:c2',
+  it('puts the pinned chats first, in their order, under Pinned, and the others under Chats', () => {
+    expect(ids(rows(many(4), { pinned: ['c3', 'gone', 'c1'] }))).toEqual([
+      'label:pinned:p1',
       'chat:c3',
+      'chat:c1',
+      'label:chats:p1',
+      'chat:c2',
       'chat:c4',
-      'chat:c5',
-      'more:p1',
-      'project:p2',
-      'missing:p2',
-      'empty:p2',
     ]);
-    expect(ids(groups(many(6), { expanded: [] }))).toEqual(['project:p1', 'project:p2']);
+    // Every chat pinned: no "Chats".
+    expect(ids(rows(many(1), { pinned: ['c1'] }))).toEqual(['label:pinned:p1', 'chat:c1']);
+  });
+
+  it('says first that the folder is gone', () => {
+    expect(ids(rows(many(1), { missing: true }))).toEqual(['missing:p1', 'chat:c1']);
+  });
+
+  it('has a second line only for a chat that needs the user or stopped', () => {
+    const marks = { c1: 'needsYou', c2: 'failed', c3: 'working', c4: 'result' } as const;
+    const list = rows(many(5), { marks });
+    const chats = list.filter((r) => r.kind === 'chat');
+    expect(chats.map((r) => [r.id, r.reason])).toEqual([
+      ['chat:c1', true],
+      ['chat:c2', true],
+      ['chat:c3', false],
+      ['chat:c4', false],
+      ['chat:c5', false],
+    ]);
+    expect(list.map(rowHeight)).toEqual([46, 46, 30, 30, 30]);
   });
 
   it('draws the rows in view and a few around them', () => {
-    expect(rowsInView(400, 0, 620)).toEqual([0, 28]);
-    expect(rowsInView(400, 100 * ROW_PX, 620)).toEqual([92, 128]);
-    expect(rowsInView(400, 399 * ROW_PX, 620)).toEqual([391, 400]);
-    expect(rowsInView(3, 0, 620)).toEqual([0, 3]);
-    // A list that became shorter than it was scrolled.
-    expect(rowsInView(3, 100 * ROW_PX, 620)).toEqual([3, 3]);
-    expect(rowsInView(0, 0, 620)).toEqual([0, 0]);
+    const { tops, total } = rowTops(rows(many(400)));
+    expect(total).toBe(400 * 32 - 2);
+    expect(rowsInView(tops, 0, 620)).toEqual([0, 28]);
+    expect(rowsInView(tops, 100 * 32, 620)).toEqual([92, 128]);
+    expect(rowsInView(tops, 399 * 32, 620)).toEqual([391, 400]);
+    expect(rowsInView(tops.slice(0, 3), 0, 620)).toEqual([0, 3]);
+    expect(rowsInView([], 0, 620)).toEqual([0, 0]);
+    // Rows of two heights: the second line moves what comes after it.
+    const two = rowTops(rows(many(3), { marks: { c1: 'needsYou' } }));
+    expect(two.tops).toEqual([0, 48, 80]);
   });
 });
 
@@ -129,46 +158,44 @@ describe('the side bar', () => {
     app.sessions = [];
     app.loaded = true;
     app.chatsRead = app.projectsRead = true;
-    ui.expanded.clear();
-    ui.expanded.add('p1');
     ui.unseen.clear();
+    side.picked = null;
   });
   afterEach(() => {
     if (layout.chatId) layout.dropChat(layout.chatId);
     app.projects = [];
     app.sessions = [];
     app.loaded = app.chatsRead = app.projectsRead = false;
-    ui.expanded.clear();
-    ui.allShown.clear();
+    side.picked = null;
+    layout.setSideBar(true);
     vi.restoreAllMocks();
   });
 
   it('counts the chats that need the user beside Inbox, in its name too', () => {
     app.sessions = [chat('n1', 'p1', blocked), chat('n2', 'p1', working, 0, { openInteractions: 3 })];
     expect(row(show(), 'inbox')).toContain('aria-label="Inbox, 2 chats need you"');
-    expect(textOf(row(show(), 'inbox'))).toBe('Inbox 2');
+    expect(show()).toContain('aria-label="2"');
     app.sessions = [chat('n1', 'p1', blocked)];
     expect(row(show(), 'inbox')).toContain('aria-label="Inbox, 1 chat needs you"');
     app.sessions = [chat('n1', 'p1', { ...blocked, archived: true })];
     expect(row(show(), 'inbox')).toContain('aria-label="Inbox"');
-    expect(textOf(row(show(), 'inbox'))).toBe('Inbox');
     app.sessions = Array.from({ length: 120 }, (_, i) => chat(`n${i}`, 'p1', blocked));
-    expect(textOf(row(show(), 'inbox'))).toBe('Inbox 99+');
+    expect(textOf(show())).toContain('99+');
   });
 
   it('shows the keys of Search as they are bound', async () => {
     // A core that keeps the keys: what it does not keep goes back.
     const kept = vi.spyOn(commands, 'settingsSet').mockResolvedValue({ status: 'ok', data: null });
     vi.spyOn(commands, 'settingsGetAll').mockResolvedValue({ status: 'ok', data: {} });
-    expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
+    expect(row(show(), 'search')).toContain('aria-keyshortcuts="Control+K"');
     await keymap.put({ search: null });
     expect(kept).toHaveBeenLastCalledWith('ui.keymap', { search: null });
-    expect(textOf(row(show(), 'search'))).toBe('Search');
+    expect(row(show(), 'search')).not.toContain('aria-keyshortcuts');
     await keymap.reset();
-    expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
+    expect(row(show(), 'search')).toContain('aria-keyshortcuts="Control+K"');
   });
 
-  it('has one mark per state, with its name; an idle chat has none', () => {
+  it('rings every chat’s account with its mark, with its name; an idle chat has none', () => {
     app.sessions = [
       chat('w', 'p1', working, 5),
       chat('n', 'p1', blocked, 4),
@@ -177,8 +204,8 @@ describe('the side bar', () => {
       chat('i', 'p1', exited, 1, { interrupted: true }),
     ];
     const html = show();
-    const markOf = (id: string) => all(row(html, `chat:${id}`), 'data-mark')[0];
-    expect(['w', 'n', 'f', 'x', 'i'].map(markOf)).toEqual([
+    const ringOf = (id: string) => all(row(html, `chat:${id}`), 'data-ring')[0];
+    expect(['w', 'n', 'f', 'x', 'i'].map(ringOf)).toEqual([
       'working',
       'needsYou',
       'failed',
@@ -191,7 +218,23 @@ describe('the side bar', () => {
     expect(row(html, 'chat:i')).toContain('aria-label="Interrupted: Monolith closed during its turn"');
   });
 
-  it('lists a fork right under its parent, deeper, with the fork’s sign and a name of its own', () => {
+  it('says why a chat needs the user or stopped, on a second line, and of the others only the time', () => {
+    app.sessions = [
+      chat('n', 'p1', blocked, 4),
+      chat('i', 'p1', exited, 3, { interrupted: true }),
+      chat('w', 'p1', working, 2),
+    ];
+    const html = show();
+    const reason = (id: string) =>
+      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>([^<]*)</u)?.[1] ?? '');
+    // Its cards are not read here: what it asks stands in general words.
+    expect(reason('n')).toBe('Needs you');
+    expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');
+    expect(row(html, 'chat:w')).not.toContain('data-chat-reason');
+    expect(all(row(html, 'chat:w'), 'data-chat-age')).toHaveLength(1);
+  });
+
+  it('lists a fork right under its parent, with the fork’s sign and a name of its own', () => {
     const origin = {
       parent: 'a',
       parentProfile: 'work1234',
@@ -215,29 +258,30 @@ describe('the side bar', () => {
       'chat:f',
       'chat:g',
     ]);
-    expect(textOf(row(html, 'chat:a'))).toBe('Review notes');
-    expect(textOf(row(html, 'chat:f'))).toBe('Fork of Review notes');
-    expect(textOf(row(html, 'chat:g'))).toBe('Fork 2 of Review notes');
+    const title = (id: string) =>
+      textOf(row(html, `chat:${id}`).replace(/<span[^>]*data-chat-age[\s\S]*?<\/span>/u, ''));
+    expect(title('a')).toBe('Review notes');
+    expect(title('f')).toBe('Fork of Review notes');
+    expect(title('g')).toBe('Fork 2 of Review notes');
     expect(row(html, 'chat:f')).toContain('data-chat-fork="true"');
-    expect(row(html, 'chat:f')).toContain('padding-left: 44px');
     expect(row(html, 'chat:a')).not.toContain('data-chat-fork');
   });
 
   it('marks a result not yet seen until the user leaves its chat', () => {
     app.sessions = [chat('r1', 'p1')];
-    const mark = () => all(row(show(), 'chat:r1'), 'data-mark')[0];
-    expect(mark()).toBe('none');
+    const ring = () => all(row(show(), 'chat:r1'), 'data-ring')[0];
+    expect(ring()).toBe('none');
     ui.resultArrived('r1');
-    expect(mark()).toBe('result');
+    expect(ring()).toBe('result');
     expect(row(show(), 'chat:r1')).toContain('aria-label="New result"');
     ui.openChat('r1', 'p1');
     ui.look('r1', true);
-    expect(mark()).toBe('result');
+    expect(ring()).toBe('result');
     ui.look(null, true);
-    expect(mark()).toBe('none');
+    expect(ring()).toBe('none');
   });
 
-  it('shows every chat’s account and nothing to act on it with', () => {
+  it('shows every chat’s account, and nothing to act on it with until the pointer is on it', () => {
     app.sessions = [
       chat('a', 'p1', { title: 'Review' }, 1, { profileLabel: 'Claude Work' }),
       chat('b', 'p1', { title: ' ' }),
@@ -247,11 +291,14 @@ describe('the side bar', () => {
     expect(name).toContain('aria-label="Claude Work"');
     expect(name).toContain('data-letters="W"');
     // A chat without a title reads as one.
-    expect(textOf(row(html, 'chat:b'))).toBe('New chat');
-    // Two rows of chats, and none has a button in it.
+    expect(textOf(row(html, 'chat:b').replace(/<span[^>]*data-chat-age[\s\S]*?<\/span>/u, ''))).toBe(
+      'New chat',
+    );
     expect(all(html, 'data-chat-row')).toEqual(['a', 'b']);
+    // The tile is one button; Pin and the menu come beside it under the pointer (side.dom.test.ts).
     for (const id of ['a', 'b']) expect(row(html, `chat:${id}`).match(/<button/gu)).toHaveLength(1);
-    expect(html).not.toMatch(/aria-haspopup/u);
+    expect(all(html, 'data-chat-pin')).toEqual([]);
+    expect(all(html, 'data-chat-menu')).toEqual([]);
   });
 
   it('selects the row of the chat on screen, not of one behind another tab', () => {
@@ -266,7 +313,7 @@ describe('the side bar', () => {
     layout.close('git:p1');
     layout.showInbox();
     expect(row(show(), 'chat:a')).not.toContain('aria-current');
-    expect(row(show(), 'inbox')).toContain('aria-current="page"');
+    expect(row(show(), 'inbox')).toContain('aria-pressed="true"');
     layout.showNew();
     expect(row(show(), 'new')).toContain('aria-current="page"');
     layout.forget();
@@ -276,16 +323,46 @@ describe('the side bar', () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
     const stops = () =>
       [...show().matchAll(/<button\b[^>]*>/gu)]
-        .filter((m) => /data-side-row="(?:project|chat):/u.test(m[0]) && m[0].includes('tabindex="0"'))
+        .filter((m) => /data-side-row="chat:/u.test(m[0]) && m[0].includes('tabindex="0"'))
         .map((m) => all(m[0], 'data-side-row')[0]);
-    expect(stops()).toEqual(['project:p1']);
+    expect(stops()).toEqual(['chat:a']);
     ui.openChat('b', 'p1');
     expect(stops()).toEqual(['chat:b']);
   });
 
+  it('puts the projects on the rail, the one of the list marked, the rest one tab stop', () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
+    app.sessions = [chat('a', 'p1', working, 2), chat('b', 'p2', blocked, 1)];
+    const html = show();
+    expect(all(html, 'data-rail-project')).toEqual(['p1', 'p2']);
+    expect(row(html, 'project:p1')).toContain('aria-current="true"');
+    expect(row(html, 'project:p2')).not.toContain('aria-current');
+    expect(row(html, 'project:p1')).toContain('tabindex="0"');
+    expect(row(html, 'project:p2')).toContain('tabindex="-1"');
+    // Their letters, and the strongest mark of their chats at the corner.
+    expect(row(html, 'project:p1')).toContain('data-letters="A"');
+    expect(row(html, 'project:p2')).toContain('data-letters="BA"');
+    expect(all(row(html, 'project:p1'), 'data-mark')).toEqual(['working']);
+    expect(all(row(html, 'project:p2'), 'data-mark')).toEqual(['needsYou']);
+    // The list is the project's in view, or the one picked.
+    expect(html).toContain('data-chat-row="a"');
+    side.picked = 'p2';
+    expect(show()).toContain('data-chat-row="b"');
+    expect(show()).not.toContain('data-chat-row="a"');
+  });
+
+  it('folded, keeps the rail with its toggle and the brand goes to the title bar', () => {
+    layout.setSideBar(false);
+    const html = show();
+    expect(html).toContain('data-side-rail');
+    expect(html).toContain('data-side-toggle');
+    expect(html).not.toContain('data-side-bar');
+    expect(html).not.toContain('data-brand');
+  });
+
   it('says what is the case: loading, failed, no project, no chat, no folder', () => {
     app.loaded = false;
-    expect(textOf(show())).toContain('Projects Loading…');
+    expect(textOf(show())).toContain('Loading…');
     // Nothing is on screen yet, so no row says it is.
     expect(show()).not.toContain('aria-current');
     app.loaded = true;
@@ -294,23 +371,23 @@ describe('the side bar', () => {
     // A core that never answered is the centre's to say, with its own Try again.
     app.unreachable = true;
     expect(textOf(show())).not.toMatch(/could not be read|Try again|Loading/u);
-    expect(textOf(show())).toContain('Projects');
     app.unreachable = false;
     app.projectsRead = true;
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');
     app.projects = [project('p1', 'atlas')];
-    expect(textOf(show())).toContain('atlas No chats yet');
+    expect(textOf(show())).toContain('atlas C:\\src\\p1 New chat');
+    expect(textOf(show())).toContain('No chats yet');
     app.projects = [project('p1', 'atlas', { missing: true })];
     app.sessions = [chat('a', 'p1')];
-    expect(textOf(show())).toContain('atlas Folder not found Chat a');
+    expect(textOf(show())).toContain('Folder not found Chat a');
   });
 
   it('shows names that files and chats gave themselves as plain text', () => {
     app.projects = [project('p1', `at${String.fromCodePoint(0x202e)}las`)];
     app.sessions = [chat('a', 'p1', { title: '<b>x</b>\n' })];
     const html = show();
-    expect(textOf(row(html, 'project:p1'))).toBe('at las');
+    expect(html).toContain('aria-label="at las"');
     expect(row(html, 'chat:a')).toContain('&lt;b>x&lt;/b>');
   });
 });

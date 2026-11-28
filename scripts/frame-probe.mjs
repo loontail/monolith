@@ -242,7 +242,7 @@ function check(id, pass, observed, info = false) {
 async function openLiveChat() {
   const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
-    await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
+    await page.locator('[data-side-rail] [data-rail-project] [data-side-row]').first().click();
     await sleep(300);
   }
   await rows.first().click();
