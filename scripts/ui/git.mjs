@@ -249,7 +249,7 @@ export const scenes = {
     run: async (page) => {
       await settled(page);
       await row(page, 1).click();
-      await page.locator('[data-git-commit-actions]').waitFor();
+      await page.locator('[data-git-details] [data-file-row]').first().waitFor();
       await pause(page, 300);
     },
     sizes: {

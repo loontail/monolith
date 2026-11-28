@@ -2351,6 +2351,8 @@ export type CommitView_Deserialize = {
 	subject: string,
 	body: string,
 	author: Author,
+	/**  Who its message's `Co-authored-by` trailers name (an e-mail may be empty). */
+	coAuthors: Author[],
 	at: Timestamp,
 	/**  When somebody else committed it. */
 	committer?: Author | null,
@@ -2372,6 +2374,8 @@ export type CommitView_Serialize = {
 	subject: string,
 	body: string,
 	author: Author,
+	/**  Who its message's `Co-authored-by` trailers name (an e-mail may be empty). */
+	coAuthors: Author[],
 	at: Timestamp,
 	/**  When somebody else committed it. */
 	committer: Author | null,

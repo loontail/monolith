@@ -699,7 +699,7 @@ export const scenes = {
   'live-git-tab': async (page) => {
     await openGitTab(page);
     await page.locator('[data-git-tab]:visible [data-git-rows] [data-git-row]').nth(2).click();
-    await page.locator('[data-git-commit-actions]').waitFor({ timeout: 20_000 });
+    await page.locator('[data-git-details] [data-file-row]').first().waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
   },

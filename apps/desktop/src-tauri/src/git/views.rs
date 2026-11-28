@@ -525,6 +525,8 @@ pub struct CommitView {
     pub subject: String,
     pub body: String,
     pub author: Author,
+    /// Who its message's `Co-authored-by` trailers name (an e-mail may be empty).
+    pub co_authors: Vec<Author>,
     pub at: Timestamp,
     /// When somebody else committed it.
     pub committer: Option<Author>,

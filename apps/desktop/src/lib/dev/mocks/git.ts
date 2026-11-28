@@ -69,6 +69,26 @@ const oid = (seed: string): string => {
 };
 const starting = (prefix: string, seed: string): string => prefix + oid(seed).slice(prefix.length);
 
+/**
+ * As the core reads a message's `Co-authored-by` trailers (git's own trailers of its last
+ * paragraph, the key in any case): each once by e-mail, the author not.
+ */
+function coAuthorsOf(body: string, author: { email: string }): { name: string; email: string }[] {
+  const last = body.trim().split(/\n\s*\n/).at(-1) ?? '';
+  const out: { name: string; email: string }[] = [];
+  for (const line of last.split('\n')) {
+    const value = /^co-authored-by:\s*(.+)$/i.exec(line.trim())?.[1]?.trim();
+    if (!value) continue;
+    const named = /^(.*?)\s*<([^>]*)>$/.exec(value);
+    const [name, email] = named ? [named[1] || named[2] || '', named[2] ?? ''] : [value, ''];
+    const lower = email.toLowerCase();
+    if (lower !== '' && (lower === author.email.toLowerCase() || out.some((a) => a.email.toLowerCase() === lower)))
+      continue;
+    out.push({ name, email });
+  }
+  return out;
+}
+
 interface Commit {
   id: string;
   parents: string[];
@@ -316,7 +336,7 @@ function atlas(now: number): Repo {
   const at = (n: number) => commits[n - 1]?.id ?? '';
   const [first] = commits;
   if (first) {
-    first.body = 'Sizes go through one clamp, the last one is kept for a replay.';
+    first.body = `Sizes go through one clamp, the last one is kept for a replay.\n\nCo-authored-by: ${KIM.name} <${KIM.email}>`;
     first.files = CLAMP_FILES().map((f) => ({ ...f, group: 'staged', untracked: false }));
   }
   const local = (
@@ -1680,6 +1700,7 @@ class MockGit {
           )
           .sort((a, b) => b.view.rel.length - a.view.rel.length)[0];
         if (!inside) return ok({ kind: 'state' as const, folder: this.#folder });
+          coAuthors: coAuthorsOf(found?.body ?? '', found?.author ?? SAM),
         const rel = inside.view.rel === '' ? path : path.slice(inside.view.rel.length + 1);
         return ok({ kind: 'found' as const, repo: inside.view.id, path: rel });
       },
