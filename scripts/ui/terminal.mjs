@@ -5,8 +5,9 @@
 import { checked, mock, pause, press, ref, same } from './lib.mjs';
 
 const SIZES = {
-  terminal: { w: 776, h: 210 },
-  'terminal-head': { w: 776, h: 42 },
+  // The centre beside the side bar's rail and list (300) and the right panel (392).
+  terminal: { w: 748, h: 210 },
+  'terminal-head': { w: 748, h: 42 },
   'terminal-tab': { w: 119, h: 26, radius: 8, text: true },
   'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 6 },
 };

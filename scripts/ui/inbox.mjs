@@ -28,7 +28,8 @@ const SIZES = {
     at: `${PAGE} [data-inbox-row="decide"] [data-identity]`,
     w: 20,
     h: 20,
-    radius: 6,
+    // A circle.
+    radius: 10,
   },
   'a chat that works': {
     at: `${PAGE} [data-inbox-run="working"]`,
