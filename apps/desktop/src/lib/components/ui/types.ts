@@ -599,6 +599,8 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   markLabel?: string;
   /** Also when the current one is picked again. */
   onselect?: () => void;
+  /** The pick leaves the menu open: what stands under the picks changes with it. */
+  stay?: boolean;
 }
 
 export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {

@@ -3,11 +3,13 @@
   // levels are the model's. The menu lists the account's catalog, one row per model with the
   // catalog's own description, the account's default marked "Default"; under it, with `onpickEffort`,
   // the effort switch: Default and the levels, those the model does not have faded, and a line on
-  // what the one under the pointer does. The plate writes no level for Default: "Opus 5.5" alone is
-  // the model's own level. It says the level the CLI applies; a pick it caps says so in its tooltip
-  // ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list. A pick on
-  // its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies with
-  // the next message leaves a dot.
+  // what the one under the pointer does. A model picked there leaves the menu open, the switch now
+  // with that model's levels; while another pick is on its way the switch waits. Only the models
+  // scroll: the switch and its line stay in view. The plate writes no level for Default: "Opus 5.5"
+  // alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
+  // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list. A
+  // pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies
+  // with the next message leaves a dot.
   import { Menu, Plate, Tip } from '$lib/components/ui';
   import { EFFORT_HINT, EFFORT_LABEL, EFFORTS } from '$lib/chat/composer';
   import {
@@ -31,6 +33,7 @@
     reported = null,
     running = null,
     pending = false,
+    waiting = false,
     later = false,
     loading = false,
     failed = null,
@@ -51,8 +54,10 @@
     reported?: string | null;
     /** What the running CLI runs now: the plate names it. */
     running?: string | null;
-    /** A pick is on its way to the CLI. */
+    /** A pick of this plate is on its way to the CLI. */
     pending?: boolean;
+    /** Some pick of the chat is on its way: the CLI takes no other until it answered. */
+    waiting?: boolean;
     /** The pick applies with the next message. */
     later?: boolean;
     /** The catalog is being read. */
@@ -67,17 +72,22 @@
     ultracode?: boolean;
     /** What the CLI reports it applies. */
     effective?: EffectiveSettings | null;
-    onpick: (model: string | null) => void;
+    /** True: the pick asks first (a dialog), and the menu closes for it. */
+    onpick: (model: string | null) => unknown;
     /** A level, picked under the models; without it the menu has no effort. */
     onpickEffort?: (effort: Effort | null) => void;
     onretry: () => void;
   } = $props();
 
   const t = i18n.t;
-  /** Upwards the menu opens over the composer's field, at the plate's left; downwards under the plate. */
+  /**
+   * The menu opens over the composer's field or under the plate, at the plate's left: whichever side
+   * it takes where the other has no room, it leaves the field clear.
+   */
   const beside = besideField();
   let plate = $state<HTMLButtonElement | null>(null);
-  let over = $derived(side === 'top' ? beside(plate) : undefined);
+  let over = $derived(beside(plate));
+  let open = $state(false);
 
   /** The models, without the catalog's "default" row: the model it stands for says "Default". */
   let rows = $derived(catalog.length > 1 ? catalog.filter((m) => m.value !== 'default') : catalog);
@@ -100,7 +110,7 @@
   let value = $derived(picked?.value ?? (model === null && rows.length === 0 ? DEFAULT_ROW : (known ?? '')));
 
   function pick(next: string): void {
-    onpick(next === DEFAULT_ROW || next === fallback?.value ? null : next);
+    if (onpick(next === DEFAULT_ROW || next === fallback?.value ? null : next) === true) open = false;
   }
 
   // ---- The effort ----
@@ -158,7 +168,31 @@
   }
 </script>
 
-<Menu.Root kind="pick">
+{#snippet models()}
+  <Menu.Picks {value} onchange={pick}>
+    {#if rows.length === 0}
+      <Menu.Pick value={DEFAULT_ROW} stay={withEffort}>{t('model.default')}</Menu.Pick>
+    {/if}
+    {#each rows as row (row.value)}
+      {@const credits = billsCredits(catalog, row)}
+      <Menu.Pick
+        value={row.value}
+        detail={credits ? t('model.credits') : detailOf(row)}
+        tone={credits ? 'attention' : 'muted'}
+        stay={withEffort}
+      >
+        {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2 text-faint">
+            {t('model.isDefault')}
+          </span>{/if}
+      </Menu.Pick>
+    {/each}
+    {#if known}
+      <Menu.Pick value={known} stay={withEffort}>{modelName(known) ?? known}</Menu.Pick>
+    {/if}
+  </Menu.Picks>
+{/snippet}
+
+<Menu.Root kind="pick" bind:open>
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
       <Tip text={tip}>
@@ -191,33 +225,18 @@
     align="start"
     maxPicks={withEffort ? undefined : 8}
     label={t('model.label')}
+    class={withEffort ? 'flex flex-col overflow-y-hidden' : undefined}
   >
     {#if rows.length === 0 && loading}
       <Menu.Loading />
     {:else if rows.length === 0 && failed}
       <Menu.Failed text={failed} {onretry} />
+    {:else if withEffort}
+      <Menu.Label>{t('model.label')}</Menu.Label>
+      <!-- Only the models scroll; the switch under them stays in view. -->
+      <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>{@render models()}</div>
     {:else}
-      {#if withEffort}<Menu.Label>{t('model.label')}</Menu.Label>{/if}
-      <Menu.Picks {value} onchange={pick}>
-        {#if rows.length === 0}
-          <Menu.Pick value={DEFAULT_ROW}>{t('model.default')}</Menu.Pick>
-        {/if}
-        {#each rows as row (row.value)}
-          {@const credits = billsCredits(catalog, row)}
-          <Menu.Pick
-            value={row.value}
-            detail={credits ? t('model.credits') : detailOf(row)}
-            tone={credits ? 'attention' : 'muted'}
-          >
-            {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2 text-faint">
-                {t('model.isDefault')}
-              </span>{/if}
-          </Menu.Pick>
-        {/each}
-        {#if known}
-          <Menu.Pick value={known}>{modelName(known) ?? known}</Menu.Pick>
-        {/if}
-      </Menu.Picks>
+      {@render models()}
     {/if}
     {#if withEffort && onpickEffort}
       {@const pickEffort = onpickEffort}
@@ -231,6 +250,7 @@
         value={(effort ?? DEFAULT) as Level}
         items={segments}
         {hint}
+        why={waiting ? t('effort.wait') : undefined}
         onchange={(next) => pickEffort(next === DEFAULT ? null : next)}
       />
     {/if}

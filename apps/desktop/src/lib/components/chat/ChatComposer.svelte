@@ -156,6 +156,7 @@
       reported={session.init?.model ?? null}
       running={view.runningModel}
       pending={view.pending === 'model' || (effortPending && effortFrom === 'level')}
+      waiting={view.pending !== null}
       later={'model' in later || (effortLater && effortFrom === 'level')}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}

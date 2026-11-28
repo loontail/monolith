@@ -1,6 +1,6 @@
 // How wide the composer is: the plates of its row give way in a narrow one, and then say what they
-// no longer show in their tooltips. And where its field is: a plate's menu opens over the field
-// at the plate's left (New chat's menus open downwards, under their plates).
+// no longer show in their tooltips. And where its field is: a plate's menu opens over the field or
+// under the plate, at the plate's left, never over the field.
 
 import { getContext, setContext } from 'svelte';
 
@@ -32,7 +32,8 @@ export function provideField(field: () => HTMLElement | null): void {
 
 /**
  * The box a plate's menu opens beside: from the top of the composer's field to the bottom of the
- * plate, as wide as the plate. Without a composer around it: none (the plate's own).
+ * plate, as wide as the plate. Upwards the menu stands over the field, downwards under the plate.
+ * Without a composer around it: none (the plate's own).
  */
 export function besideField(): (plate: HTMLElement | null) => (() => DOMRect) | undefined {
   const field = getContext<(() => HTMLElement | null) | undefined>(FIELD) ?? (() => null);

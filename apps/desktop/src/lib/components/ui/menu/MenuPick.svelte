@@ -12,6 +12,7 @@
     why,
     dim = false,
     busy = false,
+    stay = false,
     detail,
     leading,
     onselect,
@@ -26,7 +27,12 @@
   }
 </script>
 
-<DropdownMenu.RadioItem value={toKey(value)} disabled={disabled && !why} onSelect={select}>
+<DropdownMenu.RadioItem
+  value={toKey(value)}
+  disabled={disabled && !why}
+  closeOnSelect={!stay}
+  onSelect={select}
+>
   {#snippet child({ props, checked })}
     <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {dim} {busy}>
       <MenuRow {...content} {detail} {leading} {busy} {checked} />

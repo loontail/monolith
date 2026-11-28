@@ -113,8 +113,11 @@
     void settings.set('chat.defaults.claude', { model, effort, ultracode: ultracode === true });
   }
 
-  function pickModel(model: string | null): void {
-    if (!home.pickModel(model, catalog)) remember();
+  /** True: the pick asks first, and the model menu closes for its dialog. */
+  function pickModel(model: string | null): boolean {
+    const asks = home.pickModel(model, catalog);
+    if (!asks) remember();
+    return asks;
   }
 
   // ---- The `/` list: what chats of this project and account last knew ----

@@ -97,6 +97,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'effort.max.hint': 'thinks as long as it needs; the slowest, uses the most of the limit',
   'effort.notFor': '{model} does not have this level',
   'effort.capped': '{level}, capped',
+  'effort.wait': 'One moment: the last change is being applied',
   'effort.ultracode': 'Ultracode',
   'effort.ultracode.hint': 'Plans big tasks as workflows',
   'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',

@@ -77,9 +77,11 @@
       panel.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])');
     (row ?? panel).focus({ preventScroll: true });
     if (!row) return;
-    // Only the menu scrolls, not what is under it.
-    const [box, at] = [panel.getBoundingClientRect(), row.getBoundingClientRect()];
-    panel.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+    // Only the menu scrolls, not what is under it; a menu whose rows scroll in a part of it
+    // (`data-menu-scroll`), that part.
+    const scroller = row.closest<HTMLElement>('[data-menu-scroll]') ?? panel;
+    const [box, at] = [scroller.getBoundingClientRect(), row.getBoundingClientRect()];
+    scroller.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
   }
 
   /**

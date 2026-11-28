@@ -45,10 +45,13 @@
   } = $props();
 
   const t = i18n.t;
-  /** Upwards the menu opens over the composer's field, at the plate's left; downwards under the plate. */
+  /**
+   * The menu opens over the composer's field or under the plate, at the plate's left: whichever side
+   * it takes where the other has no room, it leaves the field clear.
+   */
   const beside = besideField();
   let plate = $state<HTMLButtonElement | null>(null);
-  let over = $derived(side === 'top' ? beside(plate) : undefined);
+  let over = $derived(beside(plate));
   let bypassed = $derived(mode === BYPASS_MODE);
   let label = $derived(modeName(mode, t));
   /** The plate shows less of its name than it has: its name is in its tooltip. */
