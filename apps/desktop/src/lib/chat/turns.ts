@@ -484,7 +484,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   if (f.running || f.held(turn.key)) unfolded(blocks, rows, f);
   else folded(turn, blocks, rows);
   const end = turn.end;
-  if (!end) return rows.out;
+  if (!end) return apart(rows.out, turn);
   const asked = turn.messages.some((m) => m.kind === 'user');
   if (end.kind === 'failed')
     rows.push({
@@ -500,7 +500,14 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   const answer = f.last ? answerTexts(blocks) : [];
   if (end.files.length > 0 || answer.length > 0)
     rows.push({ kind: 'foot', key: `foot:${end.key}`, space: 'block', files: end.files, answer });
-  return rows.out;
+  return apart(rows.out, turn);
+}
+
+/** A turn the CLI began by itself has no message: its first row stands a turn apart instead. */
+function apart(out: ViewRow[], turn: ViewTurn): ViewRow[] {
+  const first = out[0];
+  if (turn.messages.length === 0 && first?.space === 'block') out[0] = { ...first, space: 'turn' };
+  return out;
 }
 
 /** The texts of the turn's answer, for Copy. */
@@ -542,7 +549,7 @@ export function viewRows(input: ViewInput): ViewRow[] {
       out.push({
         kind: 'live',
         key: 'work:next',
-        space: 'block',
+        space: 'turn',
         state: live,
         members: [],
         open: false,
