@@ -513,7 +513,10 @@ export const scenes = {
     const names = () =>
       page
         .locator('[data-tab-strip] [role="tab"]')
-        .evaluateAll((all) => all.map((tab) => tab.textContent?.replace(/\s+/gu, ' ').trim()));
+        .evaluateAll((all) =>
+          // The name shown (a hidden copy beside it keeps the tab as wide).
+          all.map((tab) => tab.querySelector('[data-tab-name]')?.textContent?.replace(/\s+/gu, ' ').trim()),
+        );
     await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
     await pause(page, 900);
     // The project's set: New chat at its head, then the project's documents, the file last.

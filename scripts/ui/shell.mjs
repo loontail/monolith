@@ -470,11 +470,13 @@ export const scenes = {
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
     },
   ),
-  // Git of another project, from its tile's menu and from + › Git, opens among that project's tabs.
+  // Git of another project, from its row's menu in the switcher's list and from + › Git, opens
+  // among that project's tabs.
   'tabs-other-git': checked('tabs-other-git', 'ref,open:done,tabs:git=atlas', async (page) => {
     await pause(page, 900);
     const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
-    await page.locator('[data-side-row="project:billing-api"]').click({ button: 'right' });
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
     await pause(page, 300);
     await page.getByRole('menuitem', { name: 'Open Git' }).click();
     await pause(page, 600);

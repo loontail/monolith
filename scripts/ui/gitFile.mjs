@@ -186,6 +186,8 @@ export const scenes = {
 
   // Blame opens the file's own tab: its editor with who wrote each run.
   'git-blame': tab('', async (page, { shot }) => {
+    // A 1200 px window: the file's column is narrower than 480 px.
+    await page.setViewportSize({ width: 1200, height: 820 });
     await open(page, 'tab', 'session.rs');
     await shot('head');
     // The narrow column keeps Edit; Blame is in the menu beside it.
