@@ -51,9 +51,9 @@
 //! - [`stage`]: the copy of one conversation into another account's folder, for a chat that
 //!   continues there, and its undo.
 //!
-//! Nothing here reads credential or account files or talks to the network (hard
-//! constraints 2 and 12). Every write to a chat's stdin comes from a user action (hard
-//! constraint 4); bridge input never writes or answers (hard constraint 11).
+//! Nothing here reads credential or account files (hard constraint 2) or talks to the
+//! network. Every write to a chat's stdin comes from a user action (hard constraint 4);
+//! bridge input never writes or answers (hard constraint 11).
 
 pub mod adapter;
 pub mod attachments;

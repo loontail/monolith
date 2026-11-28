@@ -1,7 +1,7 @@
 //! monolith-hosts: the interfaces of Git hosts over HTTPS.
 //!
 //! - [`client`]: the one client: HTTPS only, the same host on redirects, caps on size and time,
-//!   never a vendor's host (hard constraint 12), the user's own proxy.
+//!   never a vendor's host, the user's own proxy.
 //! - [`user`]: who a sign-in is, by the host's answer.
 //! - [`pulls`]: the open pull requests of a repository; [`create`]: a new repository for
 //!   Publish, and who may own it.

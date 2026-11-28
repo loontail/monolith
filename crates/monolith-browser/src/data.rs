@@ -11,8 +11,8 @@
 //! - **Kept:** nothing is deleted but crash reports: those older than a week, and the oldest
 //!   beyond [`MAX_CRASH_REPORTS`].
 //! - **Gone:** the folder of a browser profile that no longer exists is deleted whole.
-//! - **Crash reports** stay in the identity's folder and are never uploaded (hard constraint 12; the
-//!   environment's options say so). Clearing the identity's data deletes them.
+//! - **Crash reports** stay in the identity's folder and are never uploaded (the environment's
+//!   options say so). Clearing the identity's data deletes them.
 //!
 //! Only folders whose name is an identity's are touched, links are never followed, and a
 //! folder that is a link is refused ([`prepare`]).
@@ -393,8 +393,8 @@ mod tests {
         assert!(!dir.join("EBWebView/Crashpad/reports/a.dmp").exists());
     }
 
-    /// Hard constraint 12: crash reports stay in the identity's folder, in a bounded amount, and go with its
-    /// data. (The environment's option that keeps them here is checked in `windows`.)
+    /// Crash reports stay in the identity's folder, in a bounded amount, and go with its data. (The
+    /// environment's option that keeps them here is checked in `windows`.)
     #[test]
     fn crash_reports_are_bounded_and_go_with_the_data() {
         let tmp = tempfile::tempdir().unwrap();

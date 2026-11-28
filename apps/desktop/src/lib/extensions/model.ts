@@ -5,7 +5,7 @@
 import type { McpServer, McpServerView } from '$lib/chat/events';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 
-/** The account's connector settings: a link-out after the full URL is shown (hard constraint 12). */
+/** The account's connector settings: a link-out after the full URL is shown. */
 export const CONNECTOR_SETTINGS_URL = 'https://claude.ai/customize/connectors';
 
 const SOURCE: Readonly<Record<string, MessageKey>> = {

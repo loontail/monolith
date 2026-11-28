@@ -1291,9 +1291,9 @@ fn stopping_an_identity_ends_what_is_being_opened() {
     live.stop();
 }
 
-/// Hard constraint 12: no environment of the pane uploads crash dumps. The option is set, read back from the
-/// object the environment is made from; it is the only such object; and each kind of identity
-/// starts with it and keeps its reports in its own folder. (Nothing is crashed to see it.)
+/// No environment of the pane uploads crash dumps. The option is set, read back from the object
+/// the environment is made from; it is the only such object; and each kind of identity starts
+/// with it and keeps its reports in its own folder. (Nothing is crashed to see it.)
 #[test]
 fn crash_dumps_stay_local_in_every_environment() {
     let options = environment_options("--x".into(), "en-US".into());

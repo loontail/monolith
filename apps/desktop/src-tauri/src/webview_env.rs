@@ -16,9 +16,9 @@
 //! any other environment (the browser pane) while the dev loop's CDP or an override
 //! is present.
 //!
-//! Crash reports (hard constraint 12): WebView2 sends crash data to Microsoft by itself unless the environment
-//! says the app handles it (`IsCustomCrashReportingEnabled`). No environment of this process may
-//! be without it: the main window's is made in window.rs, the browser pane's in the engine crate.
+//! Crash reports: WebView2 sends crash data to Microsoft by itself unless the environment says
+//! the app handles it (`IsCustomCrashReportingEnabled`). No environment of this process may be
+//! without it: the main window's is made in window.rs, the browser pane's in the engine crate.
 
 /// The variables WebView2 reads when it creates an environment (WebView2 IDL,
 /// `CreateCoreWebView2EnvironmentWithOptions`; `RELEASE_CHANNEL_PREFERENCE` is the older name
@@ -290,8 +290,8 @@ mod tests {
         );
     }
 
-    /// Hard constraint 12: no WebView2 environment of this process sends crash reports. Every one is made from
-    /// options that say so, in the app and in the browser pane's engine.
+    /// No WebView2 environment of this process sends crash reports. Every one is made from options
+    /// that say so, in the app and in the browser pane's engine.
     #[test]
     fn every_environment_keeps_its_crash_reports() {
         /// Test modules in files of their own (their needles are not calls).

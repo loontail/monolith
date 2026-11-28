@@ -9,7 +9,7 @@
 //!
 //! The catalog changes only through a reviewed commit (`scripts/update-lsp-catalog.mjs`
 //! proposes the changes). [`Catalog::validate`] is the load-time check; the tests over the real
-//! catalog add the host table ([`official_hosts`]) and the host ban (hard constraint 12).
+//! catalog add the host table ([`official_hosts`]) and the ban on AI vendors' hosts.
 
 use std::collections::BTreeSet;
 
@@ -427,7 +427,7 @@ pub fn official_hosts(kind: SourceKind) -> &'static [&'static str] {
     }
 }
 
-/// Hosts no request of Monolith ever reaches (hard constraint 12), whatever a catalog says.
+/// The AI vendors' hosts, which no request of Monolith ever reaches, whatever a catalog says.
 pub use monolith_core::net::banned_host;
 
 impl Catalog {
@@ -459,7 +459,7 @@ impl Catalog {
     }
 
     /// The load-time checks: ids, versions, hashes, URLs against the entry's hosts, launch and
-    /// licence. Host provenance and the host ban of hard constraint 12 are checked here too.
+    /// licence. Host provenance and the ban on AI vendors' hosts are checked here too.
     pub fn validate(&self) -> Result<(), CatalogError> {
         if self.schema != SCHEMA {
             return Err(CatalogError::Schema(self.schema));
@@ -491,7 +491,7 @@ impl Catalog {
             }
             for host in &s.source.hosts {
                 if banned_host(host) {
-                    return Err(entry(id, format!("{host} is a banned host (C12)")));
+                    return Err(entry(id, format!("{host} is a banned host")));
                 }
             }
             let mut urls: Vec<&str> = vec![&s.source.page, &s.licence_url, &s.homepage];
@@ -515,7 +515,7 @@ impl Catalog {
                     return Err(entry(id, format!("{url} is not an https URL")));
                 };
                 if banned_host(&host) {
-                    return Err(entry(id, format!("{url} names a banned host (C12)")));
+                    return Err(entry(id, format!("{url} names a banned host")));
                 }
             }
             // Only what the click fetches must stay on the entry's hosts (pages and licence

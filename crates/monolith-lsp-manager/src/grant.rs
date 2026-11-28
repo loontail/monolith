@@ -1,4 +1,4 @@
-//! Proof of what allows a network request or a change (hard constraint 12).
+//! Proof of what allows a network request or a change.
 //!
 //! Every function of this crate that reaches the network, starts a build or changes what runs
 //! takes a [`UserClick`] by reference, so no code path can do it without one. Only the desktop's

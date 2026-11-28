@@ -517,8 +517,8 @@ mod tests {
 
     use super::*;
 
-    /// A click is created only in a `#[tauri::command]` handler (hard constraint 12: nothing downloads,
-    /// checks or changes a choice without the user's click in the window).
+    /// A click is created only in a `#[tauri::command]` handler, so nothing downloads, checks or
+    /// changes a choice without the user's click in the window.
     #[test]
     fn clicks_come_only_from_command_handlers() {
         let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lsp_manager.rs"))

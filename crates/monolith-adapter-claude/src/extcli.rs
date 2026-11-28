@@ -39,8 +39,8 @@
 //!   commands that ended mid token refresh signed users out, cl-2.1.300-330).
 //!
 //! Network: Monolith itself fetches nothing. Marketplace clones and plugin downloads are the
-//! CLI's own traffic, after a click (hard constraint 12). The lists (`plugin list
-//! --available`, `marketplace list`) are read when the user opens Add, Plugin: a click.
+//! CLI's own traffic, after a click. The lists (`plugin list --available`, `marketplace list`)
+//! are read when the user opens Add, Plugin: a click.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

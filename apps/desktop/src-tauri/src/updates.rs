@@ -1,7 +1,7 @@
 //! "Check for updates" (Settings, About).
 //! Only a build with a feed address compiled in (`MONOLITH_UPDATE_FEED`) can ask, only on the
 //! user's click, and only for the version and the page to download it from: nothing is downloaded
-//! and nothing asks on its own (hard constraint 12).
+//! and nothing asks on its own.
 //!
 //! The feed is one JSON file over https, `{ "version": "0.2.0", "page": "https://…" }`, read through
 //! the client the language servers use: redirects only within the feed's host, 64 KiB at most, AI

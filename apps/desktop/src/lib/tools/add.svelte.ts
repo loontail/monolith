@@ -2,7 +2,7 @@
 // time (an MCP server, a skill, a plugin, a hook), each with its form, what it would run, and the run.
 // Edit of a server or a hook is the same dialog with what is known of it.
 //
-// The rules it keeps (hard constraints 4 and 12):
+// The rules it keeps (hard constraint 4):
 // - Opening asks nothing. A registry is asked only on a click, and only once the user allowed it; the
 //   plugin lists are read when Plugin is chosen (a click).
 // - What runs is the plan on screen: a changed form is planned again, the core refuses anything else,

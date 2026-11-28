@@ -264,7 +264,7 @@ pub enum AddressError {
     Invalid,
     /// `http://`: only https, or SSH.
     HttpsOnly,
-    /// A host no request of Monolith reaches (hard constraint 12).
+    /// An AI vendor's host (`net::banned_host`), which no request of Monolith reaches.
     Banned,
 }
 
