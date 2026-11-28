@@ -271,9 +271,9 @@ export const scenes = {
     await page.getByRole('button', { name: 'Locate', exact: true }).click();
     await pause(page, 900);
   }),
-  // The project's Files beside New chat (its header has the project's two panel buttons): a file
-  // opens in a tab before anything is written, and no chat starts.
-  'new-files': checked('new-files', `${NEW_CHAT},panel:files`, async (page) => {
+  // The project's Files beside New chat from the start (its header has the project's two panel
+  // buttons): a file opens in a tab before anything is written, and no chat starts.
+  'new-files': checked('new-files', NEW_CHAT, async (page) => {
     await page.locator('[data-files-panel] [data-file-row="README.md"]').waitFor();
     same(
       'the panel buttons',
@@ -288,6 +288,28 @@ export const scenes = {
     same('the tabs', await page.locator('[data-tab-strip] [role="tab"]').count(), 2);
     same('the chats', await page.locator('[data-side-row^="chat:"]').count(), chats);
   }),
+  // A chat had Agents open: New chat has its own panel, Files, which stays as a file opens from it;
+  // the chat has Agents again.
+  'new-files-after-agents': checked('new-files-after-agents', working('panel:agents'), async (page) => {
+    const shown = () => page.locator('[data-panel]').getAttribute('data-panel');
+    const buttons = () =>
+      page
+        .locator('[data-panel] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton));
+    await page.locator('[data-panel="agents"]').waitFor();
+    await page.keyboard.press('Control+KeyN');
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').waitFor();
+    same('beside New chat', await shown(), 'files');
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
+    await pause(page, 900);
+    same('the tabs', await page.locator('[data-tab-strip] [role="tab"]').count(), 2);
+    same('beside its file', [await shown(), await buttons()], ['files', ['changes', 'files']]);
+    await page.locator('[data-side-row="chat:working"]').click();
+    await pause(page, 700);
+    same('beside the chat', await shown(), 'agents');
+  }),
+  // Where it starts with a worktree: each says where its folder is, New worktree closes the list.
+  'new-start-worktrees': mock('worktree', (page) => openChip(page, 'Starts in')),
   // A worktree picked from the branch's plate: the plate says its branch, Files shows its folder.
   'new-worktree-start': checked('new-worktree-start', 'worktree,panel:files', async (page) => {
     await openChip(page, 'Starts in');

@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { mock, pause, ref } from './lib.mjs';
+import { checked, mock, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -948,6 +948,23 @@ export const scenes = {
     await page.locator('[data-new-chat]').waitFor();
     await pause(page, 600);
   }),
+  // Changes beside that New chat shows the worktree it starts in, as Files does.
+  'git-worktree-new-chat-changes': checked(
+    'git-worktree-new-chat-changes',
+    `${TABS},git-worktree,worktree`,
+    async (page) => {
+      await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+      await pause(page, 700);
+      await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
+      await choose(page, 'New chat here');
+      await page.locator('[data-new-chat]').waitFor();
+      await page.locator('[data-panel-button="changes"]').first().click();
+      const repository = page.locator('[data-panel="changes"] [data-git-repository]');
+      await repository.waitFor();
+      await pause(page, 600);
+      same('the checkout', (await repository.textContent())?.trim(), 'git-hunks');
+    },
+  ),
   'git-dialog-remove-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
     await choose(page, 'Remove');
