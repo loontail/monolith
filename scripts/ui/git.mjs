@@ -569,26 +569,54 @@ export const scenes = {
     same('the wheel moved the lanes', (await left()) < before, true);
     same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
     await shot('scrolled');
-    // Room to drag it in: the message keeps its least.
+    // A row picked, or gone to with the keys, has its node in the column: the lanes scroll to it.
+    const column = await page.locator('[data-column="graph"]').boundingBox();
+    const inView = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box !== null && box.x >= column.x && box.x + box.width <= column.x + column.width;
+    };
+    await row(page, 1).click();
+    await pause(page, 200);
+    same('the merge’s node in the column', await inView(row(page, 1)), true);
+    await press(page, ...Array.from({ length: 14 }, () => 'ArrowDown'));
+    same('the last branch’s node in the column', await inView(row(page, 15)), true);
+    same('the lanes scrolled to it', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    // A stash among the lines, picked among the names: its row and node come into view, a lane right
+    // of the commit it was made on, the lines right of that one stepping aside for it.
+    await row(page, 1).click();
+    await page.locator('[data-ref-row^="stash"]').first().click();
+    const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
+    await stash.waitFor();
+    await pause(page, 400);
+    same('the stash’s node in the column', await inView(stash), true);
+    const middle = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box ? box.x + box.width / 2 : 0;
+    };
+    const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
+    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 20);
+    await shot('stash');
+    // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
     const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
     const lanes = () =>
       page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
-    const narrow = await width();
+    const fit = await width();
+    same('the column as wide as the lanes', Math.round(fit), 328);
     const handle = page.locator('[data-column-resize="graph"]');
     const box = await handle.boundingBox();
     if (!box) throw new Error('no line to drag');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 5 });
     await page.mouse.up();
     await pause(page, 300);
-    same('the column is wider', Math.round((await width()) - narrow), 80);
-    same('every row with it', Math.round(await lanes()), Math.round(narrow + 80));
+    same('the column is narrower', Math.round(fit - (await width())), 80);
+    same('every row with it', Math.round(await lanes()), Math.round(fit - 80));
     await handle.dblclick();
     await pause(page, 300);
-    same('and back', Math.round(await width()), Math.round(narrow));
+    same('and back', Math.round(await width()), Math.round(fit));
   }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {

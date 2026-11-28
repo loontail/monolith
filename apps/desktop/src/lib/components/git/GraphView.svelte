@@ -17,7 +17,7 @@
   import { X } from '$lib/components/ui/icons';
   import type { StashRef, Tip } from '$lib/git/api';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { GRAPH_COLUMNS, GRAPH_FIT, lanesWidth, ROW } from '$lib/git/graph/paths';
+  import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { keyOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
@@ -49,7 +49,6 @@
   /** The whole view's width, and the rows' (without the scroll bar beside them). */
   let outer = $state(0);
   let lanes = $derived(lanesWidth(graph.lanes));
-  $effect(() => columns.prefer('graph', Math.min(GRAPH_FIT, lanes)));
   // The head's columns stand over the rows': it leaves out the width of their scroll bar.
   let bar = $derived(box && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
@@ -92,6 +91,11 @@
   });
   let onRow = $derived(at >= 0 && (repo.selection.kind !== 'work' || lead > 0));
   const idOf = (row: number) => `${uid}-${row}`;
+  const cellAt = (row: number) => (row < lead ? first : graph.cells[row - lead]);
+
+  // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen.
+  let seen = $derived(lanesOf(shown.flatMap((row) => cellAt(row) ?? [])));
+  $effect(() => columns.prefer('graph', graphFit(seen, columns.room)));
 
   $effect(() => {
     graph.lastShown = Math.max(0, to - 1 - lead);
@@ -128,12 +132,20 @@
     });
   });
 
+  /** A row comes into view, and its node into the Graph column. */
   function see(row: number, middle = false) {
     if (!box) return;
+    seeLane(row);
     const top = row * ROW;
     if (top >= box.scrollTop && top + ROW <= box.scrollTop + box.clientHeight) return;
     if (middle) box.scrollTop = Math.max(0, top - box.clientHeight / 2 + ROW / 2);
     else box.scrollTop = top < box.scrollTop ? top : top + ROW - box.clientHeight;
+  }
+
+  /** The lanes scroll sideways so that a row's node is in their column. */
+  function seeLane(row: number) {
+    const cell = cellAt(row);
+    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'));
   }
 
   // A name of the refs, or a commit from elsewhere: the graph goes there.
@@ -174,6 +186,7 @@
   }
 
   function select(row: number) {
+    seeLane(row);
     const commit = commitAt(row);
     if (commit?.stash) {
       picked = commit.stash.oid;

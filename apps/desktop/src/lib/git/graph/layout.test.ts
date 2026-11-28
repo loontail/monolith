@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike } from './layout';
-import { laneOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
+import { graphFit, laneInView, laneOf, lanesOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -300,5 +300,24 @@ describe('the paths of a row (5.4)', () => {
   it('keeps the lanes 20 px apart however many there are', () => {
     expect([lanesWidth(1), lanesWidth(5), lanesWidth(40)]).toEqual([28, 108, 808]);
     expect([nodeX(0), nodeX(3), nodeX(39)]).toEqual([14, 74, 794]);
+  });
+
+  it('fits the Graph column to the lanes of the rows, up to its share of the table', () => {
+    const rows = createLayout('a').push([
+      { id: 'x', parents: ['a'] },
+      { id: 'a', parents: ['b'] },
+      { id: 'b', parents: [] },
+    ]);
+    expect([lanesOf(rows), lanesOf(rows.slice(2)), lanesOf([])]).toEqual([2, 1, 1]);
+    expect([graphFit(6, 0), graphFit(29, 400), graphFit(29, 700)]).toEqual([128, 260, 350]);
+  });
+
+  it('scrolls the lanes so that a node is in their column', () => {
+    // Lanes scrolled 40 px: lane 0 is left of the column; 3 is in a column 100 px wide, 4 is not.
+    expect(laneInView(0, 40, 100)).toBe(0);
+    expect(laneInView(3, 0, 100)).toBe(0);
+    expect(laneInView(4, 0, 100)).toBe(8);
+    expect(laneInView(10, 300, 100)).toBe(nodeX(10) - 14);
+    expect(laneInView(10, 150, 100)).toBe(150);
   });
 });

@@ -3,7 +3,7 @@
 // where a line turns into another lane, and an S where a line past the node steps aside.
 
 import type { ColumnSpec } from '$lib/components/ui';
-import { HUES, type Piece } from './layout';
+import { HUES, type CellRow, type Piece } from './layout';
 
 export const ROW = 30;
 const MID = ROW / 2;
@@ -16,20 +16,45 @@ const RADIUS = 8;
 export const nodeX = (lane: number): number => FIRST + PITCH * lane;
 
 /**
- * The columns of a graph: the names, the lanes, the message, when. Too narrow, the lanes give way
- * first (they scroll in their column), then when goes, then the names.
+ * The columns of a graph: the names, the lanes, the message, when. Too narrow, when goes first, then
+ * the names narrow, the lanes last (they scroll in their column).
  */
 export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
-  { id: 'refs', min: 56, max: 360, initial: 140, give: 2 },
-  { id: 'graph', min: 48, max: 2400, initial: 84, give: 0 },
+  { id: 'refs', min: 56, max: 360, initial: 140, give: 1 },
+  { id: 'graph', min: 48, max: 2400, initial: 84, give: 2 },
   { id: 'message', min: 190, max: 1e5, initial: 190, fill: true },
-  { id: 'when', min: 44, max: 160, initial: 64, give: 1, drop: true },
+  { id: 'when', min: 44, max: 160, initial: 64, give: 0, drop: true },
 ];
-/** Until it is dragged, the Graph column is as wide as its lanes, up to this. */
+/** Until it is dragged, the Graph column is as wide as the lanes it shows, up to this or half the table. */
 export const GRAPH_FIT = 260;
 
 /** The width the lanes take. */
 export const lanesWidth = (lanes: number): number => 2 * FIRST + PITCH * Math.max(0, lanes - 1);
+
+/** The Graph column's width until it is dragged, for `lanes` in a table `room` wide. */
+export const graphFit = (lanes: number, room: number): number =>
+  Math.min(lanesWidth(lanes), Math.max(GRAPH_FIT, Math.round(room / 2)));
+
+/** The lanes of the rows, the widest of them. */
+export function lanesOf(rows: readonly CellRow[]): number {
+  let most = 1;
+  for (const row of rows) {
+    most = Math.max(most, row.lane + 1);
+    for (const p of row.pieces) most = Math.max(most, p.from + 1, p.to + 1);
+  }
+  return most;
+}
+
+/**
+ * How far lanes scrolled by `x` in a column `width` wide go so that a node in `lane` is in it, with
+ * the room around it the first one has at the edge.
+ */
+export function laneInView(lane: number, x: number, width: number): number {
+  const at = nodeX(lane);
+  if (at - FIRST < x) return Math.max(0, at - FIRST);
+  if (at + FIRST > x + width) return Math.max(0, at + FIRST - width);
+  return x;
+}
 
 /**
  * What stands on a row's lane: the uncommitted changes, a stash, a merge (a dot), or a commit (its
