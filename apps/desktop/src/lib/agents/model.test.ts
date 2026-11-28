@@ -891,6 +891,17 @@ phase('Clean')`;
     expect(html).not.toContain('clean:12');
   });
 
+  it('never takes its script for what it was asked', async () => {
+    // 2.1.331's `task_started` of a workflow carries the whole script as its `prompt`.
+    const started = launch().map((e) =>
+      'value' in e.kind && e.kind.value === 'taskStarted'
+        ? { ...e, payload: { ...(e.payload as Record<string, Value>), prompt: SCRIPT } }
+        : e,
+    );
+    const { session } = await opened(started);
+    expect((agentsView(session).find('w1') as AgentNode).prompt).toBeNull();
+  });
+
   it('without phases says how many of its agents finished', async () => {
     // A script with neither meta phases nor phase() calls: its agents name no phase.
     const { session, emit } = await opened(launch(`export const meta = { name: 'strip-docs' }`));
