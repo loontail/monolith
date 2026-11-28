@@ -32,6 +32,8 @@ export const PRIMITIVE_SIZES = {
   segmented: { h: 30, radius: 6 },
   chips: { h: 22 },
   'chip-toggle': { h: 22 },
+  'chip-button': { h: 22 },
+  'segmented-sm': { h: 22 },
   tag: { h: 22, radius: 4 },
   select: { h: 26, radius: 8 },
   'input-md': { h: 32, radius: 8 },

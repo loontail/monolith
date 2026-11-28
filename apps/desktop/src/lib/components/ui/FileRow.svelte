@@ -1,8 +1,9 @@
 <script lang="ts">
-  // A changed file: Git's letter, its name and folder, the lines it gained and lost, and one action.
-  // Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
-  // grid's `row` that says whether it is selected and carries the full name, and the button and the
-  // action each stand in a `gridcell`: a list box's option cannot hold buttons.
+  // A changed file: Git's letter, its name and folder, the lines it gained and lost, and one action;
+  // an `extra` one before it shows on the row that is pointed at or holds the focus. Its
+  // button is named by what it shows. In a list whose rows are selected (`grid`) the row is a grid's
+  // `row` that says whether it is selected and carries the full name, and the button and the actions
+  // each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
   import Pressable from './Pressable.svelte';
@@ -23,10 +24,18 @@
     label,
     tab,
     action,
+    extra,
     onclick,
     class: className,
     ...rest
   }: FileRowProps = $props();
+
+  /**
+   * The extra action takes its room only while the pointer is on the row: the counts stay at the end
+   * otherwise. The keys reach what it does through the row's menu.
+   */
+  const revealed = (shown: 'flex' | 'inline-grid'): string =>
+    shown === 'flex' ? 'hidden shrink-0 group-hover/row:flex' : 'hidden shrink-0 group-hover/row:inline-grid';
 </script>
 
 {#snippet open()}
@@ -37,7 +46,7 @@
     class={[
       'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
       // Before an action the counts keep clear of the focus ring, which is drawn inside the button.
-      action ? 'pr-1' : 'pr-3.5',
+      action || extra ? 'pr-1' : 'pr-3.5',
     ]}
     {onclick}
   >
@@ -58,7 +67,7 @@
   </Pressable>
 {/snippet}
 
-{#snippet act(a: NonNullable<FileRowProps['action']>)}
+{#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
   <IconButton
     label={a.label}
     icon={a.icon}
@@ -67,13 +76,15 @@
     busy={a.busy}
     why={a.why}
     onclick={a.onclick}
+    class={more && !grid ? revealed('inline-grid') : undefined}
+    data-row-extra={more || undefined}
   />
 {/snippet}
 
 <div
   class={cn(
-    'flex h-[38px] min-w-0 items-center',
-    action && 'pr-1',
+    'group/row flex h-[38px] min-w-0 items-center',
+    (action || extra) && 'pr-1',
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
   )}
@@ -82,9 +93,11 @@
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
+    {#if extra}<div role="gridcell" class={revealed('flex')}>{@render act(extra, true)}</div>{/if}
     {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
   {:else}
     {@render open()}
+    {#if extra}{@render act(extra, true)}{/if}
     {#if action}{@render act(action)}{/if}
   {/if}
 </div>
