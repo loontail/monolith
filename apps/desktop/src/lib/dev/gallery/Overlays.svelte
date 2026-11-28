@@ -11,7 +11,7 @@
     fullText,
     IconButton,
     Input,
-    Lightbox,
+    MediaViewer,
     Menu,
     NavRow,
     PickControl,
@@ -63,10 +63,15 @@
     | 'set'
     | 'over'
     | 'search'
-    | 'lightbox'
+    | 'media'
     | null
   >(null);
   let last = $state('');
+  const PICTURES = ['The window after the resize', 'The header', 'The empty state'].map((label, i) => ({
+    key: `p${i}`,
+    label,
+  }));
+  let shownPicture = $state(0);
   const closed = (reason: CloseReason) => {
     last = reason;
     dialog = null;
@@ -356,7 +361,7 @@
     </Popover.Root>
   </div>
 
-  {#each ['cont', 'confirm', 'names-ask', 'settle', 'long', 'words', 'search', 'set', 'lightbox'] as const as name (name)}
+  {#each ['cont', 'confirm', 'names-ask', 'settle', 'long', 'words', 'search', 'set', 'media'] as const as name (name)}
     <Button variant="outline" size="sm" data-open={name} onclick={() => (dialog = name)}>{name}</Button>
   {/each}
   <span class="text-label text-muted" data-last>{last}</span>
@@ -448,16 +453,18 @@
   </PickList.Root>
 </Dialog>
 
-<Lightbox
-  open={dialog === 'lightbox'}
-  label="The window after the resize"
+<MediaViewer
+  open={dialog === 'media'}
+  label="Images of the chat"
+  items={PICTURES}
+  at={shownPicture}
   src={PICTURE}
-  onprev={nothing}
-  onnext={nothing}
+  onchange={(at) => (shownPicture = at)}
   onclose={() => closed('esc')}
 >
-  {#snippet actions()}<IconButton label="Copy" icon={File} onclick={nothing} />{/snippet}
-</Lightbox>
+  {#snippet thumb()}<img src={PICTURE} alt="" class="size-full object-cover" />{/snippet}
+  {#snippet actions()}<IconButton size="sm" label="Copy image" icon={File} onclick={nothing} />{/snippet}
+</MediaViewer>
 
 <Window
   open={dialog === 'set' || dialog === 'over'}

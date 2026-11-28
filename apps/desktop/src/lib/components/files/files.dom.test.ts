@@ -95,6 +95,58 @@ describe('the tree by keys', () => {
   });
 });
 
+describe('a file the panel is asked to show', () => {
+  function nested() {
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => ({
+          status: 'ok',
+          data: {
+            entries:
+              path === ''
+                ? [entry('docs', true), entry('a.rs')]
+                : path === 'docs'
+                  ? [entry('img', true)]
+                  : [entry('chart.png')],
+            truncated: false,
+          },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    return tree;
+  }
+
+  it('opens its folders, is selected and takes the focus', async () => {
+    const tree = nested();
+    await settle();
+    filesPanel.reveal({ scope: SCOPE, base: 'c:\\SRC\\p', path: 'docs/img/chart.png' });
+    await settle();
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual([
+      'docs',
+      'docs/img',
+      'docs/img/chart.png',
+      'a.rs',
+    ]);
+    expect([...tree.selected]).toEqual(['docs/img/chart.png']);
+    expect(at().fileRow).toBe('docs/img/chart.png');
+    expect(filesPanel.revealing).toBeNull();
+  });
+
+  it('in another folder is not this tree’s, and no tree takes it later', async () => {
+    const tree = nested();
+    await settle();
+    filesPanel.reveal({ scope: SCOPE, base: 'C:\\src\\other', path: 'docs/img/chart.png' });
+    await settle();
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['docs', 'a.rs']);
+    expect(tree.selected.has('docs/img/chart.png')).toBe(false);
+    expect(filesPanel.revealing).toBeNull();
+  });
+});
+
 describe('the tree’s Delete', () => {
   /** A folder of these files, and the core's Recycle Bin. */
   function folderOf(names: string[]) {

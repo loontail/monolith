@@ -4,9 +4,10 @@
 // results from anywhere (F4, Shift F4).
 
 import type { RootInfo, RootKind, SearchOverlay, SessionId, WsScope } from '$lib/ipc/bindings';
+import type { SessionListItem } from '$lib/ipc/client';
 import type { TabRef, TabTarget } from '$lib/layout/strip';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-import { layout, notices } from '$lib/stores';
+import { layout, notices, worktrees } from '$lib/stores';
 import { workspace } from '$lib/workspace';
 import { files } from './files';
 import { remember } from './find/history';
@@ -40,6 +41,13 @@ export interface ChatPlace {
 }
 
 const CHAT_ROOTS: readonly RootKind[] = ['worktree', 'chatCwd', 'project'];
+
+/** The panels' chat as the folder choice needs it; null without one, or for a chat of another project. */
+export function chatPlaceOf(chat: SessionListItem | null, project: string | null): ChatPlace | null {
+  if (!chat || chat.session.projectId !== project) return null;
+  const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
+  return { id: chat.session.id, projectId: chat.session.projectId, worktree };
+}
 
 /**
  * The folder whose tree shows. The panel shows beside chats, files and documents only:
@@ -104,6 +112,30 @@ export function rootFor(want: RootWant, roots: readonly RootInfo[]): RootInfo | 
   return folders.find((r) => r.kind === 'project') ?? folders[0] ?? null;
 }
 
+/**
+ * Where the panel's tree is for `want`: its root among the scope's roots; a file of a picked root, or
+ * a chat whose roots are not known, the project's folder. Null: neither.
+ */
+export async function placeFor(want: RootWant, project: string): Promise<PanelPlace | null> {
+  const root = rootFor(want, await files.roots(want.scope));
+  if (root || want.scope.kind === 'project') return root ? { scope: want.scope, root } : null;
+  const scope: WsScope = { kind: 'project', id: project };
+  const own = rootFor({ scope, prefer: ['project'] }, await files.roots(scope));
+  return own ? { scope, root: own } : null;
+}
+
+/** The panel's tree shows the folder `base`, for the tab on screen beside `chat` of `project`. */
+export async function treeShows(
+  chat: SessionListItem | null,
+  project: string | null,
+  base: string,
+): Promise<boolean> {
+  if (!project) return false;
+  const want = wantOf(layout.active, chatPlaceOf(chat, project), project, () => filesPanel.last);
+  const place = want ? await placeFor(want, project).catch(() => null) : null;
+  return place !== null && place.root.path.toLowerCase() === base.toLowerCase();
+}
+
 // ---- References ----
 
 /** One place a symbol is used (`textDocument/references`). */
@@ -146,6 +178,18 @@ class FilesPanel {
   show(list: PanelList): void {
     this.list = list;
     layout.openPanel('files', { list });
+  }
+
+  /** A file the tree is asked to show (FileTree takes it); `at` makes a second ask a new one. */
+  revealing = $state.raw<{ target: TabTarget; at: number } | null>(null);
+
+  /**
+   * Shows a file in the tree beside the tab on screen: the panel opens on it, its folders open, and
+   * it is selected. The tree of another folder drops it (`treeShows` says which one shows).
+   */
+  reveal(target: TabTarget): void {
+    this.revealing = { target, at: Date.now() };
+    this.show('tree');
   }
 
   #asked = 0;

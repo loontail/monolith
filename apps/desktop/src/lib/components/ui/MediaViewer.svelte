@@ -1,0 +1,494 @@
+<script lang="ts">
+  // Media over the dimmed app or one area of it (`scope`): one picture at a time, fitted to the room
+  // it has. The wheel zooms around the pointer, as do the buttons and the keys (+ and -, 0 fits, 1 is
+  // its own size); a double click goes between the fit and its own size, a drag moves a zoomed one.
+  // The strip under it lists all of them in order: a click there, the arrows and the keys go through
+  // them ("3 / 12"). Esc, the close mark and a click beside the picture close it. What can be done
+  // with the one shown, and the small pictures of the strip, are the caller's; a small picture is
+  // drawn while its cell is in view or near the one shown. The viewer is the `media` container: the
+  // caller's actions can fold in a narrow one.
+  import { Dialog } from 'bits-ui';
+  import type { Attachment } from 'svelte/attachments';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { overlay, overlays } from '$lib/overlays.svelte';
+  import { cn } from '$lib/utils';
+  import { setModal } from './around';
+  import { giveBack, openers } from './focus';
+  import IconButton from './IconButton.svelte';
+  import { ChevronLeft, ChevronRight, ImageOff, Maximize2, Minus, Plus, X } from './icons';
+  import Pressable from './Pressable.svelte';
+  import Spinner from './Spinner.svelte';
+  import type { MediaViewerProps } from './types';
+  import {
+    clampPan,
+    clampScale,
+    fitScale,
+    panAround,
+    placeOf,
+    type Point,
+    type Size,
+    wheelFactor,
+    ZOOM,
+  } from './zoom';
+
+  let {
+    open,
+    label,
+    items,
+    at,
+    src,
+    failed,
+    scope = 'window',
+    onchange,
+    onclose,
+    thumb,
+    actions,
+  }: MediaViewerProps = $props();
+
+  const t = i18n.t;
+  /** Px a press may move and still be a click. */
+  const CLICK_SLOP = 4;
+  setModal();
+
+  let content = $state<HTMLElement | null>(null);
+  let strip = $state<HTMLElement | null>(null);
+  let back: HTMLElement[] = [];
+
+  let item = $derived(items[at] ?? null);
+  let several = $derived(items.length > 1);
+
+  // ---- The picture ----
+
+  /** The address the browser could not show. */
+  let broken = $state<string | null>(null);
+  let why = $derived(failed ?? (src !== null && src === broken ? t('ui.media.failed') : undefined));
+  let natural = $state<Size | null>(null);
+  let box = $state<Size>({ w: 0, h: 0 });
+  let fit = $state(true);
+  let zoom = $state(1);
+  let pan = $state<Point>({ x: 0, y: 0 });
+
+  /** One picture at one address: each comes fitted, and loads anew. */
+  let shown = $derived(`${item?.key ?? ''}|${src ?? ''}`);
+  $effect.pre(() => {
+    void shown;
+    natural = null;
+    fit = true;
+    pan = { x: 0, y: 0 };
+  });
+
+  let fitted = $derived(natural ? fitScale(natural, box) : 1);
+  let scale = $derived(fit ? fitted : zoom);
+  let place = $derived(natural ? placeOf(natural, box, scale, fit ? { x: 0, y: 0 } : pan) : { x: 0, y: 0 });
+  /** It is larger than its room: a drag moves it. */
+  let movable = $derived(
+    !fit && natural !== null && (natural.w * scale > box.w + 0.5 || natural.h * scale > box.h + 0.5),
+  );
+
+  function loaded(e: Event): void {
+    const img = e.currentTarget as HTMLImageElement;
+    // An SVG without a size of its own reports none: give it one.
+    natural = { w: img.naturalWidth || 512, h: img.naturalHeight || 512 };
+  }
+
+  /** To `next`, around `around` (a point of the stage; its centre without one). */
+  function zoomTo(next: number, around?: Point): void {
+    if (!natural) return;
+    const to = clampScale(next);
+    const from = scale;
+    const point = around ?? { x: box.w / 2, y: box.h / 2 };
+    pan = panAround(natural, box, from, to, fit ? { x: 0, y: 0 } : pan, point);
+    zoom = to;
+    fit = false;
+  }
+
+  function fitView(): void {
+    fit = true;
+    pan = { x: 0, y: 0 };
+  }
+
+  /** A double click on a fitted one: its own size; one that is that small already doubles. */
+  function enlarge(around: Point): void {
+    zoomTo(fitted < 1 ? 1 : 2, around);
+  }
+
+  // The room changed (the window, the panel beside the chat): a zoomed picture stays over it.
+  $effect(() => {
+    if (!natural || fit) return;
+    const now = clampPan(natural, box, zoom, pan);
+    if (now.x !== pan.x || now.y !== pan.y) pan = now;
+  });
+
+  const pointIn = (e: MouseEvent, el: HTMLElement): Point => {
+    const rect = el.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  /** The wheel zooms, never scrolls what is under the viewer (not passive, so it can say so). */
+  const wheel: Attachment<HTMLElement> = (el) => {
+    const on = (e: WheelEvent) => {
+      if (!natural || why) return;
+      e.preventDefault();
+      zoomTo(scale * wheelFactor(e.deltaY, e.deltaMode), pointIn(e, el));
+    };
+    el.addEventListener('wheel', on, { passive: false });
+    return () => el.removeEventListener('wheel', on);
+  };
+
+  /** The press on the stage: where it began, and whether it moved (then it was no click). */
+  let press = $state<{ x: number; y: number; pan: Point; moved: boolean; down: boolean } | null>(null);
+
+  function pointerdown(e: PointerEvent & { currentTarget: HTMLElement }): void {
+    if (e.button !== 0) return;
+    press = { x: e.clientX, y: e.clientY, pan, moved: false, down: true };
+    if (movable) e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function pointermove(e: PointerEvent): void {
+    const p = press;
+    if (!p?.down) return;
+    if (e.buttons === 0) {
+      p.down = false;
+      return;
+    }
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (!p.moved && Math.hypot(dx, dy) > CLICK_SLOP) p.moved = true;
+    if (movable && natural && p.moved)
+      pan = clampPan(natural, box, scale, { x: p.pan.x + dx, y: p.pan.y + dy });
+  }
+
+  function pointerup(): void {
+    if (press) press.down = false;
+  }
+
+  /** A click beside the picture closes it; one that ended a drag does not. */
+  function stageclick(e: MouseEvent & { currentTarget: HTMLElement }): void {
+    const moved = press?.moved ?? false;
+    press = null;
+    if (moved || e.detail > 1) return;
+    if (e.target === e.currentTarget) onclose();
+  }
+
+  function dblclick(e: MouseEvent & { currentTarget: HTMLElement }): void {
+    if (!natural || why) return;
+    if (fit) enlarge(pointIn(e, e.currentTarget));
+    else fitView();
+  }
+
+  // ---- Going through them ----
+
+  function go(to: number): void {
+    const n = items.length;
+    if (n < 2) return;
+    onchange(((to % n) + n) % n);
+  }
+
+  function keys(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const act: Record<string, () => void> = {
+      ArrowLeft: () => go(at - 1),
+      ArrowRight: () => go(at + 1),
+      Home: () => go(0),
+      End: () => go(items.length - 1),
+      '+': () => zoomTo(scale * ZOOM.step),
+      '=': () => zoomTo(scale * ZOOM.step),
+      '-': () => zoomTo(scale / ZOOM.step),
+      '0': fitView,
+      '1': () => zoomTo(1),
+    };
+    const run = act[event.key];
+    if (!run) return;
+    event.preventDefault();
+    run();
+  }
+
+  // ---- The strip ----
+
+  /** Cells this far from the one shown draw their small picture without being in view. */
+  const NEAR = 12;
+  /** The keys of the cells in view (and a little beyond), where it can be seen. */
+  const inView = new SvelteSet<string>();
+  let sight: IntersectionObserver | null = null;
+
+  const watchStrip: Attachment<HTMLElement> = (el) => {
+    if (typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const key = (entry.target as HTMLElement).dataset.mediaCell;
+          if (!key) continue;
+          if (entry.isIntersecting) inView.add(key);
+          else inView.delete(key);
+        }
+      },
+      { root: el, rootMargin: '0px 240px' },
+    );
+    sight = observer;
+    for (const cell of el.querySelectorAll('[data-media-cell]')) observer.observe(cell);
+    return () => {
+      observer.disconnect();
+      sight = null;
+      inView.clear();
+    };
+  };
+
+  const watchCell: Attachment<HTMLElement> = (el) => {
+    sight?.observe(el);
+    return () => sight?.unobserve(el);
+  };
+
+  // The one shown stays in view in the strip.
+  $effect(() => {
+    const key = item?.key;
+    const row = strip;
+    if (!key || !row) return;
+    const cell = row.querySelector<HTMLElement>(`[data-media-key="${CSS.escape(key)}"]`);
+    cell?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  });
+
+  // Menus and popovers close when it opens: it stands beside the one it was opened from.
+  $effect.pre(() => {
+    if (open) overlays.closeFloating();
+  });
+
+  function outside(e: PointerEvent): void {
+    e.preventDefault();
+    // A notice over it is no click outside it.
+    if (e.target instanceof Element && e.target.closest('[data-overlay="notice"]')) return;
+    onclose();
+  }
+
+  let percent = $derived(`${Math.round(scale * 100)}%`);
+</script>
+
+<Dialog.Root bind:open={() => open, () => undefined}>
+  <Dialog.Portal disabled={scope === 'area'}>
+    <Dialog.Overlay
+      class={cn(
+        'inset-0 z-dialog bg-scrim-picture data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        scope === 'area' ? 'absolute' : 'fixed',
+      )}
+      data-overlay="dialog"
+      data-own-esc
+      {@attach overlay('dialog', 0)}
+    >
+      <Dialog.Content
+        bind:ref={content}
+        preventScroll={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          back = openers();
+          content?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          giveBack(content, back);
+        }}
+        onEscapeKeydown={(e) => {
+          e.preventDefault();
+          onclose();
+        }}
+        onInteractOutside={outside}
+      >
+        {#snippet child({ props })}
+          <div
+            {...props}
+            role="dialog"
+            aria-label={label}
+            class={cn(
+              '@container/media inset-0 z-dialog grid grid-rows-[auto_minmax(0,1fr)_auto] outline-none',
+              scope === 'area' ? 'absolute' : 'fixed',
+            )}
+            onkeydown={keys}
+            tabindex="-1"
+            data-media-viewer={scope}
+          >
+            <Dialog.Title class="sr-only">{label}</Dialog.Title>
+            <div class="flex min-w-0 items-center gap-3 p-3">
+              <div class="flex min-w-0 flex-1">
+                <p
+                  class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-md border border-line-strong surface-card px-3"
+                >
+                  <span class="min-w-0 truncate" data-media-label>{item?.label ?? ''}</span>
+                  {#if several}
+                    <span class="shrink-0 text-label text-muted tabular-nums" data-media-counter>
+                      {t('ui.media.counter', { at: at + 1, count: items.length })}
+                    </span>
+                  {/if}
+                </p>
+              </div>
+              <div
+                class="flex shrink-0 items-center gap-0.5 rounded-md border border-line-strong surface-card p-1"
+                role="toolbar"
+                aria-label={t('ui.media.zoom')}
+              >
+                <IconButton
+                  size="sm"
+                  icon={Minus}
+                  label={t('ui.media.zoomOut')}
+                  keys={['-']}
+                  disabled={!natural || scale <= ZOOM.min}
+                  onclick={() => zoomTo(scale / ZOOM.step)}
+                />
+                <Pressable
+                  class="h-[26px] min-w-[52px] rounded-sm px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
+                  aria-label={t('ui.media.actual')}
+                  disabled={!natural}
+                  onclick={() => zoomTo(1)}
+                  data-media-zoom
+                >
+                  {percent}
+                </Pressable>
+                <IconButton
+                  size="sm"
+                  icon={Plus}
+                  label={t('ui.media.zoomIn')}
+                  keys={['+']}
+                  disabled={!natural || scale >= ZOOM.max}
+                  onclick={() => zoomTo(scale * ZOOM.step)}
+                />
+                <IconButton
+                  size="sm"
+                  icon={Maximize2}
+                  label={t('ui.media.fit')}
+                  keys={['0']}
+                  active={fit}
+                  disabled={!natural}
+                  onclick={fitView}
+                />
+              </div>
+              <div
+                class="flex shrink-0 items-center gap-0.5 rounded-md border border-line-strong surface-card p-1"
+                data-media-actions
+              >
+                {@render actions?.()}
+                <IconButton
+                  size="sm"
+                  label={t('ui.close')}
+                  keys={['Esc']}
+                  icon={X}
+                  onclick={onclose}
+                  data-safe
+                />
+              </div>
+            </div>
+            <!-- A click beside the picture closes it; Esc does it for the keyboard. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class={cn(
+                'relative min-h-0 overflow-hidden select-none',
+                movable && (press?.down && press.moved ? 'cursor-grabbing' : 'cursor-grab'),
+              )}
+              bind:clientWidth={box.w}
+              bind:clientHeight={box.h}
+              {@attach wheel}
+              onpointerdown={pointerdown}
+              onpointermove={pointermove}
+              onpointerup={pointerup}
+              onpointercancel={() => (press = null)}
+              onclick={stageclick}
+              ondblclick={dblclick}
+              data-media-stage
+            >
+              {#if why}
+                <span
+                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-md border border-line-strong surface-card px-4 py-3 text-muted"
+                  role="alert"
+                >
+                  <ImageOff size={17} class="shrink-0" />{why}
+                </span>
+              {:else if src}
+                {#key shown}
+                  <img
+                    {src}
+                    alt={item?.label ?? ''}
+                    draggable="false"
+                    class={cn(
+                      'preview-checker absolute block max-w-none rounded-sm',
+                      !natural && 'invisible',
+                    )}
+                    style:left="{place.x}px"
+                    style:top="{place.y}px"
+                    style:width={natural ? `${natural.w * scale}px` : undefined}
+                    style:height={natural ? `${natural.h * scale}px` : undefined}
+                    style:image-rendering={scale >= 3 ? 'pixelated' : 'auto'}
+                    onload={loaded}
+                    onerror={() => (broken = src)}
+                    data-media-image
+                  />
+                {/key}
+                {#if !natural}
+                  <span
+                    class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md surface-card p-4"
+                  >
+                    <Spinner size={22} />
+                  </span>
+                {/if}
+              {:else}
+                <span
+                  class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md surface-card p-4"
+                >
+                  <Spinner size={22} />
+                </span>
+              {/if}
+              {#if several}
+                <span class="absolute top-1/2 left-3 -translate-y-1/2 rounded-md surface-card">
+                  <IconButton
+                    variant="outline"
+                    size="lg"
+                    label={t('ui.media.previous')}
+                    keys={['Left']}
+                    icon={ChevronLeft}
+                    onclick={() => go(at - 1)}
+                  />
+                </span>
+                <span class="absolute top-1/2 right-3 -translate-y-1/2 rounded-md surface-card">
+                  <IconButton
+                    variant="outline"
+                    size="lg"
+                    label={t('ui.media.next')}
+                    keys={['Right']}
+                    icon={ChevronRight}
+                    onclick={() => go(at + 1)}
+                  />
+                </span>
+              {/if}
+            </div>
+            {#if several}
+              <div class="flex min-w-0 justify-center px-3 pb-3">
+                <div
+                  bind:this={strip}
+                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5 [scrollbar-width:thin]"
+                  role="list"
+                  aria-label={t('ui.media.all')}
+                  {@attach watchStrip}
+                  data-media-strip
+                >
+                  {#each items as one, i (one.key)}
+                    <div role="listitem" class="shrink-0" {@attach watchCell} data-media-cell={one.key}>
+                      <Pressable
+                        class={cn(
+                          'block size-14 overflow-hidden rounded-sm border-2 opacity-60 transition-opacity over:opacity-100',
+                          i === at ? 'border-primary opacity-100' : 'border-transparent',
+                        )}
+                        aria-label={one.label}
+                        aria-current={i === at ? 'true' : undefined}
+                        tabindex={-1}
+                        onclick={() => onchange(i)}
+                        data-media-key={one.key}
+                      >
+                        {#if Math.abs(i - at) <= NEAR || inView.has(one.key)}{@render thumb?.(one)}{/if}
+                      </Pressable>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/snippet}
+      </Dialog.Content>
+    </Dialog.Overlay>
+  </Dialog.Portal>
+</Dialog.Root>

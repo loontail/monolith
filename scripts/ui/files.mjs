@@ -38,6 +38,27 @@ const SCREEN = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const FILE = 'ref,open:done,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs,lang-problems';
 
 const row = (page, path) => page.locator(`${PANEL} [data-file-row="${path}"]`);
+/** The chat's media viewer at the first page of the PDF its Read took. */
+const openMedia = async (page) => {
+  await pause(page, 900);
+  await openWork(page);
+  await (await findInChat(page, step(page, 'read', 'spec.pdf'))).click();
+  await pause(page, 400);
+  const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
+  await thumb.click();
+  await page.locator('[data-media-viewer]').waitFor({ timeout: 10_000 });
+  await pause(page, 900);
+};
+/** The chat's media viewer at the answer's Markdown image; `wide`, with its file's actions in a row. */
+const openMarkdownImage = async (page, wide = true) => {
+  await pause(page, 900);
+  const image = page.locator('[data-md-image]').last();
+  await image.scrollIntoViewIfNeeded();
+  await image.click();
+  await page.locator('[data-media-viewer]').waitFor({ timeout: 10_000 });
+  if (wide) await page.locator('[data-media-files]').waitFor({ timeout: 10_000 });
+  await pause(page, 700);
+};
 /** Opens these folders of the tree, top first. */
 const unfold = async (page, dirs = DRAWN) => {
   for (const dir of dirs) {
@@ -369,14 +390,42 @@ export const scenes = {
     await page.locator('[data-math]').last().scrollIntoViewIfNeeded();
     await pause(page, 1200);
   }),
-  'preview-lightbox': mock('demo,previews,open:m1', async (page) => {
-    await pause(page, 900);
-    await openWork(page);
-    await (await findInChat(page, step(page, 'read', 'spec.pdf'))).click();
+  // The chat's media viewer over its column: a page of the PDF among all of the chat's pictures.
+  'preview-media': mock('demo,previews,images,open:m1', async (page) => {
+    await openMedia(page);
+  }),
+  'preview-media-zoom': mock('demo,previews,images,open:m1', async (page) => {
+    await openMedia(page);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('+');
+    await pause(page, 300);
+    const box = await page.locator('[data-media-stage]').boundingBox();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 - 160, box.y + box.height / 2 - 90, { steps: 6 });
+      await page.mouse.up();
+    }
     await pause(page, 400);
-    const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
-    await thumb.click();
-    await pause(page, 900);
+  }),
+  // A Markdown image of the answer: what its file can do beside it.
+  'preview-media-markdown': mock('demo,previews,images,open:m1', async (page) => {
+    await openMarkdownImage(page);
+  }),
+  // Then "Show in the Files panel": the tree shows it selected.
+  'preview-media-files': mock('demo,previews,images,open:m1', async (page) => {
+    await openMarkdownImage(page);
+    await page.locator('[data-media-files]').click();
+    await page.locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]').waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+  }),
+  // A chat column 370 px wide (as beside a docked panel): the bar fits, the file's actions are one
+  // menu.
+  'preview-media-narrow': mock('demo,previews,images,open:m1', async (page) => {
+    await page.setViewportSize({ width: 640, height: 720 });
+    await openMarkdownImage(page, false);
+    await page.locator('[data-media-actions] [aria-label="More"]').click();
+    await page.locator('[role="menuitem"]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 500);
   }),
   'preview-path-menu': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);

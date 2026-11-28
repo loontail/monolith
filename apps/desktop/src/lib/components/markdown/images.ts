@@ -5,14 +5,13 @@
 // remote ever loads.
 
 import { getContext, setContext } from 'svelte';
-import type { Picture } from '$lib/components/chat/pictures';
 import { extensionOf } from '$lib/workspace/preview';
 
 export interface MarkdownImage {
   /** Where it loads from. */
   src: string;
-  /** It in the lightbox, where a click shows it. */
-  picture?: Picture;
+  /** Shows it large (a chat's media viewer), where a click does. */
+  show?: () => void;
 }
 
 export interface MarkdownImages {

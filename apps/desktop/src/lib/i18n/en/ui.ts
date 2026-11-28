@@ -21,9 +21,17 @@ export const ui = area(['ui.'], {
   'ui.undo': 'Undo',
   'ui.showMore': 'Show more',
   'ui.showAll': 'Show all',
-  'ui.lightbox.previous': 'Previous picture',
-  'ui.lightbox.next': 'Next picture',
-  'ui.lightbox.failed': 'The picture cannot be shown',
+  // The media viewer (`MediaViewer`): "3 / 12" is the one shown of all of them.
+  'ui.media.previous': 'Previous',
+  'ui.media.next': 'Next',
+  'ui.media.failed': 'The picture cannot be shown',
+  'ui.media.counter': '{at} / {count}',
+  'ui.media.all': 'All media',
+  'ui.media.zoom': 'Zoom',
+  'ui.media.zoomIn': 'Zoom in',
+  'ui.media.zoomOut': 'Zoom out',
+  'ui.media.fit': 'Fit',
+  'ui.media.actual': 'Actual size',
   // A file of the tree with edits that are not on disk, and a folder with changed files in it.
   'ui.unsaved': 'Unsaved',
   // What a mark is called (`StateMark`).

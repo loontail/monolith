@@ -1,6 +1,8 @@
-// Pictures of a conversation in the lightbox: the images results
-// carried, stored by hash, and images of the project. A picture is shown from its own address and
-// copied from its own bytes, which the workspace reads (the window may not fetch them).
+// Pictures of a conversation in its media viewer: the images messages and results carried, stored
+// by hash, a new message's own preview, and images of the project. A picture is shown from its own
+// address and copied from its own bytes, which the workspace reads (the window may not fetch them);
+// one that is a file of the chat's roots (or shows a page of one) can be opened elsewhere, and a
+// stored one whose original is kept shown in Explorer.
 
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { ImageRef } from '$lib/chat/events';
@@ -9,7 +11,9 @@ import { thumbnailUrl } from '$lib/chat/thumbnails';
 import { i18n } from '$lib/i18n/index.svelte';
 import { notices } from '$lib/stores';
 import { readWhole } from '$lib/viewers/files';
-import { workspace } from '$lib/workspace';
+import { fileUrl, thumbUrl, workspace } from '$lib/workspace';
+import type { Resolved } from '$lib/workspace/links';
+import { viewerOf } from '$lib/workspace/preview';
 
 export interface Picture {
   key: string;
@@ -17,14 +21,26 @@ export interface Picture {
   label: string;
   /** Its address: the original's, else the thumbnail's; null when neither is kept. */
   src(): Promise<string | null>;
+  /** A small one, for the viewer's strip. */
+  thumb(): Promise<string | null>;
   /** Its bytes, when they can be read. */
   blob(): Promise<Blob | null>;
-  /** Opens its file. */
-  open?: () => void;
+  /** The file it is or shows a page of, in the chat's roots; absent or null: it is none. */
+  file?: () => Promise<Resolved | null>;
+  /** Where the runtime keeps its original (a stored one's); absent or null: not kept. */
+  original?: () => Promise<Kept | null>;
+}
+
+/** A stored picture's original: a file of the chat's attachments root, named by its hash. */
+export interface Kept {
+  root: RootInfo;
+  path: string;
 }
 
 /** No picture larger than this is copied. */
 const COPY_MAX = 64 * 1024 * 1024;
+/** Px of the strip's small pictures, twice their size on screen. */
+const THUMB_WIDTH = 112;
 
 async function bytesOf(root: Pick<RootInfo, 'id'>, path: string): Promise<Blob | null> {
   const stats = await workspace.fsStat(root.id, [path]);
@@ -34,45 +50,94 @@ async function bytesOf(root: Pick<RootInfo, 'id'>, path: string): Promise<Blob |
   return read.ok ? new Blob([read.data]) : null;
 }
 
-/** An image a result carried. */
-export function storedPicture(image: ImageRef, label: string): Picture {
+/** An image the runtime stored: a message's, a result's, a document's page; `file` is where it came from. */
+export function storedPicture(
+  image: ImageRef,
+  label: string,
+  file?: () => Promise<Resolved | null>,
+): Picture {
   return {
     key: image.hash,
     label,
     src: async () =>
       (await originalUrl(image.sessionId, image.hash)) ?? (await thumbnailUrl(image.sessionId, image.hash)),
+    thumb: () => thumbnailUrl(image.sessionId, image.hash),
     blob: async () => {
       const root = await attachmentsRoot(image.sessionId);
       const bytes = root ? await bytesOf(root, image.hash) : null;
       return bytes ? bytes.slice(0, bytes.size, image.mediaType) : null;
     },
+    file,
+    original: async () => {
+      const root = await attachmentsRoot(image.sessionId);
+      if (!root) return null;
+      const stats = await workspace.fsStat(root.id, [image.hash]);
+      return stats.status === 'ok' && stats.data[0]?.stat ? { root, path: image.hash } : null;
+    },
   };
 }
 
-/** An image of the project. */
-export function filePicture(root: RootInfo, path: string, src: string, open: () => void): Picture {
+/** A new message's own preview (`blob:` or `data:`), until the runtime stored it. */
+export function localPicture(url: string, label: string): Picture {
+  return {
+    key: url,
+    label,
+    src: () => Promise.resolve(url),
+    thumb: () => Promise.resolve(url),
+    // Drawn from the picture itself: the window may not fetch its own `blob:` addresses.
+    blob: async () => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return pngOf(await createImageBitmap(img));
+    },
+  };
+}
+
+/** An image file of the chat's roots, where the core found it. */
+export function filePicture(found: Resolved, src: string, label: string): Picture {
+  const { root, target } = found;
   return {
     key: src,
-    label: path.split('/').at(-1) ?? path,
+    label,
     src: () => Promise.resolve(src),
-    blob: () => bytesOf(root, path),
-    open,
+    thumb: () =>
+      Promise.resolve(
+        viewerOf(target.path) === 'svg' ? src : (thumbUrl(root, target.path, THUMB_WIDTH) ?? src),
+      ),
+    blob: () => bytesOf(root, target.path),
+    file: () => Promise.resolve(found),
   };
 }
 
-/** Puts a picture on the clipboard, as PNG (what it takes); says so, or that it could not. */
+/** The address of an image file the core found; null when it is no image the window shows. */
+export function imageAddress(found: Resolved | null): string | null {
+  const viewer = found && !found.isDir ? viewerOf(found.target.path, found.stat) : null;
+  return found && (viewer === 'image' || viewer === 'svg') ? fileUrl(found.root, found.target.path) : null;
+}
+
+async function pngOf(bitmap: ImageBitmap): Promise<Blob> {
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return canvas.convertToBlob({ type: 'image/png' });
+}
+
+/**
+ * Puts a picture on the clipboard as PNG (what it takes); says so, or that it could not. The
+ * clipboard is asked at once, within the click, and given the picture once it is drawn.
+ */
 export async function copyPicture(picture: Picture): Promise<void> {
   const t = i18n.t;
-  try {
+  const png = (async () => {
     const bytes = await picture.blob();
     if (!bytes) throw new Error('not kept');
-    const bitmap = await createImageBitmap(bytes);
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    await navigator.clipboard.write([
-      new ClipboardItem({ 'image/png': await canvas.convertToBlob({ type: 'image/png' }) }),
-    ]);
+    return bytes.type === 'image/png' ? bytes : pngOf(await createImageBitmap(bytes));
+  })();
+  // Where it fails, the clipboard's refusal says so.
+  void png.catch(() => undefined);
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
     notices.push('info', t('paths.copied'));
   } catch {
     notices.push('error', t('paths.copyFailed'));

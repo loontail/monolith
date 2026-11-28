@@ -148,8 +148,8 @@
   --field: var(--card);
   --on-attention: #1c1303;
   --scrim: rgb(0 0 0 / 55%);
-  /* Behind a picture shown over the app (Lightbox): darker, so the picture is all that is seen. */
-  --scrim-picture: rgb(0 0 0 / 80%);
+  /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */
+  --scrim-picture: rgb(0 0 0 / 90%);
   --paper: #ffffff;
   --paper-ink: #14181c;
   --diff-add: color-mix(in srgb, var(--ok-text) 15%, transparent);

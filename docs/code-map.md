@@ -96,6 +96,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - Dock: `ui/components/chat/dock/ChatDock.svelte` → `ui/components/cards/CardDock.svelte` or `ui/components/chat/ChatComposer.svelte` (parts in `ui/components/composer/`); `ui/cards/model.ts` `optionGroups`, `ui/cards/decision.ts` `SETTLE_MS`; trusted-click gate `ui/gate.svelte.ts`.
 - Panels: Agents `ui/agents/model.ts`, `ui/components/agents/`, `ui/stores/activity.svelte.ts`; Context `ui/components/context/ContextView.svelte`, `ui/context/` (`ContextReads` decides when the CLI is asked), `ui/stores/context.svelte.ts`; tokens `ui/usage/tokens.ts` `countOnce`.
 - Markdown: `ui/markdown.ts` → node tree → `ui/components/markdown/*.svelte`; no HTML strings (`markdown.test.ts`, `previews.test.ts`; the one iframe is `ui/components/viewers/ViewerFrames.svelte`).
+- Media viewer: a picture's click → `mediaViewer` (`ui/components/chat/mediaViewer.svelte.ts`, which place of the chat draws it) → `ChatMedia.svelte` over `ChatView`'s column, or over the window from `AgentsBody.svelte` while the chat is not on screen (the chat's pictures in order: `ui/chat/media.ts`) → `PictureBox.svelte` (its actions, `pictures.ts`) → primitive `ui/components/ui/MediaViewer.svelte` (`zoom.ts`). "Show in the Files panel" is `filesPanel.reveal` (`ui/workspace/filesPanel.svelte.ts`, offered where `treeShows` the file's folder), taken by `FileTree.svelte`.
 
 ## Settings
 

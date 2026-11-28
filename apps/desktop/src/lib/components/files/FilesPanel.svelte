@@ -8,14 +8,15 @@
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
-  import { layout, worktrees } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { files } from '$lib/workspace/files';
   import {
+    chatPlaceOf,
     findOf,
     filesPanel,
     keepPlace,
     type PanelPlace,
-    rootFor,
+    placeFor,
     sameWant,
     trees,
     wantOf,
@@ -41,12 +42,7 @@
 
   // ---- The folder ----
 
-  let chatPlace = $derived.by(() => {
-    const chat = context.chat;
-    if (!chat || chat.session.projectId !== project) return null;
-    const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
-    return { id: chat.session.id, projectId: chat.session.projectId, worktree };
-  });
+  let chatPlace = $derived(chatPlaceOf(context.chat, project));
   // An unsaved new file keeps the last folder; nothing else reads it.
   let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
   let place = $state.raw<PanelPlace | null>(null);
@@ -61,18 +57,11 @@
       place = null;
       return;
     }
-    const [roots] = await Promise.all([files.roots(w.scope), refusals.check(id)]);
-    let root = rootFor(w, roots);
-    let scope = w.scope;
-    // A file of a picked root, or a chat whose roots are not known: the project's folder.
-    if (!root && w.scope.kind !== 'project') {
-      scope = { kind: 'project', id };
-      root = rootFor({ scope, prefer: ['project'] }, await files.roots(scope));
-    }
+    const [found] = await Promise.all([placeFor(w, id), refusals.check(id)]);
     if (n !== asked) return;
-    missing = root === null;
-    place = keepPlace(place, root ? { scope, root } : null);
-    if (root && !sameWant(filesPanel.last, w)) filesPanel.last = w;
+    missing = found === null;
+    place = keepPlace(place, found);
+    if (found && !sameWant(filesPanel.last, w)) filesPanel.last = w;
   }
 
   $effect(() => {

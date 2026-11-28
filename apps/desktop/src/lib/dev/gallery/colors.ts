@@ -9,7 +9,7 @@ export const ACCOUNTS = AVATAR_COLORS as Four;
 /** Git and browser profiles: violet, blue, teal, magenta. */
 export const RINGS = RING_COLORS as Four;
 
-/** A picture for the lightbox, 480 x 300: what a screenshot in a chat would be. */
+/** A picture for the media viewer, 480 x 300: what a screenshot in a chat would be. */
 export const PICTURE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">' +
     '<rect width="480" height="300" fill="#f8f9fa"/><rect width="140" height="300" fill="#e2e6e9"/>' +

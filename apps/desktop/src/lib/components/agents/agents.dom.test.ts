@@ -162,6 +162,10 @@ async function panel(events: (id: string) => SessionEvent[] = work, open = true)
 }
 
 const row = (key: string) => $(`[data-agent-row="${key}"]`);
+/** Waits for what loads on its first use (a lazy part), a second at most. */
+async function shown(selector: string): Promise<void> {
+  for (let i = 0; i < 20 && !document.querySelector(selector); i++) await settle();
+}
 const text = (selector: string) => $(selector).textContent?.replace(/\s+/gu, ' ').trim() ?? '';
 
 beforeEach(() => {
@@ -353,6 +357,35 @@ describe('one agent', () => {
     expect(document.querySelector('[data-agent-cancel]')).toBeNull();
     expect(document.querySelector('[data-agent-view]')).toBeNull();
     expect(document.activeElement?.hasAttribute('data-agent-row')).toBe(true);
+  });
+});
+
+describe('a picture in an agent’s steps', () => {
+  it('opens the chat’s media viewer over the window while the chat is not on screen', async () => {
+    const { id, emit } = await panel();
+    emit([
+      ev(id, 'toolCallFinished', {
+        toolUseId: 'r1',
+        result: {
+          text: 'Image.',
+          truncated: false,
+          bytes: 6,
+          images: 1,
+          attachments: [{ hash: 'ab'.repeat(32), mediaType: 'image/png', bytes: 10, stored: true }],
+        },
+      }),
+    ]);
+    await click(row('a1'));
+    await click('[data-agent-step="r1"]');
+    // The strip and the viewer load as they are first shown.
+    await shown('[data-tool-images] button');
+    await click('[data-tool-images] button');
+    await shown('[data-media-viewer]');
+    const viewer = $('[data-media-viewer]');
+    expect(viewer.dataset.mediaViewer).toBe('window');
+    expect(viewer.closest('[data-agents]')).toBeNull();
+    await press('Escape');
+    expect(document.querySelector('[data-media-viewer]')).toBeNull();
   });
 });
 
