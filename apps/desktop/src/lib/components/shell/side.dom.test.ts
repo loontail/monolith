@@ -1,15 +1,16 @@
 // The side bar under the keyboard and the pointer: the arrows go down the column as it is drawn, in
 // every state of the lists, and the row the keyboard took stays in view; the switcher shows another
-// project's chats (its digits, Alt with the arrows, its menus); folded, the arrows go along the rail
-// and Right opens the project's list over the window.
+// project's chats (its digits, Alt with the arrows, its menus) and renames it in place, as a chat's
+// tile renames its chat; folded, the side bar is gone.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
 import { commands } from '$lib/ipc/bindings';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { ProjectMeta } from '$lib/ipc/client';
-import { app, layout, projectMeta, sessions, ui } from '$lib/stores';
+import { app, layout, projectMeta, projects, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
@@ -19,6 +20,8 @@ import TitleBar from './TitleBar.svelte';
 
 /** It takes no props and uses no runes: its type is a legacy component's. */
 const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
+
+const t = i18n.t;
 
 /** What has the focus: its row, or the words of a button that is none. */
 const at = () => {
@@ -242,10 +245,14 @@ describe('the switcher', () => {
     el.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
     );
-  // "Name and icon…" is one row: the dialog has both.
-  const MENU = ['Pin', 'Name', 'Open', 'Open', 'Remove'];
+  // The dialog has the icon only: the name is renamed in place.
+  const MENU = ['Pin', 'Change', 'Rename', 'Open', 'Open', 'Remove'];
+  const item = (key: Parameters<typeof t>[0]) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+      el.textContent?.includes(t(key)),
+    ) as HTMLElement;
 
-  it('opens the project’s menu on its right click, and on a row’s; F2 renames', async () => {
+  it('opens the project’s menu on its right click, and on a row’s; Change icon… opens the dialog', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     show(SideBar, {});
     await settle();
@@ -253,19 +260,111 @@ describe('the switcher', () => {
     await settle();
     expect(words()).toEqual(MENU);
     await press('Escape');
-    head().focus();
-    await press('F2');
-    expect(projectMeta.editing).toEqual({ id: 'p1', name: true });
-    projectMeta.editing = null;
     await click(head());
     rightClick($('[data-project-switch] [data-value="p2"]'));
     await settle();
     expect(words()).toEqual(MENU);
     // What opens something else closes the switcher too.
-    await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][1] as HTMLElement);
-    expect(projectMeta.editing).toEqual({ id: 'p2', name: true });
+    await click(item('project.look.change'));
+    expect(projectMeta.editing).toEqual({ id: 'p2' });
     expect(document.querySelector('[data-project-switch]')).toBeNull();
     projectMeta.editing = null;
+  });
+
+  it('a row’s Open Git opens that project’s Git among its own tabs, not the ones on screen', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2)];
+    layout.restore({ sessions: app.sessions, projects: app.projects });
+    ui.openChat('a', 'p1');
+    show(SideBar, {});
+    await settle();
+    await click(head());
+    rightClick($('[data-project-switch] [data-value="p2"]'));
+    await settle();
+    await click(item('shell.side.openGit'));
+    expect([layout.setProject, layout.chatId, layout.tabs.map((tab) => tab.id)]).toEqual([
+      'p2',
+      null,
+      ['new', 'git:p2'],
+    ]);
+    // The chat's project kept its own.
+    ui.openChat('a', 'p1');
+    expect(layout.tabs.map((tab) => tab.id)).toEqual(['chat']);
+    layout.forget();
+  });
+
+  it('renames the project in place: F2, a double click on its name, Rename of its menus', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2)];
+    const renamed = vi.spyOn(projects, 'rename').mockResolvedValue(null);
+    show(SideBar, {});
+    await settle();
+    side.show('p1');
+    await settle();
+    const field = () => document.querySelector<HTMLInputElement>('[data-project-name-field]');
+    // F2: the name itself takes the caret at its end; the switcher is no button while it does.
+    head().focus();
+    await press('F2');
+    await settle();
+    expect([field()?.value, document.activeElement, field()?.selectionStart]).toEqual(['atlas', field(), 5]);
+    expect(field()?.closest('button')).toBeNull();
+    // No dialog: that is the icon's.
+    expect(projectMeta.editing).toBeNull();
+    // Its keys are the field's: the column does not move on them.
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(field());
+    (field() as HTMLInputElement).value = ' ';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    // What is wrong stands under it, and the field stays.
+    expect($('[data-project-renaming] [role="alert"]').textContent).toContain(
+      t('settings.projects.name.empty'),
+    );
+    expect(field()).not.toBeNull();
+    (field() as HTMLInputElement).value = 'atlas-api';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed).toHaveBeenCalledWith('p1', 'atlas-api', true);
+    await settle();
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(head());
+    // A double click on the name: its first press opened the list, the second leaves it so, and the
+    // double click closes it and renames. Esc keeps the name.
+    await click(head());
+    expect(document.querySelector('[data-project-switch]')).not.toBeNull();
+    $('[data-project-name]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await settle();
+    expect(document.querySelector('[data-project-switch]')).not.toBeNull();
+    $('[data-project-name]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([field()?.value, document.querySelector('[data-project-switch]')]).toEqual(['atlas', null]);
+    await settle();
+    expect(document.activeElement).toBe(field());
+    await press('Escape');
+    await settle();
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    // Rename of the switcher's own menu.
+    rightClick(head());
+    await settle();
+    await click(item('project.rename'));
+    await settle();
+    expect([field()?.value, document.activeElement]).toEqual(['atlas', field()]);
+    await press('Escape');
+    await settle();
+    // Rename of another project's row: the column shows it, its name takes the caret.
+    await click(head());
+    rightClick($('[data-project-switch] [data-value="p2"]'));
+    await settle();
+    await click(item('project.rename'));
+    await settle();
+    expect(document.querySelector('[data-project-switch]')).toBeNull();
+    expect($('[data-project-renaming]').dataset.projectHead).toBe('p2');
+    expect([field()?.value, document.activeElement]).toEqual(['billing', field()]);
+    // Leaving it unchanged saves nothing.
+    field()?.blur();
+    await settle();
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    renamed.mockRestore();
   });
 });
 
@@ -328,21 +427,48 @@ describe('a tile’s menu', () => {
     await press('Escape');
   });
 
-  it('renames in the chat’s header: Rename and F2 bring the chat with the edit asked for', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
+  it('renames a chat in place on its tile: F2, a double click and Rename', async () => {
+    app.sessions = [chat('a', 'p1', { title: 'Alpha' }, 2), chat('b', 'p1', { title: 'Beta' }, 1)];
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     show(SideBar, {});
     await settle();
+    const field = () => document.querySelector<HTMLInputElement>('[data-chat-title-field]');
     $('[data-chat-row="b"]').focus();
     await press('F2');
-    expect([layout.chatId, ui.renameAsked]).toEqual(['b', 'b']);
-    ui.renameAsked = null;
+    await settle();
+    // The title itself, the caret at its end; the tile is no button while it is renamed.
+    expect([field()?.value, document.activeElement]).toEqual(['Beta', field()]);
+    expect(field()?.selectionStart).toBe(4);
+    expect(document.querySelector('[data-chat-renaming="b"]')?.closest('button')).toBeNull();
+    // Its keys are the field's: the list does not move on them.
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(field());
+    (field() as HTMLInputElement).value = 'Beta two';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed).toHaveBeenCalledWith('b', 'Beta two');
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe($('[data-chat-row="b"]'));
+    // A double click, and Esc keeps the old title.
+    $('[data-chat-row="a"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(field()?.value).toBe('Alpha');
+    await press('Escape');
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    // Rename of the list's right click; the chat on screen stays as it is.
+    const before = layout.chatId;
     $(`[data-chat-row="a"]`).dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
     );
     await settle();
     await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][0] as HTMLElement);
-    expect([layout.chatId, ui.renameAsked]).toEqual(['a', 'a']);
-    ui.renameAsked = null;
+    await settle();
+    expect([field()?.value, layout.chatId]).toEqual(['Alpha', before]);
+    // Leaving it with the title unchanged saves nothing.
+    field()?.blur();
+    await settle();
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    renamed.mockRestore();
   });
 
   it('of an archived chat: Rename, Export, Unarchive, and no Pin', async () => {

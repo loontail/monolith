@@ -30,7 +30,9 @@ const MENU = {
   'the account menu': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
   'the card of its own account': { at: '[data-account-card]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
-  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
+  // The chosen design (item 32, B) draws it as a plain menu row: 6 px above and below its 22 px
+  // avatar, on one line.
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 34, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
 
