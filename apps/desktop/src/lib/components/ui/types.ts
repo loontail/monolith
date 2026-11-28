@@ -210,6 +210,8 @@ export interface GlyphTilesProps extends Root {
   items: readonly { value: string; label: string }[];
   /** A sign as it looks on the mark it is for. */
   mark: Snippet<[glyph: string]>;
+  /** The marks are circles (AI accounts): the ring of the chosen one is round too. */
+  round?: boolean;
   onchange?: (value: string) => void;
 }
 

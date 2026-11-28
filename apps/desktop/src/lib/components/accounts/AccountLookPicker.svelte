@@ -41,6 +41,7 @@
     label={t('mark.glyphs')}
     items={glyphItems(t)}
     value={look.glyph}
+    round
     onchange={(glyph) => onchange({ glyph })}
   >
     {#snippet mark(glyph)}<AccountAvatar {letter} {glyph} color={look.color} size={26} />{/snippet}
