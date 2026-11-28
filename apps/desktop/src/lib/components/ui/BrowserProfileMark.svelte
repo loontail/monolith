@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A browser profile: a soft tab of its colour, round at the top and nearly square at the foot, with
-  // the first letter of its name or the sign the user chose for it. An AI account is a soft circle and
-  // a Git profile a ring: the kinds of profile differ by shape. Drawn, not text, as in `AccountAvatar`,
-  // with the same tints.
+  // A browser profile: a soft tab of its colour, a half circle at the top on a nearly square foot,
+  // with the first letter of its name or the sign the user chose for it. An AI account is a soft
+  // circle, a Git profile a ring and a project a rounded square: the kinds differ by shape. Drawn, not
+  // text, as in `AccountAvatar`, with the same tints.
   import { initials, softMark } from '$lib/identity';
   import { cn } from '$lib/utils';
   import { glyphIcon, glyphSize } from './glyphs';
@@ -20,9 +20,9 @@
   }: BrowserProfileMarkProps = $props();
 
   let mark = $derived(softMark(color));
-  /** The tab: its top corners, then its foot's, px. */
+  /** The tab: its top corners make a half circle, its foot's are nearly square, px. */
   let corners = $derived(
-    `${Math.round(size * 0.42)}px ${Math.round(size * 0.42)}px ${Math.round(size * 0.17)}px ${Math.round(size * 0.17)}px`,
+    `${size / 2}px ${size / 2}px ${Math.round(size * 0.15)}px ${Math.round(size * 0.15)}px`,
   );
   let Icon = $derived(glyphIcon(glyph));
 </script>

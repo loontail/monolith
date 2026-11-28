@@ -66,10 +66,12 @@ export const PRIMITIVE_SIZES = {
   'avatar-34': { w: 34, h: 34, radius: 17 },
   'avatar-44': { w: 44, h: 44, radius: 22 },
   'color-dots': { w: 222, h: 26 },
-  // A tab: 42 % of the side at the top (17 % at the foot).
-  'browser-mark-18': { w: 18, h: 18, radius: 8 },
-  'browser-mark-20': { w: 20, h: 20, radius: 8 },
-  'browser-mark-24': { w: 24, h: 24, radius: 10 },
+  // An account's signs: a circle around each, as the account's mark is one.
+  'glyph-tiles': { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },
+  // A tab: a half circle at the top (15 % of the side at the foot).
+  'browser-mark-18': { w: 18, h: 18, radius: 9 },
+  'browser-mark-20': { w: 20, h: 20, radius: 10 },
+  'browser-mark-24': { w: 24, h: 24, radius: 12 },
   'ring-18': { w: 18, h: 18 },
   'ring-20': { w: 20, h: 20 },
   'ring-22': { w: 22, h: 22 },

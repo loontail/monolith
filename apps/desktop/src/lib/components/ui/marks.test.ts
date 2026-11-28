@@ -105,7 +105,7 @@ describe('identity', () => {
     // A circle at every size; a browser profile is a tab.
     const big = tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 }));
     expect(big.class).toContain('rounded-full');
-    expect(big.style).not.toContain('border-radius');
+    expect(big.style).not.toMatch(/radius/u);
     const named = tag(show(AccountAvatar, { letter: 'W', color: AVATAR_COLORS[1], label: 'Claude Work' }));
     expect([named.role, named['aria-label'], named['data-tip']]).toEqual([
       'img',
@@ -155,9 +155,10 @@ describe('identity', () => {
     expect(text(plain)).toBe('');
     expect(tag(plain).style).toContain(`--mark-dark: ${softMark(RING_COLORS[1] as string).dark.ground}`);
     expect(tag(plain).style).toContain('width: 24px');
-    // Round at the top, nearly square at the foot: neither an account's circle nor a ring.
+    // A half circle at the top, nearly square at the foot: neither an account's circle, a ring nor a
+    // project's rounded square.
     expect(tag(plain).class).not.toContain('rounded-full');
-    expect(tag(plain).style).toContain('border-radius: 10px 10px 4px 4px');
+    expect(tag(plain).style).toContain('border-radius: 12px 12px 4px 4px');
     // Its name stands beside it, but where it stands alone.
     expect([tag(plain)['aria-hidden'], tag(plain).role]).toEqual(['true', undefined]);
     const alone = mark('Work', { alone: true });

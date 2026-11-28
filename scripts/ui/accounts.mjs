@@ -17,7 +17,8 @@ const WINDOW = {
 const PAGE = {
   'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 528 },
   'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
-  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 13 },
+  // A circle.
+  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
   'link-dialog': { w: 440, radius: 14, pad: '22px' },
