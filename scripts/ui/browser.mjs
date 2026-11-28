@@ -382,6 +382,31 @@ export const scenes = {
       await pause(page, 500);
     },
   ),
+  // The edge between the chat and the page beside it moves; a double click puts it back.
+  'browser-beside-edge': checked(
+    'browser-beside-edge',
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
+    async (page, { shot }) => {
+      await arrived(page);
+      const chat = page.locator('[data-center-view="chat"]:not([inert])');
+      const wide = async () => Math.round((await chat.boundingBox()).width);
+      same('the chat at first', await wide(), 491);
+      const edge = await page.locator('[data-beside-edge]').boundingBox();
+      // On the chat's side of the edge: the page is a window of its own over its slot.
+      const [x, y] = [edge.x + 1, edge.y + edge.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 100, y, { steps: 8 });
+      await page.mouse.up();
+      await pause(page, 400);
+      same('the chat moved', await wide(), 591);
+      await shot('browser-beside-edge-1-moved');
+      const moved = await page.locator('[data-beside-edge]').boundingBox();
+      await page.mouse.dblclick(moved.x + 1, y);
+      await pause(page, 400);
+      same('the chat put back', await wide(), 491);
+    },
+  ),
   // An address longer than the field beside the chat: the rest of it gives way
   // first, then the site, each with an ellipsis, in the field.
   'browser-long-address': checked(

@@ -4,10 +4,11 @@
   // three. With a page beside the chat both show, in the two columns of browser/split.ts. While the
   // window loads it is empty, and a spinner says so when that takes a while.
   import { chatWidth } from '$lib/browser/split';
-  import { Spinner } from '$lib/components/ui';
+  import { ResizeHandle, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
+  import { PANES } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
   import { KEPT_VIEWS, TABS, tabTitle } from './registry';
@@ -48,7 +49,16 @@
     );
   });
 
-  let column = $derived(chatWidth(layout.contentWidth));
+  // The edge between the chat and the page moves: the window keeps the chat's share, per mille.
+  const SHARE = PANES.chatBeside;
+  let share = $derived(layout.paneWidth('chatBeside') ?? SHARE.default);
+  let column = $derived(chatWidth(layout.contentWidth, share / 1000));
+  const mille = (at: number) =>
+    layout.contentWidth > 0 ? Math.round((at / layout.contentWidth) * 1000) : SHARE.default;
+  function keep(at: number): void {
+    const next = mille(at);
+    layout.setPaneWidth('chatBeside', next === SHARE.default ? null : next);
+  }
 
   /** On screen: the active tab, and the chat beside a page. */
   const visible = (tab: TabRef): boolean =>
@@ -84,6 +94,22 @@
       <View {tab} visible={on} />
     </div>
   {/each}
+  {#if layout.beside}
+    <ResizeHandle
+      axis="x"
+      class="absolute inset-y-0 -ml-[3px]"
+      style="left: {column}px"
+      label={t('browser.bar.besideWidth')}
+      value={column}
+      min={chatWidth(layout.contentWidth, SHARE.min / 1000)}
+      max={chatWidth(layout.contentWidth, SHARE.max / 1000)}
+      default={chatWidth(layout.contentWidth)}
+      onchange={(at) => layout.setPaneWidth('chatBeside', mille(at), false)}
+      onend={keep}
+      onreset={() => layout.setPaneWidth('chatBeside', null)}
+      data-beside-edge
+    />
+  {/if}
   {#if slow}
     <div
       class="absolute inset-0 grid place-items-center"

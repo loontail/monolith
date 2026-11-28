@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { besideState, chatWidth, MIN_BESIDE_WIDTH, type BesideFacts } from './split';
+import { PANES } from '$lib/stores/layout.svelte';
+import {
+  besideState,
+  CHAT_SHARE,
+  chatWidth,
+  MIN_BESIDE_WIDTH,
+  MIN_CHAT_WIDTH,
+  MIN_PAGE_WIDTH,
+  type BesideFacts,
+} from './split';
 
 const wide: BesideFacts = { kind: 'browser', split: true, chatOpen: true, width: 1168 };
 
@@ -23,5 +32,14 @@ describe('the page beside the chat', () => {
     expect(chatWidth(1168)).toBe(491);
     expect(chatWidth(MIN_BESIDE_WIDTH)).toBe(360);
     expect(chatWidth(860)).toBe(361);
+  });
+
+  it('gives it the share the user moved its edge to, and leaves the page its room', () => {
+    expect(chatWidth(1168, 0.6)).toBe(701);
+    expect(chatWidth(1168, 0.75)).toBe(1168 - MIN_PAGE_WIDTH);
+    expect(chatWidth(1168, 0.2)).toBe(MIN_CHAT_WIDTH);
+    expect(chatWidth(MIN_BESIDE_WIDTH, 0.75)).toBe(MIN_CHAT_WIDTH);
+    // The share the window keeps is per mille; never moved, it is the chat's own.
+    expect(PANES.chatBeside.default).toBe(CHAT_SHARE * 1000);
   });
 });
