@@ -1,4 +1,4 @@
-//! Proofs of what allows something (hard constraints 11 and 12; the pattern of `monolith_lsp_manager::grant`).
+//! Proofs of what allows something (hard constraint 11; the pattern of `monolith_lsp_manager::grant`).
 //!
 //! - [`BrowserClick`]: the user clicked in the window. Only the desktop's `#[tauri::command]`
 //!   handlers create one; it is never stored. Approving a site, revoking one, answering a page's

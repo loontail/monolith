@@ -13,8 +13,8 @@
 //! - `profile_limits_check` is the user's click: a chat that runs is asked, else a process of its
 //!   own that only asks and ends (`ClaudeAdapter::usage_probe`).
 //!
-//! The CLI calls its plan-usage endpoint for both; Monolith calls nothing (hard constraint 12). The
-//! record only informs (hard constraint 5): nothing chooses or suggests an account from it.
+//! The CLI calls its plan-usage endpoint for both; Monolith calls nothing. The record only informs
+//! (hard constraint 5): nothing chooses or suggests an account from it.
 
 use super::lifecycle::{check_launchable_profile, launch_refusal};
 use super::*;

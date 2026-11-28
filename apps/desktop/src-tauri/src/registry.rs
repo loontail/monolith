@@ -1,4 +1,4 @@
-//! MCP registries (hard constraint 12).
+//! MCP registries.
 //!
 //! - **Opt-in.** Every registry is off until the user turns it on: the MCP Registry, the GitHub
 //!   MCP Registry, and any v0.1 registry the user adds by its URL. Turning one on contacts
@@ -678,7 +678,7 @@ mod tests {
         assert!(search(&r, &reg, "", now).unwrap().entries.is_empty());
     }
 
-    /// Hard constraint 12: https, or http to this computer; never an Anthropic or OpenAI host.
+    /// A registry's address: https, or http to this computer; never an Anthropic or OpenAI host.
     #[test]
     fn registry_addresses_are_checked() {
         for (input, want) in [

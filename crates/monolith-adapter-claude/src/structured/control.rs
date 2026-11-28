@@ -1271,10 +1271,9 @@ impl ChatSession {
 
     /// The account's plan usage (`get_usage`): on the user's click, or for an account view the
     /// user opened and sees, then at most once a minute ([`ControlSubtype::min_interval`]; sooner
-    /// it is `tooSoon` and nothing is written). The CLI calls the plan-usage endpoint for it (hard
-    /// constraint 12: Monolith itself calls nothing). The reply's windows are published as
-    /// `planUsageReported` ([`stream::usage::plan_usage`]) and returned; everything else in it is
-    /// dropped unread.
+    /// it is `tooSoon` and nothing is written). The CLI calls the plan-usage endpoint for it
+    /// (Monolith itself calls nothing). The reply's windows are published as `planUsageReported`
+    /// ([`stream::usage::plan_usage`]) and returned; everything else in it is dropped unread.
     pub async fn plan_usage(&self, by: ReadGrant) -> Result<Value, CoreError> {
         let proc = self.ready_proc().ok_or_else(|| policy("notRunning", "no process runs"))?;
         let timeout = self.shared.options.chat_control_timeout;
@@ -1426,7 +1425,7 @@ mod tests {
             assert_eq!(r.body()["subtype"], r.subtype().wire());
         }
         assert_eq!(initialize_body()["subtype"], ControlSubtype::Initialize.wire());
-        // In the SDK bundle, not in its public typings (hard constraints 2, 10, 12).
+        // In the SDK bundle, not in its public typings (hard constraints 2 and 10).
         let internal = [
             "claude_authenticate",
             "claude_oauth_callback",

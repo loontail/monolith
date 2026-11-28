@@ -314,10 +314,10 @@ mod taskbar_button {
     }
 }
 
-/// The main window's WebView2 environment (hard constraint 12): WebView2 sends crash data to Microsoft by itself
-/// unless the environment's `IsCustomCrashReportingEnabled` is TRUE, and neither wry nor Tauri can
-/// set it. So it is made here, with wry's own defaults otherwise, and handed over
-/// (`with_environment`). Crash dumps stay in the data folder; nothing sends them.
+/// The main window's WebView2 environment: WebView2 sends crash data to Microsoft by itself unless
+/// the environment's `IsCustomCrashReportingEnabled` is TRUE, and neither wry nor Tauri can set it.
+/// So it is made here, with wry's own defaults otherwise, and handed over (`with_environment`).
+/// Crash dumps stay in the data folder; nothing sends them.
 #[cfg(windows)]
 mod main_environment {
     use std::path::Path;
@@ -649,8 +649,8 @@ mod tests {
 
     use super::main_environment::{inside, options};
 
-    /// Hard constraint 12: what WebView2 reads from the main window's options: no crash uploads, and otherwise
-    /// wry's defaults.
+    /// What WebView2 reads from the main window's options: no crash uploads, and otherwise wry's
+    /// defaults.
     #[test]
     fn the_main_environment_uploads_no_crash_reports() {
         let options = options();

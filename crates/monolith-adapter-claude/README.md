@@ -1,6 +1,6 @@
 # monolith-adapter-claude
 
-Monolith's Claude Code adapter: the static parts (pure or narrowly scoped modules) and the chat runtime (`ChatSession`: `claude -p` stream-json on pipes). It never reads credential or account files and never talks to the network (hard constraints 2 and 12). Only `structured` writes to a chat's stdin, and only what a user action causes (hard constraint 4; what no click causes is a refusal, such as the error reply to an unserved control request; a card has no expiry and waits for the user); nothing that arrives on the bridge writes, approves or changes settings (hard constraint 11).
+Monolith's Claude Code adapter: the static parts (pure or narrowly scoped modules) and the chat runtime (`ChatSession`: `claude -p` stream-json on pipes). It never reads credential or account files (hard constraint 2) and never talks to the network. Only `structured` writes to a chat's stdin, and only what a user action causes (hard constraint 4; what no click causes is a refusal, such as the error reply to an unserved control request; a card has no expiry and waits for the user); nothing that arrives on the bridge writes, approves or changes settings (hard constraint 11).
 
 ## Module map
 

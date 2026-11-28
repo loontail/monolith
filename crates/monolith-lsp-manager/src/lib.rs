@@ -10,8 +10,8 @@
 //!   Monolith's own catalog; the app never asks for one.
 //! - **Official sources only:** the catalog (and its lockfiles) name every URL; the fetcher
 //!   ([`net`]) allows only the entry's hosts, https only, redirects checked hop by hop, never an
-//!   Anthropic or OpenAI host (hard constraint 12). Go's server is built by the user's own Go from the module
-//!   proxy, checked against the checksum database ([`install::go_env`]).
+//!   Anthropic or OpenAI host. Go's server is built by the user's own Go from the module proxy,
+//!   checked against the checksum database ([`install::go_env`]).
 //! - **Every download is verified** before anything is extracted ([`verify`]): the catalog's
 //!   SHA-256 or the npm integrity, plus the publisher's own digest or signature where one exists.
 //!   Extraction refuses unsafe entries and links ([`extract`]); the folder appears only by one

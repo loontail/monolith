@@ -423,8 +423,8 @@ fn environment_options(arguments: String, language: String) -> ICoreWebView2Envi
         options.set_language(language);
         options.set_allow_single_sign_on_using_os_primary_account(false);
         options.set_exclusive_user_data_folder_access(true);
-        // Hard constraint 12: the engine uploads crash dumps by default. With this they stay in the data
-        // folder (`data::prune_crash_reports` bounds them) and nothing is sent.
+        // The engine uploads crash dumps by default. With this they stay in the data folder
+        // (`data::prune_crash_reports` bounds them) and nothing is sent.
         options.set_is_custom_crash_reporting_enabled(true);
         options.set_enable_tracking_prevention(true);
         options.set_are_browser_extensions_enabled(false);

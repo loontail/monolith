@@ -9,7 +9,7 @@
 //!   link, or no regular file, is passed over.
 //! - The version is the first line of `--version`: no shell, the user's default environment, a
 //!   deadline of [`DEADLINE`], and an empty settings folder of its own, so that the question
-//!   neither reads nor writes a sign-in and asks nobody for an update (hard constraint 12).
+//!   neither reads nor writes a sign-in and asks nobody for an update.
 
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Arc;

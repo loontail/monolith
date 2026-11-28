@@ -4,7 +4,7 @@
 //!
 //! What is never loaded, whoever asks and whatever was approved:
 //!
-//! - Anthropic and OpenAI hosts ([`VENDOR_HOSTS`]; hard constraints 2 and 12), in pages, frames,
+//! - Anthropic and OpenAI hosts ([`VENDOR_HOSTS`]; hard constraint 2), in pages, frames,
 //!   new windows and requests;
 //! - the app's own hosts ([`is_app_host`]) and ports (`app_ports`: the bridge, the dev server);
 //! - every scheme but `http` and `https` (`about:blank`, `about:srcdoc` and, below the top

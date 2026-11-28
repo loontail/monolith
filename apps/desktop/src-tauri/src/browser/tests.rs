@@ -1647,8 +1647,9 @@ fn settings_reach_the_engine() {
     let store = store();
     let engine = Arc::new(Counting::default());
     let state = plain_state(&paths(tmp.path()), Arc::clone(&store), guard(&[], &[]));
-    // Hard constraint 12: SmartScreen off, no search engine before the user picks one; the runtime's
-    // component downloads on (the lead's default).
+    // The defaults: SmartScreen off and no search engine before the user picks one, so neither sends
+    // a visited address or typed text out unasked; the runtime's component downloads on (the lead's
+    // default).
     let defaults = BrowserSettings { smart_screen: false, component_updates: true, search: SearchEngine::Ask };
     assert_eq!((state.settings(), BrowserSettings::default()), (defaults.clone(), defaults));
     let click = BrowserClick::clicked("test");
@@ -2206,7 +2207,7 @@ fn every_environment_goes_through_the_guard() {
     assert!(engine < open.find(".open_tab(").unwrap());
 }
 
-/// Hard constraint 12: the app makes one environment, the main window's, and the engine crate one kind, every
+/// The app makes one environment, the main window's, and the engine crate one kind, every
 /// identity's. Each is made from the options of one function, and that function says that crash
 /// reports are the app's own. (What WebView2 reads from them: window.rs, `live.rs`.)
 #[test]

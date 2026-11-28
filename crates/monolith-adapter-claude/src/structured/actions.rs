@@ -173,9 +173,9 @@ impl ChatSession {
     /// A title for the chat from the text of its first message, as part of the user's send of
     /// that message (`session_send`, whose [`UserAction`] it takes):
     /// `generate_session_title {description, persist: true}` once the message is written. The
-    /// CLI asks its model (Monolith itself calls nothing, hard constraint 12) and keeps the
-    /// title as the conversation's own, so `/resume` lists it, unless the conversation has a
-    /// title already, which it answers with instead. At most once per chat, never retried and
+    /// CLI asks its model (Monolith itself calls nothing) and keeps the title as the
+    /// conversation's own, so `/resume` lists it, unless the conversation has a title already,
+    /// which it answers with instead. At most once per chat, never retried and
     /// on no timer: `None` when it was asked before, the text is empty, no process is ready,
     /// or the CLI refuses, does not answer in time or has no title (each only logged).
     /// Publishes nothing: the caller decides whether the chat takes it

@@ -1,5 +1,5 @@
-//! The manager's only network client (hard constraint 12). The MCP registry client shares
-//! it ([`Fetcher::for_registries`]): the same checks, plus plain `http://` to this computer.
+//! The manager's only network client. The MCP registry client shares it
+//! ([`Fetcher::for_registries`]): the same checks, plus plain `http://` to this computer.
 //!
 //! - HTTPS only, over the OS TLS stack (SChannel through native-tls) with the system roots;
 //!   no cookies, no compression, a plain `Monolith/<version>` user agent, no other headers
@@ -395,7 +395,7 @@ mod tests {
         );
         assert_eq!(check_url("https://user@github.com/a", &gh), Err(NetError::NotHttps));
         assert_eq!(check_url("https://github.com/a b", &gh), Err(NetError::BadRedirect));
-        // Hard constraint 12: banned whatever the list says.
+        // The AI vendors' hosts are banned whatever the list says.
         let bad = hosts(&["api.anthropic.com", "claude.ai", "api.openai.com"]);
         for url in
             ["https://api.anthropic.com/v1", "https://claude.ai/x", "https://api.openai.com/v1", "https://chatgpt.com/"]
