@@ -174,6 +174,7 @@ export const editor = area(['file.'], {
   'file.find.replaceAll': 'Replace all',
 
   'file.menu.label': 'Text',
+  'file.menu.lineCommit': 'Show commit of this line',
   'file.menu.definition': 'Go to definition',
   'file.menu.references': 'Find references',
   'file.menu.rename': 'Rename',

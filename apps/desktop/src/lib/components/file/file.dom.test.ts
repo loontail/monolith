@@ -4,7 +4,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
 import { fakeGitApi, fileDiff, ok as gitOk, REPO_ID, repoDetail, repoList, repoView } from '$lib/git/fake';
@@ -503,6 +503,66 @@ describe('Diff, Blame and History of a file', () => {
     await settle();
     expect(who()).toEqual([]);
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
+  });
+
+  it('Blame shows the commit of the caret’s line from the text’s menu, with the focus in its card', async () => {
+    const commit = (id: string, name: string, summary: string) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.toLowerCase()}@example.invalid` },
+      time: Date.now() - 86_400_000,
+      summary,
+      uncommitted: false,
+    });
+    const commits = [commit('a', 'Sam', 'Add the five lines'), commit('b', 'Kim', 'Size the third')];
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () => gitOk({ lines: [0, 0, 1, 0, 0], truncated: false, commits }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab, doc } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    await vi.waitFor(
+      () => expect(document.querySelectorAll('[data-git-blame-who]').length).toBeGreaterThan(0),
+      {
+        timeout: 10_000,
+      },
+    );
+    const buffer = doc.buffer as Buffer;
+    const menu = async (): Promise<string[]> => {
+      $('[data-code-editor] .cm-content').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      );
+      await settle();
+      return all('[data-overlay="menu"] [role^="menuitem"]').map((m) => m.textContent?.trim() ?? '');
+    };
+    // The caret on Kim's line: the menu offers its commit.
+    buffer.apply({ selection: { anchor: buffer.state.doc.line(3).from } });
+    expect(await menu()).toContain('Show commit of this line');
+    const item = all('[data-overlay="menu"] [role^="menuitem"]').find(
+      (m) => m.textContent?.trim() === 'Show commit of this line',
+    ) as HTMLElement;
+    await click(item);
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-git-blame-card]')?.textContent).toContain('Size the third'),
+    );
+    await vi.waitFor(() => expect(document.activeElement?.closest('[data-git-blame-card]')).not.toBeNull());
+    await click(document.activeElement as HTMLElement);
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'b'.repeat(40) });
+    // In Edit the text's menu has no commit to offer.
+    layout.activate(tab.id);
+    layout.patch(tab.id, { mode: 'edit' });
+    await settle();
+    await press('Escape');
+    expect(await menu()).not.toContain('Show commit of this line');
   });
 
   it('offer to make the project’s folder a repository, only where that holds the file', async () => {

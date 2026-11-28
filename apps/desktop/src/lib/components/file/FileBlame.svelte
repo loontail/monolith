@@ -1,7 +1,8 @@
 <script lang="ts">
   // A file's Blame: the editor as in Edit, with who wrote each line of the saved file last in a
   // gutter left of the numbers (workspace/editor/blame.ts). The pointer over a line's "who" brings
-  // its commit's card after 300 ms; a click opens the commit in the Git tab. What keeps the lines
+  // its commit's card after 300 ms; a click opens the commit in the Git tab. The text's menu brings
+  // the card of the caret's line with the focus in it, Open commit there. What keeps the lines
   // from being told (no repository, a file git does not track, one too long, a failure) is a strip
   // over the text, which stays editable.
   import { untrack } from 'svelte';
@@ -59,6 +60,11 @@
       stop();
       cardOpen = false;
       if (found && project) openCommit(project, found.repo.id, commit.id);
+    },
+    show: (commit: BlameCommit, anchor: HTMLElement) => {
+      stop();
+      card = { commit, anchor, focus: true };
+      cardOpen = true;
     },
   };
 
@@ -197,7 +203,8 @@
 
   // ---- The card ----
 
-  let card = $state.raw<{ commit: BlameCommit; anchor: HTMLElement } | null>(null);
+  /** `focus`: asked for by the keys, the focus goes into it. */
+  let card = $state.raw<{ commit: BlameCommit; anchor: HTMLElement; focus: boolean } | null>(null);
   let cardOpen = $state(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
   const stop = () => {
@@ -208,14 +215,15 @@
   function soon(commit: BlameCommit, anchor: HTMLElement): void {
     stop();
     timer = setTimeout(() => {
-      card = { commit, anchor };
+      card = { commit, anchor, focus: false };
       cardOpen = true;
     }, HOVER_MS);
   }
 
   function leave(): void {
     stop();
-    // Room to reach the card.
+    // Room to reach the card; one the keys asked for stays until it is left by them.
+    if (card?.focus) return;
     timer = setTimeout(() => (cardOpen = false), HOVER_MS);
   }
 
@@ -238,13 +246,16 @@
   </Strip>
 {/if}
 {#if card && found}
-  <BlameCard
-    repoId={found.repo.id}
-    commit={card.commit}
-    anchor={card.anchor}
-    focus={false}
-    bind:open={cardOpen}
-    onpointerenter={stop}
-    onpointerleave={leave}
-  />
+  <!-- The pointer's card moves from line to line; one the keys ask for opens anew, to take the focus. -->
+  {#key card.focus ? card : 'pointer'}
+    <BlameCard
+      repoId={found.repo.id}
+      commit={card.commit}
+      anchor={card.anchor}
+      focus={card.focus}
+      bind:open={cardOpen}
+      onpointerenter={stop}
+      onpointerleave={leave}
+    />
+  {/key}
 {/if}

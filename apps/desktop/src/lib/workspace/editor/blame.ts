@@ -2,10 +2,12 @@
 // word and the age on the first line of each run of one commit. Each mark sits at the start of its
 // line and follows the edits; a line whose text is no longer what git blamed says nothing, as one
 // that is not committed. Its card and the way to the commit are the host's
-// (components/file/FileBlame.svelte): the pointer over a mark, and a click on one, are told to it.
+// (components/file/FileBlame.svelte): the pointer over a mark, a click on one, and the keys' way
+// (the text's menu asks for the commit of the caret's line) are told to it.
 
 import {
   Compartment,
+  Facet,
   Prec,
   type Range,
   RangeSet,
@@ -23,12 +25,17 @@ import { EDGE_PX } from './theme';
 /** Blame's extensions, in a compartment of the registry (setup.ts): empty while the tab is in Edit. */
 export const blameSlot = new Compartment();
 
-/** What the host does with the pointer at a line's mark, and with a click on one. */
+/** What the host does with the pointer at a line's mark, with a click on one, and with the keys. */
 export interface BlameHooks {
   enter(commit: BlameCommit, at: HTMLElement): void;
   leave(): void;
   open(commit: BlameCommit, at: HTMLElement): void;
+  /** The commit's card, hanging at `at`, with the focus in it. */
+  show(commit: BlameCommit, at: HTMLElement): void;
 }
+
+/** The hooks of the gutter the text has, for what the keys ask of it. */
+const hooksOf = Facet.define<BlameHooks, BlameHooks | null>({ combine: (all) => all[0] ?? null });
 
 /** A line of the text git blamed, at its line in the editor's text (1-based). */
 export interface BlamedLine {
@@ -160,6 +167,7 @@ const theme = EditorView.theme({
 export function blameGutter(hooks: BlameHooks): Extension {
   return [
     blamed,
+    hooksOf.of(hooks),
     theme,
     Prec.highest(
       gutter({
@@ -188,3 +196,21 @@ export const blameLines = (lines: readonly BlamedLine[], now: number) => setLine
 
 /** The ages count to this. */
 export const blameNow = (now: number) => setNow.of(now);
+
+/** The commit of the caret's line, where Blame tells one; null in Edit and on a line it does not. */
+export function caretCommit(state: EditorState): BlameCommit | null {
+  const value = state.field(blamed, false);
+  if (!value || !state.facet(hooksOf)) return null;
+  return commitAt(state, value, state.selection.main.head);
+}
+
+/** The card of the caret's line's commit, with the focus in it: what a mark offers, by the keys. */
+export function showCaretCommit(view: EditorView): boolean {
+  const hooks = view.state.facet(hooksOf);
+  const commit = caretCommit(view.state);
+  if (!hooks || !commit) return false;
+  const { node } = view.domAtPos(view.state.doc.lineAt(view.state.selection.main.head).from);
+  const line = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('.cm-line');
+  hooks.show(commit, line ?? view.contentDOM);
+  return true;
+}
