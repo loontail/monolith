@@ -8,7 +8,7 @@ import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { AccountLook, AccountPlan, LinkEnd, ProfileView, SignInState } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
-import { fail, later, ok, wait, type MockArea } from './registry';
+import { fail, later, ok, okData, wait, type MockArea } from './registry';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -68,6 +68,8 @@ export function mockView(
     plan: null,
     glyph: 'initial',
     continueTo: [],
+    email: null,
+    organization: null,
     ...extra,
   };
 }
@@ -114,6 +116,7 @@ function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number):
   if (flags.has('acc-expiring')) Object.assign(over, { loginExpiresAt: now + 8 * DAY });
   if (flags.has('acc-nodate')) Object.assign(over, { loginExpiresAt: null });
   if (flags.has('acc-noplan')) Object.assign(over, { plan: null });
+  if (flags.has('acc-nofacts')) Object.assign(over, { email: null, organization: null });
   if (flags.has('acc-running')) Object.assign(over, { runningSessions: 2 });
   if (flags.has('acc-same') && list[1]) Object.assign(over, { sameAccountAs: [list[1].profile.id] });
   let profile = first.profile;
@@ -196,6 +199,8 @@ export const accounts: MockArea = {
     'acc-expiring': "the first account's sign-in ends soon",
     'acc-nodate': "no date of the first account's sign-in is known",
     'acc-noplan': "the first account's plan is not known",
+    'acc-nofacts': "the first account's e-mail and organization are not known in this run",
+    'acc-folder-fails': "an account's folder cannot be opened",
     'acc-running': 'two chats of the first account run',
     'acc-same': 'the first two accounts are one sign-in',
     'acc-long': 'the first account has a long name',
@@ -226,6 +231,21 @@ export const accounts: MockArea = {
   reference: (world) => {
     world.views = flagged(world.views, world.flags, world.now);
   },
+  api: (world) => ({
+    // The file manager opens beside the app; nothing of the folder is read.
+    profileOpenFolder: async (profileId) => {
+      await wait(150);
+      const view = world.viewOf(profileId);
+      const error = (kind: 'notFound' | 'platform', code: string | null, message: string) => ({
+        status: 'error' as const,
+        error: { kind, code, message },
+      });
+      if (!view) return error('notFound', null, 'No such account.');
+      if (world.flags.has('acc-folder-fails'))
+        return error('platform', 'notShown', 'the folder could not be opened');
+      return okData(null);
+    },
+  }),
   runtime: (world) => {
     const handlers = new Set<(id: string) => void>();
     const changed = (id: string) => handlers.forEach((handler) => handler(id));
@@ -242,7 +262,13 @@ export const accounts: MockArea = {
         ? fail('stillSignedIn', 'Claude Code still reports a sign-in after signing out')
         : null;
     const signedIn = (id: string): Partial<ProfileView> => {
-      const { label, color } = world.viewOf(id)?.profile ?? { label: '', color: '' };
+      const view = world.viewOf(id);
+      const { label, color } = view?.profile ?? { label: '', color: '' };
+      // What the CLI's `auth status` says of it; with `acc-nofacts` it says nothing.
+      const name = label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gu, '.')
+        .replace(/^\.|\.$/gu, '');
       return {
         signIn: 'signedIn',
         wrongKind: false,
@@ -250,6 +276,8 @@ export const accounts: MockArea = {
         pendingIdentity: null,
         loginExpiresAt: world.now + 33 * DAY,
         profile: mockProfile(id, label, color, true, world.now),
+        email: view?.email ?? (world.flags.has('acc-nofacts') ? null : `${name || 'account'}@example.com`),
+        organization: view?.organization ?? null,
       };
     };
     /** The link in progress. */

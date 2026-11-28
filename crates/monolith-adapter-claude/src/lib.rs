@@ -7,6 +7,7 @@
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
+//! - [`facts`]: an account's e-mail and organization name from `auth status`, in memory only.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, `--settings` file).
 //! - [`choices`]: a chat's extension choices as settings keys and a live map.
 //! - [`command_line`]: what of an MCP server's or a hook's command line may be shown.
@@ -70,6 +71,7 @@ pub mod extcli;
 pub mod extfiles;
 pub mod extmcp;
 pub mod extprobe;
+pub mod facts;
 pub mod hooks_config;
 pub mod hub;
 pub mod identity;

@@ -4,7 +4,9 @@
 //!   the user completes every screen there. When it ends (or on "Check sign-in"),
 //!   `claude auth status` decides: claude.ai in the account's folder records the identity
 //!   pin (method, organization, salted e-mail hash; never the e-mail), the plan's word and the
-//!   expiry.
+//!   expiry. The e-mail and the organization's name it reports are shown on the account's page
+//!   from memory only (`facts`): a check or a launch that saw the account's own sign-in keeps
+//!   them until the next one, a sign-out or another account forgets them.
 //! - Sign out and remove: on the user's click. With `stopChats` the account's chats end on that
 //!   click, under the operation's guard and only once nothing else refuses it (no chat is stopped
 //!   for a sign-out that cannot happen). Removing an account signs it out, then deletes the
@@ -105,6 +107,11 @@ pub struct ProfileView {
     /// An organization's account: the accounts its chats may continue in (the user's switches);
     /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
+    /// The account's e-mail as `auth status` reported it in this run, while it is signed in;
+    /// never stored.
+    pub email: Option<String>,
+    /// Its organization's name, likewise.
+    pub organization: Option<String>,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -138,6 +145,10 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
     } else {
         SignInState::NeedsSignIn
     });
+    let facts = (sign_in == SignInState::SignedIn && st.removed_at.is_none())
+        .then(|| rt.adapter.account_facts().get(&profile.id))
+        .flatten()
+        .unwrap_or_default();
     ProfileView {
         sign_in,
         message: st.message,
@@ -152,6 +163,8 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         glyph: meta.glyph().to_string(),
         plan: meta.plan,
         continue_to: crate::sessions::continue_in::continue_to(rt, &profile.id),
+        email: facts.email,
+        organization: facts.organization,
         profile,
     }
 }
@@ -220,6 +233,12 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     }
     db.upsert_profile(&profile)?;
     save_state(rt, &profile.id, &st)?;
+    // What it said of the account is shown only where that is the account's own sign-in.
+    if st.sign_in == Some(SignInState::SignedIn) {
+        rt.adapter.account_facts().record(&profile.id, check.facts.clone());
+    } else {
+        rt.adapter.account_facts().forget(&profile.id);
+    }
     if st.sign_in == Some(SignInState::SignedIn)
         && let Some(plan) = &check.status.plan
     {
@@ -618,6 +637,7 @@ async fn logout_profile(rt: &Arc<Runtime>, profile: Profile, _op: OpGuard) -> Re
             st.sign_in = Some(SignInState::SignedOut);
             st.message = None;
             st.login_expires_at = None;
+            rt2.adapter.account_facts().forget(&profile_id);
         }
         save_state(&rt2, &profile_id, &st)?;
         rt2.account_events.account(&profile_id);
@@ -689,6 +709,7 @@ async fn remove_profile(rt: &Arc<Runtime>, by: UserAction, profile: Profile, op:
             ..SessionFilter::default()
         })?;
         crate::accounts::forget_account(&rt2, &profile_id, !sessions.is_empty())?;
+        rt2.adapter.account_facts().forget(&profile_id);
         if sessions.is_empty() {
             db.delete_profile(&profile_id)?;
             crate::attachments::remove_profile(&rt2.adapter.config().paths, &profile_id);
@@ -713,6 +734,7 @@ async fn remove_profile(rt: &Arc<Runtime>, by: UserAction, profile: Profile, op:
 
 #[cfg(test)]
 mod tests {
+    use monolith_adapter_claude::facts::AccountFacts;
     use monolith_adapter_claude::identity::PinMismatch;
     use monolith_core::{AuthStatus, IdentityPin, ProviderId};
 
@@ -765,6 +787,7 @@ mod tests {
             },
             verdict: SignInVerdict::Changed(PinMismatch::Account { reported: true }),
             pin: Some(to),
+            facts: AccountFacts { email: Some("other@example.invalid".into()), organization: None },
         }
     }
 
@@ -780,6 +803,7 @@ mod tests {
             },
             verdict: SignInVerdict::SignedIn,
             pin: Some(pin("o1", "h1")),
+            facts: AccountFacts { email: Some("a@example.invalid".into()), organization: Some("Example".into()) },
         }
     }
 
@@ -812,6 +836,33 @@ mod tests {
         apply_check(&rt, &id, &out, None).unwrap();
         assert!(!note_credential_expiry(&rt, &id, Timestamp(7_000)));
         assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+    }
+
+    /// The e-mail and the organization a check saw are shown while the account is signed in as
+    /// itself, from memory: never stored, gone once another account or none answers.
+    #[test]
+    fn the_account_facts_are_shown_only_for_its_own_sign_in() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", Some(pin("o1", "h1")))).unwrap();
+        let facts = |rt: &Runtime| {
+            let v = view_of(rt, &id).unwrap();
+            (v.email, v.organization)
+        };
+        assert_eq!(facts(&rt), (None, None), "nothing asked yet");
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
+        assert_eq!(facts(&rt), (Some("a@example.invalid".into()), Some("Example".into())));
+        let stored = serde_json::to_string(&rt.store.setting_get(&state_key(&id)).unwrap()).unwrap();
+        assert!(!stored.contains("example.invalid") && !stored.contains("Example"), "{stored}");
+
+        // Another account answers: its e-mail is not this one's.
+        apply_check(&rt, &id, &changed(pin("o1", "h2")), None).unwrap();
+        assert_eq!(facts(&rt), (None, None));
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
+        let mut out = signed_in(None);
+        out.verdict = SignInVerdict::NotSignedIn;
+        apply_check(&rt, &id, &out, None).unwrap();
+        assert_eq!(facts(&rt), (None, None), "signed out");
     }
 
     /// Accepting a changed identity needs the fingerprint of the account

@@ -8,7 +8,13 @@
 // ("Resets on Friday"). Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { AccountPlan, InteractionRequest, PlanWindow, TaskOutputView } from '$lib/runtime/types';
+import type {
+  AccountPlan,
+  InteractionRequest,
+  PlanWindow,
+  ProfileView,
+  TaskOutputView,
+} from '$lib/runtime/types';
 import { rememberFile } from '$lib/workspace/quickOpen';
 import { ui } from '$lib/stores';
 import { mockProfile, mockView, PLAN } from './accounts';
@@ -121,12 +127,26 @@ function accounts(world: MockWorld): void {
     at.setHours(12, 0, 0, 0);
     return at.getTime() + 3 * DAY;
   };
-  const view = (id: string, label: string, color: string, plan: AccountPlan, loginExpiresAt: number) =>
-    mockView(mockProfile(id, label, color, true, now), 'signedIn', now, { plan, loginExpiresAt });
+  const view = (
+    id: string,
+    label: string,
+    color: string,
+    plan: AccountPlan,
+    loginExpiresAt: number,
+    facts: Pick<ProfileView, 'email' | 'organization'>,
+  ) =>
+    mockView(mockProfile(id, label, color, true, now), 'signedIn', now, { plan, loginExpiresAt, ...facts });
   world.views = [
-    view(ACCOUNT.P, 'Claude Personal', '#8457c9', PLAN.max, until(11, 24)),
-    view(ACCOUNT.W, 'Claude Work', '#2f6fd0', PLAN.team, until(11, 30)),
-    view(ACCOUNT.C, 'Claude Client', '#12877d', PLAN.pro, until(12, 3)),
+    view(ACCOUNT.P, 'Claude Personal', '#8457c9', PLAN.max, until(11, 24), {
+      email: 'polina@example.com',
+      organization: 'Polina’s Organization',
+    }),
+    view(ACCOUNT.W, 'Claude Work', '#2f6fd0', PLAN.team, until(11, 30), {
+      email: 'polina@atlas.example.com',
+      organization: 'Atlas Labs',
+    }),
+    // Not asked yet in this run: nothing is known of it but its plan.
+    view(ACCOUNT.C, 'Claude Client', '#12877d', PLAN.pro, until(12, 3), { email: null, organization: null }),
   ];
   world.limits.set(ACCOUNT.P, limits(now, [38, next(now, 22, 10)], [91, friday(now)]));
   world.limits.set(ACCOUNT.W, limits(now, [100, next(now, 21, 0)], [34, next(now, 9, 0) + 3 * DAY]));

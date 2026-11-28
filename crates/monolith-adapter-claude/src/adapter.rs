@@ -34,6 +34,7 @@ use crate::auth::{self, AuthError, IdentityMismatch};
 use crate::console::{self, ConptyPreference, ConsoleInfo};
 use crate::detect::{self, DetectError, Detector, GATE, Version};
 use crate::env::{self, BridgeEnv, ChildEnv, ChildEnvSpec, EnvError, ProfileEnv};
+use crate::facts::{AccountFacts, FactsMemory};
 use crate::hub::BridgeHub;
 use crate::identity::{self, ObservedIdentity, PinMismatch};
 use crate::locks::{CliHold, CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
@@ -327,6 +328,9 @@ pub struct ClaudeAdapter {
     pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
     /// What a folder's Git profile changes in a chat's environment; asked at every launch.
     tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
+    /// Each account's e-mail and organization name, from the last `auth status` that saw its own
+    /// sign-in in this run ([`crate::facts`]).
+    account_facts: FactsMemory,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -370,7 +374,14 @@ impl ClaudeAdapter {
             mcp_shown: crate::extmcp::ShownPlans::default(),
             settings_locks: crate::settings_edit::SettingsLocks::default(),
             tool_env: std::sync::RwLock::new(None),
+            account_facts: FactsMemory::default(),
         }
+    }
+
+    /// Each account's e-mail and organization name of this run, as its launches and sign-in checks
+    /// saw them (memory only).
+    pub fn account_facts(&self) -> &FactsMemory {
+        &self.account_facts
     }
 
     /// Where the changes of a folder's Git profile come from, for every later launch.
@@ -904,10 +915,11 @@ impl ClaudeAdapter {
             .map_err(|e| AdapterError::Io(e.to_string()))?;
 
         // The identity check, with the exact spawn environment and cwd.
-        let observed = self.observe_identity(&cli.exe, &child_env, &cwd, &cli_hold).await?;
+        let (observed, facts) = self.observe_identity(&cli.exe, &child_env, &cwd, &cli_hold).await?;
         let expected = profile.home_dir.clone().unwrap_or_else(|| pin.config_directory.clone());
         auth::check_identity(&observed.status, Some(&expected))?;
         identity::check_pin(&pin, &observed)?;
+        self.account_facts.record(&profile.id, facts);
 
         Ok(Prepared {
             hub,
@@ -944,15 +956,16 @@ impl ClaudeAdapter {
         Ok(CliHold::new(guard))
     }
 
-    /// `auth status` with `env` in `cwd` while `hold` is held, the e-mail hashed at once.
-    /// A command that outlives `auth_timeout` keeps the lock until it exits.
+    /// `auth status` with `env` in `cwd` while `hold` is held, the e-mail hashed at once, and
+    /// what it says to show of the account. A command that outlives `auth_timeout` keeps the lock
+    /// until it exits.
     pub(crate) async fn observe_identity(
         &self,
         exe: &Path,
         env: &ChildEnv,
         cwd: &Path,
         hold: &CliHold,
-    ) -> Result<ObservedIdentity, AdapterError> {
+    ) -> Result<(ObservedIdentity, AccountFacts), AdapterError> {
         let runner = Arc::clone(&self.runner);
         let (exe, env, cwd) = (exe.to_path_buf(), env.clone(), cwd.to_path_buf());
         let salt = self.config.identity_salt.clone().map_err(AdapterError::IdentityUnavailable)?;
@@ -963,7 +976,7 @@ impl ClaudeAdapter {
             })
             .await,
         )??;
-        Ok(ObservedIdentity::from_report(report, &salt))
+        Ok(ObservedIdentity::with_facts(report, &salt))
     }
 }
 

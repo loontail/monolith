@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::adapter::{AdapterError, ClaudeAdapter};
 use crate::auth::{self, IdentityMismatch};
 use crate::detect::path_inside;
+use crate::facts::AccountFacts;
 use crate::identity::{self, PinMismatch};
 use crate::profiles::{self, LOGIN_FOLDER};
 use crate::runner::RunRequest;
@@ -71,6 +72,9 @@ pub struct SignInCheck {
     /// `Changed`); the caller stores it for `SignedIn`, and for `Changed` only after the
     /// user confirmed the new account.
     pub pin: Option<IdentityPin>,
+    /// What the check said of the account, to show; the caller keeps it
+    /// ([`ClaudeAdapter::account_facts`]) only where the account is its own.
+    pub facts: AccountFacts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -330,14 +334,14 @@ impl ClaudeAdapter {
         let env = self.profile_env(profile)?;
         let cwd = self.login_dir(&profile.id)?;
         let hold = self.cli_lock(&profile.id).await?;
-        let observed = self.observe_identity(&cli.exe, &env, &cwd, &hold).await?;
+        let (observed, facts) = self.observe_identity(&cli.exe, &env, &cwd, &hold).await?;
         drop(hold);
         let expected = profile
             .home_dir
             .clone()
             .or_else(|| profile.identity_pin.as_ref().map(|p| p.config_directory.clone()))
             .or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)));
-        Ok(verdict(&observed, expected.as_deref(), profile.identity_pin.as_ref()))
+        Ok(SignInCheck { facts, ..verdict(&observed, expected.as_deref(), profile.identity_pin.as_ref()) })
     }
 
     /// `claude auth logout` with the profile's environment, on the user's click, then
@@ -441,21 +445,21 @@ fn verdict(
 ) -> SignInCheck {
     let status = observed.status.clone();
     if !status.logged_in {
-        return SignInCheck { status, verdict: SignInVerdict::NotSignedIn, pin: None };
+        return SignInCheck { status, verdict: SignInVerdict::NotSignedIn, pin: None, facts: AccountFacts::default() };
     }
     if let Err(m) = auth::check_identity(&status, expected_dir) {
         let verdict = match m {
             IdentityMismatch::NotLoggedIn => SignInVerdict::NotSignedIn,
             other => SignInVerdict::Mismatch(other),
         };
-        return SignInCheck { status, verdict, pin: None };
+        return SignInCheck { status, verdict, pin: None, facts: AccountFacts::default() };
     }
     let fresh = observed.pin(crate::session::now());
     let verdict = match pin.map(|p| identity::check_pin(p, observed)) {
         Some(Err(m)) => SignInVerdict::Changed(m),
         _ => SignInVerdict::SignedIn,
     };
-    SignInCheck { status, verdict, pin: Some(fresh) }
+    SignInCheck { status, verdict, pin: Some(fresh), facts: AccountFacts::default() }
 }
 
 /// How the no-console sign-in runs: `claude auth login` on pipes in a kill-on-close job

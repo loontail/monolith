@@ -28,6 +28,7 @@ export type Api = Pick<
   | 'openLogsFolder'
   | 'openDataFolder'
   | 'openLicenses'
+  | 'profileOpenFolder'
   | 'pickFolder'
   | 'programsStatus'
   | 'appUpdateCheck'
