@@ -4,7 +4,7 @@
   // model decides once it said it. Where it cannot be had it stays in the row, off, and says why; a
   // pick of it is never shown as on there, but its ring holds a dot and a click takes the pick back,
   // so it does not come on unseen with a model that has it. Its tooltip says what it does. A narrow
-  // row keeps its ring only.
+  // row keeps its ring and a short name ("Ultra"); the whole name stays for the reader and the tooltip.
   import { Plate, Tip } from '$lib/components/ui';
   import { ultracodeBlock } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -77,12 +77,12 @@
       {why}
       {disabled}
       {later}
-      {compact}
       busy={pending}
+      aria-label={compact ? t('effort.ultracode') : undefined}
       data-chip="ultracode"
       onclick={() => onpick({ effort, ultracode: !ultracode })}
     >
-      {t('effort.ultracode')}
+      {compact ? t('effort.ultracode.short') : t('effort.ultracode')}
     </Plate>
   {/snippet}
 </Tip>

@@ -346,6 +346,7 @@
           open={r.open}
           opens={r.opens}
           since={r.since}
+          tokens={session.timeline.output.tokens}
           movable={movable(current)}
           onToggle={() => toggle(r, r.members)}
         />

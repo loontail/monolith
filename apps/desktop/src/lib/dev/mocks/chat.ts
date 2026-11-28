@@ -341,25 +341,37 @@ const REPLY_PLAN = [
   'I’ll start with the move, since it is safe on its own.',
 ].join('\n');
 
+/** The new test the `live-tool` turn writes: about 5 KB of input, streamed. */
+const CLAMP_TEST = Array.from(
+  { length: 60 },
+  (_, i) =>
+    `#[test]\nfn clamps_size_${i}() {\n    assert_eq!(clamp(${i * 40}, ${i * 20}), (${Math.min(i * 40, 1000)}, ${Math.min(i * 20, 500)}));\n}\n`,
+).join('\n');
+
 /** What the mock streams after the user sends a message. */
 export function reply(id: string, n: number, text: string, opts: { slow?: boolean } = {}): Script {
   const s = new Script(`${id}-r${n}`);
   s.status('working', 20);
+  // Each API response ends with its exact output; the one that streams counts as it goes.
   s.thinkingLive(
     `The user asked: “${text.slice(0, 80)}”. I should look at the handler first, then decide whether the parsing belongs in its own function.`,
     opts.slow ? 6000 : 1600,
     opts.slow ? 1840 : 620,
   );
-  s.output(opts.slow ? 1840 : 620);
+  s.output(opts.slow ? 1910 : 680);
   s.todos([
     ['Read the status-line handler', 'Reading the status-line handler', 'in_progress'],
     ['Move the parsing into parse_status', 'Moving the parsing into parse_status', 'pending'],
     ['Add a case for rate_limits', 'Adding a case for rate_limits', 'pending'],
     ['Run the status-line tests', 'Running the status-line tests', 'pending'],
   ]);
-  s.tool('Read', 'read', { file_path: p('apps/desktop/src-tauri/src/statusline.rs') }, '…', { ms: 260 });
+  s.tool('Read', 'read', { file_path: p('apps/desktop/src-tauri/src/statusline.rs') }, '…', {
+    ms: 260,
+    output: 84,
+  });
   s.tool('Grep', 'search', { pattern: 'rate_limits' }, 'src\\statusline.rs:40:\nsrc\\mapper.rs:512:', {
     ms: 220,
+    output: 76,
   });
   s.todos([
     ['Read the status-line handler', 'Reading the status-line handler', 'completed'],
@@ -368,7 +380,7 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
     ['Run the status-line tests', 'Running the status-line tests', 'pending'],
   ]);
   s.text(REPLY_PLAN, { stream: true, pace: opts.slow ? 70 : 18 });
-  s.output(opts.slow ? 2410 : 1190);
+  s.output(opts.slow ? 290 : 270);
   s.tool(
     'Edit',
     'edit',
@@ -378,14 +390,14 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
       new_string: 'let status = parse_status(&raw)?;\nroute(status)',
     },
     'The file was updated.',
-    { ms: 300 },
+    { ms: 300, output: 142, inputMs: 400 },
   );
   s.tool(
     'Bash',
     'bash',
     { command: 'cargo test -p monolith-desktop statusline' },
     'test result: ok. 12 passed; 0 failed',
-    { ms: 1400 },
+    { ms: 1400, output: 71 },
   );
   s.todos([
     ['Read the status-line handler', 'Reading the status-line handler', 'completed'],
@@ -394,8 +406,8 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
     ['Run the status-line tests', 'Running the status-line tests', 'completed'],
   ]);
   s.text('The parsing now lives in `parse_status`, and all 12 status-line tests pass.', { stream: true });
-  s.output(opts.slow ? 2560 : 1340);
-  s.turn(9_400, 1_220, 640, 22_000, 0.07);
+  s.output(22);
+  s.turn(9_400, 1_220, opts.slow ? 2595 : 1345, 22_000, 0.07);
   s.status('idle', 20);
   return s;
 }
@@ -422,6 +434,8 @@ export const chat: MockArea = {
     starting: 'm1 has just started (no init event yet)',
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
+    'live-tool':
+      'm1 thinks, writes a file and runs a long command when opened (the live line counts what it wrote)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
     'attach-failed':
       "m1's events (with ref: the working chat's) cannot be read at first (CU-20: the tail offers Reload)",
@@ -525,6 +539,26 @@ export const chat: MockArea = {
       s.emit('statusChanged', { state: 'working' });
       const think = new Script('m1-think').thinkingLive('', 60_000, 18_000);
       s.play(think);
+    }
+    if (f.has('live-tool')) {
+      s.emit(
+        'userPrompt',
+        { text: 'Add a test for the clamp and run the PTY tests.', attachments: [] },
+        { itemId: 'm1-tool' },
+      );
+      s.emit('statusChanged', { state: 'working' });
+      const run = new Script('m1-tool').thinkingLive('', 1_200, 300, 60);
+      run.output(338);
+      run.tool(
+        'Write',
+        'write',
+        { file_path: p('crates/monolith-pty/tests/clamp.rs'), content: CLAMP_TEST },
+        'The file was written.',
+        { ms: 200, output: 1_626, inputMs: 1_600 },
+      );
+      // The command runs on: the count stays while it does.
+      run.tool('Bash', 'bash', { command: 'cargo test -p monolith-pty' }, null, { output: 64 });
+      s.play(run);
     }
     if (f.has('perf')) {
       s.emit('userPrompt', { text: 'Stream something long.', attachments: [] }, { itemId: 'm1-perf' });

@@ -99,6 +99,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'effort.capped': '{level}, capped',
   'effort.wait': 'One moment: the last change is being applied',
   'effort.ultracode': 'Ultracode',
+  'effort.ultracode.short': 'Ultra',
   'effort.ultracode.hint': 'Plans big tasks as workflows',
   'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',
   'effort.ultracode.off': 'Not available for this model',

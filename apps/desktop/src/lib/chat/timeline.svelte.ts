@@ -30,6 +30,7 @@ import { ChatTokens, type AgentStand } from '$lib/usage/chatTokens.svelte';
 import type { ModelUsage } from '$lib/usage/tokens';
 import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
+import { TurnOutput } from './output.svelte';
 import { toolDiffs, type ToolPhase } from './tools';
 import { turnFiles, type TurnFile } from './turnFiles';
 
@@ -344,13 +345,17 @@ export type NoticeKind =
   | 'compacted'
   /** The model refused; with `model`, that one answered instead. */
   | 'refusal'
-  /** What the runtime did to the chat: approvals are asked again. */
+  /** The runtime closed the chat's process (a restart, room for another chat): approvals are asked again. */
   | 'restart';
 
-/** The notices of the runtime that are lines of the conversation; all others are rows of the log. */
+/**
+ * The notices of the runtime that are lines of the conversation, for what they mean to the user alone
+ * (approvals are asked again); what the runtime did and why is the Context Log's. All other notices
+ * are rows of the log only.
+ */
 const RESTARTS: ReadonlySet<string> = new Set(['toolsRestart', 'bypassRestart', 'chatEvicted']);
 
-/** A notice of the runtime the conversation shows as a line of its own (the Context Log leaves it out). */
+/** A notice of the runtime the conversation shows as a line of its own. */
 export const inConversation = (code: string | null): boolean => code !== null && RESTARTS.has(code);
 
 export class NoticeItem {
@@ -424,6 +429,15 @@ export interface PlanDoc {
   requestId: string | null;
 }
 
+/** About how many characters a call's input is as the model wrote it (its JSON). */
+function inputSize(input: Value): number {
+  try {
+    return JSON.stringify(input)?.length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** The plan text of an ExitPlanMode input, or null. */
 function planOf(input: Value | undefined): string | null {
   const f = input !== null && typeof input === 'object' && !Array.isArray(input) ? input : null;
@@ -472,6 +486,8 @@ export class ChatTimeline {
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
   /** What the conversation used, by model, the running turn and its agents included. */
   readonly tokens = new ChatTokens();
+  /** What the model wrote in the turn that runs (the live line's `↓ tokens`). */
+  readonly output = new TurnOutput();
   /** The latest context breakdown an open Usage view asked for, with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
@@ -727,6 +743,7 @@ export class ChatTimeline {
 
   /** A turn begins with its user message. */
   #beginTurn(ts: number): void {
+    this.output.reset();
     this.turnOpen = true;
     this.#cliTurn = true;
     this.#lastStep = ts;
@@ -763,6 +780,7 @@ export class ChatTimeline {
     // A turn the CLI started itself opens without a user message: its report counts it.
     if (reported || this.turnOpen) this.#turns += 1;
     this.#ended = this.#turns;
+    this.output.reset();
     this.turnOpen = false;
     this.#cliTurn = false;
     this.compacting = false;
@@ -794,6 +812,10 @@ export class ChatTimeline {
         local.itemId = e.itemId;
         this.#byItemId.set(e.itemId, local);
       }
+      // Its images as the runtime stored them, in order: the preview shows on, the original is kept.
+      const stored = e.attachments.filter((a) => a.kind === 'image');
+      const own = local.attachments.filter((a) => a.kind === 'image');
+      own.forEach((a, i) => (a.image ??= stored[i]?.image ?? null));
       if (waiting && !queued) {
         // The runtime started a turn with it after all.
         this.#queued.splice(this.#queued.indexOf(local), 1);
@@ -836,6 +858,7 @@ export class ChatTimeline {
         this.#working = e.state === 'working' || e.state === 'needsYou';
         break;
       case 'thinkingProgress': {
+        if (e.messageId !== null) this.output.thinking(e.messageId, e.blockIndex, e.estimatedTokens);
         if (e.messageId !== null && e.blockIndex !== null) {
           if (this.#byKey.has(`th:${e.messageId}:${e.blockIndex}`)) break;
           // The block began now: it shows at once, timed from here.
@@ -851,6 +874,13 @@ export class ChatTimeline {
       case 'textDelta':
       case 'thinkingDelta': {
         if (e.delta === '') break;
+        if (e.parent === null)
+          this.output.delta(
+            e.type === 'textDelta' ? 'text' : 'thinking',
+            e.messageId,
+            e.blockIndex,
+            e.delta.length,
+          );
         const item = this.#streamed(e.type === 'textDelta' ? 'text' : 'thinking', e, prevTs);
         if (!item.streaming) break; // the final text is in already
         this.#pending.set(item, (this.#pending.get(item) ?? '') + e.delta);
@@ -887,8 +917,7 @@ export class ChatTimeline {
         break;
       }
       case 'notice':
-        if (inConversation(e.code))
-          this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart', e.message));
+        if (inConversation(e.code)) this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart'));
         break;
       case 'refusal':
         this.#append(
@@ -939,6 +968,7 @@ export class ChatTimeline {
       case 'toolInput': {
         // The call's input streams (main conversation, live only): a provisional row with
         // the bytes so far. Agents, plans and questions wait for their call.
+        this.output.toolInput(e.toolUseId, e.messageId, e.bytes);
         if (e.kind === 'task' || e.kind === 'plan' || e.kind === 'question') break;
         const known = this.#byKey.get(e.toolUseId);
         if (!e.started) {
@@ -967,6 +997,8 @@ export class ChatTimeline {
         break;
       }
       case 'toolStarted': {
+        // Its whole input, for a call whose input streamed in a response of the main conversation.
+        if (e.parent === null) this.output.toolInput(e.toolUseId, null, inputSize(e.input));
         const known = this.#byKey.get(e.toolUseId);
         if (known instanceof ToolItem && known.provisional && e.kind !== 'task') {
           // The streamed input is complete: the provisional row becomes the call.
@@ -1157,6 +1189,7 @@ export class ChatTimeline {
           this.#lastStep = e.ts;
           this.#turns += 1;
           this.#ended = this.#turns;
+          this.output.reset();
           break;
         }
         this.#end(
@@ -1208,7 +1241,13 @@ export class ChatTimeline {
         // Each API response of the main conversation: the context ring's figure.
         if (e.contextTokens !== null)
           this.usage = { ...this.usage, contextTokens: e.contextTokens, contextAt: e.ts };
-        if (e.messageId && e.usage) this.tokens.main(e.messageId, e.model, e.usage);
+        if (e.messageId && e.usage) {
+          this.tokens.main(e.messageId, e.model, e.usage);
+          this.output.exact(e.messageId, e.usage.output);
+        }
+        break;
+      case 'outputProgress':
+        this.output.exact(e.messageId, e.outputTokens);
         break;
       case 'agentUsage':
         this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage, e.agentId);
