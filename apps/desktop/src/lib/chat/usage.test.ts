@@ -18,6 +18,7 @@ import { settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chatEvent, type ChatEvent } from './events';
 import { ChatTimeline, TextItem } from './timeline.svelte';
+import type { Spent } from './turns';
 import { CONTEXT_LOW, contextLeft, effortGap } from './usage';
 
 let seq = 0;
@@ -199,18 +200,35 @@ describe('plan limits are the account’s', () => {
 });
 
 describe('the time and tokens of a finished turn', () => {
+  const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
+  const line = (spent: Spent | null) =>
+    render(WorkLine, { props: { word: 'worked', open: false, opens: true, spent, onToggle: () => {} } }).body;
+
   it('stand in its last line of work; no cost, and no setting for one', () => {
-    const line = (spent: { durationMs: number | null; tokens: number } | null) =>
-      render(WorkLine, { props: { word: 'worked', open: false, opens: true, spent, onToggle: () => {} } })
-        .body;
-    const html = line({ durationMs: 94_200, tokens: 48_400 });
+    const html = line({
+      durationMs: 94_200,
+      usage: { ...none, output: 6_000, input: 4_000, cacheWrite: 38_000 },
+    });
     expect(html).toContain('data-work-spent');
-    expect(html).toContain('1m 34s · 48k tokens');
+    expect(html).toContain('1m 34s · ↓ 6k tokens');
     expect(html).not.toContain('$');
     expect('showCostEstimate' in settings).toBe(false);
-    expect(line({ durationMs: null, tokens: 0 })).not.toContain('data-work-spent');
-    expect(line({ durationMs: 8_000, tokens: 0 })).not.toContain('tokens');
+    expect(line({ durationMs: null, usage: none })).not.toContain('data-work-spent');
+    expect(line({ durationMs: 8_000, usage: none })).not.toContain('tokens');
     expect(line(null)).not.toContain('data-work-spent');
+  });
+
+  // The real b1's first turn: the model wrote 246 tokens; the 14k of its cache writes are no output.
+  it('say what the model wrote, as the CLI counts it, and all its responses used in the tooltip', () => {
+    const html = line({
+      durationMs: 2_300,
+      usage: { input: 4, output: 246, cacheRead: 49_009, cacheWrite: 13_942, thinking: 151 },
+    });
+    expect(html).toContain('2s · ↓ 246 tokens');
+    expect(html).not.toContain('14k');
+    expect(html).toContain(
+      'data-tip="Output 246 tokens, 151 of them thinking\nInput 4, cache write 13.9k, cache read 49k"',
+    );
   });
 });
 

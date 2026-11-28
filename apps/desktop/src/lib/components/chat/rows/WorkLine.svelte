@@ -1,14 +1,15 @@
 <script lang="ts">
   // A stretch of work as one line ("Worked"), opened on a click; a turn the CLI began by itself says
   // why ("Continued after Trace how a session starts finished", "Ran on schedule"). The last line of
-  // a finished turn says what the turn took: "Worked 1m 34s · 48k tokens", also folded.
-  import { Pressable } from '$lib/components/ui';
+  // a finished turn says what the turn took: its time and what the model wrote, as the CLI counts it
+  // ("Worked 1m 34s · ↓ 6k tokens"), also folded; its tooltip has all that the turn's responses used.
+  import { Pressable, Tip } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { formatTook } from '$lib/chat/format';
   import type { Spent, WorkWord } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
-  import { kTokens } from '$lib/usage/tokens';
+  import { kTokens1 } from '$lib/usage/tokens';
 
   interface Props {
     word: WorkWord;
@@ -42,17 +43,39 @@
   // No cost: what a subscription bills is not an API price.
   let meta = $derived.by(() => {
     if (!spent) return '';
-    const used = kTokens(spent.tokens);
-    return [formatTook(spent.durationMs), used ? t('work.tokens', { tokens: used }) : '']
+    const output = spent.usage.output;
+    return [formatTook(spent.durationMs), output > 0 ? t('work.tokens', { tokens: kTokens1(output) }) : '']
       .filter(Boolean)
       .join(' · ');
+  });
+  /** Everything the turn's responses used: what they wrote, then what they read. */
+  let used = $derived.by(() => {
+    const u = spent?.usage;
+    if (!u || u.input + u.output + u.cacheRead + u.cacheWrite <= 0) return '';
+    const output = kTokens1(u.output);
+    return [
+      u.thinking > 0
+        ? t('work.spent.outputThinking', { output, thinking: kTokens1(u.thinking) })
+        : t('work.spent.output', { output }),
+      t('work.spent.input', {
+        input: kTokens1(u.input),
+        cacheWrite: kTokens1(u.cacheWrite),
+        cacheRead: kTokens1(u.cacheRead),
+      }),
+    ].join('\n');
   });
 </script>
 
 {#snippet words()}
   <Check size={16} class="shrink-0" />
   <span class="min-w-0 truncate">{says}</span>
-  {#if meta}<span class="shrink-0 text-faint tabular-nums" data-work-spent>{meta}</span>{/if}
+  {#if meta}
+    <Tip text={used} lines>
+      {#snippet children({ props })}
+        <span {...props} class="shrink-0 text-faint tabular-nums" data-work-spent>{meta}</span>
+      {/snippet}
+    </Tip>
+  {/if}
 {/snippet}
 
 {#if opens}
