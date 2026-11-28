@@ -180,11 +180,11 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 - Forbidden settings keys: `plugin::FORBIDDEN_SETTINGS_KEYS` must contain every name of `$script:ForbiddenSettingsKeys` in `scripts/lib/MonolithDev.psm1` (`the_allowlist_and_the_dev_scripts_guard_agree`).
 - Env strip lists: `adapter/env.rs`/`plugin.rs` constants and psm1 `$script:RemovePrefixes`, `RemoveNames`, `KeepFromBase`, `NeverSet`, `ParentMarkers`, `ProviderGuardNames` (no test; by hand).
-- CLI gate: `detect::GATE`, psm1 `$script:GateVersion`, fake-claude `FAKE_CLAUDE_VERSION` default (`src/knobs.rs`, at or above the gate).
+- CLI gate: `detect::GATE`, psm1 `$script:GateVersion`, fake-claude `FAKE_CLAUDE_VERSION` default (`src/knobs.rs`, `src/session.rs` `DEFAULT_VERSION`, at or above the gate and the newest `fixtures/claude/<v>`: `the_fake_is_the_version_of_the_newest_recordings`), the mocks' `MOCK_CLI_VERSION` (`ui/dev/mocks/world.ts`).
 - Shared fixtures: `fixtures/unicode/hidden-chars.json` (`stream::hidden`, `HIDDEN_RANGES` in `ui/cards/visibleText.ts`, `app/sessions/export.rs`); `fixtures/accounts/labels.json` (`signin::check_label`, `labelProblem` in `ui/accounts/names.ts`); `fixtures/browser/input-kinds.json` (`policy::input_kind`, `inputKind` in `ui/browser/model.ts`).
 - New app host or protocol: `monolith_browser::policy::APP_HOSTS` and the CSP in `tauri.conf.json`.
 - Failure causes: `stream/failure.rs` and `FAIL_CAUSES` (`ui/chat/events/conversation.ts`) + `lineOf` (`ui/chat/failure.ts`).
-- New event kind: `EventKind` + `persistence()` row + area parser in `ui/chat/events/` + its union variant (+ conformance tables if fake-claude differs).
+- New event kind: `EventKind` + `persistence()` row + area parser in `ui/chat/events/` + its union variant (+ conformance tables if fake-claude differs; in the mocks only with a `MOCK_ONLY` entry until a recording has it, `ui/dev/mocks/conformance.test.ts`).
 - Bindable keys: `BindableId` (`ui/keys/actions.ts`) and `BINDABLE` in `app/settings.rs` (`the_bindable_actions_are_the_ones_of_the_ui`).
 - Look: `ui/theme.svelte.ts` (families, defaults, `LOOK_KEY`), `--ground` in `src/styles/tokens.css`, `app/look.rs` (`fonts_grounds_and_defaults_are_the_ones_of_the_ui`), lists in `app/settings.rs`.
 - Signs of accounts and browser profiles: `monolith_core::mark::GLYPHS` and `MARK_GLYPHS` (`ui/identity.ts`; drawings `ui/components/ui/glyphs.ts`, names `ui/glyphNames.ts`), test `the_signs_are_the_ones_the_ui_draws` (`app/accounts.rs`). Account colours: `accounts::COLORS` and `AVATAR_COLORS`.

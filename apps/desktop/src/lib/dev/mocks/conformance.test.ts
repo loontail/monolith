@@ -33,7 +33,7 @@ import {
   type ShapeJson,
 } from '../shapes';
 import { FLAGS, MOCK_AREAS } from './areas';
-import { MockWorld } from './world';
+import { MOCK_CLI_VERSION, MockWorld } from './world';
 
 interface ShapesFile {
   version: string;
@@ -618,6 +618,10 @@ describe('the dev mocks send what the real CLI sends', () => {
     const gaps = rhythmGaps();
     expect([...gaps].filter((g) => !(g in RHYTHM))).toEqual([]);
     expect(Object.keys(RHYTHM).filter((g) => !gaps.has(g))).toEqual([]);
+  });
+
+  it('runs the CLI version of the newest recordings', () => {
+    expect(MOCK_CLI_VERSION).toBe(real.version);
   });
 
   it('names a capture scenario for what has no real sample yet', () => {
