@@ -710,9 +710,8 @@ describe('the composer box', () => {
     expect(markup).toMatch(/<textarea[^>]*aria-label="Message"/u);
     expect(markup).toContain('placeholder="Reply…"');
     expect(markup).toMatch(/aria-label="Attach"/u);
-    // One line of text in a chat, three in New chat.
+    // One line of text, in a chat as in New chat.
     expect(markup).toContain('min-height: 20px');
-    expect(show(PromptBox, { ...props, tall: true })).toContain('min-height: 54px');
   });
 
   it('Esc cancels a title edit and the blur after it saves nothing', () => {

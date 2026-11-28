@@ -39,7 +39,6 @@
     loading = false,
     failed = null,
     disabled = false,
-    side = 'top',
     effort = null,
     ultracode = false,
     effective = null,
@@ -66,7 +65,6 @@
     /** Why the catalog could not be read. */
     failed?: string | null;
     disabled?: boolean;
-    side?: 'top' | 'bottom';
     /** The picked level; null is the model's own. */
     effort?: Effort | null;
     /** Ultracode is on: a level the CLI reports as `ultracode` is no cap of the pick. */
@@ -238,7 +236,7 @@
   <Menu.Content
     width={withEffort ? 360 : 300}
     {over}
-    {side}
+    side="top"
     offset={6}
     align="start"
     maxPicks={withEffort ? undefined : 8}

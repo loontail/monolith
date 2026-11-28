@@ -22,7 +22,6 @@
     pending = false,
     later = false,
     disabled = false,
-    side = 'top',
     onpick,
     onbypass,
   }: {
@@ -39,7 +38,6 @@
     pending?: boolean;
     later?: boolean;
     disabled?: boolean;
-    side?: 'top' | 'bottom';
     onpick: (mode: ChatMode) => void;
     /** Bypass while the chat is not opted in: its dialog. */
     onbypass?: () => void;
@@ -103,7 +101,7 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={300} {over} {side} offset={6} align="start" label={t('mode.label')}>
+  <Menu.Content width={300} {over} side="top" offset={6} align="start" label={t('mode.label')}>
     <Menu.Label>{t('mode.label')}</Menu.Label>
     <Menu.Picks value={mode} onchange={pick}>
       {#each PERMISSION_MODES as m (m)}

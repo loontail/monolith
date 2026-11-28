@@ -50,11 +50,9 @@
     files,
     placeholder,
     label,
-    tall = false,
     disabled = false,
     autofocus = false,
     focus = null,
-    lists = 'top',
     commands = null,
     mentions = null,
     queued = false,
@@ -73,16 +71,12 @@
     files: readonly DraftAttachment[];
     placeholder: string;
     label: string;
-    /** New chat's taller box. */
-    tall?: boolean;
     /** The box and its row take nothing (a start on its way, no runtime). */
     disabled?: boolean;
     /** The box takes the focus when it comes, unless something else has it. */
     autofocus?: boolean;
     /** A request for the focus, the caret at a place (Edit of a queued message): taken once. */
     focus?: { caret: number; n: number } | null;
-    /** Where the `/` and `@` lists open: above the box in a chat, below it in New chat when they fit. */
-    lists?: 'top' | 'bottom';
     /** The `/` list; null: none. */
     commands?: Commands | null;
     /** Where the `@` list's matches come from; null: no list. */
@@ -426,7 +420,7 @@
         aria-label={label}
         spellcheck="true"
         {disabled}
-        minHeight={tall ? 54 : 20}
+        minHeight={20}
         maxHeight={203}
         {oninput}
         {onkeydown}
@@ -465,7 +459,7 @@
   <Popover.Content
     label={t('composer.slash')}
     width="anchor"
-    side={lists}
+    side="top"
     offset={6}
     initialFocus="none"
     anchor={card}
@@ -486,7 +480,7 @@
   <Popover.Content
     label={t('composer.mention')}
     width="anchor"
-    side={lists}
+    side="top"
     offset={6}
     initialFocus="none"
     anchor={card}
