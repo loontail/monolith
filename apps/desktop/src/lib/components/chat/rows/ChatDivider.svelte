@@ -15,13 +15,15 @@
     divider: DividerData;
     /** Opens a chat. */
     onOpen: (sessionId: string) => void;
+    /** The name a chat goes by in the window (a fork's "Fork of …"); null: the window has no such chat. */
+    name?: (sessionId: string) => string | null;
     /** Takes the last move back. */
     onUndo?: (() => void) | undefined;
     /** The Undo runs: its button waits, a second click does nothing. */
     undoing?: boolean;
   }
 
-  let { divider, onOpen, onUndo, undoing = false }: Props = $props();
+  let { divider, onOpen, name = () => null, onUndo, undoing = false }: Props = $props();
   const t = i18n.t;
 
   let link = $derived(
@@ -42,10 +44,12 @@
     if (!link) return null;
     const kind = divider.kind === 'branched' || divider.kind === 'handedFrom' ? divider.kind : 'handedOff';
     const [before = '', after = ''] = t(WORDS[kind].key, { title: '\u0000' }).split('\u0000');
+    // A chat the window still has goes by the name its row has; one that is gone, by the title it had.
+    const known = link.id === null ? null : name(link.id);
     return {
       before: before.trimEnd(),
       after: after.trimStart(),
-      title: plainTitle(link.title) || t('shell.tab.new'),
+      title: known || plainTitle(link.title) || t('shell.tab.new'),
       time: WORDS[kind].time ? formatStamp(link.at) : null,
       fork: kind === 'branched',
     };

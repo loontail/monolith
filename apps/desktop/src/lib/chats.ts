@@ -1,7 +1,9 @@
 // Pure helpers for chats (sessions): their states and lists.
 
 import type { ChatMark } from '$lib/attention/marks';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
+import { plainTitle } from '$lib/layout/title';
 
 /**
  * What a chat's state means to the user (ux-audit P1-5); each also has an icon or text,
@@ -139,6 +141,32 @@ export function forkNumber(item: Item, title: string, chats: readonly Item[]): n
     .sort((a, b) => a.session.createdAt - b.session.createdAt || a.session.id.localeCompare(b.session.id));
   const at = sisters.findIndex((c) => c.session.id === item.session.id);
   return at < 0 ? 1 : at + 1;
+}
+
+/**
+ * The name a chat goes by, or what a chat without a title reads as. A fork that still has its
+ * parent's title says whose fork it is and its number among the parent's forks, and names the
+ * parent as the parent itself is named, so a fork of a fork reads "Fork of Fork of …". `raw`: a
+ * chat's title now; `chats`: the chats the window knows.
+ */
+export function chatName<T extends Item>(
+  item: T,
+  chats: readonly T[],
+  raw: (chat: T) => string,
+  t: (key: MessageKey, params?: Params) => string,
+): string {
+  const name = (chat: T, seen: Set<string>): string => {
+    seen.add(chat.session.id);
+    const own = raw(chat);
+    const plain = plainTitle(own) || t('shell.tab.new');
+    const n = forkNumber(chat, own, chats);
+    if (n === null) return plain;
+    const parent = chats.find((c) => c.session.id === forkParent(chat));
+    // A parent is named once: chats that fork each other (never made so) end the name there.
+    const title = parent && !seen.has(parent.session.id) ? name(parent, seen) : plain;
+    return n === 1 ? t('shell.chat.fork', { title }) : t('shell.chat.forkNumber', { title, n });
+  };
+  return name(item, new Set());
 }
 
 /**

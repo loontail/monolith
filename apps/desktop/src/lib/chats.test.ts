@@ -3,6 +3,7 @@ import {
   chatsByProject,
   chatState,
   composerProject,
+  chatName,
   forkNumber,
   forkParent,
   LISTED_CHATS,
@@ -143,6 +144,43 @@ describe('forks', () => {
     // Renamed, or no fork: its own name says enough.
     expect(forkNumber(second, 'Try the other way', all)).toBeNull();
     expect(forkNumber(chat('a', 'p1'), 'Chat a', all)).toBeNull();
+  });
+
+  it('are named after their parent as the parent is named, a fork of a fork too', () => {
+    const t = (key: string, params?: Record<string, unknown>) =>
+      key === 'shell.chat.fork'
+        ? `Fork of ${String(params?.title)}`
+        : key === 'shell.chat.forkNumber'
+          ? `Fork ${String(params?.n)} of ${String(params?.title)}`
+          : 'New chat';
+    const titles = new Map<string, string>();
+    const raw = (c: { session: { id: string; title: string } }) =>
+      titles.get(c.session.id) ?? c.session.title;
+    const first = fork('f1', 'a', 10);
+    const second = fork('f2', 'a', 20);
+    // Forked from f1 while f1 still had a's title: its own title and its parent's are a's too.
+    const deeper = fork('ff', 'f1', 30, {
+      fork: { ...origin('f1'), parentTitle: 'Chat a' },
+      title: 'Chat a',
+    });
+    const all = [chat('a', 'p1', { title: 'Chat a' }), first, second, deeper];
+    const name = (c: (typeof all)[number]) => chatName(c, all, raw, t);
+    expect(all.map(name)).toEqual(['Chat a', 'Fork of Chat a', 'Fork 2 of Chat a', 'Fork of Fork of Chat a']);
+    // A renamed fork names its own forks after its new name; a renamed parent likewise.
+    titles.set('f1', 'Try the cache');
+    expect(name(first)).toBe('Try the cache');
+    expect(name(deeper)).toBe('Fork of Try the cache');
+    titles.set('a', 'Login bug');
+    expect(name(second)).toBe('Fork 2 of Login bug');
+    // A parent the window does not know any more: the title the fork kept.
+    expect(chatName(deeper, [deeper], raw, t)).toBe('Fork of Chat a');
+    // Chats that fork each other (never made so) still have a name.
+    const loop = [fork('x', 'y', 1), fork('y', 'x', 2)];
+    expect(loop.map((c) => chatName(c, loop, raw, t))).toEqual([
+      'Fork of Fork of Chat x',
+      'Fork of Fork of Chat y',
+    ]);
+    expect(chatName(chat('u', 'p1', { title: ' ' }), [], raw, t)).toBe('New chat');
   });
 
   it('stand right under their parent, deeper for a fork’s fork; a family stands where its newest is', () => {

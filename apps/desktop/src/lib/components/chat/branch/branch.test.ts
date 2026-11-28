@@ -70,6 +70,14 @@ describe('lineage dividers', () => {
     expect(text(failed)).toContain('Fix login bug could not be read: database is locked');
     expect(opened).toEqual([]);
   });
+
+  it('name a chat the window has as its row does, a gone one by the title it had', () => {
+    const name = (id: string) => (id === 'p1' ? 'Fork of Fix login bug' : null);
+    const known = show(ChatDivider, { divider: branched(), onOpen: () => {}, name });
+    expect(text(known)).toMatch(/^Forked from Fork of Fix login bug · \S/u);
+    const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {}, name });
+    expect(text(gone)).toMatch(/^Forked from Fix login bug · \S/u);
+  });
 });
 
 describe('Fork from here', () => {

@@ -14,7 +14,7 @@
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, continuing, layout, lineage, sessions, ui } from '$lib/stores';
+  import { accounts, app, chatTitle, continuing, layout, lineage, sessions, ui } from '$lib/stores';
   import { forkAndFocus } from './focus';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -381,6 +381,7 @@
         <ChatDivider
           divider={r.divider}
           onOpen={openChat}
+          name={(other) => chatTitle(app.chat(other)) || null}
           onUndo={idle && backThere && r.divider.kind === 'moved'
             ? () => void continuing.undo(id)
             : undefined}

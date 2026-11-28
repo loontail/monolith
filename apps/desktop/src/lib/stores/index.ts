@@ -6,7 +6,7 @@ import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
 import { BrowserStore } from '$lib/browser/store.svelte';
 import { continueSource } from '$lib/accounts/moves';
-import { composerProject } from '$lib/chats';
+import { chatName, composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api, type SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
@@ -306,10 +306,20 @@ export const worktrees = new WorktreesStore(runtime, {
   t: i18n.t,
 });
 
+/**
+ * A chat's name as the window shows it, or what a chat without a title reads as; a fork that still
+ * has its parent's title says whose fork it is (`chatName`).
+ */
+export function chatTitle(chat: SessionListItem | undefined): string {
+  if (!chat) return '';
+  return chatName(chat, app.sessions, (c) => sessions.get(c.session.id)?.title ?? c.session.title, i18n.t);
+}
+
 /** The chat menu's and the sidebar rows' lifecycle actions. */
 export const chatActions = new ChatActionsStore({
   rt: runtime,
   chat: (id) => app.chat(id),
+  title: (id) => chatTitle(app.chat(id)),
   patchChat: (id, patch) => app.patchSession(id, patch),
   removeChat: (id) => app.removeSession(id),
   live: (id) => sessions.get(id),
