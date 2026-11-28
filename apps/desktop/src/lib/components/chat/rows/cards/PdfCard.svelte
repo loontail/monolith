@@ -1,7 +1,7 @@
 <script lang="ts">
   // A Read of a PDF: the file, which opens in its viewer, its size and pages, and the page
   // images the result carried (stored by hash, so a replayed chat shows them too).
-  import { File as FileIcon } from '$lib/components/ui/icons';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
@@ -24,7 +24,7 @@
 
 <div class="grid gap-2" data-pdf-card>
   <div class="flex min-w-0 items-center gap-2">
-    <FileIcon size={15} class="shrink-0 text-muted" />
+    <FileTypeIcon name={baseName(path)} />
     <span class="min-w-0 truncate font-mono text-caption"><PathLink {path} text={baseName(path)} /></span>
     <span class="shrink-0 text-faint tabular-nums">
       {[facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(', ')}

@@ -3,6 +3,7 @@
   // close mark on the active tab and under the pointer. Unsaved edits show a dot in its place. It is
   // `role="tab"`, so it never drags the window; the strip hears its clicks and keys.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -64,6 +65,8 @@
       <!-- A mark has the 12 px of a chat tab's, also where it stands in place of the icon. -->
       {#if tab.kind === 'chat' || mark}
         <StateMark state={mark ?? 'none'} class="w-3" />
+      {:else if tab.kind === 'file'}
+        <FileTypeIcon name={title} />
       {:else}
         <Icon size={15} class="shrink-0" />
       {/if}

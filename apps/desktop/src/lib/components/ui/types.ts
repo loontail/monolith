@@ -488,6 +488,8 @@ export interface MenuItemProps {
   icon?: IconComponent;
   /** 17; files 16, repositories 18. */
   iconSize?: number;
+  /** A file's or a folder's name: the icon of its type stands in the icon's place. */
+  file?: { name: string; folder?: boolean };
   /** A mark (an avatar, a ring): its row is higher. */
   leading?: Snippet;
   children: Snippet;
@@ -656,6 +658,8 @@ export interface PickItemProps {
   icon?: IconComponent;
   /** 16; 17 in the + menu's first step. */
   iconSize?: number;
+  /** A file's or a folder's name: the icon of its type stands in the icon's place. */
+  file?: { name: string; folder?: boolean };
   leading?: Snippet;
   right?: Snippet;
   /** It leads to a next step. */
@@ -839,6 +843,8 @@ export interface ItemRowProps extends Plain {
   mark?: MarkState;
   icon?: IconComponent;
   iconSize?: number;
+  /** A file's or a folder's name: the icon of its type stands in the icon's place. */
+  file?: { name: string; folder?: boolean };
   leading?: Snippet;
   title: string | Snippet;
   mono?: boolean;

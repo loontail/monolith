@@ -11,11 +11,12 @@
 </script>
 
 <script lang="ts">
-  // A folder or a file of a tree. The tree has the keys; a row is pressed with the mouse.
+  // A folder or a file of a tree. The tree has the keys; a row is pressed with the mouse. Its icon
+  // is the one of its name's type (a folder's open one while open), unless it is given one.
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { ChevronDown, ChevronRight, File, Folder } from './icons';
+  import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import Spinner from './Spinner.svelte';
   import StatusLetter from './StatusLetter.svelte';
   import { fullText } from './text';
@@ -42,7 +43,7 @@
 
   let folder = $derived(kind === 'folder');
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
-  let Icon = $derived(icon ?? (folder ? Folder : File));
+  let Icon = $derived(icon);
   let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav');
   let marks = $derived(ignored ? 'text-faint' : 'text-nav');
 </script>
@@ -68,7 +69,11 @@
   <span class={cn('grid w-[13px] shrink-0 place-items-center', marks)}>
     {#if busy}<Spinner />{:else if folder}<Chevron size={13} />{/if}
   </span>
-  <Icon size={15} class={cn('shrink-0', marks)} />
+  {#if Icon}
+    <Icon size={16} class={cn('shrink-0', marks)} />
+  {:else}
+    <FileTypeIcon {name} {folder} {open} class={cn(ignored && 'opacity-50')} />
+  {/if}
   {#if edit}
     {@render edit()}
   {:else}

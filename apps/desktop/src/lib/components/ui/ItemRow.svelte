@@ -28,7 +28,7 @@
   // A thing in a card: a mark or an icon, its name over a second line, and at the right a value, a
   // status or a chevron.
   import { cn } from '$lib/utils';
-  import { ChevronDown, ChevronRight } from './icons';
+  import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import RadioItem from './RadioItem.svelte';
   import RadioMark from './RadioMark.svelte';
   import RowFrame from './RowFrame.svelte';
@@ -43,6 +43,7 @@
     mark,
     icon: Icon,
     iconSize = 15,
+    file,
     leading,
     title,
     mono = false,
@@ -90,6 +91,8 @@
     <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
   {:else if mark}
     <StateMark state={mark} />
+  {:else if file}
+    <span class={s.icon()}><FileTypeIcon name={file.name} folder={file.folder} /></span>
   {:else if Icon}
     <span class={s.icon()}><Icon size={iconSize} /></span>
   {/if}

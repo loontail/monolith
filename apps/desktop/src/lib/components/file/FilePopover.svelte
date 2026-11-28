@@ -13,7 +13,7 @@
     Pressable,
     Switch,
   } from '$lib/components/ui';
-  import { Copy, ExternalLink, File, FolderOpen, RotateCcw } from '$lib/components/ui/icons';
+  import { Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCcw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ExternalTarget } from '$lib/ipc/bindings';
@@ -334,7 +334,7 @@
       </div>
     {:else}
       <div class="flex gap-3 pb-3.5">
-        <File size={17} class="mt-px shrink-0 text-muted" />
+        <FileTypeIcon {name} size={18} class="mt-px" />
         <div class="min-w-0 flex-1">
           <div class="font-semibold wrap-anywhere">{name}</div>
           {#if !unsaved}

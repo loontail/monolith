@@ -3,7 +3,7 @@
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { tick } from 'svelte';
   import { Button, ContextMenu, focusInstead, Tip } from '$lib/components/ui';
-  import { File as FileIcon } from '$lib/components/ui/icons';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { formatDateTime } from '$lib/chat/format';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
@@ -79,7 +79,7 @@
                 {...props}
                 class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
               >
-                <FileIcon size={14} class="shrink-0 text-muted" />
+                <FileTypeIcon name={a.name} size={14} />
                 <span class="max-w-[220px] truncate">{a.name}</span>
               </span>
             {/snippet}

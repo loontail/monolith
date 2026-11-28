@@ -26,7 +26,7 @@ import {
 } from '.';
 import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
-import { Clock, Plus } from './icons';
+import { Clock, Link2, Plus } from './icons';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -365,18 +365,18 @@ describe('a tree row', () => {
     expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
   });
 
-  it('draws its chevron and its icon in the colour of a row, not of its status', () => {
-    // The chevron's place is the first span; the icon is 15 px.
-    const marks = (html: string) => [classes(html, '<span'), classes(html, 'width="15"')];
-    for (const [chevron, icon] of [
-      marks(row({ kind: 'folder', status: 'M' })),
-      marks(row({ kind: 'folder' })),
-    ]) {
-      expect(chevron).toContain('text-nav');
-      expect(icon).toContain('text-nav');
-    }
-    const [chevron, icon] = marks(row({ kind: 'folder', ignored: true }));
-    expect([chevron, icon].map((c) => c.includes('text-faint'))).toEqual([true, true]);
+  it('draws its chevron in the colour of a row, not of its status, and dims what Git ignores', () => {
+    // The chevron's place is the first span; the icon of its type (still loading) is 16 px.
+    const chevron = (html: string) => classes(html, '<span');
+    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder', ignored: true }))).toContain('text-faint');
+    expect(classes(row({ kind: 'folder', ignored: true }), 'width: 16px')).toContain('opacity-50');
+    expect(classes(row({ kind: 'folder' }), 'width: 16px')).not.toContain('opacity-50');
+  });
+
+  it('draws an icon it is given in the colour of a row', () => {
+    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-nav');
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {

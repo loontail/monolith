@@ -3,7 +3,7 @@
   // 64 px; a PDF or a text file as a chip with its name and size. Each has its close button on its
   // corner. The tooltip says how it is sent.
   import { IconButton, Tip } from '$lib/components/ui';
-  import { File, X } from '$lib/components/ui/icons';
+  import { FileTypeIcon, X } from '$lib/components/ui/icons';
   import { formatBytes, type DraftAttachment } from '$lib/chat/composer';
   import { kindOf } from '$lib/chat/drafts';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -42,7 +42,7 @@
               role="img"
               aria-label={file.name}
             >
-              <File size={15} class="shrink-0 text-muted" />
+              <FileTypeIcon name={file.name} />
               <span class="max-w-[180px] truncate">{file.name}</span>
               <span class="shrink-0 text-label text-faint tabular-nums">{formatBytes(file.size)}</span>
             </span>

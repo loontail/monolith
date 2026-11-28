@@ -20,7 +20,7 @@
     ChevronLeft,
     ChevronRight,
     CircleX,
-    File,
+    FileTypeIcon,
     Info,
     TriangleAlert,
   } from '$lib/components/ui/icons';
@@ -235,7 +235,7 @@
     onclick={() => (folded[key] = open)}
   >
     <Chevron size={13} class="shrink-0 text-muted" />
-    <File size={15} class="shrink-0" />
+    <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {#if parts.dir}
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
