@@ -463,6 +463,21 @@ impl Session {
         log("custom_title", json!({ "written": written }));
     }
 
+    /// A kept generated title (`generate_session_title` with `persist`): the `ai-title`
+    /// entry the CLI appends (`{type, aiTitle, sessionId}`), once the transcript exists.
+    pub fn record_ai_title(&mut self, title: &str) {
+        let written = self.transcript.enabled && self.transcript.path.exists();
+        if written {
+            let mut e = Map::new();
+            e.insert("type".into(), json!("ai-title"));
+            e.insert("aiTitle".into(), json!(title));
+            e.insert("sessionId".into(), json!(self.session_id));
+            let id = self.uuid();
+            self.transcript.append(e, id);
+        }
+        log("ai_title", json!({ "written": written }));
+    }
+
     pub fn record_user(&mut self, prompt: &str) {
         let e = self.entry("user", json!({ "role": "user", "content": prompt }));
         let id = self.uuid();

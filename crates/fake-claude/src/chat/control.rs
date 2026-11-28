@@ -1,6 +1,7 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
-//! `get_settings`, `get_context_usage`, `get_usage`, `rename_session`, the task controls
+//! `get_settings`, `get_context_usage`, `get_usage`, `rename_session`,
+//! `generate_session_title`, the task controls
 //! `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message`, the MCP
 //! requests `mcp_status`, `mcp_toggle`, `mcp_reconnect` (`mcp.rs`), and the reloads
 //! `reload_plugins`, `reload_skills`, `reload_output_styles` (`extensions.rs`); any other
@@ -128,6 +129,17 @@ pub(super) fn ask_rule(rules: Option<&Value>, tool: &str, content: &str) -> Opti
     None
 }
 
+/// The fake's title for a description: the first five words of its first non-empty line, the
+/// first letter upper case; `None` for a description without words.
+fn made_title(description: &str) -> Option<String> {
+    let line = description.lines().find(|l| !l.trim().is_empty())?;
+    let words: Vec<&str> = line.split_whitespace().take(5).collect();
+    let joined = words.join(" ");
+    let mut chars = joined.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
 /// A knob's trimmed value, when set and not empty.
 fn knob_value(name: &str) -> Option<&'static str> {
     let v = std::env::var(name).ok()?;
@@ -136,7 +148,7 @@ fn knob_value(name: &str) -> Option<&'static str> {
         return None;
     }
     // The few values the control knobs take, so the caller can match on a `&'static str`.
-    ["ok", "error", "receipt", "missed"].into_iter().find(|k| *k == v).or_else(|| {
+    ["ok", "error", "receipt", "missed", "none"].into_iter().find(|k| *k == v).or_else(|| {
         log("knob_ignored", json!({ "knob": name, "value": v }));
         None
     })
@@ -403,8 +415,14 @@ impl Chat {
                     );
                 } else {
                     self.s.record_title(&title);
+                    self.custom_title = Some(title.clone());
                     ok(json!({}));
+                    self.system(json!({ "subtype": "session_title_changed", "title": title }));
                 }
+            }
+            Some("generate_session_title") => {
+                let r = self.generate_session_title(&req);
+                answer(r);
             }
             Some("cancel_async_message") => {
                 let receipt = self.cancel_async_message(&req);
@@ -421,6 +439,40 @@ impl Chat {
                 );
             }
         }
+    }
+
+    /// `generate_session_title {description, persist?}` (the SDK client's
+    /// `generateSessionTitle`, 2.1.331's handler): a `description` that is not a string or a
+    /// `persist` that is not a boolean is an error. Without `persist` the title is only made.
+    /// With it the conversation's own title wins (the host's rename, then one made before);
+    /// otherwise the made one is kept: an `ai-title` transcript entry and
+    /// `system/session_title_changed {title}`. The fake makes the first five words of the
+    /// description's first line, its first letter upper case. `FAKE_CLAUDE_TITLE=none`
+    /// answers `{title: null}`, `error` with an error response.
+    fn generate_session_title(&mut self, req: &Value) -> Result<Value, String> {
+        let Some(description) = req.get("description").and_then(Value::as_str) else {
+            return Err("generate_session_title: description must be a string".into());
+        };
+        let persist = match req.get("persist") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err("generate_session_title: persist must be a boolean".into()),
+        };
+        let mode = knob_value("FAKE_CLAUDE_TITLE").unwrap_or("ok");
+        log("generate_session_title", json!({ "persist": persist, "mode": mode, "bytes": description.len() }));
+        if mode == "error" {
+            return Err("fake-claude: no title was made".into());
+        }
+        if persist && let Some(kept) = self.custom_title.clone().or_else(|| self.ai_title.clone()) {
+            return Ok(json!({ "title": kept }));
+        }
+        let made = if mode == "none" { None } else { made_title(description) };
+        if persist && let Some(title) = &made {
+            self.ai_title = Some(title.clone());
+            self.s.record_ai_title(title);
+            self.system(json!({ "subtype": "session_title_changed", "title": title }));
+        }
+        Ok(json!({ "title": made }))
     }
 
     /// `cancel_async_message {message_uuid}`: a queued message with that

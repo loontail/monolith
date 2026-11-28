@@ -1,5 +1,5 @@
 //! End to end with fake-claude: the rename as the CLI's own title
-//! (`rename_session`), Take back (`cancel_queued`: `cancel_async_message` and its
+//! (`rename_session`), the first message's generated title (`generate_session_title`), Take back (`cancel_queued`: `cancel_async_message` and its
 //! receipt), Send now (the same take back, then `priority: "now"`), and `/compact`,
 //! `/recap` and `/goal` sent as the user's messages. Archive: an idle process ends quietly,
 //! work is refused with what runs (`chatWorking`'s list)
@@ -91,6 +91,75 @@ async fn a_rename_while_running_writes_one_rename_session_and_a_title_event() {
     let renamed = rec.wait_from(from, "chatRenamed", |e| is_other(e, "chatRenamed")).await;
     assert_eq!(renamed.payload["cli"], false);
     chat.terminate().await.unwrap();
+}
+
+/// The send of a chat's first message asks for its title (`generate_session_title`): one
+/// request, the message as its description and `persist` (the CLI keeps it, `/resume` lists
+/// it), on the send's own action. The caller keeps the answer as the stored
+/// `chatRenamed {source: "generated"}`; a chat never asks twice, and the CLI's
+/// `session_title_changed` is no unknown message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_first_message_asks_once_for_a_title_the_cli_keeps() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    let first = "fix the flaky login test in the auth module\nand tell me what broke";
+    chat.send(text(first)).await.unwrap();
+    let by = UserAction::clicked("session_send");
+    let title = chat.generate_title(&by, first).await;
+    assert_eq!(title.as_deref(), Some("Fix the flaky login test"));
+    assert_eq!(count(&control_subtypes(&h), "generate_session_title"), 1);
+    let asked = h.log_events("generate_session_title");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["persist"], true, "the CLI keeps the title as the conversation's own");
+    assert_eq!(asked[0]["bytes"], first.len(), "the whole message is the description");
+    assert_eq!(h.log_events("ai_title").last().unwrap()["written"], true, "the transcript has it");
+    chat.keep_generated_title(title.as_deref().unwrap());
+    let renamed = rec.wait_from(from, "chatRenamed", |e| is_other(e, "chatRenamed")).await;
+    assert_eq!(renamed.payload, json!({ "title": "Fix the flaky login test", "source": "generated", "cli": true }));
+    assert!(!renamed.kind.is_transient(), "stored: the title survives a reload");
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+
+    // Once per chat: a later call writes nothing.
+    assert_eq!(chat.generate_title(&by, "and now the second message").await, None);
+    assert_eq!(count(&control_subtypes(&h), "generate_session_title"), 1, "never asked twice");
+    // A rename the CLI reports back, like the generated title: no warning.
+    assert!(chat.rename("Login test").await.unwrap());
+    rec.wait_from(from, "the rename", |e| is_other(e, "chatRenamed") && e.payload["source"] == "user").await;
+    rec.drain().await;
+    let unknown: Vec<_> = rec.seen.iter().filter(|e| e.payload["code"] == "unknownMessage").collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// A title the CLI refuses or does not make: `None`, one request, no retry, no event.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_title_the_cli_does_not_make_changes_nothing() {
+    for mode in ["error", "none"] {
+        let h = Harness::new(Options::default().knob("FAKE_CLAUDE_TITLE", mode)).await;
+        let profile = h.signed_in_profile().await;
+        let (chat, mut rec) = h.started_chat(&profile).await;
+        let from = rec.mark();
+        chat.send(text("write the release notes for version three")).await.unwrap();
+        let by = UserAction::clicked("session_send");
+        assert_eq!(chat.generate_title(&by, "write the release notes for version three").await, None, "{mode}");
+        assert_eq!(count(&control_subtypes(&h), "generate_session_title"), 1, "{mode}: written once");
+        rec.next_kind(from, EventKind::TurnCompleted).await;
+        rec.drain().await;
+        assert!(rec.seen[from..].iter().all(|e| !is_other(e, "chatRenamed")), "{mode}");
+        assert!(rec.seen[from..].iter().all(|e| e.payload["subtype"] != "generate_session_title"), "{mode}: silent");
+        stop_and_check(&h, &chat, &mut rec).await;
+    }
+
+    // No process ready (none started): nothing is written.
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    stop_and_check(&h, &chat, &mut rec).await;
+    let by = UserAction::clicked("session_send");
+    assert_eq!(chat.generate_title(&by, "a message that never went out").await, None);
+    assert_eq!(count(&control_subtypes(&h), "generate_session_title"), 0);
 }
 
 /// A slow turn, then a second message queued behind it: its `userPrompt`.

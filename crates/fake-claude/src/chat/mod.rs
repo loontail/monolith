@@ -156,6 +156,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
     knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "other", "structured mode: after `/clear`, later messages carry an id other than conversation_reset's new_conversation_id (other, as 2.1.331) or that one (same)"),
     knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
+    knob("FAKE_CLAUDE_TITLE", "ok|none|error", "ok", "structured mode: generate_session_title answers {title} with the first five words of the description (ok), {title: null} (none), or an error response (error)"),
     knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1", "off", "structured mode: a resumed process reports a background task that did not finish, and an empty result before its first turn (2.1.331 after background work)"),
     knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
     knob("FAKE_CLAUDE_SEND_NOW", "interrupt|fold", "interrupt", "structured mode: a `priority: \"now\"` message during a turn interrupts it and runs next (interrupt), or the running turn reads it (fold: its `started` at once, the turn's result answers it too)"),
@@ -390,6 +391,11 @@ struct Chat {
     prompts: Vec<String>,
     /// `--add-dir` folders.
     add_dirs: Vec<String>,
+    /// The host's rename (`rename_session`) in this process: `generate_session_title` with
+    /// `persist` answers it.
+    custom_title: Option<String>,
+    /// The title `generate_session_title` kept in this process.
+    ai_title: Option<String>,
 }
 
 fn emit(v: &Value) {
@@ -534,6 +540,8 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         goal: None,
         prompts: Vec::new(),
         add_dirs: p.values("add-dir").iter().map(|d| d.to_string()).collect(),
+        custom_title: None,
+        ai_title: None,
         s,
     };
     if let Some(tool) = p.value("permission-prompt-tool")
