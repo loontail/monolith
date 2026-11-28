@@ -416,13 +416,13 @@ describe('a running turn', () => {
   it('stays unfolded while it is held (the view is away from the end), then folds', () => {
     const t = timeline(user('go'), read('r1'), text('m1', 'Then:'), bash('b1'), text('m2', 'Done.'), done());
     const key = splitTurns(t.items)[0]?.key ?? '';
-    expect(shape(rows(t, { held: (k) => k === key }))).toEqual([
-      'user',
-      'work:worked',
-      'text',
-      'work:worked',
-      'text',
-      'foot',
+    const held = rows(t, { held: (k) => k === key });
+    expect(shape(held)).toEqual(['user', 'work:worked', 'text', 'work:worked', 'text', 'foot']);
+    // Its last line says what the turn took, as the folded one does.
+    const lines = held.filter((r) => r.kind === 'work');
+    expect(lines.map((r) => r.kind === 'work' && r.spent)).toEqual([
+      null,
+      { durationMs: 72_000, tokens: 30 },
     ]);
     expect(shape(rows(t))).toEqual(['user', 'work:worked', 'text', 'foot']);
   });

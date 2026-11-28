@@ -385,14 +385,18 @@ class Rows {
   }
 }
 
-/** A turn that runs, or that is not folded yet: every block, a line per stretch of work. */
+/**
+ * A turn that runs, or that is not folded yet: every block, a line per stretch of work. A finished
+ * turn's time and tokens stand in its last line, as they do folded.
+ */
 function unfolded(blocks: readonly Block[], rows: Rows, f: TurnFacts): void {
+  const spent = f.running ? -1 : blocks.findLastIndex((b) => b.kind === 'work' && counts(b.items));
   blocks.forEach((block, i) => {
     if (block.kind === 'row') rows.push(block.row);
     else if (block.kind === 'text') rows.text(block.item);
     else {
       if (!f.running || i < blocks.length - 1) {
-        if (counts(block.items)) rows.line(block.items, 'worked');
+        if (counts(block.items)) rows.line(block.items, 'worked', null, i === spent);
       } else stretch(block.items, rows, f);
       rows.agents(block.items, f.running);
     }
