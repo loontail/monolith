@@ -6,7 +6,7 @@
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { UserItem } from '$lib/chat/timeline.svelte';
+import { AccountMoveItem, UserItem } from '$lib/chat/timeline.svelte';
 import UserBubble from '$lib/components/chat/rows/UserBubble.svelte';
 import ChatDivider from '$lib/components/chat/rows/ChatDivider.svelte';
 import { chat as chatWords } from '$lib/i18n/en/chat';
@@ -77,6 +77,25 @@ describe('lineage dividers', () => {
     expect(text(known)).toMatch(/^Forked from Fork of Fix login bug · \S/u);
     const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {}, name });
     expect(text(gone)).toMatch(/^Forked from Fix login bug · \S/u);
+  });
+
+  it('a move to another account is the same line: its time after a dot, then its Undo', () => {
+    const item = new AccountMoveItem('m1', 3, 'Work', 'Personal', Date.UTC(2026, 10, 22, 14, 3));
+    const undoable = show(ChatDivider, {
+      divider: { kind: 'moved', item },
+      onOpen: () => {},
+      onUndo: () => {},
+    });
+    expect(text(undoable)).toMatch(/^Continued in Personal · \S/u);
+    expect(undoable).toContain('data-divider-time');
+    expect(undoable.indexOf('data-divider-time')).toBeLessThan(undoable.indexOf('data-undo-move'));
+    expect(undoable).toContain('data-undo-move');
+    item.undoable = false;
+    const plain = show(ChatDivider, { divider: { kind: 'moved', item }, onOpen: () => {}, onUndo: () => {} });
+    // Its time, and nothing after it.
+    expect(text(plain)).toMatch(/^Continued in Personal · [^·]*\d$/u);
+    expect(plain).toContain('data-divider-time');
+    expect(plain).not.toContain('data-undo-move');
   });
 });
 

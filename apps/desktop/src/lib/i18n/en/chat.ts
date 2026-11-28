@@ -229,7 +229,7 @@ export const chat = area(
     'line.action.handOff': 'New chat with a summary',
 
     'divider.compacted': 'Context compacted',
-    'divider.moved': 'Continued in {account}, {time}',
+    'divider.moved': 'Continued in {account}',
     'divider.undo': 'Undo',
     'divider.forked': 'Forked from {title}',
     'divider.handedOff': 'Handed off to {title}',

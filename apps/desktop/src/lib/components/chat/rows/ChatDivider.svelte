@@ -1,8 +1,8 @@
 <script lang="ts">
   // A divider of the conversation: the context was compacted, the chat goes on in another account,
   // its history is a parent's up to here (it forked), a summary of it started another chat, or a
-  // summary of another chat started this one. Those that name a chat are one centred line between
-  // the rules: the fork's sign, the words, the chat's title as a quiet link cut to fit, the time.
+  // summary of another chat started this one. Each but the first is one centred line between the
+  // rules: the fork's sign, the words, a chat's title as a quiet link cut to fit, the time.
   import { Button, Divider, ErrorState, fullText, LoadingState, Pressable } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { formatStamp } from '$lib/chat/format';
@@ -50,11 +50,23 @@
       before: before.trimEnd(),
       after: after.trimStart(),
       title: known || plainTitle(link.title) || t('shell.tab.new'),
-      time: WORDS[kind].time ? formatStamp(link.at) : null,
+      time: WORDS[kind].time ? link.at : null,
       fork: kind === 'branched',
     };
   });
+
+  /** A divider with words: one centred line between the rules. */
+  const LINE =
+    'flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line';
 </script>
+
+<!-- A divider's time: after a dot, fainter than its words. -->
+{#snippet time(at: number)}
+  <span class="shrink-0 text-faint" data-divider-time>
+    <span aria-hidden="true">·</span>
+    {formatStamp(at)}
+  </span>
+{/snippet}
 
 <!-- No separator role: its words are read in the log, and Undo and the chats' links are controls,
      which a separator (whose children are presentational) may not hold. -->
@@ -62,14 +74,15 @@
   {#if divider.kind === 'compacted'}
     <Divider label={t('divider.compacted')} />
   {:else if divider.kind === 'moved'}
-    {@const words = t('divider.moved', { account: divider.item.to, time: formatStamp(divider.item.at) })}
-    {#if divider.item.undoable && onUndo}
-      <!-- While the move is unused: Undo after its words, between the lines. -->
-      <div
-        class="flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line"
-        data-measure="chat-divider"
-      >
-        <span class="min-w-0 text-center wrap-anywhere">{words}</span>
+    <!-- The words, the time, and while the move is unused its Undo, between the lines. -->
+    <div class={LINE} data-measure="chat-divider">
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span class="min-w-0 text-center wrap-anywhere">
+          {t('divider.moved', { account: divider.item.to })}
+        </span>
+        {@render time(divider.item.at)}
+      </span>
+      {#if divider.item.undoable && onUndo}
         <Button
           variant="ghost"
           size="sm"
@@ -82,10 +95,8 @@
         >
           {t('divider.undo')}
         </Button>
-      </div>
-    {:else}
-      <Divider label={words} data-measure="chat-divider" />
-    {/if}
+      {/if}
+    </div>
   {:else if divider.kind === 'parent'}
     {#if divider.error !== null}
       <ErrorState scale="row" text={t('divider.failed', { title: divider.title, reason: divider.error })} />
@@ -95,10 +106,7 @@
   {:else if parts && link}
     {@const target = link.id}
     <!-- The words and the time never wrap; the title gives way, whole in its tooltip. -->
-    <div
-      class="flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line"
-      data-measure="chat-divider"
-    >
+    <div class={LINE} data-measure="chat-divider">
       <span class="flex max-w-[min(100%,36rem)] min-w-0 items-center gap-1.5 whitespace-nowrap">
         {#if parts.fork}<GitFork size={13} class="shrink-0 text-faint" />{/if}
         {#if parts.before}<span class="shrink-0">{parts.before}</span>{/if}
@@ -114,12 +122,7 @@
           <span class="min-w-0 truncate" use:fullText>{parts.title}</span>
         {/if}
         {#if parts.after}<span class="shrink-0">{parts.after}</span>{/if}
-        {#if parts.time}
-          <span class="shrink-0 text-faint" data-divider-time>
-            <span aria-hidden="true">·</span>
-            {parts.time}
-          </span>
-        {/if}
+        {#if parts.time !== null}{@render time(parts.time)}{/if}
       </span>
     </div>
   {/if}
