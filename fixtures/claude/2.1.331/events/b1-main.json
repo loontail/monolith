@@ -15,7 +15,7 @@
 {"kind":{"type":"vendorSessionStarted"},"payload":{"main":true,"source":"reset","vendorSessionId":"00000000-0000-4000-8000-000000000164"},"ts":20872},
 {"kind":{"type":"backgroundTasksChanged"},"payload":{"ambient":0,"tasks":[]},"ts":20874},
 {"kind":{"type":"vendorSessionStarted"},"payload":{"main":true,"source":"init","vendorSessionId":"00000000-0000-4000-8000-000000000166"},"ts":20903},
-{"kind":{"type":"turnCompleted"},"payload":{"contextTokens":36590,"credentialExpiresAt":1893456000000,"durationMs":52,"lastAssistantMessage":"","numTurns":0,"origin":{"kind":"human"},"permissionDenials":0,"queuedTurns":0,"stopReason":null,"terminalReason":null,"totalCostUsd":0.0,"usage":{"cacheRead":0,"cacheWrite":0,"input":0,"output":0,"thinking":0},"userMessageIds":["00000000-0000-4000-8000-000000000160"]},"ts":20905},
+{"kind":{"type":"turnCompleted"},"payload":{"credentialExpiresAt":1893456000000,"durationMs":52,"lastAssistantMessage":"","numTurns":0,"origin":{"kind":"human"},"permissionDenials":0,"queuedTurns":0,"stopReason":null,"terminalReason":null,"totalCostUsd":0.0,"usage":{"cacheRead":0,"cacheWrite":0,"input":0,"output":0,"thinking":0},"userMessageIds":["00000000-0000-4000-8000-000000000160"]},"ts":20905},
 {"kind":{"type":"vendorSessionStarted"},"payload":{"main":true,"source":"init","vendorSessionId":"00000000-0000-4000-8000-000000000166"},"ts":23019},
 {"kind":{"type":"usageUpdated"},"payload":{"contextTokens":35929,"messageId":"msg_0015","model":"claude-sonnet-5-5","usage":{"cacheRead":18973,"cacheWrite":16872,"input":2,"output":82}},"ts":25123},
 {"kind":{"type":"usageUpdated"},"payload":{"contextTokens":37111,"messageId":"msg_0017","model":"claude-sonnet-5-5","usage":{"cacheRead":35845,"cacheWrite":987,"input":4,"output":275}},"ts":27458},
