@@ -1,7 +1,8 @@
 <script lang="ts">
   // What the running turn does now, where its last stretch of work stands, then the turn's clock
-  // ("Running cargo test 0:52"). Opened, its steps say what runs and the line says "Working". The
-  // clock only redraws the seconds; it writes nothing anywhere.
+  // ("Running cargo test 0:52"); a retry says its own seconds instead ("Retrying in 4s"). Opened, its
+  // steps say what runs and the line says "Working". The clock only redraws the seconds; it writes
+  // nothing anywhere.
   import { fullText, Pressable, Spinner, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
@@ -35,7 +36,7 @@
   let words = $derived(
     shown ? { word: t('live.working'), target: '', title: '' } : liveWords(live, clock.now, t, cwd),
   );
-  let time = $derived(since === null ? '' : formatSpan(clock.now - since));
+  let time = $derived(since === null || live.kind === 'retrying' ? '' : formatSpan(clock.now - since));
 </script>
 
 {#snippet says()}

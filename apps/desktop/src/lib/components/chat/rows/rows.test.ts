@@ -1,8 +1,8 @@
 // The transcript's rows as markup (rendered on the server, no browser): the live line with the
-// turn's clock, a step that waits, a provisional "Writing" step, a denied step with its reason and
-// hidden characters, an edit group, the steps on their line (signs, times, exit codes, thoughts, the
-// opened command), the lines that ask approvals again, a withdrawn answer, the foot, and a fresh
-// view per chat. The clocks read a still time.
+// turn's clock, and a retry's without it; a step that waits, a provisional "Writing" step, a denied
+// step with its reason and hidden characters, an edit group, the steps on their line (signs, times,
+// exit codes, thoughts, the opened command), the lines that ask approvals again, a withdrawn answer,
+// the foot, and a fresh view per chat. The clocks read a still time.
 
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -137,6 +137,23 @@ describe('the live line (2.6)', () => {
     }).body;
     expect(textOf(html)).toBe('Running cargo build');
     expect(html).toMatch(/data-tip="cargo build\ncargo test --workspace"/u);
+  });
+
+  it('a retry says its own seconds, without the turn’s clock beside them', () => {
+    const html = render(LiveLine, {
+      props: {
+        session: undefined,
+        live: { kind: 'retrying', at: NOW + 4_000 },
+        cwd: null,
+        open: false,
+        opens: false,
+        since: NOW - 52_000,
+        movable: null,
+        onToggle: noop,
+      },
+    }).body;
+    expect(textOf(html)).toBe('Retrying in 4s');
+    expect(html).not.toContain('data-live-clock');
   });
 });
 
