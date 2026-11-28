@@ -1,4 +1,4 @@
-// The right panel's frame and its four buttons: where the
+// The right panel's frame and its buttons: where the
 // buttons stand, what they and the keys do, and where the focus goes.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -90,7 +90,7 @@ describe('the buttons', () => {
 });
 
 describe('the panel', () => {
-  it('says what it is for, also without a chat', async () => {
+  it("has the project's panels only in New chat's set, beside its file tabs too", async () => {
     layout.dropChat('c1');
     app.sessions = [];
     layout.open(
@@ -102,13 +102,32 @@ describe('the panel', () => {
       },
       { keep: true },
     );
-    layout.openPanel('agents');
+    layout.openPanel('files');
     show(Frame, {});
     await settle();
-    expect($('[data-panel]').getAttribute('aria-label')).toBe('Agents');
-    expect($('[data-panel]').textContent).toContain('No chat is open.');
-    await click(button('context'));
-    expect($('[data-panel]').textContent).toContain('No chat is open.');
+    expect([panel(), inPanel()]).toEqual(['files', ['changes', 'files']]);
+    // A chat's panel waits for a chat: what shows stays.
+    layout.openPanel('agents');
+    await settle();
+    expect(panel()).toBe('files');
+    await click(button('changes'));
+    expect(panel()).toBe('changes');
+    // Ctrl+Alt+B from inside it: the focus goes to the button of what showed, never to Agents'.
+    button('changes').focus();
+    runAction('rightSide');
+    await settle();
+    expect([panel(), inTab(), document.activeElement]).toEqual([
+      null,
+      ['changes', 'files'],
+      button('changes'),
+    ]);
+    runAction('rightSide');
+    await settle();
+    expect([panel(), document.activeElement]).toEqual(['changes', button('changes')]);
+    // Esc in it goes back to its button.
+    button('files').focus();
+    await press('Escape');
+    expect(document.activeElement).toBe(button('changes'));
   });
 
   it('keeps Esc to itself: the focus goes back to its button', async () => {

@@ -37,13 +37,13 @@ export function toggleSideBar(): void {
 }
 
 /**
- * Closes or reopens the last panel. The focus in it, or on one of the four buttons (which change
- * their place with it), goes to that panel's button where it stands now.
+ * Closes or reopens the last panel. The focus in it, or on one of its buttons (which change their
+ * place with it), goes to that panel's button where it stands now.
  */
 function toggleRightSide(): void {
   const follows = focusIn('[data-panel], [data-panel-button]');
   layout.toggleLastPanel();
-  if (follows) void focusPanelButton(layout.lastPanel);
+  if (follows) void focusPanelButton(layout.panelToggled);
 }
 
 /** The folder of the open chat's worktree, when the chat runs in one of this project's. */

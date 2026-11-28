@@ -1,6 +1,6 @@
 <script lang="ts">
   // The right panel's frame: a header with the panel's name, its own action and
-  // the four buttons, and the panel's view under it. It stands beside the centre and its terminal;
+  // the panel buttons, and the panel's view under it. It stands beside the centre and its terminal;
   // under 1100 px it floats over them, and a click outside closes it.
   import { Bar, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -33,8 +33,9 @@
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
+    const id = panel?.id ?? layout.panelToggled;
     if (floating) layout.closePanel();
-    void focusPanelButton(layout.lastPanel);
+    void focusPanelButton(id);
   }
 
   // Outside a floating panel: anything but its own menus and dialogs.

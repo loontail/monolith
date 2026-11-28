@@ -530,28 +530,78 @@ describe('the right panel', () => {
     expect(store.panelShown).toBe('agents');
   });
 
-  it("shows its project's panels beside New chat: Files in place of a chat's, which comes back", () => {
+  it("has a panel of its own in New chat's set: Files at first, beside every tab of it", () => {
     const { store } = make();
-    store.showChat('m1', 'p1');
-    store.openPanel('changes');
-    store.showNew();
-    expect(store.panelShown).toBe('changes');
-    store.togglePanel('agents');
-    expect([store.panel, store.panelShown]).toEqual(['agents', 'files']);
-    // Its button closes what shows; Ctrl+Alt+B brings it back.
-    store.togglePanel('files');
-    expect(store.panelShown).toBeNull();
-    store.toggleLastPanel();
     expect(store.panelShown).toBe('files');
+    expect(['agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never))).toEqual([
+      'changes',
+      'files',
+    ]);
+    store.showChat('m1', 'p1');
+    store.openPanel('agents');
+    store.showNew();
+    expect(store.panelShown).toBe('files');
+    // A file opened from it: the panel stays, and still the project's ones only fit.
+    store.open(file('a.rs'), { keep: true });
+    expect([store.active.id, store.panelShown]).toEqual([file('a.rs').id, 'files']);
+    expect(store.fits('agents')).toBe(false);
+    store.togglePanel('changes');
+    expect(store.panelShown).toBe('changes');
+    // The chat's own panel is as it was left.
     store.showChat('m1', 'p1');
     expect(store.panelShown).toBe('agents');
-    // A command for a chat's panel brings a tab of the set it fits on screen first.
-    store.closePanel();
+    expect(store.fits('agents')).toBe(true);
     store.showNew();
+    expect(store.panelShown).toBe('changes');
+  });
+
+  it("closed in New chat's set, stays closed there, and the chat's stays open", () => {
+    const storage = memory();
+    const { store } = make(storage);
+    store.showChat('m1', 'p1');
+    store.openPanel('context');
+    store.showNew();
+    store.togglePanel('files');
+    expect(store.panelShown).toBeNull();
+    expect(store.panelToggled).toBe('files');
+    store.showChat('m1', 'p1');
+    expect(store.panelShown).toBe('context');
+    store.flush();
+    const again = make(storage).store;
+    expect(again.panelShown).toBe('context');
+    again.showNew();
+    expect(again.panelShown).toBeNull();
+    // Ctrl+Alt+B opens it again there, the way it was.
+    again.toggleLastPanel();
+    expect(again.panelShown).toBe('files');
+    again.closePanel();
+    expect([again.panelShown, again.panel]).toEqual([null, 'context']);
+    // A record from before New chat had a panel of its own: it shows Files there.
+    const old = memory({ [LAYOUT_KEY]: JSON.stringify({ panel: null, lastPanel: 'agents' }) });
+    const earlier = make(old).store;
+    expect(earlier.panelShown).toBe('files');
+    // Nothing for it to show without a project.
+    const none = new LayoutStore({ storage: null });
+    none.restore({ sessions: [], projects: [] });
+    expect([none.active.kind, none.panelShown]).toEqual(['new', null]);
+  });
+
+  it("a chat's panel asked for in New chat's set waits for a chat; what shows stays", () => {
+    const { store } = make();
     store.open(file('a.rs'), { keep: true });
     store.showNew();
-    store.openPanel('context');
-    expect([store.active.id, store.panelShown]).toEqual([file('a.rs').id, 'context']);
+    store.togglePanel('changes');
+    store.openPanel('context', { tab: 'usage' });
+    expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'changes']);
+    store.showChat('m1', 'p1');
+    expect(store.panelShown).toBe('context');
+    expect(store.context.tab).toBe('usage');
+    // A project's panel asked for from a tab without panels: New chat comes on screen with it.
+    store.showNew();
+    store.showInbox();
+    store.openPanel('files', { find: 'resize' });
+    expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'files']);
+    expect(store.takePanelFocus('files')).toEqual({ find: 'resize' });
   });
 
   it('a command that opens one brings a tab that has panels on screen first', () => {
@@ -566,7 +616,7 @@ describe('the right panel', () => {
     expect(store.takePanelFocus('context')).toBeNull();
     expect(store.takePanelFocus('files')).toEqual({ find: 'resize' });
     expect(store.takePanelFocus('files')).toBeNull();
-    // Without such a tab the panel waits for the first one; New chat shows Files meanwhile.
+    // Without such a tab the panel waits for the first one; what New chat shows stays.
     const alone = make().store;
     alone.openPanel('context', { tab: 'usage' });
     expect(alone.panelShown).toBe('files');

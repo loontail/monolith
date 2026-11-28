@@ -3,10 +3,10 @@
   // under which account ("New chat in" the project and the branch, the account at the right, where a
   // chat has its own); the middle the heading and what is missing before a chat can start; the foot,
   // where a chat's composer is, a notice when the last Send did not start one and the composer with
-  // model, permission and effort, as in a chat. The project's Files and Changes can stand beside it,
-  // so a file opens before anything is written; nothing starts a chat but Send, which starts it and
-  // sends its first message, text, files or both, as the result of that one click (hard constraint
-  // 4). The draft lives in its store and is there again when the tab comes back.
+  // model, permission and effort, as in a chat. The project's Files stands beside it from the start
+  // (Changes on its button), so a file opens before anything is written; nothing starts a chat but
+  // Send, which starts it and sends its first message, text, files or both, as the result of that one
+  // click (hard constraint 4). The draft lives in its store and is there again when the tab comes back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -285,7 +285,8 @@
   aria-labelledby="new-chat-title"
   data-new-chat
 >
-  <HeaderBar>
+  <!-- The project's panels have nothing to show before there is a project. -->
+  <HeaderBar panels={project !== null}>
     <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
     {#if project}
       <span class="shrink-0 text-faint">{t('home.in')}</span>
