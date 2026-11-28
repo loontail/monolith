@@ -121,6 +121,7 @@ impl StreamMapper {
                     ));
                 }
                 self.compacting = false;
+                self.context_tokens = None;
                 out.events.push(self.event(
                     ts,
                     EventKind::CompactionFinished,
@@ -231,6 +232,8 @@ impl StreamMapper {
             if failed {
                 p["failed"] = Value::Bool(true);
                 p["error"] = json!(short(v, "compact_error", MAX_NOTICE_BYTES));
+            } else {
+                self.context_tokens = None;
             }
             out.events.push(self.event(ts, EventKind::CompactionFinished, p));
         }
@@ -414,6 +417,36 @@ mod tests {
         let k: Vec<EventKind> = gone.iter().map(|e| e.kind.clone()).collect();
         assert_eq!(k, vec![EventKind::SubagentStopped, EventKind::ToolCallFailed]);
         assert!(m.abandon(Timestamp(7), "x").is_empty());
+    }
+
+    /// A compaction and `/clear` leave the context's figure unknown: the turn that did it gives
+    /// none, the next response gives the new one. A failed compaction keeps it.
+    #[test]
+    fn a_compaction_and_a_reset_forget_the_contexts_figure() {
+        let said = |id: &str| json!({ "type": "assistant", "message": { "id": id, "content": [], "usage": { "input_tokens": 100, "output_tokens": 10 } } });
+        let end = |m: &mut StreamMapper, at: i64| {
+            m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(at)).events[0]
+                .payload
+                .get("contextTokens")
+                .cloned()
+        };
+        let mut m = mapper();
+        m.map(&said("m1"), Timestamp(1));
+        m.map(&json!({ "type": "system", "subtype": "status", "status": "compacting" }), Timestamp(2));
+        m.map(
+            &json!({ "type": "system", "subtype": "status", "status": null, "compact_result": "failed" }),
+            Timestamp(3),
+        );
+        assert_eq!(end(&mut m, 4), Some(json!(110)), "a failed compaction");
+        m.map(
+            &json!({ "type": "system", "subtype": "compact_boundary", "compact_metadata": { "trigger": "manual" } }),
+            Timestamp(5),
+        );
+        assert_eq!(end(&mut m, 6), None, "compacted");
+        m.map(&said("m2"), Timestamp(7));
+        assert_eq!(end(&mut m, 8), Some(json!(110)), "the next response");
+        m.map(&json!({ "type": "conversation_reset", "new_conversation_id": "c2" }), Timestamp(9));
+        assert_eq!(end(&mut m, 10), None, "cleared");
     }
 
     /// `system/notification {key, text, priority, color, timeout_ms}` (DTS:6053-6063).

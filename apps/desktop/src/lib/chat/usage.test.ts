@@ -115,6 +115,32 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(contextMeterSource).not.toMatch(/sessions\.usage|trackUsageReads|runtime/u);
   });
 
+  it('goes after /clear and a compaction, until a figure of the new context comes', () => {
+    const session = new LiveSession('s3', (run) => run());
+    const meter = () => render(ContextMeter, { props: { session } }).body;
+    session.timeline.apply([parse(turn(150_000)), parse(ev('contextUsageReported', BREAKDOWN))]);
+    expect(meter()).toContain('42k / 200k');
+    // `/clear`: neither the turn's figure nor the report of the old conversation stands.
+    session.timeline.apply([parse(ev('vendorSessionStarted', { vendorSessionId: 'v2', source: 'reset' }))]);
+    expect(meter()).not.toContain('data-context-meter');
+    session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 9_000 }))]);
+    expect(meter()).toContain('9k / 200k');
+    // A compaction that failed leaves the figure; one that finished takes it.
+    session.timeline.apply([
+      parse(ev('compactionStarted')),
+      parse(ev('compactionFinished', { failed: true, error: 'Not enough messages' })),
+    ]);
+    expect(meter()).toContain('9k / 200k');
+    session.timeline.apply([
+      parse(ev('compactionStarted')),
+      parse(ev('compactionFinished', { trigger: 'manual', preTokens: 9_000 })),
+    ]);
+    expect(meter()).not.toContain('data-context-meter');
+    // A report after it tells the new figure.
+    session.timeline.apply([parse(ev('contextUsageReported', { ...BREAKDOWN, totalTokens: 3_000 }))]);
+    expect(meter()).toContain('3k / 200k');
+  });
+
   it('says the figure in its words, short in a narrow composer, and the tokens in its tooltip', () => {
     const t = i18n.t;
     const use = (contextTokens: number, contextWindow: number | null = 200_000): ContextUse => {
