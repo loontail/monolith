@@ -897,12 +897,13 @@ fn w3_01c_task_tools_follow_the_settings_env_and_todo_uses_them() {
 }
 
 /// A Workflow call always asks; allowed, its `WorkflowOutput` comes at once, its
-/// task (`local_workflow`) runs in the background and ends with its notification and a
-/// task-notification turn; denied, the call fails and no task starts.
+/// task (`local_workflow`) runs in the background, reports its rows, and ends with its
+/// notification and a task-notification turn; denied, the call fails and no task starts.
 #[test]
 fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     let dirs = Dirs::new();
-    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "300")]);
+    let mut chat =
+        Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "300"), ("FAKE_CLAUDE_TASK_PROGRESS_MS", "40")]);
     chat.user("workflow", None);
     let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
     let req = ask["request"].clone();
@@ -955,6 +956,21 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
         !frames.iter().any(|v| v["parent_tool_use_id"] == call.as_str()),
         "a workflow has no subagent messages of its own"
     );
+    // Its progress (2.1.331): the run's whole row list each time, the phases of its meta first;
+    // `last_tool_name` and `description` name the agent that changed last.
+    let progress: Vec<&Value> =
+        frames.iter().filter(|v| is(v, "system", Some("task_progress")) && v["task_id"] == task).collect();
+    assert!(!progress.is_empty(), "no progress came");
+    for p in &progress {
+        let rows = p["workflow_progress"].as_array().unwrap();
+        let phases: Vec<&str> =
+            rows.iter().filter(|r| r["type"] == "workflow_phase").map(|r| r["title"].as_str().unwrap()).collect();
+        assert_eq!(phases, ["Discover", "Audit", "Verify"]);
+        let label = p["last_tool_name"].as_str().unwrap();
+        let agent = rows.iter().find(|r| r["type"] == "workflow_agent" && r["label"] == label).unwrap();
+        assert_eq!(p["description"], format!("{}: {label}", agent["phaseTitle"].as_str().unwrap()));
+        assert!(p.get("subagent_type").is_none(), "{p}");
+    }
 
     // Denied: the call fails, no task starts.
     let mut chat = Chat::start(&dirs, &[], &[]);

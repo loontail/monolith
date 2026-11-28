@@ -3,7 +3,8 @@
 // description, phases? }` (Agent SDK `WorkflowInput`; workflows.md "What the saved script
 // looks like"), so the plan is read from that literal only: nothing runs, nothing is
 // guessed. A call by `name` or `scriptPath` carries no script, so its phases are unknown
-// (the card says so). Actual phase progress lives in the CLI's internal run file.
+// (the card says so). How the run's phases stand comes with its task's progress
+// (lib/agents/phases.ts).
 
 import type { Value } from '$lib/ipc/client';
 

@@ -40,6 +40,7 @@ mod tasks;
 mod tools;
 pub mod usage;
 mod user;
+mod workflow;
 
 pub use checklist::ChecklistItem;
 pub use init::{EFFORT_LEVELS, account_plan, commands, init_event, models, plan, plan_of, plan_word};

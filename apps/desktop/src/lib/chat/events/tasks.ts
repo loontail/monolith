@@ -25,6 +25,40 @@ export interface TaskUsage {
   durationMs: number;
 }
 
+/** How many agents of a workflow run stand where. */
+export interface WorkflowAgents {
+  total: number;
+  /** Waiting for a slot. */
+  queued: number;
+  running: number;
+  done: number;
+  failed: number;
+  /** Cut off by the run's end. */
+  stopped: number;
+  /** Skipped by the user while the run went on. */
+  skipped: number;
+}
+
+/** One phase of a workflow run as its last progress said (the adapter counts its rows). */
+export interface WorkflowPhaseProgress {
+  /** The CLI's number for it, from 1 in the order the run named it. */
+  index: number;
+  title: string;
+  /** A child workflow's phase. */
+  child: boolean;
+  agents: WorkflowAgents;
+  tokens: number;
+  /** When its first agent started (ms since the epoch), and when its last finished one ended. */
+  startedAt: number | null;
+  endedAt: number | null;
+}
+
+/** A workflow run's phases and agents (`taskProgress`, `taskEnded` of a workflow). */
+export interface WorkflowProgress {
+  phases: WorkflowPhaseProgress[];
+  agents: WorkflowAgents;
+}
+
 /** One row of the CLI's live set (`backgroundTasksChanged`; ambient tasks are only counted). */
 export interface LiveTask {
   taskId: string;
@@ -85,6 +119,8 @@ export type TaskEvent =
       usage: TaskUsage | null;
       lastTool: string | null;
       summary: string | null;
+      /** A workflow run's phases, the latest known. */
+      workflow: WorkflowProgress | null;
     }
   | {
       type: 'taskEnded';
@@ -99,6 +135,8 @@ export type TaskEvent =
       ambient: boolean;
       runId: string | null;
       usage: TaskUsage | null;
+      /** A workflow run's phases as they stood at its end. */
+      workflow: WorkflowProgress | null;
     }
   | { type: 'backgroundTasks'; tasks: LiveTask[]; ambient: number }
   | {
@@ -145,6 +183,44 @@ function usageOf(v: unknown): TaskUsage | null {
   const u = obj(v as never);
   if (!u) return null;
   return { tokens: num(u.tokens) ?? 0, toolUses: num(u.toolUses) ?? 0, durationMs: num(u.durationMs) ?? 0 };
+}
+
+function agentsOf(v: unknown): WorkflowAgents {
+  const a = obj(v as never);
+  const n = (x: unknown) => Math.max(0, num(x as never) ?? 0);
+  return {
+    total: n(a?.total),
+    queued: n(a?.queued),
+    running: n(a?.running),
+    done: n(a?.done),
+    failed: n(a?.failed),
+    stopped: n(a?.stopped),
+    skipped: n(a?.skipped),
+  };
+}
+
+/** A workflow run's phases; null when the payload has none. */
+export function workflowOf(v: unknown): WorkflowProgress | null {
+  const w = obj(v as never);
+  if (!w || !Array.isArray(w.phases)) return null;
+  const phases = list(w.phases).flatMap((row): WorkflowPhaseProgress[] => {
+    const p = obj(row);
+    const index = num(p?.index);
+    const title = text(p?.title).trim();
+    if (!p || index === null || !title) return [];
+    return [
+      {
+        index,
+        title,
+        child: p.child === true,
+        agents: agentsOf(p.agents),
+        tokens: num(p.tokens) ?? 0,
+        startedAt: num(p.startedAt),
+        endedAt: num(p.endedAt),
+      },
+    ];
+  });
+  return { phases, agents: agentsOf(w.agents) };
 }
 
 const HELD_REASONS = ['schedule', 'watcher', 'background', 'cliBusy'] as const;
@@ -196,6 +272,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       usage: usageOf(p.usage),
       lastTool: str(p.lastTool),
       summary: str(p.summary),
+      workflow: workflowOf(p.workflow),
     };
   },
   taskEnded: ({ p, base }) => {
@@ -213,6 +290,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       ambient: p.ambient === true,
       runId: str(p.runId),
       usage: usageOf(p.usage),
+      workflow: workflowOf(p.workflow),
     };
   },
   backgroundTasksChanged: ({ p, base }) => ({

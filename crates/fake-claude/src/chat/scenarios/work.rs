@@ -70,7 +70,7 @@ fn wakeup_delay(lower: &str) -> Duration {
     Duration::from_secs(s)
 }
 
-fn epoch_ms() -> u64 {
+pub(super) fn epoch_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 

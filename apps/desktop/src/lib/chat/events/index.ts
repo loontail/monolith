@@ -66,6 +66,9 @@ export type {
   TaskKind,
   TaskState,
   TaskUsage,
+  WorkflowAgents,
+  WorkflowPhaseProgress,
+  WorkflowProgress,
 } from './tasks';
 export { isAgentWork, taskKindOf } from './tasks';
 export type {

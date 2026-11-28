@@ -85,6 +85,7 @@ const task = (over: Partial<BackgroundTask> & { taskId: string }): BackgroundTas
   usage: null,
   final: false,
   lastTool: null,
+  workflow: null,
   startedAt: 1000,
   endedAt: null,
   ...over,
@@ -480,6 +481,10 @@ describe('what an agent does now', () => {
     error: null,
     lastTool: null,
     input: null,
+    phases: [],
+    morePhases: 0,
+    phase: null,
+    runAgents: null,
     item: null,
     parent: null,
     children: [],
@@ -783,6 +788,151 @@ describe('the Agents button spins', () => {
     const fetch = source([task({ taskId: 'fetch', subagentType: 'web-fetch', background: false })]);
     expect(agentsView(fetch).working).toEqual([]);
     expect(agentsBusy(fetch)).toBe(false);
+  });
+});
+
+describe('a workflow', () => {
+  const SCRIPT = `export const meta = {
+  name: 'strip-docs',
+  description: 'Strip documentation references from code comments',
+  phases: [{ title: 'Clean' }, { title: 'Review' }, { title: 'Extract' }, { title: 'Verify' }, { title: 'Write' }],
+}
+phase('Clean')`;
+  const TITLES = ['Clean', 'Review', 'Extract', 'Verify', 'Write'];
+  /** The adapter's counts of the run's rows: these phases' agents (done, running, queued). */
+  const rows = (by: Record<string, [number, number, number]>): Record<string, Value> => {
+    const phases = TITLES.map((title, i) => {
+      const [done, running, queued] = by[title] ?? [0, 0, 0];
+      return {
+        index: i + 1,
+        title,
+        child: false,
+        agents: { total: done + running + queued, queued, running, done, failed: 0, stopped: 0, skipped: 0 },
+        tokens: 0,
+        startedAt: done + running > 0 ? 1_000 * (i + 1) : null,
+        endedAt: done > 0 && running + queued === 0 ? 1_000 * (i + 1) + 30_000 : null,
+      };
+    });
+    return {
+      phases,
+      agents: { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0 },
+    };
+  };
+  const progress = (workflow: Record<string, Value>, lastTool: string | null = null) =>
+    ev('taskProgress', {
+      taskId: 'w1',
+      runId: 'wf_1',
+      usage: { tokens: 14_400, toolUses: 48, durationMs: 30_000 },
+      lastTool,
+      summary: null,
+      workflow,
+    });
+  const launch = (script = SCRIPT) => [
+    ev('processStarted', { pid: 1, perTaskStopAffordance: true }),
+    ev('userPrompt', { text: 'strip the docs references' }),
+    ev('toolCallStarted', { toolUseId: 'wf', name: 'Workflow', kind: 'workflow', input: { script } }),
+    ev('taskStarted', {
+      taskId: 'w1',
+      runId: 'wf_1',
+      toolUseId: 'wf',
+      rootToolUseId: 'wf',
+      depth: 0,
+      kind: 'workflow',
+      workflowName: 'strip-docs',
+      description: 'Strip documentation references from code comments',
+      background: true,
+      ambient: false,
+    }),
+    ev('toolCallFinished', {
+      toolUseId: 'wf',
+      result: { text: 'Workflow launched in background.', truncated: false, bytes: 32 },
+    }),
+  ];
+
+  it('says the phase it is in, in the list and in its view; never the label of an agent', async () => {
+    const { session, emit } = await opened(launch());
+    const wf = () => agentsView(session).find('w1') as AgentNode;
+    // Before any progress: the planned phases, no marks, and it starts.
+    expect(wf().phases.map((p) => [p.title, p.state])).toEqual(TITLES.map((title) => [title, 'unknown']));
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Starting');
+    // An older runtime's frame named the agent that changed last as its tool: never shown.
+    emit([progress(rows({ Clean: [11, 1, 0] }), 'clean:12')]);
+    expect(wf().lastTool).toBeNull();
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Clean · 1/5');
+    emit([progress(rows({ Clean: [12, 0, 0], Review: [0, 2, 1] }))]);
+    const view = agentsView(session);
+    expect(nowText(nowLine(wf(), view), t)).toBe('Review · 2/5');
+    expect(wf().phases.map((p) => p.state)).toEqual(['done', 'running', 'pending', 'pending', 'pending']);
+    // A frame without phases keeps the last ones.
+    emit([
+      ev('taskProgress', {
+        taskId: 'w1',
+        runId: 'wf_1',
+        usage: { tokens: 15_000, toolUses: 50, durationMs: 31_000 },
+      }),
+    ]);
+    expect(wf().phase).toMatchObject({ title: 'Review', at: 2, total: 5 });
+    expect(wf().tokens).toBe(15_000);
+    // The list's row: the phase under its title, muted.
+    const html = render(AgentList, {
+      props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} },
+    }).body;
+    expect(textOf(html)).toContain('Strip documentation references from code comments Review · 2/5');
+    expect(html).not.toContain('clean:12');
+  });
+
+  it('without phases says how many of its agents finished', async () => {
+    // A script with neither meta phases nor phase() calls: its agents name no phase.
+    const { session, emit } = await opened(launch(`export const meta = { name: 'strip-docs' }`));
+    const wf = () => agentsView(session).find('w1') as AgentNode;
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Starting');
+    emit([
+      progress(
+        {
+          phases: [],
+          agents: { total: 8, queued: 2, running: 3, done: 2, failed: 0, stopped: 0, skipped: 1 },
+        },
+        'clean:6',
+      ),
+    ]);
+    expect(wf().phases).toEqual([]);
+    expect(wf().phase).toBeNull();
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('3/8 agents');
+    const html = render(AgentList, {
+      props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} },
+    }).body;
+    expect(textOf(html)).toContain('Strip documentation references from code comments 3/8 agents');
+    expect(html).not.toContain('clean:6');
+  });
+
+  it('keeps its phases with its end: all done once it completed', async () => {
+    const { session, emit } = await opened(launch());
+    emit([
+      progress(rows({ Clean: [12, 0, 0], Review: [3, 0, 0], Extract: [1, 0, 0], Verify: [0, 1, 0] })),
+      ev('taskEnded', {
+        taskId: 'w1',
+        toolUseId: 'wf',
+        status: 'completed',
+        summary: 'Dynamic workflow "strip-docs" completed',
+        usage: { tokens: 8_540_000, toolUses: 900, durationMs: 2_714_000 },
+        kind: 'workflow',
+        workflow: rows({ Clean: [12, 0, 0], Review: [3, 0, 0], Extract: [1, 0, 0], Verify: [0, 1, 0] }),
+      }),
+    ]);
+    const view = agentsView(session);
+    const wf = view.find('w1') as AgentNode;
+    expect(view.finished.map((n) => n.key)).toEqual(['w1']);
+    expect(wf.phases.map((p) => p.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    expect(wf.phases[0]?.durationMs).toBe(30_000);
+    expect(wf.phase).toBeNull();
+    // A reload has only the stored end: its phases are there.
+    const again = await opened([
+      ...launch(),
+      ev('taskEnded', { taskId: 'w1', status: 'completed', summary: '' }),
+    ]);
+    expect((agentsView(again.session).find('w1') as AgentNode).phases.map((p) => p.state)).toEqual(
+      Array(5).fill('done'),
+    );
   });
 });
 

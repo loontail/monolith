@@ -29,6 +29,8 @@ export interface Row {
   parentTaskId: string | null;
   /** The call that started it (a task's end names it). */
   call?: string;
+  /** A workflow's phases after its n-th progress (its progress names no tool). */
+  phases?: (n: number) => Value;
 }
 
 /** What runs in a world's m1 (the live set), and the progress of each agent. */
@@ -285,7 +287,9 @@ export function startProgress(world: MockWorld, s: MockSession, every: number): 
           taskId: row.taskId,
           runId: `run_${row.taskId.slice(0, 6)}`,
           usage: { tokens: 2_400 * n, toolUses: n, durationMs: n * every },
-          lastTool: tools[n % tools.length] ?? 'Read',
+          ...(row.phases
+            ? { lastTool: null, workflow: row.phases(n) }
+            : { lastTool: tools[n % tools.length] ?? 'Read' }),
           summary: null,
         },
         { transient: true },
