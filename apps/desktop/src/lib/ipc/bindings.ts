@@ -500,12 +500,6 @@ export const commands = {
 	 */
 	contextOpenFile: (sessionId: SessionId, path: string, options?: InvokeOptions) => typedError<ContextFile, CommandError_Serialize>(__TAURI_INVOKE("context_open_file", { sessionId, path }, options)),
 	/**
-	 *  Starts the chat's process without a message, the user's click on Start in the Context panel.
-	 *  A chat that runs stays as it is. Refused like a send: `trustRequired`, `chatIdentityChanged`,
-	 *  `nothingToResume`, the account's and the policy's refusals.
-	 */
-	sessionWake: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_wake", { sessionId }, options)),
-	/**
 	 *  The read of a Context panel that the user opened and that is on screen: `opened` when it
 	 *  opens, its window comes back, a turn ended or on its Try again, then only the follow-ups the
 	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the answer

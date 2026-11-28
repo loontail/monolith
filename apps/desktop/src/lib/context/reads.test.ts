@@ -235,7 +235,5 @@ describe('who calls the runtime (C4)', () => {
       for (const line of code.split('\n'))
         if (/sessions\.extensions\.(choose|reconnect|enable|signIn|reload)\(/u.test(line))
           expect(line, file).toMatch(/onclick|=>|await sessions|void sessions/u);
-    // The chat's process starts with a message only: the panel offers no Start.
-    expect(calls('sessionWake(')).toEqual([]);
   });
 });
