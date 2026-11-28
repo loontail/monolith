@@ -181,7 +181,10 @@ mod tests {
         let f = AccountFacts::of_account(&account);
         assert_eq!((f.email.as_deref(), f.organization.as_deref()), (Some("a@example.com"), Some("Example Org")));
         // The recorded 2.1.331 shape names neither (a1-control:2).
-        assert!(AccountFacts::of_account(&json!({ "subscriptionType": "Claude Max", "apiProvider": "firstParty" })).is_empty());
+        assert!(
+            AccountFacts::of_account(&json!({ "subscriptionType": "Claude Max", "apiProvider": "firstParty" }))
+                .is_empty()
+        );
         let odd = json!({ "email": "nobody", "organization": { "name": "Example" } });
         assert!(AccountFacts::of_account(&odd).is_empty());
         let odd = json!({ "email": "a@exa\u{202e}mple.com", "organization": "Org\nX" });

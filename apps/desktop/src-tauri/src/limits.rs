@@ -433,10 +433,7 @@ mod tests {
         assert_eq!(blocked(vec![scoped("Fable", 4), scoped("Fable", 6)]), [(model("Fable"), 6)]);
         // The stream's bucket of the models extra usage covers is that model's, not the account's.
         assert_eq!(blocked(vec![rejected("seven_day_overage_included", 7)]), [(model("Fable"), 7)]);
-        assert_eq!(
-            blocked(vec![rejected("seven_day_overage_included", 7), scoped("Fable", 4)]),
-            [(model("Fable"), 7)]
-        );
+        assert_eq!(blocked(vec![rejected("seven_day_overage_included", 7), scoped("Fable", 4)]), [(model("Fable"), 7)]);
     }
 
     fn watch() -> Arc<LimitWatch> {
