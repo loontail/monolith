@@ -129,6 +129,29 @@ describe('a preview on screen', () => {
     expect(reads.pages).toBe(2);
   });
 
+  it('resizes a column from the line of its head, the same through a new version', async () => {
+    const doc = open();
+    await until('the table', () => cells().includes('1'));
+    const head = () => all('[data-grid] [role="columnheader"]')[0];
+    const cell = () => all('[data-grid] [role="gridcell"]')[0];
+    const line = () => all('[data-grid-resize="0"]')[0];
+    const own = head()?.style.width ?? '';
+    line()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle();
+    const wider = `${Number.parseInt(own, 10) + 16}px`;
+    expect([head()?.style.width, cell()?.style.width]).toEqual([wider, wider]);
+
+    version = 2;
+    csv = [['b', '2']];
+    doc.touched++;
+    await until('the new rows', () => cells().includes('2'));
+    expect(head()?.style.width).toBe(wider);
+    // A double click: its own width again.
+    line()?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([head()?.style.width, cell()?.style.width]).toEqual([own, own]);
+  });
+
   it('hands what it knows to the popover', async () => {
     const doc = open();
     await until('the facts', () => doc.facts.length > 0);

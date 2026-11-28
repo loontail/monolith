@@ -105,4 +105,17 @@ describe('the columns of a table', () => {
     vi.advanceTimersByTime(SAVE_MS);
     expect(JSON.parse(items.get(COLUMNS_KEY) ?? '')).toEqual({ v: 1, tables: { u: { refs: 90 } } });
   });
+
+  it('without one that fills are as wide as their own, however narrow the table', () => {
+    const specs: readonly ColumnSpec[] = [
+      { id: 'a', min: 30, max: 500, initial: 100 },
+      { id: 'b', min: 30, max: 500, initial: 200 },
+    ];
+    const columns = new ColumnWidths('grid', specs, new ColumnStore(() => null));
+    columns.room = 150;
+    expect(columns.widths).toEqual({ a: 100, b: 200 });
+    expect(columns.most('a')).toBe(500);
+    columns.set('a', 450);
+    expect(columns.width('a')).toBe(450);
+  });
 });

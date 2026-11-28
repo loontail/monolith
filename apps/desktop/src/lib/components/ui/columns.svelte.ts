@@ -1,9 +1,10 @@
-// The columns of a table whose head resizes them (`ColumnHeads`). One column fills what the others
-// leave; each other one has its width, the one it was dragged to or, until then, its own. Too narrow
-// a table takes from the others, in their order of giving way, down to their least (one that may go
-// goes then), before the one that fills goes under its own least: a table never scrolls sideways. What was dragged is kept per
-// table in the webview's storage as one record (never a setting, never sent anywhere); two views of
-// one table share it.
+// The columns of a table whose head resizes them (`ColumnHeads`). Each column has its width, the one
+// it was dragged to or, until then, its own. A table may have one column that fills what the others
+// leave: too narrow, it takes from the others, in their order of giving way, down to their least (one
+// that may go goes then), before the one that fills goes under its own least, so that it never
+// scrolls sideways. A table without one is as wide as its columns. What was dragged is kept per table
+// as one record in a store, the webview's storage by default (never a setting, never sent anywhere);
+// two views of one table share it.
 
 /** One column. */
 export interface ColumnSpec {
@@ -13,7 +14,7 @@ export interface ColumnSpec {
   readonly max: number;
   /** Px, until it is dragged; `prefer` changes it. Of the column that fills, its least. */
   readonly initial: number;
-  /** It takes what the others leave; a table has one. */
+  /** It takes what the others leave; a table has one at most. */
   readonly fill?: boolean;
   /** Too narrow a table takes from the lowest first. */
   readonly give?: number;
@@ -191,11 +192,11 @@ export class ColumnWidths {
     return this.widths[id] ?? 0;
   }
 
-  /** The widest a column may be dragged to: the one that fills keeps its least. */
+  /** The widest a column may be dragged to: the one that fills, if any, keeps its least. */
   most(id: string): number {
     const spec = this.#spec(id);
     if (!spec) return 0;
-    if (this.room <= 0) return spec.max;
+    if (this.room <= 0 || !this.#specs.some((s) => s.fill)) return spec.max;
     const widths = this.widths;
     const others = this.#specs
       .filter((s) => s.id !== id && !s.fill)

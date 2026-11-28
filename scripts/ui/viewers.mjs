@@ -6,7 +6,7 @@
 // states; so does the player, which has no file protocol in the mocks. An HTML file previews
 // without the browser only where the engine shows no pages (`browser-off`).
 
-import { findInChat, mock, pause } from "./lib.mjs";
+import { findInChat, mock, pause, same } from "./lib.mjs";
 
 /** The floating bar of a viewer (DS: radius 12, 40 high, padding 0 6). */
 const BAR = {
@@ -199,6 +199,29 @@ export const scenes = {
         }
       },
     ),
+  ),
+  // A column of a grid is dragged wider from the line of its head, and the grid scrolls sideways.
+  ...both(
+    "viewer-csv-resize",
+    open("files.csv", '[data-table-viewer] [role="gridcell"]', async (page) => {
+      const head = page.locator('[data-grid] [role="columnheader"]').first();
+      const width = () => head.evaluate((el) => el.getBoundingClientRect().width);
+      const before = await width();
+      const box = await page.locator('[data-grid-resize="0"]').boundingBox();
+      if (!box) throw new Error("no line to drag");
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 240, y, { steps: 6 });
+      await page.mouse.up();
+      await pause(page, 300);
+      same("the column is wider", Math.round((await width()) - before), 240);
+      const cell = await page
+        .locator('[data-grid] [role="gridcell"]')
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().width);
+      same("and its cells", Math.round(cell), Math.round(before + 240));
+    }),
   ),
   ...both(
     "viewer-facts",
