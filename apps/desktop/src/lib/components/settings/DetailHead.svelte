@@ -1,8 +1,8 @@
 <script lang="ts">
   // The head of a thing in Settings: its picture, its name and what it is,
   // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
-  // Renaming edits the name in place: the name itself takes the caret, at its end, the line under it
-  // staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
+  // Renaming edits the name in place: a double click on it, F2 or the menu make the name itself take
+  // the caret, at its end, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
   // it was not saved, stands in the place of that line, and the field stays open with it, also when
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
@@ -156,7 +156,13 @@
         </div>
       {/if}
     {:else}
-      <h3 class="min-w-0 truncate text-page" use:fullText>{title}</h3>
+      <h3
+        class="min-w-0 truncate text-page"
+        ondblclick={rename ? () => (renaming = true) : undefined}
+        use:fullText
+      >
+        {title}
+      </h3>
       {#if sub !== undefined && mono}
         <Pressable
           class="flex min-w-0 text-left font-mono text-code text-muted select-text over:text-fg"

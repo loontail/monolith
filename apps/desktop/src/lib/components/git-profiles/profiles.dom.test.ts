@@ -96,6 +96,18 @@ describe('Settings › Git profiles', () => {
     expect(texts('[data-setting-row="git-profile-name"]')[0]).toContain('Sam R.');
   });
 
+  it('renames the profile with a double click on its name', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    $('[data-detail-head] h3').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    const field = $('[data-detail-head] [data-inline-input]') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect([field.value, field.selectionStart]).toEqual(['Personal', 8]);
+    await press('Escape');
+    expect($('[data-detail-head] h3').textContent?.trim()).toBe('Personal');
+  });
+
   it('opens one host at a time, and Esc closes it with the focus on its row', async () => {
     show(GitProfilesPage, {});
     await there('[data-host-row]');
