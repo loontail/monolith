@@ -311,7 +311,14 @@ function atlas(now: number): Repo {
       tags: [{ name: 'v0.4.0', oid: at(10), annotated: true, at: now - 6 * HOUR }],
       stashes: [
         {
-          ref: { index: 0, oid: oid('stash'), message: 'WIP on main', branch: 'main', at: now - 2 * HOUR },
+          ref: {
+            index: 0,
+            oid: oid('stash'),
+            message: 'WIP on main',
+            branch: 'main',
+            at: now - 2 * HOUR,
+            base: at(2),
+          },
           files: [change('scripts/check.ps1', 'M', 3, 1, { group: 'staged' })],
         },
       ],
@@ -1359,6 +1366,7 @@ class MockGit {
               message,
               branch: c.branch,
               at: Date.now(),
+              base: c.head,
             },
             files: taken,
           },

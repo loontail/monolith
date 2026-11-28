@@ -607,10 +607,12 @@ describe('a file in the centre (2.7)', () => {
   const rowsOf = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => ({
       id: (from + i).toString(16).padStart(40, '0'),
+      parents: [(from + i + 1).toString(16).padStart(40, '0')],
       author: { name: 'Sam', email: 'sam@example.invalid' },
       at: Date.now(),
       subject: `Commit ${from + i}`,
       path: 'session.rs',
+      from: null,
       letter: 'M',
     }));
 

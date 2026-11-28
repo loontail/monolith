@@ -18,6 +18,8 @@ import type {
   GitFailure_Serialize,
   GitOp_Deserialize,
   HeadView_Serialize,
+  HistoryPage_Serialize,
+  HistoryRow_Serialize,
   Hunk_Serialize,
   InProgress_Serialize,
   LocalRef_Serialize,
@@ -101,6 +103,8 @@ export type RepoList = RepoList_Serialize;
 export type RepoView = RepoView_Serialize;
 export type RepoBrief = RepoBrief_Serialize;
 export type HeadView = HeadView_Serialize;
+export type HistoryPage = HistoryPage_Serialize;
+export type HistoryRow = HistoryRow_Serialize;
 export type RepoDetail = RepoDetail_Serialize;
 export type RemoteView = RemoteView_Serialize;
 export type RepoIdentity = RepoIdentity_Serialize;
@@ -144,9 +148,7 @@ export type {
   GraphEnd,
   GraphRow,
   HeadKind,
-  HistoryPage,
   HostKind,
-  HistoryRow,
   IgnoreWhat,
   Located,
   OpAnswer,

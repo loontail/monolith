@@ -432,6 +432,8 @@ pub struct StashRef {
     pub message: String,
     pub branch: Option<String>,
     pub at: Timestamp,
+    /// The commit it was made on: the graph draws it there.
+    pub base: Option<Oid>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -542,11 +544,15 @@ pub struct CommitView {
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
     pub id: Oid,
+    /// The commits of the history it comes after: the file's graph is drawn with them.
+    pub parents: Vec<Oid>,
     pub author: Author,
     pub at: Timestamp,
     pub subject: String,
     /// The file's path in that commit.
     pub path: String,
+    /// Its path before, where that commit renamed or copied it.
+    pub from: Option<String>,
     pub letter: String,
 }
 

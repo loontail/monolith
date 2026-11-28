@@ -72,6 +72,8 @@ pub struct Stash {
     pub title: String,
     pub branch: Option<String>,
     pub at: i64,
+    /// The commit it was made on (its first parent).
+    pub base: Option<String>,
 }
 
 /// Every ref of a repository.
@@ -235,13 +237,14 @@ fn stash_message(subject: &str) -> (String, Option<String>) {
 fn parse_stashes(bytes: &[u8]) -> Vec<Stash> {
     let fields: Vec<String> = bytes.split(|b| *b == 0).map(|f| String::from_utf8_lossy(f).into_owned()).collect();
     fields
-        .chunks(4)
-        .filter(|c| c.len() == 4)
+        .chunks(5)
+        .filter(|c| c.len() == 5)
         .filter_map(|c| {
             let index = c[0].trim().strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
-            let (message, branch) = stash_message(&c[3]);
+            let (message, branch) = stash_message(&c[4]);
             let at = c[2].trim().parse().unwrap_or(0);
-            Some(Stash { index, oid: c[1].clone(), message, title: c[3].clone(), branch, at })
+            let base = c[3].split(' ').next().filter(|p| is_commit_id(p)).map(str::to_string);
+            Some(Stash { index, oid: c[1].clone(), message, title: c[4].clone(), branch, at, base })
         })
         .collect()
 }
@@ -387,7 +390,7 @@ impl Git {
         if !reftable && !std::fs::metadata(reflog).is_ok_and(|m| m.len() > 0) {
             return Ok(Vec::new());
         }
-        let out = self.read(&roots.top_level, &["stash", "list", "-z", "--format=%gd%x00%H%x00%ct%x00%gs"])?;
+        let out = self.read(&roots.top_level, &["stash", "list", "-z", "--format=%gd%x00%H%x00%ct%x00%P%x00%gs"])?;
         Ok(parse_stashes(&out))
     }
 }
@@ -479,6 +482,11 @@ mod tests {
             [(0, "WIP on (no branch)", None), (1, "half: done", Some("main")), (2, "WIP on main", Some("main"))]
         );
         assert!(list.iter().all(|s| s.oid.len() == 40 && s.at > 0));
+        // Each was made on the commit it stood on: all three on the first one.
+        let first = head(&git, &repo);
+        assert!(list.iter().all(|s| s.base.as_deref() == Some(first.as_str())));
+        let parent = git_ok(&git, &repo, &["rev-parse", &format!("{}^1", list[1].oid)]);
+        assert_eq!(list[1].base.as_deref(), Some(parent.as_str()));
         assert_eq!(snapshot(&repo.join(".git")), before);
     }
 
