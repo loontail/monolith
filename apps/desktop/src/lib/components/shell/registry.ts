@@ -175,7 +175,7 @@ export interface PanelContext {
   projectId: ProjectId | null;
   chat: SessionListItem | null;
   session: LiveSession | null;
-  /** Whose checkout Changes shows: the chat; in New chat's set the chat it would start. Absent: `chat`. */
+  /** Whose checkout Changes shows: the chat; beside New chat the chat it would start. Absent: `chat`. */
   checkout?: PanelChat | null;
 }
 

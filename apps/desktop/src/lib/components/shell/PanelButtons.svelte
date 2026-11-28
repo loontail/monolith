@@ -1,7 +1,7 @@
 <script lang="ts">
   // The buttons of the right panel: in the header of the tab while no panel is
-  // open, else in the panel's own, always 8 px from the same corner. Four in a chat's set of tabs; in
-  // New chat's, which has no chat yet, the project's two.
+  // open, else in the panel's own, always 8 px from the same corner. Four while a chat is the head of
+  // the set of tabs; while its project's New chat is, which has no chat yet, the project's two.
   import { PanelButton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';

@@ -585,7 +585,7 @@ describe('the right panel', () => {
     expect(store.panelShown).toBe('agents');
   });
 
-  it("has a panel of its own in New chat's set: Files at first, beside every tab of it", () => {
+  it('has a panel of its own while New chat is the head: Files at first, beside every tab', () => {
     const { store } = make();
     expect(store.panelShown).toBe('files');
     expect(['agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never))).toEqual([
@@ -610,7 +610,7 @@ describe('the right panel', () => {
     expect(store.panelShown).toBe('changes');
   });
 
-  it("closed in New chat's set, stays closed there, and the chat's stays open", () => {
+  it("closed beside New chat, stays closed there, and the chat's stays open", () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m1', 'p1');
@@ -641,7 +641,7 @@ describe('the right panel', () => {
     expect([none.active.kind, none.panelShown]).toEqual(['new', null]);
   });
 
-  it("a chat's panel asked for in New chat's set changes nothing, the chats' panel neither", () => {
+  it("a chat's panel asked for beside New chat changes nothing, the chats' panel neither", () => {
     const { store } = make();
     store.open(file('a.rs'), { keep: true });
     store.showNew();

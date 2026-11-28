@@ -10,7 +10,7 @@ import type { PanelContext } from './registry';
 
 /**
  * What the panels are about: the chat of the first tab, whatever tab shows, and the project in view;
- * in New chat's set the chat it would start, in the worktree its draft picked.
+ * while New chat is the first tab, the chat it would start, in the worktree its draft picked.
  */
 export function panelContext(): PanelContext {
   const chat = layout.chatId ? (app.chat(layout.chatId) ?? null) : null;

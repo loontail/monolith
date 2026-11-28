@@ -47,8 +47,8 @@ function toggleRightSide(): void {
 }
 
 /**
- * The folder of the open chat's worktree, when the chat runs in one of this project's; in New chat's
- * set the worktree its draft picked there.
+ * The folder of the open chat's worktree, when the chat runs in one of this project's; while New chat
+ * is the head of the set, the worktree its draft picked there.
  */
 export function worktreeOf(projectId: string | null): string | null {
   const chat = layout.chatId ? app.chat(layout.chatId) : projectId ? draftChat(projectId) : undefined;

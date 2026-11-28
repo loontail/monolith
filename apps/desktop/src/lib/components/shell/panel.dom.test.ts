@@ -100,7 +100,7 @@ describe('the buttons', () => {
 });
 
 describe('the panel', () => {
-  it("has the project's panels only in New chat's set, beside its file tabs too", async () => {
+  it("has the project's panels only while New chat is the head, beside its file tabs too", async () => {
     layout.dropChat('c1');
     app.sessions = [];
     layout.open(
