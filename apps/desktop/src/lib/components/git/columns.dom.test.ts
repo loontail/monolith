@@ -50,10 +50,11 @@ describe('the widths that were dragged', () => {
     expect(all('[data-column="refs"]')[0]?.style.width).toBe('100px');
   });
 
-  it('are a file history’s columns’ at the start', async () => {
+  it('are a file history’s columns’ at the start (one it does not have any more is passed over)', async () => {
     show(FileHistory, { repoId: repo.id, path: 'src/session.rs', onpick: () => {} });
     await settle();
     expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
-    expect(widths($('[data-git-history]'))).toMatchObject({ refs: 110, graph: 70 });
+    expect(widths($('[data-git-history]'))).toMatchObject({ graph: 70 });
+    expect(widths($('[data-git-history]'))).not.toHaveProperty('refs');
   });
 });

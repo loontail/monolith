@@ -505,6 +505,46 @@ describe('Diff, Blame and History of a file', () => {
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
   });
 
+  it('History lists the commits without the names of branches, and opens one in the Git tab', async () => {
+    const row = (id: string, parents: string[], subject: string) => ({
+      id: id.repeat(40),
+      parents: parents.map((p) => p.repeat(40)),
+      author: { name: 'Kim', email: 'kim@example.invalid' },
+      at: Date.now() - 86_400_000,
+      subject,
+      path: 'src/a.rs',
+      from: null,
+      letter: parents.length === 0 ? 'A' : 'M',
+    });
+    const rows = [row('b', ['a'], 'Size the third'), row('a', [], 'Add the five lines')];
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitFileHistory: () => gitOk({ rows, more: false }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileLog, { tab, doc, visible: true, mode: 'history' });
+    await vi.waitFor(() => expect(all('[data-git-history-row]')).toHaveLength(2));
+    expect(all('[data-column]').map((c) => c.dataset.column)).toEqual(['graph', 'message', 'when']);
+    expect(document.querySelector('[data-ref], [data-ref-more]')).toBeNull();
+    // A click opens the commit selected in the graph, with its details beside it.
+    await click(all('[data-git-history-row]')[0] as HTMLElement);
+    await settle();
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'b'.repeat(40) });
+    expect(git.repo(REPO_ID)?.reveal).toEqual({ id: 'b'.repeat(40) });
+    // The keys: Enter on the row the arrows went to.
+    layout.activate(tab.id);
+    $('[data-git-history] [role="listbox"]').focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'a'.repeat(40) });
+  });
+
   it('Blame shows the commit of the caret’s line from the text’s menu, with the focus in its card', async () => {
     const commit = (id: string, name: string, summary: string) => ({
       id: id.repeat(40),

@@ -243,13 +243,21 @@ export const scenes = {
     same('Edit seen', await seen('resize.rs'), true);
     await pause(page, 300);
   }),
+  // A file's history in place of the graph, without the names of branches and tags; a commit of it is
+  // the graph again, at that commit, selected, with its details.
   'git-history': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-centre="history"]').click();
-    await page.locator('[data-git-history-row]').first().waitFor();
+    const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+    const rows = git.locator('[data-git-file] [data-git-history-row]');
+    await rows.nth(1).waitFor({ timeout: 10_000 });
+    same('the names of branches in it', await git.locator('[data-git-file] [data-column="refs"]').count(), 0);
     await shot('list');
-    await page.locator('[data-git-history-row]').nth(1).click();
-    await page.locator('[data-git-diff] [data-diff]').first().waitFor();
+    const id = await rows.nth(1).getAttribute('data-git-history-row');
+    await rows.nth(1).click();
+    await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
+    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    same('a file in place of the graph', await git.locator('[data-git-file]').count(), 0);
     await pause(page, 300);
   }),
 

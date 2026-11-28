@@ -2,10 +2,10 @@
   // A file in place of the graph: its header (name, folder, Unified or Split while a diff shows, the
   // pills Preview, Edit, Blame and History, and Close at the end) over its diff with the line strip, or
   // the commits that changed it. Preview, Edit and Blame open the file in a tab of its own (Blame is
-  // its editor with who wrote each line); History shows here. A file in conflict shows the conflict
-  // view with its own header. What does not apply is left out: the layout of a diff that is no text,
-  // the file's tabs where there is no file, Blame and History of a submodule. A narrow column shows the
-  // diff unified, without the choice, and without the folder.
+  // its editor with who wrote each line); History shows here, and a commit of it opens in the graph. A
+  // file in conflict shows the conflict view with its own header. What does not apply is left out: the
+  // layout of a diff that is no text, the file's tabs where there is no file, Blame and History of a
+  // submodule. A narrow column shows the diff unified, without the choice, and without the folder.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -19,9 +19,9 @@
   import { X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
-  import type { DiffSource, DiffWhat, HistoryRow } from '$lib/git/api';
+  import type { DiffWhat } from '$lib/git/api';
   import { split } from '$lib/git/changes';
-  import { fileTarget, notInWorkTree } from '$lib/git/open';
+  import { fileTarget, notInWorkTree, openCommit } from '$lib/git/open';
   import type { Centre, RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -60,26 +60,15 @@
   /** A submodule has no lines of its own, a protected file is never read. */
   let lines = $derived(what !== 'submodule' && what !== 'protected');
 
-  /** The commit of the history whose diff shows. */
-  let picked = $state.raw<{ row: HistoryRow; from: string | null } | null>(null);
-  /** The row the list shows as selected when it comes back. */
-  let last = $state<string | null>(null);
   $effect(() => {
     void source;
-    picked = null;
-    last = null;
     // A diff on screen says itself what it is: one read before for another source is the same
     // object and says it again to nobody, so only a view without its diff forgets it.
     if (untrack(() => mode) !== 'diff') what = null;
   });
 
-  let shownSource = $derived<DiffSource>(
-    mode === 'history' && picked
-      ? { kind: 'commit', id: picked.row.id, path: picked.row.path, from: picked.from }
-      : source,
-  );
-  /** A diff shows: of the file, or of a commit of its history. */
-  let diffShows = $derived(mode !== 'history' || picked !== null);
+  /** The diff of the file shows, not the commits that changed it. */
+  let diffShows = $derived(mode !== 'history');
   /** Only a text has two ways to be shown. */
   let layouts = $derived(diffShows && !narrow && (what === null || what === 'text'));
 
@@ -111,10 +100,9 @@
   let textual = $derived(present && what !== 'binary' && isText(place.name, null));
   let previewed = $derived(present && !narrow && modesOf(place.name, null).includes('preview'));
 
+  /** History here; again, and the diff is back. */
   function history(): void {
-    // History again: the list again, then the diff.
-    if (mode === 'history' && picked) picked = null;
-    else repo.open(source, mode === 'history' ? 'diff' : 'history');
+    repo.open(source, mode === 'history' ? 'diff' : 'history');
   }
 
   /** The file in a tab of its own, kept, in what was picked (Edit there is without Blame's lines). */
@@ -214,26 +202,19 @@
       </div>
       <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
     </Bar>
-    {#if mode === 'history'}
-      <!-- Kept while a commit's diff shows: back again, its pages, its place and its row are there. -->
+    {#if !diffShows}
       <FileHistory
         repoId={repo.id}
         path={source.path}
         {rev}
-        hidden={picked !== null}
-        selected={last}
-        onpick={(row, from) => {
-          picked = { row, from };
-          last = row.id;
-        }}
+        onpick={(row) => openCommit(projectId, repo.id, row.id)}
       />
-    {/if}
-    {#if diffShows}
+    {:else}
       {#key attempt}
         {#await diffView() then { default: DiffView }}
           <DiffView
             repoId={repo.id}
-            source={shownSource}
+            {source}
             {layout}
             tools="strip"
             {visible}
