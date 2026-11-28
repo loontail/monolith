@@ -90,7 +90,14 @@ export interface WindowRow {
 }
 
 /** The order windows are listed in; others come after, extra usage last. */
-const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', OVERAGE_INCLUDED, 'model_scoped'];
+const ORDER = [
+  'five_hour',
+  'seven_day',
+  'seven_day_opus',
+  'seven_day_sonnet',
+  OVERAGE_INCLUDED,
+  'model_scoped',
+];
 
 function rank(w: PlanWindow): number {
   if (isExtra(w)) return ORDER.length + 1;

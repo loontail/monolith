@@ -106,7 +106,8 @@ export function workflowPhases(
     let state: PhaseState;
     // A completed run went past the phases before its last one with agents; one after it that
     // had none never ran (the script ended first).
-    if (run === 'done') state = allFailed(agents) ? 'failed' : agents.total > 0 || i < last ? 'done' : 'pending';
+    if (run === 'done')
+      state = allFailed(agents) ? 'failed' : agents.total > 0 || i < last ? 'done' : 'pending';
     else if (cut) state = !ended(run) ? 'running' : run === 'failed' ? 'failed' : 'stopped';
     else if (allFailed(agents) || (run === 'failed' && i === last && agents.failed > 0)) state = 'failed';
     else if (agents.total > 0 || i < last) state = 'done';
