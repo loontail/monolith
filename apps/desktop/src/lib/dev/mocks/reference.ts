@@ -21,7 +21,7 @@ import { mockProfile, mockView, PLAN } from './accounts';
 import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import { later, type MockArea } from './registry';
-import { Script } from './script';
+import { backgroundLaunch, Script } from './script';
 import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
@@ -359,7 +359,8 @@ const TASKS: readonly Task[] = [
     id: 'ref_dev',
     call: 'working-dev',
     kind: 'shell',
-    description: 'npm run dev',
+    // The CLI names the task by its call's description.
+    description: 'Start the dev server',
     type: null,
     parent: null,
   },
@@ -484,7 +485,7 @@ function workingTurn(s: Script, now: number): void {
     'toolCallFinished',
     {
       toolUseId: dev.call,
-      result: { text: `Command running in background with ID: ${dev.id}`, truncated: false, bytes: 48 },
+      result: { text: backgroundLaunch(dev.id), truncated: false, bytes: backgroundLaunch(dev.id).length },
       durationMs: 400,
     },
     10,

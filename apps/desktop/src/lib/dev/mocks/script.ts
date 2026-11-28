@@ -19,6 +19,16 @@ const ROOT = 'C:\\src\\monolith';
 /** A file of the mock project, by its path relative to the project. */
 export const p = (rel: string) => `${ROOT}\\${rel.replace(/\//g, '\\')}`;
 
+/**
+ * What a Bash call in the background returns, as the CLI words it (b3-background:26): its task
+ * id and the file its output goes to, under the account's temporary folder.
+ */
+export const backgroundLaunch = (taskId: string) =>
+  `Command running in background with ID: ${taskId}. Output is being written to: ` +
+  `C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\work\\tmp\\claude\\5f0c1e2d3a4b6978\\` +
+  `00000000-0000-4000-8000-000000000001\\tasks\\${taskId}.output. You will be notified when it ` +
+  `completes. To check interim output, use Read on that file path.`;
+
 /** Builds an event list with the CLI's shapes; `stream` splits text into deltas. */
 export class Script {
   readonly events: MockEvent[] = [];

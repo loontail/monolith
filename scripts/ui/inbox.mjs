@@ -184,7 +184,8 @@ export const scenes = {
     ])
       if (!rows.some((row) => row.replace(/\s+/gu, '') === want.replace(/\s+/gu, '')))
         fail(`the question does not list ${want}: ${rows.join(' | ')}`);
-    if (rows.some((row) => row.includes('npm run dev'))) fail('the question lists the dev server');
+    if (rows.some((row) => row.includes('npm run dev') || row.includes('Start the dev server')))
+      fail('the question lists the dev server');
     await pause(page, 400);
   }),
 

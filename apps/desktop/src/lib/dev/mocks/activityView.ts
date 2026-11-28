@@ -10,7 +10,7 @@
 import type { Value } from '$lib/ipc/client';
 import type { TaskOutputView } from '$lib/runtime/types';
 import { later } from './registry';
-import { Script } from './script';
+import { backgroundLaunch, Script } from './script';
 import type { MockSession, MockWorld } from './world';
 
 const AGENT = 'a7d03c9e5f21b8640';
@@ -195,7 +195,8 @@ export function playActivity(world: MockWorld, m1: MockSession): void {
     taskId: SHELL,
     kind: 'shell',
     taskType: 'local_bash',
-    description: 'npm run dev',
+    // The CLI names the task by its call's description.
+    description: 'Start the dev server',
     subagentType: null,
     parentTaskId: null,
   };
@@ -203,7 +204,7 @@ export function playActivity(world: MockWorld, m1: MockSession): void {
     'Bash',
     'bash',
     { command: 'npm run dev', description: 'Start the dev server', run_in_background: true },
-    `Command running in background with ID: ${SHELL}`,
+    backgroundLaunch(SHELL),
   );
   started(s, shell, dev, 0);
   const wake = s.tool(
