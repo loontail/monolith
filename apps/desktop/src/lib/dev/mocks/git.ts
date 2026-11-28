@@ -1291,6 +1291,43 @@ class MockGit {
     return id;
   }
 
+  /**
+   * As the core squashes: commits next to each other on HEAD's first-parent line, no merge among
+   * them, become one on the parent of the oldest, with its author; every commit above them is made
+   * again on it. The work stays. The subject of what it made, or null when it is no such run.
+   */
+  #squash(c: Content, ids: readonly string[], message: string): string | null {
+    const byId = new Map(c.commits.map((x) => [x.id, x]));
+    const line: Commit[] = [];
+    for (let at = byId.get(c.head ?? ''); at; at = byId.get(at.parents[0] ?? '')) line.push(at);
+    const places = ids.map((id) => line.findIndex((x) => x.id === id)).sort((a, b) => a - b);
+    const [top, bottom] = [places[0] ?? -1, places.at(-1) ?? -1];
+    if (c.branch === null || ids.length < 2 || top < 0 || bottom - top + 1 !== ids.length) return null;
+    const run = line.slice(top, bottom + 1);
+    const oldest = run.at(-1);
+    if (!oldest || run.some((x) => x.parents.length > 1)) return null;
+    const [subject = '', ...rest] = message.trim().split('\n');
+    const files = [...new Map(run.flatMap((x) => x.files).map((f) => [f.path, f])).values()];
+    const made: Commit = {
+      ...oldest,
+      id: oid(`squash ${ids.join()} ${message}`),
+      parents: oldest.parents.slice(0, 1),
+      subject: subject.trim(),
+      body: rest.join('\n').trim(),
+      files,
+    };
+    const again: Commit[] = [made];
+    for (const x of line.slice(0, top).reverse()) {
+      const below = again[0]?.id ?? '';
+      again.unshift({ ...x, id: oid(`again ${x.id} ${below}`), parents: [below, ...x.parents.slice(1)] });
+    }
+    c.commits = [...again, ...c.commits];
+    c.head = again[0]?.id ?? c.head;
+    const local = this.#local(c);
+    if (local && c.head) local.oid = c.head;
+    return made.subject;
+  }
+
   /** Changes the repository; returns what Undo would take back. */
   #apply(repo: Repo, op: GitOp): Omit<Step, 'before'> | 'undo' | 'redo' | null {
     const c = repo.content;
@@ -1491,6 +1528,29 @@ class MockGit {
         this.#commit(c, `Revert "${reverted?.subject ?? ''}"`, '', [c.head ?? ''], reverted?.files ?? []);
         return step('revert', reverted?.subject ?? '');
       }
+      // In the order given, as git's sequencer takes them.
+      case 'cherryPickMany': {
+        let last = '';
+        for (const id of op.commits) {
+          const picked = c.commits.find((x) => x.id === id);
+          if (picked) this.#commit(c, picked.subject, picked.body, [c.head ?? ''], picked.files);
+          last = picked?.subject ?? last;
+        }
+        return step('cherryPick', last);
+      }
+      case 'revertMany': {
+        let last = '';
+        for (const id of op.commits) {
+          const reverted = c.commits.find((x) => x.id === id);
+          this.#commit(c, `Revert "${reverted?.subject ?? ''}"`, '', [c.head ?? ''], reverted?.files ?? []);
+          last = reverted?.subject ?? last;
+        }
+        return step('revert', last);
+      }
+      case 'squash': {
+        const made = this.#squash(c, op.commits, op.message);
+        return made ? step('squash', made) : null;
+      }
       case 'reset': {
         c.head = op.commit;
         const local = this.#local(c);
@@ -1640,6 +1700,7 @@ class MockGit {
           subject: found?.subject ?? stash?.ref.message ?? '',
           body: found?.body ?? '',
           author: found?.author ?? SAM,
+          coAuthors: coAuthorsOf(found?.body ?? '', found?.author ?? SAM),
           at: found?.at ?? stash?.ref.at ?? 0,
           committer: null,
           committedAt: found?.at ?? 0,
@@ -1705,7 +1766,6 @@ class MockGit {
           )
           .sort((a, b) => b.view.rel.length - a.view.rel.length)[0];
         if (!inside) return ok({ kind: 'state' as const, folder: this.#folder });
-          coAuthors: coAuthorsOf(found?.body ?? '', found?.author ?? SAM),
         const rel = inside.view.rel === '' ? path : path.slice(inside.view.rel.length + 1);
         return ok({ kind: 'found' as const, repo: inside.view.id, path: rel });
       },

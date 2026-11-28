@@ -1015,6 +1015,19 @@ pub enum GitOp {
     Revert {
         commit: Oid,
     },
+    /// Several commits onto HEAD, in the order given (oldest first); none of them a merge.
+    CherryPickMany {
+        commits: Vec<Oid>,
+    },
+    /// Several commits of HEAD taken back, in the order given (newest first); none a merge.
+    RevertMany {
+        commits: Vec<Oid>,
+    },
+    /// Commits next to each other on HEAD's own line made one with `message`.
+    Squash {
+        commits: Vec<Oid>,
+        message: String,
+    },
     Reset {
         commit: Oid,
         mode: ResetMode,

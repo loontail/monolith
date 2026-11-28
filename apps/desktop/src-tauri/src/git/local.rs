@@ -1152,6 +1152,63 @@ fn revert(ctx: &Ctx<'_>, commit: &str, answer: Answers<'_>) -> Res {
     })
 }
 
+/// A pick or revert of several takes no merge: each would need the parent it is compared with.
+fn no_merges(ctx: &Ctx<'_>, commits: &[String]) -> Result<(), Fail> {
+    for commit in commits {
+        if ctx.git().parent(ctx.dir(), commit, 2)?.is_some() {
+            return Err(invalid("a merge is among the commits").into());
+        }
+    }
+    Ok(())
+}
+
+/// What the commits are called while they are on their way: the last one's subject.
+fn last_subject(ctx: &Ctx<'_>, commits: &[String]) -> Result<String, Fail> {
+    let last = commits.last().ok_or_else(|| Fail::from(invalid("no commits")))?;
+    ctx.git().subject(ctx.dir(), last)?.ok_or_else(|| gone_fail(&short(last)))
+}
+
+fn cherry_pick_many(ctx: &Ctx<'_>, commits: &[String], answer: Answers<'_>) -> Res {
+    no_merges(ctx, commits)?;
+    let label = last_subject(ctx, commits)?;
+    carried(ctx, answer, &label, || {
+        let before = ctx.head()?;
+        let end = ctx.run(false, |r| ctx.git().cherry_pick_all(&ctx.o.checkout.roots, commits, r))?;
+        ended(ctx, Kind::CherryPick, &label, before, end)
+    })
+}
+
+fn revert_many(ctx: &Ctx<'_>, commits: &[String], answer: Answers<'_>) -> Res {
+    let before = ctx.head()?;
+    let head = before.oid.clone().ok_or_else(|| CommandError::refused("noCommits", "there is no commit yet"))?;
+    for commit in commits {
+        if !ctx.git().is_ancestor(ctx.dir(), commit, &head)? {
+            return Err(invalid("a commit is not in this branch").into());
+        }
+    }
+    no_merges(ctx, commits)?;
+    let label = last_subject(ctx, commits)?;
+    carried(ctx, answer, &label, || {
+        let end = ctx.run(false, |r| ctx.git().revert_all(&ctx.o.checkout.roots, commits, r))?;
+        ended(ctx, Kind::Revert, &label, before.clone(), end)
+    })
+}
+
+/// The work tree and the index stay as they are: nothing is put aside, nothing can be in the way.
+fn squash(ctx: &Ctx<'_>, commits: &[String], message: &str) -> Res {
+    if let Some(state) = in_progress(ctx)? {
+        return Err(unfinished(&state).into());
+    }
+    let before = ctx.head()?;
+    if before.branch.is_none() {
+        return Err(invalid("HEAD is on no branch").into());
+    }
+    let made = ctx.run(false, |r| ctx.git().squash(ctx.dir(), commits, message, r))?;
+    // Called by the commit it made, which the buttons read its subject from.
+    ctx.record(Kind::Squash, &Entry::moved(made.made, before, ctx.head()?));
+    done()
+}
+
 fn reset(ctx: &Ctx<'_>, commit: &str, mode: ResetMode, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let label = short(commit);
@@ -1642,9 +1699,12 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::Rebase { .. }
         | GitOp::CherryPick { .. }
         | GitOp::Revert { .. }
+        | GitOp::CherryPickMany { .. }
+        | GitOp::RevertMany { .. }
         | GitOp::Proceed
         | GitOp::Skip
         | GitOp::Abort => Act::Sequence,
+        GitOp::Squash { .. } => Act::Rewrite,
         GitOp::TagCreate { message: Some(_), .. } => Act::Tag,
         GitOp::BranchRename { .. }
         | GitOp::BranchDelete { .. }
@@ -1726,6 +1786,9 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         GitOp::Rebase { onto } => rebase(ctx, onto, answer),
         GitOp::CherryPick { commit, onto } => cherry_pick(ctx, commit, onto.as_deref(), answer),
         GitOp::Revert { commit } => revert(ctx, commit, answer),
+        GitOp::CherryPickMany { commits } => cherry_pick_many(ctx, commits, answer),
+        GitOp::RevertMany { commits } => revert_many(ctx, commits, answer),
+        GitOp::Squash { commits, message } => squash(ctx, commits, message),
         GitOp::Reset { commit, mode } => reset(ctx, commit, *mode, answer),
         GitOp::Proceed => proceed(ctx, answer),
         GitOp::Skip => skip(ctx),

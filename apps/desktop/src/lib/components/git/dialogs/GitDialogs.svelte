@@ -16,6 +16,7 @@
   import OutputDialog from './OutputDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import RemoteDialog from './RemoteDialog.svelte';
+  import SquashDialog from './SquashDialog.svelte';
   import TagDialog from './TagDialog.svelte';
   import TextDialog from './TextDialog.svelte';
 
@@ -172,6 +173,8 @@
     />
   {:else if d.kind === 'tag'}
     <TagDialog {open} repo={d.repo} commit={d.commit} onclose={close} />
+  {:else if d.kind === 'squash'}
+    <SquashDialog {open} repo={d.repo} commits={d.commits} onclose={close} />
   {:else if d.kind === 'clone'}
     <CloneDialog {open} projectId={d.projectId} onclose={close} />
   {:else if d.kind === 'output'}
