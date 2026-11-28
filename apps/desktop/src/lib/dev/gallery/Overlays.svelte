@@ -210,7 +210,11 @@
         <Menu.Picks value={model} onchange={(m) => (model = m)}>
           <Menu.Pick value="opus" detail="Complex reasoning and long tasks" stay>Opus 5.5</Menu.Pick>
           <Menu.Pick value="haiku" detail="Quick, simple tasks · effort up to High" stay>Haiku 5.5</Menu.Pick>
-          <Menu.Pick value="sonnet" detail="Everyday coding" why="One moment: the last change is being applied">
+          <Menu.Pick
+            value="sonnet"
+            detail="Everyday coding"
+            why="One moment: the last change is being applied"
+          >
             Sonnet 5.5
           </Menu.Pick>
         </Menu.Picks>

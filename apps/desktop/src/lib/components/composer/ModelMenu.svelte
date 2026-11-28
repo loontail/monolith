@@ -199,7 +199,11 @@
       </Menu.Pick>
     {/each}
     {#if known}
-      <Menu.Pick value={known} stay={stays(findModel(catalog, known))} why={value === known ? undefined : wait}>
+      <Menu.Pick
+        value={known}
+        stay={stays(findModel(catalog, known))}
+        why={value === known ? undefined : wait}
+      >
         {modelName(known) ?? known}
       </Menu.Pick>
     {/if}
