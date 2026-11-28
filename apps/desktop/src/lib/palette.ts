@@ -1,6 +1,7 @@
 // The tokens of styles/tokens.css that JavaScript needs: xterm.js and the log viewer take
 // values, not CSS variables, and the tests check contrast on them. `palette.test.ts` compares
-// this copy with the stylesheet, so neither can change alone. Also the arithmetic of contrast.
+// this copy with the stylesheet, so neither can change alone. Also the arithmetic of contrast and
+// of OKLCH.
 
 import type { ITheme } from '@xterm/xterm';
 import type { TextSize, Theme } from './theme.svelte';
@@ -224,12 +225,15 @@ export function toHex(rgb: Rgb): string {
   return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
 }
 
+/** A channel, 0 to 255, as linear light, 0 to 1. */
+function linear(v: number): number {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
 /** Relative luminance, 0 (black) to 1 (white). */
 export function luminance(rgb: Rgb): number {
-  const [r, g, b] = rgb.map((v) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
+  const [r, g, b] = rgb.map(linear) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -252,6 +256,57 @@ export function over(token: string, ground: Rgb): Rgb {
   const m = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)%\)$/.exec(token);
   if (!m) throw new Error(`not a token colour: ${token}`);
   return mix(ground, [Number(m[1]), Number(m[2]), Number(m[3])], Number(m[4]) / 100);
+}
+
+// ---- OKLCH ----
+
+/** A colour in OKLCH: lightness 0 to 1, chroma, hue in degrees. */
+export type Lch = readonly [lightness: number, chroma: number, hue: number];
+
+/** Linear light, 0 to 1, as a channel, 0 to 255. */
+const encoded = (v: number): number => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** A colour as it is shown: whole channels, 0 to 255. */
+const whole = (rgb: Rgb): Rgb => parseHex(toHex(rgb)) ?? [0, 0, 0];
+
+export function toOklch(rgb: Rgb): Lch {
+  const [r, g, b] = rgb.map(linear) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const lab = [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ] as const;
+  return [lab[0], Math.hypot(lab[1], lab[2]), ((Math.atan2(lab[2], lab[1]) * 180) / Math.PI + 360) % 360];
+}
+
+/** An OKLab colour as linear light; outside sRGB a channel leaves 0 to 1. */
+function labLinear(lightness: number, a: number, b: number): Rgb {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+/**
+ * An OKLCH colour as it is shown, in whole channels: where sRGB has no such colour, its chroma gives
+ * way, its lightness and hue stay.
+ */
+export function fromOklch(lightness: number, chroma: number, hue: number): Rgb {
+  const channel = (v: number) => encoded(Math.min(1, Math.max(0, v)));
+  const shown = ([r, g, b]: Rgb): Rgb => whole([channel(r), channel(g), channel(b)]);
+  const rad = ((((hue % 360) + 360) % 360) * Math.PI) / 180;
+  for (let c = chroma; c >= 0; c -= 0.002) {
+    const light = labLinear(lightness, c * Math.cos(rad), c * Math.sin(rad));
+    if (light.every((v) => v >= -1e-4 && v <= 1 + 1e-4)) return shown(light);
+  }
+  return shown(labLinear(lightness, 0, 0));
 }
 
 /** Black or white, whichever reads better on a ground: on any ground one of the two has 4.5:1. */
