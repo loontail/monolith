@@ -513,8 +513,6 @@ export interface PieMeterProps {
 export interface TabCloseProps extends Omit<Root, 'onclick' | 'onclose' | 'aria-hidden'> {
   /** The mark was pressed; the tab does not hear it. */
   onclose: (event: MouseEvent) => void;
-  /** `sm`: 18 px with a 12 px cross, on an underlined tab. */
-  size?: 'md' | 'sm';
   /** Unsaved edits: a dot stands in the cross's place until the pointer is over the tab (`group/tab`). */
   dirty?: boolean;
 }
