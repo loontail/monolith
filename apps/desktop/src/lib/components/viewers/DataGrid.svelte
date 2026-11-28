@@ -63,7 +63,10 @@
       dragged,
     ),
   );
-  let shownWidths = $derived(widths.map((_, c) => sized.width(String(c))));
+  let shownWidths = $derived.by(() => {
+    const now = sized.widths;
+    return widths.map((_, c) => now[String(c)] ?? 0);
+  });
 
   let scrollTop = $state(0);
   let height = $state(400);

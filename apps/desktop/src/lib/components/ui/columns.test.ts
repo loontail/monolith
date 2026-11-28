@@ -118,4 +118,27 @@ describe('the columns of a table', () => {
     columns.set('a', 450);
     expect(columns.width('a')).toBe(450);
   });
+
+  it('of a wide sheet are laid out once for all, not once for each column asked for', () => {
+    let read = 0;
+    const specs: ColumnSpec[] = Array.from({ length: 512 }, (_, c) => ({
+      id: String(c),
+      min: 32,
+      max: 1600,
+      get initial() {
+        read += 1;
+        return 80;
+      },
+    }));
+    const columns = new ColumnWidths('sheet', specs, new ColumnStore(() => null));
+    const each = () => specs.map((s) => columns.width(s.id) + columns.initial(s.id));
+    expect(each().every((w) => w === 160)).toBe(true);
+    // One layout reads each column's own width once, and each `initial` once more.
+    expect(read).toBe(2 * 512);
+    read = 0;
+    columns.set('7', 200);
+    expect(each()[7]).toBe(280);
+    // Laid out once again; the dragged one's own width is not needed for it.
+    expect(read).toBe(2 * 512 - 1);
+  });
 });

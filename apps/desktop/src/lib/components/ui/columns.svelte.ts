@@ -31,6 +31,7 @@ const MOST = 50;
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type Widths = Readonly<Record<string, number>>;
+const NONE: Widths = Object.freeze({});
 
 function own(): Store | null {
   try {
@@ -56,9 +57,9 @@ export class ColumnStore {
     this.#store = store;
   }
 
-  /** A table's dragged widths. */
+  /** A table's dragged widths; the same record until they change. */
   of(table: string): Widths {
-    return this.#all()[table] ?? {};
+    return this.#all()[table] ?? NONE;
   }
 
   set(table: string, id: string, width: number): void {
@@ -137,11 +138,14 @@ export class ColumnWidths {
   #preferred = $state.raw<Widths>({});
   readonly #table: string;
   readonly #specs: readonly ColumnSpec[];
+  /** The specs by id: a table of hundreds of columns asks for each one's. */
+  readonly #byId: ReadonlyMap<string, ColumnSpec>;
   readonly #store: ColumnStore;
 
   constructor(table: string, specs: readonly ColumnSpec[], store: ColumnStore = columnStore) {
     this.#table = table;
     this.#specs = specs;
+    this.#byId = new Map(specs.map((s) => [s.id, s]));
     this.#store = store;
   }
 
@@ -160,9 +164,27 @@ export class ColumnWidths {
     return spec ? clamp(this.#preferred[id] ?? spec.initial, spec.min, spec.max) : 0;
   }
 
+  /**
+   * The last widths worked out, with what they were of. Not state: a table of hundreds of columns
+   * asks for each one's width, often from inside a derived value.
+   */
+  #laid: { dragged: Widths; preferred: Widths; room: number; widths: Widths } | null = null;
+
   /** Each column's width now. */
   get widths(): Widths {
     const dragged = this.#store.of(this.#table);
+    const preferred = this.#preferred;
+    const room = this.room;
+    const laid = this.#laid;
+    if (laid && laid.dragged === dragged && laid.preferred === preferred && laid.room === room) {
+      return laid.widths;
+    }
+    const widths = this.#lay(dragged, room);
+    this.#laid = { dragged, preferred, room, widths };
+    return widths;
+  }
+
+  #lay(dragged: Widths, room: number): Widths {
     const out: Record<string, number> = {};
     let fill: ColumnSpec | undefined;
     for (const spec of this.#specs) {
@@ -171,11 +193,11 @@ export class ColumnWidths {
     }
     if (!fill) return out;
     const fixed = () => Object.values(out).reduce((a, b) => a + b, 0);
-    if (this.room <= 0) {
+    if (room <= 0) {
       out[fill.id] = fill.min;
       return out;
     }
-    let short = fill.min - (this.room - fixed());
+    let short = fill.min - (room - fixed());
     const giving = this.#specs.filter((s) => !s.fill).sort((a, b) => (a.give ?? 0) - (b.give ?? 0));
     for (const spec of giving) {
       if (short <= 0) break;
@@ -184,7 +206,7 @@ export class ColumnWidths {
       out[spec.id] = width - taken;
       short -= taken;
     }
-    out[fill.id] = Math.max(0, this.room - fixed());
+    out[fill.id] = Math.max(0, room - fixed());
     return out;
   }
 
@@ -225,6 +247,6 @@ export class ColumnWidths {
   }
 
   #spec(id: string): ColumnSpec | undefined {
-    return this.#specs.find((s) => s.id === id);
+    return this.#byId.get(id);
   }
 }
