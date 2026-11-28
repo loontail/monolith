@@ -255,6 +255,7 @@ export const git = area(['git.'], {
   'git.diff.notDownloaded': 'This content is not downloaded.',
   'git.diff.download': 'Download',
   'git.diff.truncated': 'The rest is not shown',
+  'git.diff.splitWidth': 'Width of the old side',
   'git.diff.failed': 'The diff could not be read: {reason}',
   'git.diff.openFile': 'Open file',
   'git.diff.openRepository': 'Open repository',

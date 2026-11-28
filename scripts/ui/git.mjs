@@ -489,6 +489,37 @@ export const scenes = {
     await pause(page, 400);
     same('the column put back', await width('[data-measure="git-commits"]'), 364);
   }),
+  // The edge between the two sides of a split diff moves and is kept; a double click puts it back.
+  'git-diff-split-edge': tab('', async (page, { shot }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await ready(page);
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-diff] [data-diff]').first().waitFor();
+    await page.locator('[data-git-tab]').getByRole('radio', { name: 'Split', exact: true }).click();
+    await page.locator('[data-git-diff-edge]').waitFor();
+    await pause(page, 300);
+    const old = () =>
+      page
+        .locator('[data-diff-half="old"]')
+        .first()
+        .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const half = await old();
+    const box = await page.locator('[data-git-diff-edge]').boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 120, y, { steps: 8 });
+    await page.mouse.up();
+    await pause(page, 400);
+    const less = await old();
+    same('the old side is less', Math.abs(half - 120 - less) <= 2, true);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
+    same('kept', typeof kept?.diffSplit === 'number' && kept.diffSplit < 500, true);
+    await shot('git-diff-split-edge-1-moved');
+    await page.locator('[data-git-diff-edge]').dblclick();
+    await pause(page, 400);
+    same('the old side put back', await old(), half);
+  }),
   'git-find': tab('', async (page) => {
     await row(page, 2).click();
     await press(page, 'Control+KeyF');
