@@ -94,9 +94,18 @@ export function stepKeys(step: Step): string[] {
   return step.kind === 'group' ? step.items.map((i) => i.key) : [step.item.key];
 }
 
-/** When it began. */
+/** When a call began to run: when its card was answered, if it waited for one. */
+function ranFrom(item: ToolItem): number {
+  return item.ranFrom ?? item.startedAt;
+}
+
+/** When it began (a call that waited for the user's answer: when it began to run). */
 export function stepStart(step: Step): number | null {
-  if (step.kind === 'group') return step.items[0]?.startedAt ?? null;
+  if (step.kind === 'group') {
+    const first = step.items[0];
+    return first ? ranFrom(first) : null;
+  }
+  if (step.kind === 'call') return ranFrom(step.item);
   return step.kind === 'denial' ? null : step.item.startedAt;
 }
 
@@ -228,31 +237,38 @@ export function exitCode(item: ToolItem): number | null {
   return code === 0 ? null : code;
 }
 
-/** How long a finished thought or call took, ms; null where it is not known or it still runs. */
+/**
+ * How long a finished thought or call took, ms; null where it is not known or it still runs. A call's
+ * time is its own: the wait for the user's answer is not in it.
+ */
 export function stepTook(step: Step): number | null {
   if (step.kind === 'thought') {
     const { startedAt, endedAt } = step.item;
     return endedAt === null ? null : Math.max(0, endedAt - startedAt);
   }
   if (step.kind !== 'call' || step.item.denial || step.item.phase === 'running') return null;
-  return step.item.durationMs;
+  const { durationMs, startedAt } = step.item;
+  return durationMs === null ? null : Math.max(0, startedAt + durationMs - ranFrom(step.item));
 }
 
 /**
  * When a step that runs began (its clock counts from there); null for one that ended, and for a call
- * that does not run yet: its input is still written, or it waits for the user's answer.
+ * that does not run yet: its input is still written, or it waits for the user's answer. A call that
+ * waited counts from the answer.
  */
 export function stepSince(step: Step): number | null {
   const runs = (item: ToolItem) => item.phase === 'running' && !item.provisional && !item.waiting;
   switch (step.kind) {
     case 'thought':
       return step.item.streaming ? step.item.startedAt : null;
-    case 'group':
-      return step.items.some(runs) ? (step.items[0]?.startedAt ?? null) : null;
+    case 'group': {
+      const first = step.items[0];
+      return first && step.items.some(runs) ? ranFrom(first) : null;
+    }
     case 'denial':
       return null;
     case 'call':
-      return runs(step.item) ? step.item.startedAt : null;
+      return runs(step.item) ? ranFrom(step.item) : null;
     default:
       return step.item.phase === 'running' ? step.item.startedAt : null;
   }

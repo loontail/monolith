@@ -2,7 +2,8 @@
 // for approval, provisional calls of a streaming input, the words of every kind,
 // children of a non-Task call, denials without a card, withdrawn replies, exact
 // thinking times, groups of reads and searches and of edits, web calls,
-// web-fetch agents, marks, answers, facts and the file a step opens.
+// web-fetch agents, marks, answers, facts, a call's own time (without the wait for its card) and the
+// file a step opens.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -20,6 +21,7 @@ import {
   stepOpens,
   stepSince,
   stepsOf,
+  stepStart,
   stepTook,
   stepWords,
   type Step,
@@ -550,6 +552,35 @@ describe('a step’s facts, answer and file', () => {
     const running = call(tool(t, 'b2'));
     expect(stepTook(running)).toBeNull();
     expect(stepSince(running)).toBe(tool(t, 'b2').startedAt);
+  });
+
+  it('counts a call that waited for the user’s answer from the answer on', () => {
+    const t = timeline();
+    const command = { toolUseId: 'w1', name: 'Bash', kind: 'bash', input: { command: 'cargo test' } };
+    t.apply(
+      events(
+        ev('toolCallStarted', command, { ts: 10_000 }),
+        ev('interactionOpened', { request: card('cw', 'w1') }, { ts: 10_500 }),
+      ),
+    );
+    const step = call(tool(t, 'w1'));
+    expect(stepSince(step)).toBeNull();
+    expect(stepStart(step)).toBe(10_000);
+    // The card stays open two minutes; the command runs 3 s.
+    t.apply(events(ev('interactionAnswered', { requestId: 'cw', optionId: 'allow-once' }, { ts: 130_000 })));
+    expect(stepSince(step)).toBe(130_000);
+    expect(stepStart(step)).toBe(130_000);
+    t.apply(
+      events(
+        ev(
+          'toolCallFinished',
+          { toolUseId: 'w1', result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 123_000 },
+          { ts: 133_000 },
+        ),
+      ),
+    );
+    expect(stepTook(step)).toBe(3000);
+    expect(stepSince(step)).toBeNull();
   });
 
   it('stands an answered card’s answer before the mark: once, always, or denied', () => {
