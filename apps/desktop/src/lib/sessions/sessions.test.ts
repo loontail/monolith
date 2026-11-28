@@ -785,6 +785,10 @@ describe('live facts found with the runtime', () => {
     expect(h.patchSession).toHaveBeenCalledWith('s1', { title: 'Fix the build' });
     emit([event('userPrompt', { text: 'Second prompt' })]);
     expect(store.get('s1')?.title).toBe('Fix the build');
+    // The title the CLI made of that prompt replaces the first line, in the list too.
+    emit([event('chatRenamed', { title: 'Build and docs fixes', source: 'generated', cli: true })]);
+    expect(store.get('s1')?.title).toBe('Build and docs fixes');
+    expect(h.patchSession).toHaveBeenLastCalledWith('s1', { title: 'Build and docs fixes' });
   });
 
   it('leaves a stored title alone', async () => {

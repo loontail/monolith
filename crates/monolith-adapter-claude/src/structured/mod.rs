@@ -17,8 +17,9 @@
 //! `elicitation` control requests, or, while the plugin still registers it, as its
 //! `Elicitation` hook, and are answered the same way.
 //!
-//! Everything written to stdin comes from a user action through the methods here (send,
-//! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
+//! Everything written to stdin comes from a user action through the methods here (send and
+//! the title of a chat's first message, answer, interrupt, model, mode, effort or Ultracode
+//! change, Stop, "Check plan usage"),
 //! the launch the user started (its `initialize` request and its bounded read-only requests,
 //! [`launch_reads`]) and a view the user opened (`get_context_usage
 //! {detail:"summary"}` and `get_settings`, on open and at most once per finished turn, and once
@@ -630,6 +631,8 @@ pub(crate) struct ChatShared {
     read_rates: Mutex<HashMap<String, Timestamp>>,
     /// What the chat's CLI said about its MCP servers.
     servers: Mutex<extensions::ServerBook>,
+    /// The chat asked its CLI for a title once ([`ChatSession::generate_title`]): never again.
+    title_asked: AtomicBool,
     /// [`ChatRequest::probe`].
     probe: bool,
 }

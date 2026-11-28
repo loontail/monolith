@@ -463,6 +463,14 @@ fn session_crud_and_updates() -> TestResult {
     assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE status = 'blocked' AND title = 'Renamed'"), 1);
     assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE archived = 1"), 1);
 
+    // A title only over the one it may replace.
+    assert!(!store.set_session_title_if(&sid("s1"), "Picked", |t| t.is_empty())?);
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().title, "Renamed");
+    assert!(store.set_session_title_if(&sid("s1"), "Picked", |t| t == "Renamed")?);
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().title, "Picked");
+    store.set_session_title(&sid("s1"), "Renamed")?;
+    assert!(matches!(store.set_session_title_if(&sid("nope"), "x", |_| true), Err(StoreError::NotFound(_))));
+
     for missing in [
         store.set_session_title(&sid("nope"), "x"),
         store.set_session_status(&sid("nope"), SessionStatus::Idle),

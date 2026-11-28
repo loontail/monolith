@@ -588,6 +588,25 @@ impl Store {
     pub fn set_session_title(&self, id: &SessionId, title: &str) -> Result<()> {
         self.update_session(id, |session| session.title = title.to_owned())
     }
+    /// Sets the title when `replaces` says so of the stored one, in the same write; returns
+    /// whether it did. A title Monolith picks (a first message's first line, a generated
+    /// one) never overwrites one the user gave meanwhile.
+    pub fn set_session_title_if(
+        &self,
+        id: &SessionId,
+        title: &str,
+        replaces: impl FnOnce(&str) -> bool,
+    ) -> Result<bool> {
+        self.write(|conn| {
+            let mut session = read_session(conn, id)?.ok_or_else(|| StoreError::NotFound(format!("session {id}")))?;
+            if !replaces(&session.title) {
+                return Ok(false);
+            }
+            session.title = title.to_owned();
+            write_session(conn, &session)?;
+            Ok(true)
+        })
+    }
     pub fn set_session_archived(&self, id: &SessionId, archived: bool) -> Result<()> {
         self.update_session(id, |session| session.archived = archived)
     }

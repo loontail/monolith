@@ -367,6 +367,7 @@ impl ClaudeAdapter {
             outputs: Mutex::new(HashMap::new()),
             read_rates: Mutex::new(HashMap::new()),
             servers: Mutex::new(Default::default()),
+            title_asked: AtomicBool::new(false),
             probe: req.probe,
         });
         Ok(ChatSession { id, profile, shared })

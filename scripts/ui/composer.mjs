@@ -37,6 +37,10 @@ const CHAT = { ...SEND, composer: { w: 700, h: 90, radius: 8 } };
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 8 } };
 
 const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
+/** A first message whose first line is longer than a title (cut at 80 characters). */
+const FIRST_MESSAGE =
+  'here I will write feedback about the app and in this same session you will fix everything I find, one item after another';
+const FIRST_LINE = `${FIRST_MESSAGE.slice(0, 80)}…`;
 const done = (flags = '') => `ref,open:done${flags ? `,${flags}` : ''}`;
 const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
 
@@ -234,6 +238,20 @@ export const scenes = {
   'dock-worktree-removed': mock('worktree,worktree-removed,open:mw1', (page) => pause(page, 900)),
   'dock-cannot-continue': mock('ref,chat-failed:start,open:limit', (page) => pause(page, 900)),
 
+  // A new chat is named by its first line at once, then by the title the CLI made of it; the
+  // header, the tab and the sidebar follow.
+  ...Object.fromEntries(
+    [
+      ['new-named-first-line', 700, FIRST_LINE],
+      ['new-named-generated', 2600, 'Here I will write feedback'],
+    ].map(([name, wait, title]) => [
+      name,
+      checked(name, NEW_CHAT, async (page) => {
+        await startFromHome(page, FIRST_MESSAGE, wait);
+        same('the header', (await page.locator('[data-chat-title]').first().textContent())?.trim(), title);
+      }),
+    ]),
+  ),
   // New chat: a refused start keeps text and files; a signed-out account signs in in Send's place.
   'new-refused': mock(`${NEW_CHAT},refusal-busy`, (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'new-signed-out': mock(`${NEW_CHAT},acc-signedout`, (page) => pause(page, 900)),
