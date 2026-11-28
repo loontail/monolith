@@ -13,7 +13,8 @@
 <script lang="ts">
   // The edge of a part of a view whose width the window keeps (`PANES`): a flex item of no width
   // between the part and the rest, the handle over the line between them. `pane`: which side of the
-  // edge the part stands on. Let go at the part's own width, nothing is kept.
+  // edge the part stands on. Let go at the part's own width, nothing is kept; a double click forgets
+  // the width, though the part's own is more than the room it has now.
   import { ResizeHandle } from '$lib/components/ui';
 
   let {
@@ -45,6 +46,7 @@
     default={bounds.default}
     onchange={(width) => layout.setPaneWidth(id, width, false)}
     onend={(width) => layout.setPaneWidth(id, width === bounds.default ? null : width)}
+    onreset={() => layout.setPaneWidth(id, null)}
     data-pane-edge={id}
   />
 </div>

@@ -1046,6 +1046,11 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   onchange?: (value: number) => void;
   /** After a drag, a key or a double click that changed it: the value to keep. */
   onend?: (value: number) => void;
+  /**
+   * A double click, in place of going to `default`: the part takes the size its view gives it again,
+   * though that is more than the room it has now.
+   */
+  onreset?: () => void;
 }
 
 // ---- States and messages ----

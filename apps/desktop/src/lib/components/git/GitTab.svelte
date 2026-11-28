@@ -152,6 +152,7 @@
           default={widths.refsAuto}
           onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
           onend={(width) => keep('gitRefs', width, widths.refsAuto)}
+          onreset={() => layout.setPaneWidth('gitRefs', null)}
           data-git-edge="refs"
         />
       </div>
@@ -172,6 +173,7 @@
           default={widths.columnAuto}
           onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
           onend={(width) => keep('gitColumn', width, widths.columnAuto)}
+          onreset={() => layout.setPaneWidth('gitColumn', null)}
           data-git-edge="column"
         />
       </div>

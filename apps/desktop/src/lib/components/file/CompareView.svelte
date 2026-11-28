@@ -136,6 +136,7 @@
       default={px(SPLIT.default)}
       onchange={(at) => layout.setPaneWidth('compareSplit', mille(at), false)}
       onend={keep}
+      onreset={() => layout.setPaneWidth('compareSplit', null)}
       data-compare-edge
     />
   {/if}

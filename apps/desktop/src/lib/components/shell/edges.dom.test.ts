@@ -35,6 +35,17 @@ describe('the edge of a part of a view', () => {
     expect(layout.paneWidth('previewSide')).toBeNull();
   });
 
+  it('forgets a width kept before on a double click where the room is less than its own', async () => {
+    layout.setPaneWidth('previewSide', 500, false);
+    show(PaneEdge, { id: 'previewSide', label: 'Width of the side panel', max: 200 });
+    const edge = $('[data-pane-edge="previewSide"]');
+    // At the most the room leaves, less than its own width.
+    expect(edge.getAttribute('aria-valuenow')).toBe('200');
+    edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(layout.paneWidth('previewSide')).toBeNull();
+  });
+
   it('of a part at the right: the arrows go the other way', async () => {
     show(PaneEdge, { id: 'hexSide', label: 'Width of the side panel', pane: 'after' });
     $('[data-pane-edge="hexSide"]').focus();
