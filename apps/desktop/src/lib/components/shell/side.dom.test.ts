@@ -328,6 +328,13 @@ describe('a tile’s menu', () => {
     await settle();
     expect(document.querySelector('[data-chat-actions]')).toBeNull();
     expect(await items('a')).toEqual(['Rename', 'Pin', 'Fork', 'Export', 'Archive']);
+    // Under the pointer the tile has ⋯ alone: Pin is in its menu.
+    const tile = $('[data-chat-tile="a"]');
+    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    await settle();
+    expect(tile.querySelectorAll('[data-chat-actions] button')).toHaveLength(1);
+    tile.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await settle();
     expect(await items('f')).toEqual(['Rename', 'Pin', 'Export', 'Archive']);
     // The menu gave the keys back to its button: they keep it in view until they leave the tile.
     expect(document.querySelector('[data-chat-tile="f"] [data-chat-actions]')).not.toBeNull();
@@ -379,10 +386,6 @@ describe('a tile’s menu', () => {
     await click('[data-side-row="archived:p1"]');
     expect($('[data-side-row="archived:p1"]').getAttribute('aria-expanded')).toBe('true');
     expect(await items('z')).toEqual(['Rename', 'Export', 'Unarchive']);
-    const tile = $('[data-chat-tile="z"]');
-    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
-    await settle();
-    expect(tile.querySelector('[data-chat-pin]')).toBeNull();
     await click('[data-side-row="archived:p1"]');
     expect(document.querySelector('[data-chat-row="z"]')).toBeNull();
     side.archived.clear();

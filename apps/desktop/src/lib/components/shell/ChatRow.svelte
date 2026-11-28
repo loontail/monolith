@@ -4,10 +4,10 @@
   // a chat that needs the user, or stopped, says why on a second line; answering is the chat's own,
   // the line is words only. A fork stands right under the chat it continues, with the fork's sign.
   // In the Inbox its project's square stands where the time does, and a new result names the
-  // project on the second line. Under the pointer the time gives way to Pin and ⋯; the list's right
-  // click opens the same menu, F2 renames the chat in its header. A click opens the chat to write in,
-  // as Search does: its composer, or the card in its place (in the Inbox the card it waits with),
-  // takes the keys. An archived chat's tile is quieter and has no Pin.
+  // project on the second line. Under the pointer the time gives way to ⋯, its menu (Pin is there);
+  // the list's right click opens the same menu, F2 renames the chat in its header. A click opens the
+  // chat to write in, as Search does: its composer, or the card in its place (in the Inbox the card it
+  // waits with), takes the keys. An archived chat's tile is quieter.
   import { longAge } from '$lib/age';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -23,7 +23,7 @@
     ProjectMark,
     Tip,
   } from '$lib/components/ui';
-  import { Ellipsis, GitFork, Pin, PinOff } from '$lib/components/ui/icons';
+  import { Ellipsis, GitFork } from '$lib/components/ui/icons';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
@@ -210,20 +210,10 @@
       </Pressable>
     {/snippet}
   </Tip>
-  <!-- Pin and the menu, over the time: under the pointer, while a key is in the tile, while its
-       menu is open. Drawn only then: a list of many tiles has none of their menus. -->
+  <!-- The menu, over the time: under the pointer, while a key is in the tile, while it is open. Drawn
+       only then: a list of many tiles has none of their menus. -->
   {#if hot || held || menuOpen}
-    <span class="absolute top-[5px] right-1 flex gap-0.5" data-chat-actions>
-      {#if !archived}
-        <IconButton
-          size="xs"
-          icon={row.pinned ? PinOff : Pin}
-          label={t(row.pinned ? 'shell.side.unpinChat' : 'shell.side.pinChat')}
-          tabindex={-1}
-          onclick={() => void projectMeta.pinChat(item.session.projectId, id, !row.pinned)}
-          data-chat-pin
-        />
-      {/if}
+    <span class="absolute top-[5px] right-1 flex" data-chat-actions>
       <Menu.Root kind="action" bind:open={menuOpen}>
         <Menu.Trigger>
           {#snippet child({ props: trigger })}

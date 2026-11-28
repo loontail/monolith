@@ -386,9 +386,8 @@ describe('the side bar', () => {
       'New chat',
     );
     expect(all(html, 'data-chat-row')).toEqual(['a', 'b']);
-    // The tile is one button; Pin and the menu come beside it under the pointer (side.dom.test.ts).
+    // The tile is one button; its menu comes beside it under the pointer (side.dom.test.ts).
     for (const id of ['a', 'b']) expect(row(html, `chat:${id}`).match(/<button/gu)).toHaveLength(1);
-    expect(all(html, 'data-chat-pin')).toEqual([]);
     expect(all(html, 'data-chat-menu')).toEqual([]);
   });
 
