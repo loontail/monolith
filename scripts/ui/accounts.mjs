@@ -101,7 +101,7 @@ const DIALOG = {
   'from and to': { at: '[data-continue-move]', h: 64.5, radius: 8, pad: '13px 16px' },
 };
 const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
-/** The chip's menu, then the row of `label` under "Continue in". */
+/** The chip's menu, then the row of the account `label`. */
 const continueIn = (label, wait = 700) => async (page) => {
   await openChip(page);
   await row(page, label).click();

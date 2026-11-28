@@ -6,6 +6,8 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'], {
   'account.account': 'Account',
+  // Over the menu's accounts while the chat answers: the others wait for the answer.
+  'account.afterAnswer': 'Account, another one after this answer',
   'account.chip': 'Account: {account}',
   'account.chipState': 'Account: {account}, {state}',
   'account.removed': 'Removed',
@@ -102,8 +104,6 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'limit.failed': 'Limits could not be read: {reason}',
 
   // Continue in another account: the menu, its dialog, Undo, the hand-off.
-  'continue.in': 'Continue in',
-  'continue.inAfter': 'Continue in, after this answer',
   'continue.summary': 'New chat with a summary',
   'continue.off': 'Off for {account} chats',
   'continue.title': 'Continue in {account}',

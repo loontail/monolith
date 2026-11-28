@@ -135,9 +135,6 @@
           {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={26} />{/snippet}
           Claude Work <span class="text-muted">Team</span>
         </Menu.Pick>
-      </Menu.Picks>
-      <Menu.Label>Continue in</Menu.Label>
-      <Menu.Picks value={account} onchange={pick}>
         <Menu.Pick value="personal" detail="9% left" tone="attention">
           {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={26} />{/snippet}
           Claude Personal <span class="text-muted">Max</span>
