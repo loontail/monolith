@@ -3,7 +3,7 @@
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AVATAR_COLORS, RING_COLORS } from '$lib/identity';
 import { contrast, parseHex } from '$lib/palette';
 import {
@@ -28,6 +28,7 @@ import {
   type MarkState,
 } from '.';
 import * as icons from './icons';
+import { fileIcons } from './icons/files/load.svelte';
 import { letterWidth } from './letters';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -318,9 +319,17 @@ describe('icons', () => {
     },
   );
 
-  it('of a file type keeps its room, as decoration, until its pictures are in', () => {
+  it('of a file type is its picture, as decoration, once the icons are in', async () => {
+    await vi.waitFor(() => expect(fileIcons()).not.toBeNull());
     const html = show(icons.FileTypeIcon, { name: 'main.rs', size: 16, class: 'opacity-50' });
-    expect(tag(html)).toMatchObject({ 'aria-hidden': 'true', style: 'width: 16px; height: 16px;' });
+    expect(tag(html)).toMatchObject({
+      src: '/file-icons/rust.svg',
+      alt: '',
+      width: '16',
+      height: '16',
+      'aria-hidden': 'true',
+      'data-file-icon': 'rust',
+    });
     expect(tag(html).class).toContain('opacity-50');
   });
 

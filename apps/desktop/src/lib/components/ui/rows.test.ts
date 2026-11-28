@@ -3,7 +3,7 @@
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AddRow,
   Bar,
@@ -27,6 +27,7 @@ import {
 import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
 import { Clock, Link2, Plus } from './icons';
+import { fileIcons } from './icons/files/load.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -151,8 +152,12 @@ describe('a row', () => {
       show(CardList, { label: hostile, hint: hostile, children }),
       show(Bar, { inset: 'panel', title: hostile, subtitle: hostile }),
     ])
-      // Escaped in text; in an attribute a `<` does nothing.
-      expect(html.replace(/="[^"]*"/g, '')).not.toContain('<img');
+      // Escaped in text; in an attribute a `<` does nothing. The one picture is the type's icon.
+      expect(
+        html
+          .replace(/="[^"]*"/g, '')
+          .replace(/<img src alt width height draggable aria-hidden class data-file-icon\/>/g, ''),
+      ).not.toContain('<img');
   });
 });
 
@@ -348,6 +353,11 @@ describe('a place', () => {
 });
 
 describe('a tree row', () => {
+  // The icons of types are a chunk of their own: in, every row draws its picture.
+  beforeAll(async () => {
+    await vi.waitFor(() => expect(fileIcons()).not.toBeNull());
+  });
+
   const row = (props: Partial<TreeRowProps>) =>
     show(TreeRow, { depth: 1, kind: 'file', name: 'lib.rs', ...props });
 
@@ -367,13 +377,20 @@ describe('a tree row', () => {
   });
 
   it('draws its chevron in the colour of a row, not of its status, and dims what Git ignores', () => {
-    // The chevron's place is the first span; the icon of its type (still loading) is 16 px.
+    // The chevron's place is the first span; the icon is its type's picture.
     const chevron = (html: string) => classes(html, '<span');
     expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-nav');
     expect(chevron(row({ kind: 'folder' }))).toContain('text-nav');
     expect(chevron(row({ kind: 'folder', ignored: true }))).toContain('text-faint');
-    expect(classes(row({ kind: 'folder', ignored: true }), 'width: 16px')).toContain('opacity-50');
-    expect(classes(row({ kind: 'folder' }), 'width: 16px')).not.toContain('opacity-50');
+    expect(classes(row({ kind: 'folder', ignored: true }), 'data-file-icon')).toContain('opacity-50');
+    expect(classes(row({ kind: 'folder' }), 'data-file-icon')).not.toContain('opacity-50');
+  });
+
+  it('shows the icon of its name, a folder its open one while open', () => {
+    const icon = (html: string) => tag(html, 'data-file-icon')['data-file-icon'];
+    expect(icon(row({ name: 'lib.rs' }))).toBe('rust');
+    expect(icon(row({ kind: 'folder', name: 'src' }))).toBe('folder-src');
+    expect(icon(row({ kind: 'folder', name: 'src', open: true }))).toBe('folder-src-open');
   });
 
   it('draws an icon it is given in the colour of a row', () => {
