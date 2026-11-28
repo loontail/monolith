@@ -349,6 +349,25 @@ export const scenes = {
   ...accounts('limits-none', ',acc-limits-none'),
   ...accounts('limits-old', ',acc-limits-old'),
   ...accounts('limits-all', ',acc-limits-all'),
+  // As the recorded 2.1.331 sessions report an account: no e-mail under its name (the check its
+  // page runs names none either) and the Week window alone; "Check" gives the same.
+  ...accounts('accounts-real', ',acc-real', async (page) => {
+    await page.locator('[data-limit]').first().waitFor();
+    await pause(page, 400);
+    await expectThat(page, 'no e-mail, the Week window alone', () => {
+      const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
+      if (head.includes('@')) return `the head says ${head}`;
+      if (document.querySelector('[data-account-fact="organization"]')) return 'an organization is shown';
+      const ids = [...document.querySelectorAll('[data-limit]')].map((r) => r.getAttribute('data-limit'));
+      return (ids.length === 1 && ids[0] === 'seven_day:') || `the rows are ${ids.join(', ')}`;
+    });
+    await page.locator('[data-limits-check]').click();
+    await pause(page, 900);
+    await expectThat(page, 'Check gives the Week window alone', () => {
+      const ids = [...document.querySelectorAll('[data-limit]')].map((r) => r.getAttribute('data-limit'));
+      return (ids.length === 1 && ids[0] === 'seven_day:') || `the rows are ${ids.join(', ')}`;
+    });
+  }),
   ...accounts('limits-loading', ',acc-limits-loading'),
   ...accounts('limits-failed', ',acc-limits-failed'),
   // The CLI has none to give: said, and nothing offers to ask again.

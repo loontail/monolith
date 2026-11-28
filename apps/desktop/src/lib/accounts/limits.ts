@@ -19,7 +19,18 @@ export type LimitState =
 /** From here on a window is worth a word, %. */
 export const LOW = 80;
 
-const MODEL_WINDOWS: ReadonlySet<string> = new Set(['seven_day_opus', 'seven_day_sonnet', 'model_scoped']);
+/**
+ * The windows of one model. `seven_day_overage_included` is the weekly bucket of the models extra usage
+ * covers, which the CLI's own limit messages call the Fable limit (2.1.331); `model_scoped` names its
+ * model in `label`.
+ */
+const OVERAGE_INCLUDED = 'seven_day_overage_included';
+const MODEL_WINDOWS: ReadonlySet<string> = new Set([
+  'seven_day_opus',
+  'seven_day_sonnet',
+  OVERAGE_INCLUDED,
+  'model_scoped',
+]);
 /** What other programs use of the account: no chat waits for it. */
 const APPS_WINDOW = 'seven_day_oauth_apps';
 const isExtra = (w: PlanWindow): boolean => w.window.startsWith('overage');
@@ -79,7 +90,7 @@ export interface WindowRow {
 }
 
 /** The order windows are listed in; others come after, extra usage last. */
-const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', 'model_scoped'];
+const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', OVERAGE_INCLUDED, 'model_scoped'];
 
 function rank(w: PlanWindow): number {
   if (isExtra(w)) return ORDER.length + 1;
@@ -97,6 +108,8 @@ function windowName(w: PlanWindow, t: Translate): string {
       return t('limit.window.weekOf', { name: 'Opus' });
     case 'seven_day_sonnet':
       return t('limit.window.weekOf', { name: 'Sonnet' });
+    case OVERAGE_INCLUDED:
+      return t('limit.window.weekOf', { name: 'Fable' });
     case 'model_scoped':
       return t('limit.window.weekOf', { name: w.label ?? '?' });
     case APPS_WINDOW:
