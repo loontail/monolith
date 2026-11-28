@@ -1,10 +1,11 @@
-// The transcript's rows as markup (rendered on the server, no browser): the live line has no clock,
-// a step that waits, a provisional "Writing" step, a denied step
-// with its reason and hidden characters, an edit group, the lines that ask approvals again,
-// a withdrawn answer, the foot, and a fresh view per chat.
+// The transcript's rows as markup (rendered on the server, no browser): the live line with the
+// turn's clock, and a retry's without it; a step that waits, a provisional "Writing" step, a denied
+// step with its reason and hidden characters, an edit group, the steps on their line (signs, times,
+// exit codes, thoughts, the opened command, a skill's words in a card), the lines that ask approvals
+// again, a withdrawn answer, the foot, and a fresh view per chat. The clocks read a still time.
 
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
@@ -65,12 +66,24 @@ const work = (t: ChatTimeline): WorkItem[] =>
 const step = (s: Step, open = false) =>
   render(StepRow, { props: { step: s, cwd: 'C:\\p', open, onToggle: noop } }).body;
 const call = (item: ToolItem): Step => ({ kind: 'call', key: item.key, item });
+/** The clocks read a still time: a slow run cannot add a second. */
+const NOW = 1_800_000_000_000;
+const stillClock = () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+};
 
 describe('the live line (2.6)', () => {
-  it('says what runs in words, without a clock or tokens', () => {
+  stillClock();
+
+  it('says what runs in words, then how long the turn runs; no tokens', () => {
     const session = new LiveSession('s1', (run) => run());
+    const since = NOW - 14_000;
     const t = timeline(
-      ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 }),
+      ev('userPrompt', { text: 'go' }, { ts: since }),
       ev('toolCallStarted', {
         toolUseId: 'b1',
         name: 'Bash',
@@ -86,11 +99,13 @@ describe('the live line (2.6)', () => {
         cwd: null,
         open: false,
         opens: true,
+        since,
         movable: null,
         onToggle: noop,
       },
     }).body;
-    expect(textOf(html)).toBe('Running cargo test');
+    expect(textOf(html)).toBe('Running cargo test 0:14');
+    expect(html).toContain('data-live-clock');
     expect(html).toContain('data-live="call"');
     expect(html).toContain('aria-expanded="false"');
     // It says no more than it shows: no tooltip.
@@ -100,7 +115,7 @@ describe('the live line (2.6)', () => {
   it('says all of a command whose first line it shows', () => {
     const session = new LiveSession('s1', (run) => run());
     const t = timeline(
-      ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 }),
+      ev('userPrompt', { text: 'go' }, { ts: NOW - 14_000 }),
       ev('toolCallStarted', {
         toolUseId: 'b2',
         name: 'Bash',
@@ -122,6 +137,23 @@ describe('the live line (2.6)', () => {
     }).body;
     expect(textOf(html)).toBe('Running cargo build');
     expect(html).toMatch(/data-tip="cargo build\ncargo test --workspace"/u);
+  });
+
+  it('a retry says its own seconds, without the turn’s clock beside them', () => {
+    const html = render(LiveLine, {
+      props: {
+        session: undefined,
+        live: { kind: 'retrying', at: NOW + 4_000 },
+        cwd: null,
+        open: false,
+        opens: false,
+        since: NOW - 52_000,
+        movable: null,
+        onToggle: noop,
+      },
+    }).body;
+    expect(textOf(html)).toBe('Retrying in 4s');
+    expect(html).not.toContain('data-live-clock');
   });
 });
 
@@ -251,6 +283,123 @@ describe('steps', () => {
     const [group] = stepsOf(work(t));
     if (group?.kind !== 'group') throw new Error('no group');
     expect(textOf(step(group))).toBe('Edited 2 files +3 −1');
+  });
+});
+
+describe('the steps on their line', () => {
+  stillClock();
+  const bash = (id: string, command: string, at: number) =>
+    ev('toolCallStarted', { toolUseId: id, name: 'Bash', kind: 'bash', input: { command } }, { ts: at });
+  const sign = (html: string) => /<span[^>]*data-step-sign[^>]*>([\s\S]*?)<\/span>/u.exec(html)?.[0] ?? '';
+
+  it('a command says how long it ran; when it began is in its tooltip', () => {
+    const t = timeline(
+      bash('b1', 'cargo test -p runtime', 39_000),
+      ev(
+        'toolCallFinished',
+        { toolUseId: 'b1', result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 42_000 },
+        { ts: 81_000 },
+      ),
+    );
+    const html = render(StepRow, {
+      props: { step: call(t.get('b1') as ToolItem), at: 38_000, cwd: null, open: false, onToggle: noop },
+    }).body;
+    expect(textOf(html)).toBe('Ran cargo test -p runtime 42s');
+    expect(html).toMatch(/data-step-time[^>]*>42s</u);
+    expect(html).toContain('data-tip="Started at 0:38 · ran for 42s"');
+    // The sign of its kind stands on the line, quiet.
+    expect(sign(html)).toContain('lucide-terminal');
+    expect(sign(html)).toContain('text-faint');
+  });
+
+  it('a failed command has a red sign and its exit code in place of its time', () => {
+    const t = timeline(
+      bash('b1', 'rg -n MAX_COLS', 1_000),
+      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1' }, { ts: 1_300 }),
+    );
+    const html = step(call(t.get('b1') as ToolItem));
+    expect(textOf(html)).toBe('Failed Ran rg -n MAX_COLS exit 1');
+    // Its button says all of it, the failure last.
+    expect(html).toMatch(/aria-labelledby="(\S+)-words \1-facts \1-mark"/u);
+    expect(html).toMatch(/text-error[^>]*>exit 1</u);
+    expect(sign(html)).toContain('text-error');
+    expect(html).not.toContain('data-step-time');
+  });
+
+  it('a step that runs counts its own time, its sign a spinner', () => {
+    const t = timeline(bash('b1', 'cargo test', NOW - 14_000));
+    const html = step(call(t.get('b1') as ToolItem));
+    expect(textOf(html)).toBe('Running cargo test 14s');
+    expect(html).toContain('shimmer');
+    expect(sign(html)).toContain('spinner');
+  });
+
+  it('a thought says how long it took in its word, lower and quieter than what was done', () => {
+    const t = timeline(
+      ev(
+        'agentThinking',
+        { messageId: 'm1', blockIndex: 0, text: '', redacted: false, startedAt: 2000, durationMs: 6200 },
+        { ts: 9_000 },
+      ),
+    );
+    const [thought] = stepsOf(work(t));
+    if (!thought) throw new Error('no thought');
+    const html = step(thought);
+    expect(textOf(html)).toBe('Thought for 6s');
+    expect(html).toContain('min-height: 26px');
+    expect(sign(html)).toContain('lucide-brain');
+    // Nobody can read it: it opens nothing.
+    expect(html).not.toContain('aria-expanded');
+  });
+
+  it('the line begins at the first step and ends at the last', () => {
+    const t = timeline(bash('b1', 'cargo test', 1_000));
+    const row = (first: boolean, last: boolean) =>
+      render(StepRow, {
+        props: { step: call(t.get('b1') as ToolItem), cwd: null, open: false, first, last, onToggle: noop },
+      }).body;
+    expect(row(true, true)).not.toContain('data-rail');
+    expect(row(true, false)).toContain('data-rail="below"');
+    expect(row(true, false)).not.toContain('data-rail="above"');
+    expect(row(false, true)).toContain('data-rail="above"');
+    expect(row(false, true)).not.toContain('data-rail="below"');
+  });
+
+  it('opened on the line, a command is one box: all of it with Copy, then all of its output', () => {
+    const t = timeline(
+      bash('b1', 'git grep -n resize', 1_000),
+      ev('toolCallFinished', {
+        toolUseId: 'b1',
+        result: { text: 'src/a.rs:1:resize', truncated: false, bytes: 17 },
+      }),
+    );
+    const html = render(StepDetails, {
+      props: { step: call(t.get('b1') as ToolItem), cwd: null, rail: true },
+    }).body;
+    expect(html).toContain('data-copy-command');
+    expect(html).toContain('aria-label="Copy command"');
+    expect(html).toContain('data-tool-output');
+    expect(html.match(/rounded-md border/gu)).toHaveLength(1);
+    expect(html).toContain('surface-card');
+    expect(html).not.toContain('surface-detail');
+  });
+
+  it('in a card, a skill that said something and ran nothing shows only what it said', () => {
+    const t = timeline(
+      ev('toolCallStarted', { toolUseId: 's1', name: 'Skill', kind: 'skill', input: { skill: 'review' } }),
+      ev(
+        'agentText',
+        { messageId: 'm2', blockIndex: 0, text: 'Reviewing', parentToolUseId: 's1' },
+        { kind: { type: 'agentText' } as SessionEvent['kind'] },
+      ),
+      ev('toolCallFinished', { toolUseId: 's1', result: { text: 'ok', truncated: false, bytes: 2 } }),
+    );
+    const html = render(StepDetails, { props: { step: call(t.get('s1') as ToolItem), cwd: null } }).body;
+    expect(html).toContain('data-inside');
+    expect(textOf(html)).toContain('Reviewing');
+    // No strip for steps it has not, and no divider under its one part.
+    expect(html).not.toContain('data-inside-steps');
+    expect(html).not.toContain('border-b');
   });
 });
 

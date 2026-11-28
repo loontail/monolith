@@ -143,6 +143,53 @@ export const scenes = {
     await pause(page, 400);
     await scrollChat(page, 1);
   }),
+  // The work's line: folded, the turn's time and tokens in its line; opened, the steps on one line
+  // with the sign of each kind, a failed search in red, a command opened to its whole output, and
+  // when the test run began in its tooltip. Running, a spinner on the line and the clocks.
+  'chat-worklog': mock('ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+  }),
+  'chat-worklog-open': mock('ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-work][aria-expanded="false"]`).last().click();
+    await pause(page, 300);
+    await step(page, 'bash', 'git grep').last().click();
+    await pause(page, 400);
+    await scrollChat(page, 1);
+    await step(page, 'bash', 'cargo test').last().hover();
+    await pause(page, 900);
+  }),
+  // A thought with words opens to them; the group of reads and searches to its calls.
+  'chat-worklog-thought': mock('ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-work][aria-expanded="false"]`).last().click();
+    await pause(page, 300);
+    await step(page, 'thought', 'Thought for 6s').last().click();
+    await step(page, 'group', 'Explored').last().click();
+    await pause(page, 400);
+    await step(page, 'thought', 'Thought for 6s').last().scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+  }),
+  'chat-worklog-open-light': mock('ref,worklog,theme:light,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-work][aria-expanded="false"]`).last().click();
+    await pause(page, 300);
+    await step(page, 'bash', 'git grep').last().click();
+    await pause(page, 400);
+    await scrollChat(page, 1);
+  }),
+  'chat-worklog-live': mock('ref,worklog,worklog-live,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator(`${LOG} [data-live] [aria-expanded="false"]`).last().click();
+    await pause(page, 1200);
+    await scrollChat(page, 1);
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+    const clock = await page.locator(`${LOG} [data-step-time]`).last().textContent();
+    if (!/^\d+s$/u.test(clock ?? '')) throw new Error(`the running step says no time (${clock})`);
+  }),
   // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
     await pause(page, 700);

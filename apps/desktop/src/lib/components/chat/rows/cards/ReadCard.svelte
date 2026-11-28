@@ -22,7 +22,18 @@
   import { languageFor } from '$lib/workspace/languages';
   import PathLink from '../../PathLink.svelte';
 
-  let { text, facts, path }: { text: string; facts: ReadFacts; path: string } = $props();
+  let {
+    text,
+    facts,
+    path,
+    lift = false,
+  }: {
+    text: string;
+    facts: ReadFacts;
+    path: string;
+    /** It stands out of the transcript's ground instead of being set into a card. */
+    lift?: boolean;
+  } = $props();
   const t = i18n.t;
   /** Lines per frame after the first ones. */
   const PIECE = 200;
@@ -66,7 +77,10 @@
   });
 </script>
 
-<section class="overflow-hidden rounded-md border border-line surface-ground" data-read-card={lines.length}>
+<section
+  class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
+  data-read-card={lines.length}
+>
   <header class="flex h-[30px] items-center gap-2 border-b border-line px-[13px] text-label">
     <span class="min-w-0 truncate font-mono text-caption">
       <PathLink {path} line={first > 1 ? first : null} text={baseName(path)} />

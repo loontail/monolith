@@ -162,6 +162,11 @@ export class ToolItem {
   inputBytes = $state(0);
   /** A card asks about it: "Waiting for approval" instead of "Running". */
   waiting = $state(false);
+  /**
+   * When its card was answered and it began to run; null when it never waited. Its own time counts
+   * from here: `durationMs` runs from the call, the wait for the answer included.
+   */
+  ranFrom = $state<number | null>(null);
   /** The CLI denied it without asking (`permission_denied`). */
   denial = $state.raw<Denial | null>(null);
   /**
@@ -926,10 +931,10 @@ export class ChatTimeline {
         break;
       case 'cardAnswered':
         this.#lastStep = e.ts;
-        this.#cardDone(e.requestId);
+        this.#cardDone(e.requestId, e.ts);
         break;
       case 'cardClosed':
-        this.#cardDone(e.requestId);
+        this.#cardDone(e.requestId, e.ts);
         break;
       case 'toolInput': {
         // The call's input streams (main conversation, live only): a provisional row with
@@ -1341,14 +1346,17 @@ export class ChatTimeline {
     return item;
   }
 
-  /** A card was answered or closed: its call no longer waits. */
-  #cardDone(requestId: string): void {
+  /** A card was answered or closed at `ts`: its call no longer waits, and runs from then. */
+  #cardDone(requestId: string, ts: number): void {
     const asked = this.#cardTool.get(requestId);
     if (asked === undefined) return;
     this.#cardTool.delete(requestId);
     this.#waitingFor.delete(asked);
     const tool = this.#byKey.get(asked);
-    if (tool instanceof ToolItem && ![...this.#cardTool.values()].includes(asked)) tool.waiting = false;
+    if (tool instanceof ToolItem && tool.waiting && ![...this.#cardTool.values()].includes(asked)) {
+      tool.waiting = false;
+      if (tool.phase === 'running') tool.ranFrom = Math.max(ts, tool.startedAt);
+    }
   }
 
   #subagent(key: string, parent: string | null, ts: number): SubagentItem {

@@ -2,7 +2,8 @@
 // for approval, provisional calls of a streaming input, the words of every kind,
 // children of a non-Task call, denials without a card, withdrawn replies, exact
 // thinking times, groups of reads and searches and of edits, web calls,
-// web-fetch agents, marks, answers, facts and the file a step opens.
+// web-fetch agents, marks, answers, facts, a call's own time (without the wait for its card) and the
+// file a step opens.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -18,7 +19,10 @@ import {
   stepKeys,
   stepMark,
   stepOpens,
+  stepSince,
   stepsOf,
+  stepStart,
+  stepTook,
   stepWords,
   type Step,
   type WorkItem,
@@ -442,8 +446,9 @@ describe('thinking times', () => {
     // Thinking nobody can read is a step when it took its time, with that time.
     const [step] = stepsOf([item]);
     if (!step) throw new Error('no step');
-    expect(words(step).word).toBe('Thought');
-    expect(stepFacts(step, i18n.t, null)).toEqual(['0:08']);
+    expect(words(step).word).toBe('Thought for 8s');
+    expect(stepTook(step)).toBe(8400);
+    expect(stepFacts(step, i18n.t, null)).toEqual([]);
     expect(stepOpens(step)).toBeNull();
   });
 });
@@ -526,6 +531,56 @@ describe('a step’s facts, answer and file', () => {
     expect(say('g1')).toEqual(['in 3 files']);
     expect(stepFile(call(tool(t, 'r1')))).toEqual({ path: 'C:\\p\\a.rs', line: 12, find: null });
     expect(stepFile(call(tool(t, 'b1')))).toBeNull();
+  });
+
+  it('says how long a call took, and when one that still runs began', () => {
+    const t = timeline();
+    t.apply(
+      events(
+        started('b1', 'Bash', 'bash', { command: 'cargo test' }),
+        ev('toolCallFinished', {
+          toolUseId: 'b1',
+          result: { text: 'ok', truncated: false, bytes: 2 },
+          durationMs: 42_000,
+        }),
+        started('b2', 'Bash', 'bash', { command: 'cargo build' }),
+      ),
+    );
+    const done = call(tool(t, 'b1'));
+    expect(stepTook(done)).toBe(42_000);
+    expect(stepSince(done)).toBeNull();
+    const running = call(tool(t, 'b2'));
+    expect(stepTook(running)).toBeNull();
+    expect(stepSince(running)).toBe(tool(t, 'b2').startedAt);
+  });
+
+  it('counts a call that waited for the user’s answer from the answer on', () => {
+    const t = timeline();
+    const command = { toolUseId: 'w1', name: 'Bash', kind: 'bash', input: { command: 'cargo test' } };
+    t.apply(
+      events(
+        ev('toolCallStarted', command, { ts: 10_000 }),
+        ev('interactionOpened', { request: card('cw', 'w1') }, { ts: 10_500 }),
+      ),
+    );
+    const step = call(tool(t, 'w1'));
+    expect(stepSince(step)).toBeNull();
+    expect(stepStart(step)).toBe(10_000);
+    // The card stays open two minutes; the command runs 3 s.
+    t.apply(events(ev('interactionAnswered', { requestId: 'cw', optionId: 'allow-once' }, { ts: 130_000 })));
+    expect(stepSince(step)).toBe(130_000);
+    expect(stepStart(step)).toBe(130_000);
+    t.apply(
+      events(
+        ev(
+          'toolCallFinished',
+          { toolUseId: 'w1', result: { text: 'ok', truncated: false, bytes: 2 }, durationMs: 123_000 },
+          { ts: 133_000 },
+        ),
+      ),
+    );
+    expect(stepTook(step)).toBe(3000);
+    expect(stepSince(step)).toBeNull();
   });
 
   it('stands an answered card’s answer before the mark: once, always, or denied', () => {

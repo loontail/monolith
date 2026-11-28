@@ -7,7 +7,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import WorkEnd from '$lib/components/chat/rows/WorkEnd.svelte';
+import WorkLine from '$lib/components/chat/rows/WorkLine.svelte';
 import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextMeter from '$lib/components/chat/dock/ContextMeter.svelte';
@@ -197,18 +197,19 @@ describe('plan limits are the account’s', () => {
   });
 });
 
-describe('the end of a turn’s opened work', () => {
-  it('says how long it took and its tokens; no cost, and no setting for one', () => {
-    const html = render(WorkEnd, {
-      props: { durationMs: 14_200, tokens: 12_400, first: false, last: true },
-    }).body;
-    expect(html).toContain('data-work-end');
-    expect(html).toContain('14s');
-    expect(html).toContain('12k tokens');
+describe('the time and tokens of a finished turn', () => {
+  it('stand in its last line of work; no cost, and no setting for one', () => {
+    const line = (spent: { durationMs: number | null; tokens: number } | null) =>
+      render(WorkLine, { props: { word: 'worked', open: false, opens: true, spent, onToggle: () => {} } })
+        .body;
+    const html = line({ durationMs: 94_200, tokens: 48_400 });
+    expect(html).toContain('data-work-spent');
+    expect(html).toContain('1m 34s · 48k tokens');
     expect(html).not.toContain('$');
     expect('showCostEstimate' in settings).toBe(false);
-    const quiet = render(WorkEnd, { props: { durationMs: null, tokens: 0, first: true, last: true } }).body;
-    expect(quiet).not.toContain('tokens');
+    expect(line({ durationMs: null, tokens: 0 })).not.toContain('data-work-spent');
+    expect(line({ durationMs: 8_000, tokens: 0 })).not.toContain('tokens');
+    expect(line(null)).not.toContain('data-work-spent');
   });
 });
 

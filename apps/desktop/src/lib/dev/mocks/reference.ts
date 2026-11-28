@@ -21,6 +21,7 @@ import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 import { workflowRows } from './workflowsView';
+import { worklogTurn } from './worklog';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -1236,6 +1237,7 @@ function histories(world: MockWorld): void {
   firstTurn(clamp);
   clampTurn(clamp, refTurn);
   if (world.flags.has('chat-long')) longTurn(clamp);
+  if (world.flags.has('worklog')) worklogTurn(clamp, file, world.flags.has('worklog-live'));
   endNow(world, done, clamp);
 
   const limit = running(world, CHAT.limit);
@@ -1374,6 +1376,9 @@ export const reference: MockArea = {
     ref: 'the world of the approved picture: its projects, accounts and chats in place of the demo ones',
     moved: 'with ref: "Fix flaky migration" went on in the personal account after its first answer',
     'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
+    worklog:
+      'with ref: "Clamp terminal resize" ends with the turn of the work’s line: thoughts, a failed search, a command’s output, edits, a test run',
+    'worklog-live': 'with worklog: the test run of that turn still goes on',
     'chat-todos': 'with ref: the working chat has a checklist that moves',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
     'chat-context-low': 'with ref: 12 % of the working chat’s context is left',
@@ -1402,6 +1407,10 @@ export const reference: MockArea = {
       const moved = world.chats.find((c) => c.id === CHAT.limit);
       if (moved) moved.profileId = ACCOUNT.P;
     }
+    const clamping = world.flags.has('worklog-live')
+      ? world.chats.find((c) => c.id === CHAT.done)
+      : undefined;
+    if (clamping) clamping.status = { state: 'working' };
     accounts(world);
     histories(world);
     // A result the user has not seen, and the files picked before, in the + menu's order.

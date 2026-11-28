@@ -1,7 +1,7 @@
 // How the app says a moment that may be on another day.
 
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatMoment, formatSpan, formatStamp } from './format';
+import { formatDateTime, formatMoment, formatSpan, formatStamp, formatTook } from './format';
 
 describe('formatMoment', () => {
   const now = new Date(2026, 10, 25, 14, 0).getTime();
@@ -56,5 +56,18 @@ describe('formatSpan', () => {
     expect(formatSpan(62_000)).toBe('1:02');
     expect(formatSpan(3_605_000)).toBe('1:00:05');
     expect(formatSpan(-5)).toBe('0:00');
+  });
+});
+
+describe('formatTook', () => {
+  it('says whole seconds, never a clock, and nothing under half a second', () => {
+    expect(formatTook(8_400)).toBe('8s');
+    expect(formatTook(42_000)).toBe('42s');
+    expect(formatTook(59_600)).toBe('1m');
+    expect(formatTook(94_000)).toBe('1m 34s');
+    expect(formatTook(3_720_000)).toBe('1h 2m');
+    expect(formatTook(7_200_000)).toBe('2h');
+    expect(formatTook(499)).toBe('');
+    expect(formatTook(null)).toBe('');
   });
 });

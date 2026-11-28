@@ -1,15 +1,18 @@
 // Numbers as the chat shows them: durations, token counts, cost.
 
-export function formatDuration(ms: number | null): string {
-  if (ms === null || !Number.isFinite(ms) || ms < 0) return '';
-  const s = ms / 1000;
-  if (s < 10) return `${s.toFixed(1)}s`;
-  if (s < 60) return `${Math.round(s)}s`;
+/**
+ * How long a step or a turn took, in whole seconds: "8s", "42s", "1m 34s", "1h 2m"; '' under half a
+ * second, which says nothing. Never a clock: "0:13" is a time since the turn began (formatSpan).
+ */
+export function formatTook(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 500) return '';
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
-  const rest = Math.round(s % 60);
+  const rest = s % 60;
   if (m < 60) return rest ? `${m}m ${rest}s` : `${m}m`;
   const h = Math.floor(m / 60);
-  return `${h}h ${m % 60}m`;
+  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
 }
 
 export function formatTokens(n: number): string {

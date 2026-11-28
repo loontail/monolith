@@ -24,13 +24,11 @@
   import InjectedMessage from './rows/InjectedMessage.svelte';
   import LiveLine from './rows/LiveLine.svelte';
   import RecordRow from './rows/RecordRow.svelte';
-  import StepFrame from './rows/StepFrame.svelte';
   import StepRow from './rows/StepRow.svelte';
   import TurnFoot from './rows/TurnFoot.svelte';
   import TurnLineRow from './rows/TurnLineRow.svelte';
   import UserBubble from './rows/UserBubble.svelte';
   import WithdrawnLine from './rows/WithdrawnLine.svelte';
-  import WorkEnd from './rows/WorkEnd.svelte';
   import WorkLine from './rows/WorkLine.svelte';
   import WorkText from './rows/WorkText.svelte';
   import VirtualList from './VirtualList.svelte';
@@ -333,7 +331,13 @@
       {:else if r.kind === 'injected'}
         <InjectedMessage item={r.item} />
       {:else if r.kind === 'work'}
-        <WorkLine word={r.word} open={r.open} opens={r.opens} onToggle={() => toggle(r, r.members)} />
+        <WorkLine
+          word={r.word}
+          open={r.open}
+          opens={r.opens}
+          spent={r.spent}
+          onToggle={() => toggle(r, r.members)}
+        />
       {:else if r.kind === 'live'}
         <LiveLine
           {session}
@@ -341,24 +345,23 @@
           {cwd}
           open={r.open}
           opens={r.opens}
+          since={r.since}
           movable={movable(current)}
           onToggle={() => toggle(r, r.members)}
         />
       {:else if r.kind === 'step'}
-        <StepFrame first={r.first} last={r.last}>
-          <StepRow
-            step={r.step}
-            at={r.at}
-            {cwd}
-            open={r.open}
-            level={r.level}
-            onToggle={() => toggle(r, [`step:${r.step.key}`])}
-          />
-        </StepFrame>
+        <StepRow
+          step={r.step}
+          at={r.at}
+          {cwd}
+          open={r.open}
+          level={r.level}
+          first={r.first}
+          last={r.last}
+          onToggle={() => toggle(r, [`step:${r.step.key}`])}
+        />
       {:else if r.kind === 'workText'}
         <WorkText item={r.item} first={r.first} last={r.last} />
-      {:else if r.kind === 'workEnd'}
-        <WorkEnd durationMs={r.durationMs} tokens={r.tokens} first={r.first} last={r.last} />
       {:else if r.kind === 'agents'}
         <AgentsLine agents={r.agents} {session} />
       {:else if r.kind === 'text'}
