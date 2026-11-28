@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { AccountLimits, PlanWindow } from '$lib/runtime/types';
-import { lastSeen, limitState, limitText, seenAt, windowRows } from './limits';
+import { cardWindows, lastSeen, limitState, limitText, seenAt, windowRows } from './limits';
 
 const t = i18n.t;
 const HOUR = 3_600_000;
@@ -186,5 +186,41 @@ describe('the rows of the Limits card', () => {
     );
     expect(seenAt(null)).toBeNull();
     expect(seenAt(of([w('a', 1, { at: 5 }), w('b', 1, { at: 9 })]))).toBe(9);
+  });
+});
+
+describe('the card of a chat’s account', () => {
+  it('shows the account’s own windows only, each with a short reset', () => {
+    const windows = cardWindows(
+      of([
+        w('seven_day', 8, { resetsAt: at(27, 9) }),
+        w('five_hour', 38, { resetsAt: at(24, 21) }),
+        w('seven_day_opus', 84, { resetsAt: at(26, 9) }),
+        w('overage', 41, { status: null }),
+        w('seven_day_oauth_apps', 3),
+      ]),
+      NOW,
+      t,
+    );
+    expect(windows.map((x) => [x.label, x.value, x.resets, x.resetsText])).toEqual([
+      ['5 hours', '38%', '21:00', 'Resets at 21:00, in 1 h 30 min'],
+      ['Week', '8%', 'Fri', 'Resets on Friday at 09:00'],
+    ]);
+    // Far, unknown, and reset since it was reported.
+    expect(
+      cardWindows(
+        of([
+          w('five_hour', 100, { status: 'rejected', resetsAt: NOW - 1 }),
+          w('seven_day', 50, { resetsAt: at(31, 9) }),
+          w('ten_hour', null, { status: 'rejected', resetsAt: null }),
+        ]),
+        NOW,
+        t,
+      ).map((x) => [x.label, x.percent, x.value, x.resets]),
+    ).toEqual([
+      ['5 hours', null, '-', null],
+      ['Week', 50, '50%', 'Dec 1'],
+      ['Ten hour', 100, '100%', null],
+    ]);
   });
 });

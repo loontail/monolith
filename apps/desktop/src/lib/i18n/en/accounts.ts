@@ -6,8 +6,11 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'], {
   'account.account': 'Account',
-  // Over the menu's accounts while the chat answers: the others wait for the answer.
-  'account.afterAnswer': 'Account, another one after this answer',
+  // Over the menu's other accounts while the chat answers: they wait for the answer.
+  'account.afterAnswer': 'Another one after this answer',
+  'account.others': 'Other accounts',
+  // The card of the chat's own account leads to its page.
+  'account.settings': 'Account settings',
   'account.chip': 'Account: {account}',
   'account.chipState': 'Account: {account}, {state}',
   'account.removed': 'Removed',
@@ -102,11 +105,16 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'limit.window.weekApps': 'Week, other apps',
   'limit.window.extra': 'Extra usage',
   'limit.resetsAt': 'Resets at {time}',
+  'limit.resetsAtIn': 'Resets at {time}, in {left}',
+  'limit.resetsOnAt': 'Resets on {day} at {time}',
   'limit.resetsOn': 'Resets on {day}',
   'limit.resetAt': 'Reset at {time}',
   'limit.resetOn': 'Reset on {day}',
   'limit.seenAt': 'Last seen at {time}',
   'limit.seenOn': 'Last seen on {day}',
+  'limit.left.minutes': '{minutes} min',
+  'limit.left.hours': '{hours} h',
+  'limit.left.both': '{hours} h {minutes} min',
   'limit.none': 'Not reported yet',
   'limit.notReported': 'Not reported by {program}',
   'limit.check': 'Check',

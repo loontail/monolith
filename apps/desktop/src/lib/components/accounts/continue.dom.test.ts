@@ -1,5 +1,5 @@
-// Continue in another account in a DOM, over the dev mocks: the chat's menu is one list of the
-// accounts and gates by the account a continue starts from (a pending move's source, which the core
+// Continue in another account in a DOM, over the dev mocks: the chat's menu has its own account as
+// the card at its head, the others as linked, and gates by the account a continue starts from (a pending move's source, which the core
 // takes back first), a hand-off row says a limit before what it does, New chat's menu opens on its
 // pick, the dialog's focus follows its lines once they are in, and a chat that said nothing moves
 // without a dialog.
@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
-import { accounts, app, continuing, limits, sessions } from '$lib/stores';
+import { accounts, app, continuing, limits, sessions, ui } from '$lib/stores';
 import { $, all, cleanup, click, focused, settle, show } from '../ui/dom';
 import AccountChip from './AccountChip.svelte';
 import ContinueDialog from './ContinueDialog.svelte';
@@ -43,24 +43,53 @@ const openChip = async (chat: string) => {
 };
 
 describe('the account menu of a chat', () => {
-  it('is one list of the accounts as linked, its own checked, and the way to link one', async () => {
+  it('has its own account as the card at its head, the others as linked, and the way to link one', async () => {
     await world('');
     await openChip(CHAT.limit);
-    const labels = all('[data-overlay="menu"] [role="presentation"]').map(text);
-    expect(labels).toEqual(['Account']);
+    // Its plan, its e-mail and its own figures, with when each resets.
+    const card = $('[data-overlay="menu"] [data-account-card]');
+    expect(card.getAttribute('data-account-card')).toBe(ACCOUNT.W);
+    expect(card.getAttribute('role')).toBe('menuitem');
+    expect(text($('[data-account-about]'))).toBe('Team · polina@atlas.example.com');
+    expect(all('[data-account-limits] [role="meter"]').map((m) => m.getAttribute('aria-label'))).toEqual([
+      '5 hours',
+      'Week',
+    ]);
+    // A short time to see, the whole of it to hear.
+    expect(text($('[data-account-limits]'))).toMatch(
+      /^5 hours 100% \d\d:\d\d Resets at \d\d:\d\d, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
+    );
+    // No other account's figures, and it is no row again.
+    expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);
     const picks = all('[data-overlay="menu"] [role="menuitemradio"]');
     expect(
       picks.map((r) => accounts.live.find((v) => r.textContent?.includes(v.profile.label))?.profile.id),
-    ).toEqual(accounts.live.map((v) => v.profile.id));
-    expect(picks.filter((r) => r.getAttribute('aria-checked') === 'true').map(text)).toEqual([
-      expect.stringContaining('Claude Work'),
-    ]);
+    ).toEqual(accounts.live.map((v) => v.profile.id).filter((id) => id !== ACCOUNT.W));
+    expect(picks.filter((r) => r.getAttribute('aria-checked') === 'true')).toEqual([]);
     expect(text(rows().at(-1) as HTMLElement)).toBe('Link an AI account');
     expect(document.querySelector('[data-overlay="menu"]')?.textContent).not.toMatch(/Continue in/u);
-    // Another account's row asks first: the check does not move.
+    // Another account's row asks first: the account does not change.
     await click(row('Claude Personal'));
     await until(() => continuing.asked !== null);
     expect(app.chat(CHAT.limit)?.session.profileId).toBe(ACCOUNT.W);
+  });
+
+  it('leads from the card to the account’s page in Settings', async () => {
+    await world('');
+    await openChip(CHAT.limit);
+    await click('[data-overlay="menu"] [data-account-card]');
+    await until(() => ui.settings.open);
+    expect(ui.settings.section).toBe('aiAccounts');
+    expect(ui.settings.focus?.account).toBe(ACCOUNT.W);
+    ui.closeSettings();
+  });
+
+  it('offers its own account’s sign-in under the card, where it needs one', async () => {
+    await world(',acc-signedout,open:done');
+    await openChip(CHAT.done);
+    expect($('[data-account-state="signedOut"]').textContent?.trim()).toBe('Signed out');
+    expect(all('[data-account-limits]')).toEqual([]);
+    expect(rows().map(text)).toContain('Sign in');
   });
 
   it('gates by where a continue starts: a pending move’s source', async () => {
@@ -74,15 +103,15 @@ describe('the account menu of a chat', () => {
     expect(row('Claude Work').hasAttribute('data-dim')).toBe(false);
   });
 
-  it('says a limit before "New chat with a summary" on a removed account’s chat', async () => {
+  it('says a limit beside "New chat with a summary" on a removed account’s chat', async () => {
     // Claude Personal was removed; its chat's rows lead to a summary. Claude Work is at its limit.
     await world(',acc-removed');
     await openChip(CHAT.done);
-    const work = row('Claude Work').querySelector('.text-label');
-    expect(work?.textContent?.replace(/\s+/gu, ' ').trim()).toMatch(
-      /^Limit until .+ · New chat with a summary$/u,
-    );
-    expect(work?.querySelector('.text-attention')?.textContent).toMatch(/^Limit until /u);
+    expect($('[data-account-state="removed"]').textContent?.trim()).toBe('Removed');
+    const work = row('Claude Work');
+    expect(work.querySelector('[data-account-word="reached"]')?.textContent).toMatch(/^Limit until /u);
+    expect(work.querySelector('[data-account-word]')?.classList.contains('text-attention')).toBe(true);
+    expect(text(work)).toMatch(/New chat with a summary$/u);
     expect(text(row('Claude Client'))).toContain('New chat with a summary');
   });
 });

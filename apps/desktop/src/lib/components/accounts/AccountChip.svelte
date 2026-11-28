@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The account of a chat, in its header: its name,
-  // what is left of it when that is little, and the menu. At the limit it says nothing: the line in
-  // the transcript does. An account that was removed says so, and its menu still links another. In a
-  // narrow header only the avatar is left.
+  // The account of a chat, in its header: a pill with its
+  // avatar, its name and its plan, or in place of the plan what is left of it when that is little,
+  // and the menu. At the limit it says nothing: the line in the transcript does. An account that was
+  // removed says so, and its menu still links another. In a narrow header only the avatar is left.
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
   import { conditionOf } from '$lib/accounts/state.svelte';
@@ -59,7 +59,8 @@
         {...props}
         size="sm"
         chevron
-        class="max-w-[260px]"
+        pill
+        class="max-w-[280px]"
         aria-label={name}
         data-account-chip={chat?.session.profileId}
         data-measure="account-chip"
@@ -68,7 +69,7 @@
             letter={accountLetter(label)}
             {color}
             glyph={view?.glyph}
-            size={18}
+            size={20}
           />{/snippet}
         {#if !narrow}
           <span class="min-w-0 truncate">{label}</span>
@@ -79,6 +80,8 @@
             >
               {note.text}
             </span>
+          {:else if view?.plan}
+            <span class="shrink-0 font-normal text-muted" data-account-plan>{view.plan.label}</span>
           {/if}
         {/if}
       </Button>

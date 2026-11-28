@@ -1,6 +1,7 @@
 // Scenes of the AI accounts: their
 // page in Settings, linking one, signing in again, the questions before signing out and removing, the
-// chip of a chat and of New chat with its menu, as the reference draws them, and every state of them.
+// pill of a chat with its menu (the chat's own account as the card at its head) and the chip of New
+// chat, the Continue dialog, as the reference draws them, and every state of them.
 
 import { mock, openSettings, pause, ref } from './lib.mjs';
 
@@ -21,10 +22,13 @@ const LINK = {
   'link-dialog': { w: 440, radius: 14, pad: '22px' },
   'link-name': { w: 200, h: 32 },
 };
-const CHIP = { 'account-chip': { h: 26, radius: 8 } };
+// A pill.
+const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
-  'the account menu': { at: '[data-overlay="menu"]', w: 344, radius: 12, pad: '6px' },
-  'a row of two lines': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 330, h: 57, radius: 6 },
+  'the account menu': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
+  'the card of its own account': { at: '[data-account-card]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
+  'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
 
@@ -221,7 +225,7 @@ export const scenes = {
   ...moves('cont-pending-off', `${LIMITED},moved-pending,cont-off`, async (page) => {
     await openChip(page);
     await expectThat(page, 'Work’s switch decides, and the way back is open', () => {
-      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
       const client = rows.find((r) => r.textContent?.includes('Claude Client'));
       const work = rows.find((r) => r.textContent?.includes('Claude Work'));
       if (!client?.textContent?.includes('Off for Claude Work chats')) return `Client says ${client?.textContent}`;
@@ -240,15 +244,14 @@ export const scenes = {
   ...moves('cont-removed', 'ref,open:done,tabs:git=atlas+chat,acc-removed', async (page) => {
     await openChip(page);
     await expectThat(page, 'the row offers a new chat with a summary', () => {
-      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
       const client = rows.find((r) => r.textContent?.includes('Claude Client'));
       return client?.textContent?.includes('New chat with a summary') || `it says ${client?.textContent}`;
     });
-    await expectThat(page, 'a row at its limit says the limit first', () => {
-      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')];
-      const line = rows.find((r) => r.textContent?.includes('Claude Work'))?.querySelector('.text-label');
-      const words = line?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-      return /^Limit until .+ · New chat with a summary$/u.test(words) || `it says ${words}`;
+    await expectThat(page, 'a row at its limit says the limit at its end', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
+      const word = rows.find((r) => r.textContent?.includes('Claude Work'))?.querySelector('[data-account-word]');
+      return /^Limit until /u.test(word?.textContent?.trim() ?? '') || `it says ${word?.textContent}`;
     });
     await row(page, 'Claude Client').click();
     await page.locator('[data-handoff-dialog="refclient"]').waitFor();
@@ -579,7 +582,7 @@ export const scenes = {
       }),
     ]),
   ),
-  // An account signs in from its card; the chip and the menu say so, the row with its spinner.
+  // An account signs in from its card; the chip and the menu say so, the menu's card with its spinner.
   ...Object.fromEntries(
     ['', ',theme:light'].map((look, i) => [
       i === 0 ? 'chip-signing-in' : 'chip-signing-in-light',
@@ -594,13 +597,42 @@ export const scenes = {
           `it says ${document.querySelector('[data-account-chip]')?.textContent}`,
         );
         await openChip(page);
-        await expectThat(page, 'the row has its spinner', () =>
-          document.querySelectorAll('[data-overlay="menu"] [role="menuitemradio"] .spinner').length === 1 || 'it has none',
+        await expectThat(page, 'the card has its spinner', () =>
+          document.querySelectorAll('[data-overlay="menu"] [data-account-card] .spinner').length === 1 || 'it has none',
         );
       }),
     ]),
   ),
-  'chip-menu-signedout': mock('ref,open:working,acc-signedout', openChip),
+  'chip-menu-signedout': mock('ref,open:working,acc-signedout', async (page) => {
+    await openChip(page);
+    await expectThat(page, 'the card says it, and its sign-in is under it', () => {
+      const rows = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
+      return (
+        (document.querySelector('[data-account-state="signedOut"]') !== null &&
+          rows.some((row) => row.textContent?.trim() === 'Sign in')) ||
+        'it does not'
+      );
+    });
+  }),
+  // Nothing heard of the account in this run but its plan: the card says the plan alone.
+  'chip-menu-nofacts': mock('ref,open:done,tabs:git=atlas+chat,acc-nofacts', async (page) => {
+    await openChip(page);
+    await expectThat(page, 'the card has the plan alone', () =>
+      document.querySelector('[data-account-about]')?.textContent?.trim() === 'Max' ||
+      `it says ${document.querySelector('[data-account-about]')?.textContent}`,
+    );
+  }),
+  // The card leads to the account's page.
+  'chip-menu-card': mock(`${LIMITED}`, async (page) => {
+    await openChip(page);
+    await page.locator('[data-account-card]').click();
+    await page.locator('[data-settings-page]').waitFor();
+    await pause(page, 600);
+    await expectThat(page, 'Settings shows Claude Work', () =>
+      document.querySelector('[data-detail-head] h3')?.textContent?.trim() === 'Claude Work' || 'it does not',
+    );
+  }),
+
   'chip-menu-light': mock(`${LIMITED},theme:light`, openChip),
   ...Object.fromEntries(
     ['', ',theme:light'].map((look, i) => [
