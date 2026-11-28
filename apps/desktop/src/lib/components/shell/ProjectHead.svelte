@@ -1,9 +1,12 @@
 <script lang="ts">
-  // The head of a project's list: its square (a click changes its icon), its name and folder, and its
-  // menu; over the window the button beside it unfolds the side bar instead.
+  // The head of a project's list: its square (a click changes its icon), its name, the branch of its
+  // folder's checkout and how many files changed there (its folder until the checkout is read, and
+  // in the tooltip), and its menu; over the window the button beside it unfolds the side bar instead.
+  // The checkout is the Changes panel's: watched while one head shows it, read as that panel reads it.
   import type { Snippet } from 'svelte';
-  import { fullText, IconButton, Menu, Pressable, ProjectMark } from '$lib/components/ui';
-  import { Ellipsis } from '$lib/components/ui/icons';
+  import { fullText, IconButton, Menu, Pressable, ProjectMark, Tip } from '$lib/components/ui';
+  import { Branch, Ellipsis } from '$lib/components/ui/icons';
+  import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
@@ -16,6 +19,15 @@
 
   let look = $derived(projectMeta.look(project));
   let name = $derived(plainTitle(project.name));
+
+  $effect(() => {
+    if (!project.missing) return git.attach(project.id);
+  });
+  let view = $derived(project.missing ? null : git.view(project.id, 'panel'));
+  let repo = $derived(project.missing ? null : git.shown(project.id, 'panel'));
+  $effect(() => repo?.look('panel'));
+  let branch = $derived(repo?.head?.label ?? view?.brief?.head.label ?? null);
+  let changed = $derived(repo?.detail ? repo.files.length : 0);
 </script>
 
 <div
@@ -35,7 +47,26 @@
     <h2 {id} class={cn('truncate text-base font-semibold', project.missing && 'text-faint')} use:fullText>
       {name}
     </h2>
-    <span class="truncate text-caption text-faint" use:fullText>{project.path}</span>
+    {#if branch}
+      <Tip text={project.path} side="bottom">
+        {#snippet children({ props })}
+          <span
+            {...props}
+            class="flex min-w-0 items-center gap-[5px] text-caption text-faint"
+            data-project-branch
+          >
+            <Branch size={12} class="shrink-0" />
+            <span class="truncate">{branch}</span>
+            {#if changed > 0}
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0">{t('shell.side.changed', { count: changed })}</span>
+            {/if}
+          </span>
+        {/snippet}
+      </Tip>
+    {:else}
+      <span class="truncate text-caption text-faint" use:fullText>{project.path}</span>
+    {/if}
   </div>
   {#if end}
     {@render end()}

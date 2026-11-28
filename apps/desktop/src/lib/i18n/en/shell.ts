@@ -61,6 +61,7 @@ export const shell = area(['shell.'], {
   'shell.side.pinnedOne': 'pinned',
   'shell.side.exitCode': 'Stopped: exit code {code}',
   'shell.side.unfold': 'Show the sidebar',
+  'shell.side.changed': '{count} changed',
   'shell.side.age.now': 'now',
   'shell.side.age.minutes': '{n}m',
   'shell.side.age.hours': '{n}h',
