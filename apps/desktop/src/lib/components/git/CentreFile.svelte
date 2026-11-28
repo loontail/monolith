@@ -21,15 +21,13 @@
   import { setSplit } from '$lib/git';
   import type { DiffSource, DiffWhat, HistoryRow } from '$lib/git/api';
   import { split } from '$lib/git/changes';
-  import { fileTarget } from '$lib/git/open';
+  import { fileTarget, notInWorkTree } from '$lib/git/open';
   import type { Centre, RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId, type FileMode } from '$lib/layout/strip';
-  import { workspace } from '$lib/workspace';
   import { isText, modesOf } from '$lib/workspace/modes';
   import { openFile } from '$lib/workspace/open';
-  import { rootOf } from '$lib/workspace/roots';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -94,16 +92,9 @@
     const at = untrack(() => target);
     if (!key || !at || (source.kind !== 'commit' && source.kind !== 'stash')) return;
     let live = true;
-    void (async () => {
-      const root = await rootOf(at);
-      if (!root || !live) return;
-      try {
-        const read = await workspace.fsStat(root.id, [at.path]);
-        if (live && read.status === 'ok' && read.data[0]?.error === 'notFound') missing = key;
-      } catch {
-        // Not known: its tabs stay offered and say themselves what they find.
-      }
-    })();
+    void notInWorkTree([at]).then((gone) => {
+      if (live && gone.has(key)) missing = key;
+    });
     return () => {
       live = false;
     };

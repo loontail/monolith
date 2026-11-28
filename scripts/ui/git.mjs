@@ -543,6 +543,26 @@ export const scenes = {
     await page.locator('[data-git-details] [data-file-row]').first().waitFor();
     await menuOf(page, page.locator('[data-git-details] [data-file-row]').first());
   }),
+  // A commit's files: Edit on the ones the work tree has; none on one it has not (src/lib.rs of the
+  // older commits), whose menu has no Open file either.
+  'git-commit-file-edit': tab('', async (page) => {
+    const files = page.locator('[data-git-details] [data-file-row]');
+    const edits = () =>
+      files.evaluateAll((rows) =>
+        rows.map((r) => [r.dataset.fileRow, r.querySelector('[data-row-extra]') !== null]),
+      );
+    await row(page, 1).click();
+    await files.first().waitFor();
+    await pause(page, 300);
+    same('Edit on the files the work tree has', (await edits()).every(([, has]) => has), true);
+    await row(page, 2).click();
+    const gone = page.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
+    await gone.waitFor();
+    await pause(page, 300);
+    same('Edit on one it has not', (await edits()).find(([at]) => at === 'staged src/lib.rs')?.[1], false);
+    await menuOf(page, gone);
+    same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
+  }),
   'git-dialog-add-remote': tab('git-local', async (page) => {
     await page.locator('[data-ref-row="addRemote"]').click();
     await pause(page, 400);

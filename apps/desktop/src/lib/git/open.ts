@@ -4,6 +4,7 @@
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
+import { workspace } from '$lib/workspace';
 import { openWith } from '$lib/workspace/external';
 import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
@@ -188,6 +189,46 @@ export function fileTarget(projectId: ProjectId, view: RepoView, path: string): 
     return is ? { scope, base: project.path, path: file.slice(inside.length) } : null;
   }
   return view.kind === 'worktree' ? { scope, base: view.path, path: file } : null;
+}
+
+/** Paths the core stats in one call. */
+const STAT_BATCH = 512;
+
+/**
+ * The tab ids of the files, of a commit or a stash, not in the work tree now (deleted then or since,
+ * or renamed away): a tab of one would find nothing. One that could not be asked is not among them:
+ * its tab says itself what it finds.
+ */
+export async function notInWorkTree(targets: readonly TabTarget[]): Promise<Set<string>> {
+  const gone = new Set<string>();
+  const byBase = new Map<string, TabTarget[]>();
+  for (const target of targets) {
+    const base = target.base.toLowerCase();
+    const same = byBase.get(base);
+    if (same) same.push(target);
+    else byBase.set(base, [target]);
+  }
+  for (const files of byBase.values()) {
+    const root = files[0] ? await rootOf(files[0]) : null;
+    if (!root) continue;
+    for (let at = 0; at < files.length; at += STAT_BATCH) {
+      const part = files.slice(at, at + STAT_BATCH);
+      try {
+        const read = await workspace.fsStat(
+          root.id,
+          part.map((f) => f.path),
+        );
+        if (read.status !== 'ok') continue;
+        read.data.forEach((item, i) => {
+          const file = part[i];
+          if (file && item.error === 'notFound') gone.add(targetId('file', file));
+        });
+      } catch {
+        // Not known: these stay offered.
+      }
+    }
+  }
+  return gone;
 }
 
 /** A worktree's folder, where Explorer may be asked for it. */

@@ -8,8 +8,10 @@ import { git } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
 import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
+import type { RootInfo } from '$lib/ipc/bindings';
 import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import FilesOf from './CommitFiles.svelte';
 import PaneOf from './WorkingPane.svelte';
 
@@ -317,5 +319,59 @@ describe('the files of a commit', () => {
     expect(repo.centre?.source).toMatchObject({ kind: 'commit', path: 'src/a.rs' });
     await click(rowButton('src/a.rs'));
     expect(repo.centre).toBeNull();
+  });
+
+  it('offers Edit on a file the work tree has, not on one gone from it since the commit', async () => {
+    const repo = await pane('tab');
+    await cleanup();
+    const projectId = `pane-${project}`;
+    const item = projectItem(projectId);
+    app.projects = [item];
+    const root = { id: 'r1', kind: 'project', name: projectId, path: item.path, readOnly: false };
+    const asked: string[][] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ({ status: 'ok', data: [root as RootInfo] }),
+      fsStat: async (_root, paths) => {
+        asked.push(paths);
+        return {
+          status: 'ok',
+          data: paths.map((p) =>
+            p === 'src/b.rs'
+              ? { stat: null, error: 'notFound' as const }
+              : { stat: { isDir: false, size: 1, version: null }, error: null },
+          ),
+        };
+      },
+    } as WorkspaceApi);
+    try {
+      const files = [...FILES.slice(0, 2), change('src/old.rs', { letter: 'D', added: 0, removed: 4 })];
+      show(CommitFiles, {
+        projectId,
+        repo,
+        files,
+        truncated: false,
+        source: (e: (typeof files)[number]) => ({ kind: 'commit', id: 'c1', path: e.path, from: null }),
+        commit: 'c1',
+      });
+      await settle();
+      expect(asked, 'one question for the files the commit kept').toEqual([['src/a.rs', 'src/b.rs']]);
+      const edit = (path: string) => row(path).querySelector<HTMLElement>('[data-row-extra]');
+      expect(edit('src/b.rs')).toBeNull();
+      expect(edit('src/old.rs')).toBeNull();
+      rowButton('src/b.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      await settle();
+      expect(
+        layout.tabs.some((t) => t.kind === 'file'),
+        'a double click opens no tab of it',
+      ).toBe(false);
+      await click(edit('src/a.rs') as HTMLElement);
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
+      expect(layout.active.target?.path).toBe('src/a.rs');
+    } finally {
+      layout.forceClose(layout.tabs.map((t) => t.id));
+      useWorkspace(workspaceBindings);
+      app.projects = [];
+    }
   });
 });

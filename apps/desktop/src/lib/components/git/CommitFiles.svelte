@@ -1,13 +1,14 @@
 <script lang="ts">
   // The files of a commit or a stash: a click shows the diff in place of the graph, a click on the
-  // file that shows brings the graph back; Edit opens the file in its tab.
+  // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
   import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
   import { Pencil } from '$lib/components/ui/icons';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
-  import { fileTarget, fullPath, openFile } from '$lib/git/open';
+  import { fileTarget, fullPath, notInWorkTree, openFile } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { targetId } from '$lib/layout/strip';
   import { openFile as openTab } from '$lib/workspace/open';
   import { copyText } from '$lib/workspace/external';
   import FileList from './FileList.svelte';
@@ -38,8 +39,27 @@
     else open(e);
   };
 
-  const fileOf = (e: ChangeEntry) =>
+  /** The file in the work tree, where its tab shows it: not deleted then, nor since. */
+  const inTree = (e: ChangeEntry) =>
     e.letter === 'D' || e.submodule !== null ? null : fileTarget(projectId, repo.view, e.path);
+
+  /** The tab ids of the listed files found not in the work tree. */
+  let gone = $state.raw<ReadonlySet<string>>(new Set());
+  $effect(() => {
+    const targets = files.flatMap((e) => inTree(e) ?? []);
+    let live = true;
+    void notInWorkTree(targets).then((found) => {
+      if (live) gone = found;
+    });
+    return () => {
+      live = false;
+    };
+  });
+
+  const fileOf = (e: ChangeEntry) => {
+    const target = inTree(e);
+    return target && !gone.has(targetId('file', target)) ? target : null;
+  };
 
   function edit(e: ChangeEntry) {
     const target = fileOf(e);
@@ -120,8 +140,8 @@
     <ContextMenu.Content label={menu?.path}>
       {#if menu}
         {@const entry = menu}
-        {@const target = fileTarget(projectId, repo.view, entry.path)}
-        {#if target && entry.letter !== 'D'}
+        {@const target = fileOf(entry)}
+        {#if target}
           <ContextMenu.Item onselect={() => openFile(target)}>{t('git.menu.openFile')}</ContextMenu.Item>
         {/if}
         <ContextMenu.Item keys="Enter" onselect={() => open(entry)}>
