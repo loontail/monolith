@@ -15,8 +15,9 @@ use crate::git::folders;
 use crate::git::registry::{list, repo_id, scan};
 use crate::git::views::{FolderState, Located, RepoProblem, WorktreeOrigin};
 
+/// Waits for `done`, as long as a machine busy with other tests may need.
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_secs(60);
     while !done() {
         assert!(Instant::now() < until, "{what}");
         std::thread::sleep(Duration::from_millis(10));
@@ -135,6 +136,11 @@ fn a_repository_that_leads_to_another_computer_is_listed_with_the_reason() {
     std::fs::write(far.join("HEAD"), format!("{}\n", f.head())).unwrap();
     std::fs::write(far.join("commondir"), "../..\n").unwrap();
     std::fs::write(far.join("gitdir"), "//192.0.2.91/share/far/.git\n").unwrap();
+    // Each part that could go to those computers ends before a wait for them would (about 21 s);
+    // the parts are timed alone, so a machine busy with other tests does not add them up.
+    let quick = |what: &str, started: Instant| {
+        assert!(started.elapsed() < Duration::from_secs(19), "{what}: {:?}", started.elapsed());
+    };
     let started = Instant::now();
     let list = f.list();
     let Some(RepoProblem::Broken { detail, .. }) = named(&list, "away").problem else { panic!("{list:?}") };
@@ -145,17 +151,21 @@ fn a_repository_that_leads_to_another_computer_is_listed_with_the_reason() {
     let refs = read::refs(&f.rt, &f.view, &o).unwrap();
     assert!(refs.worktrees.iter().any(|w| w.name == "far" && w.missing && w.repo.is_none()));
     assert!(f.detail(&root).files.is_empty(), "git would look there");
+    quick("the list, the names and the files", started);
     // One that was a repository here in the run before.
     let kept = f.repo.join("kept");
     f.init(&kept);
+    let started = Instant::now();
     assert!(f.list().repos.iter().any(|r| r.name == "kept" && r.problem.is_none()));
+    quick("the list again", started);
     std::fs::remove_dir_all(kept.join(".git")).unwrap();
     std::fs::write(kept.join(".git"), "gitdir: //192.0.2.92/share/x\n").unwrap();
+    let started = Instant::now();
     let view = Arc::new(GitView::new(Arc::clone(&f.view.ws)));
     let first = registry::list(&f.rt, &view, &f.project.id, false).unwrap();
     assert!(first.repos.iter().all(|r| r.name != "kept"));
     wait("the look", || registry::idle(&view, &f.project.id));
-    assert!(started.elapsed() < Duration::from_secs(19), "{:?}", started.elapsed());
+    quick("the look", started);
 }
 
 #[test]

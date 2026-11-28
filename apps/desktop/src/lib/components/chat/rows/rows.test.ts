@@ -79,7 +79,7 @@ const stillClock = () => {
 describe('the live line (2.6)', () => {
   stillClock();
 
-  it('says what runs in words, then how long the turn runs; no tokens', () => {
+  it('says what runs in words, then how long the turn runs; no tokens before the model wrote any', () => {
     const session = new LiveSession('s1', (run) => run());
     const since = NOW - 14_000;
     const t = timeline(
@@ -110,6 +110,30 @@ describe('the live line (2.6)', () => {
     expect(html).toContain('aria-expanded="false"');
     // It says no more than it shows: no tooltip.
     expect(html).not.toContain('data-tip');
+  });
+
+  it('says what the model wrote in the turn so far, as the CLI does: “Thinking 0:12 · ↓ 1.2k tokens”', () => {
+    const line = (tokens: number, since: number | null) =>
+      render(LiveLine, {
+        props: {
+          session: undefined,
+          live: { kind: 'thinking' },
+          cwd: null,
+          open: false,
+          opens: false,
+          since,
+          tokens,
+          movable: null,
+          onToggle: noop,
+        },
+      }).body;
+    const html = line(1_234, NOW - 12_000);
+    expect(textOf(html)).toBe('Thinking 0:12 · ↓ 1.2k tokens');
+    expect(html).toContain('data-live-tokens');
+    expect(textOf(line(246, NOW - 3_000))).toBe('Thinking 0:03 · ↓ 246 tokens');
+    // A turn the CLI went on with by itself has no clock: the count alone.
+    expect(textOf(line(80, null))).toBe('Thinking ↓ 80 tokens');
+    expect(line(0, null)).not.toContain('data-live-tokens');
   });
 
   it('says all of a command whose first line it shows', () => {
@@ -404,16 +428,17 @@ describe('the steps on their line', () => {
 });
 
 describe('lines and the foot', () => {
-  it('a line that asks approvals again shows the runtime’s words; a rerouted model its name', () => {
+  it('a line that asks approvals again says only that; a rerouted model its name', () => {
     const line = (item: NoticeItem, kind: 'restart' | 'answeredBy' | 'refusal') =>
       textOf(
         render(TurnLineRow, {
           props: { line: { kind, item }, account: 'Main', model: 'opus', movedTo: null },
         }).body,
       );
-    expect(
-      line(new NoticeItem('n1', 'restart', 'Tools changed: approvals are asked again.'), 'restart'),
-    ).toBe('Tools changed: approvals are asked again.');
+    // Why the runtime closed the process is the Context Log's.
+    expect(line(new NoticeItem('n1', 'restart'), 'restart')).toBe(
+      'Approvals you gave in this chat will be asked again.',
+    );
     expect(line(new NoticeItem('n2', 'refusal', 'x', 'claude-sonnet-5-5'), 'answeredBy')).toBe(
       'Answered by claude-sonnet-5-5',
     );

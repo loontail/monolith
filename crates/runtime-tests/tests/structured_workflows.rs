@@ -46,7 +46,7 @@ async fn workflow_card(h: &Harness, chat: &ChatSession, rec: &mut Recorder) -> (
     assert_eq!(req["payload"]["toolName"], "Workflow");
     let script = req["payload"]["toolInput"]["script"].as_str().expect("the script is the card's content");
     assert!(script.starts_with("export const meta = {\n  name: 'audit-routes',"), "{script}");
-    assert!(script.contains("phases: ['Discover', 'Audit', 'Verify']"), "{script}");
+    assert!(script.contains("phases: [{ title: 'Discover' }, { title: 'Audit' }, { title: 'Verify' }]"), "{script}");
     rec.wait_from(from, "needsYou", |e| state(e, "needsYou")).await;
     // The card waits for the user: no answer goes out and no run starts on its own.
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -60,10 +60,8 @@ async fn workflow_card(h: &Harness, chat: &ChatSession, rec: &mut Recorder) -> (
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_workflow_appears_and_its_card_answers_only_on_a_click() {
-    let h = Harness::new(
-        Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "800").knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "100"),
-    )
-    .await;
+    // Its agents' messages come over its 800 ms, one progress per batch.
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "800")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let (from, opened) = workflow_card(&h, &chat, &mut rec).await;

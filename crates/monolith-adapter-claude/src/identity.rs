@@ -165,7 +165,7 @@ mod tests {
     fn observed(org: Option<&str>, email: Option<&str>) -> ObservedIdentity {
         let mut json = serde_json::json!({ "loggedIn": true, "authMethod": "claude.ai", "configDirectory": "C:\\p" });
         if let Some(o) = org {
-            json["organizationId"] = o.into();
+            json["orgId"] = o.into();
         }
         if let Some(e) = email {
             json["email"] = e.into();

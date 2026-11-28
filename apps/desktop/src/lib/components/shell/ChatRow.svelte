@@ -6,9 +6,12 @@
   // right under the chat it continues, the fork's sign before its title. In the Inbox its project's
   // square stands before the account, and a new result names the project on the second line. Under
   // the pointer ⋯, its menu (Pin is there), comes before the account (over the project's square);
-  // the list's right click opens the same menu, F2 renames the chat in its header. A click opens the
-  // chat to write in, as Search does: its composer, or the card in its place (in the Inbox the card it
-  // waits with), takes the keys. An archived chat's tile is quieter.
+  // the list's right click opens the same menu. A double click on the tile, F2 or Rename of its menu
+  // rename the chat in place: the title itself takes the caret (ChatTitleField), and the tile is no
+  // button while it does. A click opens the chat to write in, as Search does: its composer, or the
+  // card in its place (in the Inbox the card it waits with), takes the keys. An archived chat's tile
+  // is quieter.
+  import { tick, untrack } from 'svelte';
   import { longAge } from '$lib/age';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -18,6 +21,7 @@
   import {
     AccountAvatar,
     IconButton,
+    inlinePlace,
     Menu,
     Pressable,
     ProjectMark,
@@ -31,9 +35,11 @@
   import { accounts, app, layout, projectMeta, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatItems from '../chat/ChatItems.svelte';
+  import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { handInto } from './focus';
   import { chatTitle } from './registry';
   import { TILE_STATUS, type SideRow } from './side';
+  import { side } from './sideState.svelte';
 
   type ChatRowOf = Extract<SideRow, { kind: 'chat' }>;
 
@@ -97,13 +103,19 @@
       .join('\n'),
   );
 
+  /** The tile's room and lines, as a button and while it is renamed. */
+  let box = $derived(
+    cn(
+      'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 pl-1 text-left',
+      row.reason ? 'h-[46px] items-start pt-[3px]' : 'h-[30px] items-center',
+    ),
+  );
+
   let menuOpen = $state(false);
   let hover = $state(false);
   let focused = $state(false);
   /** Its buttons show. */
   let hot = $derived(hover || focused);
-  /** Its menu's button is drawn, before the account. */
-  let acting = $derived(hot || held || menuOpen);
 
   function open(): void {
     ui.openChat(id, item.session.projectId);
@@ -115,18 +127,108 @@
     onopen?.();
   }
 
-  /** F2: the chat's header renames it. */
+  // ---- Renaming in place ----
+
+  let renaming = $state(false);
+  let tile = $state<HTMLElement | null>(null);
+  /** Its menu's button is drawn, before the account (not while the title is renamed). */
+  let acting = $derived((hot || held || menuOpen) && !renaming);
+
+  function rename(): void {
+    if (!sessions.available || renaming) return;
+    renaming = true;
+  }
+
+  // Asked for by the list's right click.
+  $effect(() => {
+    if (side.renamingChat === id)
+      untrack(() => {
+        side.renamingChat = null;
+        rename();
+      });
+  });
+
+  /** The edit ended; after Enter or Esc the tile has the keys again. */
+  async function renamed(by: 'keys' | 'leaving'): Promise<void> {
+    renaming = false;
+    if (by !== 'keys') return;
+    await tick();
+    tile?.querySelector<HTMLElement>('[data-chat-row]')?.focus();
+  }
+
+  /** F2: the title is renamed in place. */
   function onkeydown(event: KeyboardEvent): void {
     if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-    if (!sessions.available) return;
     event.preventDefault();
-    onopen?.();
-    ui.renameChat(id, item.session.projectId);
+    rename();
   }
 </script>
 
+<!-- What the tile draws, as a button and while its title is renamed. -->
+{#snippet inside()}
+  <!-- Where the side bar's icons stand, as wide at rest: the titles start in one column. -->
+  <span class="grid size-6 shrink-0 place-items-center" data-chat-status={status ?? 'none'}>
+    {#if status}<StateMark state={status} label={name} />{/if}
+  </span>
+  <span class="grid min-w-0 flex-1" style:margin-left={lineage > 0 ? `${lineage}px` : undefined}>
+    <span class={cn('flex min-w-0 items-center gap-2', row.reason && 'h-6')}>
+      {#if fork}
+        <span class="-mr-0.5 grid shrink-0 place-items-center text-faint" aria-hidden="true">
+          <GitFork size={12} />
+        </span>
+      {/if}
+      {#if renaming}
+        <span class="flex min-w-0 flex-1 font-medium text-fg" {@attach inlinePlace}>
+          <ChatTitleField chatId={id} title={sessions.get(id)?.title ?? item.session.title} onend={renamed} />
+        </span>
+      {:else}
+        <span
+          class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg', archived && 'text-faint')}
+        >
+          {title}
+        </span>
+      {/if}
+      <span class="flex shrink-0 items-center gap-1.5">
+        {#if look}
+          <ProjectMark
+            glyph={look.glyph}
+            letters={look.letters}
+            color={look.color}
+            size={16}
+            class={cn(acting && 'invisible')}
+            data-chat-project={item.session.projectId}
+          />
+        {:else if acting}
+          <!-- The menu's room: the title gives way to it, the account stays. -->
+          <span class="w-4" aria-hidden="true"></span>
+        {/if}
+        <AccountAvatar
+          letter={accountLetter(item.profileLabel)}
+          color={item.profileColor}
+          glyph={accounts.view(item.session.profileId)?.glyph}
+          size={16}
+          label={item.profileLabel}
+          data-account-avatar={item.session.profileId}
+        />
+      </span>
+    </span>
+    {#if row.reason}
+      <span
+        class={cn(
+          '-mt-px truncate text-label',
+          row.mark === 'needsYou' ? 'text-attention' : row.mark === 'failed' ? 'text-error' : 'text-faint',
+        )}
+        data-chat-reason
+      >
+        {reason}
+      </span>
+    {/if}
+  </span>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions (the pointer only shows its buttons) -->
 <div
+  bind:this={tile}
   class="group/tile relative"
   onpointerenter={() => (hover = true)}
   onpointerleave={() => (hover = false)}
@@ -134,87 +236,40 @@
   onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   data-chat-tile={id}
 >
-  <Tip text={tip} lines side="right">
-    {#snippet children({ props: tipped })}
-      <Pressable
-        {...tipped}
-        inset
-        aria-current={selected ? 'page' : undefined}
-        tabindex={stop ? 0 : -1}
-        class={cn(
-          'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 pl-1 text-left',
-          row.reason ? 'h-[46px] items-start pt-[3px]' : 'h-[30px] items-center',
-          selected ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg',
-        )}
-        onclick={open}
-        {onkeydown}
-        data-side-row={row.id}
-        data-chat-row={id}
-        data-chat-fork={fork || undefined}
-        data-chat-mark={row.mark ?? undefined}
-        data-chat-archived={archived || undefined}
-      >
-        <!-- Where the side bar's icons stand, as wide at rest: the titles start in one column. -->
-        <span class="grid size-6 shrink-0 place-items-center" data-chat-status={status ?? 'none'}>
-          {#if status}<StateMark state={status} label={name} />{/if}
-        </span>
-        <span class="grid min-w-0 flex-1" style:margin-left={lineage > 0 ? `${lineage}px` : undefined}>
-          <span class={cn('flex min-w-0 items-center gap-2', row.reason && 'h-6')}>
-            {#if fork}
-              <span class="-mr-0.5 grid shrink-0 place-items-center text-faint" aria-hidden="true">
-                <GitFork size={12} />
-              </span>
-            {/if}
-            <span
-              class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg', archived && 'text-faint')}
-            >
-              {title}
-            </span>
-            <span class="flex shrink-0 items-center gap-1.5">
-              {#if look}
-                <ProjectMark
-                  glyph={look.glyph}
-                  letters={look.letters}
-                  color={look.color}
-                  size={16}
-                  class={cn(acting && 'invisible')}
-                  data-chat-project={item.session.projectId}
-                />
-              {:else if acting}
-                <!-- The menu's room: the title gives way to it, the account stays. -->
-                <span class="w-4" aria-hidden="true"></span>
-              {/if}
-              <AccountAvatar
-                letter={accountLetter(item.profileLabel)}
-                color={item.profileColor}
-                glyph={accounts.view(item.session.profileId)?.glyph}
-                size={16}
-                label={item.profileLabel}
-                data-account-avatar={item.session.profileId}
-              />
-            </span>
-          </span>
-          {#if row.reason}
-            <span
-              class={cn(
-                '-mt-px truncate text-label',
-                row.mark === 'needsYou'
-                  ? 'text-attention'
-                  : row.mark === 'failed'
-                    ? 'text-error'
-                    : 'text-faint',
-              )}
-              data-chat-reason
-            >
-              {reason}
-            </span>
-          {/if}
-        </span>
-      </Pressable>
-    {/snippet}
-  </Tip>
+  {#if renaming}
+    <div
+      class={cn(box, 'bg-selected text-fg')}
+      data-chat-renaming={id}
+      data-chat-mark={row.mark ?? undefined}
+    >
+      {@render inside()}
+    </div>
+  {:else}
+    <Tip text={tip} lines side="right">
+      {#snippet children({ props: tipped })}
+        <Pressable
+          {...tipped}
+          inset
+          aria-current={selected ? 'page' : undefined}
+          tabindex={stop ? 0 : -1}
+          class={cn(box, selected ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg')}
+          onclick={open}
+          ondblclick={rename}
+          {onkeydown}
+          data-side-row={row.id}
+          data-chat-row={id}
+          data-chat-fork={fork || undefined}
+          data-chat-mark={row.mark ?? undefined}
+          data-chat-archived={archived || undefined}
+        >
+          {@render inside()}
+        </Pressable>
+      {/snippet}
+    </Tip>
+  {/if}
   <!-- The menu, right before the account: under the pointer, while a key is in the tile, while it is
-       open. Drawn only then: a list of many tiles has none of their menus. -->
+       open. Drawn only then (and not while the title is renamed): a list of many tiles has none of
+       their menus. -->
   {#if acting}
     <span class="absolute top-[5px] right-7 flex" data-chat-actions>
       <Menu.Root kind="action" bind:open={menuOpen}>

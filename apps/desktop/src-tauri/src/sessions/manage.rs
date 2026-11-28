@@ -25,8 +25,18 @@ const EXPORT_PAGE: u32 = 2000;
 /// The exports of this run that "Show in Explorer" may show, the newest last.
 const EXPORTS_KEPT: usize = 32;
 
-/// The files this run's exports wrote: the only ones [`session_export_show`] opens Explorer on.
+/// The files this run's exports and Save as wrote: the only ones [`session_export_show`] opens
+/// Explorer on.
 static EXPORTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
+
+/// A file the user's export or Save as just wrote: its notice may show it in Explorer.
+pub(crate) fn remember_written(path: &std::path::Path) {
+    let mut kept = lock(&EXPORTED);
+    kept.retain(|p| p != path);
+    kept.push(path.to_path_buf());
+    let over = kept.len().saturating_sub(EXPORTS_KEPT);
+    kept.drain(..over);
+}
 
 /// Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
 /// leaves the side bar and the strip, or comes back. A send under way finishes first. An idle
@@ -207,18 +217,13 @@ pub async fn session_export_markdown(
     .await
     .map_err(CommandError::join)??;
     tracing::info!(session = %session_id, "chat exported");
-    {
-        let mut kept = lock(&EXPORTED);
-        kept.retain(|p| p != &path);
-        kept.push(path.clone());
-        let over = kept.len().saturating_sub(EXPORTS_KEPT);
-        kept.drain(..over);
-    }
+    remember_written(&path);
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
-/// with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+/// "Show in Explorer" on the notice of an export or a Save as (the user's click): Explorer on the
+/// file's folder with it selected. Only a file one of them wrote in this run; anything else is
+/// `notExported`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_export_show(path: String) -> Result<(), CommandError> {

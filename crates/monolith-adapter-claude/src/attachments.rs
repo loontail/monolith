@@ -287,6 +287,12 @@ pub fn thumbnail(dir: &Path, hash: &str) -> Result<Vec<u8>, AttachmentError> {
     read_capped(&original_path(dir, hash))?.ok_or(AttachmentError::NotFound)
 }
 
+/// The original of `hash`, as it came; `NotFound` when only its thumbnail is kept (too large, or
+/// evicted) or nothing is.
+pub fn original(dir: &Path, hash: &str) -> Result<Vec<u8>, AttachmentError> {
+    read_capped(&original_path(dir, checked(hash)?))?.ok_or(AttachmentError::NotFound)
+}
+
 /// One of the two files of a hash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -533,6 +539,7 @@ pub(crate) mod tests {
         std::fs::write(tmp.path().join("secret"), b"x").unwrap();
         for bad in ["..\\secret", "../secret", "C:\\Windows\\win.ini", "thumbs\\..\\..\\secret", "%2e%2e"] {
             assert!(matches!(thumbnail(&dir, bad), Err(AttachmentError::BadHash)), "{bad}");
+            assert!(matches!(original(&dir, bad), Err(AttachmentError::BadHash)), "{bad}");
             assert!(matches!(remove(&dir, bad, Part::Original), Err(AttachmentError::BadHash)), "{bad}");
         }
         assert!(tmp.path().join("secret").exists());
@@ -568,6 +575,7 @@ pub(crate) mod tests {
         assert_eq!(stored.len(), 1);
         assert_eq!(files(&dir).len(), 1);
         assert_eq!(thumbnail(&dir, &user.hash).unwrap(), user.data, "a small image is its own thumbnail");
+        assert_eq!(original(&dir, &user.hash).unwrap(), user.data);
     }
 
     #[test]
@@ -594,6 +602,8 @@ pub(crate) mod tests {
         assert_eq!(s.original_bytes, None);
         assert!(s.thumb_bytes.is_some());
         assert!(!dir.join(&huge.hash).exists());
+        assert!(matches!(original(&dir, &huge.hash), Err(AttachmentError::NotFound)), "only its thumbnail");
+        assert_eq!(original(&dir, &a.hash).unwrap(), a.data);
     }
 
     #[test]

@@ -9,6 +9,10 @@
 //! - **Thumbnail.** `attachment_thumbnail(sessionId, hash)` returns the bytes raw (an
 //!   `ArrayBuffer` in the UI, no base64 in JSON). The hash is checked before any path is
 //!   built; the chat's profile comes from the store, never from the caller.
+//! - **Save as.** `attachment_save_as(sessionId, hash, name)`: the system save dialog picks a file
+//!   (the name the UI suggests, the extension of the image's sniffed type), then the kept original is
+//!   copied there; "Show in Explorer" on its notice is `session_export_show`. Only an original the
+//!   chat kept, never its thumbnail; the user's click only.
 //! - **Lifetime.** A deleted chat's folder goes with its row ([`delete_chat`]); a deleted
 //!   profile's folder with the profile ([`remove_profile`]). Nothing purges by age: the
 //!   retention pass is not built.
@@ -194,6 +198,94 @@ pub async fn attachment_thumbnail(
     tauri::async_runtime::spawn_blocking(move || thumbnail_bytes(&rt, &session_id, &hash).map(AttachmentBytes))
         .await
         .map_err(CommandError::join)?
+}
+
+/// The save dialog's file type and extension for image bytes; None for anything but the four types
+/// a chat stores.
+fn save_type(bytes: &[u8]) -> Option<(&'static str, &'static str, &'static str)> {
+    Some(match files::sniff(bytes)? {
+        "image/png" => ("PNG image", "*.png", "png"),
+        "image/jpeg" => ("JPEG image", "*.jpg;*.jpeg", "jpg"),
+        "image/gif" => ("GIF image", "*.gif", "gif"),
+        _ => ("WebP image", "*.webp", "webp"),
+    })
+}
+
+/// The name the save dialog suggests: `name` without its extension (the image's own type gives
+/// one), safe on Windows, `image` when nothing is left of it.
+fn suggested_name(name: &str, extension: &str) -> String {
+    let stem = std::path::Path::new(name.trim()).file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    crate::sessions::export::safe_file_name(stem, "image", extension)
+}
+
+/// The original bytes of an image a chat stored (blocking): the chat's profile comes from the
+/// store, the hash is checked before a path is built.
+pub(crate) fn original_bytes(rt: &Runtime, session_id: &SessionId, hash: &str) -> Result<Vec<u8>, CommandError> {
+    if !files::is_hash(hash) {
+        return Err(CommandError::invalid("not an attachment hash"));
+    }
+    let session =
+        rt.db()?.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
+    let dir = files::session_dir(&rt.adapter.config().paths, &session.profile_id, &session.id)
+        .map_err(|e| CommandError::invalid(e.to_string()))?;
+    match files::original(&dir, hash) {
+        Ok(bytes) => Ok(bytes),
+        Err(files::AttachmentError::NotFound) => Err(CommandError::not_found("the original is not kept")),
+        Err(files::AttachmentError::BadHash | files::AttachmentError::BadId) => {
+            Err(CommandError::invalid("not an attachment"))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot read an attachment");
+            Err(CommandError::not_found("the image cannot be read"))
+        }
+    }
+}
+
+/// Save as for an image a chat stored (a tool's screenshot, a pasted image), on the user's click:
+/// the system save dialog picks the file, suggesting `name` with the extension of the image's
+/// type, then its kept original is written there. Returns the path, or null when the user
+/// cancelled (or another picker is open). `notFound` when only its thumbnail is kept.
+#[tauri::command]
+#[specta::specta]
+pub async fn attachment_save_as(
+    window: tauri::WebviewWindow,
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    hash: String,
+    name: String,
+) -> Result<Option<String>, CommandError> {
+    let rt = Arc::clone(&rt);
+    let bytes = tauri::async_runtime::spawn_blocking(move || original_bytes(&rt, &session_id, &hash))
+        .await
+        .map_err(CommandError::join)??;
+    let Some((type_name, pattern, extension)) = save_type(&bytes) else {
+        return Err(CommandError::invalid("not an image"));
+    };
+    let Some(slot) = crate::ipc::folders::PickerSlot::take() else { return Ok(None) };
+    let owner = crate::ipc::folders::window_handle(&window);
+    let suggested = suggested_name(&name, extension);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
+        crate::platform::pick_save_file(owner, "Save image", &suggested, (type_name, pattern), extension)
+    })
+    .await
+    .map_err(CommandError::join)?
+    .map_err(|e| {
+        tracing::error!(error = %e, "the save dialog failed");
+        CommandError::new(crate::runtime::CommandErrorKind::Platform, None, e.to_string())
+    })?;
+    let Some(path) = picked else { return Ok(None) };
+    let written = path.clone();
+    tauri::async_runtime::spawn_blocking(move || std::fs::write(&written, bytes))
+        .await
+        .map_err(CommandError::join)?
+        .map_err(|e| {
+            tracing::warn!(error = %e, "cannot write a saved image");
+            CommandError::new(crate::runtime::CommandErrorKind::Platform, None, format!("cannot write the file: {e}"))
+        })?;
+    tracing::info!("image saved");
+    crate::sessions::manage::remember_written(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[cfg(test)]
@@ -420,5 +512,40 @@ mod tests {
         );
         delete_chat(&paths, store, &p, &s).unwrap();
         assert_eq!(thumbnail_bytes(&rt, &s, &img.hash).unwrap_err().kind, CommandErrorKind::NotFound);
+    }
+
+    /// Save as copies the original the chat kept, never its thumbnail, under a name of the image's
+    /// own type.
+    #[test]
+    fn save_as_reads_only_a_kept_original_and_names_it_by_its_type() {
+        use crate::runtime::CommandErrorKind;
+        use crate::store::StoreHandle;
+        let (_tmp, paths, db, p, s) = setup();
+        let rt = Runtime::for_tests(&paths, Arc::new(StoreHandle::sqlite_in_memory().unwrap()));
+        let store = rt.db().unwrap();
+        store.upsert_profile(&db.get_profile(&p).unwrap().unwrap()).unwrap();
+        store.upsert_project(&db.get_project(&ProjectId::new("p")).unwrap().unwrap()).unwrap();
+        store.upsert_session(&db.get_session(&s).unwrap().unwrap()).unwrap();
+        let img = NewAttachment::new(png(12, 7, 9), files::Origin::Tool).unwrap();
+        let e = stored_event(&paths, &p, &s, EventKind::ToolCallFinished, 10, std::slice::from_ref(&img));
+        index_event(&paths, store, &p, &e).unwrap();
+        assert_eq!(original_bytes(&rt, &s, &img.hash).unwrap(), img.data);
+        for bad in ["..\\x", "../x", &img.hash.to_uppercase(), ""] {
+            assert_eq!(original_bytes(&rt, &s, bad).unwrap_err().kind, CommandErrorKind::InvalidValue, "{bad}");
+        }
+        assert_eq!(original_bytes(&rt, &s, &files::sha256_hex(b"x")).unwrap_err().kind, CommandErrorKind::NotFound);
+        // Evicted: its thumbnail still shows, but there is nothing to save.
+        let dir = files::session_dir(&paths, &p, &s).unwrap();
+        files::remove(&dir, &img.hash, files::Part::Original).unwrap();
+        assert!(thumbnail_bytes(&rt, &s, &img.hash).is_ok());
+        assert_eq!(original_bytes(&rt, &s, &img.hash).unwrap_err().kind, CommandErrorKind::NotFound);
+
+        assert_eq!(save_type(&img.data), Some(("PNG image", "*.png", "png")));
+        assert_eq!(save_type(b"not an image"), None);
+        assert_eq!(suggested_name("login-resize.png", "png"), "login-resize.png");
+        assert_eq!(suggested_name("shot.webp", "jpg"), "shot.jpg", "the type the bytes are");
+        assert_eq!(suggested_name("", "gif"), "image.gif");
+        assert_eq!(suggested_name("../../evil.exe", "png"), "evil.png");
+        assert_eq!(suggested_name("con.png", "png"), "image-con.png");
     }
 }

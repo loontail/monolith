@@ -104,7 +104,9 @@ export function baseViews(
 /** What the `acc-` flags make of the first account (Claude Personal in the world `ref`). */
 function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number): ProfileView[] {
   if (flags.has('acc-none')) return [];
-  const list = flags.has('acc-one') ? views.slice(0, 1) : views;
+  const some = flags.has('acc-one') ? views.slice(0, 1) : views;
+  // As the recorded 2.1.331 sessions report an account: no e-mail and no organization.
+  const list = flags.has('acc-real') ? some.map((v) => ({ ...v, email: null, organization: null })) : some;
   const first = list[0];
   if (!first) return list;
   const over: Partial<ProfileView> = {};
@@ -200,6 +202,8 @@ export const accounts: MockArea = {
     'acc-nodate': "no date of the first account's sign-in is known",
     'acc-noplan': "the first account's plan is not known",
     'acc-nofacts': "the first account's e-mail and organization are not known in this run",
+    'acc-real':
+      'every account as the recorded 2.1.331 sessions report it: no e-mail or organization (a check names none either), the Week window alone',
     'acc-folder-fails': "an account's folder cannot be opened",
     'acc-running': 'two chats of the first account run',
     'acc-same': 'the first two accounts are one sign-in',
@@ -264,7 +268,8 @@ export const accounts: MockArea = {
     const signedIn = (id: string): Partial<ProfileView> => {
       const view = world.viewOf(id);
       const { label, color } = view?.profile ?? { label: '', color: '' };
-      // What the CLI's `auth status` says of it; with `acc-nofacts` it says nothing.
+      // What the CLI's `auth status` says of it; with `acc-nofacts` or `acc-real` it says nothing.
+      const none = world.flags.has('acc-nofacts') || world.flags.has('acc-real');
       const name = label
         .toLowerCase()
         .replace(/[^a-z0-9]+/gu, '.')
@@ -274,9 +279,10 @@ export const accounts: MockArea = {
         wrongKind: false,
         message: null,
         pendingIdentity: null,
-        loginExpiresAt: world.now + 33 * DAY,
+        // With `acc-real` the CLI names no end of the login: the core keeps the date it knew.
+        loginExpiresAt: world.flags.has('acc-real') ? (view?.loginExpiresAt ?? null) : world.now + 33 * DAY,
         profile: mockProfile(id, label, color, true, world.now),
-        email: view?.email ?? (world.flags.has('acc-nofacts') ? null : `${name || 'account'}@example.com`),
+        email: view?.email ?? (none ? null : `${name || 'account'}@example.com`),
         organization: view?.organization ?? null,
       };
     };

@@ -379,7 +379,7 @@ describe('Esc and Stop confirm what ends', () => {
 });
 
 describe('notes and the settle rule', () => {
-  it('a held chat and an evicted chat show notes; the eviction note carries the approvals sentence', () => {
+  it('a held chat and an evicted chat show notes; the eviction says approvals are asked again', () => {
     const [held, evicted, unnamed] = events(
       ev('idleCeilingHeld', { reasons: ['schedule', 'background'], until: 5 }),
       ev('chatEvicted', { forSessionId: 's2', forTitle: 'Fix the build', message: 'x' }),
@@ -391,19 +391,12 @@ describe('notes and the settle rule', () => {
       message: 'A loop is scheduled: this chat stays open past its idle time.',
     });
     expect(evicted).toMatchObject({ type: 'notice', code: 'chatEvicted' });
-    expect((evicted as { message: string }).message).toBe(
-      'Closed to make room for “Fix the build”. Approvals you gave in this chat will be asked again.',
-    );
-    expect((unnamed as { message: string }).message).toContain(
-      'Approvals you gave in this chat will be asked again.',
-    );
-    // They render as notice rows in the timeline (no other account is named, hard constraint 5).
+    expect(unnamed).toMatchObject({ type: 'notice', code: 'chatEvicted' });
+    // A line of the conversation that asks approvals again (TurnLineRow says so); no other
+    // account is named (hard constraint 5), nor the chat it made room for (the Context Log says it stopped).
     const timeline = new ChatTimeline((run) => run());
     timeline.apply(events(ev('chatEvicted', { forTitle: 'Fix the build' })));
-    expect(timeline.items.at(-1)).toMatchObject({
-      kind: 'notice',
-      text: expect.stringContaining('asked again'),
-    });
+    expect(timeline.items.at(-1)).toMatchObject({ kind: 'notice', notice: 'restart', text: '' });
   });
 
   it('a subagent moved to the background runs on past its result and the turn end', () => {

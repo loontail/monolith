@@ -209,11 +209,13 @@ pub fn usage_report(v: &Value) -> Value {
     json!({ "session": s, "limits": limits })
 }
 
-/// The windows `get_usage` names in `rate_limits`.
+/// The windows `get_usage` names in `rate_limits` (2.1.331's schema; `extra_usage` is dropped).
 const PLAN_WINDOWS: &[&str] = &["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_oauth_apps"];
 
 /// The plan usage of a `get_usage` reply (`planUsageReported`): `{available,
-/// windows[{window, label?, utilization?, resetsAt?}]}`; `utilization` 0-100.
+/// windows[{window, label?, utilization?, resetsAt?}]}`; `utilization` 0-100 as the reply has it
+/// (2.1.331's schema: "Percentage of the window used, 0-100", `resets_at` an ISO 8601 string or
+/// null; a `rate_limit_event`'s is a fraction instead). No reply was recorded yet.
 /// `subscription_type`, the session totals, the behaviors and the usage-credits spend
 /// are dropped.
 pub fn plan_usage(v: &Value) -> Value {
@@ -396,6 +398,22 @@ mod tests {
         assert_eq!(
             plan_usage(&json!({ "rate_limits_available": false })),
             json!({ "available": false, "windows": [] })
+        );
+        // 2.1.331's schema: `utilization` and `resets_at` may each be null, a time is
+        // `toISOString()`'s; a percentage stays one (no fraction is read as 0-1).
+        let reply = json!({ "rate_limits_available": true, "rate_limits": {
+            "five_hour": { "utilization": null, "resets_at": null },
+            "seven_day": { "utilization": 0.5, "resets_at": "2026-11-27T10:00:00.000Z" },
+            "seven_day_sonnet": { "utilization": 100, "resets_at": null },
+            "model_scoped": []
+        } });
+        assert_eq!(
+            plan_usage(&reply)["windows"],
+            json!([
+                { "window": "five_hour" },
+                { "window": "seven_day", "utilization": 0.5, "resetsAt": 1_795_773_600_000_i64 },
+                { "window": "seven_day_sonnet", "utilization": 100.0 }
+            ])
         );
     }
 

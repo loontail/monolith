@@ -25,6 +25,8 @@ tempfile.workspace = true
 # The conformance test maps real fixtures and fake frames with the product's mapper.
 monolith-adapter-claude.workspace = true
 monolith-core.workspace = true
+# The newest fixtures folder, payload shapes and the capture scenarios.
+scrub-fixtures.workspace = true
 
 [lints]
 workspace = true

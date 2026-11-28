@@ -7,7 +7,8 @@
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
-//! - [`facts`]: an account's e-mail and organization name from `auth status`, in memory only.
+//! - [`facts`]: an account's e-mail and organization name from a chat's `initialize` and from
+//!   `auth status`, in memory only.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, `--settings` file).
 //! - [`choices`]: a chat's extension choices as settings keys and a live map.
 //! - [`command_line`]: what of an MCP server's or a hook's command line may be shown.
@@ -97,6 +98,9 @@ mod source_scan;
 pub mod stage;
 pub mod stream;
 pub mod structured;
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod test_fixtures;
 pub mod tools;
 pub mod trust;
 pub mod vendor;

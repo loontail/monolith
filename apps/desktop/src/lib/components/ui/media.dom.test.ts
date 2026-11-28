@@ -125,6 +125,55 @@ describe('the media viewer', () => {
     expect(seen).toEqual(['close', 'close', 'close']);
   });
 
+  it('a click beside the picture anywhere in the viewer closes it: its bar, the stage, its strip', async () => {
+    const beside = [
+      () => $('[data-media-viewer]'),
+      () => $('[data-media-label]').closest<HTMLElement>('[data-media-beside]:not([data-media-viewer])'),
+      () => $('[data-media-stage]'),
+      () => $('[data-media-strip]').parentElement,
+    ];
+    for (const at of beside) {
+      if (all('[data-media-viewer]').length === 0) await click('#opener');
+      const el = at();
+      if (!el) throw new Error('no such part');
+      await click(el);
+      expect(seen).toEqual(['close']);
+      seen = [];
+    }
+  });
+
+  it('a click on the picture, on a control or its frame, or one that ended a drag keeps it open', async () => {
+    await loaded();
+    const kept = [
+      '[data-media-image]',
+      '[data-media-label]',
+      '[role="toolbar"]',
+      '[data-media-actions]',
+      '[data-media-strip]',
+      '[aria-label="Next"]',
+    ];
+    for (const at of kept) await click($(at));
+    expect(seen).toEqual(['change 2']);
+    expect($('[data-media-viewer]')).toBeTruthy();
+
+    // A drag from the picture that ends beside it (on the stage, the bar) is no click.
+    const stage = $('[data-media-stage]');
+    const drag = (type: string, x: number, buttons: number) =>
+      stage.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, buttons, clientX: x, clientY: 5, pointerId: 1 }),
+      );
+    drag('pointerdown', 5, 1);
+    drag('pointermove', 60, 1);
+    drag('pointerup', 60, 0);
+    stage.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 60, clientY: 5 }));
+    await settle();
+    // The second click of a double click, which zooms.
+    stage.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2, clientX: 5, clientY: 5 }));
+    await settle();
+    expect(seen).toEqual(['change 2']);
+    expect($('[data-media-viewer]')).toBeTruthy();
+  });
+
   it('a click elsewhere in the app closes it and goes on to what it pressed', async () => {
     await click('#elsewhere');
     expect(seen.toSorted()).toEqual(['close', 'elsewhere']);

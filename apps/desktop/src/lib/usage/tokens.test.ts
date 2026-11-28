@@ -11,9 +11,12 @@ import { ChatTimeline, SubagentItem } from '$lib/chat/timeline.svelte';
 import type { SessionEvent } from '$lib/runtime/types';
 import { ChatTokens, type Ended } from './chatTokens.svelte';
 import { agentResponse, agentTokens, contextOf, countOnce, kTokens, kTokens1, type Usage } from './tokens';
-import b1 from '../../../../../fixtures/claude/2.1.331/events/b1-main.json';
-import b2 from '../../../../../fixtures/claude/2.1.331/events/b2-resume.json';
-import b3 from '../../../../../fixtures/claude/2.1.331/events/b3-background.json';
+import { fixtureJson } from '$lib/dev/fixtures';
+
+// The newest fixtures folder's ($lib/dev/fixtures).
+const b1: unknown = fixtureJson('events/b1-main.json');
+const b2: unknown = fixtureJson('events/b2-resume.json');
+const b3: unknown = fixtureJson('events/b3-background.json');
 
 type Row = Pick<SessionEvent, 'kind' | 'ts' | 'payload'>;
 const recorded = (rows: unknown): Row[] => rows as Row[];

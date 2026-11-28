@@ -27,7 +27,6 @@ export const shell = area(['shell.'], {
   'shell.tab.closeOthers': 'Close others',
   'shell.tab.closeRight': 'Close to the right',
   'shell.tab.copyPath': 'Copy path',
-  'shell.tab.notCopied': 'The path could not be copied.',
 
   // The title bar.
   'shell.window.side': 'Hide or show the sidebar',

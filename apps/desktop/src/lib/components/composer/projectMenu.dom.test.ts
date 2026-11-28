@@ -139,6 +139,25 @@ describe("New chat's project plate", () => {
     expect(calls.project).toHaveBeenCalledWith('cedar');
   });
 
+  it('draws a project as its square, the plate, every row and its own folder', async () => {
+    const look = (row: { name: string }) => ({
+      glyph: row.name === 'atlas' ? ('map' as const) : ('initial' as const),
+      letters: row.name.slice(0, 1).toUpperCase(),
+      color: null,
+    });
+    mount({ head: null, look });
+    const marks = (at: string) => all(`${at} [data-project-mark]`).map((m) => m.dataset.projectMark);
+    expect(marks('[data-chip="project"]')).toEqual(['map']);
+    await click('[data-chip="project"]');
+    // Every project, then the project's own folder, where it has no branch to name.
+    expect(marks('[data-overlay="popover"] [role="option"]')).toEqual([
+      'map',
+      ...NAMES.slice(1).map(() => 'initial'),
+      'map',
+    ]);
+    expect(marks('[data-overlay="popover"] [data-value="project.folder"]')).toEqual(['map']);
+  });
+
   it('New worktree is disabled with the reason where the folder has no repository', async () => {
     const calls = mount({ head: null, newWorktreeWhy: t('git.state.none') });
     await click('[data-chip="project"]');
