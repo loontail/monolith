@@ -1,7 +1,9 @@
 // The dev mocks against what the real CLI sends. Every flag's world runs with fake timers (its
-// stored histories, then every chat attached, sent a message and a new chat started), and the
-// events it emits are reduced to the shapes of fixtures/claude/<newest>/events/shapes.json
-// (`crates/monolith-adapter-claude/tests/event_shapes.rs`, the same reduction: $lib/dev/shapes).
+// stored histories, then every chat attached, sent a message, its choices changed, Stop halfway
+// and a new chat started), and the events it emits are reduced to the shapes of
+// fixtures/claude/<newest>/events/shapes.json (`crates/monolith-adapter-claude/tests/
+// event_shapes.rs`, the same reduction: $lib/dev/shapes). A tool's input is not compared (the
+// model's, per tool), nor the words of fields that name things (NAMES).
 //
 // Real data first: a kind or field the mocks send must be in that file, or in MOCK_ONLY with
 // why no recording has it; a field the parsers ($lib/chat/events) read that the mocks never
@@ -11,7 +13,8 @@
 // counters follows the recordings', except where RHYTHM says why not. An entry that is no
 // longer true fails, so the lists only shrink as recordings come in.
 //
-// `CONFORMANCE_PRINT=1` prints the reduced mock shapes and the parsers' reads.
+// `CONFORMANCE_PRINT=<file>` writes the differences, the mocks' shapes and the parsers' reads
+// there as JSON.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
