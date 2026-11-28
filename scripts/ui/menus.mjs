@@ -1,0 +1,359 @@
+// Scenes of the one look of every menu, pick list and list in a popover: rows inside the panel's
+// padding, rounded, the check at the right, 2 px between two rows that stand one after the other so
+// that a lit row never touches the one beside it, the lit row by its ground alone (no ring, also under
+// the keys), the words over a group, the line, the row that adds, the rows of profiles with their
+// ring and second line. Each scene also writes `<scene>-menu.png`: the open panel and what opened it
+// (with --scale=2, at twice the pixels).
+
+import { chatBox, checked, openChatMenu, openSettings, pause, press } from './lib.mjs';
+
+const PANEL = '[data-overlay="menu"], [data-overlay="popover"]';
+const ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
+
+/**
+ * What the open panel shows of its rows: the space between two rows that follow each other with
+ * nothing between them (a label or a line stands 10 px and more apart), their corners, how far in
+ * from the panel's edge they stand, and the look of the lit one.
+ */
+const measure = (page, panelAt) =>
+  page.evaluate(
+    ([at, rowsAt]) => {
+      const panel = [...document.querySelectorAll(at)].at(-1);
+      if (!panel) return null;
+      const edge = panel.getBoundingClientRect();
+      // A pick list's row that adds is lit in its inner box.
+      const box = (el) => (el.matches('[data-pick-add]') ? el.firstElementChild : el);
+      const rows = [...panel.querySelectorAll(rowsAt)].filter((el) => el.getClientRects().length > 0);
+      const gaps = [];
+      for (let i = 1; i < rows.length; i++) {
+        const [above, below] = [box(rows[i - 1]).getBoundingClientRect(), box(rows[i]).getBoundingClientRect()];
+        const gap = Math.round((below.top - above.bottom) * 10) / 10;
+        if (gap < 9) gaps.push(gap);
+      }
+      const lit = rows.find(
+        (el) =>
+          el.matches('[data-highlighted], [aria-selected="true"]') &&
+          getComputedStyle(box(el)).backgroundColor !== 'rgba(0, 0, 0, 0)',
+      );
+      const style = lit ? getComputedStyle(lit) : null;
+      return {
+        gaps,
+        radii: [...new Set(rows.map((el) => getComputedStyle(box(el)).borderTopLeftRadius))],
+        insets: [...new Set(rows.map((el) => Math.round(box(el).getBoundingClientRect().left - edge.left)))],
+        lit: lit ? (lit.textContent ?? '').trim().slice(0, 30) : null,
+        ring: style && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 ? style.outlineColor : null,
+        rows: rows.length,
+      };
+    },
+    [panelAt, ROWS],
+  );
+
+/** Throws where the panel is not drawn as every menu is. */
+async function expectLook(page, what, { lit, inset = 7, radius = '6px', panel = PANEL } = {}) {
+  const seen = await measure(page, panel);
+  if (!seen) throw new Error(`${what}: no menu is open`);
+  const problems = [];
+  if (seen.gaps.length === 0) problems.push('no two rows stand one after the other');
+  if (seen.gaps.some((gap) => Math.abs(gap - 2) > 0.2)) problems.push(`rows ${seen.gaps.join(', ')} px apart, not 2`);
+  if (seen.radii.some((r) => r !== radius)) problems.push(`corners ${seen.radii.join(', ')}`);
+  if (seen.insets.some((x) => x !== inset)) problems.push(`rows ${seen.insets.join(', ')} px in, not ${inset}`);
+  if (lit && !seen.lit?.startsWith(lit)) problems.push(`the lit row is "${seen.lit}", not "${lit}"`);
+  if (seen.ring) problems.push(`the lit row has a ring (${seen.ring})`);
+  if (problems.length > 0) throw new Error(`${what}: ${problems.join('; ')}`);
+}
+
+/** A picture of the open panels and of what opened them, with room around them. */
+async function shootMenu(page, tools, name, opener, panel = PANEL) {
+  const boxes = [];
+  for (const el of await page.locator(panel).all()) boxes.push(await el.boundingBox());
+  if (opener) boxes.push(await opener.boundingBox());
+  const seen = boxes.filter(Boolean);
+  const [left, top] = [Math.min(...seen.map((b) => b.x)), Math.min(...seen.map((b) => b.y))];
+  const right = Math.max(...seen.map((b) => b.x + b.width));
+  const bottom = Math.max(...seen.map((b) => b.y + b.height));
+  const view = page.viewportSize() ?? { width: 1280, height: 820 };
+  const x = Math.max(0, left - 16);
+  const y = Math.max(0, top - 16);
+  await page.screenshot({
+    path: tools.out(`${name}-menu.png`),
+    clip: { x, y, width: Math.min(view.width - x, right - x + 16), height: Math.min(view.height - y, bottom - y + 16) },
+  });
+}
+
+const DONE = 'ref,open:done';
+const GIT = 'ref,open:working,tabs:git=atlas';
+const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
+const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
+const PAGE = 'ref,open:done,tabs:git=atlas+browser=localhost:5173';
+const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
+
+/** The Git tab, its rows drawn. */
+const gitTab = async (page) => {
+  await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+  await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
+  await pause(page, 500);
+};
+/** A web page of the browser tab, there. */
+const webPage = (page) => page.locator('[data-mock-page]').waitFor({ state: 'visible', timeout: 10_000 });
+
+/** The model menu of a chat, the pointer on the row under the checked one. */
+const modelMenu = (name, flags) =>
+  checked(name, flags, async (page, tools) => {
+    const chip = page.getByRole('button', { name: /^Model:/ });
+    await chip.click();
+    await pause(page, 400);
+    await page.getByRole('menuitemradio', { name: /^Sonnet/ }).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the model menu', { lit: 'Sonnet' });
+    await shootMenu(page, tools, name, chip);
+  });
+
+/** "Commit and push as" in the Git tab, the pointer on the profile under the checked one. */
+const commitAs = (name, flags) =>
+  checked(name, flags, async (page, tools) => {
+    await gitTab(page);
+    const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
+    await box.fill('Update the README');
+    await box.blur();
+    await pause(page, 200);
+    const chip = page.locator('[data-git-pane="tab"] [data-measure="identity-chip"]');
+    await chip.click();
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await page.getByRole('menuitemradio', { name: /^Work/ }).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the profile menu', { lit: 'Work' });
+    await shootMenu(page, tools, name, chip);
+  });
+
+/** The branches of the Git tab: a pick list in a popover, its groups, the check at the right. */
+const branches = (name, flags) =>
+  checked(name, flags, async (page, tools) => {
+    await gitTab(page);
+    const button = page.locator('[data-git-tab] [data-git-branch]');
+    await button.click();
+    const rows = page.locator('[data-overlay="popover"] [data-pick-row]');
+    await rows.nth(2).waitFor();
+    await pause(page, 300);
+    await expectLook(page, 'the branches', { lit: 'main' });
+    await shootMenu(page, tools, name, button);
+    // A name that is no branch yet: the row that makes it, under its line.
+    await page.keyboard.type('task');
+    await pause(page, 400);
+    await page.locator('[data-overlay="popover"] [data-pick-add]').hover();
+    await pause(page, 300);
+    await expectLook(page, 'the branches with the row that makes one', { lit: 'Create' });
+    await shootMenu(page, tools, `${name}-add`, button);
+  });
+
+export const scenes = {
+  'menus-model': modelMenu('menus-model', DONE),
+  'menus-model-light': modelMenu('menus-model-light', `${DONE},theme:light`),
+  'menus-commit-as': commitAs('menus-commit-as', GIT),
+  'menus-commit-as-light': commitAs('menus-commit-as-light', `${GIT},theme:light`),
+  'menus-branches': branches('menus-branches', GIT),
+  'menus-branches-light': branches('menus-branches-light', `${GIT},theme:light`),
+
+  // The chat's menu: icons, keys at the right, a line before what ends it.
+  'menus-chat': checked('menus-chat', 'demo,open:m1', async (page, tools) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Fork/ }).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the chat menu', { lit: 'Fork' });
+    await shootMenu(page, tools, 'menus-chat', page.getByRole('button', { name: 'Chat menu' }));
+  }),
+
+  // Under the keys the lit row has its ground and no ring, as under the pointer.
+  'menus-keys': checked('menus-keys', 'demo,open:m1', async (page, tools) => {
+    await pause(page, 600);
+    const button = page.getByRole('button', { name: 'Chat menu' });
+    await button.focus();
+    await press(page, 'Enter');
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await pause(page, 300);
+    await press(page, 'ArrowDown');
+    await pause(page, 200);
+    const at = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+    await expectLook(page, 'the chat menu under the keys', { lit: at });
+    await shootMenu(page, tools, 'menus-keys', button);
+  }),
+
+  // A right click on a tab: the rows of every menu.
+  'menus-context': checked('menus-context', `${DONE},tabs:git=atlas+file=atlas/Cargo.toml`, async (page, tools) => {
+    await pause(page, 900);
+    await page.locator('[data-tab-kind="file"]').click({ button: 'right' });
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await page.getByRole('menuitem', { name: /^Close others/ }).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the context menu', { lit: 'Close others' });
+    await shootMenu(page, tools, 'menus-context', page.locator('[data-tab-kind="file"]'));
+  }),
+
+  // A right click on a commit: groups under lines, the dangerous ones last.
+  'menus-commit': checked('menus-commit', GIT, async (page, tools) => {
+    await gitTab(page);
+    const commit = page.locator('[data-git-rows] [data-git-row]').nth(3);
+    await commit.click({ button: 'right' });
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await page.locator('[data-overlay="menu"] [role="menuitem"]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the menu of a commit');
+    await shootMenu(page, tools, 'menus-commit', commit);
+  }),
+
+  // A submenu beside its row, its first row level with it.
+  'menus-submenu': checked('menus-submenu', GIT, async (page, tools) => {
+    await gitTab(page);
+    const file = page.locator('[data-git-pane="tab"] [data-file-row]', { hasText: 'resize.rs' }).first();
+    await file.click({ button: 'right' });
+    await page.locator('[data-overlay="menu"]').waitFor();
+    const ignore = page.getByRole('menuitem', { name: 'Ignore' });
+    await ignore.hover();
+    await page.locator('[data-overlay="menu"]').nth(1).waitFor();
+    await pause(page, 300);
+    await page.locator('[data-overlay="menu"]').nth(1).getByRole('menuitem').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the submenu', { lit: '*.rs' });
+    const [row, first] = [
+      await ignore.boundingBox(),
+      await page.locator('[data-overlay="menu"]').nth(1).getByRole('menuitem').first().boundingBox(),
+    ];
+    if (Math.abs(row.y - first.y) > 1) throw new Error(`the submenu starts at ${first.y}, its row at ${row.y}`);
+    await shootMenu(page, tools, 'menus-submenu', file);
+  }),
+
+  // The Files tree's menu.
+  'menus-tree': checked('menus-tree', FILES, async (page, tools) => {
+    const row = page.locator('[data-files-panel] [data-file-row]').nth(1);
+    await row.waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+    await row.click({ button: 'right' });
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await page.locator('[data-overlay="menu"] [role="menuitem"]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the menu of the tree');
+    await shootMenu(page, tools, 'menus-tree', row);
+  }),
+
+  // A pick list in a popover (New chat's project): its rows, its label and its rows that add.
+  'menus-project': checked('menus-project', NEW_CHAT, async (page, tools) => {
+    const chip = page.getByRole('button', { name: /^Project:/ });
+    await chip.click();
+    await page.locator('[data-overlay="popover"] [data-pick-row]').first().waitFor();
+    await pause(page, 300);
+    await page.locator('[data-overlay="popover"] [data-pick-row]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the project list', { lit: 'loontail' });
+    await page.locator('[data-overlay="popover"] [data-pick-add]').last().hover();
+    await pause(page, 300);
+    await expectLook(page, 'the project list at its last row', { lit: 'Add project' });
+    await shootMenu(page, tools, 'menus-project', chip);
+  }),
+
+  // New chat's account: marks with a second line, the row that links another.
+  'menus-account': checked('menus-account', NEW_CHAT, async (page, tools) => {
+    const chip = page.locator('[data-draft-account]');
+    await chip.click();
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await page.getByRole('menuitem', { name: 'Link an AI account' }).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the account menu', { lit: 'Link an AI account' });
+    await shootMenu(page, tools, 'menus-account', chip);
+  }),
+
+  // The + menu of the tab strip and its File step: a field over the rows, the row that makes a file.
+  'menus-plus': checked('menus-plus', `${DONE},plus:file`, async (page, tools) => {
+    const menu = page.locator('[data-measure="plus-menu"]');
+    await menu.locator('[data-pick-row]').nth(2).waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await menu.locator('[data-pick-row]').nth(2).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the + menu');
+    await shootMenu(page, tools, 'menus-plus', page.locator('[data-measure="tab-plus"]'));
+  }),
+
+  // The `/` list over the composer: groups, a second line, keys on its rows.
+  'menus-slash': checked('menus-slash', 'demo,ext,open:m1', async (page, tools) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    const list = page.locator('[data-slash-list]');
+    await list.locator('[data-pick-row]').nth(2).waitFor();
+    await pause(page, 300);
+    await press(page, 'ArrowDown');
+    await pause(page, 200);
+    await expectLook(page, 'the slash list');
+    await shootMenu(page, tools, 'menus-slash', chatBox(page));
+  }),
+
+  // A web page's More: the zoom stepper among the rows.
+  'menus-more': checked('menus-more', PAGE, async (page, tools) => {
+    await webPage(page);
+    const button = page.locator('[data-browser-menu]');
+    await button.click();
+    await page.locator('[data-browser-more]').waitFor();
+    await page.locator('[data-browser-more] [role="menuitem"]').nth(2).hover();
+    await pause(page, 300);
+    await expectLook(page, 'More of a page');
+    await shootMenu(page, tools, 'menus-more', button);
+  }),
+
+  // Whose sign-ins a page uses: profiles with their marks, a line, then the private window.
+  'menus-identity': checked('menus-identity', PAGE, async (page, tools) => {
+    await webPage(page);
+    const button = page.locator('[data-browser-identity]');
+    await button.click();
+    await page.locator('[data-browser-identities]').waitFor();
+    await page.locator('[data-browser-identities] [role="menuitemradio"]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the identity menu');
+    await shootMenu(page, tools, 'menus-identity', button);
+  }),
+
+  // A select of the settings: a menu that only picks, opened on its choice.
+  'menus-select': checked('menus-select', DONE, async (page, tools) => {
+    await openSettings(page, 'Appearance');
+    const select = page.locator('[data-settings-page] [data-select]').first();
+    await select.click();
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await pause(page, 300);
+    await page.locator('[data-overlay="menu"] [role="menuitemradio"]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'a select');
+    await shootMenu(page, tools, 'menus-select', select);
+  }),
+
+  // The rows of the file's popover: what can be done with it, 2 px apart.
+  'menus-file': checked('menus-file', FILE, async (page, tools) => {
+    await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
+    await pause(page, 400);
+    const name = page.locator('[data-file-name]');
+    await name.click();
+    await page.locator('[data-file-popover="facts"]').waitFor();
+    await page.locator('[data-do="relative"]').hover();
+    await pause(page, 300);
+    const gaps = await page.locator('[data-do]').evaluateAll((all) =>
+      all.slice(1).map((el, i) => Math.round((el.getBoundingClientRect().top - all[i].getBoundingClientRect().bottom) * 10) / 10),
+    );
+    if (gaps.length === 0 || gaps.some((gap) => Math.abs(gap - 2) > 0.2))
+      throw new Error(`the file's actions stand ${gaps.join(', ')} px apart, not 2`);
+    await shootMenu(page, tools, 'menus-file', name);
+  }),
+
+  // The editor's completions: rows 2 px apart, inside their panel.
+  'menus-completion': checked('menus-completion', 'ref,open:working,tabs:git=atlas+untitled=atlas', async (page, tools) => {
+    const content = page.locator('[data-file-tab] .cm-content').first();
+    await content.waitFor({ timeout: 15_000 });
+    await pause(page, 400);
+    await content.click();
+    await page.keyboard.type('session sessions sessionless\nses', { delay: 30 });
+    await page.locator('.cm-tooltip-autocomplete li[aria-selected]').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await expectLook(page, 'the completions', {
+      panel: '.cm-tooltip-autocomplete > ul',
+      inset: 4,
+      radius: '4px',
+    });
+    await shootMenu(page, tools, 'menus-completion', null, '.cm-tooltip-autocomplete');
+  }),
+};
