@@ -100,9 +100,9 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 520, h: 259, radius: 14, pad: '22px' },
-  // Two lines at about 1.35 (mock.css .mv; the named leading-snug is 1.375).
-  'from and to': { at: '[data-continue-move]', h: 64.5, radius: 8, pad: '13px 16px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 520, radius: 14, pad: '22px' },
+  // Two cards beside each other, the one it continues in drawn stronger.
+  'where it continues': { at: '[data-continue-side="to"]', w: 216, radius: 8, pad: '12px 12px 14px' },
 };
 const row = (page, label) => page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: label }).first();
 /** The chip's menu, then the row of the account `label`. */
@@ -150,11 +150,12 @@ export const scenes = {
       document.activeElement?.hasAttribute('data-continue-yes') || `it is ${document.activeElement?.textContent}`,
     );
   }),
-  // A long name is cut, the short one beside it is not.
+  // A long name is cut in its card, the short one in the other is not.
   'cont-long': mock('acc-long,open:m3', async (page) => {
     await continueIn('western office')(page);
     await expectThat(page, 'only the long name is cut', () => {
-      const [from, , to] = [...document.querySelectorAll('[data-continue-move] .truncate')];
+      const name = (side) => document.querySelector(`[data-continue-side="${side}"] [data-continue-name]`);
+      const [from, to] = [name('from'), name('to')];
       if (!from || !to) return 'no names';
       if (from.scrollWidth > from.clientWidth) return `"${from.textContent}" is cut`;
       return to.scrollWidth > to.clientWidth || `"${to.textContent}" is whole`;
