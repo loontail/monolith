@@ -29,7 +29,7 @@ export function findFile(query = ''): void {
 /** The focus is in what `selector` matches. */
 const focusIn = (selector: string): boolean => globalThis.document?.activeElement?.closest(selector) != null;
 
-/** Hides or shows the side bar; the focus in it goes to the title bar's toggle, which stays. */
+/** Hides or shows the side bar; the focus in it goes to its toggle, which stays in its place. */
 export function toggleSideBar(): void {
   if (layout.sideBar && focusIn('[data-side-bar]'))
     document.querySelector<HTMLElement>('[data-side-toggle]')?.focus({ preventScroll: true });
