@@ -284,6 +284,8 @@ export const git = area(['git.'], {
   // Blame and a file's history.
   'git.blame.notTracked': 'This file is not committed yet.',
   'git.blame.long': 'This file is too long for Blame.',
+  // Git's lines and the editor's did not match up, even when read again.
+  'git.blame.unlaid': 'Blame could not be laid on the lines of this file.',
   'git.blame.failed': 'Blame could not be read: {reason}',
   'git.blame.openCommit': 'Open commit',
   'git.history.label': 'History of {file}',
