@@ -456,14 +456,6 @@ export const scenes = {
     await page.getByPlaceholder('Filter').fill('no such ref');
     await pause(page, 300);
   }),
-  'git-find': tab('', async (page) => {
-    await row(page, 2).click();
-    await press(page, 'Control+KeyF');
-    await page.keyboard.type('merge');
-    await press(page, 'Enter', 'Enter');
-    await pause(page, 300);
-  }),
-  'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
   // The edges of the refs and of the commit column move, the toolbar's parts with them, and are kept.
   'git-resize': tab('', async (page) => {
     // The reference's window: the columns as the content gives them are 228 and 364 px.
@@ -497,6 +489,14 @@ export const scenes = {
     await pause(page, 400);
     same('the column put back', await width('[data-measure="git-commits"]'), 364);
   }),
+  'git-find': tab('', async (page) => {
+    await row(page, 2).click();
+    await press(page, 'Control+KeyF');
+    await page.keyboard.type('merge');
+    await press(page, 'Enter', 'Enter');
+    await pause(page, 300);
+  }),
+  'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
     await ready(page);
