@@ -13,7 +13,7 @@
     Pressable,
     Switch,
   } from '$lib/components/ui';
-  import { Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCcw } from '$lib/components/ui/icons';
+  import { Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ExternalTarget } from '$lib/ipc/bindings';
@@ -533,7 +533,7 @@
               />
             {/if}
             {#if !doc.isDirty}
-              <ActionRow icon={RotateCcw} label={t('file.pop.reload')} onclick={reload} data-do="reload" />
+              <ActionRow icon={RotateCw} label={t('file.pop.reload')} onclick={reload} data-do="reload" />
             {/if}
           {/if}
         </div>
