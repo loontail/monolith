@@ -1,7 +1,8 @@
-// Scenes of the composer, its menus and lists, the dock, and New chat:
-// the reference's New chat and the composer of its chats, each picker
-// and its states, the `/` and `@` lists with and without matches, files, the queue, the checklist,
-// the context figure, Stop and "Stop now", the notices and the bars, narrow places.
+// Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
+// the composer of its chats, the field and the row of plates under it, each picker and its states
+// (the effort under the models, Ultracode), the `/` and `@` lists with and without matches, files,
+// the queue, the checklist, the context figure, Stop and "Stop now", the notices and the bars, narrow
+// places.
 
 import {
   attachImage,
@@ -21,23 +22,24 @@ import { checkComposer } from './sizes.mjs';
 
 // ---- The reference ----
 
-const SEND = { send: { w: 32, h: 32, radius: 8 } };
+/** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
+const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
- * New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page
- * too), each chip a pixel wider than drawn for its icon of 16 px (the icons' even sizes).
+ * New chat (round two, 11 C): the field of 760 x 82 with three lines, and under it the row of the
+ * project and account chips and the plates (a hidden chat's composer is on the page too).
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat box': { at: `${IN_NEW} [data-measure="composer"]`, w: 760, h: 120, radius: 8 },
-  'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 8 },
+  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 760, h: 82, radius: 14 },
+  'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
   'project-chip': { w: 84, h: 30, text: true },
-  'the model chip': { at: `${IN_NEW} [data-chip="model"]`, w: 109.5, h: 30, text: true },
-  'the mode chip': { at: `${IN_NEW} [data-chip="mode"]`, w: 105.7, h: 30, text: true },
-  'the effort chip': { at: `${IN_NEW} [data-chip="effort"]`, w: 103.6, h: 30, text: true },
+  'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
+  'the mode plate': { at: `${IN_NEW} [data-chip="mode"]`, w: 84.8, h: 28, radius: 8, text: true },
+  'the Ultracode switch': { at: `${IN_NEW} [data-chip="ultracode"]`, w: 90.4, h: 28, radius: 8, text: true },
 };
-/** A chat's box of 700 x 90; Stop beside Send while a turn runs. */
-const CHAT = { ...SEND, composer: { w: 700, h: 90, radius: 8 } };
-const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 8 } };
+/** A chat's composer of 700: its field of one line, 48 high, and the row of plates 6 under it. */
+const CHAT = { ...SEND, 'composer-field': { w: 700, h: 48.25, radius: 14 }, composer: { w: 700, h: 82.25 } };
+const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
 
 const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
 /** A first message whose first line is longer than a title (cut at 80 characters). */
@@ -47,7 +49,7 @@ const FIRST_LINE = `${FIRST_MESSAGE.slice(0, 80)}…`;
 const done = (flags = '') => `ref,open:done${flags ? `,${flags}` : ''}`;
 const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
 
-/** Opens a chip's menu by the start of its name ("Model", "Permission mode", "Effort", "Project"). */
+/** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Project"). */
 const openChip = async (page, name) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page, 400);
@@ -58,10 +60,47 @@ export const scenes = {
   ...ref('work', { sizes: WORKING }),
   ...ref('limit', { sizes: CHAT }),
 
-  // The pickers: upwards in a chat, downwards in New chat.
+  // The pickers: upwards in a chat, over the field, downwards in New chat. The model plate has the
+  // effort under the models: the line under the switch says what the level under the pointer does.
   'composer-model-menu': mock(done(), (page) => openChip(page, 'Model')),
   'composer-mode-menu': mock(done(), (page) => openChip(page, 'Permission mode')),
-  'composer-effort-menu': mock(done(), (page) => openChip(page, 'Effort')),
+  'composer-effort-hint': checked('composer-effort-hint', done(), async (page) => {
+    await openChip(page, 'Model');
+    await page.getByRole('menuitemradio', { name: 'High', exact: true }).hover();
+    await pause(page, 300);
+    const hint = (await page.locator('[data-segments-hint]').textContent())?.trim() ?? '';
+    same('the line under the switch', hint.startsWith('High:'), true);
+  }),
+  // Haiku stops at High: Extra high and Max stay in the switch, faded, and say why.
+  'composer-effort-haiku': checked('composer-effort-haiku', 'demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', /^Haiku/);
+    await pause(page, 500);
+    await openChip(page, 'Model');
+    const max = page.getByRole('menuitemradio', { name: 'Max', exact: true });
+    same('Max', await max.getAttribute('aria-disabled'), 'true');
+    await max.hover();
+    await pause(page, 900);
+  }),
+  // A level picked while the chat waits: the plate says it, with the dot of the next message.
+  'composer-effort-later': checked('composer-effort-later', 'demo,open:m3', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', /^High$/u);
+    const plate = page.locator('[data-chip="model"]');
+    same('the plate', (await plate.textContent())?.replace(/\s+/gu, ' ').trim(), 'Opus 5.5 · High');
+    await plate.hover();
+    await pause(page, 900);
+  }),
+  // Ultracode, a switch of its own: on, its ring is filled; the level stays.
+  'composer-ultracode-on': checked('composer-ultracode-on', 'demo,open:m1', async (page) => {
+    await pause(page, 700);
+    const plate = page.locator('[data-chip="ultracode"]');
+    await plate.click();
+    await pause(page, 500);
+    same('Ultracode', await plate.getAttribute('aria-pressed'), 'true');
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+  }),
   'composer-model-loading': mock('demo,no-catalog,open:m1', (page) => openChip(page, 'Model')),
   'composer-mode-policy': mock('policy,open:m1', (page) => openChip(page, 'Permission mode')),
   'composer-pick-pending': mock('demo,slow-options,open:m1', async (page) => {
@@ -88,7 +127,10 @@ export const scenes = {
   'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
   'new-model-menu': mock(NEW_CHAT, (page) => openChip(page, 'Model')),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
-  'new-effort-menu': mock(NEW_CHAT, (page) => openChip(page, 'Effort')),
+  'new-ultracode': mock(NEW_CHAT, async (page) => {
+    await page.locator(`${IN_NEW} [data-chip="ultracode"]`).click();
+    await pause(page, 400);
+  }),
   'new-account-menu': mock(NEW_CHAT, async (page) => {
     await page.locator('[data-draft-account]').click();
     await pause(page, 400);
@@ -184,6 +226,18 @@ export const scenes = {
 
   // The dock: the queue, Edit, the checklist, the context figure.
   'dock-queue': mock(working('chat-queue'), (page) => pause(page, 900)),
+  // A turn runs, a message waits, the context runs low and Ultracode is on: as 11 C draws it.
+  'dock-queue-busy': checked('dock-queue-busy', working('chat-queue,chat-context-low'), async (page) => {
+    await pause(page, 900);
+    await chatBox(page).click();
+    await page.keyboard.type('And keep the last size when the host restarts');
+    await page.locator('[data-chip="ultracode"]').click();
+    await pause(page, 500);
+    const meter = page.locator('[data-context-meter]');
+    same('the context figure', await meter.getAttribute('data-context-meter'), 'low');
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+  }),
   'dock-queue-edit': mock(working('chat-queue'), async (page) => {
     await pause(page, 900);
     await chatBox(page).click();
@@ -282,13 +336,13 @@ export const scenes = {
     await pause(page, 1200);
   }),
 
-  // Narrow: the chips give way to their icons; Send and Stop stay.
+  // Narrow: the model plate drops its level, Ultracode is its ring; Send and Stop stay.
   'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
   'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
     pause(page, 1200),
   ),
-  // The context figure left of Send, always there once a turn told it: its bar and "42k / 200k";
-  // its tooltip has the figures and the chat's tokens.
+  // The context figure at the right of the row, always there once a turn told it: its pie and
+  // "42k / 200k"; its tooltip has the figures and the chat's tokens.
   'composer-context': mock(done(), async (page) => {
     await pause(page, 900);
     const meter = page.locator('[data-context-meter]');
@@ -296,9 +350,9 @@ export const scenes = {
     await meter.hover();
     await pause(page, 1200);
   }),
-  // A turn runs and the context runs low beside a page: the figure is the share used only,
-  // the chips their icons; Stop and Send stay in the box, at 374 px and in a 360 px column (a
-  // composer of 328).
+  // A turn runs and the context runs low beside a page: the figure is the share used only, the
+  // plates give way; Stop and Send stay in the field, at 374 px and in a 360 px column (a composer of
+  // 328).
   ...Object.fromEntries(
     [
       ['composer-split-context', null],

@@ -99,11 +99,13 @@ export const DRAWN_SIZES = {
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
-  'drawn-model': { w: 109.5, h: 30, text: true },
-  'drawn-mode': { w: 105.7, h: 30, text: true },
-  'drawn-effort': { w: 103.6, h: 30, text: true },
-  'drawn-stop': { w: 32, h: 32 },
-  'drawn-send': { w: 32, h: 32 },
+  // The composer's row of plates (round two, 11 C): the model with its level, the mode, Ultracode.
+  'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
+  'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
+  'drawn-ultracode': { w: 90.4, h: 28, radius: 8, text: true },
+  // Round: the radius is capped at half the height and the pixel of tolerance.
+  'drawn-stop': { w: 32, h: 32, radius: 17 },
+  'drawn-send': { w: 32, h: 32, radius: 17 },
   'drawn-allow': { w: 154.6, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
   'drawn-deny': { w: 56.3, h: 32, text: true },
