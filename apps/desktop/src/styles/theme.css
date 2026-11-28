@@ -293,6 +293,12 @@
     outline-offset: 1px;
   }
 
+  /* A list that names its focused row (`aria-activedescendant`) has no ring of its own: the row
+     shows the focus. While it names none (the row is scrolled away, or there is none yet), it does. */
+  :root[data-keys] [aria-activedescendant]:focus-visible {
+    outline: none;
+  }
+
   :focus-visible {
     /* Room for the ring when the focus scrolls a control into view. */
     scroll-margin: 4px;
