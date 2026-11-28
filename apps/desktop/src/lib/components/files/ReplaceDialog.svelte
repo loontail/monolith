@@ -4,6 +4,7 @@
   // and what is left out. Nothing is written without the click on Replace.
   import { visibleText } from '$lib/cards/visibleText';
   import { Button, CardList, Dialog } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
   import { lineOf } from '$lib/workspace/filesPanel.svelte';
@@ -101,13 +102,15 @@
       {@const line = lines[pathKey(file.path)]}
       <div class="flex min-w-0 flex-col gap-0.5 px-[13px] py-2" data-replace-file={file.path}>
         <span class="flex min-w-0 items-center gap-2">
+          <FileTypeIcon name={parts.name} />
           <span class="min-w-0 truncate">{visibleText(parts.name)}</span>
           <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
             <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
           </span>
         </span>
         {#if regex && line !== undefined}
-          <span class="truncate font-mono text-code whitespace-pre text-muted" data-replace-line>
+          <!-- Under the name, past the 16 px icon and its 8 px gap. -->
+          <span class="truncate pl-6 font-mono text-code whitespace-pre text-muted" data-replace-line>
             {#if line.cut}<span class="text-faint">...</span>{/if}{visibleText(line.text)}
           </span>
         {/if}

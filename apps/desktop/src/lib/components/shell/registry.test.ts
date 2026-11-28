@@ -112,6 +112,22 @@ describe('tabs', () => {
     expect(TABS.file.icon(tab('file'))).toBe(icons[2]);
   });
 
+  it('name the file whose type’s icon they draw: a file’s, and a local page’s, not a web page’s', () => {
+    const target = {
+      scope: { kind: 'project', id: 'p1' } as const,
+      base: 'C:\\src\\p1',
+      path: 'site/a.html',
+    };
+    const file = (t: TabRef) => TABS[t.kind].file?.(t) ?? null;
+    expect(file(tab('file', { title: 'b.rs', target: { ...target, path: 'b.rs' } }))).toBe('b.rs');
+    expect(file(tab('file', { untitled: 2 }))).toBe('Untitled 2');
+    // The page's own title is not its file's name.
+    expect(file(tab('browser', { title: 'Welcome', target }))).toBe('a.html');
+    expect(file(tab('browser', { title: 'Welcome' }))).toBeNull();
+    for (const kind of ['chat', 'new', 'inbox', 'doc', 'git'] as const)
+      expect(file(tab(kind)), kind).toBeNull();
+  });
+
   it('carry the mark of their chat', () => {
     app.sessions = [chat('c1', 'p1', {}, 0, { openInteractions: 1 }), chat('c2', 'p2')];
     expect(TABS.chat.mark?.(tab('chat', { chatId: 'c1' }))).toBe('needsYou');

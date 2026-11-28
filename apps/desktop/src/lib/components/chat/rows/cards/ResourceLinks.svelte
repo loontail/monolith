@@ -3,9 +3,10 @@
   // drive is a path link (it opens only when it is in the chat's roots), a web link goes through the
   // confirm dialog, anything else stays text.
   import { Pressable, Tip } from '$lib/components/ui';
-  import { File as FileIcon, Globe } from '$lib/components/ui/icons';
+  import { File as FileIcon, FileTypeIcon, Globe } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ResourceLink } from '$lib/chat/cards';
+  import { baseName } from '$lib/chat/tools';
   import { links as linkDialog } from '$lib/stores';
   import VisibleText from '../../../cards/VisibleText.svelte';
   import PathLink from '../../PathLink.svelte';
@@ -17,7 +18,11 @@
   {#each links as link, i (i)}
     {@const Icon = link.href ? Globe : FileIcon}
     <li class="flex min-w-0 items-center gap-2">
-      <Icon size={14} class="shrink-0 text-muted" />
+      {#if link.path}
+        <FileTypeIcon name={baseName(link.path)} />
+      {:else}
+        <Icon size={16} class="shrink-0 text-muted" />
+      {/if}
       <span class="min-w-0 truncate">
         {#if link.path}
           <PathLink path={link.path} text={link.title ?? link.name} />

@@ -26,6 +26,7 @@
 
   let entry = $derived(TABS[tab.kind]);
   let Icon = $derived(entry.icon(tab));
+  let file = $derived(entry.file?.(tab) ?? null);
   let mark = $derived(entry.mark?.(tab) ?? null);
   let title = $derived(tabTitle(tab));
   let closable = $derived(layout.closable(tab.id));
@@ -65,8 +66,8 @@
       <!-- A mark has the 12 px of a chat tab's, also where it stands in place of the icon. -->
       {#if tab.kind === 'chat' || mark}
         <StateMark state={mark ?? 'none'} class="w-3" />
-      {:else if tab.kind === 'file'}
-        <FileTypeIcon name={title} />
+      {:else if file !== null}
+        <FileTypeIcon name={file} />
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}

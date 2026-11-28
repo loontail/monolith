@@ -294,11 +294,12 @@
       <Menu.Content align="end" width={260} label={t('shell.tab.all')}>
         <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
           {#each layout.tabs as tab (tab.id)}
+            {@const file = TABS[tab.kind].file?.(tab) ?? null}
             <Menu.Pick
               value={tab.id}
               icon={TABS[tab.kind].icon(tab)}
               iconSize={16}
-              file={tab.kind === 'file' ? { name: tabTitle(tab) } : undefined}
+              file={file !== null ? { name: file } : undefined}
             >
               {tabTitle(tab)}
             </Menu.Pick>
