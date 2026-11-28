@@ -73,6 +73,29 @@ describe('Settings › Git profiles', () => {
     expect(texts('[data-setting-row="git-profile-email"]')[0]).toContain('sam@home.example');
   });
 
+  it('makes the value itself the field, the caret at its end, and keeps it on a press beside it', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    await click($('[data-setting-row="git-profile-name"]'));
+    await settle();
+    const field = $('[data-setting-row="git-profile-name"] [data-inline-input]') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('Sam Reed');
+    expect([field.selectionStart, field.selectionEnd]).toEqual([8, 8]);
+    // The value's place is the field's: a press there is not a blur that saves.
+    const place = field.parentElement as HTMLElement;
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+    place.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field);
+    field.value = 'Sam R.';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await press('Enter');
+    for (let i = 0; i < 20 && all('[data-setting-row="git-profile-name"] [data-inline-input]').length; i++)
+      await settle();
+    expect(texts('[data-setting-row="git-profile-name"]')[0]).toContain('Sam R.');
+  });
+
   it('opens one host at a time, and Esc closes it with the focus on its row', async () => {
     show(GitProfilesPage, {});
     await there('[data-host-row]');

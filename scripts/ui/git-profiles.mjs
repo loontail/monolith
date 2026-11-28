@@ -270,6 +270,8 @@ export const scenes = {
   "sgp-edit-email": mock(SETTINGS, async (p) => {
     await ready(p);
     await page(p).locator('[data-setting-row="git-profile-email"]').click();
+    // The caret stands at the end of the value: the new one replaces all of it.
+    await p.keyboard.press("Control+A");
     await p.keyboard.type("sam at home");
     await press(p, "Enter");
     await pause(p, 300);
@@ -277,6 +279,7 @@ export const scenes = {
   "sgp-saving-name": mock(SETTINGS, async (p) => {
     await ready(p);
     await page(p).locator('[data-setting-row="git-profile-name"]').click();
+    await p.keyboard.press("Control+A");
     await p.keyboard.type("Samuel Reed");
     await p.keyboard.press("Enter");
     await pause(p, 80);
