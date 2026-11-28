@@ -7,7 +7,8 @@
 //! - Allowed: the `WorkflowOutput` (`async_launched`, `taskId`, `runId` `wf_…`, ...) at once,
 //!   then `system/task_started` (`local_workflow`, `workflow_name`, `is_backgrounded`) and
 //!   the live set with it. It then runs as a background
-//!   agent does (`background.rs`): `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS`; after
+//!   agent does (`background.rs`): `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS`, each
+//!   with the run's whole row list as 2.1.331 sends it ([`progress_rows`]); after
 //!   `FAKE_CLAUDE_BACKGROUND_MS` of idle time `task_updated`, `task_notification`
 //!   (`FAKE_CLAUDE_BACKGROUND_STATUS`), the smaller set and a task-notification turn; a
 //!   `stop_task`, or an interrupt without `perTaskStopAffordance`, ends it `stopped`.
@@ -36,12 +37,78 @@ const found = await agent('List every route file and its handlers')
 
 phase('Audit')
 const findings = await Promise.all(
-  found.files.map((file) => agent(`Check each handler in ${file} for a missing auth check`)),
+  found.files.map((file, i) => agent(`Check each handler in ${file} for a missing auth check`, { label: `audit:${i + 1}` })),
 )
 
 phase('Verify')
 await agent('Re-check every finding and drop the false positives', { input: findings })
 "#;
+
+/// The run's agents in the order the script starts them: their phase (its `index`, from 1,
+/// and title), label (`opts.label`, else the prompt, as the CLI names them) and prompt.
+const AGENTS: &[(u64, &str, &str, &str)] = &[
+    (1, "Discover", "List every route file and its handlers", "List every route file and its handlers"),
+    (2, "Audit", "audit:1", "Check each handler in src/routes/users.ts for a missing auth check"),
+    (2, "Audit", "audit:2", "Check each handler in src/routes/orders.ts for a missing auth check"),
+    (2, "Audit", "audit:3", "Check each handler in src/routes/admin.ts for a missing auth check"),
+    (
+        3,
+        "Verify",
+        "Re-check every finding and drop the false positives",
+        "Re-check every finding and drop the false positives",
+    ),
+];
+const PHASES: &[&str] = &["Discover", "Audit", "Verify"];
+
+/// Where each agent stands after the run's n-th progress (none: not started yet): Discover's
+/// agent, then two of the three audits while the third waits for a slot, the third, then
+/// Verify, then all done; with the agent that changed last.
+const STEPS: &[(&[&str], usize)] = &[
+    (&["progress", "", "", "", ""], 0),
+    (&["done", "progress", "progress", "start", ""], 3),
+    (&["done", "done", "done", "progress", ""], 3),
+    (&["done", "done", "done", "done", "progress"], 4),
+    (&["done", "done", "done", "done", "done"], 4),
+];
+
+/// The run's `workflow_progress` after its `report`-th progress (from 1), with the
+/// `description` and `last_tool_name` its frame carries: `"<phase>: <label>"` and `<label>` of
+/// the agent that changed last. Shape: the CLI's rows (2.1.331): a `workflow_phase` per
+/// `meta.phases` entry from the start, a `workflow_agent` per `agent()` call so far; a queued
+/// agent is `start` without `startedAt`. `start_ms` is when the run started (ms since the epoch).
+pub(super) fn progress_rows(report: u64, start_ms: u64) -> (Value, String, String) {
+    let at = (report.max(1) as usize).min(STEPS.len()) - 1;
+    let (states, last) = STEPS[at];
+    let mut rows: Vec<Value> = PHASES
+        .iter()
+        .enumerate()
+        .map(|(i, title)| json!({ "type": "workflow_phase", "index": i + 1, "title": title }))
+        .collect();
+    for (i, ((phase, title, label, prompt), state)) in AGENTS.iter().zip(states.iter()).enumerate() {
+        if state.is_empty() {
+            continue;
+        }
+        let queued = start_ms + 1_000 * i as u64;
+        let mut row = json!({
+            "type": "workflow_agent", "index": i + 1, "label": label, "phaseIndex": phase, "phaseTitle": title,
+            "model": "claude-sonnet-5-5", "state": state, "queuedAt": queued, "lastProgressAt": queued + 900,
+            "promptPreview": prompt,
+        });
+        if *state != "start" {
+            row["agentId"] = json!(format!("a{:016x}", 0xf1a0 + i));
+            row["startedAt"] = json!(queued + 50);
+            row["tokens"] = json!(1_500);
+            row["toolCalls"] = json!(3);
+        }
+        if *state == "done" {
+            row["durationMs"] = json!(800);
+            row["resultPreview"] = json!("no findings");
+        }
+        rows.push(row);
+    }
+    let (_, title, label, _) = AGENTS[last];
+    (Value::Array(rows), format!("{title}: {label}"), label.to_string())
+}
 
 impl Chat {
     pub(super) fn workflow(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {

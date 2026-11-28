@@ -307,7 +307,8 @@ impl Chat {
     }
 
     /// `system/task_progress` of each running agent whose report is due (shape: TS:5698-5716,
-    /// `usage {total_tokens, tool_uses, duration_ms}`, `last_tool_name`).
+    /// `usage {total_tokens, tool_uses, duration_ms}`, `last_tool_name`; a workflow's with
+    /// `workflow_progress`, `workflow.rs`).
     fn report_progress(&mut self, now: Instant) {
         let Some(every) = progress_interval() else { return };
         let mut frames = Vec::new();
@@ -320,11 +321,20 @@ impl Chat {
                     "description": b.description,
                     "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": b.started.elapsed().as_millis() as u64 }
                 });
-                // A workflow's own frames name no subagent type and no last tool (its agents
-                // have no task of their own).
-                if b.kind == Kind::Agent {
-                    f["subagent_type"] = json!(b.agent_type);
-                    f["last_tool_name"] = json!("Read");
+                match b.kind {
+                    Kind::Agent => {
+                        f["subagent_type"] = json!(b.agent_type);
+                        f["last_tool_name"] = json!("Read");
+                    }
+                    // A workflow's frames name no subagent type; their last tool and description
+                    // name the agent that changed last, and the run's row list comes with them.
+                    Kind::Workflow(_) => {
+                        let start = super::work::epoch_ms().saturating_sub(b.started.elapsed().as_millis() as u64);
+                        let (rows, description, label) = super::workflow::progress_rows(b.reports, start);
+                        f["description"] = json!(description);
+                        f["last_tool_name"] = json!(label);
+                        f["workflow_progress"] = rows;
+                    }
                 }
                 frames.push(f);
             }

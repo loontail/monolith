@@ -60,7 +60,10 @@ async fn workflow_card(h: &Harness, chat: &ChatSession, rec: &mut Recorder) -> (
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_workflow_appears_and_its_card_answers_only_on_a_click() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "800")).await;
+    let h = Harness::new(
+        Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "800").knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "100"),
+    )
+    .await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let (from, opened) = workflow_card(&h, &chat, &mut rec).await;
@@ -104,8 +107,26 @@ async fn a_workflow_appears_and_its_card_answers_only_on_a_click() {
     assert!(chat.close_facts().unwrap().running_tasks >= 1, "{:?}", chat.close_facts());
     assert!(!chat.may_close(), "a running workflow holds the chat");
 
+    // Its progress says its phases, never the label of its last agent as a tool.
+    let progress = rec
+        .wait_from(from, "the run's phases", |e| {
+            e.kind == EventKind::TaskProgress
+                && e.payload["taskId"] == task.as_str()
+                && e.payload["workflow"]["phases"][0]["agents"]["total"].as_u64().is_some_and(|n| n > 0)
+        })
+        .await;
+    let phases: Vec<&str> = progress.payload["workflow"]["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(phases, ["Discover", "Audit", "Verify"]);
+    assert_eq!(progress.payload["lastTool"], Value::Null, "{}", progress.payload);
+
     // It ends on its own, after the turn: its task, the empty set, the CLI's own turn.
     let ended = rec.next_kind(turn_at, EventKind::TaskEnded).await;
+    assert_eq!(ended.payload["workflow"]["phases"][0]["title"], "Discover", "its end keeps its phases");
     assert_eq!(
         (ended.payload["taskId"].as_str(), ended.payload["status"].as_str(), ended.payload["kind"].as_str()),
         (Some(task.as_str()), Some("completed"), Some("workflow"))
