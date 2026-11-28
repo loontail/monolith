@@ -1,5 +1,7 @@
 //! The chat actions that reach a running CLI:
-//! the user's rename as the CLI's own title (`rename_session {title, source: "host"}`) and
+//! the user's rename as the CLI's own title (`rename_session {title, source: "host"}`), the
+//! title the CLI makes from a chat's first message on the user's send of it
+//! (`generate_session_title {description, persist: true}`) and
 //! Send now on a queued message (take it back, then the same message again with
 //! `priority: "now"`, one click). Take back itself is [`ChatSession::cancel_queued`]:
 //! both go through the one `cancel_async_message` path, [`ChatShared::withdraw_queued`]
@@ -7,7 +9,8 @@
 //! is a [`UserRequest`] sent with the [`UserAction`] of the click (hard constraint 4).
 //!
 //! Events (stored): `chatRenamed {title, source, cli}` for every rename of an open chat
-//! (`cli`: the running CLI took it), so the sidebar and the header follow without a reload;
+//! (`cli`: the running CLI took it; `source`: `user`, or `generated` for a generated title the
+//! caller keeps), so the sidebar and the header follow without a reload;
 //! `messagesCancelled {itemIds, reason}` once the CLI's receipt says it withdrew a message
 //! (`reason: "takenBack"` or `"sendNow"`; the bubble goes, a replay drops it too; Stop's
 //! receipt has no `reason`). A Send now's message is a new `userPrompt` (`queued: false`,
@@ -18,6 +21,12 @@ use super::*;
 /// Queued messages whose content is kept for Send now (the newest; older ones can still be
 /// taken back).
 const MAX_KEPT: usize = 20;
+
+/// How long the CLI may take to answer `generate_session_title` (it asks its model).
+const TITLE_WAIT: Duration = Duration::from_secs(30);
+
+/// The most of a first message that goes out as the description of its title.
+const MAX_TITLE_INPUT_BYTES: usize = 4 << 10;
 
 /// A message written while a turn ran or a card was open, until a turn answers it, the
 /// user takes it back or the process ends; its content as Send now writes it again.
@@ -106,6 +115,17 @@ fn checked_title(title: &str) -> Result<String, CoreError> {
     Ok(t)
 }
 
+/// The title of the CLI's answer to `generate_session_title` as Monolith keeps it: one line
+/// (whitespace runs folded to one space), no hidden characters, at most 200 characters;
+/// `None` without one (the CLI answers `{title: null}` when it has none).
+fn answered_title(response: &Value) -> Option<String> {
+    let raw = response.get("title")?.as_str()?;
+    let line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t: String = stream::clean_text(&line).chars().filter(|c| !c.is_control()).take(200).collect();
+    let t = t.trim();
+    (!t.is_empty()).then(|| t.to_string())
+}
+
 impl ChatShared {
     /// A withdrawn message no longer waits: when the last result counted it among the
     /// messages waiting for turns of their own and nothing has run since, the chat is
@@ -148,6 +168,54 @@ impl ChatSession {
             json!({ "title": title, "source": "user", "cli": cli }),
         )]);
         Ok(cli)
+    }
+
+    /// A title for the chat from the text of its first message, as part of the user's send of
+    /// that message (`session_send`, whose [`UserAction`] it takes):
+    /// `generate_session_title {description, persist: true}` once the message is written. The
+    /// CLI asks its model (Monolith itself calls nothing, hard constraint 12) and keeps the
+    /// title as the conversation's own, so `/resume` lists it, unless the conversation has a
+    /// title already, which it answers with instead. At most once per chat, never retried and
+    /// on no timer: `None` when it was asked before, the text is empty, no process is ready,
+    /// or the CLI refuses, does not answer in time or has no title (each only logged).
+    /// Publishes nothing: the caller decides whether the chat takes it
+    /// ([`ChatSession::keep_generated_title`]).
+    pub async fn generate_title(&self, by: &UserAction, description: &str) -> Option<String> {
+        let description = stream::clean_text(stream::truncate(description.trim(), MAX_TITLE_INPUT_BYTES).0);
+        if description.trim().is_empty() || self.shared.title_asked.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        let Some(proc) = self.ready_proc() else {
+            tracing::info!(session = %self.id, "no process is ready; the chat keeps its first line as its title");
+            return None;
+        };
+        let request = UserRequest::GenerateSessionTitle { description };
+        match self.shared.client(&proc).user(by, request, TITLE_WAIT).await {
+            Ok(response) => {
+                let title = answered_title(&response);
+                if title.is_none() {
+                    tracing::info!(session = %self.id, "the CLI made no title");
+                }
+                title
+            }
+            Err(e) => {
+                tracing::info!(session = %self.id, error = %e, "the CLI made no title");
+                None
+            }
+        }
+    }
+
+    /// The chat takes a title [`ChatSession::generate_title`] returned (the caller checked that
+    /// the user did not rename it meanwhile): the stored
+    /// `chatRenamed {title, source: "generated", cli: true}` (the CLI keeps it as its own), so
+    /// the sidebar, the tab and the header follow.
+    pub fn keep_generated_title(&self, title: &str) {
+        let Ok(title) = checked_title(title) else { return };
+        self.shared.publish(vec![app_event(
+            &self.id,
+            EventKind::Other("chatRenamed".into()),
+            json!({ "title": title, "source": "generated", "cli": true }),
+        )]);
     }
 
     /// "Send now" on a queued message (one click): the message is taken back through the
@@ -236,6 +304,20 @@ mod tests {
         assert!(checked_title("a\u{7}b").is_err());
         assert!(checked_title(&"x".repeat(201)).is_err());
         assert!(checked_title(&"x".repeat(200)).is_ok());
+    }
+
+    #[test]
+    fn a_generated_title_is_one_clean_line() {
+        let title = |v: Value| answered_title(&json!({ "title": v }));
+        assert_eq!(title(json!("  Fix the login bug ")), Some("Fix the login bug".into()));
+        assert_eq!(title(json!("Fix\nthe\t\tbuild")), Some("Fix the build".into()), "one line");
+        assert_eq!(title(json!("a\u{202e}b\u{7}c")), Some("abc".into()), "hidden characters go");
+        assert_eq!(title(json!("Отзывы о приложении")), Some("Отзывы о приложении".into()));
+        assert_eq!(title(json!("x".repeat(300))).unwrap().chars().count(), 200);
+        for none in [json!(null), json!(""), json!("  \n "), json!(7)] {
+            assert_eq!(title(none.clone()), None, "{none}");
+        }
+        assert_eq!(answered_title(&json!({})), None);
     }
 
     fn failed(payload: Value) -> Event {

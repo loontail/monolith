@@ -26,7 +26,9 @@
 //!
 //! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
 //! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …)
-//! have no [`ControlSubtype`] variant, so they cannot be built at all.
+//! have no [`ControlSubtype`] variant, so they cannot be built at all. The one exception is
+//! `generate_session_title`, the SDK client's `generateSessionTitle`: a chat's name from its
+//! first message, asked on the user's send of it ([`UserRequest::GenerateSessionTitle`]).
 
 use std::collections::HashSet;
 
@@ -64,6 +66,7 @@ pub enum ControlSubtype {
     ReloadSkills,
     ReloadOutputStyles,
     RenameSession,
+    GenerateSessionTitle,
     StopTask,
     BackgroundTasks,
     GetTaskOutput,
@@ -91,6 +94,7 @@ impl ControlSubtype {
         ControlSubtype::ReloadSkills,
         ControlSubtype::ReloadOutputStyles,
         ControlSubtype::RenameSession,
+        ControlSubtype::GenerateSessionTitle,
         ControlSubtype::StopTask,
         ControlSubtype::BackgroundTasks,
         ControlSubtype::GetTaskOutput,
@@ -118,6 +122,7 @@ impl ControlSubtype {
             ControlSubtype::ReloadSkills => "reload_skills",
             ControlSubtype::ReloadOutputStyles => "reload_output_styles",
             ControlSubtype::RenameSession => "rename_session",
+            ControlSubtype::GenerateSessionTitle => "generate_session_title",
             ControlSubtype::StopTask => "stop_task",
             ControlSubtype::BackgroundTasks => "background_tasks",
             ControlSubtype::GetTaskOutput => "get_task_output",
@@ -130,6 +135,8 @@ impl ControlSubtype {
     /// the CLI calls the plan-usage endpoint for it: a view gets it at most once a minute
     /// ([`ControlSubtype::min_interval`]); `get_context_usage` is read-only in its `summary`
     /// detail (`full` makes token-count API calls and is never built as a [`ReadRequest`]).
+    /// `generate_session_title` makes the CLI ask its model and keep the title it gets: a user
+    /// action, the send of a chat's first message.
     pub fn class(self) -> ControlClass {
         use ControlClass::{Launch, ReadOnly, UserAction};
         match self {
@@ -150,6 +157,7 @@ impl ControlSubtype {
             ControlSubtype::ReloadSkills => UserAction,
             ControlSubtype::ReloadOutputStyles => UserAction,
             ControlSubtype::RenameSession => UserAction,
+            ControlSubtype::GenerateSessionTitle => UserAction,
             ControlSubtype::StopTask => UserAction,
             ControlSubtype::BackgroundTasks => UserAction,
             ControlSubtype::GetTaskOutput => ReadOnly,
@@ -174,6 +182,8 @@ impl ControlSubtype {
             // them: every gated CLI offers them. The receipts are not yet checked.
             ControlSubtype::RenameSession => NONE,
             ControlSubtype::CancelAsyncMessage => NONE,
+            // The host-request switch of 2.1.330 takes it, and no init capability names it.
+            ControlSubtype::GenerateSessionTitle => NONE,
             ControlSubtype::Initialize
             | ControlSubtype::Interrupt
             | ControlSubtype::SetPermissionMode
@@ -438,6 +448,12 @@ pub enum UserRequest {
     RenameSession {
         title: String,
     },
+    /// A title from the chat's first message, on the user's send of it: the CLI asks its model
+    /// and keeps the title as the conversation's own (`persist`, so `/resume` lists it) unless
+    /// the conversation has one already, and answers `{title}` with the one it keeps.
+    GenerateSessionTitle {
+        description: String,
+    },
     /// Stops one task (shell, monitor, subagent, workflow, MCP task).
     StopTask {
         task_id: String,
@@ -476,6 +492,7 @@ impl UserRequest {
             UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
             UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
             UserRequest::RenameSession { .. } => ControlSubtype::RenameSession,
+            UserRequest::GenerateSessionTitle { .. } => ControlSubtype::GenerateSessionTitle,
             UserRequest::StopTask { .. } => ControlSubtype::StopTask,
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
@@ -498,6 +515,10 @@ impl UserRequest {
             }
             UserRequest::RenameSession { title } => {
                 json!({ "subtype": "rename_session", "title": title, "source": "host" })
+            }
+            // shape: the SDK client's `generateSessionTitle(description, {persist})`.
+            UserRequest::GenerateSessionTitle { description } => {
+                json!({ "subtype": "generate_session_title", "description": description, "persist": true })
             }
             // shape: sdk.d.ts:5657 and the Python SDK's `stop_task`.
             UserRequest::StopTask { task_id } => json!({ "subtype": "stop_task", "task_id": task_id }),
@@ -1348,6 +1369,7 @@ mod tests {
             (ControlSubtype::ReloadSkills, "reload_skills", User),
             (ControlSubtype::ReloadOutputStyles, "reload_output_styles", User),
             (ControlSubtype::RenameSession, "rename_session", User),
+            (ControlSubtype::GenerateSessionTitle, "generate_session_title", User),
             (ControlSubtype::StopTask, "stop_task", User),
             (ControlSubtype::BackgroundTasks, "background_tasks", User),
             (ControlSubtype::GetTaskOutput, "get_task_output", ReadOnly),
@@ -1377,6 +1399,7 @@ mod tests {
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
             UserRequest::RenameSession { title: "Release notes".into() },
+            UserRequest::GenerateSessionTitle { description: "fix the build".into() },
             UserRequest::StopTask { task_id: "a1".into() },
             UserRequest::BackgroundTasks { tool_use_id: None },
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
@@ -1415,7 +1438,6 @@ mod tests {
             "message_rated",
             "ultrareview_launch",
             "side_question",
-            "generate_session_title",
             "export_conversation",
             "get_plan",
             "get_status",
@@ -1455,8 +1477,11 @@ mod tests {
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
         }
         assert_eq!(ControlSubtype::McpReadResource.requirement().capability, Some("mcp_read_resource_v1"));
-        // Their own rows, offered by every CLI the gate admits (2.1.330's typings).
-        for s in [ControlSubtype::RenameSession, ControlSubtype::CancelAsyncMessage] {
+        // Their own rows, offered by every CLI the gate admits (2.1.330's typings; the title
+        // by its host-request switch).
+        for s in
+            [ControlSubtype::RenameSession, ControlSubtype::CancelAsyncMessage, ControlSubtype::GenerateSessionTitle]
+        {
             assert_eq!(s.class(), ControlClass::UserAction, "{s:?}");
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
         }
@@ -1597,6 +1622,11 @@ mod tests {
             wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
             "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // A first message's title, kept by the CLI as the conversation's own.
+        assert_eq!(
+            wire("r1", UserRequest::GenerateSessionTitle { description: "fix the build".into() }.body()),
+            "{\"request\":{\"description\":\"fix the build\",\"persist\":true,\"subtype\":\"generate_session_title\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
         // A chat's skills off (the full map), and the reload of its plugins.
         let mut skills = serde_json::Map::new();
         skills.insert("triage".into(), json!("off"));
@@ -1661,6 +1691,7 @@ mod tests {
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
             UserRequest::RenameSession { title: "t".into() },
+            UserRequest::GenerateSessionTitle { description: "d".into() },
             UserRequest::CancelAsyncMessage { message_uuid: "u".into() },
         ];
         assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));

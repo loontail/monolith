@@ -349,6 +349,8 @@ pub const TOOL_INPUT_STEP: usize = 1 << 10;
 const MAX_REMEMBERED_UUIDS: usize = 512;
 
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
+/// `system/session_title_changed {title}` comes after a rename and a generated title: the
+/// chat's title is the user's rename or the answer to `generate_session_title`.
 const KNOWN_QUIET: &[&str] = &[
     "keep_alive",
     "tool_use_summary",
@@ -362,6 +364,7 @@ const KNOWN_QUIET: &[&str] = &[
     "system/worker_shutting_down",
     "system/memory_recall",
     "system/mirror_error",
+    "system/session_title_changed",
 ];
 
 /// Maps stdout lines of one chat (across its processes) to events.
@@ -813,5 +816,8 @@ mod tests {
         for quiet in ["hook_started", "hook_progress"] {
             assert!(m.map(&json!({ "type": "system", "subtype": quiet }), Timestamp(2)).events.is_empty(), "{quiet}");
         }
+        // The CLI's report of its title after a rename or a generated title: no warning.
+        let titled = json!({ "type": "system", "subtype": "session_title_changed", "title": "Fix the build" });
+        assert!(m.map(&titled, Timestamp(2)).events.is_empty());
     }
 }
