@@ -1,7 +1,8 @@
 // Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
-// Blame in the file's tab and its card, a file's history, the row that closes its diff, the conflict
-// view in the Git tab and in a file's tab, and how a 20 000-line diff scrolls.
+// Blame in the file's tab and its card, a file's history, the row that closes its diff, a row's diff
+// in a narrow file tab, the conflict view in the Git tab and in a file's tab, and how a 20 000-line
+// diff scrolls.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -206,6 +207,23 @@ export const scenes = {
     await row.locator('button').first().click();
     await page.locator('[data-file-tab][data-file-mode="edit"]').waitFor({ timeout: 10_000 });
     same('session.rs tabs', await page.getByRole('tab', { name: /session\.rs/u }).count(), 1);
+    await pause(page, 300);
+  }),
+  // A row's diff in a narrow file tab: the one pill says Diff, and its menu has Diff checked.
+  'git-diff-narrow': panel('', async (page, { resize }) => {
+    await resize(640, 700);
+    await open(page, 'panel', 'session.rs');
+    await page.locator('[data-file-tab][data-file-mode="diff"]').waitFor({ timeout: 10_000 });
+    const chip = page.locator('[data-file-tab] [data-chips-one]');
+    await chip.waitFor({ timeout: 10_000 });
+    same('the one pill', (await chip.innerText()).trim(), 'Diff');
+    // The panel lies over the tab in a window this narrow.
+    await page.keyboard.press('Control+Alt+KeyB');
+    await page.locator('[data-git-pane="panel"]').waitFor({ state: 'hidden', timeout: 10_000 });
+    same('the one pill without the panel', (await chip.innerText()).trim(), 'Diff');
+    await chip.click();
+    const checked = page.locator('[data-overlay="menu"] [role="menuitemradio"][aria-checked="true"]');
+    same('the checked pick', (await checked.innerText()).trim(), 'Diff');
     await pause(page, 300);
   }),
   // A row's Edit: not on a clicked row, on the row the keys are on, where Tab reaches it.

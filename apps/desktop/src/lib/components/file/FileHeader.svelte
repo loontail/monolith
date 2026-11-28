@@ -54,6 +54,16 @@
   let items = $derived(
     modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: labels[value] })) : [],
   );
+  let one = $derived(width < ONE_CHIP);
+  /**
+   * The lone pill of a narrow header says what shows: a diff too (one of the Changes panel's), which
+   * has no pill in the row, comes first in its menu.
+   */
+  let shown = $derived(
+    !one || items.length === 0 || items.some((item) => item.value === mode)
+      ? items
+      : [{ value: mode, label: labels[mode] }, ...items],
+  );
   let found = $derived(problems.inFile(doc.path));
   let Problem = $derived(found.errors > 0 ? CircleX : TriangleAlert);
   let waiting = $derived(doc.isDirty && doc.blocker() === 'agent');
@@ -142,14 +152,14 @@
           data-file-layout
         />
       {/if}
-      {#if items.length > 0 && (width >= ONE_CHIP || items.length > 1)}
+      {#if shown.length > (one ? 1 : 0)}
         <Chips
           role="tabs"
           label={t('file.mode.label')}
           value={mode}
-          {items}
+          items={shown}
           {controls}
-          one={width < ONE_CHIP}
+          {one}
           onchange={onmode}
           data-measure="chips"
         />
