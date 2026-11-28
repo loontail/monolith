@@ -11,6 +11,23 @@ import { initLive, initScript } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession } from './world';
 
+/** A first message's first line as the core keeps it for a title (`title_from`). */
+function firstLine(text: string): string {
+  const line =
+    text
+      .split(/\r?\n/u)
+      .find((l) => l.trim() !== '')
+      ?.trim() ?? '';
+  const chars = [...line.replace(/\p{Cc}/gu, '')];
+  return chars.slice(0, 80).join('') + (chars.length > 80 ? '…' : '');
+}
+
+/** The title the CLI makes of a first message, as fake-claude makes it: its first five words. */
+function madeTitle(text: string): string {
+  const words = firstLine(text).replace(/…$/u, '').split(/\s+/u).filter(Boolean).slice(0, 5).join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const SESSION_RS_OLD = [
   'pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {',
   '    let size = COORD { X: cols as i16, Y: rows as i16 };',
@@ -599,8 +616,18 @@ export const chat: MockArea = {
           { itemId },
         );
         if (s.chat.title === 'New chat') {
-          s.chat.title = message.text.slice(0, 48) || 'New chat';
+          // As the core: the first line names the chat until the CLI's title comes (`name_chat`),
+          // unless the user renames it meanwhile.
+          const placeholder = firstLine(message.text);
+          s.chat.title = placeholder || 'New chat';
           s.emit('chatRenamed', { title: s.chat.title });
+          const made = madeTitle(message.text);
+          if (placeholder && made)
+            later(1200, () => {
+              if (s.chat.title !== placeholder) return;
+              s.chat.title = made;
+              s.emit('chatRenamed', { title: made, source: 'generated', cli: true });
+            });
         }
         if (!queued) {
           later(resumed ? 500 : 60, () => {

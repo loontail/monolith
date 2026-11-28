@@ -321,6 +321,15 @@ pub async fn session_send(
     }
     let live = open_or_reopen(&rt, &session_id).await?;
     let by = UserAction::clicked("session_send");
+    // A chat without a title is named after this message (`name_chat`).
+    let untitled = {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            rt.db().ok().and_then(|db| db.get_session(&id).ok().flatten()).is_some_and(|s| s.title.trim().is_empty())
+        })
+        .await
+        .unwrap_or(false)
+    };
     // A send that has to start the CLI is a launch (ops.rs); one into a running process is not.
     let _op = if live.chat.is_running() {
         None
@@ -351,6 +360,7 @@ pub async fn session_send(
             .collect(),
     };
     let profile = live.chat.profile_id().clone();
+    let first_text = untitled.then(|| msg.text.clone());
     // A turn that begins while the app ends would be cut off unseen (quit.rs).
     rt.check_not_ending()?;
     // At the profile cap (the send had to start the CLI; nothing was written), the oldest
@@ -367,7 +377,49 @@ pub async fn session_send(
         }
     }
     let sent = sent.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
+    // The message went to the CLI: the same send asks it for the chat's title.
+    if let Some(text) = first_text
+        && !matches!(sent.outcome, SendOutcome::Held(_))
+    {
+        tauri::async_runtime::spawn(name_chat(rt, Arc::clone(&live), by, text));
+    }
     Ok(send_result(sent))
+}
+
+/// Whether a generated title replaces the stored one: only no title, or the first line of the
+/// message it was made of (`placeholder`); a title the user gave stays.
+fn takes_generated(stored: &str, placeholder: &str) -> bool {
+    stored.trim().is_empty() || stored == placeholder
+}
+
+/// Names an untitled chat after its first message, as part of the user's send of it (`by`):
+/// the CLI makes a title and keeps it as its own ([`ChatSession::generate_title`], once
+/// per chat, never retried). The chat takes it unless the user renamed it meanwhile: its
+/// stored title is still empty or the first line of that message (the placeholder the
+/// pipeline stores, [`title_from`]), and a `chatRenamed {source: "generated"}` moves the
+/// sidebar, the tab and the header. Without a title only the log says so.
+async fn name_chat(rt: Arc<Runtime>, live: Arc<LiveSession>, by: UserAction, text: String) {
+    let Some(title) = live.chat.generate_title(&by, &text).await else { return };
+    let _naming = live.naming.lock().await;
+    if live.renamed.load(Ordering::Acquire) {
+        tracing::info!(session = %live.id, "the user renamed the chat; the generated title is dropped");
+        return;
+    }
+    let placeholder = title_from(&text);
+    let kept = {
+        let (rt, id, title) = (Arc::clone(&rt), live.id.clone(), title.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<bool, CommandError> {
+            Ok(rt.db()?.set_session_title_if(&id, &title, |stored| takes_generated(stored, &placeholder))?)
+        })
+        .await
+        .map_err(CommandError::join)
+        .and_then(|r| r)
+    };
+    match kept {
+        Ok(true) => live.chat.keep_generated_title(&title),
+        Ok(false) => tracing::info!(session = %live.id, "the chat has another title; the generated one is dropped"),
+        Err(e) => tracing::info!(session = %live.id, error = %e, "cannot keep the generated title"),
+    }
 }
 
 /// Starts the chat's process without a message, the user's click on Start in the Context panel.
@@ -606,5 +658,16 @@ mod tests {
         assert_eq!(title_from(""), "");
         let long = "x".repeat(100);
         assert_eq!(title_from(&long).chars().count(), 81);
+    }
+
+    #[test]
+    fn a_generated_title_replaces_only_the_first_line_or_nothing() {
+        let first = "fix the build\nit fails on CI";
+        let placeholder = title_from(first);
+        assert!(takes_generated("", &placeholder));
+        assert!(takes_generated("  ", &placeholder));
+        assert!(takes_generated(&placeholder, &placeholder), "the first line it stands in for");
+        assert!(!takes_generated("Release notes", &placeholder), "the user's rename stays");
+        assert!(!takes_generated("fix the build now", &placeholder));
     }
 }

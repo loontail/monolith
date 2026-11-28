@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -76,6 +77,11 @@ pub struct LiveSession {
     hook_runs: hooks::HookRuns,
     /// True once its pipeline stored and sent the chat's last event ([`pump`]).
     pumped: tokio::sync::watch::Sender<bool>,
+    /// Held while a rename or a generated title is stored and published, so the two land in
+    /// the same order in the store and on the timeline.
+    naming: tokio::sync::Mutex<()>,
+    /// The user renamed the chat in this run: a generated title no longer replaces its title.
+    renamed: AtomicBool,
 }
 
 impl LiveSession {
@@ -271,12 +277,13 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             EventKind::UserPrompt => {
                 if let Some(text) = e.payload["text"].as_str() {
                     db.index_text(&live.id, e.seq, text)?;
-                    if let Some(s) = db.get_session(&live.id)?
-                        && s.title.trim().is_empty()
-                    {
-                        let t = title_from(text);
-                        if !t.is_empty() {
-                            db.set_session_title(&live.id, &t)?;
+                    // Its first line names an untitled chat until a generated title or the
+                    // user's rename replaces it; it never replaces either.
+                    let t = title_from(text);
+                    if !t.is_empty() {
+                        match db.set_session_title_if(&live.id, &t, |stored| stored.trim().is_empty()) {
+                            Ok(_) | Err(monolith_store::StoreError::NotFound(_)) => {}
+                            Err(e) => return Err(e),
                         }
                     }
                 }
@@ -347,6 +354,8 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
         requests: Mutex::new(HashMap::new()),
         hook_runs: hooks::HookRuns::default(),
         pumped: tokio::sync::watch::channel(false).0,
+        naming: tokio::sync::Mutex::new(()),
+        renamed: AtomicBool::new(false),
     });
     rt.sessions.insert(Arc::clone(&live));
     tauri::async_runtime::spawn(pump(Arc::clone(rt), Arc::clone(&live), events));
@@ -374,6 +383,16 @@ pub async fn chat_rename(
     if title.is_empty() {
         return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
     }
+    // A generated title on its way stays behind the rename (`name_chat`).
+    let live = rt.sessions.find(&session_id);
+    let _naming = match &live {
+        Some(live) => {
+            let guard = live.naming.lock().await;
+            live.renamed.store(true, Ordering::Release);
+            Some(guard)
+        }
+        None => None,
+    };
     {
         let rt = Arc::clone(&rt);
         let (id, title) = (session_id.clone(), title.clone());
@@ -386,7 +405,7 @@ pub async fn chat_rename(
         .await
         .map_err(CommandError::join)??;
     }
-    if let Some(live) = rt.sessions.find(&session_id) {
+    if let Some(live) = &live {
         live.chat.rename(&title).await.map_err(CommandError::from_core)?;
         return Ok(());
     }
@@ -432,6 +451,7 @@ mod tests {
             ".chat.apply_settings(",
             ".chat.read(",
             ".chat.rename(",
+            ".chat.generate_title(",
             ".chat.send_now(",
             ".chat.plan_usage(",
             ".chat.view_reads(",
