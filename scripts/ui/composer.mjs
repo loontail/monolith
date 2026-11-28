@@ -84,6 +84,28 @@ const litLevel = (page, resting = null) =>
     };
   }, resting);
 
+/** A chat beside a page: its composer is narrower than the window's half. */
+const SPLIT = 'ref,open:done,tabs:git=atlas+browser=localhost:5173,split';
+
+/** The composer on screen: its width, and what its plates show and their tooltips say. */
+const narrowRow = (page) =>
+  page.evaluate(() => {
+    const seen = (at) => [...document.querySelectorAll(at)].find((el) => el.offsetParent !== null);
+    const words = (el) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const model = seen('[data-chip="model"]');
+    const ultracode = seen('[data-chip="ultracode"]');
+    const name = [...(ultracode?.querySelectorAll('span') ?? [])].find((el) => el.textContent?.trim());
+    return {
+      width: Math.round(seen('[data-measure="composer"]')?.getBoundingClientRect().width ?? 0),
+      model: words(model),
+      modelTip: model?.getAttribute('data-tip') ?? null,
+      ultracode: name && getComputedStyle(name).position !== 'absolute' ? words(name) : null,
+      ring: name ? getComputedStyle(name).position === 'absolute' : null,
+      ultracodeTip: ultracode?.getAttribute('data-tip') ?? null,
+      context: words(seen('[data-context-meter]')),
+    };
+  });
+
 /** Where the open menu, the line under its switch, the model plate and the composer's field stand. */
 const menuBoxes = (page, within) =>
   page.evaluate((scope) => {
@@ -484,8 +506,36 @@ export const scenes = {
     await pause(page, 1200);
   }),
 
-  // Narrow: the model plate drops its level, Ultracode is its ring; Send and Stop stay.
-  'composer-narrow': mock(working('narrow,panel:agents'), (page) => pause(page, 900)),
+  // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
+  // every plate whole; Send and Stop stay.
+  'composer-narrow': checked('composer-narrow', working('narrow,panel:agents'), async (page) => {
+    await pause(page, 900);
+    same('what leaves the composer', await checkComposer(page), []);
+    const row = await narrowRow(page);
+    same('the composer is wider than the first step', row.width >= 480, true);
+    same('the model plate', row.model, 'Opus 5.5 · Medium');
+  }),
+  // The row gives way in steps as the composer narrows: under 480 the model plate drops "· Medium"
+  // (its tooltip has it), under 420 Ultracode is its ring (its tooltip says what it is), under 380
+  // the context figure its share. Beside a page, in windows of 1440 and 1360.
+  'composer-narrow-level': checked('composer-narrow-level', SPLIT, async (page, tools) => {
+    await tools.resize(1440, 900);
+    await pause(page, 1200);
+    const row = await narrowRow(page);
+    same('the composer is between the steps', row.width > 420 && row.width < 480, true);
+    same('the model plate', [row.model, row.modelTip], ['Opus 5.5', 'Opus 5.5 · Medium']);
+    same('Ultracode', [row.ultracode, row.ring], ['Ultracode', false]);
+  }),
+  'composer-narrow-ring': checked('composer-narrow-ring', SPLIT, async (page, tools) => {
+    await tools.resize(1360, 900);
+    await pause(page, 1200);
+    const row = await narrowRow(page);
+    same('the composer is between the steps', row.width > 380 && row.width < 420, true);
+    same('the model plate', [row.model, row.modelTip], ['Opus 5.5', 'Opus 5.5 · Medium']);
+    same('Ultracode', [row.ring, row.ultracodeTip], [true, 'Ultracode: plans big tasks as workflows']);
+    same('the context figure', row.context, '42k / 200k');
+    same('what leaves the composer', await checkComposer(page), []);
+  }),
   'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
     pause(page, 1200),
   ),
