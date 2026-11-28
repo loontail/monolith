@@ -4,7 +4,8 @@
   // commands and watchers, those that run first, each with how long it runs or ran. Scheduled.
   // Finished: agents and workflows that ended, a workflow folded with its phases a click on its
   // chevron away (kept while the panel lives). Commands that ended and Finished show the last 50,
-  // then "Show all". A group without rows is not shown; its numbers stand under its column head.
+  // then "Show all". A group without rows is not shown; the commands' times stand under their
+  // column head, the agents' numbers need none.
   // Rows are buttons: Up and Down move between them, Enter opens one, Right and Left unfold and fold
   // a finished workflow's phases. A row that stops says so where its number stands, so it keeps its
   // height.
@@ -58,8 +59,6 @@
     view.working.length + view.commands.length + view.scheduled.length + view.finished.length === 0,
   );
 
-  const counted = (rows: readonly AgentNode[]) => rows.some((n) => kTokens(n.tokens) !== '');
-  let workingCounted = $derived(counted(view.working.flatMap((r) => treeRows([r]).map((row) => row.node))));
   let commandsTimed = $derived(view.commands.some((c) => c.startedAt !== null));
 
   function onkeydown(event: KeyboardEvent): void {
@@ -96,11 +95,7 @@
 {:else}
   <PanelBody {onkeydown} data-agents-list>
     {#if view.working.length > 0}
-      <CardList
-        label={t('agents.working')}
-        hint={workingCounted ? t('agents.tokens') : undefined}
-        data-agents-group="working"
-      >
+      <CardList label={t('agents.working')} data-agents-group="working">
         {#each view.working as root (root.key)}
           {@const rows = treeRows([root]).slice(1)}
           {@const branch = root.kind === 'workflow' ? phaseBranch(root.phases, root.state) : []}
@@ -178,11 +173,7 @@
     {/if}
 
     {#if view.finished.length > 0}
-      <CardList
-        label={t('agents.finished')}
-        hint={counted(view.finished) ? t('agents.tokens') : undefined}
-        data-agents-group="finished"
-      >
+      <CardList label={t('agents.finished')} data-agents-group="finished">
         {#each finished as node (node.key)}
           {#if node.kind === 'workflow' && node.phases.length > 0}
             {@render workflow(node)}
