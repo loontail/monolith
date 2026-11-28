@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS, softMark } from '$lib/identity';
 import {
   AccountAvatar,
+  AvatarRing,
   BrandMark,
   BrowserProfileMark,
   CodeText,
@@ -369,5 +370,32 @@ describe('icons', () => {
     const html = show(BrandMark, { size: 46 });
     expect(tag(html)['aria-hidden']).toBe('true');
     expect(html.match(/<polygon/g)).toHaveLength(3);
+  });
+});
+
+describe('an avatar in its ring', () => {
+  const avatar = createRawSnippet(() => ({ render: () => '<b>P</b>' }));
+  const ring = (state: string) => show(AvatarRing, { state, children: avatar });
+
+  it('stands alone at rest, and is decoration that its tab names', () => {
+    const html = ring('none');
+    expect(tag(html)).toMatchObject({ 'data-ring': 'none', 'aria-hidden': 'true' });
+    expect(html).not.toContain('<svg');
+    expect(html).toContain('<b>P</b>');
+  });
+
+  it('draws every state about the avatar’s centre, in the same box', () => {
+    for (const state of ['working', 'needsYou', 'result', 'failed', 'draft']) {
+      const html = ring(state);
+      expect(tag(html).class, state).toContain('size-6');
+      const circles = [...html.matchAll(/<circle([^>]*)>/g)].map((m) => m[1] ?? '');
+      expect(circles.length, state).toBeGreaterThan(0);
+      for (const circle of circles) expect(circle, state).toMatch(/cx="12" cy="12" r="10.75"/);
+      // Not Tailwind's `ring`, which would draw a box about it.
+      expect(html, state).not.toMatch(/class="ring\b/);
+    }
+    expect(ring('working').match(/<circle/g)).toHaveLength(2);
+    // Twelve even dashes.
+    expect(ring('draft')).toMatch(/dasharray="5 5"/);
   });
 });

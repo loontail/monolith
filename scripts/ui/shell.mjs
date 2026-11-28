@@ -2,69 +2,87 @@
 // bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
 // the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
-import { checked, mock, openFirstChat, openPanel, pause, press, ref, same } from './lib.mjs';
+import {
+  checked,
+  mock,
+  openFirstChat,
+  openPanel,
+  pause,
+  press,
+  ref,
+  same,
+} from "./lib.mjs";
 
 // ---- What the shell measures, as the reference does ----
 
 const SIDE_BAR = {
-  'title-left': { w: 272, h: 44 },
-  'side-bar': { w: 272, h: 856 },
-  'side-row': { w: 255, h: 30, radius: 6 },
-  'side-projects': { w: 255, h: 48 },
+  "title-left": { w: 272, h: 44 },
+  "side-bar": { w: 272, h: 856 },
+  "side-row": { w: 255, h: 30, radius: 6 },
+  "side-projects": { w: 255, h: 48 },
 };
 const TITLE = {
-  'title-bar': { w: 1440, h: 44 },
-  'title-toggle': { w: 30, h: 30, radius: 6 },
-  'title-terminal': { w: 30, h: 30, radius: 6 },
-  'window-control': { w: 44, h: 44 },
+  "title-bar": { w: 1440, h: 44 },
+  "title-toggle": { w: 30, h: 30, radius: 6 },
+  "title-terminal": { w: 30, h: 30, radius: 6 },
+  "window-control": { w: 44, h: 44 },
   tab: { h: 30, radius: 6 },
-  'tab-plus': { w: 37, h: 30, radius: 6 },
+  // A document's tab is as high as the title bar: its line lies on the lower edge.
+  "tab-doc": { h: 44 },
+  "tab-plus": { w: 37, h: 30, radius: 6 },
 };
 const WINDOW = { ...TITLE, ...SIDE_BAR };
 /** Beside a chat, a file or a document: their header, and the four buttons. */
 const HEADER = {
   header: { h: 46 },
-  'panel-button': { w: 34, h: 30, radius: 6 },
+  "panel-button": { w: 34, h: 30, radius: 6 },
 };
-const PANEL = { panel: { w: 392, h: 856 }, 'panel-header': { h: 46 } };
+const PANEL = { panel: { w: 392, h: 856 }, "panel-header": { h: 46 } };
 const PLUS_ROW = {
   at: '[data-measure="plus-menu"] [data-pick-row]:not([data-pick-add])',
   h: 36,
   radius: 6,
 };
 const PLUS = {
-  'plus-menu': { w: 200, h: 122, radius: 12 },
-  'a row of the + menu': { ...PLUS_ROW, w: 186 },
+  "plus-menu": { w: 200, h: 122, radius: 12 },
+  "a row of the + menu": { ...PLUS_ROW, w: 186 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 352.25, radius: 12 },
-  'plus-field': { w: 312, h: 34, radius: 8 },
-  'a row of the + menu': { ...PLUS_ROW, w: 316 },
+  "plus-menu": { w: 330, h: 352.25, radius: 12 },
+  "plus-field": { w: 312, h: 34, radius: 8 },
+  "a row of the + menu": { ...PLUS_ROW, w: 316 },
 };
 const PLUS_GIT = {
-  'plus-menu': { w: 250, radius: 12 },
-  'a row of the + menu': { ...PLUS_ROW, w: 236 },
+  "plus-menu": { w: 250, radius: 12 },
+  "a row of the + menu": { ...PLUS_ROW, w: 236 },
 };
 
 // ---- A strip with more tabs than fit ----
 
-const PROJECTS = ['atlas', 'billing-api', 'web-admin', 'loontail-launcher'];
-const FILES = ['crates/pty/src/lib.rs', 'crates/runtime/src/session.rs', 'README.md', 'Cargo.toml'];
+const PROJECTS = ["atlas", "billing-api", "web-admin", "loontail-launcher"];
+const FILES = [
+  "crates/pty/src/lib.rs",
+  "crates/runtime/src/session.rs",
+  "README.md",
+  "Cargo.toml",
+];
 const MANY = [
   ...PROJECTS.map((id) => `git=${id}`),
   ...FILES.map((path) => `file=atlas/${path}`),
-  'browser=localhost:5173',
-  'browser=localhost:3000',
-].join('+');
+  "browser=localhost:5173",
+  "browser=localhost:3000",
+].join("+");
 
 // ---- Checks ----
 
-/** A chat of the side bar that is not on screen. */
-const OTHER_CHAT = '[data-side-list] [data-chat-row]:not([aria-current])';
 const tabIds = (page) =>
-  page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
+  page
+    .locator('[role="tablist"] [data-tab-id]')
+    .evaluateAll((all) => all.map((el) => el.dataset.tabId));
 export const activeTab = (page) =>
-  page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
+  page
+    .locator('[data-tab-strip] [role="tab"][aria-selected="true"]')
+    .getAttribute("data-tab-id");
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
 export const focus = (page) =>
   page.evaluate(() => {
@@ -73,7 +91,7 @@ export const focus = (page) =>
     if (tabId) return `tab ${tabId}`;
     if (sideRow) return `row ${sideRow}`;
     if (panelButton) return `panel ${panelButton}`;
-    return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
+    return el?.getAttribute("aria-label") ?? el?.tagName ?? "";
   });
 export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
@@ -87,7 +105,10 @@ export const box = async (page, selector) => {
 const cost = (page, selector, back) =>
   page.evaluate(
     async ([to, from]) => {
-      const rest = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 60)));
+      const rest = () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => setTimeout(done, 60)),
+        );
       const took = [];
       for (let i = 0; i < 7; i++) {
         document.querySelector(from).click();
@@ -104,6 +125,40 @@ const cost = (page, selector, back) =>
     [selector, back],
   );
 
+/** Opens each chat, checks that its head's ring and avatar share one centre, and takes the head. */
+async function heads(page, out, ids) {
+  for (const id of ids) {
+    await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
+    await pause(page, 700);
+    const head = page.locator("[data-tab-head]");
+    same(`${id}: the head`, await head.getAttribute("data-tab-id"), "chat");
+    const ring = await page
+      .locator("[data-tab-head] [data-ring]")
+      .evaluate((el) => {
+        // To a hundredth of a pixel: a turning ring measures a hair off.
+        const round = (n) => Math.round(n * 100) / 100;
+        const middle = (r) => [
+          round(r.left + r.width / 2),
+          round(r.top + r.height / 2),
+        ];
+        const avatar = el.firstElementChild?.getBoundingClientRect();
+        const svg =
+          el.querySelector("svg")?.getBoundingClientRect() ??
+          el.getBoundingClientRect();
+        return {
+          state: el.dataset.ring,
+          avatar: avatar ? middle(avatar) : null,
+          ring: middle(svg),
+        };
+      });
+    same(`${id}: one centre`, ring.avatar, ring.ring);
+    await head.screenshot({
+      path: out(`tabs-heads-${id}-${ring.state}.png`),
+      animations: "disabled",
+    });
+  }
+}
+
 /** The focus is in an open card of the chat on screen, and stays there. */
 const expectFocusInCard = async (page, what) => {
   const card = '[data-center-view="chat"]:not([inert]) [data-card-dock]';
@@ -111,26 +166,34 @@ const expectFocusInCard = async (page, what) => {
   // What else wants the focus of a chat that opens has taken it by now.
   await pause(page, 700);
   const at = await page.evaluate(
-    (sel) => (document.activeElement?.closest(sel) ? null : (document.activeElement?.outerHTML ?? 'nothing')),
+    (sel) =>
+      document.activeElement?.closest(sel)
+        ? null
+        : (document.activeElement?.outerHTML ?? "nothing"),
     card,
   );
-  if (at !== null) throw new Error(`${what}: the focus is not in the card but on ${at.slice(0, 120)}`);
+  if (at !== null)
+    throw new Error(
+      `${what}: the focus is not in the card but on ${at.slice(0, 120)}`,
+    );
 };
 /** The chat of the first tab. */
 const shownChat = (page) =>
-  page.locator('[data-center-view="chat"]:not([inert]) section[aria-label]').getAttribute('aria-label');
+  page
+    .locator('[data-center-view="chat"]:not([inert]) section[aria-label]')
+    .getAttribute("aria-label");
 
 export const scenes = {
-  ...ref('work', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('plus', { sizes: { ...WINDOW, ...HEADER, ...PLUS } }),
-  ...ref('plusf', { sizes: { ...WINDOW, ...HEADER, ...PLUS_FILE } }),
-  ...ref('plusg', { sizes: { ...WINDOW, ...HEADER, ...PLUS_GIT } }),
-  ...ref('tabs', { sizes: WINDOW }),
-  ...ref('bare', { sizes: { ...TITLE, ...HEADER } }),
-  ...ref('inbox', { sizes: WINDOW }),
-  ...ref('new', { sizes: WINDOW }),
-  ...ref('files', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
+  ...ref("work", { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
+  ...ref("plus", { sizes: { ...WINDOW, ...HEADER, ...PLUS } }),
+  ...ref("plusf", { sizes: { ...WINDOW, ...HEADER, ...PLUS_FILE } }),
+  ...ref("plusg", { sizes: { ...WINDOW, ...HEADER, ...PLUS_GIT } }),
+  ...ref("tabs", { sizes: WINDOW }),
+  ...ref("bare", { sizes: { ...TITLE, ...HEADER } }),
+  ...ref("inbox", { sizes: WINDOW }),
+  ...ref("new", { sizes: WINDOW }),
+  ...ref("files", { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
+  ...ref("term", { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
 
   // The running app.
   home: async () => {},
@@ -146,175 +209,250 @@ export const scenes = {
     await resize(900, 560);
     await pause(page, 400);
   },
-  'narrow-chat': async (page, { resize }) => {
+  "narrow-chat": async (page, { resize }) => {
     await resize(900, 560);
     await openFirstChat(page);
-    await openPanel(page, 'agents');
+    await openPanel(page, "agents");
   },
 
   // The side bar's lists and states.
-  'side-chats': mock('card-permission,open:m2', (page) => pause(page, 700)),
-  'side-collapsed': mock('card-permission,open:m6', async (page) => {
+  "side-chats": mock("card-permission,open:m2", (page) => pause(page, 700)),
+  "side-collapsed": mock("card-permission,open:m6", async (page) => {
     await pause(page, 500);
-    const monolith = page.getByRole('button', {
-      name: 'monolith',
+    const monolith = page.getByRole("button", {
+      name: "monolith",
       exact: true,
     });
-    if ((await monolith.getAttribute('aria-expanded')) === 'true') await monolith.click();
+    if ((await monolith.getAttribute("aria-expanded")) === "true")
+      await monolith.click();
     await pause(page, 400);
   }),
-  'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  'side-all': mock('many', async (page) => {
+  "side-marks": mock("sidebar-states,unseen:m3", (page) => pause(page, 500)),
+  "side-all": mock("many", async (page) => {
     await page.locator('[data-side-row^="more:"]').first().click();
     await pause(page, 400);
   }),
   // Nothing is concluded before the lists are read: no tab, an empty centre with its spinner.
-  'window-loading': checked('window-loading', 'chats-slow', async (page) => {
-    await page.locator('[data-center-loading]').waitFor();
-    same('tabs', await tabIds(page), []);
-    same('views', await page.locator('[data-tab-view]').count(), 0);
-    same('rows that show it', await page.locator('[data-side-row][aria-current]').count(), 0);
+  "window-loading": checked("window-loading", "chats-slow", async (page) => {
+    await page.locator("[data-center-loading]").waitFor();
+    same("tabs", await tabIds(page), []);
+    same("views", await page.locator("[data-tab-view]").count(), 0);
     same(
-      'the side bar',
-      await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
-      'Loading…',
+      "rows that show it",
+      await page.locator("[data-side-row][aria-current]").count(),
+      0,
+    );
+    same(
+      "the side bar",
+      await page
+        .locator('[data-measure="side-bar"] [role="status"]')
+        .innerText(),
+      "Loading…",
     );
     // Its layout box: the one on screen turns.
     const spinner = await page
-      .locator('[data-center-loading] > span')
+      .locator("[data-center-loading] > span")
       .evaluate((el) => [el.offsetWidth, el.offsetHeight]);
-    same('its size', spinner, [12, 12]);
+    same("its size", spinner, [12, 12]);
   }),
-  'side-failed': mock('lists-locked', (page) => pause(page, 500)),
-  'side-keys': checked('side-keys', 'ref,open:done', async (page) => {
+  "side-failed": mock("lists-locked", (page) => pause(page, 500)),
+  "side-keys": checked("side-keys", "ref,open:done", async (page) => {
     await pause(page, 900);
     await page.locator('[data-side-row="search"]').focus();
-    await press(page, 'ArrowDown');
-    same('the row under Search', await focus(page), 'row inbox');
-    await press(page, 'ArrowDown');
-    same('the row under Inbox', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowDown', 'ArrowDown');
-    same('two rows further', await focus(page), 'row chat:decide');
-    await press(page, 'ArrowLeft');
-    same('Left of a chat', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowLeft');
-    same('Left of a project', await page.locator('[data-chat-row="decide"]').count(), 0);
-    await press(page, 'ArrowDown');
-    // The core's order, by folder, as the picture has it.
-    same('the project after it', await focus(page), 'row project:loontail-launcher');
-    await press(page, 'ArrowRight', 'ArrowDown', 'Enter');
+    await press(page, "ArrowDown");
+    same("the row under Search", await focus(page), "row inbox");
+    await press(page, "ArrowDown");
+    same("the row under Inbox", await focus(page), "row project:atlas");
+    await press(page, "ArrowDown", "ArrowDown");
+    same("two rows further", await focus(page), "row chat:decide");
+    await press(page, "ArrowLeft");
+    same("Left of a chat", await focus(page), "row project:atlas");
+    await press(page, "ArrowLeft");
     same(
-      'Enter',
-      await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
-      'tray',
+      "Left of a project",
+      await page.locator('[data-chat-row="decide"]').count(),
+      0,
+    );
+    await press(page, "ArrowDown");
+    // The core's order, by folder, as the picture has it.
+    same(
+      "the project after it",
+      await focus(page),
+      "row project:loontail-launcher",
+    );
+    await press(page, "ArrowRight", "ArrowDown", "Enter");
+    same(
+      "Enter",
+      await page
+        .locator("[data-chat-row][aria-current]")
+        .getAttribute("data-chat-row"),
+      "tray",
     );
     await page.locator('[data-side-row="inbox"]').focus();
-    await press(page, 'End');
-    same('End', await focus(page), 'row settings');
+    await press(page, "End");
+    same("End", await focus(page), "row settings");
     // One tab stop in the list, whatever its length.
-    const stops = await page.locator('[data-side-list] [tabindex="0"]').evaluateAll((all) => all.length);
-    same('the list’s tab stops', stops, 1);
+    const stops = await page
+      .locator('[data-side-list] [tabindex="0"]')
+      .evaluateAll((all) => all.length);
+    same("the list’s tab stops", stops, 1);
   }),
 
   // The strip.
-  'tabs-many': mock(`ref,open:done,tabs:${MANY},narrow`, (page) => pause(page, 900)),
-  'tabs-all': mock(`ref,open:done,tabs:${MANY},narrow`, async (page) => {
+  "tabs-many": mock(`ref,open:done,tabs:${MANY},narrow`, (page) =>
+    pause(page, 900),
+  ),
+  "tabs-all": mock(`ref,open:done,tabs:${MANY},narrow`, async (page) => {
     await pause(page, 900);
-    await page.locator('[data-tab-overflow]').click();
+    await page.locator("[data-tab-overflow]").click();
     await pause(page, 400);
   }),
-  'tabs-menu': mock('ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-tab-kind="file"]').click({ button: 'right' });
-    await pause(page, 400);
-  }),
-  // Every chat has its own tabs: another chat shows only its own, and the first one's come back
-  // with it; New chat shows only itself, and its close mark goes back.
-  'tabs-per-chat': checked(
-    'tabs-per-chat',
-    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
+  "tabs-menu": mock(
+    "ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml",
     async (page) => {
       await pause(page, 900);
-      const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
-      same('the open chat’s tabs', await kinds(), ['chat', 'git', 'file']);
-      await page.locator(OTHER_CHAT).first().click();
+      await page.locator('[data-tab-kind="file"]').click({ button: "right" });
+      await pause(page, 400);
+    },
+  ),
+  // Every project has its own tabs: every chat of it and its New chat show them at the head, a chat
+  // of another project shows that project's, and the first one's come back with its chats.
+  "tabs-per-project": checked(
+    "tabs-per-project",
+    "ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml",
+    async (page) => {
+      await pause(page, 900);
+      const kinds = async () =>
+        (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
+      const head = () =>
+        page.locator("[data-tab-head]").getAttribute("data-tab-id");
+      same("the project’s tabs", await kinds(), ["chat", "git", "file"]);
+      await page.locator('[data-side-list] [data-chat-row="working"]').click();
       await pause(page, 600);
-      same('another chat’s tabs', await kinds(), ['chat']);
-      await page.locator('[data-side-list] [data-chat-row="done"]').click();
-      await pause(page, 600);
-      same('the first chat’s again', await kinds(), ['chat', 'git', 'file']);
+      same("another chat of the project", await kinds(), [
+        "chat",
+        "git",
+        "file",
+      ]);
+      same(
+        "at the head",
+        await page.locator("[data-tab-head] [data-tab-avatar]").count(),
+        1,
+      );
       await page.locator('[data-side-row="new"]').click();
       await pause(page, 600);
-      same('New chat’s tabs', await kinds(), ['new']);
-      same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
+      same("its New chat", await kinds(), ["new", "git", "file"]);
+      same("New chat at the head", await head(), "new");
+      same(
+        "its close mark",
+        await page.locator('[data-tab-id="new"] [data-tab-close]').count(),
+        1,
+      );
+      // Another project: the billing chat's row is under its project, which opens first.
+      await page.locator('[data-side-row="project:billing-api"]').click();
+      await pause(page, 400);
+      await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
+      await pause(page, 600);
+      same("another project’s tabs", await kinds(), ["chat"]);
+      await page.locator('[data-side-list] [data-chat-row="done"]').click();
+      await pause(page, 600);
+      same("the first project’s again", await kinds(), ["chat", "git", "file"]);
     },
   ),
-  'tabs-other-chat': checked(
-    'tabs-other-chat',
-    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
+  "tabs-other-project": mock(
+    "ref,open:invoice,tabs:file=billing-api/README.md",
     async (page) => {
       await pause(page, 900);
-      await page.locator(OTHER_CHAT).first().click();
-      await pause(page, 900);
-      same('another chat’s tabs', (await tabIds(page)).length, 1);
     },
   ),
-  'tabs-names': mock(
-    'ref,open:done,tabs:file=atlas/crates/pty/src/lib.rs+file=atlas/crates/bridge/src/lib.rs+untitled=atlas',
+  // The head's mark in each state: the ring stands about the avatar's centre. Run them with
+  // --scale=4 (and 2) to see the gap even.
+  "tabs-heads": checked(
+    "tabs-heads",
+    "ref,open:sketch,tabs:file=atlas/README.md",
+    async (page, { out }) => {
+      await pause(page, 900);
+      await heads(page, out, ["sketch", "working", "decide", "done"]);
+      await page.locator('[data-side-row="new"]').click();
+      await pause(page, 700);
+      await page
+        .locator("[data-tab-head]")
+        .screenshot({
+          path: out("tabs-heads-new.png"),
+          animations: "disabled",
+        });
+    },
+  ),
+  "tabs-heads-failed": checked(
+    "tabs-heads-failed",
+    "sidebar-states,open:m5",
+    async (page, { out }) => {
+      await pause(page, 900);
+      await heads(page, out, ["m5"]);
+    },
+  ),
+  "tabs-names": mock(
+    "ref,open:done,tabs:file=atlas/crates/pty/src/lib.rs+file=atlas/crates/bridge/src/lib.rs+untitled=atlas",
     async (page) => {
       await pause(page, 900);
       // Unsaved text, behind another tab.
-      await page.locator('[data-untitled] .cm-content').click();
-      await page.keyboard.type('notes');
+      await page.locator("[data-untitled] .cm-content").click();
+      await page.keyboard.type("notes");
       await page.locator('[data-tab-kind="file"]').first().click();
       await pause(page, 900);
     },
   ),
-  'tabs-keys': checked(
-    'tabs-keys',
-    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+inbox',
+  "tabs-keys": checked(
+    "tabs-keys",
+    "ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+inbox",
     async (page) => {
       await pause(page, 900);
       const ids = await tabIds(page);
       same(
-        'the strip',
+        "the strip",
         ids.map((id) => id.split(/[:|]/)[0]),
-        ['chat', 'git', 'file', 'inbox'],
+        ["chat", "git", "file", "inbox"],
       );
       await page.locator('[role="tab"][tabindex="0"]').focus();
-      same('the tab stop', await focus(page), 'tab inbox');
-      await press(page, 'Home', 'ArrowRight');
-      same('Home and Right', await focus(page), `tab ${ids[1]}`);
-      same('which only moves', await activeTab(page), 'inbox');
-      await press(page, 'Enter');
-      same('Enter', await activeTab(page), ids[1]);
-      same('the temporary tab', (await tabIds(page)).includes('inbox'), false);
-      await press(page, 'End', ' ');
-      same('End and Space', await activeTab(page), ids[2]);
+      same("the tab stop", await focus(page), "tab inbox");
+      await press(page, "Home", "ArrowRight");
+      same("Home and Right", await focus(page), `tab ${ids[1]}`);
+      same("which only moves", await activeTab(page), "inbox");
+      await press(page, "Enter");
+      same("Enter", await activeTab(page), ids[1]);
+      same("the temporary tab", (await tabIds(page)).includes("inbox"), false);
+      await press(page, "End", " ");
+      same("End and Space", await activeTab(page), ids[2]);
       // The editor takes the focus when it shows.
-      await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').focus();
-      await press(page, 'Delete');
-      same('Delete', [await activeTab(page), await focus(page)], [ids[1], `tab ${ids[1]}`]);
-      await press(page, 'Shift+F10');
-      same('its menu', await page.getByRole('menuitem').allInnerTexts(), [
-        'Close',
-        'Close others',
-        'Close to the right',
+      await page
+        .locator('[data-tab-strip] [role="tab"][aria-selected="true"]')
+        .focus();
+      await press(page, "Delete");
+      same(
+        "Delete",
+        [await activeTab(page), await focus(page)],
+        [ids[1], `tab ${ids[1]}`],
+      );
+      await press(page, "Shift+F10");
+      same("its menu", await page.getByRole("menuitem").allInnerTexts(), [
+        "Close",
+        "Close others",
+        "Close to the right",
       ]);
-      await press(page, 'Escape');
-      await press(page, 'ArrowLeft');
-      await press(page, 'Shift+F10');
-      same('the chat’s menu', await page.getByRole('menuitem').count(), 0);
-      await press(page, 'Delete');
-      same('the chat’s tab stays', await tabIds(page), ids.slice(0, 2));
-      await page.locator(`[data-tab-kind="git"]`).click({ button: 'middle' });
+      await press(page, "Escape");
+      await press(page, "ArrowLeft");
+      await press(page, "Shift+F10");
+      same("the chat’s menu", await page.getByRole("menuitem").count(), 0);
+      await press(page, "Delete");
+      same("the chat’s tab stays", await tabIds(page), ids.slice(0, 2));
+      await page.locator(`[data-tab-kind="git"]`).click({ button: "middle" });
       await pause(page);
-      same('a middle click', await tabIds(page), ['chat']);
+      same("a middle click", await tabIds(page), ["chat"]);
     },
   ),
-  'tabs-drag': checked(
-    'tabs-drag',
-    'ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml',
+  "tabs-drag": checked(
+    "tabs-drag",
+    "ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml",
     async (page) => {
       await pause(page, 900);
       const ids = await tabIds(page);
@@ -324,247 +462,397 @@ export const scenes = {
       await page.mouse.move(from.x + 20, from.y + 15);
       await page.mouse.down();
       await page.mouse.move(from.x + 23, from.y + 15);
-      same('three pixels', await tabIds(page), ids);
+      same("three pixels", await tabIds(page), ids);
       await page.mouse.move(to.x + to.width / 2 + 60, to.y + 15, { steps: 12 });
       await page.mouse.move(to.x + 10, to.y + 15, { steps: 12 });
-      same('a drag', await tabIds(page), [ids[0], ids[3], ids[1], ids[2]]);
+      same("a drag", await tabIds(page), [ids[0], ids[3], ids[1], ids[2]]);
       // Not before the chat.
       await page.mouse.move(300, to.y + 15, { steps: 8 });
       await page.mouse.up();
-      same('the chat stays first', (await tabIds(page))[0], 'chat');
+      same("the chat stays first", (await tabIds(page))[0], "chat");
     },
   ),
-  'tabs-gap': checked('tabs-gap', `ref,open:done,tabs:${MANY},narrow`, async (page) => {
-    await pause(page, 900);
-    const gap = await box(page, '[data-drag-gap]');
-    if (gap.width < 56) throw new Error(`the gap that drags the window is ${gap.width} px`);
-    const plus = await box(page, '[data-measure="tab-plus"]');
-    if (plus.x + plus.width > gap.x + 1)
-      throw new Error(`the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`);
-  }),
+  // A document that is not on screen keeps no room for its close mark: under the pointer the mark
+  // shows over the end of its name, and nothing moves.
+  "tabs-hover": checked(
+    "tabs-hover",
+    "ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml",
+    async (page, { out }) => {
+      await pause(page, 900);
+      const room = (selector) =>
+        page
+          .locator(selector)
+          .evaluate((el) => getComputedStyle(el).paddingRight);
+      const git = '[data-tab-kind="git"]';
+      same(
+        "the room of the tab on screen",
+        await room('[data-tab-docs] [aria-selected="true"]'),
+        "30px",
+      );
+      same("the room of one behind it", await room(git), "10px");
+      const strip = await page
+        .locator('[data-tab-docs] [role="tab"]')
+        .evaluateAll((all) =>
+          all.map((el) => Math.round(el.getBoundingClientRect().x)),
+        );
+      const before = await box(page, git);
+      same(
+        "no mark before the pointer",
+        await page.locator(`${git} [data-tab-close]`).isVisible(),
+        false,
+      );
+      await page.locator(git).hover({ position: { x: 20, y: 20 } });
+      await pause(page, 300);
+      const mark = await box(page, `${git} [data-tab-close]`);
+      const after = await box(page, git);
+      same(
+        "the tab under the pointer",
+        [after.x, after.width],
+        [before.x, before.width],
+      );
+      same(
+        "the places of the documents",
+        await page
+          .locator('[data-tab-docs] [role="tab"]')
+          .evaluateAll((all) =>
+            all.map((el) => Math.round(el.getBoundingClientRect().x)),
+          ),
+        strip,
+      );
+      if (mark.x + mark.width > after.x + after.width - 5 || mark.x < after.x)
+        throw new Error(
+          `the mark at ${mark.x}..${mark.x + mark.width} is not at the end of ${after.x}..${after.x + after.width}`,
+        );
+      await page
+        .locator("[data-tab-docs]")
+        .screenshot({
+          path: out("tabs-hover-docs.png"),
+          animations: "disabled",
+        });
+    },
+  ),
+  "tabs-gap": checked(
+    "tabs-gap",
+    `ref,open:done,tabs:${MANY},narrow`,
+    async (page) => {
+      await pause(page, 900);
+      const gap = await box(page, "[data-drag-gap]");
+      if (gap.width < 56)
+        throw new Error(`the gap that drags the window is ${gap.width} px`);
+      const plus = await box(page, '[data-measure="tab-plus"]');
+      if (plus.x + plus.width > gap.x + 1)
+        throw new Error(
+          `the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`,
+        );
+    },
+  ),
   // A reload brings the tabs back, all but web pages.
-  'layout-reload': checked(
-    'layout-reload',
-    'ref,open:done,tabs:git=atlas+file=atlas/README.md,panel:files',
+  "layout-reload": checked(
+    "layout-reload",
+    "ref,open:done,tabs:git=atlas+file=atlas/README.md,panel:files",
     async (page) => {
       await pause(page, 900);
       const before = await tabIds(page);
       const url = new URL(page.url());
-      url.searchParams.set('devMocks', 'ref,keep-layout');
-      await page.goto(url.href, { waitUntil: 'load' });
+      url.searchParams.set("devMocks", "ref,keep-layout");
+      await page.goto(url.href, { waitUntil: "load" });
       await pause(page, 900);
-      same('the tabs after a reload', await tabIds(page), before);
+      same("the tabs after a reload", await tabIds(page), before);
     },
   ),
 
   // The + menu.
-  'plus-search': mock('ref,open:done,plus:file', async (page) => {
+  "plus-search": mock("ref,open:done,plus:file", async (page) => {
     await pause(page, 700);
-    await page.keyboard.type('res');
-    await pause(page, 700);
-  }),
-  'plus-none': mock('ref,open:done,plus:file', async (page) => {
-    await pause(page, 700);
-    await page.keyboard.type('nothing of this name');
+    await page.keyboard.type("res");
     await pause(page, 700);
   }),
-  'plus-line': mock('ref,open:done,tabs:file=atlas/README.md,plus:file', async (page) => {
+  "plus-none": mock("ref,open:done,plus:file", async (page) => {
     await pause(page, 700);
-    await page.keyboard.type(':3');
+    await page.keyboard.type("nothing of this name");
     await pause(page, 700);
   }),
-  'plus-projects': mock('ref,open:done,plus:project', (page) => pause(page, 700)),
-  'plus-no-project': mock('empty,plus:git', (page) => pause(page, 700)),
-  'plus-keys': checked('plus-keys', 'ref,open:done,tabs:git=atlas+chat', async (page) => {
-    await pause(page, 900);
-    const step = () =>
-      page
-        .locator('[data-plus-step]')
-        .getAttribute('data-plus-step')
-        .catch(() => null);
-    const row = () => page.locator('[data-pick-row][aria-selected="true"]').innerText();
-    const open = () => page.locator('[data-plus-step]').count();
-    await page.locator('[data-measure="tab-plus"]').focus();
-    await press(page, 'Enter');
-    same('the first row', [await step(), await row()], ['root', 'File']);
-    await press(page, 'ArrowUp');
-    same('around the end', await row(), 'Browser');
-    await press(page, 'ArrowDown', 'ArrowDown', 'ArrowRight');
-    same('Right at Git', await step(), 'git');
-    await press(page, 'ArrowLeft');
-    same('Left', await step(), 'root');
-    await press(page, 'Enter');
-    same('File', await step(), 'file');
-    same('its first row', (await row()).split('\n')[0], 'session.rs');
-    await press(page, 'ArrowDown');
-    same('Down from the field', (await row()).split('\n')[0], 'resize.rs');
-    await press(page, 'x', 'Backspace');
-    same('Backspace deletes first', await step(), 'file');
-    await press(page, 'Backspace');
-    same('and goes back from an empty field', await step(), 'root');
-    await press(page, 'Escape');
-    same('Esc', [await open(), await focus(page)], [0, 'Open']);
-    // The keys lead to their steps, from wherever the user is, and back.
-    await page.locator('[data-side-row="inbox"]').focus();
-    await press(page, 'Control+KeyP');
-    same('Ctrl+P', await step(), 'file');
-    await press(page, 'Escape');
-    same('back', await focus(page), 'row inbox');
-    await press(page, 'Control+KeyP');
-    await page.keyboard.type('session.rs:90');
-    await pause(page, 600);
-    await press(page, 'Enter');
-    await pause(page, 700);
-    same('a file at its line', (await activeTab(page)).split('|')[1], 'crates/runtime/src/session.rs');
-    // An HTML file is a page.
-    await press(page, 'Control+KeyP');
-    await page.keyboard.type('report');
-    await pause(page, 600);
-    await press(page, 'Enter');
-    await pause(page, 700);
-    same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
-  }),
+  "plus-line": mock(
+    "ref,open:done,tabs:file=atlas/README.md,plus:file",
+    async (page) => {
+      await pause(page, 700);
+      await page.keyboard.type(":3");
+      await pause(page, 700);
+    },
+  ),
+  "plus-projects": mock("ref,open:done,plus:project", (page) =>
+    pause(page, 700),
+  ),
+  "plus-no-project": mock("empty,plus:git", (page) => pause(page, 700)),
+  "plus-keys": checked(
+    "plus-keys",
+    "ref,open:done,tabs:git=atlas+chat",
+    async (page) => {
+      await pause(page, 900);
+      const step = () =>
+        page
+          .locator("[data-plus-step]")
+          .getAttribute("data-plus-step")
+          .catch(() => null);
+      const row = () =>
+        page.locator('[data-pick-row][aria-selected="true"]').innerText();
+      const open = () => page.locator("[data-plus-step]").count();
+      await page.locator('[data-measure="tab-plus"]').focus();
+      await press(page, "Enter");
+      same("the first row", [await step(), await row()], ["root", "File"]);
+      await press(page, "ArrowUp");
+      same("around the end", await row(), "Browser");
+      await press(page, "ArrowDown", "ArrowDown", "ArrowRight");
+      same("Right at Git", await step(), "git");
+      await press(page, "ArrowLeft");
+      same("Left", await step(), "root");
+      await press(page, "Enter");
+      same("File", await step(), "file");
+      same("its first row", (await row()).split("\n")[0], "session.rs");
+      await press(page, "ArrowDown");
+      same("Down from the field", (await row()).split("\n")[0], "resize.rs");
+      await press(page, "x", "Backspace");
+      same("Backspace deletes first", await step(), "file");
+      await press(page, "Backspace");
+      same("and goes back from an empty field", await step(), "root");
+      await press(page, "Escape");
+      same("Esc", [await open(), await focus(page)], [0, "Open"]);
+      // The keys lead to their steps, from wherever the user is, and back.
+      await page.locator('[data-side-row="inbox"]').focus();
+      await press(page, "Control+KeyP");
+      same("Ctrl+P", await step(), "file");
+      await press(page, "Escape");
+      same("back", await focus(page), "row inbox");
+      await press(page, "Control+KeyP");
+      await page.keyboard.type("session.rs:90");
+      await pause(page, 600);
+      await press(page, "Enter");
+      await pause(page, 700);
+      same(
+        "a file at its line",
+        (await activeTab(page)).split("|")[1],
+        "crates/runtime/src/session.rs",
+      );
+      // An HTML file is a page.
+      await press(page, "Control+KeyP");
+      await page.keyboard.type("report");
+      await pause(page, 600);
+      await press(page, "Enter");
+      await pause(page, 700);
+      same("an HTML file", (await activeTab(page)).split(":")[0], "browser");
+    },
+  ),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
-  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
-    await pause(page, 900);
-    await press(page, 'Control+Shift+KeyG');
-    same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');
-    await press(page, 'Control+Shift+KeyG');
-    same('and back', await activeTab(page), 'chat');
-    // Again after the list could not be read.
-    await pause(page, 500);
-    await press(page, 'Control+Shift+KeyG');
-    same('after a failure', await activeTab(page), 'git:atlas');
-    same('with one action', await page.getByRole('button', { name: 'Try again' }).count(), 1);
-  }),
+  "git-first-press": checked(
+    "git-first-press",
+    "ref,open:done,git-unreadable",
+    async (page) => {
+      await pause(page, 900);
+      await press(page, "Control+Shift+KeyG");
+      same("Ctrl+Shift+G", await activeTab(page), "git:atlas");
+      await press(page, "Control+Shift+KeyG");
+      same("and back", await activeTab(page), "chat");
+      // Again after the list could not be read.
+      await pause(page, 500);
+      await press(page, "Control+Shift+KeyG");
+      same("after a failure", await activeTab(page), "git:atlas");
+      same(
+        "with one action",
+        await page.getByRole("button", { name: "Try again" }).count(),
+        1,
+      );
+    },
+  ),
 
   // The right panel.
-  'panel-narrow': mock('demo,open:m1,panel:files,narrow', (page) => pause(page, 900)),
-  'panel-corner': checked('panel-corner', 'ref,open:done', async (page) => {
+  "panel-narrow": mock("demo,open:m1,panel:files,narrow", (page) =>
+    pause(page, 900),
+  ),
+  "panel-corner": checked("panel-corner", "ref,open:done", async (page) => {
     await pause(page, 900);
     const button = '[data-panel-button="context"]';
     const before = await box(page, button);
     const { width } = page.viewportSize() ?? {
       width: await page.evaluate(() => innerWidth),
     };
-    same('from the edge', Math.round(width - before.x - before.width), 8);
+    same("from the edge", Math.round(width - before.x - before.width), 8);
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
-    same('with a panel', await box(page, button), before);
-    same('the focus', await focus(page), 'panel files');
+    same("with a panel", await box(page, button), before);
+    same("the focus", await focus(page), "panel files");
     await page.locator('[data-panel-button="context"]').click();
     await pause(page, 300);
-    same('another panel', await box(page, button), before);
+    same("another panel", await box(page, button), before);
     await page.locator('[data-panel] [role="tab"]').first().focus();
-    await press(page, 'Escape');
-    same('Esc', [await focus(page), await page.locator('[data-panel]').count()], ['panel context', 1]);
-    await press(page, 'Enter');
-    same('closed', [await page.locator('[data-panel]').count(), await focus(page)], [0, 'panel context']);
-    same('without a panel', await box(page, button), before);
-    await press(page, 'Control+Alt+KeyB');
-    same('Ctrl+Alt+B', await page.locator('[data-panel]').getAttribute('data-panel'), 'context');
-    // Git has none; a command that opens one goes to a tab that has.
-    await press(page, 'Control+Shift+KeyG');
-    same('beside Git', await page.locator('[data-panel]').count(), 0);
-    await press(page, 'Control+Shift+KeyE');
+    await press(page, "Escape");
     same(
-      'a panel from Git',
-      [await activeTab(page), await page.locator('[data-panel]').getAttribute('data-panel')],
-      ['chat', 'files'],
+      "Esc",
+      [await focus(page), await page.locator("[data-panel]").count()],
+      ["panel context", 1],
+    );
+    await press(page, "Enter");
+    same(
+      "closed",
+      [await page.locator("[data-panel]").count(), await focus(page)],
+      [0, "panel context"],
+    );
+    same("without a panel", await box(page, button), before);
+    await press(page, "Control+Alt+KeyB");
+    same(
+      "Ctrl+Alt+B",
+      await page.locator("[data-panel]").getAttribute("data-panel"),
+      "context",
+    );
+    // Git has none; a command that opens one goes to a tab that has.
+    await press(page, "Control+Shift+KeyG");
+    same("beside Git", await page.locator("[data-panel]").count(), 0);
+    await press(page, "Control+Shift+KeyE");
+    same(
+      "a panel from Git",
+      [
+        await activeTab(page),
+        await page.locator("[data-panel]").getAttribute("data-panel"),
+      ],
+      ["chat", "files"],
     );
   }),
-  'panel-floats': checked('panel-floats', 'ref,open:done,narrow', async (page) => {
-    await pause(page, 900);
-    const header = await box(page, '[data-header]');
-    await page.locator('[data-panel-button="files"]').click();
-    await pause(page, 300);
-    same('it floats', await page.locator('[data-panel-floating]').count(), 1);
-    same('the tab keeps its width', await box(page, '[data-header]'), header);
-    await page.mouse.click(400, 300);
-    await pause(page, 300);
-    same('a click outside', await page.locator('[data-panel]').count(), 0);
-    await page.locator('[data-panel-button="files"]').click();
-    await pause(page, 300);
-    await press(page, 'Escape');
-    same('Esc', [await page.locator('[data-panel]').count(), await focus(page)], [0, 'panel files']);
-    await press(page, 'Enter');
-    same('open again', await page.locator('[data-panel-floating]').count(), 1);
-  }),
+  "panel-floats": checked(
+    "panel-floats",
+    "ref,open:done,narrow",
+    async (page) => {
+      await pause(page, 900);
+      const header = await box(page, "[data-header]");
+      await page.locator('[data-panel-button="files"]').click();
+      await pause(page, 300);
+      same("it floats", await page.locator("[data-panel-floating]").count(), 1);
+      same("the tab keeps its width", await box(page, "[data-header]"), header);
+      await page.mouse.click(400, 300);
+      await pause(page, 300);
+      same("a click outside", await page.locator("[data-panel]").count(), 0);
+      await page.locator('[data-panel-button="files"]').click();
+      await pause(page, 300);
+      await press(page, "Escape");
+      same(
+        "Esc",
+        [await page.locator("[data-panel]").count(), await focus(page)],
+        [0, "panel files"],
+      );
+      await press(page, "Enter");
+      same(
+        "open again",
+        await page.locator("[data-panel-floating]").count(),
+        1,
+      );
+    },
+  ),
   // A page beside the chat, and what is too narrow for both.
-  beside: mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) => pause(page, 1200)),
-  'beside-narrow': mock('ref,open:done,tabs:browser=localhost:5173,split,narrow', (page) =>
-    pause(page, 1200),
+  beside: mock(
+    "ref,open:done,tabs:git=atlas+browser=localhost:5173,split",
+    (page) => pause(page, 1200),
+  ),
+  "beside-narrow": mock(
+    "ref,open:done,tabs:browser=localhost:5173,split,narrow",
+    (page) => pause(page, 1200),
   ),
 
   // Ctrl+J and a row of the Inbox open a chat for its card, which takes the focus.
-  'needs-you-next': mock('ref,open:done,tabs:git=atlas+chat', async (page) => {
+  "needs-you-next": mock("ref,open:done,tabs:git=atlas+chat", async (page) => {
     await pause(page, 900);
     const seen = [];
     for (let i = 0; i < 3; i++) {
-      await page.keyboard.press('Control+KeyJ');
+      await page.keyboard.press("Control+KeyJ");
       await expectFocusInCard(page, `press ${i + 1}`);
       seen.push(await shownChat(page));
     }
     if (seen[0] === seen[1] || seen[0] !== seen[2])
-      throw new Error(`Ctrl+J goes through the waiting chats, around the end: ${seen.join(', ')}`);
+      throw new Error(
+        `Ctrl+J goes through the waiting chats, around the end: ${seen.join(", ")}`,
+      );
     // Pressed on another tab, for the chat that is open already.
     await page.locator('[data-tab-kind="git"]').click();
-    await page.keyboard.press('Control+KeyJ');
-    await expectFocusInCard(page, 'from the Git tab');
-    for (const id of ['decide', 'invoice', 'invoice']) {
-      await page.getByRole('button', { name: /^Inbox/ }).click();
+    await page.keyboard.press("Control+KeyJ");
+    await expectFocusInCard(page, "from the Git tab");
+    for (const id of ["decide", "invoice", "invoice"]) {
+      await page.getByRole("button", { name: /^Inbox/ }).click();
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
     // A chat that is opened to write in has its composer.
     await page.locator('[data-chat-row="done"]').click();
     await pause(page, 700);
-    if (!(await page.evaluate(() => document.activeElement?.matches('textarea'))))
-      throw new Error('the composer of a chat the user opened has no focus');
-    await page.keyboard.press('Control+KeyJ');
-    await expectFocusInCard(page, 'the last press');
+    if (
+      !(await page.evaluate(() => document.activeElement?.matches("textarea")))
+    )
+      throw new Error("the composer of a chat the user opened has no focus");
+    await page.keyboard.press("Control+KeyJ");
+    await expectFocusInCard(page, "the last press");
   }),
   // The chats and projects cannot be read at the start: "Try again" brings back them and the tabs.
-  'start-failed': mock('ref,open:done,tabs:git=atlas+file=atlas/README.md', async (page, { shot }) => {
-    await pause(page, 900);
-    const before = await tabIds(page);
-    const url = new URL(page.url());
-    url.searchParams.set('devMocks', 'ref,keep-layout,lists-locked');
-    await page.goto(url.href, { waitUntil: 'load' });
-    await page.locator('[data-side-failed]').waitFor({ timeout: 10_000 });
-    await pause(page, 900);
-    await shot('start-failed-home');
-    await page.getByRole('button', { name: /^Inbox/ }).click();
-    await pause(page, 400);
-    await shot('start-failed-inbox');
-    await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();
-    await page.locator('[data-chat-row="done"]').waitFor({ timeout: 10_000 });
-    await pause(page, 900);
-    if ((await page.locator('[data-inbox] [role="alert"], [data-side-failed]').count()) > 0)
-      throw new Error('what was read still shows as failed');
-    if ((await page.locator('[data-inbox-row]').count()) === 0)
-      throw new Error('the Inbox has no rows after the retry');
-    const after = (await tabIds(page)).filter((id) => id !== 'inbox');
-    if (before.join() !== after.join())
-      throw new Error(`the tabs after the retry: ${after.join(', ')}, not ${before.join(', ')}`);
-  }),
+  "start-failed": mock(
+    "ref,open:done,tabs:git=atlas+file=atlas/README.md",
+    async (page, { shot }) => {
+      await pause(page, 900);
+      const before = await tabIds(page);
+      const url = new URL(page.url());
+      url.searchParams.set("devMocks", "ref,keep-layout,lists-locked");
+      await page.goto(url.href, { waitUntil: "load" });
+      await page.locator("[data-side-failed]").waitFor({ timeout: 10_000 });
+      await pause(page, 900);
+      await shot("start-failed-home");
+      await page.getByRole("button", { name: /^Inbox/ }).click();
+      await pause(page, 400);
+      await shot("start-failed-inbox");
+      await page
+        .locator("[data-inbox]")
+        .getByRole("button", { name: "Try again" })
+        .click();
+      await page.locator('[data-chat-row="done"]').waitFor({ timeout: 10_000 });
+      await pause(page, 900);
+      if (
+        (await page
+          .locator('[data-inbox] [role="alert"], [data-side-failed]')
+          .count()) > 0
+      )
+        throw new Error("what was read still shows as failed");
+      if ((await page.locator("[data-inbox-row]").count()) === 0)
+        throw new Error("the Inbox has no rows after the retry");
+      const after = (await tabIds(page)).filter((id) => id !== "inbox");
+      if (before.join() !== after.join())
+        throw new Error(
+          `the tabs after the retry: ${after.join(", ")}, not ${before.join(", ")}`,
+        );
+    },
+  ),
 
   // Nothing yet: no account, no project, no chat.
-  'empty-mocks': mock('empty', (page) => pause(page, 300)),
+  "empty-mocks": mock("empty", (page) => pause(page, 300)),
   // Every problem the core can name: the strip over the content, the rest in Settings › About.
-  problems: mock('demo,problems', (page) => pause(page, 600)),
-  'problems-about': mock('demo,problems,settings:about', (page) => pause(page, 900)),
+  problems: mock("demo,problems", (page) => pause(page, 600)),
+  "problems-about": mock("demo,problems,settings:about", (page) =>
+    pause(page, 900),
+  ),
 
   // 60 projects with 2,000 chats (acceptance: the side bar and a tab switch under 50 ms).
-  'shell-perf': checked('shell-perf', 'many,open:many-0,tabs:git=many0+git=many1+chat', async (page) => {
-    await pause(page, 1500);
-    const rows = await page.locator('[data-chat-row]').count();
-    const toggle = '[data-measure="title-toggle"]';
-    const side = await cost(page, toggle, toggle);
-    const tab = await cost(page, '[data-tab-id="chat"]', '[data-tab-id="git:many0"]');
-    console.log(
-      `ui-snapshot: shell-perf: side bar ${side.toFixed(1)} ms (${rows} chats), tab ${tab.toFixed(1)} ms`,
-    );
-    if (side > 50 || tab > 50) throw new Error(`side bar ${side.toFixed(1)} ms, tab ${tab.toFixed(1)} ms`);
-  }),
+  "shell-perf": checked(
+    "shell-perf",
+    "many,open:many-0,tabs:git=many0+git=many1+chat",
+    async (page) => {
+      await pause(page, 1500);
+      const rows = await page.locator("[data-chat-row]").count();
+      const toggle = '[data-measure="title-toggle"]';
+      const side = await cost(page, toggle, toggle);
+      const tab = await cost(
+        page,
+        '[data-tab-id="chat"]',
+        '[data-tab-id="git:many0"]',
+      );
+      console.log(
+        `ui-snapshot: shell-perf: side bar ${side.toFixed(1)} ms (${rows} chats), tab ${tab.toFixed(1)} ms`,
+      );
+      if (side > 50 || tab > 50)
+        throw new Error(
+          `side bar ${side.toFixed(1)} ms, tab ${tab.toFixed(1)} ms`,
+        );
+    },
+  ),
 };

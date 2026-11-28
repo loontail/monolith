@@ -590,7 +590,7 @@ export class Buffer implements BufferHandle {
     this.#savedBreaks = savedBreaks;
     this.store.drafts.drop(doc);
     // The file is open in another tab already: that one shows it (among these tabs, also when it
-    // was among another chat's only), this one goes.
+    // was only in another project's set), this one goes.
     const known = layout.allTabs.find((t) => t.id === id);
     if (known) {
       this.#refreshDirty();

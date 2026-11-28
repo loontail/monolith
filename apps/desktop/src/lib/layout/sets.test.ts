@@ -3,26 +3,29 @@ import {
   allTabs,
   chatBefore,
   closeNewSet,
-  dropChatSet,
   emptySets,
   everySet,
   leaveChatSet,
   MAX_STORED_SETS,
+  mergeSets,
   newClosable,
   restoreSets,
+  retireSet,
+  SETS_KEY,
   setOf,
   showChatSet,
   showNewSet,
-  startChatSet,
   storableSets,
   strangersOfSets,
   withShown,
+  type SetsKnown,
   type TabSets,
 } from './sets';
 import {
   CHAT_TAB,
   closeTabs,
   docId,
+  emptyStrip,
   gitId,
   INBOX_TAB,
   neighbour,
@@ -35,6 +38,10 @@ import {
 } from './strip';
 
 const P = 'p1';
+const Q = 'p2';
+/** The chats of the tests and their projects: m1, m2 and m3 in p1, n1 in p2. */
+const PROJECT_OF: Record<string, string> = { m1: P, m2: P, m3: P, n1: Q, m9: P };
+const projectOf = (id: string) => PROJECT_OF[id] ?? null;
 const file = (path: string, project = P): TabRef => {
   const target = { scope: { kind: 'project' as const, id: project }, base: `C:\\src\\${project}`, path };
   return { id: targetId('file', target), kind: 'file', title: path, projectId: project, target };
@@ -45,11 +52,14 @@ const doc = (chatId: string): TabRef => ({
   id: docId(chatId, 'plan'),
   kind: 'doc',
   title: 'Plan',
-  projectId: P,
+  projectId: projectOf(chatId),
   chatId,
 });
 const keep = { keep: true };
 
+/** Opens chat `id` in its project's set. */
+const chat = (sets: TabSets, id: string, options?: { stay?: boolean }) =>
+  showChatSet(sets, id, projectOf(id), options);
 /** The tabs on screen by short names: the kind for tabs without a title. */
 const names = (sets: TabSets) => tabsOf(sets.shown).map((t) => t.title || t.kind);
 /** Opens tabs in the set on screen. */
@@ -60,211 +70,307 @@ const opened = (sets: TabSets, ...tabs: TabRef[]): TabSets =>
   );
 /** What the model promises about all sets. */
 function sound(sets: TabSets): TabSets {
-  const keys = [sets.shown, ...sets.parked].map((s) => s.chatId);
-  expect(new Set(keys).size, 'one set per chat, and one of New chat').toBe(keys.length);
+  const keys = [sets.shown, ...sets.parked].map((s) => s.projectId);
+  expect(new Set(keys).size, 'one set per project').toBe(keys.length);
   for (const s of sets.parked) expect(s.temp, 'Inbox shows only over the set on screen').toBeNull();
+  for (const s of [sets.shown, ...sets.parked])
+    if (s.chatId !== null) expect(projectOf(s.chatId), 'a head is a chat of its project').toBe(s.projectId);
   return sets;
 }
 
-describe('every chat has its own tabs', () => {
-  it('a chat opened shows only its own tabs; going back brings them as they were left', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'), git(P));
+describe('every project has its own tabs', () => {
+  it('every chat of a project shows the same tabs; another project’s chat shows that project’s', () => {
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'), git(P));
     expect(names(sets)).toEqual(['chat', 'a.rs', 'git']);
-    sets = sound(showChatSet(sets, 'm2'));
+    sets = sound(chat(sets, 'm2'));
+    expect(names(sets)).toEqual(['chat', 'a.rs', 'git']);
+    expect(sets.shown).toMatchObject({ projectId: P, chatId: 'm2', active: CHAT_TAB });
+    sets = sound(chat(sets, 'n1'));
     expect(names(sets)).toEqual(['chat']);
-    expect(sets.shown.chatId).toBe('m2');
-    sets = opened(sets, file('b.rs'));
-    sets = sound(showChatSet(sets, 'm1'));
+    sets = opened(sets, file('b.rs', Q));
+    sets = sound(chat(sets, 'm1'));
     expect(names(sets)).toEqual(['chat', 'a.rs', 'git']);
-    // The user asked for the chat: its tab is on screen, the others wait by recency.
+    expect(sets.shown.chatId).toBe('m1');
+    // The user asked for the chat: its tab is on screen, the others by recency.
     expect(sets.shown.active).toBe(CHAT_TAB);
     expect(neighbour(sets.shown, 1, 'recent')).toBe(gitId(P));
-    expect(names(sound(showChatSet(sets, 'm2')))).toEqual(['chat', 'b.rs']);
+    expect(names(sound(chat(sets, 'n1')))).toEqual(['chat', 'b.rs']);
   });
 
-  it('the chat on screen comes to its tab, or stays beside a page', () => {
-    const sets = opened(showChatSet(emptySets(), 'm1'), web(1));
+  it('the head on screen comes to its tab, or stays beside a page', () => {
+    const sets = opened(chat(emptySets(), 'm1'), web(1));
     expect(sets.shown.active).toBe('browser:1');
-    expect(showChatSet(sets, 'm1', { stay: true })).toBe(sets);
-    expect(showChatSet(sets, 'm1').shown.active).toBe(CHAT_TAB);
-    // Another chat is its own set, whatever stood beside the page.
-    expect(names(showChatSet(sets, 'm2', { stay: true }))).toEqual(['chat']);
+    expect(chat(sets, 'm1', { stay: true })).toBe(sets);
+    expect(chat(sets, 'm1').shown.active).toBe(CHAT_TAB);
+    // Another chat comes on screen, whatever stood beside the page.
+    expect(chat(sets, 'm2', { stay: true }).shown).toMatchObject({ chatId: 'm2', active: CHAT_TAB });
   });
 
-  it('New chat starts with only its own tab, and what was opened in it starts the chat', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'));
-    sets = sound(showNewSet(sets));
-    expect(names(sets)).toEqual(['new']);
+  it('New chat of a project is the head of the project’s tabs; the chat it starts takes its place', () => {
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'));
+    sets = sound(showNewSet(sets, P));
+    expect(names(sets)).toEqual(['new', 'a.rs']);
     expect(sets.shown.active).toBe(NEW_TAB);
     sets = opened(sets, file('notes.md'));
-    sets = sound(startChatSet(sets, 'm2'));
-    expect(names(sets)).toEqual(['chat', 'notes.md']);
+    sets = sound(chat(sets, 'm2'));
+    expect(names(sets)).toEqual(['chat', 'a.rs', 'notes.md']);
     expect(sets.shown).toMatchObject({ chatId: 'm2', active: CHAT_TAB });
-    // The next New chat starts fresh.
-    expect(names(showNewSet(sets))).toEqual(['new']);
-  });
-
-  it('a chat New chat started while another set shows takes New chat’s tabs', () => {
-    let sets = opened(showNewSet(emptySets()), file('notes.md'));
-    // The trust gate asked, and the user went to another chat meanwhile.
-    sets = showChatSet(sets, 'm1');
-    sets = sound(startChatSet(sets, 'm2'));
-    expect(names(sets)).toEqual(['chat', 'notes.md']);
-    expect(setOf(sets, null)).toBeUndefined();
-    expect(setOf(sets, 'm1')).toBeDefined();
-    // Without New chat's set (a fork, a hand-off) the chat starts with its own tab only.
-    expect(names(startChatSet(sets, 'm3'))).toEqual(['chat']);
-    // One that has a set already is only shown.
-    expect(names(startChatSet(showNewSet(sets), 'm2'))).toEqual(['chat', 'notes.md']);
+    // New chat of another project has that project's tabs.
+    expect(names(showNewSet(sets, Q))).toEqual(['new']);
+    expect(names(showNewSet(chat(sets, 'n1'), P))).toEqual(['new', 'a.rs', 'notes.md']);
   });
 
   it('Inbox shows over the set on screen and stays behind when the set changes', () => {
-    const chat = showChatSet(emptySets(), 'm1');
-    let sets = withShown(chat, showTemp(chat.shown, 'inbox'));
+    const one = chat(emptySets(), 'm1');
+    let sets = withShown(one, showTemp(one.shown, 'inbox'));
     expect(tabsOf(sets.shown).map((t) => t.id)).toEqual([CHAT_TAB, INBOX_TAB]);
-    sets = sound(showChatSet(sets, 'm2'));
-    expect(setOf(sets, 'm1')).toMatchObject({ temp: null, active: CHAT_TAB });
+    sets = sound(chat(sets, 'n1'));
+    expect(setOf(sets, P)).toMatchObject({ temp: null, active: CHAT_TAB });
   });
 
   it('a tab can be open in several sets, and is one tab of the window', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'), web(1));
-    sets = opened(showChatSet(sets, 'm2'), file('a.rs'), file('b.rs'));
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'), web(1));
+    sets = opened(chat(sets, 'n1'), file('a.rs'), file('b.rs', Q));
     expect(allTabs(sets).map((t) => t.title || t.id)).toEqual(['a.rs', 'b.rs', 'browser:1']);
     const closed = everySet(sets, (s) => closeTabs(s, ['browser:1']));
     expect(allTabs(closed).map((t) => t.title)).toEqual(['a.rs', 'b.rs']);
     expect(everySet(sets, (s) => s)).toBe(sets);
   });
+
+  it('the set of no project hands its tabs to the first project that comes', () => {
+    let sets = opened(showNewSet(emptySets(), null), web(1));
+    expect(sets.shown.projectId).toBeNull();
+    sets = sound(showNewSet(sets, P));
+    expect(names(sets)).toEqual(['new', 'browser']);
+    expect(setOf(sets, null)).toBeUndefined();
+    // Without tabs of its own it never waits.
+    expect(chat(emptySets(), 'm1').parked).toEqual([]);
+  });
 });
 
 describe('closing New chat', () => {
-  it('goes back to the chat before it; New chat’s tabs wait for it', () => {
+  it('goes back to the chat before it, in its project’s tabs as they were left', () => {
     expect(newClosable(emptySets())).toBe(false);
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'));
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'));
     expect(newClosable(sets)).toBe(false);
-    sets = opened(showNewSet(sets), file('notes.md'));
+    sets = opened(showNewSet(sets, Q), file('notes.md', Q));
     expect(newClosable(sets)).toBe(true);
     expect(chatBefore(sets)).toBe('m1');
-    sets = sound(closeNewSet(sets));
+    sets = sound(closeNewSet(sets, projectOf));
     expect(names(sets)).toEqual(['chat', 'a.rs']);
     // Back where the user was.
     expect(sets.shown.active).toBe(file('a.rs').id);
-    expect(closeNewSet(sets)).toBe(sets);
-    expect(names(showNewSet(sets))).toEqual(['new', 'notes.md']);
-    // Never to a chat the window left: to the one before it, or nowhere.
-    const two = showNewSet(showChatSet(showChatSet(emptySets(), 'm2'), 'm1'));
+    expect(closeNewSet(sets, projectOf)).toBe(sets);
+    expect(names(showNewSet(sets, Q))).toEqual(['new', 'notes.md']);
+    // In the same project the chat takes New chat's place again, and the tab that showed shows.
+    const same = sound(closeNewSet(showNewSet(chat(emptySets(), 'm1'), P), projectOf));
+    expect(same.shown).toMatchObject({ chatId: 'm1', active: CHAT_TAB });
+    const onFile = opened(chat(emptySets(), 'm1'), file('a.rs'));
+    const shownBefore = sound(closeNewSet(showNewSet(onFile, P), projectOf));
+    expect(shownBefore.shown).toMatchObject({ chatId: 'm1', active: file('a.rs').id });
+    // Over Inbox: the tab Inbox returns to.
+    const inbox = withShown(onFile, showTemp(onFile.shown, 'inbox'));
+    expect(showNewSet(inbox, P).before).toEqual({ chatId: 'm1', tab: file('a.rs').id });
+    // New chat moved to another project still goes back to the chat before it.
+    expect(chatBefore(showNewSet(showNewSet(chat(emptySets(), 'm1'), P), Q))).toBe('m1');
+    // Never to a chat the window left.
     const left = (id: string) => id === 'm1';
-    expect(chatBefore(two, left)).toBe('m2');
-    expect(closeNewSet(two, left).shown.chatId).toBe('m2');
-    expect(newClosable(showNewSet(showChatSet(emptySets(), 'm1')), left)).toBe(false);
+    expect(newClosable(showNewSet(chat(emptySets(), 'm1'), P), left)).toBe(false);
   });
 });
 
 describe('a chat that leaves', () => {
-  it('archived or deleted, on screen: New chat takes its place, its set waits without documents', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'), doc('m1'));
-    sets = opened(showChatSet(sets, 'm2'), doc('m1'));
-    sets = sound(leaveChatSet(showChatSet(sets, 'm1'), 'm1'));
-    expect(names(sets)).toEqual(['new']);
-    expect(setOf(sets, 'm2')?.open).toEqual([]);
-    // The Undo of an archive opens it again, with its tabs.
-    expect(names(showChatSet(sets, 'm1'))).toEqual(['chat', 'a.rs']);
-    // One that is not on screen only loses its documents.
-    const other = leaveChatSet(opened(showChatSet(emptySets(), 'm2'), doc('m1')), 'm1');
-    expect(names(other)).toEqual(['chat']);
-  });
-
-  it('gone: its set goes, and tabs with unsaved edits wait in New chat’s', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'), file('b.rs'), git(P));
-    sets = showChatSet(sets, 'm2');
-    const unsaved = (id: string) => id === file('b.rs').id;
-    let next = sound(dropChatSet(sets, 'm1', unsaved));
-    expect(setOf(next, 'm1')).toBeUndefined();
-    expect(names(next)).toEqual(['chat']);
-    expect(tabsOf(setOf(next, null) ?? next.shown).map((t) => t.title || t.kind)).toEqual(['new', 'b.rs']);
-    expect(allTabs(next).map((t) => t.title)).toEqual(['b.rs']);
-    // On screen: New chat shows, with them.
-    next = sound(dropChatSet(showChatSet(sets, 'm1'), 'm1', unsaved));
-    expect(names(next)).toEqual(['new', 'b.rs']);
-    expect(next.shown.active).toBe(NEW_TAB);
-    // Nothing unsaved: nothing waits.
-    expect(
-      setOf(
-        dropChatSet(sets, 'm1', () => false),
-        null,
-      )?.open,
-    ).toEqual([]);
-    expect(names(dropChatSet(showChatSet(emptySets(), 'm1'), 'm1', () => true))).toEqual(['new']);
-    expect(dropChatSet(sets, 'm9', () => false)).toBe(sets);
+  it('archived or deleted: New chat takes its place at the head, the project’s tabs stay', () => {
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'), doc('m1'));
+    sets = sound(leaveChatSet(sets, 'm1'));
+    expect(names(sets)).toEqual(['new', 'a.rs']);
+    // It was on screen (its document was): New chat is.
+    expect(sets.shown.active).toBe(NEW_TAB);
+    // The Undo of an archive opens it again, with the project's tabs.
+    expect(names(chat(sets, 'm1'))).toEqual(['chat', 'a.rs']);
+    // One that is the head of a waiting set gives New chat its place there.
+    const other = leaveChatSet(chat(opened(chat(emptySets(), 'm1'), doc('m1')), 'n1'), 'm1');
+    expect(setOf(other, P)).toMatchObject({ chatId: null, open: [] });
+    expect(other.shown.chatId).toBe('n1');
+    // The project's tab on screen stays on screen.
+    const file1 = leaveChatSet(opened(chat(emptySets(), 'm1'), file('a.rs')), 'm1');
+    expect(file1.shown.active).toBe(file('a.rs').id);
+    expect(leaveChatSet(file1, 'm7')).toBe(file1);
   });
 
   it('is known of every set, and of the tabs every set holds', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs', 'p2'));
-    sets = opened(showChatSet(sets, 'm2'), doc('m3'));
-    expect(strangersOfSets(sets, { chats: ['m2'], projects: ['p1'] })).toEqual({
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs', 'p3'));
+    sets = opened(chat(sets, 'n1'), doc('m3'));
+    expect(strangersOfSets(sets, { chats: ['n1'], projects: [P] })).toEqual({
       chats: ['m3', 'm1'],
-      projects: ['p2'],
+      projects: [Q, 'p3'],
     });
   });
 });
 
-describe('storage', () => {
-  const known = { chats: ['m1', 'm2', 'm3'], projects: [P] };
-  const round = (sets: TabSets) => restoreSets(JSON.parse(JSON.stringify(storableSets(sets))), known);
+describe('a project that is gone', () => {
+  it('takes its set along; only what stays of it joins the set on screen', () => {
+    let sets = opened(chat(emptySets(), 'n1'), file('kept.rs', Q), file('old.rs', Q), git(P), web(1));
+    sets = withShown(sets, closeTabs(sets.shown, [file('old.rs', Q).id]));
+    sets = opened(chat(sets, 'm1'), file('a.rs'));
+    // The edits the user keeps; Git of another project, a page and a clean file close.
+    const stays = (t: TabRef) => t.id === file('kept.rs', Q).id;
+    let next = sound(retireSet(sets, Q, P, stays));
+    expect(setOf(next, Q)).toBeUndefined();
+    expect(names(next)).toEqual(['chat', 'a.rs', 'kept.rs']);
+    expect(allTabs(next).map((t) => t.title)).toEqual(['a.rs', 'kept.rs']);
+    // Its closed tabs go with it.
+    expect(next.shown.closed).toEqual([]);
+    // On screen: New chat of the project that takes its place.
+    const there = chat(sets, 'n1');
+    next = sound(retireSet(withShown(there, showTemp(there.shown, 'inbox')), Q, P, stays));
+    expect(next.shown).toMatchObject({ projectId: P, chatId: null, active: NEW_TAB });
+    expect(names(next)).toEqual(['new', 'a.rs', 'kept.rs']);
+    expect(retireSet(sets, 'p9', P, stays)).toBe(sets);
+  });
+});
 
-  it('brings every set back, the one on screen on screen', () => {
-    let sets = opened(showChatSet(emptySets(), 'm1'), file('a.rs'));
-    sets = opened(showNewSet(sets), file('notes.md'));
-    sets = opened(showChatSet(sets, 'm2'), git(P));
+describe('merging sets', () => {
+  it('the leading set keeps its head, its order and its tab on screen; each tab is there once', () => {
+    let into = openTab(openTab(emptyStrip(P), file('a.rs'), keep), file('p.rs'));
+    into = { ...into, chatId: 'm1', active: CHAT_TAB, recent: [CHAT_TAB, file('p.rs').id, file('a.rs').id] };
+    let from = openTab(openTab(openTab(emptyStrip(P), file('b.rs'), keep), file('a.rs'), keep), file('q.rs'));
+    from = closeTabs(openTab(from, file('c.rs'), keep), [file('c.rs').id]);
+    const merged = mergeSets(into, from);
+    expect(tabsOf(merged).map((t) => t.title || t.kind)).toEqual(['chat', 'a.rs', 'p.rs', 'b.rs', 'q.rs']);
+    expect(merged.chatId).toBe('m1');
+    expect(merged.active).toBe(CHAT_TAB);
+    // One preview: the leading set's.
+    expect(merged.open.filter((t) => t.preview).map((t) => t.title)).toEqual(['p.rs']);
+    expect(new Set(merged.recent)).toEqual(new Set(tabsOf(merged).map((t) => t.id)));
+    expect(merged.recent).toHaveLength(5);
+    expect(merged.closed.map((t) => t.title)).toEqual(['c.rs']);
+    expect(mergeSets(into, emptyStrip(P))).toBe(into);
+  });
+});
+
+describe('storage', () => {
+  const known: SetsKnown = { chats: ['m1', 'm2', 'm3', 'n1'], projects: [P, Q], projectOf, composer: P };
+  const round = (sets: TabSets, k = known) =>
+    restoreSets(JSON.parse(JSON.stringify({ [SETS_KEY]: storableSets(sets) })), k);
+
+  it('brings every project’s set back with its head, the one on screen on screen', () => {
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'));
+    sets = opened(showNewSet(sets, Q), file('notes.md', Q));
     const back = sound(round(sets));
-    expect(names(back)).toEqual(['chat', 'git']);
-    expect(back.shown.chatId).toBe('m2');
-    expect(names(showChatSet(back, 'm1'))).toEqual(['chat', 'a.rs']);
-    expect(names(showNewSet(back))).toEqual(['new', 'notes.md']);
+    expect(names(back)).toEqual(['new', 'notes.md']);
+    expect(back.shown.projectId).toBe(Q);
+    expect(chatBefore(back)).toBe('m1');
+    expect(setOf(back, P)).toMatchObject({ chatId: 'm1' });
+    expect(names(chat(back, 'm2'))).toEqual(['chat', 'a.rs']);
   });
 
   it('keeps only sets with tabs of their own, and the most recent ones', () => {
-    let sets = showChatSet(emptySets(), 'm1');
-    sets = opened(showChatSet(sets, 'm2'), web(1));
-    sets = showChatSet(sets, 'm3');
-    expect(storableSets(sets).sets).toEqual([]);
+    let sets = chat(emptySets(), 'm1');
+    sets = chat(sets, 'n1');
+    expect(storableSets(sets).sets.map((s) => s.projectId)).toEqual([Q]);
     let many = emptySets();
-    for (let i = 0; i < MAX_STORED_SETS + 5; i++) many = opened(showChatSet(many, `c${i}`), file('a.rs'));
-    expect(storableSets(many).sets).toHaveLength(MAX_STORED_SETS);
-    expect(storableSets(many).sets[0]?.chatId).toBe(`c${MAX_STORED_SETS + 3}`);
+    for (let i = 0; i < MAX_STORED_SETS + 5; i++) many = opened(showNewSet(many, `x${i}`), file('a.rs'));
+    const kept = storableSets(many).sets;
+    expect(kept).toHaveLength(MAX_STORED_SETS + 1);
+    expect(kept[1]?.projectId).toBe(`x${MAX_STORED_SETS + 3}`);
   });
 
-  it('reads the one strip an earlier version kept as the set on screen', () => {
-    const old = { chatId: 'm1', open: [file('a.rs')], active: file('a.rs').id, recent: [] };
-    const back = sound(restoreSets(old, known));
-    expect(names(back)).toEqual(['chat', 'a.rs']);
+  it('leaves out the set of a project that is gone; on screen, New chat of the composer’s shows', () => {
+    let sets = opened(chat(emptySets(), 'm1'), file('a.rs'));
+    sets = opened(chat(sets, 'n1'), file('b.rs', Q));
+    const without = { ...known, projects: [P] };
+    const back = sound(round(sets, without));
+    expect(back.shown).toMatchObject({ projectId: P, chatId: null, active: NEW_TAB });
+    expect(names(back)).toEqual(['new', 'a.rs']);
     expect(back.parked).toEqual([]);
+    // A head that is gone, or of another project, gives New chat its place.
+    const gone = { ...known, chats: ['m2'] };
+    expect(round(chat(emptySets(), 'm1'), gone).shown.chatId).toBeNull();
+    const moved = { ...known, projectOf: () => Q };
+    expect(round(opened(chat(emptySets(), 'm1'), file('a.rs')), moved).shown.chatId).toBeNull();
   });
 
-  it('leaves out the sets of chats that are gone or archived, and reads anything without failing', () => {
-    let sets = opened(showChatSet(emptySets(), 'm9'), file('a.rs'));
-    sets = opened(showChatSet(sets, 'm1'), file('b.rs'));
-    const back = round(sets);
-    expect(setOf(back, 'm9')).toBeUndefined();
-    expect(back.parked).toEqual([]);
-    for (const junk of [null, 7, 'x', [], {}, { sets: 7 }, { sets: [7, null, 'x', { chatId: 'm1' }] }])
+  it('reads anything without failing', () => {
+    for (const junk of [null, 7, 'x', [], {}, { [SETS_KEY]: 7 }, { [SETS_KEY]: { sets: [7, null, 'x'] } }])
       expect(names(sound(restoreSets(junk, known)))).toEqual(['new']);
-    // The same chat twice: the first one counts.
-    const twice = restoreSets({ chatId: 'm1', sets: [{ chatId: 'm1', open: [file('a.rs')] }] }, known);
+    // The same project twice: the first one counts.
+    const twice = restoreSets(
+      { [SETS_KEY]: { sets: [{ projectId: P }, { projectId: P, open: [file('a.rs')] }] } },
+      known,
+    );
+    expect(names(twice)).toEqual(['new']);
     expect(twice.parked).toEqual([]);
   });
+});
 
-  it('joins New chat’s tabs to those of a chat on screen that is gone, its closed ones too', () => {
-    let sets = opened(showNewSet(emptySets()), file('notes.md'), file('old.md'));
-    sets = withShown(sets, closeTabs(sets.shown, [file('old.md').id]));
-    sets = opened(showChatSet(sets, 'm9'), file('a.rs'), git(P));
-    expect(sets.parked.map((s) => s.chatId)).toEqual([null]);
-    // m9 is archived by the next start: its set is New chat's now, and New chat's own joins it.
-    const back = sound(round(sets));
-    expect(back.shown.chatId).toBeNull();
-    expect(names(back)).toEqual(['new', 'a.rs', 'git', 'notes.md']);
-    // The tab that was on screen still is; New chat's join behind it.
-    expect(back.shown.active).toBe(gitId(P));
-    expect(back.shown.closed.map((t) => t.title)).toEqual(['old.md']);
+describe('an earlier version’s sets, one per chat', () => {
+  const known: SetsKnown = { chats: ['m1', 'm2', 'm3', 'n1'], projects: [P, Q], projectOf, composer: Q };
+  const strip = (chatId: string | null, tabs: TabRef[], active?: string) => ({
+    chatId,
+    open: tabs,
+    active: active ?? (chatId === null ? NEW_TAB : CHAT_TAB),
+    recent: [active ?? (chatId === null ? NEW_TAB : CHAT_TAB), ...tabs.map((t) => t.id)],
+    closed: [],
+  });
+
+  it('join their project’s set once, each tab once, the most recent leading', () => {
+    const old = {
+      ...strip('m2', [file('b.rs'), file('a.rs')], file('a.rs').id),
+      projectId: P,
+      sideBar: true,
+      sets: [
+        strip('n1', [git(Q)]),
+        strip('m1', [file('a.rs'), file('c.rs')]),
+        strip(null, [file('notes.md', Q)]),
+        strip('m3', [file('d.rs')]),
+      ],
+    };
+    const back = sound(restoreSets(old, known));
+    expect(back.shown).toMatchObject({ projectId: P, chatId: 'm2', active: file('a.rs').id });
+    expect(names(back)).toEqual(['chat', 'b.rs', 'a.rs', 'c.rs', 'd.rs']);
+    // New chat's set joined the composer's project.
+    expect(back.parked.map((s) => s.projectId)).toEqual([Q]);
+    expect(tabsOf(back.parked[0] ?? emptyStrip()).map((t) => t.title || t.kind)).toEqual([
+      'chat',
+      'git',
+      'notes.md',
+    ]);
+    expect(back.before).toBeNull();
+  });
+
+  it('read the one strip of an older version; New chat on screen goes back to the chat before it', () => {
+    const one = sound(restoreSets(strip('m1', [file('a.rs')], file('a.rs').id), known));
+    expect(names(one)).toEqual(['chat', 'a.rs']);
+    expect(one.shown.projectId).toBe(P);
+    const fresh = sound(restoreSets({ ...strip(null, [file('x.rs', Q)]), sets: [strip('m1', [])] }, known));
+    expect(fresh.shown).toMatchObject({ projectId: Q, chatId: null });
+    expect(fresh.before).toEqual({ chatId: 'm1', tab: CHAT_TAB });
+  });
+
+  it('leave out a waiting set of a chat that is gone; on screen its tabs stay at its project’s New chat', () => {
+    // m9 is archived: it is not among the chats, yet its project is known.
+    const old = { ...strip('m9', [file('a.rs')]), sets: [strip('m7', [file('z.rs')]), strip('m1', [])] };
+    const back = sound(restoreSets(old, known));
+    expect(back.shown).toMatchObject({ projectId: P, chatId: null });
+    expect(names(back)).toEqual(['new', 'a.rs']);
+    expect(allTabs(back).map((t) => t.title)).toEqual(['a.rs']);
     expect(back.parked).toEqual([]);
+    // Closing New chat goes back to the chat that showed before.
+    expect(back.before).toEqual({ chatId: 'm1', tab: CHAT_TAB });
+    // A chat of no project the app knows: its tabs stay at the composer's project's New chat.
+    const lost = sound(
+      restoreSets({ ...strip('m9', [file('x.rs', Q)]) }, { ...known, projectOf: () => 'p9' }),
+    );
+    expect(lost.shown).toMatchObject({ projectId: Q, chatId: null });
+    expect(names(lost)).toEqual(['new', 'x.rs']);
+    // A chat that is there, of a project that is not, heads no set.
+    const moved = sound(
+      restoreSets(strip('m1', [file('x.rs', Q)]), {
+        ...known,
+        projectOf: (id) => (id === 'm1' ? 'p9' : projectOf(id)),
+      }),
+    );
+    expect(moved.shown).toMatchObject({ projectId: Q, chatId: null });
   });
 });

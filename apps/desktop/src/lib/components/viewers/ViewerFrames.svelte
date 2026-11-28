@@ -21,7 +21,8 @@
     return () => window.removeEventListener('message', onMessage);
   });
 
-  // A closed tab gives its frame back, and what its preview kept; one of another chat's tabs keeps them.
+  // A closed tab gives its frame back, and what its preview kept; one still open in another project's
+  // set keeps them.
   $effect(() => {
     const open = new Set(layout.allTabs.map((tab) => tab.id));
     frames.sweep(open);

@@ -1,7 +1,11 @@
 <script lang="ts">
-  // One tab of the strip: a mark or an icon, the name, and for what can be closed a
-  // close mark on the active tab and under the pointer. Unsaved edits show a dot in its place. It is
-  // `role="tab"`, so it never drags the window; the strip hears its clicks and keys.
+  // One tab of the strip. The head (the chat on screen, or the project's New chat) is a pill: the
+  // chat's account in the ring of its mark, and its name in bold; filled while it shows. A document
+  // (a file, Git, a page, a chat's plan, Inbox) is an underlined tab: its type's icon, its name, and
+  // for what can be closed a close mark. The active tab keeps the mark's room, and so does one with
+  // unsaved edits, whose dot stands in the mark's place; another tab shows the mark only under the
+  // pointer, over the end of its name, so nothing moves. It is `role="tab"`, so it never drags the
+  // window; the strip hears its clicks and keys.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
@@ -11,6 +15,7 @@
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
   import { TABS, tabTip, tabTitle } from './registry';
+  import TabAvatar from './TabAvatar.svelte';
 
   interface Props {
     tab: TabRef;
@@ -25,6 +30,7 @@
   const t = i18n.t;
 
   let entry = $derived(TABS[tab.kind]);
+  let head = $derived(tab.kind === 'chat' || tab.kind === 'new');
   let Icon = $derived(entry.icon(tab));
   let file = $derived(entry.file?.(tab) ?? null);
   let mark = $derived(entry.mark?.(tab) ?? null);
@@ -51,21 +57,33 @@
       aria-label={name}
       aria-keyshortcuts={closable ? 'Delete' : undefined}
       class={cn(
-        'group/tab relative flex h-[30px] max-w-[230px] shrink items-center gap-2 rounded-sm px-[11px] whitespace-nowrap focus-inset select-none',
-        tab.kind === 'chat' ? 'min-w-[120px]' : 'min-w-24',
-        active ? 'bg-selected text-fg' : 'text-muted hover:text-fg',
-        // The close mark's room, and the unsaved dot's that stands in its place.
-        (active || dirty) && closable && 'pr-[29px]',
+        'group/tab relative flex items-center whitespace-nowrap focus-inset select-none',
+        head
+          ? [
+              'h-[30px] max-w-[240px] min-w-[120px] shrink gap-2 self-center rounded-sm pr-[11px] pl-1 font-semibold text-fg',
+              active ? 'bg-selected' : 'hover:bg-hover',
+              // The close mark's room.
+              closable && active && 'pr-[29px]',
+            ]
+          : [
+              // As high as the title bar: the line of the one on screen lies on its lower edge.
+              'h-full max-w-[200px] min-w-[84px] gap-[7px] border-y-2 border-transparent px-2.5',
+              active ? 'shrink-0 border-b-fg text-fg' : 'shrink text-muted hover:text-fg',
+              // The close mark's room: on the tab on screen, and for the dot of unsaved edits.
+              closable && (active || dirty) && 'pr-[30px]',
+            ],
       )}
-      data-measure="tab"
+      data-measure={head ? 'tab' : 'tab-doc'}
       data-tab-id={tab.id}
       data-tab-kind={tab.kind}
+      data-tab-head={head || undefined}
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
     >
-      <!-- A mark stands in the icon's place and takes its room, so the name stays where it is; an
-           idle chat shows its icon, a file its type's icon. -->
-      {#if mark}
+      {#if head}
+        <TabAvatar {tab} {mark} />
+      {:else if mark}
+        <!-- A mark stands in the icon's place and takes its room, so the name stays where it is. -->
         <StateMark state={mark} class="w-4" />
       {:else if file !== null}
         <FileTypeIcon name={file} />
@@ -74,21 +92,31 @@
       {/if}
       <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
       {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
-      {#if closable}
-        {#if dirty}
-          <span
-            class="pointer-events-none absolute top-[11px] right-[11px] size-2 rounded-xs bg-fg group-hover/tab:hidden"
-            aria-hidden="true"
-          ></span>
-        {/if}
-        <!-- On the ground of an active tab, so the name does not show through. -->
+      {#if closable && head}
+        <!-- On the ground of the head that shows, so the name does not show through. -->
         <span
           class={cn(
             'absolute top-[5px] right-[5px] rounded-sm bg-selected',
-            (!active || dirty) && 'hidden group-hover/tab:block',
+            !active && 'hidden group-hover/tab:block',
           )}
         >
           <TabClose onclose={() => layout.close(tab.id)} data-tab-close />
+        </span>
+      {:else if closable && (active || dirty)}
+        <TabClose
+          size="sm"
+          {dirty}
+          class="absolute top-1/2 right-[6px] -translate-y-1/2"
+          onclose={() => layout.close(tab.id)}
+          data-tab-close
+        />
+      {:else if closable}
+        <!-- Under the pointer, over the end of the name on the strip's ground, which fades in. -->
+        <span
+          class="absolute inset-y-0 right-0 hidden items-center surface-ground pr-[6px] pl-1 group-hover/tab:flex"
+        >
+          <span class="absolute inset-y-0 right-full w-2.5 bg-linear-to-r from-transparent to-ground"></span>
+          <TabClose size="sm" onclose={() => layout.close(tab.id)} data-tab-close />
         </span>
       {/if}
     </div>

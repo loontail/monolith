@@ -1,7 +1,9 @@
 <script lang="ts">
   // What a row of a menu holds: a mark, the name over a second line, and at
-  // the right a state mark, the check of what is picked, keys, or the way to a next step.
+  // the right the dot of unsaved edits, a state mark, the check of what is picked, keys, or the way
+  // to a next step.
   import type { Snippet } from 'svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Check, ChevronRight, FileTypeIcon } from '../icons';
   import Spinner from '../Spinner.svelte';
@@ -23,6 +25,7 @@
     checked?: boolean;
     keys?: string;
     more?: boolean;
+    unsaved?: boolean;
     busy?: boolean;
     working?: boolean;
   }
@@ -40,6 +43,7 @@
     checked = false,
     keys,
     more = false,
+    unsaved = false,
     busy = false,
     working = false,
   }: Props = $props();
@@ -71,6 +75,10 @@
   {/if}
 </span>
 {#if busy && leading}<Spinner />{/if}
+{#if unsaved}
+  <span class="mx-1 size-2 shrink-0 rounded-full bg-current" role="img" aria-label={i18n.t('ui.unsaved')}
+  ></span>
+{/if}
 {#if mark && mark !== 'none'}<StateMark state={mark} label={markLabel} />{/if}
 {#if checked}<Check size={16} class="shrink-0" />{/if}
 {#if keys}<span class="shrink-0 text-label text-faint" aria-hidden="true">{keys}</span>{/if}

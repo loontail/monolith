@@ -1,16 +1,19 @@
 <script lang="ts">
-  // The tab strip: the set of the chat on screen (the chat, then the tabs the user opened while it
-  // showed) or New chat's, then Inbox while it shows, and the + menu after them. Tabs shrink, then
-  // the strip scrolls, an edge with tabs beyond it fades, and "All tabs" lists them. A drag moves a tab, a middle click closes it, a
-  // right click opens its menu; one tab stop, the arrows move along the strip.
+  // The tab strip: the project's set on screen. First its head, the chat on screen or the project's
+  // New chat, which never scrolls; a thin line; then the project's documents (files, Git, pages,
+  // plans) and Inbox while it shows, underlined tabs that shrink, then scroll, an edge with tabs
+  // beyond it fading. "+N" says how many are out of view and lists all documents; the + menu comes
+  // last. A drag moves a document, a middle click closes it, a right click opens its menu; one tab
+  // stop, the arrows move along the whole strip.
   import { tick, untrack } from 'svelte';
-  import { ContextMenu, IconButton, Menu } from '$lib/components/ui';
+  import { ChipButton, ContextMenu, Menu } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
   import { layout, notices } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
+  import { files } from '$lib/workspace/files';
   import { cn } from '$lib/utils';
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
@@ -22,13 +25,19 @@
   /** A press that travels this far moves the tab. */
   const DRAG_PX = 6;
 
+  let strip: HTMLElement | undefined = $state();
+  /** The documents' row, which scrolls. */
   let list: HTMLElement | undefined = $state();
-  let overflows = $state(false);
+  /** Documents out of view, wholly or in part. */
+  let hidden = $state(0);
   /** Tabs are out of view beyond the left or the right edge: that edge fades. */
   let beyond = $state({ left: false, right: false });
   /** The tab the keyboard is on, while it is in the strip. */
   let focused = $state<string | null>(null);
   let stop = $derived(layout.tabs.some((tab) => tab.id === focused) ? focused : layout.active.id);
+
+  let head = $derived(layout.tabs[0] as TabRef);
+  let docs = $derived(layout.tabs.slice(1));
 
   let hints = $derived.by(() => {
     const named = layout.tabs.flatMap((tab): NamedFile[] =>
@@ -40,7 +49,7 @@
   });
 
   const element = (id: string): HTMLElement | null =>
-    list?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`) ?? null;
+    strip?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`) ?? null;
 
   /** The tab an event is about. */
   function tabOf(target: EventTarget | null): TabRef | undefined {
@@ -49,39 +58,50 @@
     return layout.tabs.find((tab) => tab.id === id);
   }
 
-  // ---- Too many tabs ----
+  // ---- Too many documents ----
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
 
-  /** What is beyond the edges now; the active tab's effect does not follow it. */
+  /** What is beyond the edges now, and how much is out of view; the active tab's effect does not follow it. */
   function edges(): void {
     if (!list) return;
-    const left = list.scrollLeft > 0;
-    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    const from = list.scrollLeft;
+    const to = from + list.clientWidth;
+    const left = from > 0;
+    const right = to < list.scrollWidth - 1;
+    let out = 0;
+    for (const child of list.children) {
+      if (!(child instanceof HTMLElement)) continue;
+      const start = child.offsetLeft - list.offsetLeft;
+      if (start < from - 1 || start + child.offsetWidth > to + 1) out++;
+    }
     untrack(() => {
       if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
+      if (out !== hidden) hidden = out;
     });
   }
 
   $effect(() => {
     const root = list;
     void layout.tabs;
-    if (!root) return;
-    const measure = () => {
-      overflows = root.scrollWidth > root.clientWidth + 1;
-      edges();
-    };
-    const sizes = new ResizeObserver(measure);
+    if (!root) {
+      untrack(() => {
+        hidden = 0;
+        beyond = { left: false, right: false };
+      });
+      return;
+    }
+    const sizes = new ResizeObserver(() => edges());
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
     return () => sizes.disconnect();
   });
 
-  /** Scrolls a tab into view, clear of the fade unless it is the first or the last. */
+  /** Scrolls a document into view, clear of the fade unless it is the first or the last. */
   function reveal(id: string): void {
     const tab = element(id);
-    if (!tab || !list) return;
+    if (!tab || !list || !list.contains(tab)) return;
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
     const before = left <= 0 ? 0 : FADE_PX;
@@ -94,15 +114,33 @@
 
   // The active tab stays in view, also when the strip gets narrower.
   $effect(() => {
-    void overflows;
+    void hidden;
     void layout.tabs;
     reveal(layout.active.id);
   });
 
-  /** The strip has no scroll bar: the wheel and a sideways swipe move it. */
+  /** The documents have no scroll bar: the wheel and a sideways swipe move them. */
   function onwheel(event: WheelEvent): void {
     if (!list) return;
     list.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  }
+
+  /**
+   * The documents in "+N", by what they are: files and plans, then Git and pages. Inbox is not
+   * among them: it shows only while it is the active tab, which is always in view.
+   */
+  let groups = $derived.by(() => {
+    const pages = (tab: TabRef) => tab.kind === 'git' || tab.kind === 'browser';
+    return [
+      { label: t('shell.tab.files'), tabs: docs.filter((tab) => !pages(tab) && tab.kind !== 'inbox') },
+      { label: t('shell.tab.pages'), tabs: docs.filter(pages) },
+    ].filter((group) => group.tabs.length > 0);
+  });
+
+  /** The folder a file of the list is in, beside its name. */
+  function folder(tab: TabRef): string {
+    if (tab.kind !== 'file' || !tab.target) return '';
+    return tab.target.path.split('/').slice(0, -1).join('/');
   }
 
   // ---- The pointer ----
@@ -137,8 +175,8 @@
 
   function onpointerdown(event: PointerEvent): void {
     const tab = tabOf(event.target);
-    // The first tab stays first, a temporary one last.
-    if (event.button !== 0 || !tab || !layout.closable(tab.id) || tab.kind === 'new' || tab.kind === 'inbox')
+    // The head stays first, a temporary tab last.
+    if (event.button !== 0 || !tab || tab === head || tab.kind === 'inbox' || !layout.closable(tab.id))
       return;
     if (event.target instanceof Element && event.target.closest('[data-tab-close]')) return;
     drag = { id: tab.id, x: event.clientX, moved: false };
@@ -150,7 +188,7 @@
       if (Math.abs(event.clientX - drag.x) < DRAG_PX) return;
       drag.moved = true;
       // From here on the pointer is the tab's, wherever it goes.
-      list?.setPointerCapture(event.pointerId);
+      strip?.setPointerCapture(event.pointerId);
     }
     const from = layout.tabs.findIndex((tab) => tab.id === drag?.id);
     const to = layout.tabs.findIndex((tab, i) => {
@@ -164,7 +202,7 @@
   }
 
   function onpointerup(event: PointerEvent): void {
-    if (drag?.moved) list?.releasePointerCapture(event.pointerId);
+    if (drag?.moved) strip?.releasePointerCapture(event.pointerId);
     drag = null;
   }
 
@@ -205,11 +243,11 @@
 
   function oncontextmenu(event: MouseEvent): void {
     const tab = tabOf(event.target);
-    if (tab && layout.closable(tab.id)) {
+    if (tab && tab !== head && layout.closable(tab.id)) {
       menuFor = tab;
       return;
     }
-    // The chat's own tab has no menu.
+    // The head has no menu.
     event.preventDefault();
     event.stopPropagation();
   }
@@ -223,23 +261,18 @@
   }
 </script>
 
-<div class="flex min-w-0 items-center gap-[3px] pl-2">
+<div class="flex min-w-0 items-stretch gap-[3px] pl-2">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
         <div
           {...props}
-          bind:this={list}
+          bind:this={strip}
           role="tablist"
           tabindex="-1"
           aria-label={t('shell.tab.list')}
-          class={cn(
-            'flex min-w-0 items-center gap-[3px] overflow-hidden',
-            beyond.left && 'mask-l-from-[calc(100%-24px)]',
-            beyond.right && 'mask-r-from-[calc(100%-24px)]',
-          )}
+          class="flex min-w-0 items-stretch"
           oncontextmenucapture={oncontextmenu}
-          onscroll={edges}
           {onclick}
           {ondblclick}
           {onauxclick}
@@ -251,12 +284,38 @@
           onpointermovecapture={onpointermove}
           onpointerupcapture={onpointerup}
           onpointercancelcapture={onpointerup}
-          {onwheel}
           data-tab-strip
         >
-          {#each layout.tabs as tab (tab.id)}
-            <Tab {tab} active={tab.id === layout.active.id} stop={tab.id === stop} hint={hints.get(tab.id)} />
-          {/each}
+          <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
+          {#if docs.length > 0}
+            <!-- The head, then what the project has open. -->
+            <span
+              class="mr-0.5 ml-2 h-5 w-px shrink-0 self-center bg-line-strong"
+              aria-hidden="true"
+              data-tab-divider
+            ></span>
+            <div
+              bind:this={list}
+              role="none"
+              class={cn(
+                'flex min-w-0 items-stretch overflow-hidden',
+                beyond.left && 'mask-l-from-[calc(100%-24px)]',
+                beyond.right && 'mask-r-from-[calc(100%-24px)]',
+              )}
+              onscroll={edges}
+              {onwheel}
+              data-tab-docs
+            >
+              {#each docs as tab (tab.id)}
+                <Tab
+                  {tab}
+                  active={tab.id === layout.active.id}
+                  stop={tab.id === stop}
+                  hint={hints.get(tab.id)}
+                />
+              {/each}
+            </div>
+          {/if}
         </div>
       {/snippet}
     </ContextMenu.Trigger>
@@ -278,35 +337,44 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  {#if overflows}
-    <Menu.Root kind="pick">
+  {#if hidden > 0}
+    <Menu.Root kind="action">
       <Menu.Trigger>
         {#snippet child({ props })}
-          <IconButton
+          <ChipButton
             {...props}
-            label={t('shell.tab.all')}
-            icon={ChevronDown}
-            iconSize={16}
+            label={t('shell.tab.more', { count: hidden })}
+            aria-label={t('shell.tab.allMore', { count: hidden })}
+            trailing={ChevronDown}
+            class="self-center"
             data-tab-overflow
           />
         {/snippet}
       </Menu.Trigger>
-      <Menu.Content align="end" width={260} label={t('shell.tab.all')}>
-        <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
-          {#each layout.tabs as tab (tab.id)}
-            {@const file = TABS[tab.kind].file?.(tab) ?? null}
-            <Menu.Pick
-              value={tab.id}
-              icon={TABS[tab.kind].icon(tab)}
-              iconSize={16}
-              file={file !== null ? { name: file } : undefined}
-            >
-              {tabTitle(tab)}
-            </Menu.Pick>
-          {/each}
-        </Menu.Picks>
+      <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
+        {#each groups as group (group.label)}
+          <Menu.Label>{group.label}</Menu.Label>
+          <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
+            {#each group.tabs as tab (tab.id)}
+              {@const file = TABS[tab.kind].file?.(tab) ?? null}
+              {@const where = folder(tab)}
+              <Menu.Pick
+                value={tab.id}
+                icon={TABS[tab.kind].icon(tab)}
+                iconSize={16}
+                file={file !== null ? { name: file } : undefined}
+                unsaved={files.isDirty(tab.id)}
+              >
+                <span class={cn(tab.preview && 'italic')}>{tabTitle(tab)}</span>
+                {#if where}<span class="text-faint">{where}</span>{/if}
+              </Menu.Pick>
+            {/each}
+          </Menu.Picks>
+        {/each}
+        <Menu.Divider />
+        <Menu.Item onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
       </Menu.Content>
     </Menu.Root>
   {/if}
-  <PlusMenu />
+  <div class="flex shrink-0 items-center"><PlusMenu /></div>
 </div>

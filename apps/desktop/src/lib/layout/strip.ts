@@ -1,8 +1,9 @@
-// One set of tabs; the strip shows one set at a time (sets.ts keeps one per chat): first the chat
-// it belongs to, then the tabs the user opened while it showed, each carrying its project, then at
-// most one temporary tab (Inbox) that goes as soon as another tab shows. New chat's set starts
-// with New chat instead, and becomes the set of the chat it starts. Pure functions over plain
-// data, so the model is tested without a window; stores/layout.svelte.ts keeps the sets.
+// One set of tabs; the strip shows one set at a time (sets.ts keeps one per project). First its
+// head: the chat of the project the user looks at, or the project's New chat page; then the tabs
+// opened from any of its chats or from its New chat, each carrying its own project; then at most one
+// temporary tab (Inbox) that goes as soon as another tab shows. Going to another chat of the project
+// changes the head only. Pure functions over plain data, so the model is tested without a window;
+// stores/layout.svelte.ts keeps the sets.
 
 import type { ProjectId, WsScope } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
@@ -60,7 +61,9 @@ export interface TabRef {
 }
 
 export interface Strip {
-  /** The chat the set belongs to, which its first tab shows; null: New chat's set. */
+  /** The project whose set it is; null: the set of no project (New chat before there is one). */
+  projectId: ProjectId | null;
+  /** The head, which the first tab shows: a chat of the project; null: the project's New chat. */
   chatId: SessionId | null;
   /** The closable tabs, in order. */
   open: TabRef[];
@@ -75,7 +78,7 @@ export interface Strip {
   closed: TabRef[];
 }
 
-/** The first tab's id in a chat's set, and in New chat's. */
+/** The first tab's id while a chat is the head, and while New chat is. */
 export const CHAT_TAB = 'chat';
 export const NEW_TAB = 'new';
 export const INBOX_TAB = 'inbox';
@@ -105,19 +108,32 @@ export const gitId = (projectId: ProjectId): string => `git:${projectId}`;
 export const docId = (chatId: SessionId, name: string): string => `doc:${chatId}:${name}`;
 export const untitledId = (n: number): string => `file:untitled:${n}`;
 
-export function emptyStrip(): Strip {
-  return { chatId: null, open: [], temp: null, active: NEW_TAB, back: null, recent: [NEW_TAB], closed: [] };
+/** A project's set as it starts: its New chat alone. */
+export function emptyStrip(projectId: ProjectId | null = null): Strip {
+  return {
+    projectId,
+    chatId: null,
+    open: [],
+    temp: null,
+    active: NEW_TAB,
+    back: null,
+    recent: [NEW_TAB],
+    closed: [],
+  };
 }
 
-/** The first tab: the open chat's, else New chat's. */
-const firstId = (s: Pick<Strip, 'chatId'>): string => (s.chatId === null ? NEW_TAB : CHAT_TAB);
+/** The first tab: the head chat's, else New chat's. */
+export const headId = (s: Pick<Strip, 'chatId'>): string => (s.chatId === null ? NEW_TAB : CHAT_TAB);
 
 /** The ids on screen, in order. */
 function idsOf(s: Strip): string[] {
-  return [firstId(s), ...s.open.map((t) => t.id), ...(s.temp ? [s.temp] : [])];
+  return [headId(s), ...s.open.map((t) => t.id), ...(s.temp ? [s.temp] : [])];
 }
 
-/** The tabs on screen, in order. `projects` are those of the chat and of New chat. */
+/**
+ * The tabs on screen, in order. The head carries the set's project; `projects` stand in for a set of
+ * no project: the chat's, and the composer's for New chat.
+ */
 export function tabsOf(
   s: Strip,
   projects: { chat: ProjectId | null; composer: ProjectId | null } = { chat: null, composer: null },
@@ -126,12 +142,12 @@ export function tabsOf(
     id,
     kind: id,
     title: '',
-    projectId: id === 'new' ? projects.composer : null,
+    projectId: id === 'new' ? (s.projectId ?? projects.composer) : null,
   });
   const first: TabRef =
     s.chatId === null
       ? plain('new')
-      : { id: CHAT_TAB, kind: 'chat', title: '', projectId: projects.chat, chatId: s.chatId };
+      : { id: CHAT_TAB, kind: 'chat', title: '', projectId: s.projectId ?? projects.chat, chatId: s.chatId };
   return [first, ...s.open, ...(s.temp ? [plain(s.temp)] : [])];
 }
 
@@ -150,23 +166,25 @@ export function activate(s: Strip, id: string): Strip {
 }
 
 /**
- * The chat New chat's set started: its tab takes New chat's place, and the set is the chat's from
- * here on. In the chat's own set its tab comes on screen; another chat's set stays as it is.
- * `stay`: the page beside the chat keeps the focus, so the tab that is active stays it.
+ * Another head: chat `chatId` of the project, or its New chat (null). The head's tab keeps its place
+ * by recency, and the documents stay as they are. The head comes on screen unless `stay`: then the
+ * tab that is active stays it (a page beside the chat keeps the focus).
  */
-export function startChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
+export function showHead(s: Strip, chatId: SessionId | null, options: { stay?: boolean } = {}): Strip {
+  const head = chatId === null ? NEW_TAB : CHAT_TAB;
   let next = s;
-  if (s.chatId === null) {
-    const swap = (x: string) => (x === NEW_TAB ? CHAT_TAB : x);
+  if (s.chatId !== chatId) {
+    const from = headId(s);
+    const swap = (x: string) => (x === from ? head : x);
     next = {
       ...s,
-      chatId: id,
+      chatId,
       active: swap(s.active),
       back: s.back === null ? null : swap(s.back),
       recent: s.recent.map(swap),
     };
-  } else if (s.chatId !== id) return s;
-  return options.stay ? next : activate(next, CHAT_TAB);
+  }
+  return options.stay ? next : activate(next, head);
 }
 
 /** Inbox comes on screen after the set's tabs. */
@@ -272,12 +290,12 @@ export function closeTabs(s: Strip, ids: readonly string[], options: CloseOption
       const at = order[i] as string;
       if (!gone.has(at) && at !== s.temp) return at;
     }
-    return firstId(s);
+    return headId(s);
   };
   const tempGone = s.temp !== null && gone.has(s.temp);
   const temp = tempGone ? null : s.temp;
   const back = s.back === null ? null : survivor(s.back);
-  const active = tempGone ? (back ?? firstId(s)) : temp !== null ? s.active : survivor(s.active);
+  const active = tempGone ? (back ?? headId(s)) : temp !== null ? s.active : survivor(s.active);
   const closed = s.open
     .filter((t) => gone.has(t.id))
     .reverse()
@@ -315,6 +333,14 @@ export function closeToRight(s: Strip, id: string): Strip {
   const order = idsOf(s);
   const at = order.indexOf(id);
   return at < 0 ? s : closeTabs(s, order.slice(at + 1));
+}
+
+/** Closes the opened tabs without unsaved edits (`dirty` names those that have them). */
+export function closeSaved(s: Strip, dirty: (id: string) => boolean): Strip {
+  return closeTabs(
+    s,
+    s.open.filter((t) => !dirty(t.id)).map((t) => t.id),
+  );
 }
 
 /** Opens the last closed tab again (kept, at the end). */
@@ -399,11 +425,18 @@ export function dropProject(s: Strip, projectId: ProjectId): Strip {
   return forgetClosed(closeTabs(s, open), (t) => t.projectId !== projectId);
 }
 
-/** A chat is gone or archived: its documents close, the closed ones too. */
+/**
+ * A chat is gone or archived: its documents close, the closed ones too; where it was the head, New
+ * chat takes its place, on screen when the chat or one of its documents was. The project's other
+ * tabs stay.
+ */
 export function dropChat(s: Strip, chatId: SessionId): Strip {
   const own = (t: TabRef) => t.chatId === chatId;
   const open = s.open.filter(own).map((t) => t.id);
-  return forgetClosed(closeTabs(s, open), (t) => !own(t));
+  const on = (s.chatId === chatId && s.active === CHAT_TAB) || open.includes(s.active);
+  const next = forgetClosed(closeTabs(s, open), (t) => !own(t));
+  if (next.chatId !== chatId) return next;
+  return showHead(next, null, { stay: !on });
 }
 
 /** The chats and the projects of the strip's tabs, the closed ones' too, that `known` is without. */
@@ -427,7 +460,7 @@ export function strangers(s: Strip, known: Known): { chats: SessionId[]; project
 /** A web page's tab: its address is the page's, so it is never stored. */
 const isWebPage = (tab: TabRef) => tab.kind === 'browser' && !tab.target;
 
-export type StoredStrip = Pick<Strip, 'chatId' | 'open' | 'active' | 'recent' | 'closed'>;
+export type StoredStrip = Pick<Strip, 'projectId' | 'chatId' | 'open' | 'active' | 'recent' | 'closed'>;
 
 /** A tab as it is stored: without the place it was asked to show. */
 function stored(tab: TabRef): TabRef {
@@ -443,13 +476,14 @@ function stored(tab: TabRef): TabRef {
 export function storable(s: Strip): StoredStrip {
   const keeps = (tabs: readonly TabRef[]) => tabs.filter((t) => !isWebPage(t)).map(stored);
   const open = keeps(s.open);
-  const here = new Set([firstId(s), ...open.map((t) => t.id)]);
+  const here = new Set([headId(s), ...open.map((t) => t.id)]);
   const recent = s.recent.filter((id) => here.has(id));
   const active = [s.temp ? s.back : s.active, ...recent].find((id) => id !== null && here.has(id));
   return {
+    projectId: s.projectId,
     chatId: s.chatId,
     open,
-    active: active ?? firstId(s),
+    active: active ?? headId(s),
     recent,
     closed: keeps(s.closed),
   };
@@ -511,11 +545,15 @@ function readTab(value: unknown): TabRef | null {
 export interface Known {
   chats: Iterable<SessionId>;
   projects: Iterable<ProjectId>;
+  /** A chat's project: a chat of another project is no head of a project's set. */
+  projectOf?: (chat: SessionId) => ProjectId | null;
 }
 
 /**
  * The strip read back from storage. Tabs of unknown projects, of chats that are gone or
- * archived, and web pages are left out. A strip that was too full still is: `makeRoom`.
+ * archived, and web pages are left out; a head that is gone gives New chat its place. A record of an
+ * earlier version names no project: sets.ts gives it one. A strip that was too full still is:
+ * `makeRoom`.
  */
 export function restore(raw: unknown, known: Known): Strip {
   const value = record(raw);
@@ -538,10 +576,13 @@ export function restore(raw: unknown, known: Known): Strip {
     }
     return out;
   };
+  const project = text(value.projectId);
+  const projectId = project !== null && projects.has(project) ? project : null;
   const chat = text(value.chatId);
-  const chatId = chat !== null && chats.has(chat) ? chat : null;
+  const ours = (id: SessionId) => projectId === null || !known.projectOf || known.projectOf(id) === projectId;
+  const chatId = chat !== null && chats.has(chat) && ours(chat) ? chat : null;
   const open = read(value.open, MAX_STORED);
-  const first = firstId({ chatId });
+  const first = headId({ chatId });
   const here = new Set([first, ...open.map((t) => t.id)]);
   const stored = text(value.active);
   const active = stored !== null && here.has(stored) ? stored : first;
@@ -551,6 +592,7 @@ export function restore(raw: unknown, known: Known): Strip {
   // A tab the list of recent ones lost still has its place in it, as the least recent.
   const all = [...new Set([...recent, first, ...open.map((t) => t.id)])];
   return {
+    projectId,
     chatId,
     open,
     temp: null,

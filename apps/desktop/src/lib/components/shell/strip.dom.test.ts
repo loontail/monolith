@@ -58,6 +58,20 @@ afterEach(async () => {
   app.sessions = [];
 });
 
+describe('the strip', () => {
+  it('has the head first, a line, then the project’s documents, which scroll', async () => {
+    expect(tab('chat').nextElementSibling?.hasAttribute('data-tab-divider')).toBe(true);
+    expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
+    // The documents are underlined tabs as high as the title bar; the head is a pill.
+    expect(tab(A).dataset.measure).toBe('tab-doc');
+    expect(tab('chat').dataset.measure).toBe('tab');
+    layout.forceClose(['git:p1', A]);
+    await settle();
+    expect(all('[data-tab-divider]')).toHaveLength(0);
+    expect(ids()).toEqual(['chat']);
+  });
+});
+
 describe('a tab', () => {
   it('stands in its order, named with what its mark says', async () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
@@ -65,14 +79,15 @@ describe('a tab', () => {
     expect(tab('chat').dataset.tip).toBe('Map the runtime, atlas');
     expect(tab('git:p1').getAttribute('aria-label')).toBe('Git: atlas');
     expect(tab(A).dataset.tip).toBe('C:\\src\\p1\\a\\lib.rs');
-    // An idle chat shows its icon, not an empty place.
-    expect(tab('chat').querySelector('svg')).not.toBeNull();
-    expect(tab('chat').querySelector('[data-mark]')).toBeNull();
+    // The head shows the chat's account; idle, without a ring.
+    expect(tab('chat').dataset.tabHead).toBe('true');
+    expect(tab('chat').querySelector('[data-tab-avatar="work1234"]')?.getAttribute('data-ring')).toBe('none');
+    expect(tab(A).dataset.tabHead).toBeUndefined();
     app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { openInteractions: 1 })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, Needs you');
     expect(tab('chat').dataset.tabMark).toBe('needsYou');
-    expect(tab('chat').querySelector('[data-mark="needsYou"]')).not.toBeNull();
+    expect(tab('chat').querySelector('[data-ring="needsYou"]')).not.toBeNull();
     app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('x, Interrupted: Monolith closed during its turn');
@@ -125,15 +140,23 @@ describe('a tab', () => {
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
-    // The dot stands where the close mark does, on a tab that is not active too: the name keeps
-    // the room of both.
-    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
+    // The dot stands where the close mark does, on a tab that is not active too, in the mark's room;
+    // a clean tab that is not active keeps none, its mark shows over its end under the pointer.
+    const room = (el: HTMLElement) => el.classList.contains('pr-[30px]');
     expect(room(name)).toBe(true);
+    expect(name.querySelector('[data-tab-dirty-mark]')).not.toBeNull();
     layout.activate('chat');
     await settle();
     expect([room(name), room(tab(A))]).toEqual([true, false]);
+    expect(tab(A).querySelector('[data-tab-close]')?.parentElement?.className).toContain(
+      'group-hover/tab:flex',
+    );
+    layout.activate(A);
+    await settle();
+    expect(room(tab(A))).toBe(true);
     layout.activate('file:untitled:1');
     await settle();
+    expect(room(tab(A))).toBe(false);
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
     await settle();
     expect(ids()).toContain('file:untitled:1');
@@ -203,7 +226,7 @@ describe('the keys', () => {
 
 describe('too many tabs', () => {
   it('fade the edge that has tabs beyond it', async () => {
-    const list = $('[data-tab-strip]');
+    const list = $('[data-tab-docs]');
     Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
     Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
     // happy-dom lays nothing out, so it would keep the strip unscrolled.
@@ -227,7 +250,7 @@ describe('too many tabs', () => {
   });
 
   it('move with the wheel and with a sideways swipe', () => {
-    const list = $('[data-tab-strip]');
+    const list = $('[data-tab-docs]');
     let scrolled = 0;
     Object.defineProperty(list, 'scrollLeft', {
       get: () => scrolled,
@@ -258,11 +281,11 @@ describe('the temporary tab', () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
   });
 
-  it('is not New chat, which shows its own tabs; its close mark goes back to the chat', async () => {
+  it('is not New chat, which heads the project’s tabs; its close mark goes back to the chat', async () => {
     layout.activate(A);
     layout.showNew();
     await settle();
-    expect(ids()).toEqual(['new']);
+    expect(ids()).toEqual(['new', 'git:p1', A]);
     await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });

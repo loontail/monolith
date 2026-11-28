@@ -350,7 +350,7 @@ describe('UiStore', () => {
     expect(layout.active.kind).toBe('chat');
     expect(ui.expanded.has('p1')).toBe(true);
     ui.newChat('p2');
-    // New chat has tabs of its own; the panel waits for one beside which it shows.
+    // New chat of another project heads that project's tabs; the panel waits for one beside which it shows.
     expect(layout.active.kind).toBe('new');
     expect(layout.tabs.map((t) => t.kind)).toEqual(['new']);
     expect(ui.chatId).toBeNull();
