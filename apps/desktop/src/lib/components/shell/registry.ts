@@ -34,6 +34,7 @@ import BrowserTab from '../browser/BrowserTab.svelte';
 import FileTab from '../file/FileTab.svelte';
 import FilesPanel from '../files/FilesPanel.svelte';
 import GitTab from '../git/GitTab.svelte';
+import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
@@ -199,7 +200,13 @@ export const PANELS: readonly PanelEntry[] = [
     // Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command.
     mark: ({ session }) => (session && agentsBusy(session) ? 'working' : null),
   },
-  { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },
+  {
+    id: 'changes',
+    label: 'shell.panel.changes',
+    icon: PanelChanges,
+    view: ChangesPanel,
+    actions: ChangesActions,
+  },
   {
     id: 'files',
     label: 'shell.panel.files',
