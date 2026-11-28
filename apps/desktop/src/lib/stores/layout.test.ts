@@ -714,26 +714,39 @@ describe('storage', () => {
     joined.flush();
   });
 
-  it('a project that is removed takes its own tabs along; what it held joins the tabs on screen', () => {
+  it('a project that is removed takes its own tabs along; only edits the user keeps join the tabs on screen', () => {
     const { store, change } = make();
     store.showChat('m2', 'p2');
     store.open(file('kept.rs', 'p2'), { keep: true });
     store.open(file('x.rs', 'p2'), { keep: true });
+    // Opened from a chat of p2: p1's edited file, p1's Git and a page.
+    store.open(file('edited.rs'), { keep: true });
+    store.openGit('p1');
     store.open(page(1), { keep: true });
+    const closed: string[] = [];
+    const removed: string[] = [];
     store.closeHooks = {
       hold: (tabs) => tabs.map((t) => t.id).filter((id) => id === file('kept.rs', 'p2').id),
-      closed: () => {},
+      closed: (tabs) => void closed.push(...tabs.map((t) => t.id)),
+      dirty: (id) => id === file('edited.rs').id,
     };
+    store.onRemoved = (tabs) => void removed.push(...tabs.map((t) => t.id));
     store.showChat('m1', 'p1');
     change({ projects: [project('p1')], sessions: [chat('m1', 'p1')] });
-    expect(ids(store)).toEqual([CHAT_TAB, file('kept.rs', 'p2').id, 'browser:1']);
+    expect(ids(store)).toEqual([CHAT_TAB, file('kept.rs', 'p2').id, file('edited.rs').id]);
+    // The rest left the window, and the guard and the pages heard it.
+    const gone = [file('x.rs', 'p2').id, gitId('p1'), 'browser:1'].sort();
+    expect([...closed].sort()).toEqual(gone);
+    expect([...removed].sort()).toEqual(gone);
+    // None of it comes back with Ctrl+Shift+T among p1's tabs.
+    expect(store.closed).toEqual([]);
     // On screen: New chat of a project that is still there takes its place.
     const other = make();
     other.store.showChat('m2', 'p2');
     other.store.open(page(1), { keep: true });
     other.change({ projects: [project('p1')], sessions: [chat('m1', 'p1')] });
     expect(other.store.setProject).toBe('p1');
-    expect(ids(other.store)).toEqual([NEW_TAB, 'browser:1']);
+    expect(ids(other.store)).toEqual([NEW_TAB]);
     expect(other.presets.at(-1)).toBe('p1');
   });
 

@@ -202,19 +202,32 @@ export function leaveChatSet(sets: TabSets, id: SessionId): TabSets {
   return withBefore(left, left.before?.chatId === id ? null : left.before);
 }
 
+/** What of a set that goes is left: the open tabs `stays` names; its closed ones go with it. */
+function leftOf(s: Strip, stays: (tab: TabRef) => boolean): Strip {
+  const gone = s.open.filter((t) => !stays(t)).map((t) => t.id);
+  return { ...closeTabs(waiting(s), gone), closed: [] };
+}
+
 /**
- * A project is gone: its set goes. What is still open in it (edits the user keeps, tabs of other
- * projects, pages) joins the set on screen; where the set was on screen, New chat of `into` takes
- * its place.
+ * A project is gone: its set goes. Only what `stays` names (the edits the user keeps) joins the set
+ * on screen; the rest of it closes, tabs of other projects and pages too. Where the set was on
+ * screen, New chat of `into` takes its place.
  */
-export function retireSet(sets: TabSets, projectId: ProjectId, into: ProjectId | null): TabSets {
+export function retireSet(
+  sets: TabSets,
+  projectId: ProjectId,
+  into: ProjectId | null,
+  stays: (tab: TabRef) => boolean,
+): TabSets {
   const own = sets.parked.find((s) => s.projectId === projectId);
-  if (own)
-    return { ...sets, shown: mergeSets(sets.shown, own), parked: sets.parked.filter((s) => s !== own) };
+  if (own) {
+    const parked = sets.parked.filter((s) => s !== own);
+    return { ...sets, shown: mergeSets(sets.shown, leftOf(own, stays)), parked };
+  }
   if (sets.shown.projectId !== projectId) return sets;
   const to = into === projectId ? null : into;
   const base = sets.parked.find((s) => s.projectId === to);
-  const shown = showHead(mergeSets(base ?? emptyStrip(to), waiting(sets.shown)), null);
+  const shown = showHead(mergeSets(base ?? emptyStrip(to), leftOf(sets.shown, stays)), null);
   return { ...sets, shown, parked: sets.parked.filter((s) => s !== base) };
 }
 

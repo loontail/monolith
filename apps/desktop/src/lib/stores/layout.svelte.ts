@@ -603,7 +603,8 @@ export class LayoutStore {
 
   /**
    * The project is gone: its tabs close in every set through the guard (unsaved edits ask first), and
-   * its own set goes; what is left open in it joins the set on screen.
+   * its own set goes. Of that set only the edits the user keeps join the set on screen: what the
+   * guard held back, and tabs of other projects with unsaved edits; the rest closes with it.
    */
   dropProject(id: ProjectId): void {
     const has = (s: Strip) =>
@@ -624,7 +625,10 @@ export class LayoutStore {
       ),
     );
     const into = this.#deps.composerProject();
-    this.#updateSets((sets) => retireSet(sets, id, into === id ? null : into));
+    const dirty = (tab: string) => this.closeHooks?.dirty?.(tab) ?? false;
+    // The project's own tabs still open are the ones the guard held back.
+    const stays = (tab: TabRef) => tab.projectId === id || dirty(tab.id);
+    this.#updateSets((sets) => retireSet(sets, id, into === id ? null : into, stays));
     this.#presetNew();
   }
 

@@ -209,17 +209,24 @@ describe('a chat that leaves', () => {
 });
 
 describe('a project that is gone', () => {
-  it('takes its set along; what is left in it joins the set on screen', () => {
-    let sets = opened(chat(emptySets(), 'n1'), file('kept.rs', Q), web(1));
+  it('takes its set along; only what stays of it joins the set on screen', () => {
+    let sets = opened(chat(emptySets(), 'n1'), file('kept.rs', Q), file('old.rs', Q), git(P), web(1));
+    sets = withShown(sets, closeTabs(sets.shown, [file('old.rs', Q).id]));
     sets = opened(chat(sets, 'm1'), file('a.rs'));
-    let next = sound(retireSet(sets, Q, P));
+    // The edits the user keeps; Git of another project, a page and a clean file close.
+    const stays = (t: TabRef) => t.id === file('kept.rs', Q).id;
+    let next = sound(retireSet(sets, Q, P, stays));
     expect(setOf(next, Q)).toBeUndefined();
-    expect(names(next)).toEqual(['chat', 'a.rs', 'kept.rs', 'browser']);
+    expect(names(next)).toEqual(['chat', 'a.rs', 'kept.rs']);
+    expect(allTabs(next).map((t) => t.title)).toEqual(['a.rs', 'kept.rs']);
+    // Its closed tabs go with it.
+    expect(next.shown.closed).toEqual([]);
     // On screen: New chat of the project that takes its place.
-    next = sound(retireSet(chat(sets, 'n1'), Q, P));
+    const there = chat(sets, 'n1');
+    next = sound(retireSet(withShown(there, showTemp(there.shown, 'inbox')), Q, P, stays));
     expect(next.shown).toMatchObject({ projectId: P, chatId: null, active: NEW_TAB });
-    expect(names(next)).toEqual(['new', 'a.rs', 'kept.rs', 'browser']);
-    expect(retireSet(sets, 'p9', P)).toBe(sets);
+    expect(names(next)).toEqual(['new', 'a.rs', 'kept.rs']);
+    expect(retireSet(sets, 'p9', P, stays)).toBe(sets);
   });
 });
 
