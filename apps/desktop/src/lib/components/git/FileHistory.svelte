@@ -14,7 +14,8 @@
     LoadingState,
   } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
-  import { gitApi, type GitError, type HistoryRow, type RefsView } from '$lib/git/api';
+  import { git } from '$lib/git';
+  import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
   import { errorOf } from '$lib/git/errors';
   import { createLayout, type CellRow, type Layout } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, GRAPH_FIT, lanesWidth } from '$lib/git/graph/paths';
@@ -30,8 +31,6 @@
     path: string;
     /** Start at this commit instead of HEAD. */
     rev?: string | null;
-    /** The repository's names: the pills at the commits. */
-    refs?: RefsView | null;
     /** The row whose diff showed last. */
     selected?: string | null;
     /** A commit's diff shows in its place. */
@@ -40,7 +39,7 @@
     onpick: (row: HistoryRow, from: string | null) => void;
   }
 
-  let { repoId, path, rev = null, refs = null, selected = null, hidden = false, onpick }: Props = $props();
+  let { repoId, path, rev = null, selected = null, hidden = false, onpick }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
   const LATE_MS = 150;
@@ -122,6 +121,8 @@
   $effect(() => columns.prefer('graph', Math.min(GRAPH_FIT, width)));
   let bar = $derived(pane && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
+  /** The repository's names: the pills at the commits. */
+  let refs = $derived(git.repo(repoId)?.refs ?? null);
   let tips = $derived(tipsByCommit(refs?.tips ?? []));
   let remotes = $derived(refs?.remotes.map((r) => r.name) ?? []);
   const commitOf = (row: HistoryRow): GraphCommit => ({

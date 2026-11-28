@@ -178,7 +178,6 @@
           repoId={repo.id}
           path={source.path}
           {rev}
-          refs={repo.refs}
           hidden={picked !== null}
           selected={last}
           onpick={(row, from) => {
