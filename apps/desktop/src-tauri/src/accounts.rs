@@ -3,8 +3,9 @@
 //!
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
 //!   check, then each chat's `initialize`), mapped by the adapter to a plan and its kind. Nothing
-//!   else of the CLI's account facts is kept (the e-mail and organization name of `auth status`
-//!   are shown from memory only, profiles.rs), and nothing chooses an account by a plan.
+//!   else of the CLI's account facts is kept (the e-mail and organization name a chat's
+//!   `initialize` or `auth status` names are shown from memory only, profiles.rs), and nothing
+//!   chooses an account by a plan.
 //!   Beside it the sign the user chose for the account (its colour is the profile's own).
 //! - **Its folder**: the user may open the account's own folder in the system's file manager
 //!   ([`profile_open_folder`]); nothing of it is listed or read in the app.
@@ -15,6 +16,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use monolith_adapter_claude::facts::FactsMemory;
 use monolith_adapter_claude::{signin, stream};
 use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp, mark};
 use serde::{Deserialize, Serialize};
@@ -28,7 +30,8 @@ use crate::runtime::{CommandError, Runtime};
 // ---------------------------------------------------------------------------------------
 
 /// Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
-/// or removed, or its plan or expiry became known: the UI reads the accounts again.
+/// or removed, or its plan, expiry, e-mail or organization became known: the UI reads the
+/// accounts again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountChanged {
@@ -63,6 +66,18 @@ impl AccountEvents {
         }
         let _ = self.account.set(tell(app));
         let _ = self.limits.set(tell(app));
+    }
+
+    /// The accounts' facts of this run changed (a chat's `initialize` or a sign-in check named
+    /// an e-mail or an organization, a sign-out forgot them): the UI reads the accounts again.
+    pub fn follow_facts(app: &AppHandle, facts: &FactsMemory) {
+        use tauri_specta::Event as _;
+        let app = app.clone();
+        facts.on_change(Box::new(move |id: &ProfileId| {
+            if let Err(e) = (AccountChanged { profile_id: id.clone() }).emit(&app) {
+                tracing::warn!(error = %e, "cannot tell the window of an account");
+            }
+        }));
     }
 
     pub(crate) fn account(&self, id: &ProfileId) {

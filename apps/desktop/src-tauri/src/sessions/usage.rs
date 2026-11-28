@@ -132,8 +132,9 @@ pub(super) fn report_of(e: &Event) -> Report {
 }
 
 /// The windows an event reports: a `rateLimitUpdated` (the window that decided, and every
-/// other one of `windows`; `utilization` a fraction) or a `planUsageReported` (`windows`,
-/// `utilization` 0-100).
+/// other one of `windows`; `utilization` a fraction, as 2.1.331's schema says of
+/// `unifiedWindows` and the recorded sessions show) or a `planUsageReported` (`windows`,
+/// `utilization` 0-100, as its schema says of `get_usage`).
 fn windows_of(e: &Event) -> Vec<PlanWindow> {
     let p = &e.payload;
     let time = |v: &Value| v.as_i64().filter(|t| *t > 0).map(Timestamp);

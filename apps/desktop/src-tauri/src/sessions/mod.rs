@@ -82,9 +82,17 @@ pub struct LiveSession {
     naming: tokio::sync::Mutex<()>,
     /// The user renamed the chat in this run: a generated title no longer replaces its title.
     renamed: AtomicBool,
+    /// What a view that attaches again replays of the running tasks' progress
+    /// ([`attach::KeptProgress`]).
+    progress: Mutex<attach::KeptProgress>,
 }
 
 impl LiveSession {
+    /// The latest progress of each task still running, oldest first (`seq` 0: transient).
+    pub(crate) fn kept_progress(&self) -> Vec<Event> {
+        lock(&self.progress).all()
+    }
+
     fn send_timeline(&self, events: &[Event]) {
         let mut tl = lock(&self.timeline);
         if let Some(ch) = tl.as_ref()
@@ -174,6 +182,7 @@ pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId) -> Result<(), Command
 /// Applies one event to the store; returns it with its `seq` (transient events are not
 /// stored and keep `seq` 0).
 fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
+    lock(&live.progress).note(&e);
     if e.kind.is_transient() {
         return e;
     }
@@ -356,6 +365,7 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
         pumped: tokio::sync::watch::channel(false).0,
         naming: tokio::sync::Mutex::new(()),
         renamed: AtomicBool::new(false),
+        progress: Mutex::default(),
     });
     rt.sessions.insert(Arc::clone(&live));
     tauri::async_runtime::spawn(pump(Arc::clone(rt), Arc::clone(&live), events));

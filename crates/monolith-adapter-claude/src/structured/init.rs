@@ -295,13 +295,39 @@ impl ChatShared {
         proc.ready.send_replace(true);
     }
 
+    /// The e-mail and the organization's name the `initialize` response's `account` names: the
+    /// chat's account's facts from now on ([`crate::facts`]), so its page has them as soon as a
+    /// chat of it starts. The launch checked this account against the pin moments ago; an e-mail
+    /// that is not the pinned one's (the CLI signed in elsewhere meanwhile) is not taken. Nothing
+    /// of it is logged or published.
+    pub(super) fn note_account(&self, account: &Value) {
+        let facts = crate::facts::AccountFacts::of_account(account);
+        if facts.is_empty() {
+            return;
+        }
+        let profile = lock(&self.state).start.profile.clone();
+        let pinned = profile.identity_pin.as_ref().and_then(|p| p.email_hash.as_deref());
+        if let (Some(email), Some(pinned)) = (facts.email.as_deref(), pinned) {
+            let same = match &self.adapter.config.identity_salt {
+                Ok(salt) => crate::identity::email_hash(salt, email) == pinned,
+                Err(_) => false,
+            };
+            if !same {
+                tracing::warn!(session = %self.id, "the account the CLI names is not the pinned one; nothing of it is shown");
+                return;
+            }
+        }
+        self.adapter.account_facts().record(&profile.id, facts);
+    }
+
     pub(super) async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, stream::Refusal>) {
         let mut out = Vec::new();
         match &result {
             Ok(r) => {
-                // `account` may carry the e-mail and the organization's name: only
-                // `apiKeySource` and the checked `subscriptionType` are read, nothing else is
-                // kept, logged or sent on (hard constraint 2).
+                // `account` may carry the e-mail and the organization's name: they go only to
+                // the account's facts in memory ([`Self::note_account`]), never into an event or
+                // a log line; of the rest only `apiKeySource` and the checked `subscriptionType`
+                // are read (hard constraint 2).
                 let source = r.get("account").and_then(|a| a.get("apiKeySource")).and_then(Value::as_str);
                 if let Some(source) = source
                     && source != "none"
@@ -311,6 +337,9 @@ impl ChatShared {
                     return;
                 }
                 proc.ready.send_replace(true);
+                if let Some(account) = r.get("account") {
+                    self.note_account(account);
+                }
                 // The account's plan, a hint for the kind the user confirms: the
                 // desktop keeps it per profile.
                 if let Some(plan) = stream::account_plan(r.get("account")) {

@@ -216,9 +216,10 @@ impl StreamMapper {
     }
 
     /// `system/task_progress` (TS:6761-6790): transient; `summary` is a model-written line
-    /// only with `agentProgressSummaries` (off) or an MCP server's status. A workflow run's
-    /// carries its phases (`workflow`, the last list's when this frame has none) and no
-    /// `lastTool`: its `last_tool_name` is the label of the agent that changed last.
+    /// only with `agentProgressSummaries` (off), an MCP server's status, or a workflow run's
+    /// script description. A workflow run's carries its phases (`workflow`, the last list's
+    /// when this frame has none) and no `lastTool`: its `last_tool_name` is the label of the
+    /// agent that changed last.
     pub(super) fn task_progress(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let Some(task_id) = id(v, "task_id") else { return };
         let run_id = id(v, "run_id");

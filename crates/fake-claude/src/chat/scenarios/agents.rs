@@ -9,8 +9,9 @@
 //!   `parent_tool_use_id`, `agent_id`, `subagent_type`, `task_description` and, as the real
 //!   ones (b3-background:39), the model and the `message_start` usage, whose output count
 //!   is a placeholder; a response with several blocks is several frames with one message id.
-//!   `system/task_progress` follows each step with the CLI's `total_tokens` (the last context
-//!   and the output so far).
+//!   `system/task_progress` follows each response, before its tool's result (the CLI reports
+//!   as it reads the agent's message), with the CLI's `total_tokens` (the last context and the
+//!   output so far), and a `summary` only with `agentProgressSummaries`.
 //! - An agent ends after its last step and its children: `task_updated`, `task_notification`
 //!   with its answer as the summary (`summary_is_report: true`), the smaller set, and for a
 //!   top-level agent a task-notification turn. The process totals (`modelUsage`) count every
@@ -231,6 +232,7 @@ impl Chat {
             description: plan.description,
             agent_type: plan.agent_type,
             work: Some(work),
+            run: None,
         });
         self.background_set();
         let mut started = json!({
@@ -289,13 +291,19 @@ impl Chat {
         let mut blocks = vec![json!({ "type": "tool_use", "id": call, "name": tool, "input": input })];
         blocks.extend(children.iter().map(|(plan, call)| agent_call(plan, call)));
         self.agent_response(b, &model, blocks, &usage);
-        self.tool_result(&call, json!(content), false, Some(&b.tool_use_id), structured);
+        // The CLI reports an agent's progress as it reads each of its messages that calls a
+        // tool, before the tool runs; a model-written summary only with `agentProgressSummaries`.
         let (tokens, uses) = b.work.as_ref().map_or((0, 0), |w| (w.total_tokens(), w.tool_uses()));
-        self.system(json!({
+        let mut progress = json!({
             "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
             "description": b.description, "subagent_type": b.agent_type, "last_tool_name": tool,
             "usage": { "total_tokens": tokens, "tool_uses": uses, "duration_ms": b.started.elapsed().as_millis() as u64 }
-        }));
+        });
+        if self.progress_summaries {
+            progress["summary"] = json!(format!("{tool} on {target}"));
+        }
+        self.system(progress);
+        self.tool_result(&call, json!(content), false, Some(&b.tool_use_id), structured);
         children
     }
 

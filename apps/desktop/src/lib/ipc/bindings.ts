@@ -224,17 +224,19 @@ export const commands = {
 	sessionSend: (sessionId: SessionId, message: SendMessage_Deserialize, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send", { sessionId, message }, options)),
 	/**
 	 *  Re-attaches the timeline after a UI reload or an app restart: stored events after
-	 *  `after_seq`, then a `replayDone { lastSeq, running, options }` marker, then live ones
-	 *  (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
-	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
+	 *  `after_seq`, the latest `taskProgress` of each task still running (`seq` 0), then a
+	 *  `replayDone { lastSeq, running, options }` marker, then live ones (dedupe by `seq`; other
+	 *  transient events are live only and carry `seq` 0). Works for open and closed chats; a
+	 *  chat opened later in this run (its first send) takes this channel.
 	 *  True while the chat's process runs.
 	 * 
 	 *  Two phases: the bulk of the history is read and sent without holding up the
 	 *  chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
-	 *  meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
-	 *  during the catch-up waits for the lock and follows the replay instead of overtaking it;
-	 *  events the replay already holds come again and the view drops them by `seq`. No live
-	 *  event, transient ones included, reaches this channel before `replayDone`.
+	 *  meanwhile), the kept progress, `replayDone`, and the switch to this channel. A batch the
+	 *  pipeline stores during the catch-up waits for the lock and follows the replay instead of
+	 *  overtaking it; events the replay already holds come again and the view drops them by `seq`
+	 *  (a progress frame that comes again only repeats the same counts). No live event, transient
+	 *  ones included, reaches this channel before `replayDone`.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
 	/**  The control-protocol interrupt, only while a turn runs (once per turn). */
@@ -1291,7 +1293,8 @@ export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#
 /* Types */
 /**
  *  Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
- *  or removed, or its plan or expiry became known: the UI reads the accounts again.
+ *  or removed, or its plan, expiry, e-mail or organization became known: the UI reads the
+ *  accounts again.
  */
 export type AccountChanged = {
 	profileId: ProfileId,
@@ -6699,7 +6702,11 @@ export type ProfileView_Deserialize = {
 	message?: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
+	/**
+	 *  The latest known end of the login: a check's `loginExpiresAt` or a chat's
+	 *  `credential_expires_at`, kept while later checks name none (the login can end up to ~3
+	 *  days earlier).
+	 */
 	loginExpiresAt?: Timestamp | null,
 	checkedAt?: Timestamp | null,
 	/**  Other profiles signed in to the same account (shown as a warning). */
@@ -6728,8 +6735,8 @@ export type ProfileView_Deserialize = {
 	 */
 	continueTo: ProfileId[],
 	/**
-	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
-	 *  never stored.
+	 *  The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+	 *  `auth status`), while it is signed in; never stored. None while no output named it.
 	 */
 	email?: string | null,
 	/**  Its organization's name, likewise. */
@@ -6744,7 +6751,11 @@ export type ProfileView_Serialize = {
 	message: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
+	/**
+	 *  The latest known end of the login: a check's `loginExpiresAt` or a chat's
+	 *  `credential_expires_at`, kept while later checks name none (the login can end up to ~3
+	 *  days earlier).
+	 */
 	loginExpiresAt: Timestamp | null,
 	checkedAt: Timestamp | null,
 	/**  Other profiles signed in to the same account (shown as a warning). */
@@ -6773,8 +6784,8 @@ export type ProfileView_Serialize = {
 	 */
 	continueTo: ProfileId[],
 	/**
-	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
-	 *  never stored.
+	 *  The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+	 *  `auth status`), while it is signed in; never stored. None while no output named it.
 	 */
 	email: string | null,
 	/**  Its organization's name, likewise. */

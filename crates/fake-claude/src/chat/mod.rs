@@ -372,6 +372,9 @@ struct Chat {
     /// `initialize` declared `perTaskStopAffordance: true`: an interrupt spares background
     /// agents. Without it the interrupt ends them ("fails closed", sdk.d.ts:4982-4984).
     per_task_stop: bool,
+    /// `initialize` asked for `agentProgressSummaries`: a background agent's `task_progress`
+    /// carries a model-written `summary` (2.1.331 reads it from every `initialize`).
+    progress_summaries: bool,
     /// `FAKE_CLAUDE_CLEAR_ID=other`: after `/clear` the next messages carry an id other
     /// than `new_conversation_id` (PY:1843-1859 says it is not theirs).
     clear_id_other: bool,
@@ -528,6 +531,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         wakeups: Vec::new(),
         idle_hooks: None,
         per_task_stop: false,
+        progress_summaries: false,
         empty_result: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
             Some("" | "other") | None => true,

@@ -5,16 +5,25 @@
 //! for any other ask.
 //!
 //! - Allowed: the `WorkflowOutput` (`async_launched`, `taskId`, `runId` `wf_…`, ...) at once,
-//!   then `system/task_started` (`local_workflow`, `workflow_name`, `is_backgrounded`) and
-//!   the live set with it. It then runs as a background
-//!   agent does (`background.rs`): `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS`, each
-//!   with the run's whole row list as 2.1.331 sends it ([`progress_rows`]); after
-//!   `FAKE_CLAUDE_BACKGROUND_MS` of idle time `task_updated`, `task_notification`
-//!   (`FAKE_CLAUDE_BACKGROUND_STATUS`), the smaller set and a task-notification turn; a
-//!   `stop_task`, or an interrupt without `perTaskStopAffordance`, ends it `stopped`.
+//!   then `system/task_started` (`local_workflow`, `workflow_name`, `is_backgrounded`, and the
+//!   whole script as its `prompt`, as 2.1.331 sends it) and the live set with it. It then runs
+//!   as a background agent does (`background.rs`) and ends after `FAKE_CLAUDE_BACKGROUND_MS` of
+//!   idle time: `task_updated`, `task_notification` (`FAKE_CLAUDE_BACKGROUND_STATUS`), the
+//!   smaller set and a task-notification turn; a `stop_task`, or an interrupt without
+//!   `perTaskStopAffordance`, ends it `stopped`.
+//! - Its agents' messages come spread over that time ([`FRAMES`], [`Run`]), and each batch of
+//!   them gives one `task_progress`, as 2.1.331 reports a run (its code, read from the
+//!   binary; no run was recorded): not on a timer. `description` is `"<phase>: <label>"` and
+//!   `last_tool_name` `<label>` of the agent the batch changed last, `summary` the script's
+//!   `meta.description`, `usage` the rows' tokens and tool calls; `workflow_progress` is the
+//!   run's whole row list, except on a batch of only agents' progress less than
+//!   [`LIST_EVERY`] after the last list. A run that ends with agents at work first reports
+//!   them cut off (`state: error`, the CLI's sentence, `endedWithRun`); its
+//!   `task_notification` carries no list (the CLI adds one only behind a flag of its own).
 //! - Denied: the call fails with the denial, and no task starts.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -29,7 +38,7 @@ const DESCRIPTION: &str = "Audit every route handler for missing auth checks";
 const SCRIPT: &str = r#"export const meta = {
   name: 'audit-routes',
   description: 'Audit every route handler for missing auth checks',
-  phases: ['Discover', 'Audit', 'Verify'],
+  phases: [{ title: 'Discover' }, { title: 'Audit' }, { title: 'Verify' }],
 }
 
 phase('Discover')
@@ -60,54 +69,179 @@ const AGENTS: &[(u64, &str, &str, &str)] = &[
 ];
 const PHASES: &[&str] = &["Discover", "Audit", "Verify"];
 
-/// Where each agent stands after the run's n-th progress (none: not started yet): Discover's
-/// agent, then two of the three audits while the third waits for a slot, the third, then
-/// Verify, then all done; with the agent that changed last.
-const STEPS: &[(&[&str], usize)] = &[
-    (&["progress", "", "", "", ""], 0),
-    (&["done", "progress", "progress", "start", ""], 3),
-    (&["done", "done", "done", "progress", ""], 3),
-    (&["done", "done", "done", "done", "progress"], 4),
-    (&["done", "done", "done", "done", "done"], 4),
+/// A batch of only agents' progress carries the run's list again no sooner than this after the
+/// last one (2.1.331: 10 s); any other batch always carries it.
+pub(super) const LIST_EVERY: Duration = Duration::from_secs(10);
+
+/// Where one of the run's agents stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    /// Started by the script, waiting for a slot: `start` without `startedAt`.
+    Queued,
+    /// In its slot: `start` with `startedAt`.
+    Started,
+    /// Its messages come: `progress` with its tokens and tool calls.
+    Working,
+    Done,
+    /// The run ended while it was at work: `error` with `endedWithRun`.
+    Cut(&'static str),
+}
+
+/// The run's agents' messages in order, one batch each (the CLI reports each batch of row
+/// changes): Discover's agent, then two of the three audits while the third waits for a slot,
+/// the third, then Verify.
+const FRAMES: &[&[(usize, At)]] = &[
+    &[(0, At::Started)],
+    &[(0, At::Working)],
+    &[(0, At::Done)],
+    &[(1, At::Started), (2, At::Started), (3, At::Queued)],
+    &[(1, At::Working), (2, At::Working)],
+    &[(1, At::Done), (3, At::Started)],
+    &[(2, At::Done), (3, At::Working)],
+    &[(3, At::Done)],
+    &[(4, At::Started)],
+    &[(4, At::Working)],
+    &[(4, At::Done)],
 ];
 
-/// The run's `workflow_progress` after its `report`-th progress (from 1), with the
-/// `description` and `last_tool_name` its frame carries: `"<phase>: <label>"` and `<label>` of
-/// the agent that changed last. Shape: the CLI's rows (2.1.331): a `workflow_phase` per
-/// `meta.phases` entry from the start, a `workflow_agent` per `agent()` call so far; a queued
-/// agent is `start` without `startedAt`. `start_ms` is when the run started (ms since the epoch).
-pub(super) fn progress_rows(report: u64, start_ms: u64) -> (Value, String, String) {
-    let at = (report.max(1) as usize).min(STEPS.len()) - 1;
-    let (states, last) = STEPS[at];
-    let mut rows: Vec<Value> = PHASES
-        .iter()
-        .enumerate()
-        .map(|(i, title)| json!({ "type": "workflow_phase", "index": i + 1, "title": title }))
-        .collect();
-    for (i, ((phase, title, label, prompt), state)) in AGENTS.iter().zip(states.iter()).enumerate() {
-        if state.is_empty() {
-            continue;
-        }
-        let queued = start_ms + 1_000 * i as u64;
-        let mut row = json!({
-            "type": "workflow_agent", "index": i + 1, "label": label, "phaseIndex": phase, "phaseTitle": title,
-            "model": "claude-sonnet-5-5", "state": state, "queuedAt": queued, "lastProgressAt": queued + 900,
-            "promptPreview": prompt,
-        });
-        if *state != "start" {
-            row["agentId"] = json!(format!("a{:016x}", 0xf1a0 + i));
-            row["startedAt"] = json!(queued + 50);
-            row["tokens"] = json!(1_500);
-            row["toolCalls"] = json!(3);
-        }
-        if *state == "done" {
-            row["durationMs"] = json!(800);
-            row["resultPreview"] = json!("no findings");
-        }
-        rows.push(row);
+/// One `task_progress` of the run: what its frame carries besides the ids.
+pub(super) struct Frame {
+    /// `workflow_progress`: the whole list, or none.
+    pub(super) rows: Option<Value>,
+    /// `description` and `last_tool_name`: the agent the batch changed last.
+    pub(super) description: String,
+    pub(super) label: String,
+    /// `usage.total_tokens` and `usage.tool_uses`: the sums of the rows.
+    pub(super) tokens: u64,
+    pub(super) tool_uses: u64,
+}
+
+/// A run's agents as its messages left them.
+pub(super) struct Run {
+    /// When it started (ms since the epoch), for the rows' times.
+    start_ms: u64,
+    at: [Option<At>; AGENTS.len()],
+    /// Frames sent so far.
+    sent: usize,
+    /// When the last list went out.
+    listed: Option<Instant>,
+}
+
+/// The CLI's sentence for an agent the run's end cut off, and its `endedWithRun`.
+fn cut_by(status: &str) -> (&'static str, &'static str) {
+    match status {
+        "failed" => ("Stopped because the workflow failed", "failed"),
+        "completed" => ("Stopped because the workflow finished without waiting for it", "completed"),
+        _ => ("Stopped because the workflow was stopped", "stopped"),
     }
-    let (_, title, label, _) = AGENTS[last];
-    (Value::Array(rows), format!("{title}: {label}"), label.to_string())
+}
+
+impl Run {
+    pub(super) fn new(start_ms: u64) -> Run {
+        Run { start_ms, at: [None; AGENTS.len()], sent: 0, listed: None }
+    }
+
+    /// Its frames in all.
+    pub(super) fn frames() -> usize {
+        FRAMES.len()
+    }
+
+    /// Frames sent so far.
+    pub(super) fn sent(&self) -> usize {
+        self.sent
+    }
+
+    /// The next batch of its agents' messages, while one is left.
+    pub(super) fn next(&mut self, now: Instant) -> Option<Frame> {
+        let batch = *FRAMES.get(self.sent)?;
+        self.sent += 1;
+        for &(agent, at) in batch {
+            self.at[agent] = Some(at);
+        }
+        let progress_only = batch.iter().all(|&(_, at)| at == At::Working);
+        let list = !progress_only || self.listed.is_none_or(|t| now.duration_since(t) >= LIST_EVERY);
+        let last = batch.last().map_or(0, |&(agent, _)| agent);
+        Some(self.frame(last, list, now))
+    }
+
+    /// The run ends with `status` (`completed`, `failed`, `stopped`): its agents at work are cut
+    /// off, as the CLI's closing rows say; none when no agent was at work.
+    pub(super) fn close(&mut self, status: &str, now: Instant) -> Option<Frame> {
+        let (_, how) = cut_by(status);
+        let mut last = None;
+        for (i, at) in self.at.iter_mut().enumerate() {
+            // A queued agent never started: it stays as it was.
+            if matches!(at, Some(At::Started | At::Working)) {
+                *at = Some(At::Cut(how));
+                last = Some(i);
+            }
+        }
+        last.map(|agent| self.frame(agent, true, now))
+    }
+
+    fn frame(&mut self, last: usize, list: bool, now: Instant) -> Frame {
+        let rows = self.rows();
+        let sum = |key: &str| rows.iter().filter_map(|r| r[key].as_u64()).sum::<u64>();
+        let (tokens, tool_uses) = (sum("tokens"), sum("toolCalls"));
+        if list {
+            self.listed = Some(now);
+        }
+        let (_, title, label, _) = AGENTS[last];
+        Frame {
+            rows: list.then_some(Value::Array(rows)),
+            description: format!("{title}: {label}"),
+            label: label.to_string(),
+            tokens,
+            tool_uses,
+        }
+    }
+
+    /// The run's whole list (2.1.331's rows): a `workflow_phase` per `meta.phases` entry from the
+    /// start, a `workflow_agent` per `agent()` call so far.
+    fn rows(&self) -> Vec<Value> {
+        let mut rows: Vec<Value> = PHASES
+            .iter()
+            .enumerate()
+            .map(|(i, title)| json!({ "type": "workflow_phase", "index": i + 1, "title": title }))
+            .collect();
+        for (i, ((phase, title, label, prompt), at)) in AGENTS.iter().zip(self.at).enumerate() {
+            let Some(at) = at else { continue };
+            let queued = self.start_ms + 1_000 * i as u64;
+            let (state, worked) = match at {
+                At::Queued | At::Started => ("start", false),
+                At::Working => ("progress", true),
+                At::Done => ("done", true),
+                At::Cut(_) => ("error", true),
+            };
+            let mut row = json!({
+                "type": "workflow_agent", "index": i + 1, "label": label, "phaseIndex": phase, "phaseTitle": title,
+                "model": "claude-sonnet-5-5", "state": state, "queuedAt": queued, "lastProgressAt": queued + 900,
+                "promptPreview": prompt,
+            });
+            if at != At::Queued {
+                row["agentId"] = json!(format!("a{:016x}", 0xf1a0 + i));
+                row["startedAt"] = json!(queued + 50);
+            }
+            if worked {
+                row["tokens"] = json!(if at == At::Done { 2_400 } else { 1_500 });
+                row["toolCalls"] = json!(if at == At::Done { 5 } else { 3 });
+                row["lastToolName"] = json!("Read");
+            }
+            match at {
+                At::Done => {
+                    row["durationMs"] = json!(800);
+                    row["resultPreview"] = json!("no findings");
+                }
+                At::Cut(how) => {
+                    row["error"] = json!(cut_by(how).0);
+                    row["endedWithRun"] = json!(how);
+                }
+                _ => {}
+            }
+            rows.push(row);
+        }
+        rows
+    }
 }
 
 impl Chat {
@@ -146,6 +280,21 @@ impl Chat {
         Ok(())
     }
 
+    /// One `task_progress` of a run (`frame`): see the module header. 2.1.331 sends no
+    /// `subagent_type` for a run.
+    pub(super) fn workflow_progress(&mut self, b: &Background, frame: Frame) {
+        let mut f = json!({
+            "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
+            "description": frame.description,
+            "usage": { "total_tokens": frame.tokens, "tool_uses": frame.tool_uses, "duration_ms": b.started.elapsed().as_millis() as u64 },
+            "last_tool_name": frame.label, "summary": DESCRIPTION,
+        });
+        if let Some(rows) = frame.rows {
+            f["workflow_progress"] = rows;
+        }
+        self.system(f);
+    }
+
     /// The approved run: its result at once, then its task in the background.
     fn launch_workflow(&mut self, call: &str, notes: &mut Vec<String>) {
         // shape: task ids of workflows are undocumented; `w` + 16 hex is the fake's (agents
@@ -169,12 +318,13 @@ impl Chat {
             None,
             super::results::workflow_launched(&task_id, NAME, &run_id, DESCRIPTION, &transcript_dir, &script_path),
         );
-        // shape: SDKTaskStartedMessage (DTS:6792-6838) with `workflow_name`; `spawn_depth: 0`
-        // as for a shell (the run is no agent of its own) is the fake's guess.
+        // shape: SDKTaskStartedMessage (DTS:6792-6838) with `workflow_name`, and the script as
+        // its `prompt` (2.1.331's code: a run's task has the script as its prompt); `spawn_depth:
+        // 0` as for a shell (the run is no agent of its own) is the fake's guess.
         self.system(json!({
             "subtype": "task_started", "task_id": task_id, "run_id": run_id, "tool_use_id": call,
             "description": DESCRIPTION, "task_type": "local_workflow", "workflow_name": NAME,
-            "is_backgrounded": true, "spawn_depth": 0
+            "prompt": SCRIPT, "is_backgrounded": true, "spawn_depth": 0
         }));
         let output_file = self.task_output_path(&task_id);
         self.background.push(Background::workflow(
