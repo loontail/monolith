@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike } from './layout';
-import { columnWidth, nodeX, pitchFor, piecePath, ROW } from './paths';
+import { columnWidth, laneOf, nodeX, pitchFor, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -142,6 +142,43 @@ describe('the lanes of the graph (5.4)', () => {
     expect(performance.now() - start).toBeLessThan(500);
     expect(rows).toHaveLength(20_000);
     expect(layout.lanes).toBe(2);
+  });
+});
+
+describe('the colour of a line', () => {
+  // main's merge of the branch (M), the branch's merge of main (F) and where the branch began (B):
+  //   M      lane 0, its second parent F in lane 1
+  //   | F    lane 1, its second parent P is what lane 0 waits for
+  //   | F1
+  //   P |
+  //   B      lane 1 ends in it
+  const MERGES: CommitLike[] = [
+    { id: 'M', parents: ['P', 'F'] },
+    { id: 'F', parents: ['F1', 'P'] },
+    { id: 'F1', parents: ['B'] },
+    { id: 'P', parents: ['B'] },
+    { id: 'B', parents: [] },
+  ];
+  const rows = createLayout('M').push(MERGES);
+  const colours = (row: number) =>
+    (rows[row]?.pieces ?? []).map((p) => `${p.kind} ${p.from}>${p.to}: ${laneOf(p)}`);
+
+  it('is the lane the line runs down in', () => {
+    expect(rows.map((r) => r.lane)).toEqual([0, 1, 1, 0, 0]);
+    // The merge's line to the branch it took in is the branch's.
+    expect(colours(0)).toEqual(['into 0>0: 0', 'out 0>0: 0', 'out 0>1: 1']);
+    // The branch's line to main's commit joins main's lane: main's, not the branch's (a line of the
+    // branch's colour drawn over main's lane under the node).
+    expect(colours(1)).toEqual(['through 0>0: 0', 'into 1>1: 1', 'out 1>1: 1', 'out 1>0: 0']);
+    // Where the branch began, the line that comes down its lane into main's commit is the branch's.
+    expect(colours(4)).toEqual(['into 0>0: 0', 'into 1>0: 1']);
+  });
+
+  it('is the same for each piece of one line, row after row', () => {
+    // Every row's piece in a lane that is not a curve has the lane's colour.
+    for (const row of rows)
+      for (const p of row.pieces) if (p.from === p.to) expect(laneOf(p)).toBe(p.from);
+    expect(laneOf({ kind: 'through', from: 3, to: 3 })).toBe(3);
   });
 });
 

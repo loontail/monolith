@@ -4,12 +4,13 @@
   import {
     columnWidth,
     laneColor,
+    laneOf,
     MAX_LANES,
     nodeX,
-    outer,
     OVERHANG,
     piecePath,
     pitchFor,
+    rightOf,
     ROW,
   } from '$lib/git/graph/paths';
 
@@ -26,7 +27,7 @@
 
   let pitch = $derived(pitchFor(lanes));
   let width = $derived(columnWidth(lanes) + OVERHANG);
-  let shown = $derived(pieces.filter((p) => outer(p) < MAX_LANES));
+  let shown = $derived(pieces.filter((p) => rightOf(p) < MAX_LANES));
 </script>
 
 <svg
@@ -42,7 +43,7 @@
     <!-- A dashed line goes on where the row above left it. -->
     <path
       d={piecePath(piece, pitch)}
-      style:stroke={laneColor(outer(piece))}
+      style:stroke={laneColor(laneOf(piece))}
       stroke-dasharray={piece.dashed ? '3 3' : undefined}
       stroke-dashoffset={piece.dashed && piece.kind !== 'out' ? 3 : undefined}
     />

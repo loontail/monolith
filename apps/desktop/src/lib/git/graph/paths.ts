@@ -28,8 +28,16 @@ export const nodeX = (lane: number, pitch: number): number => FIRST + pitch * la
 /** There are six lane colours. */
 export const laneColor = (lane: number): string => `var(--lane-${lane % 6})`;
 
-/** The lane whose colour a line has: the outer one. */
-export const outer = (piece: Piece): number => Math.max(piece.from, piece.to);
+/**
+ * The lane a line belongs to, whose colour it has: the one it runs down in. A line into a node came
+ * down its upper lane (a branch that starts at its parent has the branch's colour); a line out of a
+ * node goes on down its lower lane (a merge's line to the branch it took in has that branch's colour,
+ * and one that joins a lane already on its way to the same parent has that lane's).
+ */
+export const laneOf = (piece: Piece): number => (piece.kind === 'out' ? piece.to : piece.from);
+
+/** The lanes a line touches: one past the right one is where it is cut. */
+export const rightOf = (piece: Piece): number => Math.max(piece.from, piece.to);
 
 export function piecePath({ kind, from, to }: Piece, pitch: number): string {
   const [x0, x1] = [nodeX(from, pitch), nodeX(to, pitch)];
