@@ -304,7 +304,8 @@ describe('text and lines', () => {
 });
 
 describe('icons', () => {
-  it.each(Object.entries(icons).filter(([name]) => name !== 'RawIcon'))(
+  const NOT_MARKS = new Set(['RawIcon', 'FileTypeIcon', 'ICON_SIZES']);
+  it.each(Object.entries(icons).filter(([name]) => !NOT_MARKS.has(name)))(
     '%s is drawn and is decoration',
     (name, icon) => {
       const html = show(icon as Component, { size: 17, class: 'shrink-0' });
@@ -316,6 +317,12 @@ describe('icons', () => {
       expect(html, name).toMatch(/<(?:path|circle|rect|line|polyline|polygon|ellipse)\b/);
     },
   );
+
+  it('of a file type keeps its room, as decoration, until its pictures are in', () => {
+    const html = show(icons.FileTypeIcon, { name: 'main.rs', size: 16, class: 'opacity-50' });
+    expect(tag(html)).toMatchObject({ 'aria-hidden': 'true', style: 'width: 16px; height: 16px;' });
+    expect(tag(html).class).toContain('opacity-50');
+  });
 
   it('the product mark is three faces, named by the word beside it', () => {
     const html = show(BrandMark, { size: 46 });

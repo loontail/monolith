@@ -4,6 +4,10 @@
 
 export { default as RawIcon } from './RawIcon.svelte';
 export type { IconProps } from './types';
+export { ICON_SIZES, type IconSize } from './sizes';
+
+// Files and folders by their names, in colour (./files, loaded at their first use).
+export { default as FileTypeIcon } from './FileTypeIcon.svelte';
 
 // Ours.
 export { default as Booklet } from './Booklet.svelte';

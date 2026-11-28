@@ -83,7 +83,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - Keys: `ui/keys/actions.ts` (`BindableId`, `BINDABLE_ACTIONS`, `FIXED_ACTIONS`), `ui/keys/chord.ts`, `ui/stores/keymap.svelte.ts` (setting `ui.keymap`); AppShell → `runAction` (`ui/components/shell/actions.ts`); chat-group keys in CardDock, PromptBox, ChatView. Chords while a page has focus: `engineChords` → `browser_set_chords` (`app/browser/mod.rs`, `MAX_CHORDS`, `may_hand`) ↔ `pageMayHand`.
 - Search: `SearchDialog.svelte` → `SearchList.svelte` → `ui/search/messages.svelte.ts` → `chats_search` (`app/chats_search.rs`) → `Store::search_chats` (FTS5 `search_fts` over `search_docs`, `0001_initial.sql`). Ranking `ui/search/all.ts`, files `ui/search/finder.svelte.ts`, reveal `ui/chat/reveal.ts`.
 - Overlays: every floating primitive registers in `ui/overlays.svelte.ts`; `ui/browser/pane.svelte.ts` reads it to cut holes in the native browser window (`ui/overlays.test.ts` pins the set).
-- Lazy chunks: terminal (`TerminalPlace.svelte`), git views, CodeMirror, katex, three; `ui/startLoad.test.ts` forbids them in the static graph of `src/routes/+layout.svelte`/`+page.svelte`.
+- Lazy chunks: terminal (`TerminalPlace.svelte`), git views, CodeMirror, katex, three, the file-type icons' table (`ui/components/ui/icons/files/`); `ui/startLoad.test.ts` forbids them in the static graph of `src/routes/+layout.svelte`/`+page.svelte`.
 - i18n: `ui/i18n/en/<area>.ts` built with `area()` (`en/area.ts`), joined in `EN_AREAS` (`en/index.ts`); `areas.test.ts` (longest prefix owns a key), `used.test.ts` (unused keys fail).
 - Attention: `ui/attention/marks.ts`, `ui/attention/inbox.ts`, `ui/stores/attention.svelte.ts` (`sync` → `attention_state`).
 
@@ -108,6 +108,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 - CSS: `apps/desktop/src/app.css` imports `src/styles/tokens.css` (both themes), `theme.css` (`@theme inline`, `@utility`), `prose.css`, `editor.css`; theme only via `data-theme`.
 - Primitives: `ui/components/ui/` (`index.ts`, `menu/`, `icons/` with `RawIcon.svelte`); elsewhere ESLint `PRIMITIVES_ONLY` and `monolith/ui-classes`; tokens rule `monolith/ui-tokens` (`apps/desktop/eslint-rules/ui.js`, `tailwind.js` `known`/`NOT_CLASSES`); tests `scripts/ui-rules.test.mjs`, `ui/rules.test.ts`.
+- Icons: one registry, `ui/components/ui/icons/index.ts`. File-type icons: `FileTypeIcon.svelte` → `icons/files/load.svelte.ts` → `files/set.ts` (`iconId`, `iconUrl`) over `files/table.ts`; the SVGs and their licence are `apps/desktop/static/file-icons/`, both written by `scripts/vendor-file-icons.mjs` (`NEVER`: no coding agent's mark); licence in `scripts/third-party.mjs` ("Files of the UI").
 - `cn` (`ui/utils.ts`) and `ui/components/ui/tv.ts` share `twMergeExtension`: a new text size, surface or z layer in theme.css goes there too.
 - Look: `ui/theme.svelte.ts` (`look`, `lookNow`, `applyLook`, `LOOK_KEY`); value copies `TOKENS` in `ui/palette.ts` (`palette.test.ts`); avatars `ui/identity.ts`.
 - Gallery (debug, `?gallery`): `ui/dev/gallery/Gallery.svelte`, `sections.ts`; sizes `scripts/ui/sizes.mjs`, scenes `scripts/ui/design.mjs`.
