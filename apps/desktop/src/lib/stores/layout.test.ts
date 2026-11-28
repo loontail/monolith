@@ -726,6 +726,15 @@ describe('storage', () => {
     clicked.restore(APP);
     expect(clicked.chatId).toBe('m2');
     expect(clicked.active.kind).toBe('chat');
+    // New chat the user went to from a chat stays on screen, the chat keeps what it opened.
+    const fresh = new LayoutStore({ storage });
+    fresh.showChat('m2', 'p2');
+    fresh.openGit('p2');
+    fresh.showNew();
+    fresh.restore(APP);
+    expect(ids(fresh)).toEqual([NEW_TAB]);
+    fresh.close(NEW_TAB);
+    expect(ids(fresh)).toEqual([CHAT_TAB, gitId('p2')]);
   });
 
   it('junk in the record reads as an empty window; sizes are kept in their bounds', () => {

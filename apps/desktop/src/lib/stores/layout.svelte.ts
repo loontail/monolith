@@ -690,19 +690,16 @@ export class LayoutStore {
     };
     const early = this.#sets;
     let sets = restoreSets(this.#record(), known);
-    // Where the user is already wins over where they were: every chat they opened while the app
+    // Where the user is already wins over where they were: every set they came to while the app
     // loaded comes on screen in turn with what they opened in it, the one on screen last. What
-    // opened before any chat did joins the tabs that come back on screen.
+    // opened before they went anywhere joins the tabs that come back on screen.
     const now = early.shown;
+    const went = early.parked.length > 0;
     const untouched =
-      early.parked.length === 0 &&
-      now.chatId === null &&
-      now.open.length === 0 &&
-      now.temp === null &&
-      now.active === NEW_TAB;
+      !went && now.chatId === null && now.open.length === 0 && now.temp === null && now.active === NEW_TAB;
     if (!untouched) {
       for (const strip of [...early.parked].reverse().concat(now)) {
-        if (strip.chatId !== null) sets = showSet(sets, strip.chatId);
+        if (went || strip.chatId !== null) sets = showSet(sets, strip.chatId);
         let shown = sets.shown;
         for (const tab of strip.open) shown = openTab(shown, tab, { keep: !tab.preview, background: true });
         sets = withShown(sets, shown);
