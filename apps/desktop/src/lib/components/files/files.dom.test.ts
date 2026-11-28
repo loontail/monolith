@@ -136,14 +136,14 @@ describe('a file the panel is asked to show', () => {
     expect(filesPanel.revealing).toBeNull();
   });
 
-  it('in another folder is not this tree’s', async () => {
+  it('in another folder is not this tree’s, and no tree takes it later', async () => {
     const tree = nested();
     await settle();
     filesPanel.reveal({ scope: SCOPE, base: 'C:\\src\\other', path: 'docs/img/chart.png' });
     await settle();
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['docs', 'a.rs']);
     expect(tree.selected.has('docs/img/chart.png')).toBe(false);
-    filesPanel.revealing = null;
+    expect(filesPanel.revealing).toBeNull();
   });
 });
 

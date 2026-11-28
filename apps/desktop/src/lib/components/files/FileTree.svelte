@@ -178,13 +178,15 @@
   });
 
   // A file the panel was asked to show (the media viewer's "Show in Files"): its folders open, it is
-  // selected and takes the focus. Only an ask of a moment ago; the tree of another folder leaves it.
+  // selected and takes the focus. Only an ask of a moment ago; the panel's tree of another folder
+  // drops it, so that no tree shown later jumps to it.
   const REVEAL_MS = 5000;
   $effect(() => {
     const asked = filesPanel.revealing;
-    if (!asked || asked.target.base.toLowerCase() !== root.path.toLowerCase()) return;
+    if (!asked) return;
     untrack(() => {
       filesPanel.revealing = null;
+      if (asked.target.base.toLowerCase() !== root.path.toLowerCase()) return;
       if (Date.now() - asked.at > REVEAL_MS) return;
       const path = asked.target.path;
       void tree.reveal(path).then(async () => {
