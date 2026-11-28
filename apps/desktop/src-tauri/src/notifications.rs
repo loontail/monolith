@@ -12,8 +12,8 @@
 //!   the UI sends: the chat's name and, for a card, its kind and tool name (the card's title); for a
 //!   limit, its own account and, for a model's limit, the model. Nothing of the tool input, a
 //!   command, a path or a prompt is read, and no other account is named. A chat's stored title
-//!   counts as its name only after a rename: a title taken from the first prompt is prompt text, so
-//!   such a chat is "Chat in <project>".
+//!   counts as its name only after a rename: a title taken from the first prompt (its first line, or
+//!   the title Claude Code made of it) is prompt text, so such a chat is "Chat in <project>".
 //! - **A click** only brings the window forward and emits [`AttentionActivated`] with the chat and
 //!   the card (or without a chat: the Inbox); the UI opens them. Nothing here answers a card, writes
 //!   to a CLI or changes a setting (no approve from a toast; hard constraints 4 and 11).
@@ -443,7 +443,15 @@ fn text_for(
     let db = rt.db()?;
     let session =
         db.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no chat {session_id}")))?;
-    let renamed = db.latest_of_kind(session_id, &EventKind::Other("chatRenamed".into()))?.is_some();
+    // A generated title is made of the first prompt: it names the chat no more than the
+    // prompt's first line does.
+    let renamed = match db.latest_of_kind(session_id, &EventKind::Other("chatRenamed".into()))? {
+        Some((seq, _)) => db
+            .events_between(session_id, seq.saturating_sub(1), seq, 1)?
+            .first()
+            .is_some_and(|e| e.payload["source"] != "generated"),
+        None => false,
+    };
     let project = db.get_project(&session.project_id)?.map(|p| p.name).unwrap_or_default();
     let chat = ChatName { title: &session.title, renamed, project: &project };
     let card = match (kind, request_id) {
@@ -1025,6 +1033,18 @@ mod tests {
         assert_eq!(t, ToastText { title: "Chat in loontail".into(), body: "Bash needs your approval".into() });
         assert!(text_for(&rt, NotifyKind::NeedsYou, &session.id, None).is_err(), "a card is named");
         assert_eq!(text_for(&rt, NotifyKind::NeedsYou, &session.id, Some(&RequestId::new("gone"))).unwrap(), None);
+        // A title generated from the first prompt is prompt text too.
+        let mut generated = Event::new(
+            session.id.clone(),
+            Timestamp(4),
+            EventKind::Other("chatRenamed".into()),
+            EventSource::App,
+            serde_json::json!({ "title": "Remove the build folder", "source": "generated", "cli": true }),
+        );
+        db.append_event(&mut generated).unwrap();
+        db.set_session_title(&session.id, "Remove the build folder").unwrap();
+        let t = text_for(&rt, NotifyKind::Finished, &session.id, None).unwrap().unwrap();
+        assert_eq!(t.title, "Chat in loontail");
         // After a rename the title is the chat's name.
         let mut renamed = Event::new(
             session.id.clone(),
