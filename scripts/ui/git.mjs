@@ -34,7 +34,7 @@ const PANEL = {
   'git-commit': { w: 363, h: 32, radius: 8 },
 };
 const TOOLBAR = {
-  'git-toolbar': { w: 1168, h: 56 },
+  'git-toolbar': { w: 1180, h: 56 },
   'git-tool': { h: 46, radius: 6 },
 };
 const COLUMNS = {
@@ -44,8 +44,8 @@ const COLUMNS = {
 };
 // Each column pads its own content: the rows and the head have none of their own.
 const GRAPH = {
-  'git-graph-head': { w: 576, h: 32, pad: '0px' },
-  'git-row': { w: 576, h: 30, pad: '0px' },
+  'git-graph-head': { w: 588, h: 32, pad: '0px' },
+  'git-row': { w: 588, h: 30, pad: '0px' },
 };
 const PANE = {
   'git-pane': { w: 363, pad: '14px 14px 0px' },
@@ -502,7 +502,7 @@ export const scenes = {
     same('kept', kept, { gitRefs: 328, gitColumn: 444 });
     // The graph keeps its room: the refs go no further than it and the column leave.
     await drag('refs', 400);
-    same('the refs at their end', await width('[data-measure="git-refs"]'), 1168 - 360 - 444);
+    same('the refs at their end', await width('[data-measure="git-refs"]'), 1180 - 360 - 444);
     // A double click puts an edge back where the window has it.
     await page.locator('[data-git-edge="column"]').dblclick();
     await pause(page, 400);
