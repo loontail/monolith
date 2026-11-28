@@ -3,6 +3,7 @@
 // frames, a fold that keeps what is read in place; and the chat's menu, forks and states.
 
 import {
+  checked,
   findInChat,
   framesP95,
   framesWhile,
@@ -15,6 +16,7 @@ import {
   ref,
   renameChat,
   scriptTime,
+  same,
   scrollChat,
   step,
   tasksOf,
@@ -202,6 +204,16 @@ export const scenes = {
         return el.getBoundingClientRect().width > 0;
       });
     if (!seen) throw new Error('Copy does not stand under the last answer');
+  }),
+  // Copy says "Copied" at itself after the click, the pointer gone from it.
+  'chat-foot-copied': checked('chat-foot-copied', 'ref,open:done', async (page) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await pause(page, 700);
+    await page.locator('[data-turn-foot] [data-copy-answer]').last().click();
+    await page.mouse.move(0, 0);
+    await pause(page, 200);
+    same('the tooltip', (await page.locator('[role="tooltip"][data-state="open"]').textContent())?.trim(), 'Copied');
+    same('the clipboard', (await page.evaluate(() => navigator.clipboard.readText())).length > 0, true);
   }),
   'chat-changed-files': mock('ref,open:done', async (page) => {
     await pause(page, 700);

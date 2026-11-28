@@ -436,6 +436,25 @@ export const scenes = {
     await pause(page, 300);
     same('on its label', await viewer.count(), 1);
   }),
+  // The viewer's Copy says what came of it at itself, also after Enter. (The mocks' chart.png is
+  // SVG text, which no clipboard takes as PNG: here it says the clipboard could not be used.)
+  'preview-media-copied': checked('preview-media-copied', 'demo,previews,images,open:m1', async (page) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await openMarkdownImage(page);
+    const copy = page.locator('[data-media-copy]');
+    await copy.focus();
+    await page.keyboard.press('Enter');
+    await pause(page, 400);
+    const tip = page.locator('[role="tooltip"][data-state="open"]');
+    const said = (await tip.textContent())?.trim();
+    same('the tooltip', ['Copied', 'The clipboard could not be used.'].includes(said ?? ''), true);
+    const [at, under] = [await copy.boundingBox(), await tip.boundingBox()];
+    same(
+      'the tooltip is under the Copy button',
+      Boolean(at && under && under.y >= at.y + at.height && under.x <= at.x + at.width && under.x + under.width >= at.x),
+      true,
+    );
+  }),
   // A Markdown image of the answer: what its file can do beside it.
   'preview-media-markdown': mock('demo,previews,images,open:m1', async (page) => {
     await openMarkdownImage(page);
