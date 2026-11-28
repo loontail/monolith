@@ -407,6 +407,35 @@ export const scenes = {
     }
     await pause(page, 400);
   }),
+  // A click beside the picture closes the viewer, wherever it is: the bar's ground above it, the
+  // strip's beside the small pictures, the stage's. One on the picture or its bar's frame does not.
+  'preview-media-beside': checked('preview-media-beside', 'demo,previews,images,open:m1', async (page) => {
+    const viewer = page.locator('[data-media-viewer]');
+    const thumb = page.locator('[data-pdf-card] [data-tool-images] button');
+    const at = async (where) => {
+      if ((await thumb.count()) === 0) await openMedia(page);
+      else {
+        await thumb.first().click();
+        await viewer.waitFor({ timeout: 10_000 });
+        await pause(page, 600);
+      }
+      const box = await viewer.boundingBox();
+      const img = await page.locator('[data-media-image]').boundingBox();
+      if (!box || !img) throw new Error('the viewer has no place');
+      const [x, y] = where(box, img);
+      await page.mouse.click(x, y);
+      await pause(page, 400);
+      return viewer.count();
+    };
+    same('over the picture', await at((_, img) => [img.x + img.width / 2, img.y - 40]), 0);
+    same('beside the strip', await at((box) => [box.x + 24, box.y + box.height - 12]), 0);
+    same('beside it on the stage', await at((box, img) => [box.x + 6, img.y + 30]), 0);
+    same('on the picture', await at((_, img) => [img.x + img.width / 2, img.y + img.height / 2]), 1);
+    const label = await page.locator('[data-media-label]').boundingBox();
+    if (label) await page.mouse.click(label.x + 4, label.y + label.height / 2);
+    await pause(page, 300);
+    same('on its label', await viewer.count(), 1);
+  }),
   // A Markdown image of the answer: what its file can do beside it.
   'preview-media-markdown': mock('demo,previews,images,open:m1', async (page) => {
     await openMarkdownImage(page);
