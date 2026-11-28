@@ -1,8 +1,9 @@
 <script lang="ts">
   // The centre: the active tab's view. The registry says which views stay mounted
-  // while another tab shows: a chat always (its scroll, its draft, its live rows), Git for the last
-  // three. With a page beside the chat both show, in the two columns of browser/split.ts. While the
-  // window loads it is empty, and a spinner says so when that takes a while.
+  // while another tab of the chat's set shows: its chat always (its scroll, its draft, its live
+  // rows), Git for the last three; the chat also while New chat's set shows. With a page beside the
+  // chat both show, in the two columns of browser/split.ts. While the window loads it is empty, and
+  // a spinner says so when that takes a while.
   import { chatWidth } from '$lib/browser/split';
   import { ResizeHandle, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -44,9 +45,11 @@
     );
     // A tab that never was on screen has nothing to keep.
     const kept = recent.filter((id) => shown.has(id)).slice(0, KEPT_VIEWS);
-    return layout.tabs.filter(
+    const own = layout.tabs.filter(
       (tab) => tab.id === active || TABS[tab.kind].keep === 'always' || kept.includes(tab.id),
     );
+    // New chat's tabs: the chat that showed before them stays, hidden, for the way back.
+    return layout.keptChat ? [...own, layout.keptChat] : own;
   });
 
   // The edge between the chat and the page moves: the window keeps the chat's share, per mille.

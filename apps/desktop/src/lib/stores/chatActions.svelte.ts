@@ -25,6 +25,8 @@ import type { BranchRequest, LiveSession } from './sessions.svelte';
 export interface ChatActionsDeps {
   rt: () => Runtime;
   chat(id: SessionId): SessionListItem | undefined;
+  /** A listed chat's name as the window shows it (a fork's "Fork of …"); '' for any other. */
+  title(id: SessionId): string;
   patchChat(id: SessionId, patch: { archived: boolean }): void;
   removeChat(id: SessionId): void;
   live(id: SessionId): LiveSession | undefined;
@@ -103,11 +105,9 @@ export class ChatActionsStore {
     else this.busy.delete(id);
   }
 
+  /** The chat as the dialogs and notices name it: as its row and its tab do. */
   #title(id: SessionId): string {
-    return (
-      plainTitle(this.#d.live(id)?.title ?? this.#d.chat(id)?.session.title ?? '') ||
-      this.#d.t('shell.tab.new')
-    );
+    return this.#d.title(id) || plainTitle(this.#d.live(id)?.title ?? '') || this.#d.t('shell.tab.new');
   }
 
   /** A refusal: in the open chat's dock, else a notice. */

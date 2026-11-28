@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The header of a chat: its title, renamed
+  // The header of a chat: its title (a fork that kept its parent's says so, as its tab does), renamed
   // in place with F2, a double click or the menu, the branch of its worktree, its account and the chat
   // menu. The four panel buttons are the shell's.
   import { tick, untrack } from 'svelte';
@@ -15,6 +15,7 @@
   import { cn } from '$lib/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
   import HeaderBar from '../../shell/HeaderBar.svelte';
+  import { chatTitle } from '../../shell/registry';
   import ChatMenu from './ChatMenu.svelte';
 
   interface Props {
@@ -102,7 +103,7 @@
       ondblclick={() => void rename()}
       data-chat-title
     >
-      {shown || t('shell.tab.new')}
+      {shown ? chatTitle(chat) : t('shell.tab.new')}
     </span>
   {/if}
   {#if worktree}

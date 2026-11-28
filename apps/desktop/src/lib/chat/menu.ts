@@ -6,7 +6,7 @@ import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { isAgentWork } from './events';
 
-export type ChatMenuId = 'rename' | 'branch' | 'export' | 'archive' | 'unarchive' | 'delete';
+export type ChatMenuId = 'rename' | 'fork' | 'export' | 'archive' | 'unarchive' | 'delete';
 
 export interface ChatMenuEntry {
   id: ChatMenuId;
@@ -31,7 +31,7 @@ export interface ChatMenuFacts {
 
 const LABELS: Readonly<Record<ChatMenuId, MessageKey>> = {
   rename: 'lifecycle.rename',
-  branch: 'lifecycle.branch',
+  fork: 'lifecycle.fork',
   export: 'lifecycle.export',
   archive: 'lifecycle.archive',
   unarchive: 'lifecycle.unarchive',
@@ -59,7 +59,7 @@ export function chatMenu(f: ChatMenuFacts): ChatMenuEntry[] {
     ];
   return [
     entry('rename', offline),
-    entry('branch', offline ?? notStarted ?? (f.working ? 'lifecycle.why.working' : null)),
+    entry('fork', offline ?? notStarted ?? (f.working ? 'lifecycle.why.working' : null)),
     entry('export', offline ?? empty),
     entry('archive', offline),
   ];
@@ -115,7 +115,7 @@ export function refusedWork(session: LiveSession | undefined): ChatWork[] {
   return work.length > 0 ? work : [{ key: 'other', kind: 'other' }];
 }
 
-/** The chat has a conversation to branch or export: a message was sent. */
+/** The chat has a conversation to fork or export: a message was sent. */
 export function hasConversation(session: LiveSession | undefined, storedTitle: string): boolean {
   const said = session?.timeline.items.some((item) => item.kind === 'user' || item.kind === 'injected');
   // Until its history is read, the title its first message gave it says so.

@@ -61,9 +61,10 @@
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
     >
-      <!-- A mark has the 12 px of a chat tab's, also where it stands in place of the icon. -->
-      {#if tab.kind === 'chat' || mark}
-        <StateMark state={mark ?? 'none'} class="w-3" />
+      <!-- A mark stands in the icon's place and takes its room, so the name stays where it is; an
+           idle chat shows its icon. -->
+      {#if mark}
+        <StateMark state={mark} class="w-[15px]" />
       {:else}
         <Icon size={15} class="shrink-0" />
       {/if}

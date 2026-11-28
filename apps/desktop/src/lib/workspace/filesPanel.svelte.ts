@@ -264,7 +264,7 @@ function deps(projectId: string): FindDeps {
     api: workspace,
     overlays: (root) => fitOverlays(unsaved(root)),
     openPaths: (root) =>
-      layout.tabs
+      layout.allTabs
         .filter(
           (tab) =>
             tab.kind === 'file' && tab.target && tab.target.path && sameBase(tab.target.base, root.path),

@@ -65,10 +65,14 @@ describe('a tab', () => {
     expect(tab('chat').dataset.tip).toBe('Map the runtime, atlas');
     expect(tab('git:p1').getAttribute('aria-label')).toBe('Git: atlas');
     expect(tab(A).dataset.tip).toBe('C:\\src\\p1\\a\\lib.rs');
+    // An idle chat shows its icon, not an empty place.
+    expect(tab('chat').querySelector('svg')).not.toBeNull();
+    expect(tab('chat').querySelector('[data-mark]')).toBeNull();
     app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { openInteractions: 1 })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, Needs you');
     expect(tab('chat').dataset.tabMark).toBe('needsYou');
+    expect(tab('chat').querySelector('[data-mark="needsYou"]')).not.toBeNull();
     app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('x, Interrupted: Monolith closed during its turn');
@@ -249,11 +253,18 @@ describe('the temporary tab', () => {
     await click(tab('inbox').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], 'chat']);
     layout.showInbox();
-    layout.showNew();
     await settle();
-    expect(ids()).toEqual(['chat', 'git:p1', A, 'new']);
     await click(tab(A));
     expect(ids()).toEqual(['chat', 'git:p1', A]);
+  });
+
+  it('is not New chat, which shows its own tabs; its close mark goes back to the chat', async () => {
+    layout.activate(A);
+    layout.showNew();
+    await settle();
+    expect(ids()).toEqual(['new']);
+    await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
+    expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });
 
   it('is the first one while no chat is open, without a close mark', async () => {

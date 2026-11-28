@@ -2,7 +2,7 @@
 // account that continues the source (its first message on the same click comes as a normal
 // send), and `session_lineage` / `session_lineage_events` read the parents' stored events up
 // to each fork point. The `branched` flag seeds m7, a branch of m1 with an exchange of its own;
-// `branch-busy` refuses every branch with `sourceBusy`.
+// `branch-busy` refuses every fork with `sourceBusy`.
 
 import type { ForkOrigin_Serialize } from '$lib/ipc/bindings';
 import type { LineageLink } from '$lib/runtime/types';
@@ -61,7 +61,7 @@ function lineageOf(world: MockWorld, id: string): LineageLink[] {
 export const branch: MockArea = {
   flags: {
     branched: 'm7 is a branch of m1 with an exchange of its own (the lineage view, the sidebar glyph)',
-    'branch-busy': 'every branch is refused: the chat is busy (sourceBusy)',
+    'branch-busy': 'every fork is refused: the chat is busy (sourceBusy)',
   },
   init: (world) => {
     if (!world.flags.has('branched')) return;
@@ -103,10 +103,10 @@ export const branch: MockArea = {
         if (world.flags.has('branch-busy') || s.state === 'working' || s.state === 'needsYou')
           return fail(
             'sourceBusy',
-            'the chat is busy (a turn, an open request or a launch); branch it when it has finished',
+            'the chat is busy (a turn, an open request or a launch); fork it when it has finished',
           );
         if (fromItem !== null && fromItem !== latestPrompt(s))
-          return fail('branchPointUnavailable', 'a branch starts from the chat’s latest message');
+          return fail('branchPointUnavailable', 'a fork starts from the chat’s latest message');
         const refused = world.gate(source.worktreeId ?? source.projectId);
         if (refused) return refused;
         const chat: MockChat = {

@@ -584,11 +584,13 @@ export class Buffer implements BufferHandle {
     this.#savedDoc = savedDoc;
     this.#savedBreaks = savedBreaks;
     this.store.drafts.drop(doc);
-    // The file is open in another tab already: that one shows it, this one goes.
-    if (layout.tabs.some((t) => t.id === id)) {
+    // The file is open in another tab already: that one shows it (among these tabs, also when it
+    // was among another chat's only), this one goes.
+    const known = layout.allTabs.find((t) => t.id === id);
+    if (known) {
       this.#refreshDirty();
       layout.forceClose([oldKey]);
-      layout.activate(id);
+      layout.open(known, { keep: true });
       if (focused) editorFocus.request(id);
       void this.store.get(id)?.buffer?.diskChanged();
       return;

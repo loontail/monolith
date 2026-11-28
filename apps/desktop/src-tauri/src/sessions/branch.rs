@@ -79,7 +79,7 @@ pub(super) fn source_busy(live: &LiveSession) -> bool {
 fn busy_refusal() -> CommandError {
     CommandError::refused(
         "sourceBusy",
-        "the chat is busy (a turn, an open request or a launch); branch it when it has finished",
+        "the chat is busy (a turn, an open request or a launch); fork it when it has finished",
     )
 }
 
@@ -143,7 +143,7 @@ pub(super) fn plan_branch(
         if latest.as_deref() != Some(item) {
             return Err(CommandError::refused(
                 "branchPointUnavailable",
-                "a branch starts from the chat's latest message; branching from an earlier one comes with conversation rewind",
+                "a fork starts from the chat's latest message; forking from an earlier one comes with conversation rewind",
             ));
         }
     }

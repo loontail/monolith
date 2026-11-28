@@ -1,22 +1,43 @@
-// The window's layout: the one tab strip, the side
-// bar, the right panel, the terminal's height and the page beside the chat. A per-window
-// convenience kept in the webview's storage as one record, never a setting and never sent
-// anywhere. Opening a tab never writes to a chat (hard constraint 4).
+// The window's layout: the tab strip with every
+// chat's own set of tabs, the side bar, the right panel, the terminal's height and the page
+// beside the chat. A per-window convenience kept in the webview's storage as one record, never a
+// setting and never sent anywhere. Opening a tab never writes to a chat (hard constraint 4).
 //
 // Nothing loads before its tab shows: a restored strip is only names until a tab is activated.
 
 import { besideState } from '$lib/browser/split';
 import type { ProjectId, WorktreeId, WsScope } from '$lib/ipc/bindings';
 import {
+  allTabs,
+  chatBefore,
+  closedIds,
+  closeNewSet,
+  dropChatSet,
+  emptySets,
+  everySet,
+  goneTabs,
+  leaveChatSet,
+  newClosable,
+  restoreSets,
+  setsOf,
+  showChatSet,
+  showNewSet,
+  showSet,
+  startChatSet,
+  storableSets,
+  strangersOfSets,
+  withShown,
+  type TabSets,
+} from '$lib/layout/sets';
+import {
   activate,
+  CHAT_TAB,
   closable,
   closeOthers,
   closeTabs,
   closeToRight,
   docId,
-  dropChat,
   dropProject,
-  emptyStrip,
   forgetClosed,
   gitId,
   hasPanels,
@@ -24,15 +45,12 @@ import {
   makeRoom,
   moveTab,
   neighbour,
+  NEW_TAB,
   openTab,
   patchTab,
   reopenClosed,
-  restore,
   retargetTab,
-  showChat,
   showTemp,
-  storable,
-  strangers,
   tabsOf,
   tabsOfProject,
   untitledId,
@@ -145,7 +163,12 @@ export type TabInput = Omit<TabRef, 'projectId'> & { projectId?: ProjectId | nul
 type Raw = Record<string, unknown>;
 
 export class LayoutStore {
-  #strip = $state.raw<Strip>(emptyStrip());
+  #sets = $state.raw<TabSets>(emptySets());
+  /** The chat whose set showed before New chat's came on screen in this run (its view stays). */
+  #left = $state<SessionId | null>(null);
+  /** Chats the window left (archived, deleted): closing New chat never goes back to one. */
+  #away = $state.raw<readonly SessionId[]>([]);
+  readonly #isAway = (id: SessionId): boolean => this.#away.includes(id);
   sideBar = $state(true);
   /** The open panel; it stays while a tab without panels shows. */
   panel = $state<PanelId | null>(null);
@@ -194,11 +217,17 @@ export class LayoutStore {
 
   // ---- The strip ----
 
+  /** The set on screen. */
+  get #strip(): Strip {
+    return this.#sets.shown;
+  }
+
   /** The stored tabs are in the strip: from here on it may be written. */
   get restored(): boolean {
     return this.#restored;
   }
 
+  /** The tabs of the set on screen. */
   readonly tabs: readonly TabRef[] = $derived.by(() =>
     tabsOf(this.#strip, {
       chat: this.chatId === null ? null : this.projectOfChat(this.chatId),
@@ -206,11 +235,24 @@ export class LayoutStore {
     }),
   );
 
+  /** The opened tabs of every chat's set, each once: what has a buffer, a page or a frame. */
+  readonly allTabs: readonly TabRef[] = $derived(allTabs(this.#sets));
+
   readonly active: TabRef = $derived.by(
     () => this.tabs.find((t) => t.id === this.#strip.active) ?? (this.tabs[0] as TabRef),
   );
 
-  /** The chat of the first tab, whatever tab shows. */
+  /**
+   * While New chat's set shows, the tab of the chat that showed before it: its view stays mounted,
+   * hidden, so going back finds it as it was left. Null otherwise.
+   */
+  readonly keptChat: TabRef | null = $derived.by(() => {
+    const id = this.#left;
+    if (id === null || chatBefore(this.#sets) !== id) return null;
+    return { id: CHAT_TAB, kind: 'chat', title: '', projectId: this.projectOfChat(id), chatId: id };
+  });
+
+  /** The chat of the set on screen, whatever tab shows; null: New chat's set. */
   get chatId(): SessionId | null {
     return this.#strip.chatId;
   }
@@ -263,17 +305,27 @@ export class LayoutStore {
     return this.#lastProject !== null && this.#deps.hasProject(this.#lastProject) ? this.#lastProject : null;
   }
 
-  /** `renamed`: a tab that only takes another id. */
+  /** Changes the set on screen. `renamed`: a tab that only takes another id. */
   #update(change: (s: Strip) => Strip, renamed?: string): void {
-    const before = this.#strip;
+    this.#updateSets((sets) => withShown(sets, change(sets.shown)), renamed);
+  }
+
+  /**
+   * Changes the sets. A tab leaves the window (its buffer, its page) only when it leaves the
+   * last set that had it. `renamed`: a tab that only takes another id.
+   */
+  #updateSets(change: (sets: TabSets) => TabSets, renamed?: string): void {
+    const before = this.#sets;
     const next = change(before);
     if (next === before) return;
     // The tab that is left is the last one that had a project, if it has one.
     const own = this.active.projectId;
     if (own !== null) this.#lastProject = own;
-    this.#strip = next;
+    if (next.shown.chatId !== null) this.#left = null;
+    else if (before.shown.chatId !== null) this.#left = before.shown.chatId;
+    this.#sets = next;
     this.#save();
-    const gone = before.open.filter((t) => t.id !== renamed && !next.open.some((x) => x.id === t.id));
+    const gone = goneTabs(before, next).filter((t) => t.id !== renamed);
     if (gone.length === 0) return;
     this.closeHooks?.closed(gone);
     this.onRemoved?.(gone);
@@ -293,23 +345,44 @@ export class LayoutStore {
     dirty?(id: string): boolean;
   } | null = null;
 
-  /** Closes what `change` closes, minus the tabs the guard holds back. */
-  #close(change: (s: Strip) => Strip, force = false): void {
-    const before = this.#strip;
+  /**
+   * Closes what `change` closes, minus the tabs the guard holds back. `change` only closes tabs: every
+   * set keeps its place.
+   */
+  #close(change: (sets: TabSets) => TabSets, force = false): void {
+    const before = this.#sets;
     const after = change(before);
     if (after === before) return;
-    const gone = before.open.filter((t) => !after.open.some((x) => x.id === t.id));
+    // A tab that is still open in another set needs no answer.
+    const gone = goneTabs(before, after);
     const held = force || gone.length === 0 ? [] : (this.closeHooks?.hold(gone) ?? []);
-    if (held.length === 0) this.#update(() => after);
+    if (held.length === 0) this.#updateSets(() => after);
     else {
-      const ids = gone.map((t) => t.id).filter((id) => !held.includes(id));
-      // A temporary tab that would have gone still goes.
-      if (before.temp !== null && after.temp === null) ids.push(before.temp);
-      this.#update((s) => closeTabs(s, ids));
+      const wanted = setsOf(after);
+      const redo = (s: Strip, i: number): Strip => {
+        const there = wanted[i];
+        const ids = closedIds(s, there).filter((id) => !held.includes(id));
+        // A temporary tab that would have gone still goes.
+        if (s.temp !== null && there?.temp === null) ids.push(s.temp);
+        return closeTabs(s, ids);
+      };
+      this.#updateSets((sets) => {
+        let i = 0;
+        return everySet(sets, (s) => redo(s, i++));
+      });
     }
     // What waited for the user's answer may belong to a project that is gone by now.
     if (this.#restored)
-      this.#update((s) => forgetClosed(s, (t) => t.projectId === null || this.#deps.hasProject(t.projectId)));
+      this.#updateSets((sets) =>
+        everySet(sets, (s) =>
+          forgetClosed(s, (t) => t.projectId === null || this.#deps.hasProject(t.projectId)),
+        ),
+      );
+  }
+
+  /** Closes in the set on screen what `change` closes there, minus what the guard holds back. */
+  #closeShown(change: (s: Strip) => Strip, force = false): void {
+    this.#close((sets) => withShown(sets, change(sets.shown)), force);
   }
 
   /**
@@ -318,19 +391,35 @@ export class LayoutStore {
    */
   #makeRoom(opened: string | null, options: CloseOptions = {}): void {
     const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
-    this.#close((s) => makeRoom(s, (id) => id === opened || dirty(id), options));
+    this.#closeShown((s) => makeRoom(s, (id) => id === opened || dirty(id), options));
   }
 
-  /** A chat opens in the first tab and comes on screen; beside a page the page keeps its tab. */
+  /**
+   * The user opens a chat: its own set of tabs comes on screen at the chat. Beside a page the chat
+   * on screen already stands, the page keeps its tab.
+   */
   showChat(id: SessionId, projectId: ProjectId | null = null): void {
     if (projectId !== null) this.#chatProject = { id, project: projectId };
-    this.#update((s) => showChat(s, id, { stay: this.beside }));
+    this.#back(id);
+    this.#updateSets((sets) => showChatSet(sets, id, { stay: this.beside }));
   }
 
-  /** New chat comes on screen, in `projectId` when given. */
+  /** New chat started chat `id`: New chat's tabs become the chat's, and it comes on screen. */
+  startChat(id: SessionId, projectId: ProjectId | null = null): void {
+    if (projectId !== null) this.#chatProject = { id, project: projectId };
+    this.#back(id);
+    this.#updateSets((sets) => startChatSet(sets, id));
+  }
+
+  /** The chat is one of the window's again (an archive's Undo opened it). */
+  #back(id: SessionId): void {
+    if (this.#isAway(id)) this.#away = this.#away.filter((x) => x !== id);
+  }
+
+  /** New chat comes on screen with its own set of tabs, in `projectId` when given. */
   showNew(projectId?: ProjectId | null): void {
     if (projectId) this.#deps.presetProject(projectId);
-    this.#update((s) => showTemp(s, 'new'));
+    this.#updateSets(showNewSet);
   }
 
   showInbox(): void {
@@ -352,23 +441,33 @@ export class LayoutStore {
     this.#update((s) => activate(s, id));
   }
 
-  /** The tab has a close mark. */
+  /** The tab has a close mark; New chat's has one while there is a chat to go back to. */
   closable(id: string): boolean {
-    return closable(this.#strip, id);
+    return closable(this.#strip, id) || (id === NEW_TAB && newClosable(this.#sets, this.#isAway));
   }
 
+  /**
+   * Closes a tab of the set on screen; closing New chat goes back to the chat before it. A tab that
+   * is not on screen (a page that closed itself) closes wherever it is.
+   */
   close(id: string): void {
-    this.#close((s) => closeTabs(s, [id]));
+    if (id === NEW_TAB && newClosable(this.#sets, this.#isAway))
+      this.#updateSets((sets) => closeNewSet(sets, this.#isAway));
+    else if (closable(this.#strip, id)) this.#closeShown((s) => closeTabs(s, [id]));
+    else this.#close((sets) => everySet(sets, (s) => closeTabs(s, [id])));
   }
   closeOthers(id: string): void {
-    this.#close((s) => closeOthers(s, id));
+    this.#closeShown((s) => closeOthers(s, id));
   }
   closeToRight(id: string): void {
-    this.#close((s) => closeToRight(s, id));
+    this.#closeShown((s) => closeToRight(s, id));
   }
-  /** Closes tabs without asking (their files were saved, or the user discarded them). */
+  /**
+   * Closes tabs without asking (their files were saved, or the user discarded them), in every set
+   * that has them.
+   */
   forceClose(ids: readonly string[]): void {
-    this.#close((s) => closeTabs(s, ids), true);
+    this.#close((sets) => everySet(sets, (s) => closeTabs(s, ids)), true);
   }
   /** Ctrl+Shift+T. What gives way to it comes back last, so the key goes on through the list. */
   reopen(): void {
@@ -386,10 +485,14 @@ export class LayoutStore {
   patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode'>>): void {
     this.#update((s) => patchTab(s, id, patch));
   }
-  /** Points a tab at a renamed or moved file (its id follows the new path). */
+  /** Points a tab at a renamed or moved file (its id follows the new path), in every set. */
   retarget(id: string, next: TabInput): void {
-    const tab = this.#strip.open.find((t) => t.id === id);
-    if (tab) this.#update((s) => retargetTab(s, id, { ...next, projectId: tab.projectId }), id);
+    const tab = allTabs(this.#sets).find((t) => t.id === id);
+    if (tab)
+      this.#updateSets(
+        (sets) => everySet(sets, (s) => retargetTab(s, id, { ...next, projectId: tab.projectId })),
+        id,
+      );
   }
   /** The tab `step` away (Ctrl+Tab by recency, Ctrl+PageDown by place). */
   cycle(step: 1 | -1, order: 'recent' | 'strip'): void {
@@ -431,7 +534,7 @@ export class LayoutStore {
 
   /** An unsaved new file of the project: its tab, as it is opened. */
   openUntitled(projectId: ProjectId, name = '', o: { background?: boolean } = {}): TabRef {
-    const numbers = [...this.#strip.open, ...this.#strip.closed].map((t) => t.untitled ?? 0);
+    const numbers = setsOf(this.#sets).flatMap((s) => [...s.open, ...s.closed].map((t) => t.untitled ?? 0));
     const n = Math.max(0, ...numbers) + 1;
     const tab: TabRef = { id: untitledId(n), kind: 'file', title: name, projectId, untitled: n };
     this.open(tab, { keep: true, background: o.background });
@@ -444,25 +547,41 @@ export class LayoutStore {
     this.open({ id: docId(chatId, name), kind: 'doc', title, chatId, projectId }, { keep: true });
   }
 
-  /** The chat is gone or archived: the strip starts with New chat, its documents close. */
-  dropChat(id: SessionId): void {
-    this.#update((s) => dropChat(s, id));
+  /**
+   * The window leaves the chat (archived, deleted): its documents close, and on screen New chat
+   * takes its place. Its set waits, so the Undo of an archive brings its tabs back; closing New chat
+   * never goes back to it.
+   */
+  leaveChat(id: SessionId): void {
+    if (!this.#isAway(id)) this.#away = [...this.#away, id];
+    this.#updateSets((sets) => leaveChatSet(sets, id));
+    this.#left = null;
   }
 
-  /** The project is gone: its tabs close through the guard (unsaved edits ask first). */
+  /** The chat is gone: so is its set; tabs with unsaved edits wait in New chat's. */
+  dropChat(id: SessionId): void {
+    const dirty = (tab: string) => this.closeHooks?.dirty?.(tab) ?? false;
+    this.#updateSets((sets) => dropChatSet(sets, id, dirty));
+    this.#back(id);
+  }
+
+  /** The project is gone: its tabs close in every set through the guard (unsaved edits ask first). */
   dropProject(id: ProjectId): void {
-    const tabs = tabsOfProject(this.#strip, id);
-    if (tabs.length === 0 && !this.#strip.closed.some((t) => t.projectId === id)) return;
-    this.#close((s) =>
-      closeTabs(
-        s,
-        tabs.map((t) => t.id),
+    const has = (s: Strip) => tabsOfProject(s, id).length > 0 || s.closed.some((t) => t.projectId === id);
+    if (!setsOf(this.#sets).some(has)) return;
+    this.#close((sets) =>
+      everySet(sets, (s) =>
+        closeTabs(
+          s,
+          tabsOfProject(s, id).map((t) => t.id),
+        ),
       ),
     );
     // Those the guard let go are gone for good.
-    const left = tabsOfProject(this.#strip, id).map((t) => t.id);
-    this.#update((s) =>
-      left.length === 0 ? dropProject(s, id) : { ...s, closed: s.closed.filter((t) => t.projectId !== id) },
+    this.#updateSets((sets) =>
+      everySet(sets, (s) =>
+        tabsOfProject(s, id).length === 0 ? dropProject(s, id) : forgetClosed(s, (t) => t.projectId !== id),
+      ),
     );
   }
 
@@ -623,7 +742,7 @@ export class LayoutStore {
    */
   follow(lists: Lists): void {
     this.restore(lists);
-    const gone = strangers(this.#strip, {
+    const gone = strangersOfSets(this.#sets, {
       chats: lists.sessions.map((c) => c.session.id),
       projects: lists.projects.map((p) => p.id),
     });
@@ -644,18 +763,25 @@ export class LayoutStore {
       chats: lists.sessions.filter((c) => !c.session.archived).map((c) => c.session.id),
       projects: lists.projects.map((p) => p.id),
     };
-    const early = this.#strip;
-    let strip = restore(this.#record(), known);
-    for (const tab of early.open) strip = openTab(strip, tab, { keep: !tab.preview, background: true });
-    if (early.chatId !== null) strip = showChat(strip, early.chatId, { stay: true });
-    // Where the user is already wins over where they were.
+    const early = this.#sets;
+    let sets = restoreSets(this.#record(), known);
+    // Where the user is already wins over where they were: every set they came to while the app
+    // loaded comes on screen in turn with what they opened in it, the one on screen last. What
+    // opened before they went anywhere joins the tabs that come back on screen.
+    const now = early.shown;
+    const went = early.parked.length > 0;
     const untouched =
-      early.chatId === null &&
-      early.open.length === 0 &&
-      early.temp === null &&
-      early.active === emptyStrip().active;
-    if (!untouched) strip = early.temp ? showTemp(strip, early.temp) : activate(strip, early.active);
-    this.#strip = strip;
+      !went && now.chatId === null && now.open.length === 0 && now.temp === null && now.active === NEW_TAB;
+    if (!untouched) {
+      for (const strip of [...early.parked].reverse().concat(now)) {
+        if (went || strip.chatId !== null) sets = showSet(sets, strip.chatId);
+        let shown = sets.shown;
+        for (const tab of strip.open) shown = openTab(shown, tab, { keep: !tab.preview, background: true });
+        sets = withShown(sets, shown);
+      }
+      sets = withShown(sets, now.temp ? showTemp(sets.shown, now.temp) : activate(sets.shown, now.active));
+    }
+    this.#sets = sets;
     this.#makeRoom(null, { last: true });
     this.#save();
   }
@@ -666,7 +792,9 @@ export class LayoutStore {
     this.#timer = null;
     this.#restored = false;
     this.#held = [];
-    this.#strip = emptyStrip();
+    this.#sets = emptySets();
+    this.#left = null;
+    this.#away = [];
     this.#lastProject = null;
     this.#chatProject = null;
     this.#focus = null;
@@ -697,7 +825,7 @@ export class LayoutStore {
     clearTimeout(this.#timer);
     this.#timer = null;
     const record = {
-      ...storable(this.#strip),
+      ...storableSets(this.#sets),
       projectId: this.projectId,
       sideBar: this.sideBar,
       panel: this.panel,

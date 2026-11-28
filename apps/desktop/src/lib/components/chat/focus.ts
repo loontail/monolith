@@ -7,11 +7,11 @@ import type { SessionId } from '$lib/runtime/types';
 import { focusInto } from '../shell/focus';
 
 /**
- * Branch (the chat menu's, or Branch from here): the new chat opens at once and its composer takes
+ * Fork (the chat menu's, or Fork from here): the new chat opens at once and its composer takes
  * the keys, once the menu that had them (`close`) let go of them with the chat it
  * belonged to.
  */
-export async function branchAndFocus(
+export async function forkAndFocus(
   id: SessionId,
   fromItem: string | null = null,
   close?: () => void,

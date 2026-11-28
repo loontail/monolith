@@ -191,6 +191,38 @@ describe('the side bar', () => {
     expect(row(html, 'chat:i')).toContain('aria-label="Interrupted: Monolith closed during its turn"');
   });
 
+  it('lists a fork right under its parent, deeper, with the fork’s sign and a name of its own', () => {
+    const origin = {
+      parent: 'a',
+      parentProfile: 'work1234',
+      parentVendorSession: '00000000-0000-4000-8000-000000000000',
+      forkPointSeq: 1,
+      parentTitle: 'Review notes',
+      kind: 'branch' as const,
+      at: 0,
+      failed: false,
+    };
+    app.sessions = [
+      chat('b', 'p1', { title: 'Other work' }, 9),
+      chat('f', 'p1', { title: 'Review notes', fork: origin, parentSessionId: 'a', createdAt: 8 }, 8),
+      chat('g', 'p1', { title: 'Review notes', fork: origin, parentSessionId: 'a', createdAt: 9 }, 7),
+      chat('a', 'p1', { title: 'Review notes' }, 1),
+    ];
+    const html = show();
+    expect(all(html, 'data-side-row').filter((id) => id.startsWith('chat:'))).toEqual([
+      'chat:b',
+      'chat:a',
+      'chat:f',
+      'chat:g',
+    ]);
+    expect(textOf(row(html, 'chat:a'))).toBe('Review notes');
+    expect(textOf(row(html, 'chat:f'))).toBe('Fork of Review notes');
+    expect(textOf(row(html, 'chat:g'))).toBe('Fork 2 of Review notes');
+    expect(row(html, 'chat:f')).toContain('data-chat-fork="true"');
+    expect(row(html, 'chat:f')).toContain('padding-left: 44px');
+    expect(row(html, 'chat:a')).not.toContain('data-chat-fork');
+  });
+
   it('marks a result not yet seen until the user leaves its chat', () => {
     app.sessions = [chat('r1', 'p1')];
     const mark = () => all(row(show(), 'chat:r1'), 'data-mark')[0];

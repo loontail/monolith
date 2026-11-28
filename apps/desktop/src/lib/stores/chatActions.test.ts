@@ -5,6 +5,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DraftAttachment } from '$lib/chat/composer';
+import { chatName } from '$lib/chats';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
@@ -75,9 +77,16 @@ function setup(opts: { open?: string | null } = {}) {
   const dismissed: number[] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
+  const t = (key: MessageKey, params?: Params) => (params ? `${key} ${JSON.stringify(params)}` : key);
   const deps: ChatActionsDeps = {
     rt: () => rt,
     chat: (id) => chats.get(id),
+    // As the app names a chat: its live title first, a fork as one.
+    title: (id) => {
+      const c = chats.get(id);
+      const raw = (x: SessionListItem) => (x.session.id === 's1' ? live.title : null) ?? x.session.title;
+      return c ? chatName(c, [...chats.values()], raw, t) : '';
+    },
     patchChat: (id, patch) => {
       const c = chats.get(id);
       if (c) chats.set(id, { ...c, session: { ...c.session, archived: patch.archived } });
@@ -94,7 +103,7 @@ function setup(opts: { open?: string | null } = {}) {
     leave: (id, projectId) => void left.push([id, projectId]),
     notify: (kind, text, options) => notices.push({ kind, text, options }),
     dismissNotice: (n) => void dismissed.push(n),
-    t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
+    t,
     branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
       request.onBranched?.('s9');
       return ok('s9');
@@ -252,6 +261,28 @@ describe('Archive', () => {
     other.chats.set('s1', item('s1', { title: ' ' }));
     await other.store.archive('s1');
     expect(other.notices.at(-1)?.text).toBe('lifecycle.archived {"title":"shell.tab.new"}');
+  });
+
+  it('a fork that kept its parent’s title is named as its row names it, in the notice and the dialog', async () => {
+    const { store, chats, notices } = setup({ open: 'other' });
+    const fork = {
+      parent: 's1',
+      parentProfile: 'p',
+      parentVendorSession: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e',
+      forkPointSeq: 1,
+      parentTitle: 'Fix the build',
+      kind: 'branch' as const,
+      at: 2,
+      failed: false,
+    };
+    chats.set('s2', item('s2', { fork, parentSessionId: 's1', createdAt: 2 }));
+    const named = 'shell.chat.fork {"title":"Fix the build"}';
+    await store.archive('s2');
+    expect(notices.at(-1)?.text).toBe(`lifecycle.archived ${JSON.stringify({ title: named })}`);
+    store.askDelete('s2');
+    expect(store.deleting).toMatchObject({ id: 's2', title: named });
+    expect(await store.confirmDelete()).toBe(true);
+    expect(notices.at(-1)?.text).toBe(`lifecycle.deleted ${JSON.stringify({ title: named })}`);
   });
 
   it('an Undo that fails keeps the chat archived and says why', async () => {

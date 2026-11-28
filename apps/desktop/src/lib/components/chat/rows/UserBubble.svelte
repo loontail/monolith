@@ -16,13 +16,13 @@
 
   interface Props {
     item: UserItem;
-    /** The chat can branch from here. */
-    onBranch?: () => void;
+    /** The chat can fork from here. */
+    onFork?: () => void;
     /** Sends it again, where it was not sent. */
     onRetry?: () => void;
   }
 
-  let { item, onBranch, onRetry }: Props = $props();
+  let { item, onFork, onRetry }: Props = $props();
   const t = i18n.t;
   /** The chat whose media viewer a click on a picture opens. */
   const chatId = chatPaths()?.chatId ?? null;
@@ -152,8 +152,8 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content>
         <ContextMenu.Item onselect={() => void copyText(item.text)}>{t('ui.copy')}</ContextMenu.Item>
-        {#if onBranch}
-          <ContextMenu.Item onselect={onBranch}>{t('user.branch')}</ContextMenu.Item>
+        {#if onFork}
+          <ContextMenu.Item onselect={onFork}>{t('user.fork')}</ContextMenu.Item>
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>

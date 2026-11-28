@@ -59,6 +59,8 @@ const MANY = [
 
 // ---- Checks ----
 
+/** A chat of the side bar that is not on screen. */
+const OTHER_CHAT = '[data-side-list] [data-chat-row]:not([aria-current])';
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
 export const activeTab = (page) =>
@@ -226,6 +228,37 @@ export const scenes = {
     await page.locator('[data-tab-kind="file"]').click({ button: 'right' });
     await pause(page, 400);
   }),
+  // Every chat has its own tabs: another chat shows only its own, and the first one's come back
+  // with it; New chat shows only itself, and its close mark goes back.
+  'tabs-per-chat': checked(
+    'tabs-per-chat',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
+    async (page) => {
+      await pause(page, 900);
+      const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
+      same('the open chat’s tabs', await kinds(), ['chat', 'git', 'file']);
+      await page.locator(OTHER_CHAT).first().click();
+      await pause(page, 600);
+      same('another chat’s tabs', await kinds(), ['chat']);
+      await page.locator('[data-side-list] [data-chat-row="done"]').click();
+      await pause(page, 600);
+      same('the first chat’s again', await kinds(), ['chat', 'git', 'file']);
+      await page.locator('[data-side-row="new"]').click();
+      await pause(page, 600);
+      same('New chat’s tabs', await kinds(), ['new']);
+      same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
+    },
+  ),
+  'tabs-other-chat': checked(
+    'tabs-other-chat',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
+    async (page) => {
+      await pause(page, 900);
+      await page.locator(OTHER_CHAT).first().click();
+      await pause(page, 900);
+      same('another chat’s tabs', (await tabIds(page)).length, 1);
+    },
+  ),
   'tabs-names': mock(
     'ref,open:done,tabs:file=atlas/crates/pty/src/lib.rs+file=atlas/crates/bridge/src/lib.rs+untitled=atlas',
     async (page) => {

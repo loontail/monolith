@@ -9,7 +9,7 @@ import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
-import { app, browser, sessions, ui } from '$lib/stores';
+import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -71,12 +71,8 @@ export const KEPT_VIEWS = 3;
 
 const chatOf = (tab: TabRef) => (tab.chatId ? app.chat(tab.chatId) : undefined);
 
-/** A chat's own title as it may be shown, or what a chat without one reads as. */
-export function chatTitle(chat: SessionListItem | undefined): string {
-  if (!chat) return '';
-  const title = plainTitle(sessions.get(chat.session.id)?.title ?? chat.session.title);
-  return title === '' ? i18n.t('shell.tab.new') : title;
-}
+/** A chat's name in the window (it lives with the stores, whose actions name chats too). */
+export { chatTitle };
 
 export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   chat: {

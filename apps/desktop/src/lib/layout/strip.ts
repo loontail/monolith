@@ -1,8 +1,8 @@
-// The window's one tab strip: first the chat
-// that is open on the left, then the tabs the user opened, each carrying its project, then at
-// most one temporary tab (New chat or Inbox) that goes as soon as another tab shows. Without an
-// open chat the strip starts with New chat instead. Pure functions over plain data, so the model
-// is tested without a window; stores/layout.svelte.ts keeps the strip.
+// One set of tabs; the strip shows one set at a time (sets.ts keeps one per chat): first the chat
+// it belongs to, then the tabs the user opened while it showed, each carrying its project, then at
+// most one temporary tab (Inbox) that goes as soon as another tab shows. New chat's set starts
+// with New chat instead, and becomes the set of the chat it starts. Pure functions over plain
+// data, so the model is tested without a window; stores/layout.svelte.ts keeps the sets.
 
 import type { ProjectId, WsScope } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
@@ -11,7 +11,7 @@ import type { SessionId } from '$lib/runtime/types';
 export type TabKind = 'chat' | 'new' | 'inbox' | 'file' | 'doc' | 'git' | 'browser';
 
 /** The tabs that show only while they are on screen. */
-export type TempKind = 'new' | 'inbox';
+export type TempKind = 'inbox';
 
 /** Where a file's tab points: a root by its folder (ids last one run) and a path in it. */
 export interface TabTarget {
@@ -60,7 +60,7 @@ export interface TabRef {
 }
 
 export interface Strip {
-  /** The chat the first tab shows; null: the strip starts with New chat. */
+  /** The chat the set belongs to, which its first tab shows; null: New chat's set. */
   chatId: SessionId | null;
   /** The closable tabs, in order. */
   open: TabRef[];
@@ -75,7 +75,7 @@ export interface Strip {
   closed: TabRef[];
 }
 
-/** The first tab's id while a chat is open, and while none is. */
+/** The first tab's id in a chat's set, and in New chat's. */
 export const CHAT_TAB = 'chat';
 export const NEW_TAB = 'new';
 export const INBOX_TAB = 'inbox';
@@ -150,13 +150,13 @@ export function activate(s: Strip, id: string): Strip {
 }
 
 /**
- * The chat the first tab shows becomes `id` and comes on screen. `stay`: the page beside the
- * chat keeps the focus, so the tab that is active stays it.
+ * The chat New chat's set started: its tab takes New chat's place, and the set is the chat's from
+ * here on. In the chat's own set its tab comes on screen; another chat's set stays as it is.
+ * `stay`: the page beside the chat keeps the focus, so the tab that is active stays it.
  */
-export function showChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
+export function startChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
   let next = s;
   if (s.chatId === null) {
-    // New chat was the first tab; its place is the chat's now.
     const swap = (x: string) => (x === NEW_TAB ? CHAT_TAB : x);
     next = {
       ...s,
@@ -165,13 +165,12 @@ export function showChat(s: Strip, id: SessionId, options: { stay?: boolean } = 
       back: s.back === null ? null : swap(s.back),
       recent: s.recent.map(swap),
     };
-  } else if (s.chatId !== id) next = { ...s, chatId: id };
+  } else if (s.chatId !== id) return s;
   return options.stay ? next : activate(next, CHAT_TAB);
 }
 
-/** New chat or Inbox comes on screen; the other one, if it shows, gives way. */
+/** Inbox comes on screen after the set's tabs. */
 export function showTemp(s: Strip, kind: TempKind): Strip {
-  if (kind === 'new' && s.chatId === null) return activate(s, NEW_TAB);
   if (s.temp === kind) return s;
   const recent = s.temp ? s.recent.filter((x) => x !== s.temp) : s.recent;
   return { ...s, temp: kind, back: s.temp ? s.back : s.active, active: kind, recent: touch(recent, kind) };
@@ -400,23 +399,11 @@ export function dropProject(s: Strip, projectId: ProjectId): Strip {
   return forgetClosed(closeTabs(s, open), (t) => t.projectId !== projectId);
 }
 
-/** A chat is gone or archived: its documents close, and without it the strip starts with New chat. */
+/** A chat is gone or archived: its documents close, the closed ones too. */
 export function dropChat(s: Strip, chatId: SessionId): Strip {
   const own = (t: TabRef) => t.chatId === chatId;
   const open = s.open.filter(own).map((t) => t.id);
-  const next = forgetClosed(closeTabs(s, open), (t) => !own(t));
-  if (next.chatId !== chatId) return next;
-  const temp = next.temp === NEW_TAB ? null : next.temp;
-  // The temporary New chat and the chat's tab become the one New chat in front.
-  const swap = (x: string) => (x === CHAT_TAB ? NEW_TAB : x);
-  return {
-    ...next,
-    chatId: null,
-    temp,
-    back: temp === null || next.back === null ? null : swap(next.back),
-    active: swap(next.active),
-    recent: [...new Set(next.recent.map(swap))],
-  };
+  return forgetClosed(closeTabs(s, open), (t) => !own(t));
 }
 
 /** The chats and the projects of the strip's tabs, the closed ones' too, that `known` is without. */

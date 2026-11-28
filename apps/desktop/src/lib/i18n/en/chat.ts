@@ -41,7 +41,7 @@ export const chat = area(
 
     'user.files': 'Files',
     'user.attachment': 'Attached image {name}',
-    'user.branch': 'Branch from here',
+    'user.fork': 'Fork from here',
     'user.notSent': 'Not sent',
     'user.cancelled': 'Not read, stopped before',
     'user.fromSession': 'From another session',
@@ -229,10 +229,10 @@ export const chat = area(
     'line.action.handOff': 'New chat with a summary',
 
     'divider.compacted': 'Context compacted',
-    'divider.moved': 'Continued in {account}, {time}',
+    'divider.moved': 'Continued in {account}',
     'divider.undo': 'Undo',
-    'divider.branched': 'Branched from {title}, {time}',
-    'divider.handedOff': 'Handed off to {title}, {time}',
+    'divider.forked': 'Forked from {title}',
+    'divider.handedOff': 'Handed off to {title}',
     'divider.handedFrom': 'Handed off from {title}',
     'divider.failed': '{title} could not be read: {reason}',
 
