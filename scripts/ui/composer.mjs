@@ -23,14 +23,16 @@ import { checkComposer } from './sizes.mjs';
 
 const SEND = { send: { w: 32, h: 32, radius: 8 } };
 /**
- * New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page
- * too), each chip a pixel wider than drawn for its icon of 16 px (the icons' even sizes).
+ * New chat: a chat's box of 700 x 90 where a chat has it, with its chips as drawn (a hidden chat's
+ * composer is on the page too), each chip a pixel wider than drawn for its icon of 16 px (the icons'
+ * even sizes); the project's and the branch's plates in the header.
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat box': { at: `${IN_NEW} [data-measure="composer"]`, w: 760, h: 120, radius: 8 },
+  'the New chat box': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 90, radius: 8 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 8 },
-  'project-chip': { w: 84, h: 30, text: true },
+  'project-plate': { h: 26, text: true },
+  'start-plate': { h: 26, text: true },
   'the model chip': { at: `${IN_NEW} [data-chip="model"]`, w: 109.5, h: 30, text: true },
   'the mode chip': { at: `${IN_NEW} [data-chip="mode"]`, w: 105.7, h: 30, text: true },
   'the effort chip': { at: `${IN_NEW} [data-chip="effort"]`, w: 103.6, h: 30, text: true },
@@ -86,6 +88,7 @@ export const scenes = {
     await pause(page, 500);
   }),
   'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
+  'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
   'new-model-menu': mock(NEW_CHAT, (page) => openChip(page, 'Model')),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
   'new-effort-menu': mock(NEW_CHAT, (page) => openChip(page, 'Effort')),
@@ -267,6 +270,34 @@ export const scenes = {
   'new-missing-refused': mock(`${NEW_CHAT},proj-missing,proj-refused`, async (page) => {
     await page.getByRole('button', { name: 'Locate', exact: true }).click();
     await pause(page, 900);
+  }),
+  // The project's Files beside New chat (its header has the project's two panel buttons): a file
+  // opens in a tab before anything is written, and no chat starts.
+  'new-files': checked('new-files', `${NEW_CHAT},panel:files`, async (page) => {
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').waitFor();
+    same(
+      'the panel buttons',
+      await page
+        .locator('[data-panel] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
+      ['changes', 'files'],
+    );
+    const chats = await page.locator('[data-side-row^="chat:"]').count();
+    await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
+    await pause(page, 900);
+    same('the tabs', await page.locator('[data-tab-strip] [role="tab"]').count(), 2);
+    same('the chats', await page.locator('[data-side-row^="chat:"]').count(), chats);
+  }),
+  // A worktree picked from the branch's plate: the plate says its branch, Files shows its folder.
+  'new-worktree-start': checked('new-worktree-start', 'worktree,panel:files', async (page) => {
+    await openChip(page, 'Starts in');
+    await page.getByRole('option', { name: /cedar-3f2/u }).click();
+    await pause(page, 900);
+    same(
+      'the branch plate',
+      await page.locator('[data-chip="start"]').getAttribute('aria-label'),
+      'Starts in: cedar-3f2',
+    );
   }),
   // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
   'new-worktree': mock('worktree', async (page) => {
