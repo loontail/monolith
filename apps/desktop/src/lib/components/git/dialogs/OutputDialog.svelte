@@ -1,8 +1,7 @@
 <script lang="ts">
   // What an operation printed: text only. A commit a hook stopped can be
   // made without the hooks from here, this once.
-  import { Button, copied, Dialog, LoadingState } from '$lib/components/ui';
-  import { Check, Copy } from '$lib/components/ui/icons';
+  import { Button, CopyButton, Dialog, LoadingState } from '$lib/components/ui';
   import { gitOps } from '$lib/git';
   import type { GitOp } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -21,7 +20,6 @@
 
   let { open, repo, op, of, hook, onclose }: Props = $props();
   const t = i18n.t;
-  const copy = copied();
 
   let text = $state.raw<string | null | undefined>(undefined);
   $effect(() => {
@@ -56,12 +54,7 @@
     {/if}
   {/snippet}
   {#snippet actions()}
-    {#if text}
-      {@const printed = text}
-      <Button variant="ghost" icon={copy.on ? Check : Copy} onclick={() => void copy.write(printed)}>
-        {t('git.dialog.copy')}
-      </Button>
-    {/if}
+    {#if text}<CopyButton {text} words="ghost" />{/if}
     <Button variant="quiet" data-safe onclick={onclose}>{t('git.dialog.close')}</Button>
   {/snippet}
 </Dialog>

@@ -4,9 +4,8 @@
   // (where the panel's tree is of its folder), open it in the default app, show it in Explorer. A
   // stored one whose original is kept can be shown in Explorer. Each is the user's click. In a narrow
   // viewer the file's actions are one menu.
-  import { IconButton, Menu, MediaViewer } from '$lib/components/ui';
+  import { CopyButton, IconButton, Menu, MediaViewer } from '$lib/components/ui';
   import {
-    Copy,
     Ellipsis,
     File as FileIcon,
     FolderOpen,
@@ -133,13 +132,7 @@
   {#snippet actions()}
     {#if picture && src}
       {@const shown = picture}
-      <IconButton
-        size="sm"
-        label={t('attachment.copy')}
-        icon={Copy}
-        onclick={() => void copyPicture(shown)}
-        data-media-copy
-      />
+      <CopyButton size="sm" label={t('attachment.copy')} copy={() => copyPicture(shown)} data-media-copy />
     {/if}
     {#if file}
       {@const found = file}

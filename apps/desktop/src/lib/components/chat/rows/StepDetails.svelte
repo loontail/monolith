@@ -4,8 +4,7 @@
   // parts of a kind load with the first step that shows them. On the transcript's line (`rail`) it
   // has no ground of its own: one box under the step holds the whole command, then the whole output.
   import type { Snippet } from 'svelte';
-  import { CodeBlock, copied, IconButton, Pressable, scrollStop, Tip } from '$lib/components/ui';
-  import { Check, Copy } from '$lib/components/ui/icons';
+  import { CodeBlock, CopyButton, Pressable, scrollStop, Tip } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
@@ -40,7 +39,6 @@
 
   let { step, cwd, entry, rail = false }: Props = $props();
   const t = i18n.t;
-  const copy = copied();
 
   let tool = $derived(step.kind === 'call' ? step.item : null);
   let structured = $derived(tool?.result?.structured ?? null);
@@ -284,13 +282,12 @@
             class="mono py-2.5 pr-10 pl-[13px] leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text"><VisibleText
               text={command}
             /></pre>
-          <IconButton
+          <CopyButton
             class="absolute top-1.5 right-1.5"
             size="xs"
-            label={copy.on ? t('ui.copied') : t('work.copyCommand')}
-            icon={copy.on ? Check : Copy}
+            text={command}
+            label={t('work.copyCommand')}
             tip="left"
-            onclick={() => void copy.write(command)}
             data-copy-command
           />
         </div>

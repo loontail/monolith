@@ -101,6 +101,31 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   tip?: Side | false;
 }
 
+/**
+ * Every Copy: an icon button, a button with its label in words (`words`), or the value it copies
+ * shown as it is (`children`: a hash, a path). After a click its icon is a check for a moment and a
+ * tooltip at it says "Copied", or that the clipboard could not be used.
+ */
+export interface CopyButtonProps extends Omit<
+  PressableProps,
+  'inset' | 'pressed' | 'title' | 'children' | 'busy' | 'why' | 'onclick'
+> {
+  /** What it copies; a function makes it at the click (null: nothing, and its caller says why). */
+  text?: string | (() => string | null | Promise<string | null>);
+  /** Copies what is no text (a picture), within the click: whether the clipboard took it. */
+  copy?: () => Promise<boolean>;
+  /** Its name and tooltip, what it copies: "Copy command"; `ui.copy` without one. */
+  label?: string;
+  /** IconButton's sizes; with words, `sm` or `md`. */
+  size?: 'xs' | 'sm' | 'md';
+  /** The label in words, on a button of this look. */
+  words?: 'ghost' | 'outline' | 'quiet';
+  /** Where its tooltips go; `false`: only the one after a click, under it. */
+  tip?: Side | false;
+  /** The value it copies, shown in its place; pressed, it copies. */
+  children?: Snippet;
+}
+
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
   label: string;
   icon: IconComponent;
@@ -1330,8 +1355,6 @@ export interface CodeBlockProps extends Plain {
   language?: string;
   /** The code's lines in coloured runs; their text is the code. */
   runs?: readonly (readonly { text: string; cls: string | null }[])[];
-  /** Copies it; without it the block does. */
-  oncopy?: () => void;
 }
 
 export type DiffLine =
