@@ -891,7 +891,7 @@ mod tests {
         assert_eq!(titles, ["Clean", "Review", "Extract", "Verify", "Write"]);
         assert_eq!(
             phases[0]["agents"],
-            json!({ "total": 12, "queued": 0, "running": 1, "done": 11, "failed": 0, "stopped": 0 })
+            json!({ "total": 12, "queued": 0, "running": 1, "done": 11, "failed": 0, "stopped": 0, "skipped": 0 })
         );
         assert_eq!(phases[1]["agents"]["total"], 0);
         assert!(!e.to_string().contains("clean:12"), "{e}");
@@ -921,7 +921,7 @@ mod tests {
         assert_eq!(w["phases"][0]["endedAt"], 12_000 + 10 + 3000);
         assert_eq!(
             w["phases"][1]["agents"],
-            json!({ "total": 3, "queued": 1, "running": 2, "done": 0, "failed": 0, "stopped": 0 })
+            json!({ "total": 3, "queued": 1, "running": 2, "done": 0, "failed": 0, "stopped": 0, "skipped": 0 })
         );
         assert_eq!(w["agents"]["total"], 15);
         // The coalesced frame is the latest, and it has the phases.

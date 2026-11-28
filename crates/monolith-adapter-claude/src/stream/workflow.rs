@@ -15,12 +15,14 @@
 //!   phaseIndex?, phaseTitle?, queuedAt?, startedAt?, durationMs?, lastProgressAt?, tokens?,
 //!   endedWithRun?, skipped?, ...}`: one per `agent()` call; `start` without `startedAt`
 //!   waits for a slot (queued); an agent the run's end cut off is `error` with
-//!   `endedWithRun`, one the user skipped `error` with `skipped`;
+//!   `endedWithRun` (`completed | failed | stopped`: how the run ended), one the user
+//!   skipped `error` with `skipped: true`;
 //! - `{type: "workflow_log", ...}`: not read.
 //!
 //! [`progress`] reads them into counts per phase, bounded whatever the run's size: the
-//! phases in order, each with its agents queued, running, done, failed and stopped (cut off
-//! or skipped), when its first agent started and when its last finished one ended.
+//! phases in order, each with its agents queued, running, done, failed, stopped (cut off by
+//! the run's end) and skipped (by the user), when its first agent started and when its last
+//! finished one ended.
 
 use std::collections::HashMap;
 
@@ -43,6 +45,7 @@ struct Counts {
     done: u64,
     failed: u64,
     stopped: u64,
+    skipped: u64,
 }
 
 impl Counts {
@@ -53,17 +56,18 @@ impl Counts {
             Stand::Done => self.done += 1,
             Stand::Failed => self.failed += 1,
             Stand::Stopped => self.stopped += 1,
+            Stand::Skipped => self.skipped += 1,
         }
     }
 
     fn total(&self) -> u64 {
-        self.queued + self.running + self.done + self.failed + self.stopped
+        self.queued + self.running + self.done + self.failed + self.stopped + self.skipped
     }
 
     fn json(&self) -> Value {
         json!({
             "total": self.total(), "queued": self.queued, "running": self.running,
-            "done": self.done, "failed": self.failed, "stopped": self.stopped,
+            "done": self.done, "failed": self.failed, "stopped": self.stopped, "skipped": self.skipped,
         })
     }
 }
@@ -74,8 +78,10 @@ enum Stand {
     Running,
     Done,
     Failed,
-    /// Cut off by the run's end, or skipped by the user.
+    /// Cut off by the run's end.
     Stopped,
+    /// Skipped by the user while the run went on.
+    Skipped,
 }
 
 #[derive(Debug)]
@@ -118,7 +124,8 @@ fn title(v: &Value, key: &str) -> Option<String> {
 fn stand(row: &Value) -> Option<Stand> {
     match s(row, "state")? {
         "done" => Some(Stand::Done),
-        "error" if s(row, "endedWithRun").is_some() || row.get("skipped") == Some(&Value::Bool(true)) => {
+        "error" if row.get("skipped") == Some(&Value::Bool(true)) => Some(Stand::Skipped),
+        "error" if row.get("endedWithRun").is_some_and(|e| !e.is_null() && *e != Value::Bool(false)) => {
             Some(Stand::Stopped)
         }
         "error" => Some(Stand::Failed),
@@ -132,10 +139,10 @@ fn stand(row: &Value) -> Option<Stand> {
     }
 }
 
-/// `{phases: [{index, title, child, agents: {total, queued, running, done, failed, stopped}, tokens,
-/// startedAt, endedAt}], agents: {...}}` from a run's rows: phases in their order, agents
-/// counted under the phase they name (all of them under `agents`). A phase only an agent
-/// names (its row is missing) comes from the agent's `phaseTitle`.
+/// `{phases: [{index, title, child, agents: {total, queued, running, done, failed, stopped,
+/// skipped}, tokens, startedAt, endedAt}], agents: {...}}` from a run's rows: phases in their
+/// order, agents counted under the phase they name (all of them under `agents`). A phase only
+/// an agent names (its row is missing) comes from the agent's `phaseTitle`.
 pub(super) fn progress(rows: &[Value]) -> Value {
     let rows = &rows[..rows.len().min(MAX_ROWS)];
     let mut phases: Vec<Phase> = Vec::new();
@@ -173,7 +180,7 @@ pub(super) fn progress(rows: &[Value]) -> Value {
         if let Some(t) = started {
             phase.started_at = Some(phase.started_at.map_or(t, |p| p.min(t)));
         }
-        if matches!(at, Stand::Done | Stand::Failed | Stand::Stopped) {
+        if matches!(at, Stand::Done | Stand::Failed | Stand::Stopped | Stand::Skipped) {
             let ran = count(row, "startedAt").zip(count(row, "durationMs")).map(|(a, d)| a.saturating_add(d));
             if let Some(t) = ran.or_else(|| count(row, "lastProgressAt")) {
                 phase.ended_at = Some(phase.ended_at.map_or(t, |p| p.max(t)));
@@ -227,21 +234,26 @@ mod tests {
             json!({ "type": "workflow_log", "message": "a line" }),
         ];
         let p = progress(&rows);
-        assert_eq!(p["agents"], json!({ "total": 6, "queued": 1, "running": 1, "done": 1, "failed": 1, "stopped": 2 }));
+        assert_eq!(
+            p["agents"],
+            json!({ "total": 6, "queued": 1, "running": 1, "done": 1, "failed": 1, "stopped": 1, "skipped": 1 })
+        );
         let phases = p["phases"].as_array().unwrap();
         assert_eq!(phases.len(), 3);
         assert_eq!(
             phases[0],
             json!({ "index": 1, "title": "Clean", "child": false,
-                    "agents": { "total": 2, "queued": 0, "running": 0, "done": 1, "failed": 1, "stopped": 0 },
+                    "agents": { "total": 2, "queued": 0, "running": 0, "done": 1, "failed": 1, "stopped": 0, "skipped": 0 },
                     "tokens": 900, "startedAt": 1000, "endedAt": 7000 })
         );
         assert_eq!(
             phases[1]["agents"],
-            json!({ "total": 3, "queued": 1, "running": 1, "done": 0, "failed": 0, "stopped": 1 })
+            json!({ "total": 3, "queued": 1, "running": 1, "done": 0, "failed": 0, "stopped": 0, "skipped": 1 }),
+            "a skipped agent is no cut one"
         );
         assert_eq!(phases[1]["startedAt"], 7200);
         assert_eq!(phases[2]["agents"]["stopped"], 1, "cut off by the run's end");
+        assert_eq!(phases[2]["agents"]["skipped"], 0);
         assert!(!p.to_string().contains("Clean the comments"), "no prompt is kept");
     }
 
