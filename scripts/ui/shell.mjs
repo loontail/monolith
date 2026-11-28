@@ -389,6 +389,8 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Open Git' }).click();
     await pause(page, 600);
     same('its tabs', await tabIds(page), ['new', 'git:billing-api']);
+    // New chat's close mark shows under the pointer while Git is on screen.
+    await page.locator('[data-tab-id="new"]').hover();
     await page.locator('[data-tab-id="new"] [data-tab-close]').click();
     await pause(page, 600);
     same('back to the chat before', await kinds(), ['chat', 'git']);
