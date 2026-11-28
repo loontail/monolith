@@ -408,35 +408,6 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
-  // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
-  // the graph goes to it.
-  'git-stash-orphan': tab('git-stash-orphan', async (page) => {
-    await ready(page);
-    await page.locator('[data-ref-row^="stash"]', { hasText: 'spike/renderer' }).click();
-    await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
-    await pause(page, 400);
-    const picked = page.locator('[data-git-stash-row][aria-selected="true"]');
-    same('the stash row is picked and drawn', await picked.count(), 1);
-    await picked.scrollIntoViewIfNeeded();
-  }),
-  // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
-  // the letters.
-  'git-avatars': tab('', async (page) => {
-    await ready(page);
-    await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
-    const marks = (email) =>
-      page
-        .locator('[data-git-node="commit"]')
-        .evaluateAll(
-          (els, of) =>
-            els.filter((el) => el.getAttribute('aria-label')?.includes(of)).map((el) => !!el.querySelector('img')),
-          email,
-        );
-    const sam = await marks('sam@home.example');
-    const kim = await marks('k.kim@work.example');
-    same('Sam by a picture', sam.length > 0 && sam.every(Boolean), true);
-    same('Kim by the letters', kim.length > 0 && !kim.some(Boolean), true);
-  }),
   'git-filter': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
@@ -592,6 +563,35 @@ export const scenes = {
   ),
   'git-menu-pr': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
   'git-menu-worktree': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
+  // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
+  // the graph goes to it.
+  'git-stash-orphan': tab('git-stash-orphan', async (page) => {
+    await ready(page);
+    await page.locator('[data-ref-row^="stash"]', { hasText: 'spike/renderer' }).click();
+    await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
+    await pause(page, 400);
+    const picked = page.locator('[data-git-stash-row][aria-selected="true"]');
+    same('the stash row is picked and drawn', await picked.count(), 1);
+    await picked.scrollIntoViewIfNeeded();
+  }),
+  // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
+  // the letters.
+  'git-avatars': tab('', async (page) => {
+    await ready(page);
+    await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
+    const marks = (email) =>
+      page
+        .locator('[data-git-node="commit"]')
+        .evaluateAll(
+          (els, of) =>
+            els.filter((el) => el.getAttribute('aria-label')?.includes(of)).map((el) => !!el.querySelector('img')),
+          email,
+        );
+    const sam = await marks('sam@home.example');
+    const kim = await marks('k.kim@work.example');
+    same('Sam by a picture', sam.length > 0 && sam.every(Boolean), true);
+    same('Kim by the letters', kim.length > 0 && !kim.some(Boolean), true);
+  }),
   'git-menu-stash': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
   'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),

@@ -281,35 +281,6 @@ const worktreeRef = (
   ...over,
 });
 
-/** A stash made on a commit no branch, tag or HEAD has any more, among the atlas' older ones. */
-function orphanStash(repo: Repo, now: number): void {
-  const c = repo.content;
-  const after = c.commits.findIndex((x) => x.subject === 'Discover repositories in subfolders');
-  const parent = c.commits.find((x) => x.subject === 'Status after the merge');
-  if (after < 0 || !parent) return;
-  const gone: Commit = {
-    id: oid('atlas a deleted spike'),
-    parents: [parent.id],
-    author: KIM,
-    at: now - 188 * MINUTE,
-    subject: 'Spike the old renderer',
-    body: '',
-    files: [change('src/render.rs', 'M', 30, 2, { group: 'staged' })],
-  };
-  c.commits.splice(after + 1, 0, gone);
-  c.stashes.push({
-    ref: {
-      index: c.stashes.length,
-      oid: oid('stash on the spike'),
-      message: 'WIP on spike/renderer',
-      branch: 'spike/renderer',
-      at: now - 187 * MINUTE,
-      base: gone.id,
-    },
-    files: [change('src/render.rs', 'M', 4, 1)],
-  });
-}
-
 function atlas(now: number): Repo {
   const commits = commitsOf(ATLAS_ROWS, 'atlas', now);
   const at = (n: number) => commits[n - 1]?.id ?? '';
@@ -498,6 +469,35 @@ function rebase(repo: Repo): void {
 }
 
 /** An octopus merge of `branches` branches of three commits each, all made on one commit. */
+/** A stash made on a commit no branch, tag or HEAD has any more, among the atlas' older ones. */
+function orphanStash(repo: Repo, now: number): void {
+  const c = repo.content;
+  const after = c.commits.findIndex((x) => x.subject === 'Discover repositories in subfolders');
+  const parent = c.commits.find((x) => x.subject === 'Status after the merge');
+  if (after < 0 || !parent) return;
+  const gone: Commit = {
+    id: oid('atlas a deleted spike'),
+    parents: [parent.id],
+    author: KIM,
+    at: now - 188 * MINUTE,
+    subject: 'Spike the old renderer',
+    body: '',
+    files: [change('src/render.rs', 'M', 30, 2, { group: 'staged' })],
+  };
+  c.commits.splice(after + 1, 0, gone);
+  c.stashes.push({
+    ref: {
+      index: c.stashes.length,
+      oid: oid('stash on the spike'),
+      message: 'WIP on spike/renderer',
+      branch: 'spike/renderer',
+      at: now - 187 * MINUTE,
+      base: gone.id,
+    },
+    files: [change('src/render.rs', 'M', 4, 1)],
+  });
+}
+
 function octopus(now: number, branches: number): Commit[] {
   const id = (b: number, n: number) => oid(`octopus ${b} ${n}`);
   const base = oid('octopus base');
