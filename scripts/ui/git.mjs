@@ -2,61 +2,54 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { mock, pause, ref } from "./lib.mjs";
+import { mock, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
 // The row is its button: the letter stands 13 px in, the action 4 px from the edge (DS's FileRow).
-const FILE = { h: 38, pad: "0px 4px 0px 0px" };
+const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const LETTER = {
-  "a file’s letter": {
-    at: '[data-measure="git-file"] [role="img"]',
-    of: '[data-measure="git-file"]',
-    x: 13,
-  },
+  'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 13 },
 };
 // A pane's counts stand 4 px inside the row's button, clear of its focus ring, before the 30 px action.
 const COUNTS = {
-  "a file’s counts": {
+  'a file’s counts': {
     at: '[data-git-pane] [data-measure="git-file"] .whitespace-nowrap',
     of: '[data-measure="git-file"]',
     right: 38,
   },
-  "a file’s button": {
+  'a file’s button': {
     at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
-    pad: "0px 4px 0px 13px",
+    pad: '0px 4px 0px 13px',
   },
 };
-const COMMIT = {
-  "git-message": { w: 333, h: 92 },
-  "git-commit": { w: 335, h: 32, radius: 8 },
-};
+const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
-  "git-pane": { w: 391, pad: "14px 14px 0px" },
-  "git-px-top": { w: 391, h: 34, pad: "8px 14px 0px 5px" },
-  "git-file": { ...FILE, w: 361 },
+  'git-pane': { w: 391, pad: '14px 14px 0px' },
+  'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
+  'git-file': { ...FILE, w: 361 },
   ...LETTER,
   ...COUNTS,
-  "git-message": { w: 361, h: 92 },
-  "git-commit": { w: 363, h: 32, radius: 8 },
+  'git-message': { w: 361, h: 92 },
+  'git-commit': { w: 363, h: 32, radius: 8 },
 };
 const TOOLBAR = {
-  "git-toolbar": { w: 1168, h: 56 },
-  "git-tool": { h: 46, radius: 6 },
+  'git-toolbar': { w: 1168, h: 56 },
+  'git-tool': { h: 46, radius: 6 },
 };
 const COLUMNS = {
-  "git-refs": { w: 228, h: 800 },
-  "git-ref": { w: 197, h: 28, radius: 6 },
-  "git-commits": { w: 364, h: 800 },
+  'git-refs': { w: 228, h: 800 },
+  'git-ref': { w: 197, h: 28, radius: 6 },
+  'git-commits': { w: 364, h: 800 },
 };
 // Each column pads its own content: the rows and the head have none of their own.
 const GRAPH = {
-  "git-graph-head": { w: 576, h: 32, pad: "0px" },
-  "git-row": { w: 576, h: 30, pad: "0px" },
+  'git-graph-head': { w: 576, h: 32, pad: '0px' },
+  'git-row': { w: 576, h: 30, pad: '0px' },
 };
 const PANE = {
-  "git-pane": { w: 363, pad: "14px 14px 0px" },
-  "git-file": { ...FILE, w: 333 },
+  'git-pane': { w: 363, pad: '14px 14px 0px' },
+  'git-file': { ...FILE, w: 333 },
   ...LETTER,
   ...COUNTS,
   ...COMMIT,
@@ -65,11 +58,7 @@ const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
 
 // ---- Helpers ----
 
-const ready = (page) =>
-  page
-    .locator("[data-git-rows] [data-git-row]")
-    .nth(3)
-    .waitFor({ timeout: 10_000 });
+const ready = (page) => page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
 const settled = async (page) => {
   await ready(page);
   await pause(page, 300);
@@ -82,11 +71,9 @@ const panelReady = async (page) => {
 const drafted =
   (where, then = async () => {}) =>
   async (page) => {
-    await (where === "panel" ? panelReady : settled)(page);
-    const box = page.locator(
-      `[data-git-pane="${where}"] textarea[data-git-message]`,
-    );
-    await box.fill("Update the README");
+    await (where === 'panel' ? panelReady : settled)(page);
+    const box = page.locator(`[data-git-pane="${where}"] textarea[data-git-message]`);
+    await box.fill('Update the README');
     await box.blur();
     await pause(page, 200);
     await then(page);
@@ -104,43 +91,37 @@ function same(what, is, should) {
 }
 /** Picks a repository of the menu by its name; the pointer leaves the refs it closed over. */
 const pick = async (page, name) => {
-  await page.locator("[data-git-tab] [data-git-repository]").click();
-  await page
-    .getByRole("menuitemradio", { name: new RegExp(`^${name} `, "u") })
-    .click();
-  await page
-    .locator('[data-measure="git-graph-head"]')
-    .hover({ position: { x: 300, y: 16 } });
+  await page.locator('[data-git-tab] [data-git-repository]').click();
+  await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
+  await page.locator('[data-measure="git-graph-head"]').hover({ position: { x: 300, y: 16 } });
   await pause(page, 500);
 };
-const row = (page, n) => page.locator("[data-git-rows] [data-git-row]").nth(n);
+const row = (page, n) => page.locator('[data-git-rows] [data-git-row]').nth(n);
 const fileRow = (page, where, name) =>
-  page
-    .locator(`[data-git-pane="${where}"] [data-file-row]`, { hasText: name })
-    .first();
+  page.locator(`[data-git-pane="${where}"] [data-file-row]`, { hasText: name }).first();
 /** The menu of an element. */
 const menuOf = async (page, locator) => {
-  await locator.click({ button: "right" });
+  await locator.click({ button: 'right' });
   await page.locator('[role="menu"]').waitFor();
   await pause(page, 200);
 };
 const choose = async (page, name) => {
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
   await pause(page, 400);
 };
 
-const TABS = "ref,open:working,tabs:git=atlas";
-const PANELS = "ref,open:done,tabs:git=atlas+chat,panel:changes";
+const TABS = 'ref,open:working,tabs:git=atlas';
+const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 /** A scene of the Git tab. */
 const tab = (flags, run = async () => {}) =>
-  mock([TABS, flags].filter(Boolean).join(","), async (page, tools) => {
-    await page.locator("[data-git-tab]").waitFor({ timeout: 10_000 });
+  mock([TABS, flags].filter(Boolean).join(','), async (page, tools) => {
+    await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
     await run(page, tools);
   });
 /** A scene of the Changes panel. */
 const panel = (flags, run = async () => {}) =>
-  mock([PANELS, flags].filter(Boolean).join(","), async (page, tools) => {
+  mock([PANELS, flags].filter(Boolean).join(','), async (page, tools) => {
     await page.locator('[data-panel="changes"]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
     await run(page, tools);
@@ -148,115 +129,104 @@ const panel = (flags, run = async () => {}) =>
 
 /** One scene per value: `git-fail-behind`. */
 const each = (prefix, values, scene) =>
-  Object.fromEntries(
-    values.map((value) => [`${prefix}-${value}`, scene(value)]),
-  );
+  Object.fromEntries(values.map((value) => [`${prefix}-${value}`, scene(value)]));
 
 const FAILURES = [
-  "authNeeded",
-  "authDenied",
-  "hostNotConnected",
-  "sshDenied",
-  "hostKeyUnknown",
-  "hostKeyChanged",
-  "repoNotFound",
-  "hostUnreachable",
-  "tlsFailed",
-  "behind",
-  "refusedByRemote",
-  "staleLease",
-  "indexLocked",
-  "lockLeft",
-  "configLocked",
-  "noIdentity",
-  "signFailed",
-  "hookFailed",
-  "checkedOutElsewhere",
-  "emptyPick",
-  "unrelated",
-  "conflictsLeft",
-  "longPath",
-  "badPath",
-  "lfsMissing",
-  "notDownloaded",
-  "diskFull",
-  "readOnly",
-  "damaged",
-  "notTrusted",
-  "timeout",
-  "tooMuchOutput",
-  "gone",
-  "protected",
-  "failed",
+  'authNeeded',
+  'authDenied',
+  'hostNotConnected',
+  'sshDenied',
+  'hostKeyUnknown',
+  'hostKeyChanged',
+  'repoNotFound',
+  'hostUnreachable',
+  'tlsFailed',
+  'behind',
+  'refusedByRemote',
+  'staleLease',
+  'indexLocked',
+  'lockLeft',
+  'configLocked',
+  'noIdentity',
+  'signFailed',
+  'hookFailed',
+  'checkedOutElsewhere',
+  'emptyPick',
+  'unrelated',
+  'conflictsLeft',
+  'longPath',
+  'badPath',
+  'lfsMissing',
+  'notDownloaded',
+  'diskFull',
+  'readOnly',
+  'damaged',
+  'notTrusted',
+  'timeout',
+  'tooMuchOutput',
+  'gone',
+  'protected',
+  'failed',
 ];
 const NEEDS = [
-  "programs",
-  "overwritten",
-  "forcePush",
-  "pushTarget",
-  "pushHost",
-  "chooseRemote",
-  "publish",
-  "unmerged",
-  "discard",
-  "remoteDelete",
-  "mergeParent",
-  "markers",
-  "resetHard",
+  'programs',
+  'overwritten',
+  'forcePush',
+  'pushTarget',
+  'pushHost',
+  'chooseRemote',
+  'publish',
+  'unmerged',
+  'discard',
+  'remoteDelete',
+  'mergeParent',
+  'markers',
+  'resetHard',
 ];
 const STATES = [
-  "none",
-  "foreign",
-  "bare",
-  "damaged",
-  "nogit",
-  "oldgit",
-  "gone",
-  "refused",
-  "load",
-  "unreadable",
+  'none',
+  'foreign',
+  'bare',
+  'damaged',
+  'nogit',
+  'oldgit',
+  'gone',
+  'refused',
+  'load',
+  'unreadable',
 ];
 
 export const scenes = {
   // ---- The reference ----
-  ...ref("changes", { run: drafted("panel"), sizes: PANEL }),
-  ...ref("ch1", { run: drafted("panel"), sizes: PANEL }),
-  ...ref("chr", {
-    flags: "git-repos",
-    run: drafted("panel", async (page) => {
-      await page.locator("[data-git-panel-top] [data-git-repository]").click();
+  ...ref('changes', { run: drafted('panel'), sizes: PANEL }),
+  ...ref('ch1', { run: drafted('panel'), sizes: PANEL }),
+  ...ref('chr', {
+    flags: 'git-repos',
+    run: drafted('panel', async (page) => {
+      await page.locator('[data-git-panel-top] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
       // The pointer leaves the button, as in the picture.
       await page.mouse.move(700, 600);
       await pause(page, 400);
     }),
     sizes: {
-      "the menu of repositories": {
-        at: '[data-overlay="menu"]',
-        w: 340,
-        radius: 12,
-        pad: "6px",
-      },
-      "a row of one line": {
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+      'a row of one line': {
         at: '[role="menuitemradio"]:not(:has(.text-label))',
         w: 326,
         h: 36,
         radius: 6,
       },
-      "a row of two lines": {
-        at: '[role="menuitemradio"]:has(.text-label)',
-        h: 57,
-        radius: 6,
-      },
+      'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },
     },
   }),
-  ...ref("ch0", { flags: "git-none", run: (page) => pause(page, 600) }),
-  ...ref("git", { run: drafted("tab"), sizes: TAB }),
-  ...ref("git1", { run: drafted("tab"), sizes: TAB }),
-  ...ref("gits", {
-    flags: "git-repos",
-    run: drafted("tab", async (page) => {
-      await page.locator("[data-git-tab] [data-git-repository]").click();
+  ...ref('ch0', { flags: 'git-none', run: (page) => pause(page, 600) }),
+  ...ref('git', { run: drafted('tab'), sizes: TAB }),
+  ...ref('git1', { run: drafted('tab'), sizes: TAB }),
+  ...ref('gits', {
+    flags: 'git-repos',
+    run: drafted('tab', async (page) => {
+      await page.locator('[data-git-tab] [data-git-repository]').click();
       await page.locator('[role="menu"]').waitFor();
       // The picture has no pointer: it leaves the selector, which shows no ground while open.
       await page.mouse.move(900, 760);
@@ -264,332 +234,270 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      "the menu of repositories": {
-        at: '[data-overlay="menu"]',
-        w: 340,
-        radius: 12,
-        pad: "6px",
-      },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
     },
   }),
-  ...ref("gitr", {
-    flags: "git-repos",
+  ...ref('gitr', {
+    flags: 'git-repos',
     run: async (page) => {
       await settled(page);
-      await pick(page, "billing-sdk");
+      await pick(page, 'billing-sdk');
     },
     sizes: TAB,
   }),
-  ...ref("gitc", {
+  ...ref('gitc', {
     run: async (page) => {
       await settled(page);
       await row(page, 1).click();
-      await page.locator("[data-git-commit-actions]").waitFor();
+      await page.locator('[data-git-commit-actions]').waitFor();
       await pause(page, 300);
     },
     sizes: {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      "git-file": { w: 333, h: 38, pad: "0px" },
+      'git-file': { w: 333, h: 38, pad: '0px' },
       ...LETTER,
-      "a file’s counts": {
+      'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',
         of: '[data-measure="git-file"]',
         right: 14,
       },
-      "a fact": {
-        at: "[data-git-details] > section:first-of-type [data-card] > *",
-        w: 333,
-        h: 36,
-      },
+      'a fact': { at: '[data-git-details] > section:first-of-type [data-card] > *', w: 333, h: 36 },
     },
   }),
-  ...ref("gitd", {
-    run: drafted("tab", async (page) => {
-      await fileRow(page, "tab", "session.rs")
-        .locator("button")
-        .first()
-        .click();
-      await page.locator("[data-git-diff] [data-diff]").first().waitFor();
+  ...ref('gitd', {
+    run: drafted('tab', async (page) => {
+      await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+      await page.locator('[data-git-diff] [data-diff]').first().waitFor();
       await pause(page, 300);
     }),
     sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },
   }),
-  ...ref("gitst", {
+  ...ref('gitst', {
     run: async (page) => {
       await settled(page);
-      await page
-        .locator('[data-git-pane="tab"]')
-        .getByRole("button", { name: "Stage all", exact: true })
-        .click();
+      await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
       await pause(page, 300);
-      const box = page.locator("[data-git-tab] textarea[data-git-message]");
-      await box.fill("Clamp terminal resize");
+      const box = page.locator('[data-git-tab] textarea[data-git-message]');
+      await box.fill('Clamp terminal resize');
       await box.blur();
       await pause(page, 200);
     },
     sizes: TAB,
   }),
-  ...ref("gite0", {
-    flags: "git-repos",
+  ...ref('gite0', {
+    flags: 'git-repos',
     run: async (page) => {
       await settled(page);
-      await pick(page, "docs-site");
+      await pick(page, 'docs-site');
     },
     sizes: { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...COMMIT },
   }),
   // Its message and the open menu of profiles are git-profiles.mjs's part.
-  ...ref("gitm", { sizes: TAB }),
-  ...ref("gitl", { flags: "git-local", run: drafted("tab"), sizes: TAB }),
-  ...ref("git0", { flags: "git-none", run: (page) => pause(page, 600) }),
-  ...ref("gite", { flags: "git-foreign", run: (page) => pause(page, 600) }),
-  ...ref("gitw", { flags: "git-load", run: (page) => pause(page, 600) }),
+  ...ref('gitm', { sizes: TAB }),
+  ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: TAB }),
+  ...ref('git0', { flags: 'git-none', run: (page) => pause(page, 600) }),
+  ...ref('gite', { flags: 'git-foreign', run: (page) => pause(page, 600) }),
+  ...ref('gitw', { flags: 'git-load', run: (page) => pause(page, 600) }),
 
   // ---- The states that are not drawn ----
-  ...each("git-state", STATES, (state) => tab(`git-${state}`)),
-  ...each("git-panel-state", STATES, (state) => panel(`git-${state}`)),
-  "git-unborn": tab("git-unborn"),
-  "git-detached": tab("git-detached"),
-  "git-behind": tab("git-behind"),
-  "git-submodules": tab("git-submodules"),
-  "git-conflict": tab("git-conflict"),
-  "git-conflict-panel": panel("git-conflict"),
-  "git-rebase": tab("git-rebase"),
-  "git-rebase-panel": panel("git-rebase"),
-  "git-graph-loading": tab("git-graph-load"),
-  "git-graph-failed": tab("git-graph-failed"),
+  ...each('git-state', STATES, (state) => tab(`git-${state}`)),
+  ...each('git-panel-state', STATES, (state) => panel(`git-${state}`)),
+  'git-unborn': tab('git-unborn'),
+  'git-detached': tab('git-detached'),
+  'git-behind': tab('git-behind'),
+  'git-submodules': tab('git-submodules'),
+  'git-conflict': tab('git-conflict'),
+  'git-conflict-panel': panel('git-conflict'),
+  'git-rebase': tab('git-rebase'),
+  'git-rebase-panel': panel('git-rebase'),
+  'git-graph-loading': tab('git-graph-load'),
+  'git-graph-failed': tab('git-graph-failed'),
   // The first load of a connected host's list: its row with a spinner, or the scene fails.
-  "git-prs-loading": tab("git-prs:loading", async (page) => {
-    await page
-      .locator('[data-ref-row="prsLoading"]')
-      .waitFor({ timeout: 5000 });
+  'git-prs-loading': tab('git-prs:loading', async (page) => {
+    await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
   }),
-  "git-prs-error": tab("git-prs:error"),
-  "git-prs-none": tab("git-prs:none"),
-  "git-prs-signin": tab("git-prs:signin"),
-  "git-prs-scope": tab("git-prs:scope", async (page) => {
+  'git-prs-error': tab('git-prs:error'),
+  'git-prs-none': tab('git-prs:none'),
+  'git-prs-signin': tab('git-prs:signin'),
+  'git-prs-scope': tab('git-prs:scope', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').hover();
     await pause(page, 900);
   }),
   // The row signs in to the host of the requests for the repository's profile.
-  "git-prs-signin-click": tab("git-prs:signin", async (page) => {
+  'git-prs-signin-click': tab('git-prs:signin', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').click();
     const dialog = page.locator('[role="dialog"]');
     await dialog.waitFor({ timeout: 5000 });
     await pause(page, 500);
     const text = await dialog.innerText();
-    if (!/Sign in to GitHub/u.test(text))
-      throw new Error(`the dialog says ${text}`);
+    if (!/Sign in to GitHub/u.test(text)) throw new Error(`the dialog says ${text}`);
   }),
-  "git-clean-panel": panel("git-clean"),
-  "git-local-panel": panel("git-local"),
-  "git-worktree-panel": panel("git-worktree"),
-  "git-unborn-panel": panel("git-unborn"),
-  "git-running": tab("git-running", async (page) => {
-    await tool(page, "fetch").click();
+  'git-clean-panel': panel('git-clean'),
+  'git-local-panel': panel('git-local'),
+  'git-worktree-panel': panel('git-worktree'),
+  'git-unborn-panel': panel('git-unborn'),
+  'git-running': tab('git-running', async (page) => {
+    await tool(page, 'fetch').click();
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
-  "git-running-panel": panel("git-running,git-behind", async (page) => {
+  'git-running-panel': panel('git-running,git-behind', async (page) => {
     await page.locator('[data-git-panel-tool="pull"]').click();
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
   // A file of the panel opens beside the chat; the panel stays, with the row selected (2.1).
-  "git-panel-file": panel("", async (page) => {
-    const file = fileRow(page, "panel", "session.rs");
-    await file.locator("button").first().click();
+  'git-panel-file': panel('', async (page) => {
+    const file = fileRow(page, 'panel', 'session.rs');
+    await file.locator('button').first().click();
     await page
-      .locator(
-        '[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])',
-      )
+      .locator('[data-center-view="file"]:not([inert]), [data-center-view="preview"]:not([inert])')
       .first()
       .waitFor({ timeout: 5000 });
     await pause(page, 400);
-    same("the panel", await page.locator('[data-panel="changes"]').count(), 1);
-    same(
-      "the Git tab stays behind",
-      await page.locator("[data-git-tab]:visible").count(),
-      0,
-    );
-    same("the row", await file.getAttribute("aria-selected"), "true");
+    same('the panel', await page.locator('[data-panel="changes"]').count(), 1);
+    same('the Git tab stays behind', await page.locator('[data-git-tab]:visible').count(), 0);
+    same('the row', await file.getAttribute('aria-selected'), 'true');
   }),
-  "git-amend": tab("git-clean", async (page) => {
-    await page.getByRole("checkbox", { name: "Amend" }).click();
+  'git-amend': tab('git-clean', async (page) => {
+    await page.getByRole('checkbox', { name: 'Amend' }).click();
     await pause(page, 300);
   }),
   // The core holds Undo back: the tool says why, and neither it nor Ctrl+Z runs anything.
   ...Object.fromEntries(
     [
-      ["pushed", "This commit is already pushed. Revert it instead."],
-      ["changed", "Files changed since"],
+      ['pushed', 'This commit is already pushed. Revert it instead.'],
+      ['changed', 'Files changed since'],
     ].map(([off, why]) => [
       `git-undo-${off}`,
       tab(`git-undo-${off}`, async (page) => {
         await ready(page);
-        const undo = tool(page, "undo");
-        same("Undo is off", await undo.getAttribute("aria-disabled"), "true");
-        same("its reason", await undo.getAttribute("aria-description"), why);
+        const undo = tool(page, 'undo');
+        same('Undo is off', await undo.getAttribute('aria-disabled'), 'true');
+        same('its reason', await undo.getAttribute('aria-description'), why);
         const before = await row(page, 1).innerText();
         await row(page, 0).click();
-        await press(page, "Control+KeyZ");
+        await press(page, 'Control+KeyZ');
         await pause(page, 400);
-        same("nothing was undone", await row(page, 1).innerText(), before);
-        same(
-          "nothing failed",
-          await page.locator('[data-git-strip="failed"]').count(),
-          0,
-        );
+        same('nothing was undone', await row(page, 1).innerText(), before);
+        same('nothing failed', await page.locator('[data-git-strip="failed"]').count(), 0);
         await undo.hover();
         await pause(page, 600);
       }),
     ]),
   ),
   // A tab that opens again shows the graph with the uncommitted changes selected (2.5).
-  "git-reopen": tab("", async (page) => {
-    const selected = () =>
-      page
-        .locator('[data-git-rows] [aria-selected="true"]')
-        .getAttribute("data-git-row");
+  'git-reopen': tab('', async (page) => {
+    const selected = () => page.locator('[data-git-rows] [aria-selected="true"]').getAttribute('data-git-row');
     await ready(page);
     await row(page, 2).click();
     await pause(page, 300);
-    same("a commit", (await selected())?.length, 40);
-    await press(page, "Control+KeyW");
-    await page
-      .locator("[data-git-tab]")
-      .waitFor({ state: "detached", timeout: 5000 });
-    await press(page, "Control+Shift+KeyG");
+    same('a commit', (await selected())?.length, 40);
+    await press(page, 'Control+KeyW');
+    await page.locator('[data-git-tab]').waitFor({ state: 'detached', timeout: 5000 });
+    await press(page, 'Control+Shift+KeyG');
     await ready(page);
     await pause(page, 300);
-    same("the uncommitted changes", await selected(), "work");
-    same("the graph", await page.locator("[data-git-rows]").count(), 1);
+    same('the uncommitted changes', await selected(), 'work');
+    same('the graph', await page.locator('[data-git-rows]').count(), 1);
   }),
-  "git-stash-details": tab("", async (page) => {
+  'git-stash-details': tab('', async (page) => {
     await page.locator('[data-ref-row^="stash"]').click();
-    await page.locator("[data-git-stash] [data-file-row]").first().waitFor();
+    await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
   // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
   // the graph goes to it.
-  "git-stash-orphan": tab("git-stash-orphan", async (page) => {
+  'git-stash-orphan': tab('git-stash-orphan', async (page) => {
     await ready(page);
-    await page
-      .locator('[data-ref-row^="stash"]', { hasText: "spike/renderer" })
-      .click();
-    await page.locator("[data-git-stash] [data-file-row]").first().waitFor();
+    await page.locator('[data-ref-row^="stash"]', { hasText: 'spike/renderer' }).click();
+    await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 400);
     const picked = page.locator('[data-git-stash-row][aria-selected="true"]');
-    same("the stash row is picked and drawn", await picked.count(), 1);
+    same('the stash row is picked and drawn', await picked.count(), 1);
     await picked.scrollIntoViewIfNeeded();
   }),
   // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
   // the letters.
-  "git-avatars": tab("", async (page) => {
+  'git-avatars': tab('', async (page) => {
     await ready(page);
-    await page.locator("[data-git-face]").first().waitFor({ timeout: 5_000 });
+    await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
     const marks = (email) =>
       page
         .locator('[data-git-node="commit"]')
         .evaluateAll(
           (els, of) =>
-            els
-              .filter((el) => el.getAttribute("aria-label")?.includes(of))
-              .map((el) => !!el.querySelector("img")),
+            els.filter((el) => el.getAttribute('aria-label')?.includes(of)).map((el) => !!el.querySelector('img')),
           email,
         );
-    const sam = await marks("sam@home.example");
-    const kim = await marks("k.kim@work.example");
-    same("Sam by a picture", sam.length > 0 && sam.every(Boolean), true);
-    same("Kim by the letters", kim.length > 0 && !kim.some(Boolean), true);
+    const sam = await marks('sam@home.example');
+    const kim = await marks('k.kim@work.example');
+    same('Sam by a picture', sam.length > 0 && sam.every(Boolean), true);
+    same('Kim by the letters', kim.length > 0 && !kim.some(Boolean), true);
   }),
-  "git-filter": tab("", async (page) => {
-    await page.getByPlaceholder("Filter").fill("usage");
+  'git-filter': tab('', async (page) => {
+    await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
   }),
-  "git-filter-nothing": tab("", async (page) => {
-    await page.getByPlaceholder("Filter").fill("no such ref");
+  'git-filter-nothing': tab('', async (page) => {
+    await page.getByPlaceholder('Filter').fill('no such ref');
     await pause(page, 300);
   }),
-  "git-find": tab("", async (page) => {
+  'git-find': tab('', async (page) => {
     await row(page, 2).click();
-    await press(page, "Control+KeyF");
-    await page.keyboard.type("merge");
-    await press(page, "Enter", "Enter");
+    await press(page, 'Control+KeyF');
+    await page.keyboard.type('merge');
+    await press(page, 'Enter', 'Enter');
     await pause(page, 300);
   }),
-  "git-narrow": mock(`${TABS},narrow`, (page) => pause(page, 1200)),
+  'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
   // Without changes the graph starts at HEAD: no row of them, no line from it.
-  "git-clean-graph": tab("git-clean", async (page) => {
+  'git-clean-graph': tab('git-clean', async (page) => {
     await ready(page);
-    same(
-      "the first row",
-      (await row(page, 0).getAttribute("data-git-row"))?.length,
-      40,
-    );
-    same(
-      "no line of the changes",
-      await page.locator('[data-git-node="work"]').count(),
-      0,
-    );
+    same('the first row', (await row(page, 0).getAttribute('data-git-row'))?.length, 40);
+    same('no line of the changes', await page.locator('[data-git-node="work"]').count(), 0);
   }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
   // the column is dragged wider, every row with it, and a double click puts it back.
-  "git-lanes": tab("git-lanes", async (page, { shot }) => {
+  'git-lanes': tab('git-lanes', async (page, { shot }) => {
     await ready(page);
-    const scroll = page.locator("[data-git-lanes-scroll]");
+    const scroll = page.locator('[data-git-lanes-scroll]');
     await scroll.waitFor();
-    const left = async () =>
-      (await row(page, 1).locator("[data-git-node]").boundingBox())?.x ?? 0;
+    const left = async () => (await row(page, 1).locator('[data-git-node]').boundingBox())?.x ?? 0;
     const before = await left();
-    await page.locator("[data-git-row] [data-git-lanes-cell]").nth(3).hover();
-    await page.keyboard.down("Shift");
+    await page.locator('[data-git-row] [data-git-lanes-cell]').nth(3).hover();
+    await page.keyboard.down('Shift');
     await page.mouse.wheel(0, 120);
-    await page.keyboard.up("Shift");
+    await page.keyboard.up('Shift');
     await pause(page, 200);
-    same("the wheel moved the lanes", (await left()) < before, true);
-    same(
-      "and the bar",
-      (await scroll.evaluate((el) => el.scrollLeft)) > 0,
-      true,
-    );
-    await shot("scrolled");
+    same('the wheel moved the lanes', (await left()) < before, true);
+    same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    await shot('scrolled');
     // Room to drag it in: the message keeps its least.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
-    const width = () =>
-      page
-        .locator('[data-column="graph"]')
-        .evaluate((el) => el.getBoundingClientRect().width);
+    const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
     const lanes = () =>
-      page
-        .locator("[data-git-lanes-cell]")
-        .first()
-        .evaluate((el) => el.getBoundingClientRect().width);
+      page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
     const narrow = await width();
     const handle = page.locator('[data-column-resize="graph"]');
     const box = await handle.boundingBox();
-    if (!box) throw new Error("no line to drag");
+    if (!box) throw new Error('no line to drag');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, {
-      steps: 5,
-    });
+    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
     await page.mouse.up();
     await pause(page, 300);
-    same("the column is wider", Math.round((await width()) - narrow), 80);
-    same(
-      "every row with it",
-      Math.round(await lanes()),
-      Math.round(narrow + 80),
-    );
+    same('the column is wider', Math.round((await width()) - narrow), 80);
+    same('every row with it', Math.round(await lanes()), Math.round(narrow + 80));
     await handle.dblclick();
     await pause(page, 300);
-    same("and back", Math.round(await width()), Math.round(narrow));
+    same('and back', Math.round(await width()), Math.round(narrow));
   }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
-  "git-widths": tab("", async (page) => {
+  'git-widths': tab('', async (page) => {
     await ready(page);
     // A row without a name, and the first commit's: the room for the words of both (the columns give
     // way before the message does).
@@ -598,698 +506,478 @@ export const scenes = {
       await page.setViewportSize({ width, height: 820 });
       await pause(page, 300);
       widths[width] = await page.evaluate(() => {
-        const rows = [
-          ...document.querySelectorAll("[data-git-rows] [data-git-row]"),
-        ];
+        const rows = [...document.querySelectorAll('[data-git-rows] [data-git-row]')];
         const room = (row) => {
-          const subject =
-            row?.querySelector("[data-git-subject]")?.getBoundingClientRect()
-              .width ?? 0;
-          const pill = row?.querySelector("[data-ref]");
-          const lanes =
-            row?.querySelector("[data-git-lanes]")?.getBoundingClientRect()
-              .left ?? 0;
+          const subject = row?.querySelector('[data-git-subject]')?.getBoundingClientRect().width ?? 0;
+          const pill = row?.querySelector('[data-ref]');
+          const lanes = row?.querySelector('[data-git-lanes]')?.getBoundingClientRect().left ?? 0;
           const inline = pill && pill.getBoundingClientRect().left > lanes;
-          return Math.round(
-            subject + (inline ? pill.getBoundingClientRect().width : 0),
-          );
+          return Math.round(subject + (inline ? pill.getBoundingClientRect().width : 0));
         };
-        return [
-          room(
-            rows.find(
-              (r) =>
-                r.querySelector("[data-git-subject]") &&
-                !r.querySelector("[data-ref]"),
-            ),
-          ),
-          room(rows[1]),
-        ];
+        return [room(rows.find((r) => r.querySelector('[data-git-subject]') && !r.querySelector('[data-ref]'))), room(rows[1])];
       });
     }
     console.log(`ui-snapshot: git-widths: ${JSON.stringify(widths)}`);
-    const narrow = Object.entries(widths).filter(([, rooms]) =>
-      rooms.some((w) => w < 190),
-    );
-    if (narrow.length > 0)
-      throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
+    const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
+    if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
-  "git-partial": tab("git-repos,git-partial", async (page) => {
-    await page.locator("[data-git-tab] [data-git-repository]").click();
-    await page
-      .locator('[role="menu"]')
-      .getByText("More repositories are not listed")
-      .waitFor();
+  'git-partial': tab('git-repos,git-partial', async (page) => {
+    await page.locator('[data-git-tab] [data-git-repository]').click();
+    await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
     await pause(page, 300);
   }),
 
   // ---- Failures, questions, dialogs ----
-  ...each("git-fail", FAILURES, (code) =>
+  ...each('git-fail', FAILURES, (code) =>
     tab(`git-error:${code}`, async (page) => {
-      await tool(page, "fetch").click();
-      await page
-        .locator('[data-git-strip="failed"]')
-        .waitFor({ timeout: 5000 });
+      await tool(page, 'fetch').click();
+      await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
       await pause(page, 200);
     }),
   ),
-  "git-fail-panel": panel("git-error:hookFailed,git-behind", async (page) => {
+  'git-fail-panel': panel('git-error:hookFailed,git-behind', async (page) => {
     await page.locator('[data-git-panel-tool="pull"]').click();
     await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
     await pause(page, 200);
   }),
-  ...each("git-need", NEEDS, (kind) =>
+  ...each('git-need', NEEDS, (kind) =>
     tab(`git-need:${kind}`, async (page) => {
-      await tool(page, "fetch").click();
+      await tool(page, 'fetch').click();
       await page
-        .locator(
-          '[role="dialog"], [role="alertdialog"], [data-overlay="popover"]',
-        )
+        .locator('[role="dialog"], [role="alertdialog"], [data-overlay="popover"]')
         .first()
         .waitFor({ timeout: 5000 });
       await pause(page, 900);
     }),
   ),
-  "git-output": tab("git-error:hookFailed", async (page) => {
-    await page
-      .locator("[data-git-tab] textarea[data-git-message]")
-      .fill("Update the README");
-    await page.locator("[data-git-tab] [data-git-commit]").click();
+  'git-output': tab('git-error:hookFailed', async (page) => {
+    await page.locator('[data-git-tab] textarea[data-git-message]').fill('Update the README');
+    await page.locator('[data-git-tab] [data-git-commit]').click();
     await page.locator('[data-git-strip="failed"]').waitFor();
-    await page.getByRole("button", { name: "Show output" }).click();
-    await page.locator("[data-git-output]").waitFor();
+    await page.getByRole('button', { name: 'Show output' }).click();
+    await page.locator('[data-git-output]').waitFor();
     await pause(page, 300);
   }),
-  "git-branch-menu": tab("", async (page) => {
-    await page.locator("[data-git-tab] [data-git-branch]").click();
+  'git-branch-menu': tab('', async (page) => {
+    await page.locator('[data-git-tab] [data-git-branch]').click();
     await pause(page, 400);
   }),
-  "git-branch-create": tab("", async (page) => {
-    await page.locator("[data-git-tab] [data-git-branch]").click();
+  'git-branch-create': tab('', async (page) => {
+    await page.locator('[data-git-tab] [data-git-branch]').click();
     await pause(page, 300);
-    await page.keyboard.type("fix the resize");
+    await page.keyboard.type('fix the resize');
     await pause(page, 300);
   }),
-  "git-new-branch": tab("", async (page) => {
-    await tool(page, "branch").click();
+  'git-new-branch': tab('', async (page) => {
+    await tool(page, 'branch').click();
     await pause(page, 400);
   }),
-  "git-branch-here": tab("", async (page) => {
+  'git-branch-here': tab('', async (page) => {
     await row(page, 2).click();
-    await page.getByRole("button", { name: "Branch here" }).click();
+    await page.getByRole('button', { name: 'Branch here' }).click();
     await pause(page, 400);
   }),
-  "git-pick-onto": tab("", async (page) => {
+  'git-pick-onto': tab('', async (page) => {
     await row(page, 2).click();
-    await page.getByRole("button", { name: "Cherry-pick" }).click();
-    await page.locator("[data-git-branches]").waitFor();
+    await page.getByRole('button', { name: 'Cherry-pick' }).click();
+    await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
   }),
-  "git-menu-commit": tab("", (page) => menuOf(page, row(page, 3))),
-  "git-menu-work": tab("", (page) => menuOf(page, row(page, 0))),
-  "git-menu-local": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]')),
-  ),
-  "git-menu-remote": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row="remote origin/main"]')),
-  ),
-  "git-menu-remotes": tab("", (page) =>
+  'git-menu-commit': tab('', (page) => menuOf(page, row(page, 3))),
+  'git-menu-work': tab('', (page) => menuOf(page, row(page, 0))),
+  'git-menu-local': tab('', (page) => menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'))),
+  'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
+  'git-menu-remotes': tab('', (page) =>
     menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),
   ),
-  "git-menu-pr": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row^="pr"]').first()),
-  ),
-  "git-menu-worktree": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row^="worktree"]').first()),
-  ),
-  "git-menu-stash": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row^="stash"]')),
-  ),
-  "git-menu-tag": tab("", (page) =>
-    menuOf(page, page.locator('[data-ref-row^="tag"]')),
-  ),
-  "git-menu-file": tab("", (page) =>
-    menuOf(page, fileRow(page, "tab", "session.rs")),
-  ),
-  "git-menu-new-file": tab("", (page) =>
-    menuOf(page, fileRow(page, "tab", "resize.rs")),
-  ),
-  "git-menu-ignore": tab("", async (page) => {
-    await menuOf(page, fileRow(page, "tab", "resize.rs"));
-    await page.getByRole("menuitem", { name: "Ignore" }).hover();
+  'git-menu-pr': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
+  'git-menu-worktree': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
+  'git-menu-stash': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
+  'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
+  'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
+  'git-menu-new-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'resize.rs'))),
+  'git-menu-ignore': tab('', async (page) => {
+    await menuOf(page, fileRow(page, 'tab', 'resize.rs'));
+    await page.getByRole('menuitem', { name: 'Ignore' }).hover();
     await page.locator('[role="menu"]').nth(1).waitFor();
     await pause(page, 300);
-    same(
-      "its choices",
-      await page
-        .locator('[role="menu"]')
-        .nth(1)
-        .getByRole("menuitem")
-        .allInnerTexts(),
-      ["This file", "*.rs", "This folder"],
-    );
+    same('its choices', await page.locator('[role="menu"]').nth(1).getByRole('menuitem').allInnerTexts(), [
+      'This file',
+      '*.rs',
+      'This folder',
+    ]);
   }),
-  "git-menu-staged": tab("", (page) =>
-    menuOf(page, fileRow(page, "tab", "README.md")),
-  ),
-  "git-menu-conflict": tab("git-conflict", (page) =>
-    menuOf(page, fileRow(page, "tab", "session.rs")),
-  ),
-  "git-menu-commit-file": tab("", async (page) => {
+  'git-menu-staged': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'README.md'))),
+  'git-menu-conflict': tab('git-conflict', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
+  'git-menu-commit-file': tab('', async (page) => {
     await row(page, 1).click();
-    await page.locator("[data-git-details] [data-file-row]").first().waitFor();
-    await menuOf(
-      page,
-      page.locator("[data-git-details] [data-file-row]").first(),
-    );
+    await page.locator('[data-git-details] [data-file-row]').first().waitFor();
+    await menuOf(page, page.locator('[data-git-details] [data-file-row]').first());
   }),
-  "git-dialog-add-remote": tab("git-local", async (page) => {
+  'git-dialog-add-remote': tab('git-local', async (page) => {
     await page.locator('[data-ref-row="addRemote"]').click();
     await pause(page, 400);
   }),
-  "git-dialog-publish": tab("git-local", async (page) => {
-    await tool(page, "publish").click();
+  'git-dialog-publish': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
     await page.locator('[role="dialog"]').waitFor();
     await pause(page, 300);
   }),
-  "git-dialog-address": tab("", async (page) => {
-    await menuOf(
-      page,
-      page.locator('[data-ref-group="remote"] > :first-child'),
-    );
-    await choose(page, "Edit address");
-    await page
-      .locator("[data-git-address]")
-      .fill("https://me:secret@github.com/sreed/atlas");
+  'git-dialog-address': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+    await choose(page, 'Edit address');
+    await page.locator('[data-git-address]').fill('https://me:secret@github.com/sreed/atlas');
     await pause(page, 200);
   }),
-  "git-dialog-remove-remote": tab("", async (page) => {
-    await menuOf(
-      page,
-      page.locator('[data-ref-group="remote"] > :first-child'),
-    );
-    await choose(page, "Remove");
+  'git-dialog-remove-remote': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+    await choose(page, 'Remove');
   }),
-  "git-dialog-rename": tab("", async (page) => {
+  'git-dialog-rename': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
-    await press(page, "F2");
+    await press(page, 'F2');
     await pause(page, 300);
   }),
   // Delete branch asks once: the core's question, which names commits only when some would go.
-  "git-dialog-delete": tab("", async (page) => {
+  'git-dialog-delete': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
-    await press(page, "Delete");
+    await press(page, 'Delete');
     await page.locator('[role="alertdialog"]').waitFor();
     await pause(page, 300);
-    same("one dialog", await page.locator('[role="alertdialog"]').count(), 1);
-    same(
-      "no lost commits",
-      await page.getByText("These commits are only on this branch.").count(),
-      0,
-    );
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
+    same('no lost commits', await page.getByText('These commits are only on this branch.').count(), 0);
   }),
-  "git-dialog-unmerged": tab("", async (page) => {
+  'git-dialog-unmerged': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
-    await press(page, "Delete");
-    await page.getByText("These commits are only on this branch.").waitFor();
+    await press(page, 'Delete');
+    await page.getByText('These commits are only on this branch.').waitFor();
     await pause(page, 300);
-    same("one dialog", await page.locator('[role="alertdialog"]').count(), 1);
+    same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
   }),
-  "git-delete-branch": tab("", async (page) => {
+  'git-delete-branch': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
-    await press(page, "Delete");
-    await page
-      .locator('[role="alertdialog"]')
-      .getByRole("button", { name: "Delete" })
-      .click();
-    await page
-      .locator('[role="alertdialog"]')
-      .waitFor({ state: "detached", timeout: 5000 });
+    await press(page, 'Delete');
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete' }).click();
+    await page.locator('[role="alertdialog"]').waitFor({ state: 'detached', timeout: 5000 });
     await pause(page, 500);
-    same(
-      "the branch is gone",
-      await page.locator('[data-ref-row="local task/portability"]').count(),
-      0,
-    );
+    same('the branch is gone', await page.locator('[data-ref-row="local task/portability"]').count(), 0);
   }),
-  "git-dialog-discard": tab("", async (page) => {
+  'git-dialog-discard': tab('', async (page) => {
     await menuOf(page, row(page, 0));
-    await choose(page, "Discard all");
+    await choose(page, 'Discard all');
   }),
-  "git-dialog-stash": tab("", async (page) => {
+  'git-dialog-stash': tab('', async (page) => {
     await menuOf(page, row(page, 0));
-    await choose(page, "Stash with a message");
+    await choose(page, 'Stash with a message');
   }),
-  "git-dialog-rename-stash": tab("", async (page) => {
+  'git-dialog-rename-stash': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
-    await choose(page, "Rename");
+    await choose(page, 'Rename');
   }),
-  "git-dialog-drop": tab("", async (page) => {
+  'git-dialog-drop': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
-    await choose(page, "Drop");
+    await choose(page, 'Drop');
   }),
-  "git-dialog-tag": tab("", async (page) => {
+  'git-dialog-tag': tab('', async (page) => {
     await menuOf(page, row(page, 2));
-    await choose(page, "Tag here");
+    await choose(page, 'Tag here');
   }),
-  "git-dialog-delete-tag": tab("", async (page) => {
+  'git-dialog-delete-tag': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="tag"]'));
-    await choose(page, "Delete");
+    await choose(page, 'Delete');
   }),
-  "git-dialog-move": tab("", async (page) => {
+  'git-dialog-move': tab('', async (page) => {
     await menuOf(page, row(page, 3));
-    await choose(page, "Move main here");
-    await page.getByRole("radio", { name: "Discard changes" }).click();
+    await choose(page, 'Move main here');
+    await page.getByRole('radio', { name: 'Discard changes' }).click();
     await pause(page, 200);
   }),
-  "git-dialog-clone": tab("git-none", async (page) => {
-    await page.getByRole("button", { name: "Clone into this folder…" }).click();
-    await page
-      .locator("[data-git-address]")
-      .fill("https://github.com/sreed/atlas.git");
+  'git-dialog-clone': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
     await pause(page, 400);
   }),
   // The profile button shows the profile the core gives a clone of the address: only Work is
   // connected to the company's GitHub. Its ring stands in the column of Address.
-  "git-dialog-clone-work": tab("git-none", async (page) => {
-    await page.getByRole("button", { name: "Clone into this folder…" }).click();
-    await page
-      .locator("[data-git-address]")
-      .fill("https://github.work.example/team/infra.git");
+  'git-dialog-clone-work': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.work.example/team/infra.git');
     await pause(page, 400);
-    const chip = page.locator("[data-clone-profile] [data-identity-picker]");
-    same(
-      "the profile",
-      await chip.getAttribute("aria-label"),
-      "Commit and push as Work",
-    );
+    const chip = page.locator('[data-clone-profile] [data-identity-picker]');
+    same('the profile', await chip.getAttribute('aria-label'), 'Commit and push as Work');
     const edges = await page.evaluate(() => {
-      const label = [
-        ...document.querySelectorAll('[role="dialog"] label'),
-      ].find((l) => l.textContent?.trim() === "Address");
-      const ring = document.querySelector(
-        "[data-clone-profile] [data-identity]",
+      const label = [...document.querySelectorAll('[role="dialog"] label')].find(
+        (l) => l.textContent?.trim() === 'Address',
       );
-      return [label, ring].map((el) =>
-        Math.round(el?.getBoundingClientRect().left ?? -1),
-      );
+      const ring = document.querySelector('[data-clone-profile] [data-identity]');
+      return [label, ring].map((el) => Math.round(el?.getBoundingClientRect().left ?? -1));
     });
-    same("the ring’s left edge", edges[1], edges[0]);
+    same('the ring’s left edge', edges[1], edges[0]);
   }),
   // Add a Git profile over Clone: New profile stands over it, and the profile made is the pick.
-  "git-dialog-clone-new-profile": tab("git-none", async (page) => {
-    await page.getByRole("button", { name: "Clone into this folder…" }).click();
-    await page
-      .locator("[data-git-address]")
-      .fill("https://github.com/sreed/atlas.git");
+  'git-dialog-clone-new-profile': tab('git-none', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
     await pause(page, 300);
-    await page.locator("[data-clone-profile] [data-identity-picker]").click();
-    await page.getByRole("menuitem", { name: "Add a Git profile" }).click();
+    await page.locator('[data-clone-profile] [data-identity-picker]').click();
+    await page.getByRole('menuitem', { name: 'Add a Git profile' }).click();
     await page.locator('[data-new-profile="label"]').first().waitFor();
     await pause(page, 400);
     const top = await page.evaluate(() =>
-      document
-        .elementFromPoint(720, 450)
-        ?.closest('[role="dialog"]')
-        ?.getAttribute("aria-labelledby"),
+      document.elementFromPoint(720, 450)?.closest('[role="dialog"]')?.getAttribute('aria-labelledby'),
     );
-    const title = top
-      ? await page.locator(`[id="${top}"]`).textContent()
-      : null;
-    same("the dialog on top", title?.trim(), "New Git profile");
-    await page.keyboard.type("Client");
-    await press(page, "Enter");
+    const title = top ? await page.locator(`[id="${top}"]`).textContent() : null;
+    same('the dialog on top', title?.trim(), 'New Git profile');
+    await page.keyboard.type('Client');
+    await press(page, 'Enter');
     await pause(page, 600);
     same(
-      "the profile",
-      await page
-        .locator("[data-clone-profile] [data-identity-picker]")
-        .getAttribute("aria-label"),
-      "Commit and push as Client",
+      'the profile',
+      await page.locator('[data-clone-profile] [data-identity-picker]').getAttribute('aria-label'),
+      'Commit and push as Client',
     );
   }),
-  "git-dialog-cloning": tab("git-none,git-running", async (page) => {
-    await page.getByRole("button", { name: "Clone into this folder…" }).click();
-    await page
-      .locator("[data-git-address]")
-      .fill("https://github.com/sreed/atlas.git");
-    await page.getByRole("button", { name: "Clone", exact: true }).click();
+  'git-dialog-cloning': tab('git-none,git-running', async (page) => {
+    await page.getByRole('button', { name: 'Clone into this folder…' }).click();
+    await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
+    await page.getByRole('button', { name: 'Clone', exact: true }).click();
     await pause(page, 600);
   }),
   // ---- What reaches a remote ----
-  ...each("git-prompt", ["passphrase", "pin", "host"], (kind) =>
+  ...each('git-prompt', ['passphrase', 'pin', 'host'], (kind) =>
     tab(`git-prompt:${kind}`, async (page) => {
-      await tool(page, "fetch").click();
-      await page
-        .locator('[role="dialog"], [role="alertdialog"]')
-        .waitFor({ timeout: 5000 });
+      await tool(page, 'fetch').click();
+      await page.locator('[role="dialog"], [role="alertdialog"]').waitFor({ timeout: 5000 });
       await pause(page, 900);
     }),
   ),
-  "git-prompt-answered": tab("git-prompt:passphrase", async (page) => {
-    await tool(page, "fetch").click();
-    await page.locator("[data-git-prompt]").fill("correct horse");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page
-      .locator("[data-git-prompt]")
-      .waitFor({ state: "detached", timeout: 5000 });
+  'git-prompt-answered': tab('git-prompt:passphrase', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.locator('[data-git-prompt]').fill('correct horse');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.locator('[data-git-prompt]').waitFor({ state: 'detached', timeout: 5000 });
     await pause(page, 600);
   }),
-  "git-prompt-cancelled": tab("git-prompt:host", async (page) => {
-    await tool(page, "fetch").click();
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  'git-prompt-cancelled': tab('git-prompt:host', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
-  "git-dialog-publish-hosts": tab("git-local", async (page) => {
-    await tool(page, "publish").click();
-    await page.locator("[data-git-publish-name]").waitFor({ timeout: 5000 });
+  'git-dialog-publish-hosts': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
-  "git-dialog-publish-owner": tab("git-local", async (page) => {
-    await tool(page, "publish").click();
-    await page.locator("[data-git-publish-name]").waitFor({ timeout: 5000 });
-    await page.getByRole("button", { name: "Owner" }).click();
+  'git-dialog-publish-owner': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Owner' }).click();
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 400);
   }),
-  "git-dialog-publish-none": tab("git-local,git-publish:none", async (page) => {
-    await tool(page, "publish").click();
-    await page.locator("[data-git-address]").waitFor({ timeout: 5000 });
+  'git-dialog-publish-none': tab('git-local,git-publish:none', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
-  "git-dialog-publish-failed": tab(
-    "git-local,git-publish:failed",
-    async (page) => {
-      await tool(page, "publish").click();
-      await page.locator("[data-git-address]").waitFor({ timeout: 5000 });
-      await pause(page, 400);
-    },
-  ),
-  "git-dialog-publish-taken": tab(
-    "git-local,git-error:repoExists",
-    async (page) => {
-      await tool(page, "publish").click();
-      await page.locator("[data-git-publish-name]").waitFor({ timeout: 5000 });
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Publish", exact: true })
-        .click();
-      await page
-        .getByText("There is already a repository with this name")
-        .waitFor({ timeout: 5000 });
-      await pause(page, 400);
-    },
-  ),
-  "git-dialog-worktree": tab("", async (page) => {
+  'git-dialog-publish-failed': tab('git-local,git-publish:failed', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-taken': tab('git-local,git-error:repoExists', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+    await page.getByText('There is already a repository with this name').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
-    await choose(page, "New worktree");
+    await choose(page, 'New worktree');
     await pause(page, 600);
   }),
   // New chat on a Monolith worktree's row: New chat with that worktree picked in its project chip.
-  "git-worktree-new-chat": tab("git-worktree,worktree", async (page) => {
-    await menuOf(
-      page,
-      page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'),
-    );
-    await choose(page, "New chat here");
-    await page.locator("[data-new-chat]").waitFor();
+  'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
+    await choose(page, 'New chat here');
+    await page.locator('[data-new-chat]').waitFor();
     await pause(page, 600);
   }),
-  "git-dialog-remove-worktree": tab("", async (page) => {
-    await menuOf(
-      page,
-      page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'),
-    );
-    await choose(page, "Remove");
-    await page.locator("[data-worktree-check]").first().waitFor();
+  'git-dialog-remove-worktree': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
+    await choose(page, 'Remove');
+    await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
   }),
   // A worktree Monolith did not make: the core asks with its checks, and the click answers them.
-  "git-remove-worktree": tab("", async (page) => {
+  'git-remove-worktree': tab('', async (page) => {
     const rows = page.locator('[data-ref-row^="worktree"]');
-    same("two worktrees", await rows.count(), 2);
-    await menuOf(
-      page,
-      page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'),
-    );
-    await choose(page, "Remove");
-    await page
-      .locator('[data-worktree-check="outsideSessions"] [role="checkbox"]')
-      .click();
-    await page.locator("[data-worktree-remove]").waitFor();
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await page
-      .locator("[data-worktree-remove]")
-      .waitFor({ state: "detached", timeout: 5000 });
+    same('two worktrees', await rows.count(), 2);
+    await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
+    await choose(page, 'Remove');
+    await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
+    await page.locator('[data-worktree-remove]').waitFor();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator('[data-worktree-remove]').waitFor({ state: 'detached', timeout: 5000 });
     await pause(page, 500);
-    same("one worktree left", await rows.count(), 1);
+    same('one worktree left', await rows.count(), 1);
   }),
 
   // ---- What the controls do ----
-  "git-controls": tab("", async (page) => {
+  'git-controls': tab('', async (page) => {
     const texts = (selector) => page.locator(selector).allInnerTexts();
     const names = async (group) =>
-      (
-        await texts(
-          `[data-git-tab] [data-git-files="${group}"] [data-file-row] button:first-child`,
-        )
-      ).map((text) => text.split("\n")[1]);
+      (await texts(`[data-git-tab] [data-git-files="${group}"] [data-file-row] button:first-child`)).map(
+        (text) => text.split('\n')[1],
+      );
     await ready(page);
     // Staging moves the row at once, and back.
-    await fileRow(page, "tab", "lib.rs")
-      .getByRole("button", { name: "Stage", exact: true })
-      .click();
-    same("staged", (await names("Staged")).includes("lib.rs"), true);
+    await fileRow(page, 'tab', 'lib.rs').getByRole('button', { name: 'Stage', exact: true }).click();
+    same('staged', (await names('Staged')).includes('lib.rs'), true);
     await pause(page, 300);
-    await page
-      .locator('[data-git-pane="tab"]')
-      .getByRole("button", { name: "Unstage all" })
-      .click();
+    await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Unstage all' }).click();
     await pause(page, 300);
-    same(
-      "nothing staged",
-      await page.locator('[data-git-tab] [data-git-files="Staged"]').count(),
-      0,
-    );
-    same(
-      "Commit is off",
-      await page.locator("[data-git-tab] [data-git-commit]").isDisabled(),
-      true,
-    );
-    await page
-      .locator('[data-git-pane="tab"]')
-      .getByRole("button", { name: "Stage all", exact: true })
-      .click();
+    same('nothing staged', await page.locator('[data-git-tab] [data-git-files="Staged"]').count(), 0);
+    same('Commit is off', await page.locator('[data-git-tab] [data-git-commit]').isDisabled(), true);
+    await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
     await pause(page, 300);
     // A commit empties the box and stands first in the graph.
-    const box = page.locator("[data-git-tab] textarea[data-git-message]");
-    await box.fill("Commit from the scene");
-    await box.press("Control+Enter");
+    const box = page.locator('[data-git-tab] textarea[data-git-message]');
+    await box.fill('Commit from the scene');
+    await box.press('Control+Enter');
     await pause(page, 600);
-    same("the box", await box.inputValue(), "");
-    same(
-      "the graph",
-      (await row(page, 1).innerText()).includes("Commit from the scene"),
-      true,
-    );
-    same(
-      "the first row",
-      (await row(page, 0).innerText()).startsWith("No changes"),
-      true,
-    );
+    same('the box', await box.inputValue(), '');
+    same('the graph', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
+    same('the first row', (await row(page, 0).innerText()).startsWith('No changes'), true);
     // Undo takes it back, with its message, and Redo does it again.
-    await tool(page, "undo").click();
+    await tool(page, 'undo').click();
     await pause(page, 500);
-    same(
-      "undone",
-      (await row(page, 1).innerText()).includes("Commit from the scene"),
-      false,
-    );
-    same("its message", await box.inputValue(), "Commit from the scene");
-    await tool(page, "redo").click();
+    same('undone', (await row(page, 1).innerText()).includes('Commit from the scene'), false);
+    same('its message', await box.inputValue(), 'Commit from the scene');
+    await tool(page, 'redo').click();
     await pause(page, 500);
-    same(
-      "redone",
-      (await row(page, 1).innerText()).includes("Commit from the scene"),
-      true,
-    );
-    same("the box after Redo", await box.inputValue(), "");
+    same('redone', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
+    same('the box after Redo', await box.inputValue(), '');
     // A branch is made and checked out.
-    await tool(page, "branch").click();
-    await page.locator("[data-git-new-branch] input").fill("scene/new");
-    await press(page, "Enter");
+    await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('scene/new');
+    await press(page, 'Enter');
     await pause(page, 500);
-    same(
-      "the branch",
-      (await texts("[data-git-tab] [data-git-branch]"))[0].includes(
-        "scene/new",
-      ),
-      true,
-    );
+    same('the branch', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('scene/new'), true);
     // Stash and Pop.
     await page.locator('[data-ref-row="local main"]').dblclick();
     await pause(page, 500);
-    same(
-      "back on main",
-      (await texts("[data-git-tab] [data-git-branch]"))[0].includes("main"),
-      true,
-    );
-    await tool(page, "pop").click();
+    same('back on main', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('main'), true);
+    await tool(page, 'pop').click();
     await pause(page, 500);
     // Double-click picked the branch's commit: its changes show on the first row.
     await row(page, 0).click();
     await pause(page, 200);
-    same(
-      "popped",
-      (await names("Changes")).length + (await names("Staged")).length > 0,
-      true,
-    );
-    await tool(page, "stash").click();
+    same('popped', (await names('Changes')).length + (await names('Staged')).length > 0, true);
+    await tool(page, 'stash').click();
     await pause(page, 500);
-    same(
-      "stashed",
-      (await row(page, 0).innerText()).startsWith("No changes"),
-      true,
-    );
+    same('stashed', (await row(page, 0).innerText()).startsWith('No changes'), true);
     // Push has nothing left to send.
-    await tool(page, "push").click();
+    await tool(page, 'push').click();
     await pause(page, 500);
-    same(
-      "pushed",
-      await tool(page, "push").getAttribute("aria-disabled"),
-      "true",
-    );
+    same('pushed', await tool(page, 'push').getAttribute('aria-disabled'), 'true');
   }),
-  "git-keys": tab("", async (page) => {
+  'git-keys': tab('', async (page) => {
     const focus = () =>
       page.evaluate(() => {
         const el = document.activeElement;
-        const part = el?.closest(
-          "[data-git-refs], [data-git-graph], [data-git-file], [data-git-column]",
-        );
+        const part = el?.closest('[data-git-refs], [data-git-graph], [data-git-file], [data-git-column]');
         return (
           el?.dataset.gitTool ??
-          Object.keys(part?.dataset ?? {}).find((k) =>
-            /^git(Refs|Graph|File|Column)$/u.test(k),
-          ) ??
-          "nowhere"
+          Object.keys(part?.dataset ?? {}).find((k) => /^git(Refs|Graph|File|Column)$/u.test(k)) ??
+          'nowhere'
         );
       });
     const selected = async () =>
-      (await page
-        .locator('[data-git-rows] [aria-selected="true"]')
-        .getAttribute("data-git-row")) ?? "";
+      (await page.locator('[data-git-rows] [aria-selected="true"]').getAttribute('data-git-row')) ?? '';
     await ready(page);
     await row(page, 0).click();
-    await page.locator("[data-git-rows]").focus();
-    await press(page, "ArrowDown", "ArrowDown");
+    await page.locator('[data-git-rows]').focus();
+    await press(page, 'ArrowDown', 'ArrowDown');
     const second = await selected();
-    same("two rows down", second !== "work" && second !== "", true);
-    await press(page, "Home");
-    same("Home", await selected(), "work");
-    await press(page, "End");
-    same(
-      "the last commit",
-      (await page.locator("[data-git-details] h2").innerText()) ===
-        "Accounts per chat",
-      true,
-    );
-    await press(page, "Enter");
-    same("Enter goes to the column", await focus(), "gitColumn");
-    await press(page, "Escape");
-    same(
-      "Esc goes to the first row",
-      [await selected(), await focus()],
-      ["work", "gitGraph"],
-    );
-    await press(page, "F6");
-    same("F6", await focus(), "gitColumn");
-    await press(page, "F6");
-    same("F6 again", await focus(), "gitRefs");
-    await press(page, "ArrowDown", "ArrowDown");
-    same("a ref selects its commit", (await selected()).length, 40);
-    await page.keyboard.type("tag");
-    same(
-      "typing filters",
-      await page.getByPlaceholder("Filter").inputValue(),
-      "tag",
-    );
-    await press(page, "Escape", "Escape");
-    await page.keyboard.press("Shift+F6");
+    same('two rows down', second !== 'work' && second !== '', true);
+    await press(page, 'Home');
+    same('Home', await selected(), 'work');
+    await press(page, 'End');
+    same('the last commit', (await page.locator('[data-git-details] h2').innerText()) === 'Accounts per chat', true);
+    await press(page, 'Enter');
+    same('Enter goes to the column', await focus(), 'gitColumn');
+    await press(page, 'Escape');
+    same('Esc goes to the first row', [await selected(), await focus()], ['work', 'gitGraph']);
+    await press(page, 'F6');
+    same('F6', await focus(), 'gitColumn');
+    await press(page, 'F6');
+    same('F6 again', await focus(), 'gitRefs');
+    await press(page, 'ArrowDown', 'ArrowDown');
+    same('a ref selects its commit', (await selected()).length, 40);
+    await page.keyboard.type('tag');
+    same('typing filters', await page.getByPlaceholder('Filter').inputValue(), 'tag');
+    await press(page, 'Escape', 'Escape');
+    await page.keyboard.press('Shift+F6');
     // The files of the first row: Space stages, Enter shows the diff, Esc goes back.
     await row(page, 0).click();
-    const first = fileRow(page, "tab", "session.rs").locator("button").first();
+    const first = fileRow(page, 'tab', 'session.rs').locator('button').first();
     await first.focus();
-    await press(page, "Space");
+    await press(page, 'Space');
     await pause(page, 300);
     same(
-      "Space stages",
-      await page
-        .locator('[data-git-files="Staged"] [data-file-row]', {
-          hasText: "session.rs",
-        })
-        .count(),
+      'Space stages',
+      await page.locator('[data-git-files="Staged"] [data-file-row]', { hasText: 'session.rs' }).count(),
       1,
     );
-    await page
-      .locator('[data-git-files="Changes"] [data-file-row] button')
-      .first()
-      .focus();
-    await press(page, "Enter");
-    await page.locator("[data-git-diff]").waitFor();
-    await press(page, "Escape");
-    same("back to the graph", await page.locator("[data-git-rows]").count(), 1);
+    await page.locator('[data-git-files="Changes"] [data-file-row] button').first().focus();
+    await press(page, 'Enter');
+    await page.locator('[data-git-diff]').waitFor();
+    await press(page, 'Escape');
+    same('back to the graph', await page.locator('[data-git-rows]').count(), 1);
     // The toolbar is one Tab stop.
-    await tool(page, "fetch").focus();
-    await press(page, "ArrowRight");
-    same("the next tool", await focus(), "pull");
-    await press(page, "End");
-    same("the last tool", await focus(), "pop");
+    await tool(page, 'fetch').focus();
+    await press(page, 'ArrowRight');
+    same('the next tool', await focus(), 'pull');
+    await press(page, 'End');
+    same('the last tool', await focus(), 'pop');
   }),
 
   // The focus stays in the pane when its row or its group goes (2.13).
-  "git-focus-moves": tab("", async (page) => {
+  'git-focus-moves': tab('', async (page) => {
     const focused = () =>
       page.evaluate(() => {
         const el = document.activeElement;
-        const pane = el?.closest("[data-git-pane]");
-        return pane
-          ? (el?.getAttribute("aria-label") ?? el?.textContent?.trim() ?? "")
-          : "nowhere";
+        const pane = el?.closest('[data-git-pane]');
+        return pane ? (el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? '') : 'nowhere';
       });
     await ready(page);
-    await fileRow(page, "tab", "session.rs")
-      .getByRole("button", { name: "Stage", exact: true })
-      .focus();
-    await press(page, "Enter");
+    await fileRow(page, 'tab', 'session.rs').getByRole('button', { name: 'Stage', exact: true }).focus();
+    await press(page, 'Enter');
     await pause(page, 200);
-    same("the next file’s Stage", await focused(), "Stage");
-    await page
-      .locator('[data-git-pane="tab"]')
-      .getByRole("button", { name: "Stage all", exact: true })
-      .focus();
-    await press(page, "Enter");
+    same('the next file’s Stage', await focused(), 'Stage');
+    await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).focus();
+    await press(page, 'Enter');
     await pause(page, 200);
-    same("the other group", await focused(), "Unstage all");
-    await press(page, "Enter");
+    same('the other group', await focused(), 'Unstage all');
+    await press(page, 'Enter');
     await pause(page, 200);
-    same("and back", await focused(), "Stage all");
+    same('and back', await focused(), 'Stage all');
   }),
 
   // ---- How long it takes (6.18) ----
-  "git-perf": tab("git-big", async (page, { out }) => {
-    const { writeFileSync } = await import("node:fs");
+  'git-perf': tab('git-big', async (page, { out }) => {
+    const { writeFileSync } = await import('node:fs');
     await page.waitForFunction(
-      () =>
-        Number(
-          document.querySelector("[data-git-graph]")?.dataset.gitCommits,
-        ) >= 20_000,
+      () => Number(document.querySelector('[data-git-graph]')?.dataset.gitCommits) >= 20_000,
       undefined,
       { timeout: 15_000 },
     );
     const result = await page.evaluate(async () => {
       const frame = () => new Promise((done) => requestAnimationFrame(done));
-      const box = document.querySelector("[data-git-rows]");
+      const box = document.querySelector('[data-git-rows]');
       const times = [];
       let most = 0;
       let last = performance.now();
@@ -1298,36 +986,27 @@ export const scenes = {
         const start = performance.now();
         // The page's own scroll event comes before the next frame: here at once, so that what it
         // costs (the rows that come in, their layout) is measured.
-        box.dispatchEvent(new Event("scroll"));
+        box.dispatchEvent(new Event('scroll'));
         await Promise.resolve();
         void box.offsetHeight;
         times.push(performance.now() - start);
         await frame();
-        most = Math.max(
-          most,
-          document.querySelectorAll("[data-git-row]").length,
-        );
+        most = Math.max(most, document.querySelectorAll('[data-git-row]').length);
         last = performance.now();
       }
       times.sort((a, b) => a - b);
       box.scrollTop = box.scrollHeight / 2;
       await frame();
       await frame();
-      return {
-        p95: times[Math.floor(times.length * 0.95)],
-        most,
-        last,
-        rows: box.scrollHeight / 30,
-      };
+      return { p95: times[Math.floor(times.length * 0.95)], most, last, rows: box.scrollHeight / 30 };
     });
-    writeFileSync(out("git-perf.json"), JSON.stringify(result, null, 2));
+    writeFileSync(out('git-perf.json'), JSON.stringify(result, null, 2));
     console.log(
       `ui-snapshot: git-perf: scroll p95 ${result.p95.toFixed(1)} ms, at most ${result.most} rows of ${Math.round(result.rows)}`,
     );
-    if (result.p95 > 8 || result.most > 60)
-      throw new Error(`scroll p95 ${result.p95} ms, ${result.most} rows`);
+    if (result.p95 > 8 || result.most > 60) throw new Error(`scroll p95 ${result.p95} ms, ${result.most} rows`);
   }),
-  "git-perf-files": tab("git-many", async (page) => {
+  'git-perf-files': tab('git-many', async (page) => {
     const result = await page.evaluate(async () => {
       const frame = () => new Promise((done) => requestAnimationFrame(done));
       const box = document.querySelector('[data-git-pane="tab"]');
@@ -1336,22 +1015,17 @@ export const scenes = {
       for (let i = 0; i < 200; i++) {
         box.scrollTop += 120;
         const start = performance.now();
-        box.dispatchEvent(new Event("scroll"));
+        box.dispatchEvent(new Event('scroll'));
         await Promise.resolve();
         void box.offsetHeight;
         times.push(performance.now() - start);
         await frame();
-        most = Math.max(
-          most,
-          document.querySelectorAll("[data-file-row]").length,
-        );
+        most = Math.max(most, document.querySelectorAll('[data-file-row]').length);
       }
       times.sort((a, b) => a - b);
       return { p95: times[Math.floor(times.length * 0.95)], most };
     });
-    console.log(
-      `ui-snapshot: git-perf-files: scroll p95 ${result.p95.toFixed(1)} ms, at most ${result.most} rows`,
-    );
+    console.log(`ui-snapshot: git-perf-files: scroll p95 ${result.p95.toFixed(1)} ms, at most ${result.most} rows`);
     if (result.most > 80) throw new Error(`${result.most} file rows`);
   }),
 };
