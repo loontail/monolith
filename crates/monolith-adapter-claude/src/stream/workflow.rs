@@ -13,17 +13,21 @@
 //!   `index` counting from 1 in that order;
 //! - `{type: "workflow_agent", index, label, state: start | progress | done | error,
 //!   phaseIndex?, phaseTitle?, queuedAt?, startedAt?, durationMs?, lastProgressAt?, tokens?,
-//!   endedWithRun?, skipped?, ...}`: one per `agent()` call; `start` without `startedAt`
-//!   waits for a slot (queued); an agent the run's end cut off is `error` with
-//!   `endedWithRun` (`completed | failed | stopped`: how the run ended), one the user
-//!   skipped `error` with `skipped: true`;
+//!   error?, endedWithRun?, skipped?, promptPreview?, resultPreview?, ...}`: one per `agent()`
+//!   call; `start` without `startedAt` waits for a slot (queued); an agent the run's end cut
+//!   off is `error` with `endedWithRun` (`completed | failed | stopped`: how the run ended),
+//!   one the user skipped `error` with `skipped: true`;
 //! - `{type: "workflow_log", ...}`: not read.
 //!
 //! [`progress`] reads them into counts per phase, bounded whatever the run's size: the
 //! phases in order, each with its agents queued, running, done, failed, stopped (cut off by
 //! the run's end) and skipped (by the user), when its first agent started and when its last
-//! finished one ended.
+//! finished one ended; and the agents the panel names under their phase (`listed`): each
+//! one's label, where it stands, its tokens and times and why it failed. Those at work and
+//! those that failed come first, then the newest that finished, a bounded number of them.
+//! No prompt and no result is kept.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -36,6 +40,12 @@ const MAX_PHASES: usize = 64;
 const MAX_ROWS: usize = 20_000;
 /// The longest phase title kept, in bytes.
 const MAX_TITLE: usize = 200;
+/// The most agents named of one run, and of one of its phases (the rest are only counted).
+const MAX_LISTED: usize = 160;
+const MAX_LISTED_PHASE: usize = 40;
+/// The longest agent label kept, and the longest reason an agent failed, in bytes.
+const MAX_LABEL: usize = 120;
+const MAX_ERROR: usize = 200;
 
 /// How many agents stand where.
 #[derive(Clone, Copy, Debug, Default)]
@@ -84,6 +94,36 @@ enum Stand {
     Skipped,
 }
 
+impl Stand {
+    fn name(self) -> &'static str {
+        match self {
+            Stand::Queued => "queued",
+            Stand::Running => "running",
+            Stand::Done => "done",
+            Stand::Failed => "failed",
+            Stand::Stopped => "stopped",
+            Stand::Skipped => "skipped",
+        }
+    }
+
+    /// Which agents are named first when a run has more than are kept: those at work, those
+    /// waiting for a slot, those that failed or were cut off, then those that finished.
+    fn rank(self) -> u8 {
+        match self {
+            Stand::Running => 0,
+            Stand::Queued => 1,
+            Stand::Failed => 2,
+            Stand::Stopped => 3,
+            Stand::Done => 4,
+            Stand::Skipped => 5,
+        }
+    }
+
+    fn ended(self) -> bool {
+        matches!(self, Stand::Done | Stand::Failed | Stand::Stopped | Stand::Skipped)
+    }
+}
+
 #[derive(Debug)]
 struct Phase {
     index: i64,
@@ -93,12 +133,52 @@ struct Phase {
     tokens: u64,
     started_at: Option<u64>,
     ended_at: Option<u64>,
+    /// The agents named under it, in the order the run started them.
+    listed: Vec<Value>,
 }
 
 impl Phase {
     fn new(index: i64, title: String, child: bool) -> Phase {
-        Phase { index, title, child, agents: Counts::default(), tokens: 0, started_at: None, ended_at: None }
+        Phase {
+            index,
+            title,
+            child,
+            agents: Counts::default(),
+            tokens: 0,
+            started_at: None,
+            ended_at: None,
+            listed: Vec::new(),
+        }
     }
+}
+
+/// An agent the panel may name under its phase.
+#[derive(Debug)]
+struct Listed<'a> {
+    /// Its phase's place in the list being read.
+    slot: usize,
+    index: i64,
+    at: Stand,
+    row: &'a Value,
+}
+
+/// What is kept of an agent's row: its label, where it stands, its tokens, when it started,
+/// how long it ran once it ended, and why it failed; what it does not say is left out.
+fn listed_row(row: &Value, index: i64, at: Stand) -> Value {
+    let mut out = json!({ "index": index, "state": at.name() });
+    let fields = [
+        ("label", words(row, "label", MAX_LABEL).map(Value::from)),
+        ("tokens", count(row, "tokens").map(Value::from)),
+        ("startedAt", count(row, "startedAt").map(Value::from)),
+        ("durationMs", count(row, "durationMs").filter(|_| at.ended()).map(Value::from)),
+        ("error", words(row, "error", MAX_ERROR).filter(|_| at == Stand::Failed).map(Value::from)),
+    ];
+    for (key, value) in fields {
+        if let Some(v) = value {
+            out[key] = v;
+        }
+    }
+    out
 }
 
 /// A row's whole number (a JS number: an integer, or a float with nothing after the point).
@@ -114,7 +194,12 @@ fn count(v: &Value, key: &str) -> Option<u64> {
 }
 
 fn title(v: &Value, key: &str) -> Option<String> {
-    let t = clean_text(truncate(s(v, key)?, MAX_TITLE).0);
+    words(v, key, MAX_TITLE)
+}
+
+/// A string of a row on one line, without hidden characters, at most `max` bytes.
+fn words(v: &Value, key: &str, max: usize) -> Option<String> {
+    let t = clean_text(truncate(s(v, key)?, max).0);
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     (!t.is_empty()).then_some(t)
 }
@@ -140,9 +225,11 @@ fn stand(row: &Value) -> Option<Stand> {
 }
 
 /// `{phases: [{index, title, child, agents: {total, queued, running, done, failed, stopped,
-/// skipped}, tokens, startedAt, endedAt}], agents: {...}}` from a run's rows: phases in their
-/// order, agents counted under the phase they name (all of them under `agents`). A phase only
-/// an agent names (its row is missing) comes from the agent's `phaseTitle`.
+/// skipped}, tokens, startedAt, endedAt, listed: [{index, label, state, tokens, startedAt,
+/// durationMs, error}]}], agents: {...}}` from a run's rows: phases in their order, agents
+/// counted under the phase they name (all of them under `agents`), some of them named
+/// ([`MAX_LISTED`], [`MAX_LISTED_PHASE`]; [`Stand::rank`] says which). A phase only an agent
+/// names (its row is missing) comes from the agent's `phaseTitle`.
 pub(super) fn progress(rows: &[Value]) -> Value {
     let rows = &rows[..rows.len().min(MAX_ROWS)];
     let mut phases: Vec<Phase> = Vec::new();
@@ -160,6 +247,7 @@ pub(super) fn progress(rows: &[Value]) -> Value {
         }
     }
     let mut all = Counts::default();
+    let mut named: Vec<Listed<'_>> = Vec::new();
     for row in rows.iter().filter(|r| s(r, "type") == Some("workflow_agent")) {
         let Some(at) = stand(row) else { continue };
         all.add(at);
@@ -180,24 +268,53 @@ pub(super) fn progress(rows: &[Value]) -> Value {
         if let Some(t) = started {
             phase.started_at = Some(phase.started_at.map_or(t, |p| p.min(t)));
         }
-        if matches!(at, Stand::Done | Stand::Failed | Stand::Stopped | Stand::Skipped) {
+        if at.ended() {
             let ran = count(row, "startedAt").zip(count(row, "durationMs")).map(|(a, d)| a.saturating_add(d));
             if let Some(t) = ran.or_else(|| count(row, "lastProgressAt")) {
                 phase.ended_at = Some(phase.ended_at.map_or(t, |p| p.max(t)));
             }
         }
+        if let Some(index) = int(row, "index") {
+            named.push(Listed { slot, index, at, row });
+        }
     }
+    name_agents(&mut phases, named);
     phases.sort_by_key(|p| p.index);
     let phases: Vec<Value> = phases
         .iter()
         .map(|p| {
             json!({
                 "index": p.index, "title": p.title, "child": p.child, "agents": p.agents.json(),
-                "tokens": p.tokens, "startedAt": p.started_at, "endedAt": p.ended_at,
+                "tokens": p.tokens, "startedAt": p.started_at, "endedAt": p.ended_at, "listed": p.listed,
             })
         })
         .collect();
     json!({ "phases": phases, "agents": all.json() })
+}
+
+/// Names the agents the panel shows under their phases: those at work and those that failed
+/// first, then the newest, at most [`MAX_LISTED_PHASE`] of a phase and [`MAX_LISTED`] in all;
+/// under each phase in the order the run started them.
+fn name_agents(phases: &mut [Phase], mut named: Vec<Listed<'_>>) {
+    named.sort_by_key(|a| (a.at.rank(), Reverse(a.index)));
+    let mut kept: Vec<Listed<'_>> = Vec::new();
+    let mut per_phase = vec![0usize; phases.len()];
+    for a in named {
+        if kept.len() >= MAX_LISTED {
+            break;
+        }
+        let Some(n) = per_phase.get_mut(a.slot) else { continue };
+        if *n < MAX_LISTED_PHASE {
+            *n += 1;
+            kept.push(a);
+        }
+    }
+    kept.sort_by_key(|a| a.index);
+    for a in kept {
+        if let Some(phase) = phases.get_mut(a.slot) {
+            phase.listed.push(listed_row(a.row, a.index, a.at));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -244,7 +361,11 @@ mod tests {
             phases[0],
             json!({ "index": 1, "title": "Clean", "child": false,
                     "agents": { "total": 2, "queued": 0, "running": 0, "done": 1, "failed": 1, "stopped": 0, "skipped": 0 },
-                    "tokens": 900, "startedAt": 1000, "endedAt": 7000 })
+                    "tokens": 900, "startedAt": 1000, "endedAt": 7000,
+                    "listed": [
+                        { "index": 1, "label": "clean:1", "state": "done", "tokens": 900, "startedAt": 1000, "durationMs": 4000 },
+                        { "index": 2, "label": "clean:2", "state": "failed", "startedAt": 1500, "error": "boom" },
+                    ] })
         );
         assert_eq!(
             phases[1]["agents"],
@@ -252,9 +373,38 @@ mod tests {
             "a skipped agent is no cut one"
         );
         assert_eq!(phases[1]["startedAt"], 7200);
+        let stands: Vec<&Value> = phases[1]["listed"].as_array().unwrap().iter().map(|a| &a["state"]).collect();
+        assert_eq!(stands, vec![&json!("running"), &json!("queued"), &json!("skipped")]);
+        assert!(phases[1]["listed"][2].get("error").is_none(), "a skipped agent did not fail");
         assert_eq!(phases[2]["agents"]["stopped"], 1, "cut off by the run's end");
         assert_eq!(phases[2]["agents"]["skipped"], 0);
+        assert_eq!(phases[2]["listed"][0]["state"], "stopped");
         assert!(!p.to_string().contains("Clean the comments"), "no prompt is kept");
+    }
+
+    #[test]
+    fn those_at_work_and_those_that_failed_are_named_first() {
+        // One phase of 60 agents: 50 done, then 2 failed and 8 at work.
+        let mut rows = vec![phase(1, "Audit")];
+        rows.extend((1..=50).map(|i| agent(i, 1, "Audit", "done", json!({ "startedAt": i, "durationMs": 10 }))));
+        rows.extend((51..=52).map(|i| agent(i, 1, "Audit", "error", json!({ "error": "no\nmatch \u{202e}here" }))));
+        rows.extend((53..=60).map(|i| agent(i, 1, "Audit", "progress", json!({ "startedAt": i, "tokens": 10 }))));
+        let p = progress(&rows);
+        let listed = p["phases"][0]["listed"].as_array().unwrap();
+        assert_eq!(listed.len(), MAX_LISTED_PHASE);
+        let indexes: Vec<i64> = listed.iter().map(|a| a["index"].as_i64().unwrap()).collect();
+        // The newest 30 done ones, then the failed and the working, in the run's order.
+        assert_eq!(indexes, (21..=60).collect::<Vec<_>>());
+        assert_eq!(listed[30]["error"], "no match here", "on one line, without hidden characters");
+        assert_eq!(listed[39]["state"], "running");
+        assert!(listed[39].get("durationMs").is_none());
+        // Of many phases, no more than MAX_LISTED in all.
+        let mut many: Vec<Value> = (1..=10).map(|i| phase(i, &format!("P{i}"))).collect();
+        many.extend((1..=400).map(|i| agent(i, 1 + i % 10, "P", "done", json!({}))));
+        let p = progress(&many);
+        let named: usize =
+            p["phases"].as_array().unwrap().iter().map(|ph| ph["listed"].as_array().unwrap().len()).sum();
+        assert_eq!(named, MAX_LISTED);
     }
 
     #[test]
@@ -294,6 +444,7 @@ mod tests {
         let p = progress(&rows);
         assert_eq!(p["phases"].as_array().unwrap().len(), MAX_PHASES);
         assert_eq!(p["agents"]["done"], 5000);
-        assert!(p.to_string().len() < 16 << 10, "{}", p.to_string().len());
+        // The phases' counts and the agents named of them.
+        assert!(p.to_string().len() < 32 << 10, "{}", p.to_string().len());
     }
 }
