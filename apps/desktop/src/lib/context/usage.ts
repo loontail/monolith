@@ -1,11 +1,12 @@
 // What the Context panel's Usage tab shows: how full the context is, where
-// it goes and the tokens by model. Pure; the words come from the caller's `t`.
+// it goes and the tokens by model; and the composer's figure of it. Pure; the words come from the
+// caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
 import { modelName } from '$lib/chat/models';
 import { CONTEXT_LOW, contextLeft } from '$lib/chat/usage';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
-import { kTokens, kTokens1, type ModelUsage } from '$lib/usage/tokens';
+import { kTokens, kTokens1, type ModelUsage, type Usage } from '$lib/usage/tokens';
 import { share, type Translate } from './format';
 
 export interface ContextUse {
@@ -48,6 +49,62 @@ export function useTitle(use: ContextUse, t: Translate): string {
   return use.autoCompactAt === null
     ? t('ctx.usage.titlePlain', { used, window })
     : t('ctx.usage.title', { used, window, at: share(use.autoCompactAt) });
+}
+
+/** A count of the composer's figure; "0" for none. */
+const count = (n: number): string => kTokens(n) || '0';
+
+/**
+ * The composer's figure of the context: "38k / 200k" ("38k" without a window); low, what is left
+ * ("12% context left"); in a narrow composer the share used ("19%").
+ */
+export function meterWords(use: ContextUse, low: boolean, short: boolean, t: Translate): string {
+  if (low && !short) return t('composer.contextLeft', { percent: Math.round((use.left ?? 0) * 100) });
+  if (use.window === null || use.percent === null) return count(use.used);
+  return short
+    ? t('composer.context.percent', { percent: use.percent })
+    : t('composer.context.figure', { used: count(use.used), window: count(use.window) });
+}
+
+/** What a conversation's models used, together. */
+export function usageOf(models: readonly { usage: Usage }[]): Usage {
+  const out = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const { usage } of models) {
+    out.input += usage.input;
+    out.output += usage.output;
+    out.cacheRead += usage.cacheRead;
+    out.cacheWrite += usage.cacheWrite;
+  }
+  return out;
+}
+
+/**
+ * The composer figure's tooltip, a line each: what is left when it is low, how full the context
+ * is, and the chat's tokens (each once) with what they are made of.
+ */
+export function meterTip(
+  use: ContextUse,
+  low: boolean,
+  chat: { total: number; usage: Usage },
+  t: Translate,
+): string {
+  const lines: string[] = [];
+  if (low) lines.push(t('composer.contextLeft', { percent: Math.round((use.left ?? 0) * 100) }));
+  const title = useTitle(use, t);
+  lines.push(
+    use.percent === null
+      ? t('composer.context.tipPlain', { title })
+      : t('composer.context.tip', { percent: use.percent, title }),
+  );
+  if (chat.total > 0) {
+    const u = chat.usage;
+    lines.push(t('composer.context.tokens', { total: kTokens1(chat.total) }));
+    lines.push(t('composer.context.io', { input: kTokens1(u.input), output: kTokens1(u.output) }));
+    lines.push(
+      t('composer.context.cache', { cacheRead: kTokens1(u.cacheRead), cacheWrite: kTokens1(u.cacheWrite) }),
+    );
+  }
+  return lines.join('\n');
 }
 
 const CATEGORY: Readonly<Record<string, Parameters<Translate>[0]>> = {
