@@ -33,6 +33,7 @@ import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
+import { ProjectMetaStore } from './projectMeta.svelte';
 import { ProjectSettingsStore } from './projectSettings.svelte';
 import { RulesStore } from './rules.svelte';
 import { SessionsStore } from './sessions.svelte';
@@ -49,6 +50,10 @@ export const settings = new SettingsStore(api, () => app.info?.storage !== 'memo
 export const links = new LinkPrompt(api);
 export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
+/** What the side bar keeps of each project: its look, its pin, its pinned chats. */
+export const projectMeta = new ProjectMetaStore(api, (message) =>
+  notices.push('error', i18n.t('project.error.meta', { message })),
+);
 export const win = new WindowStore();
 /** The window's tabs, its panels and their sizes. */
 export const layout: LayoutStore = new LayoutStore({

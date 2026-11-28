@@ -1,10 +1,11 @@
 <script lang="ts">
-  // An avatar of 16 px in the ring of what goes on with it (a chat's account in its tab): a spinner
-  // turns around it while it works, amber needs the user, red failed, green has a new result,
-  // dashes are a draft that has not started; at rest it stands alone. The avatar is cut to a
-  // circle. Both are drawn about one centre, so the ring sits even at any zoom: the box is 24 px,
-  // the avatar its middle 16, the ring's 1.5 px line at a radius of 10.75 (2 px off the avatar). Its
-  // class is not `ring`, which is Tailwind's box shadow.
+  // An avatar of 16 px in the ring of what goes on with it (a chat's account, at the head of its
+  // tab strip and on its tile in the side bar): a spinner turns around it while it works, amber
+  // needs the user, red failed, green has a new result, dashes are a draft that has not started; at
+  // rest it stands alone. The avatar is cut to a circle. Both are drawn about one centre, so the
+  // ring sits even at any zoom: the box is 24 px, the avatar its middle 16, the ring's 1.5 px line
+  // at a radius of 10.75 (2 px off the avatar). Its class is not `ring`: Tailwind's utility of that
+  // name, a box shadow, would draw its square around the drawing.
   // The box is the same in every state: what follows it does not move.
   import { cn } from '$lib/utils';
   import { named } from './tip';

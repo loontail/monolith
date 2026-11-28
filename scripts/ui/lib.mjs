@@ -87,6 +87,16 @@ export const openSettings = async (page, section) => {
   if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
+/**
+ * The whole Inbox in the centre (what runs, Stop all): the side bar's Inbox, then its button that
+ * opens it there, unfolded or over the window alike.
+ */
+export const openInbox = async (page) => {
+  const open = page.locator('[data-side-inbox-open]');
+  if ((await open.count()) === 0) await page.locator('[data-side-row="inbox"]').click();
+  await open.click();
+  await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
+};
 /** Link an AI account, from Search. */
 export const openLink = async (page) => {
   await openSearch(page, 'link an ai account');
@@ -132,13 +142,13 @@ export const expectSafeFocus = async (page, button, asks) => {
 
 // ---- The side bar, the right panel ----
 
-/** The rows of the chats in the side bar; the first project is expanded when none is. */
+/** The rows of the chats in the side bar; the first project of the rail is picked when none shows. */
 export const chatRows = async (page) => {
   // Right after a reload the side bar still reads its lists.
   await page.locator('[data-side-list]').waitFor({ timeout: 15_000 });
   const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
-    await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
+    await page.locator('[data-side-rail] [data-rail-project] [data-side-row]').first().click();
     await pause(page);
   }
   return rows;

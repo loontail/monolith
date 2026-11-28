@@ -156,7 +156,6 @@ export async function installDevMocks(scenario: string): Promise<void> {
   // A fresh world each load, so a fresh window too (its chats and files are this world's).
   if (!flags.has('keep-layout')) {
     layout.forget();
-    ui.expanded.clear();
     ui.unseen.clear();
   }
   const world = new MockWorld(flags, Object.values(MOCK_AREAS));

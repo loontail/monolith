@@ -2,22 +2,26 @@
   // DEV ONLY: who is who, and what is going on, on every surface.
   import {
     AccountAvatar,
+    AvatarRing,
     BrandMark,
     BrowserProfileMark,
     CountBadge,
     HostBadge,
     IconBadge,
     ProfileRing,
+    ProjectMark,
     RefPill,
     StateMark,
     StatusLetter,
     StepDots,
     Tag,
     type AccountAvatarProps,
+    type AvatarRingState,
     type BrowserProfileMarkProps,
     type FileStatus,
     type MarkState,
     type ProfileRingProps,
+    type ProjectMarkProps,
     type RefPillProps,
   } from '$lib/components/ui';
   import {
@@ -29,6 +33,7 @@
     type HostKind,
   } from '$lib/identity';
   import { ArrowRight } from '$lib/components/ui/icons';
+  import { PROJECT_COLORS, PROJECT_GLYPHS } from '$lib/projects/look';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';
 
@@ -55,6 +60,21 @@
   const PAIRS = [
     ...['MW', 'OQ', 'IL', 'Wm', 'ÆŒ', 'МШ', 'ЖШ', 'ЩЩ'],
     ...['ЮФ', 'ИІ', 'ЉЊ', 'ΩΨ', '王明', '한국', 'شم'],
+  ];
+  const PROJECT_SIZES: readonly NonNullable<ProjectMarkProps['size']>[] = [16, 20, 24, 28, 32, 40];
+  const PROJECT_BADGES: readonly NonNullable<ProjectMarkProps['badge']>[] = [
+    'needsYou',
+    'failed',
+    'working',
+    'result',
+  ];
+  const RING_STATES: readonly AvatarRingState[] = [
+    'none',
+    'working',
+    'needsYou',
+    'failed',
+    'result',
+    'draft',
   ];
   const HOSTS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'];
   const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
@@ -102,6 +122,46 @@
       color={AVATAR_COLORS[i % AVATAR_COLORS.length] ?? ACCOUNTS[0]}
       size={16}
     />
+  {/each}
+</Row>
+<Row name="projects">
+  {#each PROJECT_SIZES as size (size)}
+    <ProjectMark
+      glyph="map"
+      letters="AT"
+      color={PROJECT_COLORS[1] ?? null}
+      {size}
+      data-measure="project-{size}"
+    />
+  {/each}
+  {#each PROJECT_SIZES as size (size)}
+    <ProjectMark glyph="initial" letters="BA" color={PROJECT_COLORS[5] ?? null} {size} />
+  {/each}
+  <ProjectMark glyph="initial" letters="DS" color={null} size={32} label="No colour" />
+</Row>
+<Row name="projects, signs">
+  {#each PROJECT_GLYPHS.filter((g) => g !== 'initial') as glyph, i (glyph)}
+    <ProjectMark {glyph} letters="P" color={PROJECT_COLORS[i % PROJECT_COLORS.length] ?? null} size={24} />
+  {/each}
+</Row>
+<Row name="projects, marks">
+  {#each PROJECT_BADGES as badge, i (badge)}
+    <ProjectMark
+      glyph="initial"
+      letters="AT"
+      color={PROJECT_COLORS[i + 2] ?? null}
+      size={32}
+      {badge}
+      data-measure="project-badge-{badge}"
+    />
+  {/each}
+  <ProjectMark glyph="rocket" letters="LL" color={PROJECT_COLORS[8] ?? null} size={20} badge="working" />
+</Row>
+<Row name="account rings">
+  {#each RING_STATES as state, i (state)}
+    <AvatarRing {state} label={state} data-measure="avatar-ring-{state}">
+      <AccountAvatar letter="W" color={AVATAR_COLORS[i] ?? ACCOUNTS[0]} size={16} />
+    </AvatarRing>
   {/each}
 </Row>
 <Row name="Git profiles">

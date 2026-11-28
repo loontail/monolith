@@ -11,6 +11,7 @@ import { runtime } from '$lib/runtime';
 import { accounts, app, cli, link } from '$lib/stores';
 import AccountsPage from '../settings/accounts/AccountsPage.svelte';
 import ChatRow from '../shell/ChatRow.svelte';
+import { tileOf } from '../shell/side';
 import { $, all, cleanup, click, settle, show } from '../ui/dom';
 import LinkAccountDialog from './LinkAccountDialog.svelte';
 
@@ -65,7 +66,7 @@ describe('the look of an account', () => {
     show(AccountsPage, {});
     const chat = app.chat(CHAT.done);
     if (!chat) throw new Error('no chat');
-    show(ChatRow, { item: chat, stop: false });
+    show(ChatRow, { row: tileOf(chat), stop: false });
     await vi.waitFor(() => expect(all('[data-settings-group="look"] [data-glyph-tile]')).not.toEqual([]));
     expect(chat.session.profileId).toBe(ACCOUNT.P);
     expect(mark('[data-detail-head]').dataset.letters).toBe('P');

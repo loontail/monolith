@@ -1,6 +1,5 @@
 // Pure helpers for chats (sessions): their states and lists.
 
-import type { ChatMark } from '$lib/attention/marks';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import { plainTitle } from '$lib/layout/title';
@@ -72,34 +71,6 @@ export function chatsByProject(items: readonly SessionListItem[]): Map<ProjectId
   }
   for (const list of groups.values()) list.sort(byActivity);
   return groups;
-}
-
-/** How many of a project's chats are always listed. */
-export const LISTED_CHATS = 5;
-
-export interface ListedOptions {
-  /** "Show all". */
-  all: boolean;
-  /** The open chat. */
-  openId: string | null;
-  marks(chat: SessionListItem): ChatMark | null;
-}
-
-/**
- * The chats an expanded project lists: its most recent ones, and every chat that needs the user,
- * works or is the open one, however old it is. `chats` and the result come most recent first.
- */
-export function listedChats(
-  chats: readonly SessionListItem[],
-  { all, openId, marks }: ListedOptions,
-): { shown: SessionListItem[]; hidden: number } {
-  const listed = (chat: SessionListItem, i: number): boolean => {
-    if (all || i < LISTED_CHATS || chat.session.id === openId) return true;
-    const mark = marks(chat);
-    return mark === 'needsYou' || mark === 'working';
-  };
-  const shown = chats.filter(listed);
-  return { shown, hidden: chats.length - shown.length };
 }
 
 /**

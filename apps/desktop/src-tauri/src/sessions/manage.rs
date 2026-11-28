@@ -126,16 +126,22 @@ pub(crate) async fn end(rt: &Runtime, id: &SessionId) {
 }
 
 /// Removes a chat from the store with everything kept about it: its events, cards, search text and
-/// attachments, its options, its bypass opt-in, the trust of its mods, and what its moves copied
-/// into other accounts' folders.
+/// attachments, its options, its bypass opt-in, the trust of its mods, its pin in its project's
+/// list, and what its moves copied into other accounts' folders.
 pub(crate) fn forget(rt: &Runtime, profile: &ProfileId, id: &SessionId) -> Result<(), CommandError> {
     let db = rt.db()?;
+    let project = db.get_session(id)?.map(|s| s.project_id);
     super::continue_in::forget_chat(rt, id);
     crate::attachments::delete_chat(&rt.adapter.config().paths, db, profile, id)?;
     for key in [options_key(id), super::bypass::bypass_key(id), crate::trust::mods_key(id)] {
         if let Err(e) = rt.store.setting_delete(&key) {
             tracing::warn!(error = %e, "cannot delete what is kept about a chat");
         }
+    }
+    if let Some(project) = project
+        && let Err(e) = crate::project_meta::forget_chat(&rt.store, &project, id)
+    {
+        tracing::warn!(error = %e, "cannot unpin a deleted chat");
     }
     Ok(())
 }
@@ -326,6 +332,8 @@ mod tests {
             rt.store.setting_set(key, &serde_json::json!({})).unwrap();
         }
         assert!(kept.iter().all(|key| rt.store.setting_get(key).unwrap().is_some()));
+        let meta = format!("project.meta.{}", s.project_id);
+        rt.store.setting_set(&meta, &serde_json::json!({ "pin": 0, "chats": [s.id] })).unwrap();
 
         forget(&rt, &s.profile_id, &s.id).unwrap();
         assert!(db.get_session(&s.id).unwrap().is_none());
@@ -333,6 +341,8 @@ mod tests {
         for key in &kept {
             assert!(rt.store.setting_get(key).unwrap().is_none(), "{key} is gone");
         }
+        let meta = rt.store.setting_get(&meta).unwrap().unwrap();
+        assert_eq!((&meta["pin"], &meta["chats"]), (&serde_json::json!(0), &serde_json::json!([])), "unpinned only");
     }
 
     #[test]

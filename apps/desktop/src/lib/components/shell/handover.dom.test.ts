@@ -41,8 +41,6 @@ beforeEach(() => {
     waiting.cards = [
       { request: permissionCard('b', Date.now()), status: 'open', answeredWith: null, error: null },
     ];
-  ui.expanded.add('p1');
-  ui.expanded.add('p2');
   stopKeys = trackKeys();
 });
 
@@ -56,7 +54,6 @@ afterEach(async () => {
   useShellPort(beforeShells);
   for (const id of CHATS) sessions.live.delete(id);
   layout.forget();
-  ui.expanded.clear();
   app.sessions = [];
   app.projects = [];
   app.loaded = app.chatsRead = app.projectsRead = false;
@@ -108,9 +105,11 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
       await looked();
       expect(document.activeElement).toBe(own('b').querySelector('[data-dock] [data-decision]'));
 
-      // To the chat whose folder is gone, from the keyboard (a focused row's Enter is its click).
+      // To the chat whose folder is gone, from the keyboard (a focused row's Enter is its click): its
+      // project's list first.
       await click('[data-chat-row="a"]');
       await looked();
+      await click('[data-side-row="project:p2"]');
       const row = $('[data-chat-row="c"]');
       row.focus();
       row.click();
@@ -119,6 +118,7 @@ describe('a chat picked in the side bar while another chat shows', { timeout: 20
       expect(bar).not.toBeNull();
       expect(document.activeElement).toBe(bar);
 
+      await click('[data-side-row="project:p1"]');
       await click('[data-chat-row="a"]');
       await looked();
       expect(document.activeElement).toBe(composerOf('a'));

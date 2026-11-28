@@ -5,7 +5,7 @@ import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import TitleBar from '$lib/components/shell/TitleBar.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
-import { browser, win } from '$lib/stores';
+import { browser, layout, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
 /** It takes no props and uses no runes: its type is a legacy component's. */
@@ -55,6 +55,8 @@ describe('the focus of the window', () => {
 
   it('keeps the title bar as it is while a page has the keyboard', async () => {
     stop = win.init();
+    // Folded, the side bar leaves the brand to the title bar.
+    layout.setSideBar(false);
     show(Bar, {});
     await settle();
     const dim = () => $('[data-brand]').classList.contains('opacity-50');
@@ -68,5 +70,6 @@ describe('the focus of the window', () => {
     await settle();
     expect(dim()).toBe(true);
     focus();
+    layout.setSideBar(true);
   });
 });

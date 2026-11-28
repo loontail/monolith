@@ -337,6 +337,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::profile_rename,
             crate::accounts::profile_set_look,
             crate::accounts::profile_open_folder,
+            // ---- The side bar's projects (project_meta.rs) ----
+            crate::project_meta::project_metas,
+            crate::project_meta::project_set_look,
+            crate::project_meta::project_set_pins,
+            crate::project_meta::project_pin_chats,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_refused_roots,

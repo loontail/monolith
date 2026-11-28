@@ -1,6 +1,6 @@
 // View state of the window besides its layout (stores/layout.svelte.ts): Settings, Search, the +
-// menu, which projects are expanded, which chats hold a result not yet seen, and the few moves
-// every area makes (open a chat, New chat, Inbox, a panel).
+// menu, which chats hold a result not yet seen, and the few moves every area makes (open a chat,
+// New chat, Inbox, a panel).
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { ProjectId } from '$lib/ipc/client';
@@ -32,10 +32,10 @@ export interface PlusView {
   query: string;
 }
 
-/** Where the expanded projects are remembered (a per-window convenience, not a setting). */
-const EXPANDED_KEY = 'monolith.sidebar.expanded';
-/** Where the chats with a result not yet seen are remembered (the same kind of convenience). */
+/** Where the chats with a result not yet seen are remembered (a per-window convenience, not a setting). */
 const UNSEEN_KEY = 'monolith.sidebar.unseen';
+/** What the side bar's tree of projects kept, which nothing reads any more: dropped once. */
+const OLD_EXPANDED_KEY = 'monolith.sidebar.expanded';
 /** Where the last section of Settings is remembered (the same kind of convenience). */
 const SECTION_KEY = 'monolith.settings.section';
 const MAX_IDS = 500;
@@ -57,6 +57,14 @@ function saveIds(key: string, ids: Iterable<string>): void {
     globalThis.localStorage?.setItem(key, JSON.stringify([...ids].slice(-MAX_IDS)));
   } catch {
     // No storage (private window, tests): the set lives for this run.
+  }
+}
+
+function dropOld(key: string): void {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // No storage: nothing was kept.
   }
 }
 
@@ -91,14 +99,13 @@ export class UiStore {
   }
   /** A terminal has the keyboard focus: its keys belong to the program in it. */
   terminalFocused = $state(false);
-  expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
+  /** The chat whose header is asked to begin the edit of its title (Rename from the side bar). */
+  renameAsked = $state<SessionId | null>(null);
   /**
    * Chats with a finished answer the user has not dealt with yet (the green dot): it stays while its
    * chat is on screen, as the reference draws the open chat, and goes once the user leaves it.
    */
   unseen = new SvelteSet<SessionId>(loadIds(UNSEEN_KEY));
-  /** Projects whose chat list shows every chat, not only the first few. */
-  allShown = new SvelteSet<ProjectId>();
 
   readonly #layout: LayoutStore;
   readonly #focused: () => boolean;
@@ -109,6 +116,7 @@ export class UiStore {
   constructor(layout: LayoutStore = new LayoutStore({ storage: null }), focused: () => boolean = () => true) {
     this.#layout = layout;
     this.#focused = focused;
+    dropOld(OLD_EXPANDED_KEY);
   }
 
   // ---- Settings, Search, the + menu: one at a time ----
@@ -196,20 +204,20 @@ export class UiStore {
 
   /** A chat at the head of its project's tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
+    // A rename asked for a chat that never came on screen is not asked of the next one.
+    this.renameAsked = null;
     this.#layout.showChat(id, projectId);
-    this.#expand(projectId);
+  }
+
+  /** Rename from outside the chat's header: the chat comes on screen and its header begins the edit. */
+  renameChat(id: SessionId, projectId: ProjectId): void {
+    this.openChat(id, projectId);
+    this.renameAsked = id;
   }
 
   /** The chat New chat started takes its place at the head of the project's tabs. */
   chatStarted(id: SessionId, projectId: ProjectId): void {
     this.#layout.startChat(id, projectId);
-    this.#expand(projectId);
-  }
-
-  #expand(projectId: ProjectId): void {
-    if (this.expanded.has(projectId)) return;
-    this.expanded.add(projectId);
-    saveIds(EXPANDED_KEY, this.expanded);
   }
 
   /** The Inbox, whatever is on screen. */
@@ -242,17 +250,6 @@ export class UiStore {
   /** The Context panel, at a tab and at one thing in it. */
   openContext(tab?: ContextTab, item?: string): void {
     this.#layout.openPanel('context', { ...(tab ? { tab } : {}), ...(item ? { item } : {}) });
-  }
-
-  toggleExpanded(id: ProjectId): void {
-    if (this.expanded.has(id)) this.expanded.delete(id);
-    else this.expanded.add(id);
-    saveIds(EXPANDED_KEY, this.expanded);
-  }
-
-  toggleAllShown(id: ProjectId): void {
-    if (this.allShown.has(id)) this.allShown.delete(id);
-    else this.allShown.add(id);
   }
 
   /** A chat finished an answer (a live `turnCompleted`): marked unless the user looks at it. */

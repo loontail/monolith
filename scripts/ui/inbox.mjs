@@ -3,7 +3,7 @@
 // the keys, a row of an agent, and the mark of a chat whose agents work after its turn. The walks fail
 // the run when the Inbox does not do what it must.
 
-import { mock, openPanel, pause, ref } from './lib.mjs';
+import { mock, openInbox as openWhole, openPanel, pause, ref } from './lib.mjs';
 
 // ---- What the page measures, as the reference does ----
 
@@ -64,10 +64,10 @@ const fail = (what) => {
 const texts = (page, selector) =>
   page.locator(selector).evaluateAll((all) => all.map((el) => el.textContent.replace(/\s+/gu, ' ').trim()));
 
-/** The Inbox from the side bar (a world whose lists may not come). */
+/** The whole Inbox, from the side bar's (a world whose lists may not come). */
 const openInbox = async (page) => {
   await pause(page, 600);
-  await page.locator('[data-side-row="inbox"]').click();
+  await openWhole(page);
   await pause(page, 500);
 };
 
@@ -246,11 +246,11 @@ export const scenes = {
   'inbox-idle-agent': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
     // Its turn is over by then.
     await pause(page, 3000);
-    if ((await page.locator('[data-chat-row="m1"] [data-mark="working"]').count()) !== 1)
+    if ((await page.locator('[data-chat-row="m1"] [data-ring="working"]').count()) !== 1)
       fail('the chat does not spin in the side bar');
     if ((await page.locator('[data-tab-kind="chat"][data-tab-mark="working"]').count()) !== 1)
       fail("the chat's tab does not spin");
-    await page.locator('[data-side-row="inbox"]').click();
+    await openWhole(page);
     await pause(page, 500);
     if ((await page.locator(`${PAGE} [data-inbox-run="m1"]`).count()) !== 1)
       fail('the chat is not under Running');

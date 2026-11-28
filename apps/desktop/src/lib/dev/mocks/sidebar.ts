@@ -8,7 +8,6 @@ import type {
 } from '$lib/ipc/bindings';
 import type { ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { ProfileView } from '$lib/runtime/types';
-import { ui } from '$lib/stores';
 import { okData, type MockArea } from './registry';
 
 const MINUTE = 60_000;
@@ -190,7 +189,6 @@ export const sidebar: MockArea = {
     const { projects, chats } = many();
     world.projects.push(...projects);
     world.chats.push(...chats);
-    for (const { id } of world.projects) ui.expanded.add(id);
   },
   api: (world) => {
     const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);

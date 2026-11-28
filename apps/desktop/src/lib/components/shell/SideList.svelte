@@ -1,17 +1,41 @@
 <script lang="ts">
-  // The projects and their chats in the side bar. Rows have one height and only those
-  // in view are drawn, with the tab stop, so a list of any length costs the same. The side bar moves
-  // the focus through it.
+  // The chats of one project, or the Inbox's of every project, in the side bar or in the list over
+  // the window. Rows have a few heights and only those in view are drawn, with the tab stop, so a
+  // list of any length costs the same. The side bar moves the focus through it. "Archived N" shows
+  // the project's archived chats under it, or hides them again.
   import { tick } from 'svelte';
-  import { NavRow } from '$lib/components/ui';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { ContextMenu, NavRow } from '$lib/components/ui';
+  import { Archive } from '$lib/components/ui/icons';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout, ui } from '$lib/stores';
+  import ChatItems from '../chat/ChatItems.svelte';
   import ChatRow from './ChatRow.svelte';
-  import ProjectRow from './ProjectRow.svelte';
-  import { chatRow, ROW_PX, rowsInView, type SideRow } from './side';
+  import { chatRow, focusable, rowHeight, rowsInView, rowTops, type SideLabel, type SideRow } from './side';
+  import { side } from './sideState.svelte';
 
-  let { rows }: { rows: readonly SideRow[] } = $props();
+  let {
+    rows,
+    label,
+    fit,
+    onopen,
+  }: {
+    rows: readonly SideRow[];
+    /** The id of what names the list. */
+    label: string;
+    /** As high as its rows, up to this many px (the list over the window); without it, its room's. */
+    fit?: number;
+    /** A chat was opened from it. */
+    onopen?: () => void;
+  } = $props();
   const t = i18n.t;
+
+  const LABELS: Readonly<Record<SideLabel, MessageKey>> = {
+    pinned: 'shell.side.pinned',
+    chats: 'shell.side.chats',
+    needsYou: 'inbox.needsYou',
+    stopped: 'shell.side.stopped',
+    unread: 'shell.side.unread',
+  };
 
   let box: HTMLElement | undefined = $state();
   let top = $state(0);
@@ -20,13 +44,14 @@
   /** The row the keyboard was on last. */
   let last = $state<string | null>(null);
 
+  let places = $derived(rowTops(rows));
   let stop = $derived.by(() => {
     const open = layout.chatOnScreen === null ? null : chatRow(layout.chatOnScreen);
-    const at = [last, open].find((id) => id !== null && rows.some((row) => row.id === id));
-    return at ?? rows[0]?.id ?? null;
+    const at = [last, open].find((id) => id !== null && rows.some((row) => row.id === id && focusable(row)));
+    return at ?? rows.find(focusable)?.id ?? null;
   });
   let drawn = $derived.by(() => {
-    const [from, to] = rowsInView(rows.length, top, height);
+    const [from, to] = rowsInView(places.tops, top, height);
     const at = rows.findIndex((row) => row.id === stop);
     const inView = Array.from({ length: to - from }, (_, i) => from + i);
     return at < 0 || (at >= from && at < to) ? inView : [...inView, at].sort((a, b) => a - b);
@@ -35,12 +60,32 @@
   /** Scrolls a row into view; false when the list does not have it. */
   function reveal(id: string): boolean {
     const at = rows.findIndex((row) => row.id === id);
-    if (at < 0 || !box) return false;
-    const y = at * ROW_PX;
+    const row = rows[at];
+    if (!row || !box) return false;
+    const y = places.tops[at] ?? 0;
+    const h = rowHeight(row);
     if (y < box.scrollTop) box.scrollTop = y;
-    else if (y + ROW_PX > box.scrollTop + box.clientHeight) box.scrollTop = y + ROW_PX - box.clientHeight;
+    else if (y + h > box.scrollTop + box.clientHeight) box.scrollTop = y + h - box.clientHeight;
     top = box.scrollTop;
     return true;
+  }
+
+  // ---- The menu of the right click ----
+
+  let menuOpen = $state(false);
+  /** The tile it was opened on. */
+  let menuFor = $state.raw<Extract<SideRow, { kind: 'chat' }> | null>(null);
+
+  function oncontextmenu(event: MouseEvent): void {
+    const el = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-chat-tile]') : null;
+    const row = rows.find((r) => r.kind === 'chat' && r.chat.session.id === el?.dataset.chatTile);
+    if (row?.kind === 'chat') {
+      menuFor = row;
+      return;
+    }
+    // Between the tiles there is no menu.
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   /** Puts the focus on a row, wherever it is in the list. */
@@ -51,15 +96,14 @@
     box?.querySelector<HTMLElement>(`[data-side-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
 
-  /**
-   * "Show all" and "Show fewer": the row moves below or above the chats it shows or hides. Taken by a
-   * key, it stays in view with the focus on it; under the pointer the list stays where it is.
-   */
-  async function more(project: string, id: string, event: MouseEvent): Promise<void> {
-    ui.toggleAllShown(project);
-    if (event.detail !== 0) return;
-    await tick();
-    await focus(id);
+  /** The rows that take the focus, in their order. */
+  export function stops(): string[] {
+    return rows.filter(focusable).map((row) => row.id);
+  }
+
+  /** The list's tab stop. */
+  export function stopId(): string | null {
+    return stop;
   }
 
   function onfocusin(event: FocusEvent): void {
@@ -74,48 +118,83 @@
   });
 </script>
 
-<div
-  bind:this={box}
-  bind:clientHeight={height}
-  role="group"
-  aria-labelledby="side-projects"
-  class="min-h-0 flex-1 overflow-y-auto"
-  onscroll={(e) => (top = e.currentTarget.scrollTop)}
-  {onfocusin}
-  data-side-list
->
-  <div class="relative" style:height="{Math.max(0, rows.length * ROW_PX - 1)}px">
-    {#each drawn as at (rows[at]?.id)}
-      {@const row = rows[at]}
-      {#if row}
-        <div class="absolute inset-x-0" style:top="{at * ROW_PX}px">
-          {#if row.kind === 'project'}
-            <ProjectRow group={row.group} stop={row.id === stop} />
-          {:else if row.kind === 'chat'}
-            <ChatRow item={row.chat} depth={row.depth} stop={row.id === stop} />
-          {:else if row.kind === 'missing'}
-            <NavRow
-              label={t('shell.side.missing')}
-              tone="error"
-              indent={51}
-              tabindex={row.id === stop ? 0 : -1}
-              onclick={() => ui.openSettings('projects', { project: row.group.project.id })}
-              data-side-row={row.id}
-            />
-          {:else if row.kind === 'more'}
-            <NavRow
-              label={t(row.group.more === 'all' ? 'ui.showAll' : 'shell.side.showFewer')}
-              tone="muted"
-              indent={51}
-              tabindex={row.id === stop ? 0 : -1}
-              onclick={(event) => void more(row.group.project.id, row.id, event)}
-              data-side-row={row.id}
-            />
-          {:else}
-            <div class="flex h-[30px] items-center pl-[51px] text-faint">{t('shell.side.noChats')}</div>
-          {/if}
+<!-- The right click on a chat's tile: one menu for the whole list, of the tile it was on. -->
+<ContextMenu.Root bind:open={menuOpen}>
+  <ContextMenu.Trigger>
+    {#snippet child({ props })}
+      <div
+        {...props}
+        bind:this={box}
+        bind:clientHeight={height}
+        role="group"
+        aria-labelledby={label}
+        class={fit === undefined ? 'min-h-0 flex-1 overflow-y-auto' : 'shrink-0 overflow-y-auto'}
+        style:height={fit === undefined ? undefined : `${Math.min(places.total, fit)}px`}
+        onscroll={(e) => (top = e.currentTarget.scrollTop)}
+        {onfocusin}
+        oncontextmenucapture={oncontextmenu}
+        data-side-list
+      >
+        <div class="relative" style:height="{places.total}px">
+          {#each drawn as at (rows[at]?.id)}
+            {@const row = rows[at]}
+            {#if row}
+              <div class="absolute inset-x-0" style:top="{places.tops[at] ?? 0}px">
+                {#if row.kind === 'chat'}
+                  <ChatRow {row} stop={row.id === stop} held={menuOpen && menuFor?.id === row.id} {onopen} />
+                {:else if row.kind === 'missing'}
+                  <NavRow
+                    label={t('shell.side.missing')}
+                    tone="error"
+                    indent={10}
+                    tabindex={row.id === stop ? 0 : -1}
+                    onclick={() => {
+                      const id = row.id.slice('missing:'.length);
+                      ui.openSettings('projects', { project: id });
+                    }}
+                    data-side-row={row.id}
+                  />
+                {:else if row.kind === 'archived'}
+                  <NavRow
+                    icon={Archive}
+                    label={t('shell.side.archived')}
+                    tone="muted"
+                    tabindex={row.id === stop ? 0 : -1}
+                    aria-expanded={row.open}
+                    onclick={() => side.toggleArchived(row.project)}
+                    data-side-row={row.id}
+                  >
+                    {#snippet trailing()}
+                      <span class="shrink-0 text-caption text-faint tabular-nums">{row.count}</span>
+                    {/snippet}
+                  </NavRow>
+                {:else if row.kind === 'label'}
+                  <div
+                    class="flex h-[26px] items-end px-2.5 pb-1 text-caption text-faint"
+                    data-side-label={row.label}
+                  >
+                    {t(LABELS[row.label])}
+                  </div>
+                {:else}
+                  <div class="flex h-[30px] items-center px-2.5 text-faint" data-side-empty={row.kind}>
+                    {t(row.kind === 'calm' ? 'inbox.empty' : 'shell.side.noChats')}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          {/each}
         </div>
-      {/if}
-    {/each}
-  </div>
-</div>
+      </div>
+    {/snippet}
+  </ContextMenu.Trigger>
+  <ContextMenu.Content label={t('shell.chat.menu')}>
+    {#if menuFor}
+      <ChatItems
+        chat={menuFor.chat}
+        pinned={menuFor.pinned}
+        fork={menuFor.mark !== 'failed'}
+        close={() => (menuOpen = false)}
+      />
+    {/if}
+  </ContextMenu.Content>
+</ContextMenu.Root>

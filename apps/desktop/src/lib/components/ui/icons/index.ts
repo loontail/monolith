@@ -235,3 +235,20 @@ export { default as Mountain } from '@lucide/svelte/icons/mountain';
 export { default as Rocket } from '@lucide/svelte/icons/rocket';
 export { default as Star } from '@lucide/svelte/icons/star';
 export { default as User } from '@lucide/svelte/icons/user';
+
+// Lucide's, as the signs a project can have (`PROJECT_GLYPHS`, lib/projects/look.ts); the others
+// are above. `map` is MapIcon: a `Map` would hide the global one.
+export { default as Cpu } from '@lucide/svelte/icons/cpu';
+export { default as Database } from '@lucide/svelte/icons/database';
+export { default as Feather } from '@lucide/svelte/icons/feather';
+export { default as Flame } from '@lucide/svelte/icons/flame';
+export { default as Gem } from '@lucide/svelte/icons/gem';
+export { default as Hammer } from '@lucide/svelte/icons/hammer';
+export { default as MapIcon } from '@lucide/svelte/icons/map';
+export { default as TreePine } from '@lucide/svelte/icons/tree-pine';
+export { default as Zap } from '@lucide/svelte/icons/zap';
+
+// Lucide's, for the side bar's rail: pinning, and every project.
+export { default as LayoutGrid } from '@lucide/svelte/icons/layout-grid';
+export { default as Pin } from '@lucide/svelte/icons/pin';
+export { default as PinOff } from '@lucide/svelte/icons/pin-off';

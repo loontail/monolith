@@ -6,8 +6,6 @@ import {
   chatName,
   forkNumber,
   forkParent,
-  LISTED_CHATS,
-  listedChats,
   nestForks,
   rowState,
 } from './chats';
@@ -28,35 +26,6 @@ describe('chatsByProject', () => {
     // Archived chats never show in the tree; a chat with no events sorts by creation.
     expect(groups.get('alpha')?.map((i) => i.session.id)).toEqual(['e', 'b']);
     expect(chatsByProject([]).size).toBe(0);
-  });
-
-  it('lists the five most recent chats, and every one that waits, works or is open', () => {
-    const many = Array.from({ length: 12 }, (_, i) =>
-      chat(`c${i}`, 'p', { status: { state: 'idle' } }, 100 - i),
-    );
-    const waiting = chat('old-wait', 'p', { status: { state: 'blocked', kind: 'permission' } }, 2);
-    const working = chat('old-work', 'p', { status: { state: 'working' } }, 1);
-    const chats = [...many, waiting, working];
-    const marks = (c: (typeof chats)[number]) =>
-      c === waiting ? ('needsYou' as const) : c === working ? ('working' as const) : null;
-    expect(LISTED_CHATS).toBe(5);
-    const listed = listedChats(chats, { all: false, openId: 'c8', marks });
-    expect(listed.shown.map((c) => c.session.id)).toEqual([
-      'c0',
-      'c1',
-      'c2',
-      'c3',
-      'c4',
-      'c8',
-      'old-wait',
-      'old-work',
-    ]);
-    expect(listed.hidden).toBe(6);
-    // A new result or a failure is no reason to list an old chat.
-    const failed = listedChats(chats, { all: false, openId: null, marks: () => 'failed' });
-    expect(failed).toEqual({ shown: chats.slice(0, 5), hidden: 9 });
-    expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
-    expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
   });
 });
 

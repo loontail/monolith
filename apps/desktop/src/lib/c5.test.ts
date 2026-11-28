@@ -163,7 +163,7 @@ describe('hard constraint 5: lines offer no account', () => {
 
 /** The limit, error, refusal, denial and note components. A change that adds one lists it here. */
 const SCANNED =
-  /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|UltracodeToggle)|ChatView|context\/(UsageTab|LoadedTab|LogTab|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectRow|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
+  /\/(chat\/rows\/(TurnLineRow|StepRow|StepDetails|RecordRow|ChatDivider|LiveLine|WorkLine|AgentsLine|TurnFoot)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu|UltracodeToggle)|ChatView|context\/(UsageTab|LoadedTab|LogTab|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AllProjects|AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|InboxHead|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectHead|ProjectItems|RailTile|RightPanel|SearchDialog|SearchList|SideBar|SideList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|forkAndFocus)[^;]*;/u;
@@ -179,6 +179,22 @@ describe('hard constraint 5: the line components import no account picker or for
     import: 'default',
     eager: true,
   }) as Record<string, string>;
+
+  it('the side bar’s chat menu offers Fork only where its tile does not say why its chat stopped', () => {
+    // The side bar's tiles (scanned above) draw their menu with chat/ChatItems.svelte, which has the
+    // fork entry: it is behind its `fork` prop, and each of its callers keeps it from a failed tile.
+    const items = sources['./components/chat/ChatItems.svelte'] ?? '';
+    expect(items).toMatch(FORK_ENTRY);
+    expect(items).toMatch(/\(fork \|\| entry\.id !== 'fork'\)/u);
+    const callers = Object.entries(sources).filter(([, source]) => /<ChatItems\b/u.test(source));
+    expect(callers.map(([file]) => file).sort()).toEqual([
+      './components/shell/ChatRow.svelte',
+      './components/shell/SideList.svelte',
+    ]);
+    for (const [file, source] of callers)
+      for (const use of source.match(/<ChatItems\b[^>]*>/gu) ?? [])
+        expect(use, file).toMatch(/fork=\{[^}]*\.mark !== 'failed'\}/u);
+  });
 
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));

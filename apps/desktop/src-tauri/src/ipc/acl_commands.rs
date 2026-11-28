@@ -165,6 +165,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "profile_rename",
     "profile_set_look",
     "profile_open_folder",
+    // ---- The side bar's projects (project_meta.rs) ----
+    "project_metas",
+    "project_set_look",
+    "project_set_pins",
+    "project_pin_chats",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_refused_roots",

@@ -241,8 +241,8 @@ export const scenes = {
     const stack = await box(page, '[data-notices="side"]');
     if (stack.height > middle.height * 0.6 + 1)
       throw new Error(`the notices take ${stack.height} of ${middle.height}`);
-    const list = await box(page, '[data-side-bar] [data-side-row^="project:"]');
-    if (list.y + list.height > stack.y) throw new Error('the notices cover the projects');
+    const list = await box(page, '[data-side-bar] [data-side-row="new"]');
+    if (list.y + list.height > stack.y) throw new Error('the notices cover the list');
     await within(page, '[data-notices="side"] > :last-child', '[data-notices="side"]');
   }),
   'notices-many-bare': checked('notices-many-bare', 'ref,open:done,bare,narrow,errors:10', async (page) => {

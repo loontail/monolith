@@ -72,6 +72,23 @@ export const PRIMITIVE_SIZES = {
   'color-dots': { w: 222, h: 26 },
   // An account's signs: a circle around each, as the account's mark is one.
   'glyph-tiles': { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },
+  // A project is a rounded square, by 28 % of its side; an account in its ring is 24 for 16.
+  'project-16': { w: 16, h: 16, radius: 4 },
+  'project-20': { w: 20, h: 20, radius: 6 },
+  'project-24': { w: 24, h: 24, radius: 7 },
+  'project-28': { w: 28, h: 28, radius: 8 },
+  'project-32': { w: 32, h: 32, radius: 9 },
+  'project-40': { w: 40, h: 40, radius: 11 },
+  'project-badge-needsYou': { w: 32, h: 32, radius: 9 },
+  'project-badge-failed': { w: 32, h: 32, radius: 9 },
+  'project-badge-working': { w: 32, h: 32, radius: 9 },
+  'project-badge-result': { w: 32, h: 32, radius: 9 },
+  'avatar-ring-none': { w: 24, h: 24 },
+  'avatar-ring-working': { w: 24, h: 24 },
+  'avatar-ring-needsYou': { w: 24, h: 24 },
+  'avatar-ring-failed': { w: 24, h: 24 },
+  'avatar-ring-result': { w: 24, h: 24 },
+  'avatar-ring-draft': { w: 24, h: 24 },
   // A tab: a half circle at the top (15 % of the side at the foot).
   'browser-mark-18': { w: 18, h: 18, radius: 9 },
   'browser-mark-20': { w: 20, h: 20, radius: 10 },

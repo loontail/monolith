@@ -17,6 +17,7 @@ import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import NewProfileDialog from '../git-profiles/NewProfileDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
+import ProjectLookDialog from '../projects/ProjectLookDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
@@ -32,6 +33,7 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: SearchDialog },
   { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
+  { id: 'project-look', component: ProjectLookDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'link-account', component: LinkAccountDialog },
   { id: 'sign-in', component: SignInDialog },
