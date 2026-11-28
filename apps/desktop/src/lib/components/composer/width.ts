@@ -8,8 +8,8 @@ const KEY = Symbol('composer-width');
 
 /**
  * Under these widths of the composer's content the model plate drops its effort level, the
- * Ultracode switch is its ring only and the context figure its percentage only. Whatever is still
- * too long is cut at its end.
+ * Ultracode switch says its short name ("Ultra") and the context figure its percentage only.
+ * Whatever is still too long is cut at its end.
  */
 export const NARROW = { level: 480, ultracode: 420, context: 380 } as const;
 

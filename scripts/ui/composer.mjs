@@ -667,7 +667,7 @@ export const scenes = {
     same('the model plate', row.model, 'Opus 5.5 · Medium');
   }),
   // The row gives way in steps as the composer narrows: under 480 the model plate drops "· Medium"
-  // (its tooltip has it), under 420 Ultracode is its ring (its tooltip says what it is), under 380
+  // (its tooltip has it), under 420 Ultracode says its short name (its tooltip the whole), under 380
   // the context figure its share. Beside a page, in windows of 1440 and 1360.
   'composer-narrow-level': checked('composer-narrow-level', SPLIT, async (page, tools) => {
     await tools.resize(1440, 900);
@@ -683,7 +683,7 @@ export const scenes = {
     const row = await narrowRow(page);
     same('the composer is between the steps', row.width > 380 && row.width < 420, true);
     same('the model plate', [row.model, row.modelTip], ['Opus 5.5', 'Opus 5.5 · Medium']);
-    same('Ultracode', [row.ring, row.ultracodeTip], [true, 'Ultracode: plans big tasks as workflows']);
+    same('Ultracode', [row.ultracode, row.ring, row.ultracodeTip], ['Ultra', false, 'Ultracode: plans big tasks as workflows']);
     same('the context figure', row.context, '42k / 200k');
     same('what leaves the composer', await checkComposer(page), []);
   }),
