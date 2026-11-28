@@ -105,4 +105,5 @@ export { copied, type Copied } from './copied.svelte';
 export { scrollStop } from './scroll';
 export { focusInstead } from './focus';
 export { fullText } from './text';
+export { inlinePlace } from './inline';
 export type * from './types';

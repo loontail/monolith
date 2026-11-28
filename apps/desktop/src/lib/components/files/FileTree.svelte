@@ -728,13 +728,14 @@
   {:else if row.kind === 'edit'}
     {@const renamed = editing?.mode === 'rename' ? entryAt(editing.path) : null}
     {@const folder = editing?.mode === 'newFolder' || !!renamed?.isDir}
-    <!-- A rename keeps the row's look: its name's colour stays while it is edited. -->
+    <!-- A rename keeps the row's look: its ground and its name's colour stay while it is edited. -->
     <TreeRow
       depth={row.depth}
       kind={folder ? 'folder' : 'file'}
       name={nameValue}
       status={renamed && editing?.mode === 'rename' ? statusOf(renamed, editing.path) : null}
       ignored={!!renamed && (renamed.ignored || renamed.hidden)}
+      selected={editing?.mode === 'rename' && tree.selected.has(editing.path)}
       onclick={() => {}}
       data-tree-edit
     >
@@ -834,8 +835,9 @@
             {onfocusin}
             {onfocusout}
             onclick={(e) => {
-              // A click beside the rows selects nothing.
-              if (!(e.target as Element | null)?.closest('[data-file-row]')) tree.selected.clear();
+              // A click beside the rows selects nothing; one in the row being named is the name's.
+              if (!(e.target as Element | null)?.closest('[data-file-row], [data-tree-edit]'))
+                tree.selected.clear();
             }}
             oncontextmenucapture={oncontextmenu}
             data-tree-top

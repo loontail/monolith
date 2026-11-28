@@ -1,8 +1,8 @@
 <script lang="ts">
   // The name of a new file or folder, or a new name, in place of the row's: the name itself takes the
-  // caret, at its end. Enter commits, Esc cancels; leaving the field commits a valid name and cancels
-  // an invalid one. What is wrong shows under it.
-  import { InlineInput } from '$lib/components/ui';
+  // caret, at its end, and the row beside it is its place. Enter commits, Esc cancels; leaving the
+  // field commits a valid name and cancels an invalid one. What is wrong shows under it.
+  import { InlineInput, inlinePlace } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -45,7 +45,7 @@
   }
 </script>
 
-<span class="relative flex min-w-0 flex-1 items-center" data-name-box>
+<span class="relative flex min-w-0 flex-1 items-center" data-name-box {@attach inlinePlace}>
   <InlineInput
     bind:ref={field}
     bind:value

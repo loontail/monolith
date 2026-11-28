@@ -7,7 +7,7 @@
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
   import type { Snippet } from 'svelte';
-  import { fullText, IconButton, InlineInput, Menu, Pressable } from '$lib/components/ui';
+  import { fullText, IconButton, InlineInput, inlinePlace, Menu, Pressable } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -129,8 +129,8 @@
   <span class="flex shrink-0">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
-      <!-- The name's own size and height: nothing below moves. -->
-      <div class="flex min-w-0 text-page">
+      <!-- The name's own size and height: nothing below moves. The line is the field's place. -->
+      <div class="flex min-w-0 text-page" {@attach inlinePlace}>
         <InlineInput
           bind:value
           maxlength={rename.max}

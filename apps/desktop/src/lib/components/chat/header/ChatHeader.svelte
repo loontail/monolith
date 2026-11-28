@@ -1,9 +1,10 @@
 <script lang="ts">
   // The header of a chat: its title, renamed
-  // in place with F2, a double click or the menu (the text itself takes the caret, at its end), the
-  // branch of its worktree, its account and the chat menu. The four panel buttons are the shell's.
+  // in place with F2, a double click or the menu (the text itself takes the caret, at its end; the
+  // bar is its place), the branch of its worktree, its account and the chat menu. The four panel
+  // buttons are the shell's.
   import { untrack } from 'svelte';
-  import { InlineInput, Tip } from '$lib/components/ui';
+  import { InlineInput, inlinePlace, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -84,6 +85,7 @@
   <span
     class={cn('min-w-10 truncate', shown || edit.editing ? 'font-semibold' : 'text-muted')}
     ondblclick={rename}
+    {@attach (title) => inlinePlace(title.closest<HTMLElement>('[data-header]') ?? title)}
     data-chat-title
   >
     {#if edit.editing}
