@@ -78,6 +78,20 @@
   };
   const nothing = () => undefined;
 
+  // The model menu's effort switch: one level a model lacks, and the whole switch while a pick goes.
+  type Level = 'default' | 'low' | 'medium' | 'high' | 'max';
+  let model = $state('opus');
+  let level = $state<Level>('medium');
+  const LEVELS: { value: Level; label: string; why?: string }[] = [
+    { value: 'default', label: 'Default' },
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+    { value: 'max', label: 'Max', why: 'Not for Haiku 5.5' },
+  ];
+  const levelHint = (v: Level) =>
+    `${LEVELS.find((l) => l.value === v)?.label}: ${v === 'max' ? 'not for Haiku 5.5' : 'thinks as long as the level says'}`;
+
   const FILES = [
     ['session.rs', 'crates/runtime/src'],
     ['resize.rs', 'crates/runtime/tests'],
@@ -181,6 +195,38 @@
       <Menu.Item onselect={nothing}>Copy address</Menu.Item>
       <Menu.Item onselect={nothing} why="Not for a file">Open in system browser</Menu.Item>
       <Menu.Item keys="F12" onselect={nothing}>Developer tools</Menu.Item>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Menu.Root kind="pick">
+    <Menu.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="ghost" size="sm" chevron data-open="effort">
+          Haiku 5.5 · Medium
+        </Button>{/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={360} align="start" class="flex flex-col overflow-y-hidden">
+      <Menu.Label>Model</Menu.Label>
+      <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>
+        <Menu.Picks value={model} onchange={(m) => (model = m)}>
+          <Menu.Pick value="opus" detail="Complex reasoning and long tasks" stay>Opus 5.5</Menu.Pick>
+          <Menu.Pick value="haiku" detail="Quick, simple tasks · effort up to High" stay>Haiku 5.5</Menu.Pick>
+          <Menu.Pick value="sonnet" detail="Everyday coding" why="One moment: the last change is being applied">
+            Sonnet 5.5
+          </Menu.Pick>
+        </Menu.Picks>
+      </div>
+      <Menu.Divider />
+      <Menu.Label>Effort</Menu.Label>
+      <Menu.Segments value={level} items={LEVELS} hint={levelHint} onchange={(v) => (level = v)} />
+      <Menu.Divider />
+      <Menu.Label>Effort, while a pick goes</Menu.Label>
+      <Menu.Segments
+        value={level}
+        items={LEVELS}
+        hint={levelHint}
+        why="One moment: the last change is being applied"
+        onchange={nothing}
+      />
     </Menu.Content>
   </Menu.Root>
 

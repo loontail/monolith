@@ -136,6 +136,18 @@
       <Plate pressed>Ultracode</Plate>
       <Plate pressed={false} held>Ultracode</Plate>
     </span>
+    <!-- Its states: a change for the next message (the dot), one on its way, the switch as its ring
+         only (a narrow row), and one that cannot be had now. -->
+    <span class="flex flex-wrap items-center gap-1">
+      <Plate chevron detail="High" later>Opus 5.5</Plate>
+      <Plate pressed later>Ultracode</Plate>
+      <Plate chevron busy>Opus 5.5</Plate>
+      <Plate pressed={false} busy>Ultracode</Plate>
+      <Plate pressed compact>Ultracode</Plate>
+      <Plate pressed={false} compact>Ultracode</Plate>
+      <Plate chevron why="One moment: the last change is being applied">Ask first</Plate>
+      <Plate pressed={false} why="Opus 5.5 only">Ultracode</Plate>
+    </span>
   </span>
 </Row>
 

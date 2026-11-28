@@ -217,6 +217,12 @@ export const LAYER_SIZES = {
     'a row': { at: '[role="menuitem"]:not([aria-label])', h: 36, radius: 6 },
     'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 38, radius: 6 },
   },
+  // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
+  effort: {
+    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 12, pad: '6px' },
+    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
+    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
+  },
   action: {
     'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },
     'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 57 },

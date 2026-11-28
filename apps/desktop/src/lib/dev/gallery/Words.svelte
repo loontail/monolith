@@ -6,6 +6,7 @@
     fullText,
     Keys,
     MonoText,
+    PieMeter,
     ProgressBar,
     Skeleton,
     Tip,
@@ -62,6 +63,18 @@
   <ProgressBar value={91} label="Week" width={120} />
   <ProgressBar value={130} label="Over" width={46} />
   <ProgressBar value={60} label="Context" width="full" tone="attention" />
+</Row>
+<Row name="pie">
+  <PieMeter value={0} label="Context: none used" />
+  <PieMeter value={42} label="Context: 42% used" />
+  <PieMeter value={85} label="Context: 85% used" />
+  <PieMeter value={42} tone="attention" label="Context: 42% used, little left before it compacts" />
+  <span class="flex items-center gap-1.5 text-label tabular-nums">
+    <PieMeter value={21} /><span>42k<span class="text-faint"> / 200k</span></span>
+  </span>
+  <span class="flex items-center gap-1.5 text-label text-attention tabular-nums">
+    <PieMeter value={88} tone="attention" /><span>176k / 200k</span>
+  </span>
 </Row>
 <Row name="divider">
   <Divider data-measure="divider" />
