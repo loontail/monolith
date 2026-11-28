@@ -130,7 +130,8 @@ export const scenes = {
     await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
     await pause(page, 600);
   }),
-  // Blame: the editor, with who wrote each run left of the numbers, and a commit's card on hover.
+  // Blame: the editor, with who wrote each run left of the numbers, a commit's card on hover, and
+  // the card of the caret's line from the text's menu.
   'file-blame': mock(FLAGS, async (page, { shot }) => {
     await editor(page);
     await page.getByRole('tab', { name: 'Blame' }).click();
@@ -141,6 +142,16 @@ export const scenes = {
     await shot('lines');
     await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await shot('hover');
+    // The keys' way: the text's menu shows the commit of the caret's line, the focus in its card.
+    await page.mouse.move(700, 500);
+    await page.locator('[data-git-blame-card]').waitFor({ state: 'detached', timeout: 10_000 });
+    await page.locator('[data-file-tab] .cm-content').click();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Show commit of this line' }).click();
+    await page.locator('[data-git-blame-card] button:focus').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // History: the commits that changed the file, and what one of them changed in it.

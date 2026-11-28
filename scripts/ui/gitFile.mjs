@@ -192,6 +192,39 @@ export const scenes = {
     await fileRow(page, 'tab', 'session.rs').hover();
     await pause(page, 300);
   }),
+  // Beside the chat: the file is open in Edit in a kept tab; its row shows the diff in that tab, and
+  // the row again gives the tab its Edit back instead of closing it.
+  'git-diff-again-kept': panel('', async (page, { shot }) => {
+    const row = fileRow(page, 'panel', 'session.rs');
+    await row.hover();
+    await row.locator('[data-row-extra]').click();
+    await page.locator('[data-file-tab][data-file-mode="edit"]').waitFor({ timeout: 10_000 });
+    await row.locator('button').first().click();
+    await page.locator('[data-file-tab][data-file-mode="diff"]').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await shot('diff');
+    await row.locator('button').first().click();
+    await page.locator('[data-file-tab][data-file-mode="edit"]').waitFor({ timeout: 10_000 });
+    same('session.rs tabs', await page.getByRole('tab', { name: /session\.rs/u }).count(), 1);
+    await pause(page, 300);
+  }),
+  // A row's Edit: not on a clicked row, on the row the keys are on, where Tab reaches it.
+  'git-row-edit-keys': tab('', async (page) => {
+    const extra = (name) => fileRow(page, 'tab', name).locator('[data-row-extra]');
+    // Out of sight it stands in a place without width.
+    const seen = async (name) =>
+      (await extra(name).evaluate((el) => el.parentElement?.getBoundingClientRect().width ?? 0)) > 0;
+    await open(page, 'tab', 'session.rs');
+    await page.mouse.move(5, 400);
+    same('Edit on the clicked row', await seen('session.rs'), false);
+    await page.keyboard.press('ArrowDown');
+    same('Edit on the row the keys are on', await seen('resize.rs'), true);
+    same('Edit on the row they left', await seen('session.rs'), false);
+    await page.keyboard.press('Tab');
+    same('Tab on Edit', await extra('resize.rs').evaluate((el) => el === document.activeElement), true);
+    same('Edit seen', await seen('resize.rs'), true);
+    await pause(page, 300);
+  }),
   'git-history': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'session.rs');
     await page.locator('[data-git-centre="history"]').click();
