@@ -22,7 +22,12 @@ export const notices: MockArea = {
       source: 'monolith',
       code: 'cliVersionChanged',
     });
-    s.add('cliVersionChanged', { version: '2.1.400', previous: '2.1.331', verifiedVersion: '2.1.331' }, 0);
+    s.add(
+      'cliVersionChanged',
+      // The account whose CLI changed (structured/init.rs).
+      { profileId: 'mockwork', version: '2.1.400', previous: '2.1.331', verifiedVersion: '2.1.331' },
+      0,
+    );
     s.add('notification', {
       message: 'Background indexing finished',
       level: 'notice',

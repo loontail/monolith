@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BlameCommit } from './api';
-import { commitsOf, gitLineCount, keptLines, whoOf } from './blame';
+import { commitsOf, gitLinesOf, keptLines, whoOf } from './blame';
 
 const DAY = 86_400_000;
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
@@ -32,9 +32,12 @@ describe('Blame of a text (2.7)', () => {
 
   it('counts lines as git does: the end of the last one starts none, an empty text has none', () => {
     // "a\nb\n" is three lines to the editor, the last one empty.
-    expect(gitLineCount(3, '')).toBe(2);
-    expect(gitLineCount(2, 'b')).toBe(2);
-    expect(gitLineCount(1, '')).toBe(0);
+    expect(gitLinesOf(3, '', [true, true])).toEqual([0, 1, -1]);
+    expect(gitLinesOf(2, 'b', [true])).toEqual([0, 1]);
+    expect(gitLinesOf(1, '', [])).toEqual([-1]);
+    // A lone `\r` ends the editor's line, not git's: "a\rb\nc\r" is two lines to git.
+    expect(gitLinesOf(4, '', [false, true, false])).toEqual([0, 0, 1, 1]);
+    expect(gitLinesOf(3, '', [false, true])).toEqual([0, 0, -1]);
   });
 
   it('keeps the lines an edit did not touch where they are now', () => {

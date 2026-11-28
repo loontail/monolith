@@ -30,6 +30,7 @@
     app,
     notices,
     policy,
+    projectMeta,
     projectSettings,
     sessions,
     settings,
@@ -265,6 +266,7 @@
     {worktree}
     {head}
     mark={projectMark}
+    look={(row) => projectMeta.look(row)}
     worktreesState={worktrees.listState}
     newWorktreeWhy={noRepository ? t('git.state.none') : null}
     disabled={starting}

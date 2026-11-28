@@ -902,8 +902,7 @@ fn w3_01c_task_tools_follow_the_settings_env_and_todo_uses_them() {
 #[test]
 fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     let dirs = Dirs::new();
-    let mut chat =
-        Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "300"), ("FAKE_CLAUDE_TASK_PROGRESS_MS", "40")]);
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "300")]);
     chat.user("workflow", None);
     let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
     let req = ask["request"].clone();
@@ -941,6 +940,7 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
         (Some(true), Some(call.as_str()))
     );
     assert_eq!(started["description"], "Audit every route handler for missing auth checks");
+    assert_eq!(started["prompt"], req["input"]["script"], "a run's task has its script as its prompt");
     let launched =
         position(&frames, "the result", |v| v["type"] == "user" && v["message"]["content"][0]["tool_use_id"] == call);
     let task_at = position(&frames, "task_started", |v| is(v, "system", Some("task_started")));
@@ -956,21 +956,37 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
         !frames.iter().any(|v| v["parent_tool_use_id"] == call.as_str()),
         "a workflow has no subagent messages of its own"
     );
-    // Its progress (2.1.331): the run's whole row list each time, the phases of its meta first;
-    // `last_tool_name` and `description` name the agent that changed last.
+    // Its progress (2.1.331's code): one frame per batch of its agents' messages, all before its
+    // end; the run's whole row list, the phases of its meta first, except on a batch of only
+    // progress soon after the last list; `last_tool_name` and `description` name the agent the
+    // batch changed last, `summary` is the script's description.
     let progress: Vec<&Value> =
         frames.iter().filter(|v| is(v, "system", Some("task_progress")) && v["task_id"] == task).collect();
-    assert!(!progress.is_empty(), "no progress came");
+    assert_eq!(progress.len(), 11, "one per batch of its agents' messages");
+    let end_at = position(&frames, "its end", |v| is(v, "system", Some("task_notification")));
+    assert!(frames[..end_at].iter().filter(|v| is(v, "system", Some("task_progress"))).count() == 11);
+    let mut last_rows: Option<&Vec<Value>> = None;
+    let mut bare = 0;
     for p in &progress {
-        let rows = p["workflow_progress"].as_array().unwrap();
-        let phases: Vec<&str> =
-            rows.iter().filter(|r| r["type"] == "workflow_phase").map(|r| r["title"].as_str().unwrap()).collect();
-        assert_eq!(phases, ["Discover", "Audit", "Verify"]);
+        if let Some(rows) = p["workflow_progress"].as_array() {
+            let phases: Vec<&str> =
+                rows.iter().filter(|r| r["type"] == "workflow_phase").map(|r| r["title"].as_str().unwrap()).collect();
+            assert_eq!(phases, ["Discover", "Audit", "Verify"]);
+            last_rows = Some(rows);
+        } else {
+            bare += 1;
+        }
+        let rows = last_rows.expect("the first frame carries the list");
         let label = p["last_tool_name"].as_str().unwrap();
         let agent = rows.iter().find(|r| r["type"] == "workflow_agent" && r["label"] == label).unwrap();
         assert_eq!(p["description"], format!("{}: {label}", agent["phaseTitle"].as_str().unwrap()));
+        assert_eq!(p["summary"], "Audit every route handler for missing auth checks");
         assert!(p.get("subagent_type").is_none(), "{p}");
     }
+    assert_eq!(bare, 3, "the batches of only agents' progress carry no list");
+    let rows = last_rows.unwrap();
+    assert!(rows.iter().filter(|r| r["type"] == "workflow_agent").all(|r| r["state"] == "done"), "{rows:?}");
+    assert!(ended.get("workflow_progress").is_none(), "its end carries no list");
 
     // Denied: the call fails, no task starts.
     let mut chat = Chat::start(&dirs, &[], &[]);
@@ -986,6 +1002,177 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     assert_eq!(failed["message"]["content"][0]["is_error"], true);
     assert_eq!(failed["message"]["content"][0]["content"], "not now");
     assert_eq!(result["permission_denials"][0]["tool_name"], "Workflow");
+}
+
+/// The fields of a `workflow_agent` row in 2.1.331's own schema (its code, read from the binary).
+const AGENT_ROW_SCHEMA: &[&str] = &[
+    "type",
+    "index",
+    "label",
+    "state",
+    "phaseIndex",
+    "phaseTitle",
+    "agentId",
+    "agentType",
+    "isolation",
+    "remoteSessionId",
+    "model",
+    "fallbackModel",
+    "tokens",
+    "toolCalls",
+    "durationMs",
+    "error",
+    "startedAt",
+    "lastProgressAt",
+    "queuedAt",
+    "attempt",
+    "lastAttemptReason",
+    "skipped",
+    "blocked",
+    "endedWithRun",
+    "cached",
+    "lastToolName",
+    "lastToolSummary",
+    "resultPreview",
+    "promptPreview",
+    "promptFramed",
+];
+/// The fields of a `workflow_phase` row there.
+const PHASE_ROW_SCHEMA: &[&str] = &["type", "index", "title", "kind"];
+/// The fields of a `system/task_progress` the CLI's code writes.
+const PROGRESS_SCHEMA: &[&str] = &[
+    "type",
+    "subtype",
+    "task_id",
+    "run_id",
+    "tool_use_id",
+    "description",
+    "subagent_type",
+    "usage",
+    "last_tool_name",
+    "summary",
+    "workflow_progress",
+    "usage_limit_wait",
+    "resent",
+    "uuid",
+    "session_id",
+];
+
+/// What Monolith's adapter reads of a run (stream/workflow.rs, stream/tasks.rs), with why each
+/// is not confirmed by a recording: no real run was recorded (o2-ultracode's only Workflow call
+/// was denied), so each is known only from the CLI's code and from the fake. A recording that
+/// shows one takes it out of this list.
+const UNCONFIRMED: &[(&str, &str)] = &[
+    (
+        "workflow_phase.index",
+        "in the schema; a phase per meta.phases entry from the start, then one per new phase() title (the CLI's code)",
+    ),
+    ("workflow_phase.title", "in the schema; `phase <n>` for a run that hides its script (the CLI's code)"),
+    ("workflow_phase.kind", "in the schema (`child`, a child workflow's phase); no child workflow seen anywhere"),
+    ("workflow_agent.index", "in the schema; one row per agent() call, replaced by its later rows (the CLI's code)"),
+    ("workflow_agent.label", "in the schema; opts.label, else the prompt's start (the fake's guess of the default)"),
+    ("workflow_agent.state", "in the schema: start, progress, done, error"),
+    ("workflow_agent.phaseIndex", "in the schema; absent for an agent outside any phase"),
+    ("workflow_agent.phaseTitle", "in the schema; `phase <n>` for a run that hides its script"),
+    ("workflow_agent.tokens", "in the schema; summed into the frame's usage (the CLI's code)"),
+    (
+        "workflow_agent.startedAt",
+        "in the schema; with queuedAt and tokens it tells a queued agent (the CLI's own reading)",
+    ),
+    ("workflow_agent.queuedAt", "in the schema; `start` without startedAt waits for a slot"),
+    ("workflow_agent.durationMs", "in the schema; whether a done row always has it is unknown"),
+    ("workflow_agent.lastProgressAt", "in the schema; set on every row the CLI writes"),
+    ("workflow_agent.error", "in the schema; the closing rows' sentence for a cut-off agent, else the failure's text"),
+    ("workflow_agent.skipped", "in the schema; a skip comes from the CLI's own UI, which Monolith does not drive"),
+    ("workflow_agent.endedWithRun", "in the schema: completed, failed, stopped (the run's end cut the agent off)"),
+    (
+        "task_progress.workflow_progress",
+        "the CLI's code: absent on a batch of only agents' progress within 10 s of the last list",
+    ),
+    ("task_progress.summary", "the CLI's code: the script's meta.description, or the usage-limit wait's sentence"),
+    ("task_progress.usage", "the CLI's code: the rows' tokens and tool calls, the run's time"),
+    (
+        "task_notification.workflow_progress",
+        "the CLI's code adds the closing rows only behind a flag of its own (tengu_rippling_orbit); the fake sends none",
+    ),
+    ("task_notification.workflow_progress_omitted", "as above: the rows left out of the closing list over 40 KB"),
+];
+
+/// A run's frames keep to the CLI's schema, and every field Monolith reads of them is listed in
+/// [`UNCONFIRMED`] with why (none was recorded).
+#[test]
+fn a_workflows_frames_keep_to_the_clis_schema() {
+    let read: &[&str] = &[
+        "workflow_phase.index",
+        "workflow_phase.title",
+        "workflow_phase.kind",
+        "workflow_agent.index",
+        "workflow_agent.label",
+        "workflow_agent.state",
+        "workflow_agent.phaseIndex",
+        "workflow_agent.phaseTitle",
+        "workflow_agent.tokens",
+        "workflow_agent.startedAt",
+        "workflow_agent.queuedAt",
+        "workflow_agent.durationMs",
+        "workflow_agent.lastProgressAt",
+        "workflow_agent.error",
+        "workflow_agent.skipped",
+        "workflow_agent.endedWithRun",
+        "task_progress.workflow_progress",
+        "task_progress.summary",
+        "task_progress.usage",
+        "task_notification.workflow_progress",
+        "task_notification.workflow_progress_omitted",
+    ];
+    let listed: Vec<&str> = UNCONFIRMED.iter().map(|(f, _)| *f).collect();
+    assert_eq!(listed, read, "every field read is listed with its reason, and only those");
+    for field in read {
+        let (kind, name) = field.split_once('.').unwrap();
+        let schema: &[&str] = match kind {
+            "workflow_phase" => PHASE_ROW_SCHEMA,
+            "workflow_agent" => AGENT_ROW_SCHEMA,
+            "task_progress" => PROGRESS_SCHEMA,
+            _ => &["workflow_progress", "workflow_progress_omitted"],
+        };
+        assert!(schema.contains(&name), "{field} is not in the CLI's schema");
+    }
+
+    // A run stopped while its agents work: its closing frame cuts them off.
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "6000")]);
+    chat.user("workflow", None);
+    let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
+    let id = ask["request_id"].as_str().unwrap().to_string();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "allow", "updatedInput": ask["request"]["input"] } } }));
+    chat.result();
+    // Its batches come 500 ms apart: the first is Discover's agent starting.
+    let first = chat.wait("the first batch", |v| is(v, "system", Some("task_progress")));
+    let task = first["task_id"].as_str().unwrap().to_string();
+    chat.control("stop-1", json!({ "subtype": "stop_task", "task_id": task }));
+    chat.reply("stop-1");
+    assert!(chat.seen.iter().any(|v| is(v, "system", Some("task_notification")) && v["status"] == "stopped"));
+    let frames = chat.finish();
+    let progress: Vec<&Value> =
+        frames.iter().filter(|v| is(v, "system", Some("task_progress")) && v["task_id"] == task.as_str()).collect();
+    let closing = progress.last().unwrap();
+    let rows = closing["workflow_progress"].as_array().unwrap();
+    let cut = rows.iter().find(|r| r["type"] == "workflow_agent").unwrap();
+    assert_eq!(
+        (cut["state"].as_str(), cut["endedWithRun"].as_str(), cut["error"].as_str()),
+        (Some("error"), Some("stopped"), Some("Stopped because the workflow was stopped"))
+    );
+    for f in frames.iter().filter(|v| is(v, "system", Some("task_progress"))) {
+        for key in f.as_object().unwrap().keys() {
+            assert!(PROGRESS_SCHEMA.contains(&key.as_str()), "task_progress.{key} is not the CLI's");
+        }
+        for row in f["workflow_progress"].as_array().into_iter().flatten() {
+            let schema = if row["type"] == "workflow_phase" { PHASE_ROW_SCHEMA } else { AGENT_ROW_SCHEMA };
+            for key in row.as_object().unwrap().keys() {
+                assert!(schema.contains(&key.as_str()), "{}.{key} is not the CLI's", row["type"]);
+            }
+        }
+    }
 }
 
 /// `agents` starts two agents by one response; the first starts two of its own. Each

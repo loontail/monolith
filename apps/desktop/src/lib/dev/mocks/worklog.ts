@@ -97,7 +97,7 @@ export function worklogTurn(s: Script, file: (rel: string) => string, live: bool
   s.text(
     'Resize now goes through `size_for`, so the terminal never gets more than 1000 × 500. The last size is kept, so a replay after re-attach starts at the right width.',
   );
-  // 48k tokens: the input, what was written to the cache, and the output.
+  // The line says the 6k the model wrote; its tooltip the input and the cache besides.
   s.add('turnCompleted', {
     durationMs: 94_000,
     numTurns: 9,

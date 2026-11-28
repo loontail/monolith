@@ -293,7 +293,7 @@ fn pushed_head(o: &Opened, header: &BranchHeader) -> Result<bool, GitError> {
     if header.tracked {
         return Ok(header.ahead == 0);
     }
-    o.git.pushed(o.dir(), oid)
+    o.git.pushed_within(o.dir(), oid, super::PUSHED_LIMIT)
 }
 
 fn head_message(o: &Opened, header: &BranchHeader) -> Result<Option<String>, GitError> {
@@ -755,7 +755,7 @@ pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandErr
     let mut read = None;
     let mut pushed = None;
     std::thread::scope(|s| {
-        s.spawn(|| pushed = Some(o.git.pushed(o.dir(), id)));
+        s.spawn(|| pushed = Some(o.git.pushed_within(o.dir(), id, super::PUSHED_LIMIT)));
         read = Some(o.git.commit_read(o.dir(), id));
     });
     let lost = || GitError::Invalid("the commit could not be read".into());

@@ -47,7 +47,7 @@ function started(
   kind: string,
   input: Record<string, Value>,
 ): void {
-  s.add('toolCallStarted', { toolUseId, name, kind, input, parentToolUseId: null, mcpServer: null }, 120);
+  s.add('toolCallStarted', { toolUseId, name, kind, input }, 120);
 }
 
 function turn(): Script {

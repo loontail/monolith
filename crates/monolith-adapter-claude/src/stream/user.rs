@@ -299,10 +299,7 @@ mod tests {
     /// The interruption note is no message of the user's.
     #[test]
     fn the_interrupt_note_is_dropped() {
-        for text in [
-            include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"),
-            include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"),
-        ] {
+        for text in [&crate::test_fixtures::recording("b1-main"), &crate::test_fixtures::recording("b3-background")] {
             assert!(text.contains("[Request interrupted by user for tool use]"));
             let mut m = mapper();
             for l in text.lines() {

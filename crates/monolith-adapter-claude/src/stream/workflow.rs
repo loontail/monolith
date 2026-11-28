@@ -1,23 +1,30 @@
 //! A workflow run's phases, from the rows its task frames carry.
 //!
 //! A `local_workflow` task's `system/task_progress` carries `workflow_progress`: the run's
-//! whole list of rows each time (it replaces the last one), and a frame of only agents'
-//! progress may carry none. Its `description` and `last_tool_name` name the agent that
-//! changed last (`"<phase>: <label>"`, `<label>`): neither is a phase nor a tool. The run's
-//! `task_notification` may carry the list too (`workflow_progress`, with the count of rows
-//! left out under `workflow_progress_omitted`).
+//! whole list of rows each time (it replaces the last one). 2.1.331's code (read from the
+//! binary; no run was recorded) sends one frame per batch of row changes (its agents'
+//! messages, batched over 16 ms), and leaves the list out of a batch of only agents' progress
+//! within 10 s of the last list. Its `description` and `last_tool_name` name the agent the
+//! batch changed last (`"<phase>: <label>"`, `<label>`): neither is a phase nor a tool; its
+//! `summary` is the script's `meta.description` (or the usage-limit wait's sentence). When the
+//! run ends with agents at work, a last frame marks them cut off (`error`, `endedWithRun`).
+//! The run's `task_notification` may carry the list too (`workflow_progress`, with the count
+//! of rows left out under `workflow_progress_omitted`), only behind a flag of the CLI's own.
+//! The fields Monolith reads and why none is confirmed by a recording: fake-claude's
+//! `tests/stream_shapes.rs` (`UNCONFIRMED`).
 //!
-//! The rows (2.1.331):
+//! The rows (2.1.331's schema):
 //! - `{type: "workflow_phase", index, title, kind?: "child"}`: every phase of `meta.phases`
 //!   from the start, then one per new `phase()` title (a child workflow's own is `child`),
 //!   `index` counting from 1 in that order;
 //! - `{type: "workflow_agent", index, label, state: start | progress | done | error,
 //!   phaseIndex?, phaseTitle?, queuedAt?, startedAt?, durationMs?, lastProgressAt?, tokens?,
-//!   error?, endedWithRun?, skipped?, promptPreview?, resultPreview?, ...}`: one per `agent()`
-//!   call; `start` without `startedAt` waits for a slot (queued); an agent the run's end cut
-//!   off is `error` with `endedWithRun` (`completed | failed | stopped`: how the run ended),
-//!   one the user skipped `error` with `skipped: true`;
-//! - `{type: "workflow_log", ...}`: not read.
+//!   toolCalls?, error?, endedWithRun?, skipped?, blocked?, cached?, promptPreview?,
+//!   resultPreview?, ...}`: one per `agent()` call; `start` without `startedAt` (and without
+//!   tokens) but with `queuedAt` waits for a slot (queued, the CLI's own reading); an agent the
+//!   run's end cut off is `error` with `endedWithRun` (`completed | failed | stopped`: how the
+//!   run ended), one the user skipped `error` with `skipped: true`;
+//! - `workflow_log` rows never reach the stream (the CLI leaves them out of its frames).
 //!
 //! [`progress`] reads them into counts per phase, bounded whatever the run's size: the
 //! phases in order, each with its agents queued, running, done, failed, stopped (cut off by
@@ -435,6 +442,42 @@ mod tests {
         assert_eq!(p["phases"][2]["endedAt"], 50);
         assert_eq!(progress(&[])["phases"], json!([]));
         assert_eq!(progress(&[])["agents"]["total"], 0);
+    }
+
+    /// 2.1.331's closing rows of a stopped run (its code): the agents at work are `error` with
+    /// the CLI's sentence and `endedWithRun`, one still waiting for a slot stays queued; a run
+    /// that hides its script names its phases by number and withholds errors; a row the safety
+    /// classifier blocked is a failure.
+    #[test]
+    fn the_closing_rows_of_a_stopped_run_with_a_hidden_script() {
+        let rows = vec![
+            phase(1, "phase 1"),
+            agent(
+                1,
+                1,
+                "phase 1",
+                "error",
+                json!({ "startedAt": 10, "endedWithRun": "stopped",
+                "error": "Stopped because the workflow was stopped" }),
+            ),
+            agent(2, 1, "phase 1", "start", json!({ "queuedAt": 20 })),
+            agent(
+                3,
+                1,
+                "phase 1",
+                "error",
+                json!({ "startedAt": 30, "blocked": true,
+                "error": "error details withheld for this workflow" }),
+            ),
+        ];
+        let p = progress(&rows);
+        assert_eq!(p["phases"][0]["title"], "phase 1");
+        assert_eq!(
+            p["phases"][0]["agents"],
+            json!({ "total": 3, "queued": 1, "running": 0, "done": 0, "failed": 1, "stopped": 1, "skipped": 0 })
+        );
+        let listed = p["phases"][0]["listed"].as_array().unwrap();
+        assert!(listed.iter().all(|a| a.get("error").is_none() || a["state"] == "failed"), "{listed:?}");
     }
 
     #[test]

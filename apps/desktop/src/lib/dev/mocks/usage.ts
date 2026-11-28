@@ -94,11 +94,20 @@ function windows(now: number): PlanWindow[] {
   ];
 }
 
+/**
+ * What the recorded 2.1.331 stream reports (`acc-real`): the Week window alone, `utilization` 0.1
+ * of a `rate_limit_event` while allowed, which the core keeps as 10 %.
+ */
+function weekOnly(now: number, at: number): PlanWindow[] {
+  return [planWindow('seven_day', null, 10, now + 4 * DAY, at)];
+}
+
 /** An account's record, as the flags want it. */
 function record(world: MockWorld, id: ProfileId): AccountLimits | null {
   const f = world.flags;
   if (f.has('acc-limits-none')) return null;
   const now = Date.now();
+  if (f.has('acc-real')) return { usingExtra: false, windows: weekOnly(now, now - 20 * 60_000) };
   const own = world.limits.get(id) ?? windows(now);
   if (f.has('acc-limits-old'))
     return {
@@ -286,7 +295,8 @@ export const usage: MockArea = {
           if (world.flags.has('acc-limits-unreported'))
             return fail('usageUnavailable', 'Claude Code reports no limits for this account');
           const now = Date.now();
-          const fresh = { usingExtra: false, windows: windows(now).map((w) => ({ ...w, at: now })) };
+          const all = world.flags.has('acc-real') ? weekOnly(now, now) : windows(now);
+          const fresh = { usingExtra: false, windows: all.map((w) => ({ ...w, at: now })) };
           checked.set(profileId, fresh);
           handlers.forEach((handler) => handler(profileId));
           return ok(fresh);

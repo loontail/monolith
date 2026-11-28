@@ -7,7 +7,7 @@ import { MOCK_MODELS, resolved } from './composer';
 import { fail, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import { PROJECTS } from './sidebar';
-import type { MockSession } from './world';
+import { MOCK_CLI_VERSION, type MockSession } from './world';
 
 const REFUSALS: Readonly<Record<string, [string, string, CommandError['kind']]>> = {
   'refusal-cli': [
@@ -59,17 +59,36 @@ export type InitServers = { name: string; status: string }[];
 
 const SERVERS: InitServers = [{ name: 'issue-tracker', status: 'connected' }];
 
-/** What a started CLI reports first (the init event). */
-function initPayload(id: string, cwd: string, servers: InitServers): Record<string, Value> {
+/** What a started CLI reports first (the init event, adapter `stream/init.rs`). */
+function initPayload(
+  id: string,
+  cwd: string,
+  servers: InitServers,
+  model = 'claude-opus-5-5',
+  permissionMode = 'default',
+): Record<string, Value> {
   return {
     vendorSessionId: `vendor-${id}`,
-    model: 'claude-opus-5-5',
-    permissionMode: 'default',
+    main: true,
+    source: 'init',
+    model,
+    permissionMode,
     cwd,
     tools: TOOLS,
     slashCommands: SLASH,
     mcpServers: servers,
+    plugins: [],
     apiKeySource: 'none',
+    claudeCodeVersion: MOCK_CLI_VERSION,
+    capabilities: ['interrupt_cancel_queued_v1', 'msg_lifecycle_v1'],
+    outputStyle: 'default',
+    effort: null,
+    loadedPlugins: [],
+    pluginErrors: [],
+    skills: [],
+    agents: ['general-purpose', 'Explore', 'Plan'],
+    terminalSlashCommands: [],
+    fastModeState: 'off',
   };
 }
 
@@ -84,18 +103,18 @@ const COMMANDS: Value = (
       description: 'Clear the conversation but keep a summary in context',
       argumentHint: '[instructions]',
     },
-    { name: 'review', description: 'Review a pull request', argumentHint: null },
-    { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: null },
-    { name: 'context', description: 'Show what fills the context window', argumentHint: null },
-    { name: 'cost', description: 'Show the cost of this conversation', argumentHint: null },
-    { name: 'memory', description: 'Edit the memory files', argumentHint: null },
-    { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: null },
+    { name: 'review', description: 'Review a pull request', argumentHint: '' },
+    { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: '' },
+    { name: 'context', description: 'Show what fills the context window', argumentHint: '' },
+    { name: 'cost', description: 'Show the cost of this conversation', argumentHint: '' },
+    { name: 'memory', description: 'Edit the memory files', argumentHint: '' },
+    { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: '' },
     {
       name: 'security-review',
       description: 'Review the pending changes for security issues',
-      argumentHint: null,
+      argumentHint: '',
     },
-    { name: 'todos', description: 'Show the todo list', argumentHint: null },
+    { name: 'todos', description: 'Show the todo list', argumentHint: '' },
   ] as Record<string, Value>[]
 ).map((c) => ({ ...c, builtin: true, origin: 'builtin' }));
 
@@ -112,7 +131,12 @@ export function initScript(
   return s
     .add(
       'settingsReported',
-      { effort: 'medium', ultracode: false, sources: ['account', 'project', 'local'] },
+      {
+        effort: 'medium',
+        ultracode: false,
+        ultracodeAvailable: true,
+        sources: ['account', 'project', 'local'],
+      },
       40,
     )
     .add('vendorSessionStarted', initPayload(id, cwd, servers), 200);
@@ -125,17 +149,19 @@ export function initLive(s: MockSession): void {
   s.emit('settingsReported', {
     effort: s.options.effort ?? 'medium',
     ultracode: s.options.ultracode === true,
+    ultracodeAvailable: true,
+    sources: ['account', 'chat'],
   });
-  s.emit('vendorSessionStarted', {
-    vendorSessionId: `vendor-${s.chat.id}`,
-    model: resolved(s.options.model),
-    permissionMode: s.options.permissionMode ?? 'default',
-    cwd: s.world.project(s.chat.projectId)?.path ?? 'C:\\src',
-    tools: TOOLS,
-    slashCommands: SLASH,
-    mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
-    apiKeySource: 'none',
-  });
+  s.emit(
+    'vendorSessionStarted',
+    initPayload(
+      s.chat.id,
+      s.world.project(s.chat.projectId)?.path ?? 'C:\\src',
+      SERVERS,
+      resolved(s.options.model),
+      s.options.permissionMode ?? 'default',
+    ),
+  );
 }
 
 export const session: MockArea = {

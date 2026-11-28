@@ -6,15 +6,18 @@
   // the tab on screen keeps the mark's room, and so does one with unsaved edits, whose dot stands
   // in the mark's place; another tab shows the mark only under the pointer, and its name then ends
   // before it, so nothing moves. It is `role="tab"`, so it never drags the window; the strip hears
-  // its clicks and keys.
-  import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  // its clicks and keys. The chat's title is renamed in place on its tab: a double click or F2 make
+  // the title itself take the caret (ChatTitleField).
+  import { tick } from 'svelte';
+  import { inlinePlace, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { app, layout } from '$lib/stores';
+  import { app, layout, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
+  import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { TABS, tabTip, tabTitle } from './registry';
   import TabAvatar from './TabAvatar.svelte';
 
@@ -48,6 +51,31 @@
     if (dirty) parts.push(t('ui.unsaved'));
     return parts.join(', ');
   });
+
+  // ---- The chat's title, renamed in place ----
+
+  let el = $state<HTMLElement | null>(null);
+  let renaming = $state(false);
+
+  function rename(): void {
+    if (chat && sessions.available) renaming = true;
+  }
+
+  /** The edit ended; after Enter or Esc the tab has the keys again. */
+  async function renamed(by: 'keys' | 'leaving'): Promise<void> {
+    renaming = false;
+    if (by !== 'keys') return;
+    await tick();
+    el?.focus();
+  }
+
+  /** F2 on the chat's tab; the chat's header does not take it too. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (!chat || event.key !== 'F2' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
+      return;
+    event.preventDefault();
+    rename();
+  }
 </script>
 
 <!-- Its name, the hint after it giving way first. -->
@@ -60,6 +88,7 @@
   {#snippet children({ props })}
     <div
       {...props}
+      bind:this={el}
       role="tab"
       tabindex={stop ? 0 : -1}
       aria-selected={active}
@@ -80,6 +109,8 @@
       data-tab-head={head || undefined}
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
+      ondblclick={chat ? rename : undefined}
+      onkeydown={chat ? onkeydown : undefined}
     >
       {#if head}
         <TabAvatar {tab} {mark} />
@@ -91,20 +122,30 @@
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
-      <!-- The hidden copy keeps the tab as wide as its name; the one shown ends before the close
-           mark when that shows under the pointer. -->
-      <span class="relative flex min-w-0 items-center">
-        <span class="invisible flex min-w-0 gap-2" aria-hidden="true">{@render named()}</span>
-        <span
-          class={cn(
-            'absolute inset-0 flex items-center gap-2',
-            closable && !room && 'group-hover/tab:right-[18px]',
-          )}
-          data-tab-name
-        >
-          {@render named()}
+      {#if renaming && chat}
+        <span class="flex min-w-0 flex-1" {@attach inlinePlace}>
+          <ChatTitleField
+            chatId={chat.session.id}
+            title={sessions.get(chat.session.id)?.title ?? chat.session.title}
+            onend={renamed}
+          />
         </span>
-      </span>
+      {:else}
+        <!-- The hidden copy keeps the tab as wide as its name; the one shown ends before the close
+             mark when that shows under the pointer. -->
+        <span class="relative flex min-w-0 items-center">
+          <span class="invisible flex min-w-0 gap-2" aria-hidden="true">{@render named()}</span>
+          <span
+            class={cn(
+              'absolute inset-0 flex items-center gap-2',
+              closable && !room && 'group-hover/tab:right-[18px]',
+            )}
+            data-tab-name
+          >
+            {@render named()}
+          </span>
+        </span>
+      {/if}
       {#if closable}
         <TabClose
           {dirty}

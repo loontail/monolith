@@ -409,7 +409,7 @@ mod tests {
             }
             out
         };
-        let b1 = totals(include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"));
+        let b1 = totals(&crate::test_fixtures::recording("b1-main"));
         assert_eq!(b1.len(), 5);
         let (kind, rows) = &b1[2];
         assert_eq!(*kind, EventKind::TurnFailed);
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!((&row["inputTokens"], &row["outputTokens"]), (&json!(16), &json!(722)));
         assert_eq!((&row["cacheWriteTokens"], &row["cacheReadTokens"]), (&json!(17_525), &json!(262_510)));
         assert_eq!(b1[3], (EventKind::TurnCompleted, None), "/clear starts over");
-        let b3 = totals(include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"));
+        let b3 = totals(&crate::test_fixtures::recording("b3-background"));
         assert_eq!(b3[2].0, EventKind::TurnFailed);
         assert_eq!(b3[2].1.as_ref().unwrap()[0]["outputTokens"], 621);
     }
@@ -452,7 +452,7 @@ mod tests {
     /// a3-resume-missing:2: a refused start names no reason; the errors do.
     #[test]
     fn a_refused_start_takes_its_reason_from_the_errors() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a3-resume-missing.ndjson");
+        let text = &crate::test_fixtures::recording("a3-resume-missing");
         let frame: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
         let mut m = mapper();
         let out = m.map(&frame["line"], Timestamp(1));
@@ -493,14 +493,14 @@ mod tests {
             }
             (ended, empty)
         };
-        let (ended, empty) = turns(include_str!("../../../../fixtures/claude/2.1.331/stream/b4-fork.ndjson"));
+        let (ended, empty) = turns(&crate::test_fixtures::recording("b4-fork"));
         assert!(
             matches!(&empty[..], [Signal::EmptyResult { total_cost_usd: Some(c), queued: 1 }] if *c > 0.0077),
             "{empty:?}"
         );
         assert_eq!(ended.len(), 1, "the user's turn");
         assert_eq!(ended[0].payload["numTurns"], 2);
-        let (ended, empty) = turns(include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"));
+        let (ended, empty) = turns(&crate::test_fixtures::recording("b1-main"));
         assert!(empty.is_empty(), "/clear is a local command");
         assert!(ended.iter().any(|e| e.payload["numTurns"] == 0));
         // A result with an answered message, or with text, is a turn (`/context`).
@@ -520,10 +520,7 @@ mod tests {
     #[test]
     fn an_interrupted_turn_shows_no_diagnostic_text() {
         let mut seen = 0;
-        for text in [
-            include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"),
-            include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"),
-        ] {
+        for text in [&crate::test_fixtures::recording("b1-main"), &crate::test_fixtures::recording("b3-background")] {
             let mut m = mapper();
             for l in text.lines() {
                 let r: Value = serde_json::from_str(l).unwrap();
@@ -557,7 +554,7 @@ mod tests {
     /// `unifiedWindows`; there is no top-level `utilization`.
     #[test]
     fn rate_limits_read_the_unified_windows() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson");
+        let text = &crate::test_fixtures::recording("b1-main");
         let frame: Value = text
             .lines()
             .map(|l| serde_json::from_str::<Value>(l).unwrap())

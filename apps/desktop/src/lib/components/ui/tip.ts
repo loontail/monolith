@@ -30,6 +30,23 @@ export function tipProps(tip: {
   return out;
 }
 
+/** The event that opens a tooltip at its element by itself (`flashTip`); `TipLayer` hears it. */
+export const FLASH = 'monolith:tip-flash';
+
+export interface Flash {
+  text: string;
+  side: Side;
+  ms: number;
+}
+
+/**
+ * Opens a tooltip saying `text` at `el` at once, wherever the pointer and the focus are, for `ms`:
+ * what a click on it did ("Copied"). A press, Esc or another tooltip ends it sooner.
+ */
+export function flashTip(el: HTMLElement, text: string, ms: number, side: Side = 'bottom'): void {
+  el.dispatchEvent(new CustomEvent<Flash>(FLASH, { bubbles: true, detail: { text, side, ms } }));
+}
+
 /** What a mark that means something takes: a name and its tooltip; without a name it is decoration. */
 export function named(label: string | undefined): Record<string, unknown> {
   if (label === undefined || label === '') return { 'aria-hidden': 'true' };

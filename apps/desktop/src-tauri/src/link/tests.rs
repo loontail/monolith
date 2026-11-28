@@ -75,7 +75,7 @@ impl CommandRunner for Cli {
                 "{}\n",
                 serde_json::json!({ "loggedIn": logged_in, "authMethod": method, "configDirectory": folder,
                     "loginExpiresAt": 1_900_000_000_000_i64, "subscriptionType": plan,
-                    "organizationId": "o1", "email": format!("{}@example.invalid", folder.display()) })
+                    "orgId": "o1", "email": format!("{}@example.invalid", folder.display()) })
             )
         };
         match state {

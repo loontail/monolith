@@ -105,8 +105,8 @@
     if (o.kind === 'stored') {
       const path = m.file;
       const file = path && paths ? () => paths.resolve(path) : undefined;
-      one = storedPicture(o.image, m.label, file);
-    } else if (o.kind === 'local') one = localPicture(o.url, m.label);
+      one = storedPicture(o.image, m.label, file, m.name);
+    } else if (o.kind === 'local') one = localPicture(o.url, m.label, o.stored, m.name);
     else {
       const answer = answers.get(m.key) ?? hit(paths?.peek(o.href));
       if (answer) one = filePicture(answer.found, answer.src, m.label);

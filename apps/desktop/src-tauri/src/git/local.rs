@@ -1551,7 +1551,7 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Answers<'_>) -> Res {
     let pushed = match head.oid.as_deref() {
         Some(oid) if way == Way::Undo => {
             let header = git.status_read(ctx.dir(), true)?.header;
-            if header.tracked { header.ahead == 0 } else { git.pushed(ctx.dir(), oid)? }
+            if header.tracked { header.ahead == 0 } else { git.pushed_within(ctx.dir(), oid, super::PUSHED_LIMIT)? }
         }
         _ => false,
     };
