@@ -30,6 +30,7 @@ import { rules } from './rules';
 import { tools } from './tools';
 import { running } from './running';
 import { projects } from './projects';
+import { projectMeta } from './projectMeta';
 import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
@@ -61,6 +62,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   trust,
   // After trust: what a project's page says of it.
   projects,
+  // The side bar's looks, pins and pinned chats of the projects.
+  projectMeta,
   settings,
   policy,
   terminal,

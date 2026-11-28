@@ -2,12 +2,21 @@
   // The page of one project: its name and folder, the folders its chats get
   // besides, and its trust. A missing folder can be located; the rest of the page waits for it.
   import { untrack } from 'svelte';
-  import { AddRow, Button, CardList, IconButton, Menu, SettingRow } from '$lib/components/ui';
-  import { Folder, X } from '$lib/components/ui/icons';
+  import {
+    AddRow,
+    Button,
+    CardList,
+    IconButton,
+    Menu,
+    Pressable,
+    ProjectMark,
+    SettingRow,
+  } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import type { SessionId } from '$lib/runtime/types';
-  import { app, projects, projectSettings, sessions } from '$lib/stores';
+  import { app, projectMeta, projects, projectSettings, sessions } from '$lib/stores';
   import type { Moved } from '$lib/stores/projectSettings.svelte';
   import DetailHead from '../DetailHead.svelte';
   import RowState from '../RowState.svelte';
@@ -143,12 +152,25 @@
     },
   }}
 >
-  {#snippet media()}<Folder size={32} />{/snippet}
+  {#snippet media()}
+    {@const look = projectMeta.look(project)}
+    <Pressable
+      aria-label={t('project.look.changeOf', { name: project.name })}
+      class="grid place-items-center rounded-md"
+      onclick={() => (projectMeta.editing = { id: project.id, name: false })}
+      data-project-icon
+    >
+      <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={40} />
+    </Pressable>
+  {/snippet}
   {#snippet menu()}
     <Menu.Item disabled={missing} onselect={() => void projects.reveal(project.id)}>
       {t('settings.projects.open')}
     </Menu.Item>
     <Menu.Item onselect={() => (renaming = true)}>{t('settings.projects.rename')}</Menu.Item>
+    <Menu.Item onselect={() => (projectMeta.editing = { id: project.id, name: false })}>
+      {t('project.look.change')}
+    </Menu.Item>
     <Menu.Item disabled={adding} onselect={() => void add()}>{t('settings.projects.addFolder')}</Menu.Item>
     <Menu.Divider />
     <Menu.Item danger onselect={() => (projects.removing = project.id)}>

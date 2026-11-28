@@ -25,6 +25,10 @@ export type Api = Pick<
   | 'projectRunning'
   | 'projectWorktreeGet'
   | 'projectWorktreeSet'
+  | 'projectMetas'
+  | 'projectSetLook'
+  | 'projectSetPins'
+  | 'projectPinChats'
   | 'openLogsFolder'
   | 'openDataFolder'
   | 'openLicenses'
@@ -58,6 +62,8 @@ export type {
   ProgramRow_Serialize as ProgramRow,
   ProjectId,
   ProjectItem,
+  ProjectLook_Serialize as ProjectLookStored,
+  ProjectMeta_Serialize as ProjectMeta,
   ProjectSettings_Serialize as ProjectSettings,
   ProjectWorktree_Serialize as ProjectWorktree,
   ProjectWorktreeChange_Deserialize as ProjectWorktreeChange,
