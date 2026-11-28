@@ -24,6 +24,17 @@ export const ROW_GAP = '[&+&]:mt-0.5';
  */
 export const rowBox = 'min-h-8 gap-2.5 rounded-sm px-2 py-1.5 leading-[1.35]';
 
+/** What `rowBox` and `ROW_GAP` come to, px: a row of one line, and the space before the next. */
+export const ROW_PX = 32;
+export const ROW_GAP_PX = 2;
+/** A pick list's row that adds, with the line over it and the space above that (`PickListAdd`). */
+export const ADD_PX = 5 + 6 + ROW_PX;
+
+/** How high `count` rows of one line stand, from the top of the first to the foot of the last. */
+export function rowsPx(count: number): number {
+  return count * ROW_PX + Math.max(0, count - 1) * ROW_GAP_PX;
+}
+
 /**
  * A row. `tall` ones have a second line (50 high). The row the keys or the pointer are at is lit, by
  * its ground alone, without a ring: under the pointer, or with the focus of the keys. A menu that

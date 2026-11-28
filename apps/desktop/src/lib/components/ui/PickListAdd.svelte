@@ -2,7 +2,8 @@
   // The last row, under a line: it makes another thing ("New file"). It stays in view while the rows
   // scroll under it. Several in a row stand under one line (keep them in one sticky block). One that
   // cannot be had now is disabled, with the reason as its tooltip. The line and the row are a menu's:
-  // the line and the ground that hides the rows are the option's, the light is its inner box's.
+  // the line and the ground that hides the rows are the option's, the light is its inner box's. The
+  // space over the line is its own too, so the rows that scroll under it never show there.
   import { cn } from '$lib/utils';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
@@ -31,10 +32,10 @@
   data-pick-add
   data-value={value}
   class={cn(
-    'group sticky bottom-0 mt-[5px] rounded-b-sm surface-card pt-1.5 text-muted outline-none select-none aria-selected:text-fg',
-    // The line, as wide as a menu's: 4 in from the panel's padding.
-    'before:absolute before:inset-x-1 before:top-0 before:h-px before:bg-line',
-    '[[data-pick-add]+&]:mt-0 [[data-pick-add]+&]:pt-0.5 [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
+    'group sticky bottom-0 rounded-b-sm surface-card pt-[11px] text-muted outline-none select-none aria-selected:text-fg',
+    // The line, as wide as a menu's: 4 in from the panel's padding, 5 under the row before it.
+    'before:absolute before:inset-x-1 before:top-[5px] before:h-px before:bg-line',
+    '[[data-pick-add]+&]:pt-0.5 [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
     disabled && 'opacity-45',
   )}
   onclick={() => {

@@ -255,7 +255,7 @@
         </Popover.Head>
         <PickList.Root bind:value={query} label="Find a file">
           <PickList.Field placeholder="Find a file" />
-          <PickList.List max={288}>
+          <PickList.List max={PickList.rowsPx(8) + PickList.ADD_PX}>
             {#each files as [name, folder] (name)}
               <PickList.Item
                 value={name}
