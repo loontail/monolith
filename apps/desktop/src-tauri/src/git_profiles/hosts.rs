@@ -220,7 +220,7 @@ pub enum HostApi<'a> {
 impl GitIdentities {
     /// The client of the hosts' interfaces: the hosts themselves, or (a debug build with the
     /// stand-ins) the stand-in hosts.
-    pub(super) fn client(&self, git: &Git) -> Result<Arc<Client>, CommandError> {
+    pub(crate) fn client(&self, git: &Git) -> Result<Arc<Client>, CommandError> {
         if let Some(client) = lock(&self.client).clone() {
             return Ok(client);
         }

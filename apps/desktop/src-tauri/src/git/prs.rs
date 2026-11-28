@@ -147,14 +147,15 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
 }
 
 /// A remote of the list: its name, address and the connected host it is on.
-struct Source {
-    name: String,
-    url: RemoteUrl,
-    host: Option<GitHostId>,
+pub(super) struct Source {
+    pub(super) name: String,
+    pub(super) url: RemoteUrl,
+    pub(super) host: Option<GitHostId>,
 }
 
-/// The remotes the list is of: the first is the one that says what it is.
-fn sources(rt: &Runtime, git: &Git, c: &Checkout) -> Vec<Source> {
+/// The remotes the list is of: the first is the one that says what it is (and whose host the
+/// graph's pictures of authors come from).
+pub(super) fn sources(rt: &Runtime, git: &Git, c: &Checkout) -> Vec<Source> {
     let remotes = remote_url::remotes(&c.config);
     let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
     let branch = monolith_git::identity::branch_of(&c.roots);

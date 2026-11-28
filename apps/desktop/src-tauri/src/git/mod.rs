@@ -12,9 +12,12 @@
 //! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).
 //! - [`watch`]: what changes, while a view looks; [`fetcher`]: the fetch in the background the
 //!   user may turn on.
+//! - [`prs`]: the open pull requests on the connected host; [`avatars`]: the pictures of the
+//!   graph's authors there.
 //!
 //! Nothing here is reachable from a bridge endpoint or an agent.
 
+pub mod avatars;
 pub mod fetcher;
 pub mod folders;
 mod journal;

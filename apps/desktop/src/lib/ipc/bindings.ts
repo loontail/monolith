@@ -1052,6 +1052,8 @@ export const commands = {
 	gitPrs: (repo: string, refresh: boolean, options?: InvokeOptions) => typedError<PrList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_prs", { repo, refresh }, options)),
 	/**  Where the repository can be published, and its name there. */
 	gitPublishOptions: (repo: string, options?: InvokeOptions) => typedError<PublishOptions, CommandError_Serialize>(__TAURI_INVOKE("git_publish_options", { repo }, options)),
+	/**  The pictures of commits' authors from the repository's connected host; none without one. */
+	gitAvatars: (repo: string, asks: AvatarAsk[], options?: InvokeOptions) => typedError<AvatarFace_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_avatars", { repo, asks }, options)),
 	/**
 	 *  Watches a project's repositories: what changes in them, and the list when the folder was
 	 *  looked through. The id goes back to `git_unwatch`.
@@ -1673,6 +1675,35 @@ export type AutostartView_Serialize = {
 	on: boolean,
 	/**  The entry is there, but Windows does not start it. */
 	blocked: AutostartBlock | null,
+};
+
+/**  An author whose picture the graph wants, by one of their commits. */
+export type AvatarAsk = {
+	email: string,
+	commit: string,
+};
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace = AvatarFace_Serialize | AvatarFace_Deserialize;
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace_Deserialize = {
+	email: string,
+	/**
+	 *  A `data:` address of a PNG, JPEG, GIF or WebP; none without a connected host, or when the
+	 *  host has no picture of the author's own.
+	 */
+	image?: string | null,
+};
+
+/**  An author's picture from the repository's connected host. */
+export type AvatarFace_Serialize = {
+	email: string,
+	/**
+	 *  A `data:` address of a PNG, JPEG, GIF or WebP; none without a connected host, or when the
+	 *  host has no picture of the author's own.
+	 */
+	image: string | null,
 };
 
 /**  What `session_background` moved. */
