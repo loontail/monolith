@@ -608,7 +608,6 @@ class MockGit {
           },
         ),
       );
-    if (on('git-refs-many')) manyRefs(main);
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);
       main.content.head = main.content.commits[0]?.id ?? null;
@@ -621,6 +620,7 @@ class MockGit {
       main.content.tags = [];
       main.content.worktrees = [];
     }
+    if (on('git-refs-many')) manyRefs(main);
     // The reference draws Undo and Redo as ready; before the first commit there is nothing to undo.
     if ((on('git-undo') || on('ref')) && !on('git-unborn')) {
       main.undo.push({ kind: 'commit', label: 'Add a resize test', before: structuredClone(main.content) });
@@ -1730,9 +1730,9 @@ export const git: MockArea = {
     'git-graph-failed': 'the history cannot be read',
     'git-big': '20 000 commits',
     'git-many': '3 000 changed files',
-    'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-worktree': 'the open chat runs in a worktree',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
+    'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
     'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',
     'git-identity-none': 'Git has no name or e-mail for the repository',
