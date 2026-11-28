@@ -13,7 +13,6 @@
   import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
   import AskDialog from './AskDialog.svelte';
   import CloneDialog from './CloneDialog.svelte';
-  import MoveDialog from './MoveDialog.svelte';
   import OutputDialog from './OutputDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import RemoteDialog from './RemoteDialog.svelte';
@@ -173,8 +172,6 @@
     />
   {:else if d.kind === 'tag'}
     <TagDialog {open} repo={d.repo} commit={d.commit} onclose={close} />
-  {:else if d.kind === 'move'}
-    <MoveDialog {open} repo={d.repo} commit={d.commit} onclose={close} />
   {:else if d.kind === 'clone'}
     <CloneDialog {open} projectId={d.projectId} onclose={close} />
   {:else if d.kind === 'output'}

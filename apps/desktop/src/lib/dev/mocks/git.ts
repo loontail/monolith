@@ -1247,6 +1247,11 @@ class MockGit {
         snapshotMissing: [],
       };
     }
+    // As the core does before every hard reset: what it writes over, maybe nothing.
+    if (op.op === 'reset' && op.mode === 'hard') {
+      const files = [...new Set(repo.content.files.filter((f) => !f.untracked).map((f) => f.path))];
+      return { kind: 'resetHard', files };
+    }
     if (op.op === 'publish') return { kind: 'publish' };
     if (op.op === 'forcePush') return this.#need('forcePush', repo);
     if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };

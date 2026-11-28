@@ -3,6 +3,7 @@
   import { ContextMenu } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
+  import type { ResetMode } from '$lib/git/api';
   import { openWorktree } from '$lib/git/open';
   import { cherryPick } from '$lib/git/pick';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -52,6 +53,16 @@
     const anchor = rowAnchor('gitRow', id);
     if (anchor) void cherryPick(repo, id, anchor);
   }
+
+  /**
+   * The branch moves here at once. Discarding asks first when the core names changes it would lose;
+   * with none, the question names nothing and is answered here.
+   */
+  function move(mode: ResetMode) {
+    void repo.act({ op: 'reset', commit: id, mode }, (need) =>
+      need.kind === 'resetHard' && need.files.length === 0 ? { kind: 'yes' } : null,
+    );
+  }
 </script>
 
 {#if head?.oid !== id || head.kind === 'branch'}
@@ -87,8 +98,20 @@
   </ContextMenu.Item>
 {/if}
 {#if branch !== null && free && head?.oid !== id}
+  {@const moves = t('git.menu.move', { branch: visibleText(branch) })}
   <ContextMenu.Divider />
-  <ContextMenu.Item danger onselect={() => gitDialogs.open({ kind: 'move', repo, commit: id })}>
-    {t('git.menu.move', { branch: visibleText(branch) })}
-  </ContextMenu.Item>
+  <ContextMenu.Sub>
+    <ContextMenu.SubTrigger>{moves}</ContextMenu.SubTrigger>
+    <ContextMenu.SubContent label={moves}>
+      <ContextMenu.Item detail={t('git.menu.moveSoftHint')} onselect={() => move('soft')}>
+        {t('git.menu.moveSoft')}
+      </ContextMenu.Item>
+      <ContextMenu.Item detail={t('git.menu.moveMixedHint')} onselect={() => move('mixed')}>
+        {t('git.menu.moveMixed')}
+      </ContextMenu.Item>
+      <ContextMenu.Item danger detail={t('git.menu.moveHardHint')} onselect={() => move('hard')}>
+        {t('git.menu.moveHard')}
+      </ContextMenu.Item>
+    </ContextMenu.SubContent>
+  </ContextMenu.Sub>
 {/if}

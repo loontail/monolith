@@ -16,7 +16,6 @@ export type GitDialog =
   | { kind: 'stashBranch'; repo: RepoState; stash: StashRef }
   | { kind: 'stash'; repo: RepoState }
   | { kind: 'tag'; repo: RepoState; commit: string }
-  | { kind: 'move'; repo: RepoState; commit: string }
   | { kind: 'clone'; projectId: string }
   /** What an operation printed. */
   | { kind: 'output'; repo: RepoState; op: number; of: GitOp; hook: boolean };

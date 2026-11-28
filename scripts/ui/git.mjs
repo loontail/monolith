@@ -829,11 +829,21 @@ export const scenes = {
     await menuOf(page, page.locator('[data-ref-row^="tag"]'));
     await choose(page, 'Delete');
   }),
+  // Move main here: beside its row, what becomes of the changes, each with a line of its own.
+  'git-menu-move': tab('', async (page) => {
+    await menuOf(page, row(page, 3));
+    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
+    await page.getByRole('menuitem', { name: /^Discard changes/ }).waitFor();
+    await pause(page, 300);
+    same('the choices', await page.locator('[data-overlay="menu"]').count(), 2);
+  }),
+  // Discard changes asks first while there are changes it would write over, and says how many.
   'git-dialog-move': tab('', async (page) => {
     await menuOf(page, row(page, 3));
-    await choose(page, 'Move main here');
-    await page.getByRole('radio', { name: 'Discard changes' }).click();
-    await pause(page, 200);
+    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
+    await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+    await page.locator('[role="alertdialog"]').waitFor();
+    await pause(page, 300);
   }),
   'git-dialog-clone': tab('git-none', async (page) => {
     await page.getByRole('button', { name: 'Clone into this folder…' }).click();
