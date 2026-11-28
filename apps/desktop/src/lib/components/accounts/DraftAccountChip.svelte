@@ -1,8 +1,9 @@
 <script lang="ts">
   // The account a new chat starts under, at the right of New chat's header, where a
   // chat's account is: its name, what is left of it when that is little or nothing, and the menu. A
-  // pick here is this draft's, in this project; nothing else changes the account by itself. In a
-  // narrow header only its mark shows; the name stays in its name and tooltip.
+  // pick here is this draft's, in this project; nothing else changes the account by itself. Where the
+  // header has no room for its words they go first, before the plates that say where the chat starts
+  // lose theirs: only its mark is left, the words stay in its name and tooltip.
   import { untrack } from 'svelte';
   import { conditionOf } from '$lib/accounts/state.svelte';
   import { Button, Tip } from '$lib/components/ui';
@@ -22,8 +23,10 @@
   } = $props();
 
   const t = i18n.t;
-  /** Under this width of the header the name goes, px (as a chat's). */
-  const NARROW = 420;
+  /** What the words take beside the mark: the small button's gap, px. */
+  const GAP = 7;
+  /** What the header keeps to spare before the words come back, px: they never come and go. */
+  const SPARE = 4;
 
   let account = $derived(value.profile.label);
   let condition = $derived(conditionOf(value));
@@ -40,12 +43,36 @@
   $effect(() => untrack(() => limits.show()));
 
   let place = $state<HTMLElement | null>(null);
+  /** The account's name and what is left of it, while they show. */
+  let words = $state<HTMLElement | null>(null);
+  /** Only the mark shows. */
   let narrow = $state(false);
+  /** The words' own width, when they last showed. */
+  let wide = 0;
+  // Other words are tried again.
+  $effect(() => {
+    void account;
+    void note;
+    narrow = false;
+  });
+  // The header's free room is its spacer (HeaderBar): the words, which give way first, go once they
+  // are cut, and come back once that room holds them.
   $effect(() => {
     const header = place?.closest('[data-header]');
-    if (!header) return;
-    const watch = new ResizeObserver(() => (narrow = header.clientWidth < NARROW));
+    const room = header?.querySelector<HTMLElement>('[data-header-room]');
+    const shown = words;
+    if (!header || !room || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      if (shown) {
+        if (shown.clientWidth + 1 >= shown.scrollWidth) return;
+        wide = shown.scrollWidth;
+        narrow = true;
+      } else if (room.clientWidth >= wide + GAP + SPARE) narrow = false;
+    };
+    const watch = new ResizeObserver(fit);
     watch.observe(header);
+    watch.observe(room);
+    if (shown) watch.observe(shown);
     return () => watch.disconnect();
   });
 </script>
@@ -58,7 +85,7 @@
         {...tip}
         size="sm"
         chevron
-        class="max-w-[260px]"
+        class={narrow ? 'shrink' : 'min-w-0 shrink'}
         aria-label={note === null
           ? t('account.chip', { account })
           : t('account.chipState', { account, state: note })}
@@ -67,16 +94,18 @@
       >
         {#snippet leading()}<AccountMark account={value} size={18} />{/snippet}
         {#if !narrow}
-          <span class="min-w-0 truncate">{account}</span>
-          {#if note !== null}
-            <span class="shrink-0 text-attention tabular-nums" data-account-note>{note}</span>
-          {/if}
+          <span bind:this={words} class="min-w-0 truncate leading-normal" data-account-words>
+            {account}{#if note !== null}<span class="ml-[7px] text-attention tabular-nums" data-account-note>
+                {note}
+              </span>{/if}
+          </span>
         {/if}
       </Button>
     {/snippet}
   </Tip>
 {/snippet}
 
-<span bind:this={place} class="flex min-w-0 shrink-0">
+<!-- Its words give way first: the plates before it keep their names; its mark stays whole. -->
+<span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
   <AccountMenu current={value} mode="new" align="end" offset={16} alignOffset={-11} {onpick} {chip} />
 </span>

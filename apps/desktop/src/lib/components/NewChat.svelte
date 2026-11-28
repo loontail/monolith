@@ -290,7 +290,8 @@
     <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
     {#if project}
       <span class="shrink-0 text-faint">{t('home.in')}</span>
-      <span class="-ml-1 flex min-w-0 items-center gap-0.5">
+      <!-- The plates give way down to the first characters of their names (ProjectMenu). -->
+      <span class="-ml-1 flex items-center gap-0.5">
         {@render place('project', project)}
         {#if usable && (head !== null || projectWorktrees.length > 0 || worktree !== null)}
           {@render place('start', project)}

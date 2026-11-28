@@ -25,7 +25,8 @@
 
 <Bar inset={pad === 18 ? 'file' : 'chat'} style="padding-right: {right}px" data-measure="header" data-header>
   {@render children()}
-  <span class="min-w-0 flex-1"></span>
+  <!-- The room the header has to spare: what gives way first measures it. -->
+  <span class="min-w-0 flex-1" data-header-room></span>
   {@render end?.()}
   {#if buttons}
     <div class="ml-1 border-l border-line pl-2.5">

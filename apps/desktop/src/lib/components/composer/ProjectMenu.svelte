@@ -6,8 +6,9 @@
   // the project's folder on its branch, its worktrees with their folders (or that they are being
   // read, or why they could not be), and "New worktree", disabled with the reason where the folder
   // has no repository. While a name is typed only the projects are listed. A pick is the draft's: it
-  // chooses where this one chat starts.
+  // chooses where this one chat starts. A plate that gives way keeps the first characters of its name.
   import { untrack } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import { Button, PickList, Popover, StateMark, Tip } from '$lib/components/ui';
   import type { ChatMark } from '$lib/attention/marks';
   import { Branch, Check, Folder, Plus } from '$lib/components/ui/icons';
@@ -92,6 +93,22 @@
   let label = $derived(projectsShown ? project.name : place);
   /** The name is longer than the plate's room: it is in the tooltip. */
   const cut = new Cut();
+  /** A plate that gives way keeps this many characters of its name, or all of a shorter one. */
+  const KEEP = 6;
+
+  /** `{@attach keep(text)}` on a plate's name: the least its column takes (`--keep`). */
+  function keep(text: string): Attachment<HTMLElement> {
+    return (name) => {
+      void text;
+      const look = () =>
+        name.parentElement?.style.setProperty('--keep', `min(${KEEP}ch, ${name.scrollWidth}px)`);
+      look();
+      if (typeof ResizeObserver === 'undefined') return;
+      const watch = new ResizeObserver(look);
+      watch.observe(name);
+      return () => watch.disconnect();
+    };
+  }
 
   /**
    * Where a worktree's folder is: from the project's folder when inside it; else its path, of which a
@@ -129,14 +146,19 @@
             size="sm"
             icon={projectsShown || (!worktree && head === null) ? Folder : Branch}
             chevron
-            class="min-w-0 shrink"
+            class="shrink"
             aria-label={projectsShown
               ? t('home.project.chip', { project: label })
               : t('home.start.chip', { place: label })}
             data-chip={part}
             data-measure="{part}-plate"
           >
-            <span class="max-w-[200px] min-w-0 truncate" {@attach cut.attach}>{label}</span>
+            <!-- It gives way to its first characters, never to its chevron alone. -->
+            <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep,0px),max-content)]">
+              <span class="min-w-0 truncate leading-normal" {@attach cut.attach} {@attach keep(label)}>
+                {label}
+              </span>
+            </span>
           </Button>
         {/snippet}
       </Tip>
