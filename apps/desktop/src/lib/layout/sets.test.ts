@@ -348,6 +348,63 @@ describe('an earlier version’s sets, one per chat', () => {
     expect(fresh.before).toEqual({ chatId: 'm1', tab: CHAT_TAB });
   });
 
+  it('put every tab of an old strip among its own project’s tabs', () => {
+    const shown = (sets: TabSets, project: string) =>
+      tabsOf(setOf(sets, project) ?? emptyStrip()).map((t) => t.title || t.kind);
+    // The one strip of an older version: a chat of p1 with p1's file, and p2's Git, file, a file
+    // of a p2 chat's folder that names no project and a p2 chat's plan; p2's Git on screen.
+    const loose = {
+      id: targetId('file', { base: 'C:\\wt\\n1', path: 'x.rs' }),
+      kind: 'file',
+      title: 'x.rs',
+      projectId: null,
+      target: { scope: { kind: 'chat', id: 'n1' }, base: 'C:\\wt\\n1', path: 'x.rs' },
+    };
+    const one = {
+      ...strip('m1', [file('a.rs'), git(Q), file('b.rs', Q), loose as TabRef, doc('n1')], gitId(Q)),
+      closed: [file('c.rs', Q), file('old.rs')],
+    };
+    const back = sound(restoreSets(one, known));
+    expect(back.shown).toMatchObject({ projectId: P, chatId: 'm1' });
+    expect(names(back)).toEqual(['chat', 'a.rs']);
+    // Its tab on screen went to its project: the most recent one that stayed shows.
+    expect(back.shown.active).toBe(file('a.rs').id);
+    expect(back.shown.closed.map((t) => t.title)).toEqual(['old.rs']);
+    // p2 had no set: it has one now, with its New chat, its tabs in their order, its closed one.
+    expect(setOf(back, Q)).toMatchObject({ chatId: null, active: NEW_TAB });
+    expect(shown(back, Q)).toEqual(['new', 'git', 'b.rs', 'x.rs', 'Plan']);
+    expect(setOf(back, Q)?.open.every((t) => t.projectId === Q)).toBe(true);
+    expect(setOf(back, Q)?.closed.map((t) => t.title)).toEqual(['c.rs']);
+    // A version with every chat's own tabs: p2's tabs join the set of p2's chat, behind its own.
+    const perChat = {
+      ...strip('m1', [file('a.rs'), file('b.rs', Q)]),
+      sets: [strip('n1', [git(Q)]), strip('m2', [file('d.rs', Q)])],
+    };
+    const joined = sound(restoreSets(perChat, known));
+    expect(names(joined)).toEqual(['chat', 'a.rs']);
+    expect(setOf(joined, Q)).toMatchObject({ chatId: 'n1' });
+    expect(shown(joined, Q)).toEqual(['chat', 'git', 'b.rs', 'd.rs']);
+    // A set of this version that holds another project's tab gives it to that project too.
+    const mixed = {
+      [SETS_KEY]: {
+        sets: [
+          { ...strip('m1', [file('a.rs'), git(Q)], gitId(Q)), projectId: P },
+          { ...strip('n1', []), projectId: Q },
+        ],
+        before: null,
+      },
+    };
+    const fixed = sound(restoreSets(mixed, known));
+    expect([names(fixed), fixed.shown.active]).toEqual([['chat', 'a.rs'], file('a.rs').id]);
+    expect(shown(fixed, Q)).toEqual(['chat', 'git']);
+    // Stored again, they stay so.
+    const again = restoreSets(JSON.parse(JSON.stringify({ [SETS_KEY]: storableSets(fixed) })), known);
+    expect([names(again), shown(again, Q)]).toEqual([
+      ['chat', 'a.rs'],
+      ['chat', 'git'],
+    ]);
+  });
+
   it('leave out a waiting set of a chat that is gone; on screen its tabs stay at its project’s New chat', () => {
     // m9 is archived: it is not among the chats, yet its project is known.
     const old = { ...strip('m9', [file('a.rs')]), sets: [strip('m7', [file('z.rs')]), strip('m1', [])] };

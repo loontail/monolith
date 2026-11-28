@@ -1,18 +1,18 @@
 <script lang="ts">
   // Pictures in the media viewer, with what can be done with the one shown: Copy, and where it is a
   // file of the chat's roots (or shows a page of one): open it in a tab, show it in the Files panel
-  // (where the panel's tree is of its folder), show it in Explorer. A stored one whose original is
-  // kept can be shown in Explorer. Each is the user's click. In a narrow
-  // viewer the file's actions are one menu.
-  import { IconButton, Menu, MediaViewer } from '$lib/components/ui';
-  import { Copy, Ellipsis, File as FileIcon, FolderOpen, Locate } from '$lib/components/ui/icons';
+  // (where the panel's tree is of its folder), show it in Explorer. One whose original the runtime
+  // kept (a tool's screenshot, a pasted image) can be saved as a file of the user's choice and shown
+  // in Explorer. Each is the user's click. In a narrow viewer the file's actions are one menu.
+  import { CopyButton, IconButton, Menu, MediaViewer } from '$lib/components/ui';
+  import { Download, Ellipsis, File as FileIcon, FolderOpen, Locate } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { reveal } from '$lib/workspace/external';
   import { filesPanel, treeShows } from '$lib/workspace/filesPanel.svelte';
   import type { Resolved } from '$lib/workspace/links';
   import { openResolved } from '$lib/workspace/open';
   import { panelContext } from '../shell/panel';
-  import { copyPicture, type Kept, type Picture } from './pictures';
+  import { copyPicture, savePicture, type Kept, type Picture } from './pictures';
 
   interface Props {
     pictures: readonly Picture[];
@@ -119,13 +119,7 @@
   {#snippet actions()}
     {#if picture && src}
       {@const shown = picture}
-      <IconButton
-        size="sm"
-        label={t('attachment.copy')}
-        icon={Copy}
-        onclick={() => void copyPicture(shown)}
-        data-media-copy
-      />
+      <CopyButton size="sm" label={t('attachment.copy')} copy={() => copyPicture(shown)} data-media-copy />
     {/if}
     {#if file}
       {@const found = file}
@@ -181,6 +175,13 @@
       </span>
     {:else if kept}
       {@const original = kept}
+      <IconButton
+        size="sm"
+        label={t('attachment.saveAs')}
+        icon={Download}
+        onclick={() => void savePicture(original)}
+        data-media-save
+      />
       <IconButton
         size="sm"
         label={t('paths.menu.explorer')}

@@ -1,13 +1,14 @@
 <script lang="ts">
-  // What the running turn does now, where its last stretch of work stands, then the turn's clock
-  // ("Running cargo test 0:52"); a retry says its own seconds instead ("Retrying in 4s"). Opened, its
-  // steps say what runs and the line says "Working". The clock only redraws the seconds; it writes
-  // nothing anywhere.
+  // What the running turn does now, where its last stretch of work stands, then the turn's clock and
+  // what the model wrote in it so far, as the CLI's own spinner says it ("Thinking 0:12 · ↓ 1.2k
+  // tokens"); a retry says its own seconds instead ("Retrying in 4s"). Opened, its steps say what runs
+  // and the line says "Working". The clock only redraws the seconds; it writes nothing anywhere.
   import { fullText, Pressable, Spinner, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
   import { liveWords, type LiveState } from '$lib/chat/live';
+  import { kTokens1 } from '$lib/usage/tokens';
   import type { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -22,12 +23,14 @@
     opens: boolean;
     /** When the turn began; null: no clock. */
     since?: number | null;
+    /** What the model wrote in the turn so far (`ChatTimeline.output`); 0: nothing to say. */
+    tokens?: number;
     /** The call that can go to the background. */
     movable: ToolItem | SubagentItem | null;
     onToggle: () => void;
   }
 
-  let { session, live, cwd, open, opens, since = null, movable, onToggle }: Props = $props();
+  let { session, live, cwd, open, opens, since = null, tokens = 0, movable, onToggle }: Props = $props();
   const t = i18n.t;
 
   const clock = ticking(() => since !== null || live.kind === 'retrying');
@@ -37,6 +40,9 @@
     shown ? { word: t('live.working'), target: '', title: '' } : liveWords(live, clock.now, t, cwd),
   );
   let time = $derived(since === null || live.kind === 'retrying' ? '' : formatSpan(clock.now - since));
+  let wrote = $derived(
+    tokens > 0 && live.kind !== 'retrying' ? t('work.tokens', { tokens: kTokens1(tokens) }) : '',
+  );
 </script>
 
 {#snippet says()}
@@ -50,7 +56,13 @@
       </span>
     {/snippet}
   </Tip>
-  {#if time}<span class="shrink-0 text-faint tabular-nums" data-live-clock>{time}</span>{/if}
+  {#if time || wrote}
+    <span class="shrink-0 text-faint tabular-nums">
+      {#if time}<span data-live-clock>{time}</span>{/if}
+      {#if time && wrote}<span aria-hidden="true">·</span>{/if}
+      {#if wrote}<span data-live-tokens>{wrote}</span>{/if}
+    </span>
+  {/if}
 {/snippet}
 
 <div class="flex min-h-[26px] items-center gap-3" data-live={live.kind}>

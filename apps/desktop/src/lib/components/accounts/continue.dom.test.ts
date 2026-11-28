@@ -2,9 +2,10 @@
 // the card at its head, the others as linked, and gates by the account a continue starts from (a pending move's source, which the core
 // takes back first), a hand-off row says a limit before what it does, New chat's menu opens on its
 // pick, the dialog's focus follows its lines once they are in, and a chat that said nothing moves
-// without a dialog.
+// without a dialog. The clock stands at 14:00 local time: the reference's windows reset at fixed
+// hours (the five-hour one at 21:00), which a test run late in the day would see tomorrow.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
 import { accounts, app, continuing, limits, link, sessions, ui } from '$lib/stores';
@@ -18,9 +19,14 @@ async function world(flags: string): Promise<void> {
   await Promise.all([app.load(), accounts.load(), limits.load()]);
 }
 
+beforeEach(() => {
+  // Only the date: the mocks' waits and the DOM's settling keep their real timers.
+  vi.useFakeTimers({ now: new Date(2026, 10, 24, 14, 0, 0), toFake: ['Date'] });
+});
 afterEach(async () => {
   continuing.dismiss();
   await cleanup();
+  vi.useRealTimers();
 });
 
 const until = async (what: () => boolean) => {
@@ -55,9 +61,9 @@ describe('the account menu of a chat', () => {
       '5 hours',
       'Week',
     ]);
-    // A short time to see, the whole of it to hear; late in the day five hours on is tomorrow.
+    // A short time to see, the whole of it to hear.
     expect(text($('[data-account-limits]'))).toMatch(
-      /^5 hours 100% \d\d:\d\d Resets (?:tomorrow )?at \d\d:\d\d, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
+      /^5 hours 100% 21:00 Resets at 21:00, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
     );
     // No other account's figures, and it is no row again.
     expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);

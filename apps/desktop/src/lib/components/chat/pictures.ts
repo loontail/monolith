@@ -1,14 +1,16 @@
 // Pictures of a conversation in its media viewer: the images messages and results carried, stored
 // by hash, a new message's own preview, and images of the project. A picture is shown from its own
 // address and copied from its own bytes, which the workspace reads (the window may not fetch them);
-// one that is a file of the chat's roots (or shows a page of one) can be opened elsewhere, and a
-// stored one whose original is kept shown in Explorer.
+// one that is a file of the chat's roots (or shows a page of one) can be opened elsewhere, and one
+// whose original the runtime kept (a stored one's, a new message's once stored) saved as a file of the
+// user's choice or shown in Explorer.
 
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { ImageRef } from '$lib/chat/events';
 import { attachmentsRoot, originalUrl } from '$lib/chat/originals';
 import { thumbnailUrl } from '$lib/chat/thumbnails';
 import { i18n } from '$lib/i18n/index.svelte';
+import { runtime } from '$lib/runtime';
 import { notices } from '$lib/stores';
 import { readWhole } from '$lib/viewers/files';
 import { fileUrl, thumbUrl, workspace } from '$lib/workspace';
@@ -35,6 +37,10 @@ export interface Picture {
 export interface Kept {
   root: RootInfo;
   path: string;
+  /** The stored image (Save as copies its original). */
+  image: ImageRef;
+  /** The name Save as suggests (a sent image's own); empty: the runtime's. */
+  name: string;
 }
 
 /** No picture larger than this is copied. */
@@ -50,11 +56,15 @@ async function bytesOf(root: Pick<RootInfo, 'id'>, path: string): Promise<Blob |
   return read.ok ? new Blob([read.data]) : null;
 }
 
-/** An image the runtime stored: a message's, a result's, a document's page; `file` is where it came from. */
+/**
+ * An image the runtime stored: a message's, a result's, a document's page; `file` is where it came
+ * from, `name` what Save as suggests.
+ */
 export function storedPicture(
   image: ImageRef,
   label: string,
   file?: () => Promise<Resolved | null>,
+  name = '',
 ): Picture {
   return {
     key: image.hash,
@@ -68,17 +78,28 @@ export function storedPicture(
       return bytes ? bytes.slice(0, bytes.size, image.mediaType) : null;
     },
     file,
-    original: async () => {
-      const root = await attachmentsRoot(image.sessionId);
-      if (!root) return null;
-      const stats = await workspace.fsStat(root.id, [image.hash]);
-      return stats.status === 'ok' && stats.data[0]?.stat ? { root, path: image.hash } : null;
-    },
+    original: () => keptOf(image, name),
   };
 }
 
-/** A new message's own preview (`blob:` or `data:`), until the runtime stored it. */
-export function localPicture(url: string, label: string): Picture {
+/** Where the runtime keeps the original of a stored image; null when it does not (only its thumbnail). */
+async function keptOf(image: ImageRef, name: string): Promise<Kept | null> {
+  const root = await attachmentsRoot(image.sessionId);
+  if (!root) return null;
+  const stats = await workspace.fsStat(root.id, [image.hash]);
+  return stats.status === 'ok' && stats.data[0]?.stat ? { root, path: image.hash, image, name } : null;
+}
+
+/**
+ * A new message's own preview (`blob:` or `data:`); `stored` is the image the runtime stored of it once
+ * it took the message, whose original can be saved or shown in Explorer.
+ */
+export function localPicture(
+  url: string,
+  label: string,
+  stored: () => ImageRef | null = () => null,
+  name = '',
+): Picture {
   return {
     key: url,
     label,
@@ -90,6 +111,10 @@ export function localPicture(url: string, label: string): Picture {
       img.src = url;
       await img.decode();
       return pngOf(await createImageBitmap(img));
+    },
+    original: async () => {
+      const image = stored();
+      return image ? keptOf(image, name) : null;
     },
   };
 }
@@ -124,11 +149,10 @@ async function pngOf(bitmap: ImageBitmap): Promise<Blob> {
 }
 
 /**
- * Puts a picture on the clipboard as PNG (what it takes); says so, or that it could not. The
- * clipboard is asked at once, within the click, and given the picture once it is drawn.
+ * Puts a picture on the clipboard as PNG (what it takes): whether it took it (`CopyButton` says
+ * which). The clipboard is asked at once, within the click, and given the picture once it is drawn.
  */
-export async function copyPicture(picture: Picture): Promise<void> {
-  const t = i18n.t;
+export async function copyPicture(picture: Picture): Promise<boolean> {
   const png = (async () => {
     const bytes = await picture.blob();
     if (!bytes) throw new Error('not kept');
@@ -138,8 +162,33 @@ export async function copyPicture(picture: Picture): Promise<void> {
   void png.catch(() => undefined);
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-    notices.push('info', t('paths.copied'));
+    return true;
   } catch {
-    notices.push('error', t('paths.copyFailed'));
+    return false;
   }
+}
+
+/**
+ * Save as for a kept original (the user's click): the system save dialog, then "Saved" with Show in
+ * Explorer, or why it could not be saved. A cancelled dialog says nothing.
+ */
+export async function savePicture(kept: Kept): Promise<void> {
+  const t = i18n.t;
+  const sessions = runtime().sessions;
+  const r = await sessions.saveImage(kept.image.sessionId, kept.image.hash, kept.name).catch(() => null);
+  if (!r || r.status === 'error') {
+    notices.push('error', t('attachment.saveFailed'));
+    return;
+  }
+  const path = r.data;
+  if (!path) return;
+  notices.push('info', t('attachment.saved'), {
+    action: {
+      label: t('paths.menu.explorer'),
+      run: () =>
+        void sessions.exportShow(path).then((shown) => {
+          if (shown.status === 'error') notices.push('error', t('paths.reveal.failed'));
+        }),
+    },
+  });
 }

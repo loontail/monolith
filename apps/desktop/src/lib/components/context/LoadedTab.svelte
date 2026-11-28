@@ -6,7 +6,7 @@
   import {
     Button,
     CardList,
-    copied,
+    CopyButton,
     DetailRow,
     EmptyState,
     ErrorState,
@@ -57,7 +57,6 @@
   const program = t('ctx.program');
   /** Skills shown before "Show all". */
   const SKILLS_SHOWN = 8;
-  const copy = copied();
 
   let ext = $derived(session.parts.extensions);
   let part = $derived(session.parts.context);
@@ -489,14 +488,9 @@
   {/each}
   {#if vendorId}
     <KeyValueRow name={t('ctx.session.id')} data-session-row="id">
-      <Pressable
-        class="mono truncate rounded-sm hover:underline"
-        aria-label={t('ctx.session.copy')}
-        onclick={() => void copy.write(vendorId ?? '')}
-        data-copy-session
-      >
-        {copy.on ? t('ctx.copied') : vendorId.slice(0, 8)}
-      </Pressable>
+      <CopyButton text={vendorId} label={t('ctx.session.copy')} data-copy-session>
+        <span class="mono truncate">{vendorId.slice(0, 8)}</span>
+      </CopyButton>
     </KeyValueRow>
   {/if}
 </CardList>

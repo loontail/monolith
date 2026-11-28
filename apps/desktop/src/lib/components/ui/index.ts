@@ -5,6 +5,7 @@
 import TooltipProvider from './TooltipProvider.svelte';
 
 export { default as Button } from './Button.svelte';
+export { default as CopyButton } from './CopyButton.svelte';
 export { default as IconButton } from './IconButton.svelte';
 export { default as PanelButton } from './PanelButton.svelte';
 export { default as Plate } from './Plate.svelte';
@@ -111,7 +112,6 @@ export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
 export { ColumnStore, ColumnWidths, type ColumnSpec } from './columns.svelte';
-export { copied, type Copied } from './copied.svelte';
 export { scrollStop } from './scroll';
 export { focusInstead } from './focus';
 export { fullText } from './text';

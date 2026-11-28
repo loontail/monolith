@@ -86,7 +86,9 @@ pub struct ProfileView {
     pub message: Option<String>,
     /// With `signIn: mismatch`: signed in with an API key, not a subscription.
     pub wrong_kind: bool,
-    /// `loginExpiresAt` from the last check (the login can end up to ~3 days earlier).
+    /// The latest known end of the login: a check's `loginExpiresAt` or a chat's
+    /// `credential_expires_at`, kept while later checks name none (the login can end up to ~3
+    /// days earlier).
     pub login_expires_at: Option<Timestamp>,
     pub checked_at: Option<Timestamp>,
     /// Other profiles signed in to the same account (shown as a warning).
@@ -108,8 +110,8 @@ pub struct ProfileView {
     /// An organization's account: the accounts its chats may continue in (the user's switches);
     /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
-    /// The account's e-mail as `auth status` reported it in this run, while it is signed in;
-    /// never stored.
+    /// The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+    /// `auth status`), while it is signed in; never stored. None while no output named it.
     pub email: Option<String>,
     /// Its organization's name, likewise.
     pub organization: Option<String>,
@@ -224,7 +226,11 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
     }
     st.checked_at = Some(now());
-    st.login_expires_at = check.status.expires_at;
+    // `loginExpiresAt` is null whenever the CLI knows no end of the login: a check without it
+    // says nothing new, and the date it or a chat's result gave before stays.
+    if check.status.expires_at.is_some() {
+        st.login_expires_at = check.status.expires_at;
+    }
     st.message = check.verdict.message();
     st.wrong_kind = check.verdict.wrong_method();
     st.pending_identity = None;
@@ -256,6 +262,10 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
             st.sign_in =
                 Some(if profile.identity_pin.is_some() { SignInState::SignedOut } else { SignInState::NeedsSignIn });
         }
+    }
+    if st.sign_in != Some(SignInState::SignedIn) {
+        // Not the account's own sign-in any more: no end of it is known.
+        st.login_expires_at = None;
     }
     db.upsert_profile(&profile)?;
     save_state(rt, &profile.id, &st)?;
@@ -833,8 +843,9 @@ mod tests {
         }
     }
 
-    /// Each check re-reads `loginExpiresAt` (a re-login replaces it, a
-    /// null clears it), and a chat's `credential_expires_at` updates it only while signed in.
+    /// Each check re-reads `loginExpiresAt` (a re-login replaces it; a null, which the CLI prints
+    /// whenever it knows no end, keeps the date known before), and a chat's
+    /// `credential_expires_at` updates it only while signed in.
     #[test]
     fn the_login_expiry_is_re_read_and_follows_results() {
         let (_tmp, rt) = runtime();
@@ -852,15 +863,19 @@ mod tests {
         assert!(note_credential_expiry(&rt, &id, Timestamp(8_000)));
         assert!(!note_credential_expiry(&rt, &id, Timestamp(8_000)));
         assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(8_000)));
-        // A check without the field: unknown again.
+        // A check without the field (opening the account's page runs one): the date stays.
         apply_check(&rt, &id, &signed_in(None), None).unwrap();
-        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(8_000)));
+        assert!(view_of(&rt, &id).unwrap().checked_at.is_some());
 
-        // Signed out: a late result does not bring an expiry back.
-        let mut out = signed_in(None);
+        // Signed out: the date is gone, and a late result does not bring it back.
+        let mut out = signed_in(Some(Timestamp(9_500)));
         out.verdict = SignInVerdict::NotSignedIn;
         apply_check(&rt, &id, &out, None).unwrap();
         assert!(!note_credential_expiry(&rt, &id, Timestamp(7_000)));
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+        // Signed in again without a date: none from before the sign-out comes back.
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
         assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
     }
 

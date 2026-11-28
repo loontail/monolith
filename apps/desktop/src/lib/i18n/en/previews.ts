@@ -43,7 +43,6 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'paths.menu.copyRelative': 'Copy relative path',
   'paths.reveal.failed': 'The file could not be shown in Explorer.',
   'paths.copied': 'Copied.',
-  'paths.copyFailed': 'The clipboard could not be used.',
 
   'attachDoc.pdf': 'PDF, sent as a document',
   'attachDoc.text': 'Text, sent as a document',

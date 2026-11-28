@@ -19,10 +19,21 @@ export function whoOf(commit: BlameCommit, now: number): string {
   return `${name} ${shortAge(commit.time, now)}`;
 }
 
-/** How many lines git counts in a text of `lines` lines whose last one is `last`. */
-export function gitLineCount(lines: number, last: string): number {
-  // The end of the last line starts no other one; an empty text has none.
-  return last === '' ? lines - 1 : lines;
+/**
+ * The line of git's each line of the editor's text is part of, 0-based, in a text of `lines` lines
+ * whose last one is `last`; `ends[i]`: the break after editor line `i + 1` ends git's line too. Git
+ * ends a line at `\n` only, where the editor also ends one at a lone `\r`. -1: the empty line after
+ * the text's last break, which git does not count (an empty text has none).
+ */
+export function gitLinesOf(lines: number, last: string, ends: readonly boolean[]): number[] {
+  const out: number[] = [];
+  let at = 0;
+  for (let i = 0; i < lines; i++) {
+    out.push(at);
+    if (ends[i]) at++;
+  }
+  if (last === '' && (lines === 1 || ends[lines - 2])) out[lines - 1] = -1;
+  return out;
 }
 
 /**

@@ -40,9 +40,9 @@ const ROOT = {
 const TEXT = 'one size\ntwo\nthree size\nfour\nfive\n';
 const target = (path: string): TabTarget => ({ scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path });
 
-function disk(): void {
+function disk(text = TEXT): void {
   const ok = <T>(data: T) => ({ status: 'ok' as const, data }) as never;
-  const version = { size: TEXT.length, mtimeMs: 1, tag: 't1', sha256: null };
+  const version = { size: text.length, mtimeMs: 1, tag: 't1', sha256: null };
   const api: Partial<WorkspaceApi> = {
     wsRoots: async () => ok([ROOT]),
     fsStat: async (_root, paths) =>
@@ -50,7 +50,7 @@ function disk(): void {
     fsOpenText: async () =>
       ok(
         openedTextBody({
-          text: TEXT,
+          text,
           meta: {
             encoding: 'UTF-8',
             source: 'utf8',
@@ -496,6 +496,62 @@ describe('Diff, Blame and History of a file', () => {
     await settle();
     expect(who()).toEqual([]);
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
+  });
+
+  it('Blame lays git’s lines on a text with a lone \\r, which git counts as no break', async () => {
+    // Five lines to the editor, four to git: its second one holds the \r.
+    disk('one size\ntwo\rstill two\nthree size\nfour\n');
+    const commit = (id: string, name: string) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.toLowerCase()}@example.invalid` },
+      time: Date.now() - 3 * 86_400_000,
+      summary: name,
+      uncommitted: false,
+    });
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () =>
+          gitOk({ lines: [0, 1, 0, 0], truncated: false, commits: [commit('a', 'Sam'), commit('b', 'Kim')] }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    // Who, without how long ago: the minute the marks count to is the app's.
+    const who = () =>
+      [...document.querySelectorAll('[data-git-blame-who]')].map((e) => e.textContent?.split(' ')[0]);
+    await vi.waitFor(() => expect(who()).toEqual(['Sam', 'Kim', '', 'Sam', '']), { timeout: 4_000 });
+    expect(document.querySelector('[data-file-blame-strip]')).toBeNull();
+  });
+
+  it('Blame says so where git’s lines do not match the text’s', async () => {
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () => gitOk({ lines: [0, 0], truncated: false, commits: [] }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    await vi.waitFor(
+      () =>
+        expect(document.querySelector('[data-file-blame-strip]')?.textContent).toContain('could not be laid'),
+      { timeout: 10_000 },
+    );
   });
 
   it('Blame shows the commit of the caret’s line from the text’s menu, with the focus in its card', async () => {

@@ -157,6 +157,13 @@ export const attachments: MockArea = {
         if (hash === SHOT_HASH) return ok(await draw('shot'));
         return fail('notFound', 'The image is not stored.', 'notFound');
       },
+      // The save dialog: the mock picks the suggested name in the user's Pictures folder.
+      saveImage: async (_sessionId, hash, name) => {
+        if (world.flags.has('images-gone') || (hash !== SENT_HASH && hash !== SHOT_HASH))
+          return fail('notFound', 'The original is not kept.', 'notFound');
+        const stem = name.replace(/\.[^.]*$/u, '') || 'image';
+        return ok(`C:\\Users\\<user>\\Pictures\\${stem}.png`);
+      },
     },
   }),
 };

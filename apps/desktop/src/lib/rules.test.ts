@@ -248,6 +248,26 @@ describe('the primitives', () => {
     expect(hits(markup, /(?:aria-label|placeholder|alt)="[^"{]+"/g)).toEqual([]);
     expect(hits(markup, />\s*[A-Za-z][A-Za-z ]{2,}\s*</g)).toEqual([]);
   });
+
+  it('have one Copy button: the clipboard is written by CopyButton and a few helpers only', () => {
+    const writers = new Set(
+      hits(sources, /\b(?:window\.)?navigator\??\.clipboard\b|\bClipboardItem\b/g).map(
+        (h) => h.split(': ')[0],
+      ),
+    );
+    expect([...writers].sort()).toEqual([
+      // A picture as PNG: the media viewer's Copy runs it.
+      'lib/components/chat/pictures.ts',
+      // The editor's menu: Cut, Copy and Paste of its selection.
+      'lib/components/file/EditorMenu.svelte',
+      // Every Copy button.
+      'lib/components/ui/CopyButton.svelte',
+      // The terminal: its selection, a right click's paste, and what a program sets (OSC 52).
+      'lib/terminal/controller.ts',
+      // Menu rows that copy (`copyText`), with the notice that says so.
+      'lib/workspace/external.ts',
+    ]);
+  });
 });
 
 describe('names from before the redesign', () => {

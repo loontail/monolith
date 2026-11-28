@@ -3,7 +3,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overlays } from '$lib/overlays.svelte';
-import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
+import { $, all, cleanup, click, focused, press, show, trusted } from './dom';
 import Parts from './fixtures/Parts.svelte';
 import type { DiffLine } from './types';
 
@@ -297,7 +297,7 @@ describe('an error', () => {
       expect($('pre').textContent).toBe('E_RAW 17');
       await click(button('Copy'));
       expect(copied).toEqual(['E_RAW 17']);
-      expect(button('Copied')).toBeTruthy();
+      expect(button('Copy').querySelector('svg.lucide-check')).not.toBeNull();
       await click(button('Details'));
       expect(all('pre')).toEqual([]);
       await click(button('Try again'));
@@ -309,7 +309,7 @@ describe('an error', () => {
 });
 
 describe('a block of code', () => {
-  it('copies its code, or lets its parent do it; what failed is not called copied', async () => {
+  it('copies its code; what failed is not called copied', async () => {
     let refuse = true;
     const copied: string[] = [];
     vi.stubGlobal('navigator', {
@@ -319,17 +319,17 @@ describe('a block of code', () => {
           refuse ? Promise.reject(new Error('busy')) : Promise.resolve(void copied.push(words)),
       },
     });
+    const checked = () => $('button').querySelector('svg.lucide-check') !== null;
     try {
       show(Parts, { part: 'code', log });
-      await click(all('button')[0] as HTMLElement);
-      expect(all('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Copy', 'Copy']);
+      expect($('button').getAttribute('aria-label')).toBe('Copy');
+      await click($('button'));
+      expect(checked()).toBe(false);
       refuse = false;
-      await click(all('button')[0] as HTMLElement);
-      await settle();
+      await click($('button'));
       expect(copied).toEqual(['let x = 1;']);
-      await click(all('button')[1] as HTMLElement);
-      expect(seen).toEqual(['copied']);
-      expect(all('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Copied', 'Copied']);
+      expect(checked()).toBe(true);
+      expect($('button').getAttribute('aria-label')).toBe('Copy');
     } finally {
       vi.unstubAllGlobals();
     }

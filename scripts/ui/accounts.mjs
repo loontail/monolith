@@ -30,7 +30,9 @@ const MENU = {
   'the account menu': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
   'the card of its own account': { at: '[data-account-card]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
-  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
+  // The chosen design (item 32, B) draws it as a plain menu row: 6 px above and below its 22 px
+  // avatar, on one line.
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 34, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
 
@@ -349,6 +351,33 @@ export const scenes = {
   ...accounts('limits-none', ',acc-limits-none'),
   ...accounts('limits-old', ',acc-limits-old'),
   ...accounts('limits-all', ',acc-limits-all'),
+  // As the recorded 2.1.331 sessions report an account: no e-mail under its name (the check its
+  // page runs names none either) and the Week window alone; "Check" gives the same.
+  ...accounts('accounts-real', ',acc-real', async (page) => {
+    await page.locator('[data-limit]').first().waitFor();
+    await pause(page, 400);
+    await expectThat(page, 'no e-mail, the Week window alone', () => {
+      const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
+      if (head.includes('@')) return `the head says ${head}`;
+      if (document.querySelector('[data-account-fact="organization"]')) return 'an organization is shown';
+      const ids = [...document.querySelectorAll('[data-limit]')].map((r) => r.getAttribute('data-limit'));
+      return (ids.length === 1 && ids[0] === 'seven_day:') || `the rows are ${ids.join(', ')}`;
+    });
+    await page.locator('[data-limits-check]').click();
+    await pause(page, 900);
+    await expectThat(page, 'Check gives the Week window alone', () => {
+      const ids = [...document.querySelectorAll('[data-limit]')].map((r) => r.getAttribute('data-limit'));
+      return (ids.length === 1 && ids[0] === 'seven_day:') || `the rows are ${ids.join(', ')}`;
+    });
+    // Its page's check names no e-mail and no end of the login: the date known before stays.
+    await account(page, 'Claude Client').click();
+    await pause(page, 900);
+    await expectThat(page, 'the check keeps the date and names no e-mail', () => {
+      const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
+      const signIn = document.querySelector('[data-setting-row="sign-in"]')?.textContent ?? '';
+      return (!head.includes('@') && signIn.includes('Signed in until')) || `${head} | ${signIn}`;
+    });
+  }),
   ...accounts('limits-loading', ',acc-limits-loading'),
   ...accounts('limits-failed', ',acc-limits-failed'),
   // The CLI has none to give: said, and nothing offers to ask again.

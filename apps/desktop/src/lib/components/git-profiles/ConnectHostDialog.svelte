@@ -7,6 +7,7 @@
     Button,
     CardList,
     ChoiceTiles,
+    CopyButton,
     Dialog,
     HostBadge,
     Input,
@@ -45,7 +46,6 @@
 
   let keys = $state.raw<readonly SshKeyView[]>([]);
   let making = $state(false);
-  let copied = $state(false);
 
   let again = $derived(flow.againHost);
   let step = $derived(flow.step);
@@ -127,16 +127,6 @@
     void flow.submit();
   }
 
-  async function copy(code: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(code);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access.
-    }
-  }
-
   // "Sign in again" and a repository's "Sign in": the host is given, so is the title.
   const title = $derived(
     flow.fixed
@@ -176,9 +166,7 @@
       <div class="grid justify-items-center gap-3 py-2" data-sign-in-code>
         <!-- The dialog's title and Copy say what it is: the code alone stands here. -->
         <span class="mono text-dialog select-all" data-sign-in-code-text>{step.code}</span>
-        <Button variant="ghost" size="sm" onclick={() => void copy(step.code)}>
-          {copied ? t('ui.copied') : t('gitProfiles.connect.copy')}
-        </Button>
+        <CopyButton text={step.code} words="ghost" size="sm" />
       </div>
     {:else if step.kind === 'account'}
       <RadioGroup

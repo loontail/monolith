@@ -225,6 +225,10 @@ impl Chat {
                 if req.get("forwardSubagentText").and_then(Value::as_bool) == Some(true) {
                     self.forward_text = true;
                 }
+                // Read again from every initialize, as 2.1.331 does.
+                if let Some(on) = req.get("agentProgressSummaries").and_then(Value::as_bool) {
+                    self.progress_summaries = on;
+                }
                 log(
                     "initialize",
                     json!({ "per_task_stop": self.per_task_stop, "forward_subagent_text": req.get("forwardSubagentText"),

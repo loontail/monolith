@@ -4,8 +4,9 @@
   // the commits that changed it. Preview, Edit and Blame open the file in a tab of its own (Blame is
   // its editor with who wrote each line); History shows here. A file in conflict shows the conflict
   // view with its own header. What does not apply is left out: the layout of a diff that is no text,
-  // the file's tabs where there is no file, Blame and History of a submodule. A narrow column shows the
-  // diff unified, without the choice, and without the folder.
+  // the file's tabs where there is no file, Blame and History of a submodule. Its folders show themselves
+  // in the Files panel, as the file tab's do. A narrower column leaves out the folders first, then shows
+  // the diff unified, without the choice, and keeps Edit beside a menu of the rest.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -14,9 +15,11 @@
     ErrorState,
     IconButton,
     LoadingState,
+    Menu,
+    Pressable,
     Segmented,
   } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
+  import { ChevronRight, Ellipsis, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
   import type { DiffSource, DiffWhat, HistoryRow } from '$lib/git/api';
@@ -25,9 +28,13 @@
   import type { Centre, RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import type { RootInfo } from '$lib/ipc/bindings';
   import { targetId, type FileMode } from '$lib/layout/strip';
+  import { crumbsOf, folderOf } from '$lib/workspace/fileFacts';
+  import { filesPanel } from '$lib/workspace/filesPanel.svelte';
   import { isText, modesOf } from '$lib/workspace/modes';
   import { openFile } from '$lib/workspace/open';
+  import { rootOf } from '$lib/workspace/roots';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -41,7 +48,12 @@
   let { projectId, repo, centre, visible = true, onclose }: Props = $props();
   const t = i18n.t;
 
-  /** Px of the column under which two sides beside each other do not fit: the diff is unified. */
+  /** Px of the column under which the folders go, as the file tab's header does. */
+  const NO_FOLDER = 520;
+  /**
+   * Px of the column under which two sides beside each other do not fit (the diff is unified), and
+   * the pills but Edit go into a menu.
+   */
   const NARROW = 480;
 
   let source = $derived(centre.source);
@@ -109,7 +121,32 @@
   );
   /** Its text is edited, and told who wrote it. */
   let textual = $derived(present && what !== 'binary' && isText(place.name, null));
-  let previewed = $derived(present && !narrow && modesOf(place.name, null).includes('preview'));
+  let previewed = $derived(present && modesOf(place.name, null).includes('preview'));
+  /** The menu of a narrow column is open. */
+  let more = $state(false);
+
+  /** The root of the file's tab: its folders are named as that tab's header names them. */
+  let root = $state.raw<RootInfo | null>(null);
+  $effect(() => {
+    const at = target;
+    root = null;
+    if (!at) return;
+    let live = true;
+    void rootOf(at).then((found) => {
+      if (live) root = found;
+    });
+    return () => {
+      live = false;
+    };
+  });
+  /** The folders, each a step of the Files panel's tree; the repository's where the file has no tab. */
+  let folder = $derived(target ? folderOf(target, root) : place.folder);
+  let crumbs = $derived(target ? crumbsOf(target, root) : []);
+
+  /** The folder in the Files panel: the panel opens on its tree, which opens it and shows it. */
+  function reveal(path: string): void {
+    if (target) filesPanel.showFolder(target.base, path);
+  }
 
   function history(): void {
     // History again: the list again, then the diff.
@@ -170,10 +207,32 @@
     {/key}
   {:else}
     <Bar inset="file" top={false} data-measure="git-diff-head">
-      <!-- The name says which file this is: the folder gives way first. -->
+      <!-- The name says which file this is: the folders give way first. -->
       <span class="min-w-0 truncate font-semibold" data-git-file-name>{visibleText(place.name)}</span>
-      {#if !narrow}
-        <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
+      {#if folder && (width === 0 || width >= NO_FOLDER)}
+        <!-- Cut on the left, where it says least; its text keeps its own order. -->
+        <span class="min-w-0 shrink-[999] truncate text-left text-muted [direction:rtl]" data-git-file-folder>
+          <bdi dir="ltr">
+            {#if crumbs.length === 0}
+              {visibleText(folder)}
+            {:else}
+              {#each crumbs as crumb, i (crumb.path)}
+                {#if i > 0}<ChevronRight
+                    size={12}
+                    class="mx-px inline-block align-[-1px] text-faint"
+                    aria-hidden="true"
+                  />{/if}<Pressable
+                  class="rounded-xs px-0.5 text-muted over:text-fg over:underline"
+                  aria-label={t('file.crumb.show', { folder: crumb.name })}
+                  onclick={() => reveal(crumb.path)}
+                  data-file-crumb={crumb.path}
+                >
+                  {visibleText(crumb.name)}
+                </Pressable>
+              {/each}
+            {/if}
+          </bdi>
+        </span>
       {/if}
       <span class="flex-1"></span>
       {#if layouts}
@@ -190,26 +249,57 @@
         />
       {/if}
       <div class="flex shrink-0 items-center gap-1.5">
-        {#if previewed}
+        {#if previewed && !narrow}
           <ChipButton
             label={t('git.diff.preview')}
             onclick={() => tab('preview')}
             data-git-centre="preview"
           />
         {/if}
-        {#if textual && !narrow}
+        {#if textual}
           <ChipButton label={t('git.diff.edit')} onclick={() => tab('edit')} data-git-centre="edit" />
         {/if}
-        {#if textual}
-          <ChipButton label={t('git.diff.blame')} onclick={() => tab('blame')} data-git-centre="blame" />
-        {/if}
-        {#if lines}
-          <ChipToggle
-            label={t('git.diff.history')}
-            pressed={mode === 'history'}
-            onchange={history}
-            data-git-centre="history"
-          />
+        {#if narrow && (previewed || textual || lines)}
+          <!-- A narrow column keeps Edit; the rest is in a menu. -->
+          <Menu.Root kind="action" bind:open={more}>
+            <Menu.Trigger>
+              {#snippet child({ props })}
+                <IconButton
+                  {...props}
+                  label={t('git.diff.more')}
+                  icon={Ellipsis}
+                  active={more || mode === 'history'}
+                  steady
+                  data-git-centre="more"
+                />
+              {/snippet}
+            </Menu.Trigger>
+            <Menu.Content align="end" label={t('git.diff.more')}>
+              {#if previewed}
+                <Menu.Item onselect={() => tab('preview')}>{t('git.diff.preview')}</Menu.Item>
+              {/if}
+              {#if textual}
+                <Menu.Item onselect={() => tab('blame')}>{t('git.diff.blame')}</Menu.Item>
+              {/if}
+              {#if lines}
+                <Menu.Toggle checked={mode === 'history'} onchange={history}>
+                  {t('git.diff.history')}
+                </Menu.Toggle>
+              {/if}
+            </Menu.Content>
+          </Menu.Root>
+        {:else}
+          {#if textual}
+            <ChipButton label={t('git.diff.blame')} onclick={() => tab('blame')} data-git-centre="blame" />
+          {/if}
+          {#if lines}
+            <ChipToggle
+              label={t('git.diff.history')}
+              pressed={mode === 'history'}
+              onchange={history}
+              data-git-centre="history"
+            />
+          {/if}
         {/if}
       </div>
       <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />

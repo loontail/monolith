@@ -62,10 +62,18 @@ const PLUS_GIT = {
 
 // ---- A strip with more tabs than fit ----
 
-const PROJECTS = ['atlas', 'billing-api', 'web-admin', 'loontail-launcher'];
-const FILES = ['crates/pty/src/lib.rs', 'crates/runtime/src/session.rs', 'README.md', 'Cargo.toml'];
+// One project's: another project's tab would bring that project's tabs.
+const FILES = [
+  'crates/pty/src/lib.rs',
+  'crates/runtime/src/session.rs',
+  'crates/runtime/src/lifecycle.rs',
+  'crates/runtime/tests/resize.rs',
+  'crates/bridge/src/hooks.rs',
+  'README.md',
+  'Cargo.toml',
+];
 const MANY = [
-  ...PROJECTS.map((id) => `git=${id}`),
+  'git=atlas',
   ...FILES.map((path) => `file=atlas/${path}`),
   'browser=localhost:5173',
   'browser=localhost:3000',
@@ -261,18 +269,79 @@ export const scenes = {
       'atlas',
     );
   }),
-  // The name and icon of a project: its dialog from the switcher's menu, and from a row's.
+  // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
+  // double click on the name), a chat's title on its tile and on its tab. The text itself takes the
+  // caret at its end, nothing selected; Esc and Enter give the keys back to what started it.
+  'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    const caret = (selector) =>
+      page
+        .locator(selector)
+        .evaluate((el) => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]);
+    const end = (text) => [text, text.length, text.length, true];
+    const switcher = page.locator('[data-side-bar] [data-side-row="project"]');
+    await switcher.click();
+    await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await pause(page, 500);
+    same('the menu’s Rename', await caret('[data-project-name-field]'), end('billing-api'));
+    same(
+      'in the switcher, which shows it',
+      await page.locator('[data-project-head]').getAttribute('data-project-head'),
+      'billing-api',
+    );
+    same('no list, no dialog', await page.locator('[data-project-switch], [data-project-look]').count(), 0);
+    await shot('side-rename-project');
+    await press(page, 'Escape');
+    same('Esc gives the keys to the switcher', await focus(page), 'row project');
+    await press(page, 'F2');
+    await pause(page, 300);
+    same('F2 on the switcher', await caret('[data-project-name-field]'), end('billing-api'));
+    await press(page, 'Escape');
+    await page.locator('[data-project-name]').dblclick();
+    await pause(page, 400);
+    same('a double click on the name', await caret('[data-project-name-field]'), end('billing-api'));
+    same('the list it opened went', await page.locator('[data-project-switch]').count(), 0);
+    await press(page, 'Escape');
+    // A chat's tile: ⋯ › Rename, then Enter.
+    const tile = page.locator('[data-side-list] [data-chat-tile]').first();
+    const id = await tile.getAttribute('data-chat-tile');
+    const title = (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim();
+    await tile.hover();
+    await page.locator(`[data-chat-tile="${id}"] [data-chat-menu]`).click();
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await pause(page, 500);
+    same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
+    await shot('side-rename-chat');
+    await page.keyboard.type(' 2');
+    await press(page, 'Enter');
+    await pause(page, 500);
+    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title} 2`);
+    same('Enter gives the keys back', await focus(page), `row chat:${id}`);
+    // The chat's tab.
+    const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
+    const named = (await head.getAttribute('aria-label')).split(',')[0];
+    await head.dblclick();
+    await pause(page, 300);
+    same('its tab', await caret('[data-tab-strip] [data-chat-title-field]'), end(named));
+    await shot('side-rename-tab');
+    await press(page, 'Escape');
+    same('Esc on the tab', await focus(page), 'tab chat');
+  }),
+  // The icon of a project: its dialog from the switcher's menu, and from a row's.
   'side-look': mock('ref,open:done', async (page) => {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Name and icon…' }).click();
+    await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
   }),
   'side-look-letters': mock('ref,open:done', async (page) => {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Name and icon…' }).click();
+    await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
   }),
   // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
@@ -401,6 +470,31 @@ export const scenes = {
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
     },
   ),
+  // Git of another project, from its row's menu in the switcher's list and from + › Git, opens
+  // among that project's tabs.
+  'tabs-other-git': checked('tabs-other-git', 'ref,open:done,tabs:git=atlas', async (page) => {
+    await pause(page, 900);
+    const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Open Git' }).click();
+    await pause(page, 600);
+    same('its tabs', await tabIds(page), ['new', 'git:billing-api']);
+    // New chat's close mark shows under the pointer while Git is on screen.
+    await page.locator('[data-tab-id="new"]').hover();
+    await page.locator('[data-tab-id="new"] [data-tab-close]').click();
+    await pause(page, 600);
+    same('back to the chat before', await kinds(), ['chat', 'git']);
+    same('with its Git', (await tabIds(page))[1], 'git:atlas');
+    await page.locator('[data-measure="tab-plus"]').click();
+    await pause(page, 300);
+    await page.locator('[data-pick-row][data-value="git"]').click();
+    await pause(page, 300);
+    await page.locator('[data-pick-row][data-value="billing-api"]').click();
+    await pause(page, 600);
+    same('from the + menu', await tabIds(page), ['new', 'git:billing-api']);
+  }),
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),

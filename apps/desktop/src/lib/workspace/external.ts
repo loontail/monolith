@@ -19,12 +19,15 @@ export async function reveal(root: Pick<RootInfo, 'id'>, path: string): Promise<
   return false;
 }
 
-/** Puts `text` on the clipboard (the user's click); an error notice when it is refused. */
+/**
+ * Puts `text` on the clipboard (the user's click) for a menu row, which closes with the click: a
+ * notice says it was copied, or that the clipboard refused. A button that copies is a `CopyButton`.
+ */
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     notices.push('info', i18n.t('paths.copied'));
   } catch {
-    notices.push('error', i18n.t('paths.copyFailed'));
+    notices.push('error', i18n.t('ui.clipboardFailed'));
   }
 }

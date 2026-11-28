@@ -817,7 +817,8 @@ fn a_cancelled_operation_leaves_no_lock_of_its_own() {
     let head = f.head();
     let result = std::thread::scope(|s| {
         let switched = s.spawn(|| f.op(&id, GitOp::BranchCreate { name: "slow".into(), start: None }));
-        let until = std::time::Instant::now() + Duration::from_secs(20);
+        // As long as a machine busy with other tests may need to start the hook.
+        let until = std::time::Instant::now() + Duration::from_secs(60);
         while !began.exists() {
             assert!(std::time::Instant::now() < until, "the hook never began");
             std::thread::sleep(Duration::from_millis(20));

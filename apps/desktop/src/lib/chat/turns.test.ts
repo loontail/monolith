@@ -401,7 +401,10 @@ describe('a running turn', () => {
     ]);
     // The line says what the turn took; its steps stand on one line, which runs past the text.
     expect(merged.find((r) => r.kind === 'work')).toMatchObject({
-      spent: { durationMs: 72_000, tokens: 30 },
+      spent: {
+        durationMs: 72_000,
+        usage: { input: 10, output: 20, cacheRead: 0, cacheWrite: 0, thinking: 0 },
+      },
     });
     expect(merged.filter((r) => 'first' in r).map((r) => 'first' in r && [r.first, r.last])).toEqual([
       [true, false],
@@ -422,7 +425,7 @@ describe('a running turn', () => {
     const lines = held.filter((r) => r.kind === 'work');
     expect(lines.map((r) => r.kind === 'work' && r.spent)).toEqual([
       null,
-      { durationMs: 72_000, tokens: 30 },
+      { durationMs: 72_000, usage: { input: 10, output: 20, cacheRead: 0, cacheWrite: 0, thinking: 0 } },
     ]);
     expect(shape(rows(t))).toEqual(['user', 'work:worked', 'text', 'foot']);
   });

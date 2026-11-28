@@ -18,7 +18,6 @@
     later = false,
     tone,
     chevron = false,
-    compact = false,
     held = false,
     cut = $bindable(false),
     pressed,
@@ -59,7 +58,7 @@
   class={cn(
     'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md text-label leading-none whitespace-nowrap surface-card transition-colors select-none over:veil-hover over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg',
     toggle ? 'text-muted aria-pressed:bg-selected aria-pressed:text-fg' : 'text-nav',
-    toggle && compact ? 'px-2.5' : toggle ? 'pr-[11px] pl-2.5' : 'pr-[9px] pl-2.5',
+    toggle ? 'pr-[11px] pl-2.5' : 'pr-[9px] pl-2.5',
     tone === 'attention' && 'plate-attention',
     className,
   )}
@@ -71,10 +70,7 @@
       <span class={cn('ring size-2 shrink-0 rounded-full', held && 'held')} aria-hidden="true"></span>
     {/if}
   {/if}
-  <span
-    class={cn('min-w-0 truncate leading-normal', toggle && compact && 'sr-only')}
-    {@attach watch((v) => (nameCut = v))}
-  >
+  <span class="min-w-0 truncate leading-normal" {@attach watch((v) => (nameCut = v))}>
     {@render children?.()}
   </span>
   {#if detail}

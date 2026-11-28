@@ -1,8 +1,13 @@
 // DEV ONLY. The registry of the dev mocks: each area file (mocks/<area>.ts) adds
 // its flags, its fixtures and seeded histories, and the runtime or data-API methods of its
-// part of the app; index.ts lists the areas once. Work that changes an IPC signature or an
-// event payload fixes it here first ("contract first"), so the UI side builds
-// against its area's mocks.
+// part of the app; index.ts lists the areas once.
+//
+// Real data first: an event the mocks send has the shape a real recording has
+// (fixtures/claude/<newest>/events/shapes.json, written by the adapter's event_shapes test). A
+// field the UI reads is in that file, or in conformance.test.ts's MOCK_ONLY with why no
+// recording has it ("no real sample yet": the capture scenario that will give one, or Monolith's
+// own: the file that makes it); conformance.test.ts fails otherwise. A change of an IPC
+// signature or a payload changes the mocks with it.
 
 import type { Api } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';

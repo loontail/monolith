@@ -13,5 +13,8 @@ export const attachments = area(['attachment.'], {
   // The chat's media viewer: every picture of the chat, and what can be done with the one shown.
   'attachment.viewer': 'Images of the chat',
   'attachment.copy': 'Copy image',
+  'attachment.saveAs': 'Save as…',
+  'attachment.saved': 'Saved',
+  'attachment.saveFailed': 'The image could not be saved',
   'attachment.showInFiles': 'Show in the Files panel',
 });

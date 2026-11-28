@@ -5,6 +5,46 @@ use super::*;
 
 /// The largest replay one attach sends (per phase).
 const REPLAY_LIMIT: u32 = 100_000;
+/// Tasks whose latest progress a chat keeps for a re-attach at most.
+const MAX_KEPT_PROGRESS: usize = 64;
+
+/// The latest `taskProgress` of each task still running, by task id, in memory. Progress is
+/// transient and never stored, so a view that attaches again (a reload) gets these with the
+/// history instead of waiting for the task's next frame: a workflow's phases with how they
+/// stand, an agent's tokens. A task's entry goes with its end, all of them with the process.
+#[derive(Default)]
+pub(crate) struct KeptProgress {
+    by_task: HashMap<String, Event>,
+}
+
+impl KeptProgress {
+    pub(super) fn note(&mut self, e: &Event) {
+        let task = || e.payload["taskId"].as_str().filter(|t| !t.is_empty()).map(str::to_string);
+        match &e.kind {
+            EventKind::TaskProgress => {
+                if let Some(task) = task()
+                    && (self.by_task.contains_key(&task) || self.by_task.len() < MAX_KEPT_PROGRESS)
+                {
+                    self.by_task.insert(task, e.clone());
+                }
+            }
+            EventKind::TaskEnded => {
+                if let Some(task) = task() {
+                    self.by_task.remove(&task);
+                }
+            }
+            EventKind::ProcessExited => self.by_task.clear(),
+            _ => {}
+        }
+    }
+
+    /// Oldest first.
+    pub(super) fn all(&self) -> Vec<Event> {
+        let mut all: Vec<Event> = self.by_task.values().cloned().collect();
+        all.sort_by_key(|e| e.ts);
+        all
+    }
+}
 
 /// The end of a replay on the timeline channel (`session_attach_events`): what
 /// the view applies only once the stored events are in, with the chat's bypass opt-in
@@ -34,17 +74,19 @@ fn send_stored(on_events: &Channel<Vec<Event>>, events: &[Event], after: u64) ->
 }
 
 /// Re-attaches the timeline after a UI reload or an app restart: stored events after
-/// `after_seq`, then a `replayDone { lastSeq, running, options }` marker, then live ones
-/// (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
-/// and closed chats; a chat opened later in this run (its first send) takes this channel.
+/// `after_seq`, the latest `taskProgress` of each task still running (`seq` 0), then a
+/// `replayDone { lastSeq, running, options }` marker, then live ones (dedupe by `seq`; other
+/// transient events are live only and carry `seq` 0). Works for open and closed chats; a
+/// chat opened later in this run (its first send) takes this channel.
 /// True while the chat's process runs.
 ///
 /// Two phases: the bulk of the history is read and sent without holding up the
 /// chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
-/// meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
-/// during the catch-up waits for the lock and follows the replay instead of overtaking it;
-/// events the replay already holds come again and the view drops them by `seq`. No live
-/// event, transient ones included, reaches this channel before `replayDone`.
+/// meanwhile), the kept progress, `replayDone`, and the switch to this channel. A batch the
+/// pipeline stores during the catch-up waits for the lock and follows the replay instead of
+/// overtaking it; events the replay already holds come again and the view drops them by `seq`
+/// (a progress frame that comes again only repeats the same counts). No live event, transient
+/// ones included, reaches this channel before `replayDone`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_attach_events(
@@ -67,6 +109,12 @@ pub async fn session_attach_events(
             let mut timeline = lock(&live.timeline);
             let rest = rt.db()?.events_after(&id, last, REPLAY_LIMIT)?;
             let last = send_stored(&on_events, &rest, last);
+            // Progress is never stored: the latest of each running task comes with the
+            // history, so a workflow shows how its phases stand before its next frame.
+            let progress = live.kept_progress();
+            if !progress.is_empty() {
+                let _ = on_events.send(progress);
+            }
             let running = live.chat.is_running();
             let _ = on_events.send(vec![replay_done(&id, last, running, &options, bypass)]);
             *timeline = Some(on_events.clone());
@@ -90,4 +138,43 @@ pub async fn session_attach_events(
     .await
     .map_err(CommandError::join)??;
     Ok(running)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn event(kind: EventKind, ts: i64, payload: serde_json::Value) -> Event {
+        Event::new(SessionId::new("s1"), Timestamp(ts), kind, monolith_core::EventSource::Stream, payload)
+    }
+
+    /// A reload during a workflow: the run's latest phases come with the history; an ended task's
+    /// and those of an ended process do not.
+    #[test]
+    fn the_latest_progress_of_each_running_task_is_kept_for_a_reattach() {
+        let mut kept = KeptProgress::default();
+        let phases = |n: u64| json!({ "phases": [{ "index": 1, "title": "Audit", "agents": { "running": n } }] });
+        kept.note(&event(EventKind::TaskProgress, 1, json!({ "taskId": "w1", "workflow": phases(1) })));
+        kept.note(&event(EventKind::TaskProgress, 2, json!({ "taskId": "a1", "usage": { "tokens": 5 } })));
+        kept.note(&event(EventKind::TaskProgress, 3, json!({ "taskId": "w1", "workflow": phases(3) })));
+        kept.note(&event(EventKind::AgentText, 4, json!({ "taskId": "w1" })));
+        let all = kept.all();
+        let tasks: Vec<Option<&str>> = all.iter().map(|e| e.payload["taskId"].as_str()).collect();
+        assert_eq!(tasks, [Some("a1"), Some("w1")]);
+        assert_eq!(all[1].payload["workflow"]["phases"][0]["agents"]["running"], 3, "the latest frame");
+        assert!(all.iter().all(|e| e.seq == 0), "transient, as live");
+        kept.note(&event(EventKind::TaskEnded, 5, json!({ "taskId": "a1", "status": "completed" })));
+        assert_eq!(kept.all().len(), 1);
+        kept.note(&event(EventKind::ProcessExited, 6, json!({})));
+        assert!(kept.all().is_empty());
+        // Bounded: a task past the bound is not kept, one already kept still follows.
+        for i in 0..MAX_KEPT_PROGRESS + 5 {
+            kept.note(&event(EventKind::TaskProgress, 10, json!({ "taskId": format!("t{i}") })));
+        }
+        assert_eq!(kept.all().len(), MAX_KEPT_PROGRESS);
+        kept.note(&event(EventKind::TaskProgress, 11, json!({ "taskId": "t0", "summary": "later" })));
+        assert!(kept.all().iter().any(|e| e.payload["summary"] == "later"));
+    }
 }

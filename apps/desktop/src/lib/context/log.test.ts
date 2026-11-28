@@ -151,7 +151,7 @@ const FIXTURE = (): SessionEvent[] => [
     source: 'monolith',
     code: 'chatEvicted',
   }),
-  // Restarts the conversation tells of as lines of its own: not lines here.
+  // Restarts: why the process ends is said here, the conversation says approvals are asked again.
   ev('notification', {
     message: 'Claude Code restarts with the changed tools.',
     level: 'notice',
@@ -211,6 +211,8 @@ describe('the Log (2.6)', () => {
       ['session', 'Permissions Ask first', 'fg'],
       ['session', 'issue-tracker off in this chat', 'fg'],
       ['session', 'Stopped to make room for another chat', 'attention'],
+      ['session', 'Restarting with the changed tools', 'fg'],
+      ['session', 'Restarting with the new Bypass permissions choice', 'fg'],
       ['session', 'Ended, exit code 3', 'error'],
       ['session', 'Resumed, Claude Code 2.1.330', 'fg'],
       ['file', 'Read CLAUDE.md, 1.8k tokens', 'fg'],

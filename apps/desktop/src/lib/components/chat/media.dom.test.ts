@@ -1,12 +1,17 @@
 // A chat's media viewer in a page: it is drawn only where a place of the chat can draw it, a Markdown
-// image the chat's list does not hold opens all the same, a stored picture's kept original shows in
-// Explorer, and the viewer closes when the picture it shows leaves the chat.
+// image the chat's list does not hold opens all the same, a kept original (a tool's screenshot, a
+// pasted image once the runtime stored it) can be saved and shown in Explorer, and the viewer closes
+// when the picture it shows leaves the chat.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
-import { markdownKey, storedKey } from '$lib/chat/media';
+import { chatEvent, type ChatEvent } from '$lib/chat/events';
+import { localKey, markdownKey, storedKey } from '$lib/chat/media';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
+import { notConnected, useRuntime } from '$lib/runtime';
+import type { Result } from '$lib/runtime/types';
+import { notices } from '$lib/stores';
 import { useWorkspace, workspaceBindings } from '$lib/workspace';
 import type { Resolved } from '$lib/workspace/links';
 import ChatMedia from './ChatMedia.svelte';
@@ -59,7 +64,46 @@ afterEach(async () => {
   mediaViewer.close();
   await cleanup();
   useWorkspace(workspaceBindings);
+  useRuntime(notConnected);
 });
+
+const HASH = 'ab'.repeat(32);
+const attachmentsRoot = { ...root, id: 'att', kind: 'attachments', path: 'C:\\data\\att' } as RootInfo;
+
+/** A workspace where the chat's stored originals are kept; what opens elsewhere is written down. */
+function keptOriginals(): string[] {
+  const opened: string[] = [];
+  useWorkspace({
+    ...workspaceBindings,
+    wsRoots: async () => ({ status: 'ok', data: [root, attachmentsRoot] }),
+    fsStat: async (_root, paths) => ({
+      status: 'ok',
+      data: paths.map(() => ({ stat: { kind: 'image', size: 10 } as never, error: null })),
+    }),
+    fsReveal: async (rootId, path) => {
+      opened.push(`${rootId}:${path}`);
+      return { status: 'ok', data: null };
+    },
+  });
+  return opened;
+}
+
+/** A runtime whose Save as picks the suggested name; what it was asked is written down. */
+function savesAs(): string[] {
+  const asked: string[] = [];
+  useRuntime({
+    ...notConnected,
+    available: true,
+    sessions: {
+      ...notConnected.sessions,
+      saveImage: async (sessionId, hash, name): Promise<Result<string | null>> => {
+        asked.push(`${sessionId}/${hash}/${name}`);
+        return { status: 'ok', data: `C:\\Users\\<user>\\Pictures\\${name}` };
+      },
+    },
+  });
+  return asked;
+}
 
 describe('a chat’s media viewer', () => {
   it('is drawn only where a place of the chat can draw it, and closes with it', async () => {
@@ -90,32 +134,65 @@ describe('a chat’s media viewer', () => {
     );
   });
 
-  it('a stored picture whose original is kept can be shown in Explorer, on the click', async () => {
-    const hash = 'ab'.repeat(32);
-    const opened: string[] = [];
-    const attachments = { ...root, id: 'att', kind: 'attachments', path: 'C:\\data\\att' } as RootInfo;
-    useWorkspace({
-      ...workspaceBindings,
-      wsRoots: async () => ({ status: 'ok', data: [root, attachments] }),
-      fsStat: async (_root, paths) => ({
-        status: 'ok',
-        data: paths.map(() => ({ stat: { kind: 'image', size: 10 } as never, error: null })),
-      }),
-      fsReveal: async (rootId, path) => {
-        opened.push(`${rootId}:${path}`);
-        return { status: 'ok', data: null };
-      },
-    });
+  it('a stored picture whose original is kept can be saved and shown in Explorer, on the click', async () => {
+    const opened = keptOriginals();
+    const asked = savesAs();
     const timeline = chatMedia();
-    const image = { sessionId: 's-kept', hash, mediaType: 'image/png', width: 4, height: 3 };
+    const image = { sessionId: 's-kept', hash: HASH, mediaType: 'image/png', width: 4, height: 3 };
     timeline.addLocal('look', [
       { kind: 'image', name: 'shot.png', mediaType: 'image/png', url: null, image },
     ]);
-    mediaViewer.show('c1', storedKey(hash));
+    mediaViewer.show('c1', storedKey(HASH));
     await settle();
     expect(opened).toEqual([]);
     await click($('[data-media-explorer]'));
-    expect(opened).toEqual([`att:${hash}`]);
+    expect(opened).toEqual([`att:${HASH}`]);
+    // Save as: the runtime's save dialog, the image's own name suggested; then a notice.
+    expect(asked).toEqual([]);
+    await click($('[data-media-save]'));
+    await settle();
+    expect(asked).toEqual([`s-kept/${HASH}/shot.png`]);
+    expect(notices.items.at(-1)).toMatchObject({
+      kind: 'info',
+      text: 'Saved',
+      action: { label: 'Show in Explorer' },
+    });
+  });
+
+  it('a pasted image can be saved once the runtime took its message and kept the original', async () => {
+    keptOriginals();
+    const asked = savesAs();
+    const timeline = chatMedia();
+    const url = 'data:image/png;base64,AA==';
+    timeline.addLocal('look', [{ kind: 'image', name: 'paste.png', mediaType: 'image/png', url }]);
+    mediaViewer.show('c1', localKey(url));
+    await settle();
+    // Not taken yet: nothing is kept to save.
+    expect(document.querySelector('[data-media-save]')).toBeNull();
+    mediaViewer.close();
+    await settle();
+    const confirmed = chatEvent({
+      seq: 1,
+      ts: 1,
+      sessionId: 's-paste',
+      turnId: null,
+      itemId: 'u1',
+      kind: { type: 'userPrompt' },
+      payload: {
+        text: 'look',
+        attachments: [{ kind: 'image', name: 'paste.png', mediaType: 'image/png', hash: HASH, stored: true }],
+      },
+      source: 'stream',
+      raw: null,
+    }) as ChatEvent;
+    timeline.apply([confirmed]);
+    // The bubble keeps its preview (and its key); the original the runtime stored is there to save.
+    mediaViewer.show('c1', localKey(url));
+    await settle();
+    await click($('[data-media-save]'));
+    await settle();
+    expect(asked).toEqual([`s-paste/${HASH}/paste.png`]);
+    expect($('[data-media-explorer]')).toBeTruthy();
   });
 
   it('closes when the picture it shows leaves the chat', async () => {

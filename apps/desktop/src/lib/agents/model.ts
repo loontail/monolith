@@ -363,7 +363,8 @@ export function agentsView(source: AgentsSource): AgentsView {
       startedAt: task.startedAt,
       endedAt: running ? null : task.endedAt,
       durationMs: running ? null : final?.durationMs || facts?.durationMs || null,
-      prompt: str(input?.prompt) ?? task.prompt,
+      // A workflow's `task_started.prompt` is its whole script (2.1.331): never what it was asked.
+      prompt: kind === 'workflow' ? null : (str(input?.prompt) ?? task.prompt),
       report: running
         ? null
         : task.report
