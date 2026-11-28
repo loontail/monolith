@@ -17,7 +17,7 @@
     Spinner,
     Tip,
   } from '$lib/components/ui';
-  import { Bot, FileText } from '$lib/components/ui/icons';
+  import { Bot } from '$lib/components/ui/icons';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { isEffort, modelLabel } from '$lib/chat/models';
   import { effortGap } from '$lib/chat/usage';
@@ -362,8 +362,7 @@
         <ItemRow
           {...props}
           size="compact"
-          icon={FileText}
-          iconSize={14}
+          file={{ name: item.name }}
           title={item.name}
           source={item.source ?? undefined}
           onclick={() => void openFile(item.path)}

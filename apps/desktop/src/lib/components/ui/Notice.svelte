@@ -33,7 +33,7 @@
   {...rest}
 >
   <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-[11px]">
-    <Icon size={17} class={cn('shrink-0', toneText[tone])} />
+    <Icon size={18} class={cn('shrink-0', toneText[tone])} />
     <span class="min-w-0 flex-1 wrap-anywhere">{@render children()}</span>
   </div>
   {#if action || actions || onclose}

@@ -90,7 +90,7 @@
         </KeyValueRow>
       {/if}
       <KeyValueRow name={t('git.details.hash')}>
-        {#if hash.on}<Check size={13} class="text-muted" />{/if}
+        {#if hash.on}<Check size={14} class="text-muted" />{/if}
         <Tip text={t('git.details.copyHash')}>
           {#snippet children({ props })}
             <Pressable

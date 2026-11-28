@@ -17,8 +17,8 @@
           value: 'text-row',
         },
         compact: { root: 'h-[38px] gap-[11px] px-[13px]', value: 'text-label' },
-        /** A row of a list in a popover (webi, webn): as compact, 13 px, its icon and words as drawn. */
-        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label', icon: 'w-[15px]' },
+        /** A row of a list in a popover (webi, webn): as compact, 13 px, its words as drawn. */
+        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label' },
       },
     },
   });
@@ -28,7 +28,7 @@
   // A thing in a card: a mark or an icon, its name over a second line, and at the right a value, a
   // status or a chevron.
   import { cn } from '$lib/utils';
-  import { ChevronDown, ChevronRight } from './icons';
+  import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import RadioItem from './RadioItem.svelte';
   import RadioMark from './RadioMark.svelte';
   import RowFrame from './RowFrame.svelte';
@@ -42,7 +42,8 @@
     size,
     mark,
     icon: Icon,
-    iconSize = 15,
+    iconSize = 16,
+    file,
     leading,
     title,
     mono = false,
@@ -90,6 +91,8 @@
     <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
   {:else if mark}
     <StateMark state={mark} />
+  {:else if file}
+    <span class={s.icon()}><FileTypeIcon name={file.name} folder={file.folder} /></span>
   {:else if Icon}
     <span class={s.icon()}><Icon size={iconSize} /></span>
   {/if}

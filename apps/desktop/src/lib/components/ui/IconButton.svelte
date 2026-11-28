@@ -26,7 +26,7 @@
     defaultVariants: { size: 'md', variant: 'ghost', steady: false },
   });
 
-  const ICON = { xs: 13, sm: 15, md: 17, lg: 16 } as const;
+  const ICON = { xs: 14, sm: 16, md: 18, lg: 16 } as const;
 </script>
 
 <script lang="ts">

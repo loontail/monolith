@@ -2,7 +2,6 @@
   // The `@` list: files and folders of the chat's folder that
   // match the word after the `@`. A pick writes `@path` into the box; a folder's goes into it.
   import { PickList, type PickControl } from '$lib/components/ui';
-  import { File, Folder } from '$lib/components/ui/icons';
   import { matchRanges } from '$lib/chat/composer';
   import type { MentionItem } from '$lib/chat/mentionSource';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -49,7 +48,7 @@
           label={p.name}
           match={matchRanges(p.name, word)}
           path={p.folder || undefined}
-          icon={item.isDir ? Folder : File}
+          file={{ name: p.name, folder: item.isDir }}
           onselect={() => onpick(item)}
         />
       {/each}

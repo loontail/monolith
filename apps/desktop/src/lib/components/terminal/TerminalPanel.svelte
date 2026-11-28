@@ -197,7 +197,7 @@
     <IconButton
       label={t('shell.terminal.new')}
       icon={Plus}
-      iconSize={15}
+      iconSize={16}
       why={panel.noShell ? t('shell.terminal.noShell') : undefined}
       onclick={newTerminal}
       data-terminal-new
@@ -207,7 +207,7 @@
       label={t('shell.terminal.close')}
       keys={keymap.caps('terminal')}
       icon={X}
-      iconSize={15}
+      iconSize={16}
       onclick={() => layout.setTerminal(false)}
       data-terminal-hide
     />

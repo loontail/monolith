@@ -3,7 +3,7 @@
   // token: names come from repositories, folders and pages.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
-  import { ChevronRight } from './icons';
+  import { ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
   import { pickOf } from './pick.svelte';
   import { fullText } from './text';
@@ -19,6 +19,7 @@
     sub,
     icon: Icon,
     iconSize = 16,
+    file,
     leading,
     right,
     more = false,
@@ -63,6 +64,8 @@
 >
   {#if leading}
     <span class="flex shrink-0 text-muted">{@render leading()}</span>
+  {:else if file}
+    <FileTypeIcon name={file.name} folder={file.folder} />
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}

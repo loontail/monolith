@@ -26,7 +26,7 @@
     onclick={() => ui.toggleExpanded(project.id)}
     data-side-row={projectRow(project.id)}
   >
-    <Chevron size={13} class="shrink-0 text-muted" />
+    <Chevron size={14} class="shrink-0 text-muted" />
     <span
       class={cn(
         'min-w-0 truncate underline-offset-3 group-hover/project:underline',

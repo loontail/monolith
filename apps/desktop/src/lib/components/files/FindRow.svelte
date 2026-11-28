@@ -4,7 +4,15 @@
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
   import { visibleText } from '$lib/cards/visibleText';
   import { Button, IconButton, StatusLetter, Tip } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, File, Lock, Replace, ReplaceAll, X } from '$lib/components/ui/icons';
+  import {
+    ChevronDown,
+    ChevronRight,
+    FileTypeIcon,
+    Lock,
+    Replace,
+    ReplaceAll,
+    X,
+  } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import type { Blocked } from '$lib/workspace/find/plan';
@@ -110,7 +118,7 @@
     <Tip text={t(LOCK[blocked])}>
       {#snippet children({ props })}
         <span {...props} class="grid shrink-0 place-items-center text-faint" data-find-lock={blocked}>
-          <Lock size={13} />
+          <Lock size={14} />
         </span>
       {/snippet}
     </Tip>
@@ -124,7 +132,7 @@
 {:else if row.kind === 'name'}
   {@const parts = splitPath(row.item.path)}
   <div class="flex h-7 items-center gap-[9px] pr-2 pl-2 text-row text-nav" data-find-name={row.item.path}>
-    <File size={15} class="shrink-0" />
+    <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate">
       {#each nameParts(parts.name, row.item.positions, parts.dir.length) as part, i (i)}
         {#if part.hit}<span class="font-semibold text-fg">{visibleText(part.text)}</span>{:else}{visibleText(
@@ -141,8 +149,8 @@
   {@const parts = splitPath(row.file.path)}
   {@const Chevron = row.open ? ChevronDown : ChevronRight}
   <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
-    <Chevron size={13} class="shrink-0 text-muted" />
-    <File size={15} class="shrink-0" />
+    <Chevron size={14} class="shrink-0 text-muted" />
+    <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {@render folder(parts.dir)}
     {@render lock()}

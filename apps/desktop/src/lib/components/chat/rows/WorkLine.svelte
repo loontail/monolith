@@ -37,7 +37,7 @@
 </script>
 
 {#snippet words()}
-  <Check size={15} class="shrink-0" />
+  <Check size={16} class="shrink-0" />
   <span class="min-w-0 truncate">{says}</span>
 {/snippet}
 

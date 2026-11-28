@@ -67,7 +67,7 @@
             aria-current={undefined}
             tabindex={open ? 0 : -1}
             icon={entry.icon}
-            iconSize={15}
+            iconSize={16}
             label={t(entry.label)}
             selected={open}
             data-section={entry.id}

@@ -91,7 +91,7 @@
       {/if}
       <IconButton
         icon={X}
-        iconSize={15}
+        iconSize={16}
         label={t('permissions.remove', { rule: words })}
         busy={item.busy}
         why={row.locked ? t('tools.locked') : undefined}

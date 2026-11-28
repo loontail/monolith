@@ -184,7 +184,7 @@
               aria-label="{label}: {now.label}"
               data-master-current
             >
-              {#snippet trailing()}<ChevronDown size={13} class="shrink-0" />{/snippet}
+              {#snippet trailing()}<ChevronDown size={14} class="shrink-0" />{/snippet}
             </MasterRow>
           {/snippet}
         </Popover.Trigger>

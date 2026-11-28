@@ -72,7 +72,7 @@
           aria-controls={open ? `${id}-card` : undefined}
           onclick={turn}
         >
-          <Chevron size={13} class="-ml-0.5 shrink-0" />
+          <Chevron size={14} class="-ml-0.5 shrink-0" />
           <span {id} class={s.name()} use:fullText>{label}</span>
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>

@@ -60,7 +60,7 @@
     standing={scheduleWhen(node, t, (ts) => formatMoment(ts))}
     {onback}
   >
-    {#snippet mark()}<span class="grid w-4 shrink-0 place-items-center"><Clock size={15} /></span>{/snippet}
+    {#snippet mark()}<span class="grid w-4 shrink-0 place-items-center"><Clock size={16} /></span>{/snippet}
   </ViewHead>
 
   <CardList label={t('agents.card.schedule')} data-agent-facts>

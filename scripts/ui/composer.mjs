@@ -22,15 +22,18 @@ import { checkComposer } from './sizes.mjs';
 // ---- The reference ----
 
 const SEND = { send: { w: 32, h: 32, radius: 8 } };
-/** New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page too). */
+/**
+ * New chat: the box of 760 x 120 and its chips as drawn (a hidden chat's composer is on the page
+ * too), each chip a pixel wider than drawn for its icon of 16 px (the icons' even sizes).
+ */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
   'the New chat box': { at: `${IN_NEW} [data-measure="composer"]`, w: 760, h: 120, radius: 8 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 8 },
-  'project-chip': { w: 83, h: 30, text: true },
-  'the model chip': { at: `${IN_NEW} [data-chip="model"]`, w: 108.5, h: 30, text: true },
-  'the mode chip': { at: `${IN_NEW} [data-chip="mode"]`, w: 104.7, h: 30, text: true },
-  'the effort chip': { at: `${IN_NEW} [data-chip="effort"]`, w: 102.6, h: 30, text: true },
+  'project-chip': { w: 84, h: 30, text: true },
+  'the model chip': { at: `${IN_NEW} [data-chip="model"]`, w: 109.5, h: 30, text: true },
+  'the mode chip': { at: `${IN_NEW} [data-chip="mode"]`, w: 105.7, h: 30, text: true },
+  'the effort chip': { at: `${IN_NEW} [data-chip="effort"]`, w: 103.6, h: 30, text: true },
 };
 /** A chat's box of 700 x 90; Stop beside Send while a turn runs. */
 const CHAT = { ...SEND, composer: { w: 700, h: 90, radius: 8 } };

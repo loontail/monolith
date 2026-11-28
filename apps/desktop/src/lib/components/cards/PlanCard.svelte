@@ -146,7 +146,7 @@
       ></div>
     </div>
     <div class="flex min-h-[26px] items-center gap-[9px] text-muted group-hover/plan:text-fg">
-      <ClipboardList size={15} class="shrink-0" />
+      <ClipboardList size={16} class="shrink-0" />
       <span>{t('card.plan.open')}</span>
       <ChevronRight size={14} class="shrink-0" />
     </div>

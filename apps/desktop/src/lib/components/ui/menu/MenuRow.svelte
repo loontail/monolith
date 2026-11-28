@@ -3,7 +3,7 @@
   // the right a state mark, the check of what is picked, keys, or the way to a next step.
   import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';
-  import { Check, ChevronRight } from '../icons';
+  import { Check, ChevronRight, FileTypeIcon } from '../icons';
   import Spinner from '../Spinner.svelte';
   import StateMark from '../StateMark.svelte';
   import { fullText } from '../text';
@@ -13,6 +13,7 @@
   interface Props {
     icon?: IconComponent;
     iconSize?: number;
+    file?: { name: string; folder?: boolean };
     leading?: Snippet;
     children: Snippet;
     detail?: string | Snippet;
@@ -28,7 +29,8 @@
 
   let {
     icon: Icon,
-    iconSize = 17,
+    iconSize = 16,
+    file,
     leading,
     children,
     detail,
@@ -50,6 +52,8 @@
   <span class="grid shrink-0 place-items-center" style={Icon ? `width: ${iconSize}px` : undefined}>
     <Spinner />
   </span>
+{:else if file}
+  <FileTypeIcon name={file.name} folder={file.folder} />
 {:else if Icon}
   <Icon size={iconSize} class="shrink-0 text-muted" />
 {/if}

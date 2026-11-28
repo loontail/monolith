@@ -28,7 +28,7 @@
 {#if goal}
   <CardList aria-label={t('goal.title')} data-goal-line>
     <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]">
-      <Target size={15} class="shrink-0 text-muted" />
+      <Target size={16} class="shrink-0 text-muted" />
       <span class="min-w-0 flex-1 truncate select-text"><VisibleText text={goal} /></span>
       <IconButton
         size="sm"

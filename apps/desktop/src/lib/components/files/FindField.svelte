@@ -201,7 +201,7 @@
       />
       <span class="min-w-0 flex-1"></span>
       {#if running}
-        <span class="grid size-[13px] place-items-center" role="status" aria-label={t('find.searching')}>
+        <span class="grid size-3.5 place-items-center" role="status" aria-label={t('find.searching')}>
           <Spinner size={12} />
         </span>
         <IconButton label={t('find.stop')} icon={Stop} size="xs" onclick={() => s.stop()} data-find-stop />

@@ -13,7 +13,7 @@
     StateMark,
     fullText,
   } from '$lib/components/ui';
-  import { File, FileSearch } from '$lib/components/ui/icons';
+  import { FileSearch } from '$lib/components/ui/icons';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markName } from '$lib/attention/marks';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -411,7 +411,7 @@
     {#each shownFiles as file (`${file.row.base}|${file.row.path}`)}
       <PickList.Item
         value={`file:${file.row.base}|${file.row.path}`}
-        icon={File}
+        file={{ name: file.row.name }}
         label={file.row.name}
         match={file.row.match}
         path={file.place || undefined}

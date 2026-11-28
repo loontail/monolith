@@ -52,9 +52,9 @@
 >
   {#snippet leading()}
     <span
-      class={cn('grid shrink-0 place-items-center', bar ? 'size-[17px] text-muted' : 'size-3.5 text-faint')}
+      class={cn('grid shrink-0 place-items-center', bar ? 'size-[18px] text-muted' : 'size-3.5 text-faint')}
     >
-      {#if busy}<Spinner />{:else}<Search size={bar ? 17 : 14} />{/if}
+      {#if busy}<Spinner />{:else}<Search size={bar ? 18 : 14} />{/if}
     </span>
   {/snippet}
   {#snippet trailing()}

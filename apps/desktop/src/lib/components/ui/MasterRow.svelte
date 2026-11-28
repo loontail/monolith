@@ -11,7 +11,7 @@
 
   let {
     icon: Icon,
-    iconSize = 19,
+    iconSize = 20,
     mark,
     leading,
     label,
@@ -48,8 +48,8 @@
 >
   {#if add}
     <!-- The plus is muted, its words are the list's (2.1). -->
-    <span class="grid size-[17px] shrink-0 place-items-center text-muted">
-      {#if busy}<Spinner />{:else}<Plus size={17} />{/if}
+    <span class="grid size-[18px] shrink-0 place-items-center text-muted">
+      {#if busy}<Spinner />{:else}<Plus size={18} />{/if}
     </span>
   {:else if leading}
     <span class="flex shrink-0">{@render leading()}</span>

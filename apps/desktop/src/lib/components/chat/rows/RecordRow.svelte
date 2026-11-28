@@ -39,7 +39,7 @@
 
 {#snippet line(Icon: typeof Check, text: string, title = '')}
   <p class="flex min-h-[26px] items-center gap-[9px] text-muted">
-    <Icon size={15} class="shrink-0" />
+    <Icon size={16} class="shrink-0" />
     <span class="shrink-0">{text}</span>
     {#if title}<span class="min-w-0 truncate text-faint"><VisibleText text={title} /></span>{/if}
   </p>
@@ -54,7 +54,7 @@
         class="flex min-h-[26px] w-full items-center gap-[9px] rounded-sm text-left text-muted over:text-fg"
         onclick={openPlan}
       >
-        <ClipboardList size={15} class="shrink-0" />
+        <ClipboardList size={16} class="shrink-0" />
         <span>{t('record.planApproved')}</span>
         <ChevronRight size={14} class="shrink-0" />
       </Pressable>
@@ -68,7 +68,7 @@
     {/if}
   {:else if record.kind === 'elicitation' && record.outcome === 'waiting'}
     <p class="flex min-h-[26px] items-center gap-[9px] text-muted" data-record-waiting>
-      <span class="grid w-[15px] shrink-0 place-items-center"><Spinner /></span>
+      <span class="grid w-4 shrink-0 place-items-center"><Spinner /></span>
       <span>{t('record.elicitation.waiting', { server: record.server })}</span>
     </p>
   {:else if record.kind === 'elicitation'}

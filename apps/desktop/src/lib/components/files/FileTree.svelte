@@ -727,7 +727,7 @@
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
-        <span class="grid w-[13px] shrink-0 place-items-center"><Spinner size={12} /></span>
+        <span class="grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
       {:else if row.note === 'failed'}
         <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
@@ -800,7 +800,7 @@
               <Tip text={entry.link === 'junction' ? t('files.junction') : t('files.symlink')}>
                 {#snippet children({ props: tip })}
                   <span {...tip} class="grid shrink-0 place-items-center text-faint" data-link-badge>
-                    <Link2 size={13} />
+                    <Link2 size={14} />
                   </span>
                 {/snippet}
               </Tip>

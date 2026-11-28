@@ -11,6 +11,7 @@ import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
 import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
+import { nameOf } from '$lib/workspace/open';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import type { IconComponent } from '$lib/components/ui';
@@ -55,6 +56,8 @@ export interface TabViewProps {
 export interface TabEntry {
   readonly view: Component<TabViewProps>;
   icon(tab: TabRef): IconComponent;
+  /** The name of the file it shows, drawn with its file type's icon in place of `icon`; null: none. */
+  file?(tab: TabRef): string | null;
   /** The right panel can show beside it. */
   readonly panels: boolean;
   /** What happens to its view while another tab shows: kept, kept for the last three, or gone. */
@@ -114,6 +117,7 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     panels: hasPanels('file'),
     keep: 'never',
     title: (tab) => tab.title || untitledName(tab.untitled),
+    file: (tab) => tabTitle(tab),
     tip: filePath,
   },
   doc: {
@@ -144,6 +148,8 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
       return page && browser.asked(page).length > 0 ? 'needsYou' : null;
     },
     title: (tab) => tab.title || browser.title(tab.id) || i18n.t('shell.tab.newPage'),
+    // A local page is its file: an HTML file's icon whatever the page calls itself.
+    file: (tab) => (tab.target ? nameOf(tab.target) : null),
     tip: (tab) => filePath(tab) ?? browser.address(tab.id),
   },
 };

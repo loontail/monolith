@@ -40,7 +40,7 @@
     defaultVariants: { steady: false },
   });
 
-  const ICON = { md: 16, sm: 14, strip: 14, chip: 15 } as const;
+  const ICON = { md: 16, sm: 14, strip: 14, chip: 16 } as const;
 </script>
 
 <script lang="ts">
@@ -68,10 +68,8 @@
     ...rest
   }: ButtonProps = $props();
 
-  // As drawn, the account's chevron (in a chat's header and in a new chat) is a pixel larger.
-  let chevronSize = $derived(
-    size === 'md' || variant === 'quiet' || (size === 'chip' && leading !== undefined) ? 13 : 12,
-  );
+  // Every button's chevron is of one size, the smallest icon beside words.
+  const chevronSize = 12;
 </script>
 
 <Pressable

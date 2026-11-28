@@ -191,13 +191,13 @@
           onclick={toggleSite}
           data-browser-site={site}
         >
-          <Icon size={15} />
+          <Icon size={16} />
         </Pressable>
       {/snippet}
     </Tip>
   {:else}
     <span class="grid h-6 w-[26px] shrink-0 place-items-center text-muted" aria-hidden="true">
-      <Search size={15} />
+      <Search size={16} />
     </span>
   {/if}
 
@@ -278,7 +278,7 @@
           onclick={toggleSite}
           data-browser-blocked={page.blocked.length}
         >
-          <Ban size={15} />
+          <Ban size={16} />
         </Pressable>
       {/snippet}
     </Tip>

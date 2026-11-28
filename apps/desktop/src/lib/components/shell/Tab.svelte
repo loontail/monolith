@@ -3,6 +3,7 @@
   // close mark on the active tab and under the pointer. Unsaved edits show a dot in its place. It is
   // `role="tab"`, so it never drags the window; the strip hears its clicks and keys.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -25,6 +26,7 @@
 
   let entry = $derived(TABS[tab.kind]);
   let Icon = $derived(entry.icon(tab));
+  let file = $derived(entry.file?.(tab) ?? null);
   let mark = $derived(entry.mark?.(tab) ?? null);
   let title = $derived(tabTitle(tab));
   let closable = $derived(layout.closable(tab.id));
@@ -62,11 +64,13 @@
       data-tab-dirty={dirty || undefined}
     >
       <!-- A mark stands in the icon's place and takes its room, so the name stays where it is; an
-           idle chat shows its icon. -->
+           idle chat shows its icon, a file its type's icon. -->
       {#if mark}
-        <StateMark state={mark} class="w-[15px]" />
+        <StateMark state={mark} class="w-4" />
+      {:else if file !== null}
+        <FileTypeIcon name={file} />
       {:else}
-        <Icon size={15} class="shrink-0" />
+        <Icon size={16} class="shrink-0" />
       {/if}
       <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
       {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}

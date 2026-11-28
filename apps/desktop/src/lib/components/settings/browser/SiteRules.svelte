@@ -118,7 +118,7 @@
       </span>
       <IconButton
         icon={X}
-        iconSize={15}
+        iconSize={16}
         label={t('browser.settings.forget')}
         aria-label={t('browser.settings.forgetOf', { feature, host: ruleSite(g.rule.origin) })}
         onclick={() => void forget(g)}

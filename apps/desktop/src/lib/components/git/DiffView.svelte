@@ -698,7 +698,7 @@
                         onclick={() => unfold(row)}
                         data-git-fold={row.count}
                       >
-                        <Maximize2 size={13} />
+                        <Maximize2 size={14} />
                         {row.open ? t('git.diff.hideUnchanged') : t('git.diff.showUnchanged')}
                       </div>
                     </div>

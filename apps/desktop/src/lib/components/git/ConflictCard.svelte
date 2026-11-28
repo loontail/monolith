@@ -64,7 +64,7 @@
         class="flex h-[30px] w-full items-center gap-1.5 border-y border-line px-3.5 text-left text-label text-faint over:bg-hover"
         onclick={() => (base = !base)}
       >
-        {#if base}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+        {#if base}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
         {t('git.conflict.base')}
       </Pressable>
       {#if base}{@render lines(placed.lines.base, null)}{/if}

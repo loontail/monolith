@@ -1,9 +1,11 @@
 <script lang="ts">
-  // A changed file: Git's letter, its name and folder, the lines it gained and lost, and one action.
+  // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
+  // and one action.
   // Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
   // grid's `row` that says whether it is selected and carries the full name, and the button and the
   // action each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
+  import { FileTypeIcon } from './icons';
   import IconButton from './IconButton.svelte';
   import Pressable from './Pressable.svelte';
   import StatusLetter from './StatusLetter.svelte';
@@ -42,6 +44,7 @@
     {onclick}
   >
     <StatusLetter {status} {from} to={name} />
+    <FileTypeIcon {name} />
     <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
       <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
       <span class="min-w-0 flex-[0_1_auto] truncate" use:fullText>{name}</span>
@@ -62,7 +65,7 @@
   <IconButton
     label={a.label}
     icon={a.icon}
-    iconSize={15}
+    iconSize={16}
     tabindex={tab}
     busy={a.busy}
     why={a.why}

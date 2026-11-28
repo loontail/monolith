@@ -5,6 +5,7 @@
   // patch numbers, else the one that holds what it wrote). The numbers are the turn's own patches. A
   // file that is gone says so and opens nothing.
   import { Button, Menu, StatusLetter } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { baseName, relativePath } from '$lib/chat/tools';
   import { firstAdded, firstLine, type TurnFile } from '$lib/chat/turnFiles';
@@ -94,6 +95,7 @@
         <Menu.Item disabled={gone} onselect={() => void show(file, found.get(file.key))}>
           <span class="flex min-w-0 items-center gap-2.5">
             <StatusLetter status={gone ? 'D' : file.created ? 'A' : 'M'} />
+            <FileTypeIcon name={baseName(file.path)} />
             <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
               <span class="min-w-0 truncate">{baseName(file.path)}</span>
               <span class="min-w-0 shrink-[999] truncate text-label text-faint">

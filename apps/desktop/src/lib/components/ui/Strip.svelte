@@ -34,7 +34,7 @@
   {...rest}
 >
   <div class="flex min-w-0 flex-1 basis-[230px] items-center gap-3">
-    <Icon size={17} class={cn('shrink-0', toneText[tone])} />
+    <Icon size={18} class={cn('shrink-0', toneText[tone])} />
     <div id="{id}-text" class="flex min-w-0 flex-1 flex-wrap gap-x-2.5 gap-y-px leading-[1.45] wrap-anywhere">
       {@render children()}
     </div>

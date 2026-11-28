@@ -3,7 +3,7 @@
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AVATAR_COLORS, RING_COLORS } from '$lib/identity';
 import { contrast, parseHex } from '$lib/palette';
 import {
@@ -28,6 +28,7 @@ import {
   type MarkState,
 } from '.';
 import * as icons from './icons';
+import { fileIcons } from './icons/files/load.svelte';
 import { letterWidth } from './letters';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -304,7 +305,8 @@ describe('text and lines', () => {
 });
 
 describe('icons', () => {
-  it.each(Object.entries(icons).filter(([name]) => name !== 'RawIcon'))(
+  const NOT_MARKS = new Set(['RawIcon', 'FileTypeIcon', 'ICON_SIZES']);
+  it.each(Object.entries(icons).filter(([name]) => !NOT_MARKS.has(name)))(
     '%s is drawn and is decoration',
     (name, icon) => {
       const html = show(icon as Component, { size: 17, class: 'shrink-0' });
@@ -316,6 +318,20 @@ describe('icons', () => {
       expect(html, name).toMatch(/<(?:path|circle|rect|line|polyline|polygon|ellipse)\b/);
     },
   );
+
+  it('of a file type is its picture, as decoration, once the icons are in', async () => {
+    await vi.waitFor(() => expect(fileIcons()).not.toBeNull());
+    const html = show(icons.FileTypeIcon, { name: 'main.rs', size: 16, class: 'opacity-50' });
+    expect(tag(html)).toMatchObject({
+      src: '/file-icons/rust.svg',
+      alt: '',
+      width: '16',
+      height: '16',
+      'aria-hidden': 'true',
+      'data-file-icon': 'rust',
+    });
+    expect(tag(html).class).toContain('opacity-50');
+  });
 
   it('the product mark is three faces, named by the word beside it', () => {
     const html = show(BrandMark, { size: 46 });

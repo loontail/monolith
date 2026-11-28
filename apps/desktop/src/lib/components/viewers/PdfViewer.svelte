@@ -329,7 +329,7 @@
             }}
             data-pdf-find
           >
-            {#snippet leading()}<Search size={13} class="text-faint" />{/snippet}
+            {#snippet leading()}<Search size={14} class="text-faint" />{/snippet}
           </Input>
           {#if findText}<BarValue>{findText}</BarValue>{/if}
           <IconButton

@@ -286,7 +286,7 @@
             {...props}
             label={t('shell.tab.all')}
             icon={ChevronDown}
-            iconSize={15}
+            iconSize={16}
             data-tab-overflow
           />
         {/snippet}
@@ -294,7 +294,13 @@
       <Menu.Content align="end" width={260} label={t('shell.tab.all')}>
         <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
           {#each layout.tabs as tab (tab.id)}
-            <Menu.Pick value={tab.id} icon={TABS[tab.kind].icon(tab)} iconSize={15}>
+            {@const file = TABS[tab.kind].file?.(tab) ?? null}
+            <Menu.Pick
+              value={tab.id}
+              icon={TABS[tab.kind].icon(tab)}
+              iconSize={16}
+              file={file !== null ? { name: file } : undefined}
+            >
               {tabTitle(tab)}
             </Menu.Pick>
           {/each}

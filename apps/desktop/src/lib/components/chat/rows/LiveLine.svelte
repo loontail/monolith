@@ -35,7 +35,7 @@
 </script>
 
 {#snippet says()}
-  <span class="grid size-[15px] shrink-0 place-items-center"><Spinner /></span>
+  <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
   <!-- The whole path or command where the line shows a part of it. -->
   <Tip text={words.title !== words.target ? words.title : ''}>
     {#snippet children({ props })}

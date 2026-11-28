@@ -207,7 +207,7 @@
     <Spinner />
   {:else}
     <ChevronRight
-      size={15}
+      size={16}
       class={[
         'shrink-0 text-fg transition-transform motion-reduce:transition-none',
         open && !disabled && 'rotate-90',

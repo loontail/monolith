@@ -19,8 +19,8 @@
   )}
   {...rest}
 >
-  <span class="grid size-[17px] shrink-0 place-items-center">
-    {#if busy}<Spinner />{:else}<Plus size={17} />{/if}
+  <span class="grid size-[18px] shrink-0 place-items-center">
+    {#if busy}<Spinner />{:else}<Plus size={18} />{/if}
   </span>
   <span class="truncate" use:fullText>{label}</span>
 </Pressable>

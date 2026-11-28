@@ -138,7 +138,7 @@
                     onselect={() => pick(() => onworktree(w.id))}
                   >
                     {#snippet leading()}
-                      <span class="flex items-center pl-[26px]"><Branch size={15} /></span>
+                      <span class="flex items-center pl-[26px]"><Branch size={16} /></span>
                     {/snippet}
                     {#snippet right()}
                       {#if worktree?.id === w.id}<Check size={16} class="text-fg" />{/if}

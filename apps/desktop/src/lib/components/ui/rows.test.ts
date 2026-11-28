@@ -3,7 +3,7 @@
 
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AddRow,
   Bar,
@@ -26,7 +26,8 @@ import {
 } from '.';
 import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
-import { Clock, Plus } from './icons';
+import { Clock, Link2, Plus } from './icons';
+import { fileIcons } from './icons/files/load.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -151,8 +152,12 @@ describe('a row', () => {
       show(CardList, { label: hostile, hint: hostile, children }),
       show(Bar, { inset: 'panel', title: hostile, subtitle: hostile }),
     ])
-      // Escaped in text; in an attribute a `<` does nothing.
-      expect(html.replace(/="[^"]*"/g, '')).not.toContain('<img');
+      // Escaped in text; in an attribute a `<` does nothing. The one picture is the type's icon.
+      expect(
+        html
+          .replace(/="[^"]*"/g, '')
+          .replace(/<img src alt width height draggable aria-hidden class data-file-icon\/>/g, ''),
+      ).not.toContain('<img');
   });
 });
 
@@ -175,12 +180,13 @@ describe('an item', () => {
     expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-[38px]', 'px-[13px]', 'py-[9px]']));
     expect(classes(item({ detail: 'x' }))).not.toContain('min-h-[38px]');
     expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-[38px]');
-    // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is.
+    // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is (16).
     expect(classes(item({ size: 'popover' }))).toEqual(
       expect.arrayContaining(['h-[38px]', 'px-3', 'text-row']),
     );
     expect(classes(item({ size: 'popover' }))).not.toContain('px-[13px]');
-    expect(item({ size: 'popover', icon: Clock })).toContain('w-[15px]');
+    expect(item({ size: 'popover', icon: Clock })).toContain('w-4');
+    expect(item({ size: 'popover', icon: Clock })).toContain('width="16"');
     expect(item({ size: 'compact', icon: Clock })).toContain('w-4');
   });
 
@@ -347,6 +353,11 @@ describe('a place', () => {
 });
 
 describe('a tree row', () => {
+  // The icons of types are a chunk of their own: in, every row draws its picture.
+  beforeAll(async () => {
+    await vi.waitFor(() => expect(fileIcons()).not.toBeNull());
+  });
+
   const row = (props: Partial<TreeRowProps>) =>
     show(TreeRow, { depth: 1, kind: 'file', name: 'lib.rs', ...props });
 
@@ -365,18 +376,25 @@ describe('a tree row', () => {
     expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
   });
 
-  it('draws its chevron and its icon in the colour of a row, not of its status', () => {
-    // The chevron's place is the first span; the icon is 15 px.
-    const marks = (html: string) => [classes(html, '<span'), classes(html, 'width="15"')];
-    for (const [chevron, icon] of [
-      marks(row({ kind: 'folder', status: 'M' })),
-      marks(row({ kind: 'folder' })),
-    ]) {
-      expect(chevron).toContain('text-nav');
-      expect(icon).toContain('text-nav');
-    }
-    const [chevron, icon] = marks(row({ kind: 'folder', ignored: true }));
-    expect([chevron, icon].map((c) => c.includes('text-faint'))).toEqual([true, true]);
+  it('draws its chevron in the colour of a row, not of its status, and dims what Git ignores', () => {
+    // The chevron's place is the first span; the icon is its type's picture.
+    const chevron = (html: string) => classes(html, '<span');
+    expect(chevron(row({ kind: 'folder', status: 'M' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder' }))).toContain('text-nav');
+    expect(chevron(row({ kind: 'folder', ignored: true }))).toContain('text-faint');
+    expect(classes(row({ kind: 'folder', ignored: true }), 'data-file-icon')).toContain('opacity-50');
+    expect(classes(row({ kind: 'folder' }), 'data-file-icon')).not.toContain('opacity-50');
+  });
+
+  it('shows the icon of its name, a folder its open one while open', () => {
+    const icon = (html: string) => tag(html, 'data-file-icon')['data-file-icon'];
+    expect(icon(row({ name: 'lib.rs' }))).toBe('rust');
+    expect(icon(row({ kind: 'folder', name: 'src' }))).toBe('folder-src');
+    expect(icon(row({ kind: 'folder', name: 'src', open: true }))).toBe('folder-src-open');
+  });
+
+  it('draws an icon it is given in the colour of a row', () => {
+    expect(classes(row({ icon: Link2, status: 'M' }), 'width="16"')).toContain('text-nav');
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {

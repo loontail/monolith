@@ -3,7 +3,7 @@
   // a branch created or switched, a pull request (its page through the link dialog). Display only: no
   // chip runs anything.
   import { Pressable, Tip } from '$lib/components/ui';
-  import { Branch, GitCommitHorizontal, GitPullRequest, Upload } from '$lib/components/ui/icons';
+  import { ArrowUpFromLine, Branch, GitCommitHorizontal, GitPullRequest } from '$lib/components/ui/icons';
   import type { GitChip } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links as linkDialog } from '$lib/stores';
@@ -14,7 +14,12 @@
 
   const chip =
     'relative inline-flex h-[22px] max-w-40 shrink-0 items-center gap-1 rounded-sm bg-selected px-1.5 text-label text-muted';
-  const icon = { commit: GitCommitHorizontal, push: Upload, branch: Branch, pr: GitPullRequest } as const;
+  const icon = {
+    commit: GitCommitHorizontal,
+    push: ArrowUpFromLine,
+    branch: Branch,
+    pr: GitPullRequest,
+  } as const;
 
   function says(c: GitChip): string {
     if (c.kind === 'commit') return c.sha;
@@ -35,7 +40,7 @@
 {#each chips as c, i (i)}
   {@const Icon = icon[c.kind]}
   {#snippet content()}
-    <Icon size={13} class="shrink-0" />
+    <Icon size={14} class="shrink-0" />
     <span class={['truncate', c.kind === 'commit' && 'font-mono text-caption']}>
       <VisibleText text={says(c)} />
     </span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // An icon of our own, where lucide has no equal: one path in lucide's 24 box, with round ends and
-  // the stroke of every icon (1.6, styles/theme.css). Decoration: its control carries the name.
+  // the stroke of every icon (1.25 px on the screen, styles/theme.css). Decoration: its control
+  // carries the name.
   import { cn } from '$lib/utils';
   import type { IconProps } from './types';
 

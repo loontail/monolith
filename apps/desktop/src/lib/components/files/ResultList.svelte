@@ -20,7 +20,7 @@
     ChevronLeft,
     ChevronRight,
     CircleX,
-    File,
+    FileTypeIcon,
     Info,
     TriangleAlert,
   } from '$lib/components/ui/icons';
@@ -214,7 +214,7 @@
     onclick={onback}
     data-list-back
   >
-    <ChevronLeft size={13} />{t('list.all')}
+    <ChevronLeft size={14} />{t('list.all')}
   </Pressable>
   <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
     <span class="shrink-0">{title}</span>
@@ -234,8 +234,8 @@
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
-    <Chevron size={13} class="shrink-0 text-muted" />
-    <File size={15} class="shrink-0" />
+    <Chevron size={14} class="shrink-0 text-muted" />
+    <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {#if parts.dir}
       <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
@@ -282,12 +282,12 @@
                           <Pressable
                             {...tip}
                             inset
-                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[30px] text-left text-row text-nav over:bg-hover"
+                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[31px] text-left text-row text-nav over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
                             data-problem={item.severity}
                           >
-                            <look.Icon size={15} class={cn('mt-0.5 shrink-0', look.tone)} />
+                            <look.Icon size={16} class={cn('mt-0.5 shrink-0', look.tone)} />
                             <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
                               {visibleText(item.message)}
                             </span>

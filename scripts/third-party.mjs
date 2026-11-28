@@ -2,7 +2,8 @@
 // licenses"): the crates of the app and the relay
 // (`cargo metadata`, the Windows target, without build and development dependencies), the npm
 // packages of the UI and the viewer pages with their fonts (`pnpm licenses`), what the viewer pages
-// carry besides (src-viewers/THIRD-PARTY.md and its licence files), and the bundled console host.
+// carry besides (src-viewers/THIRD-PARTY.md and its licence files), the files the UI serves as they
+// are with their licences (apps/desktop/static, the file-type icons), and the bundled console host.
 // A text several packages share stands once.
 //
 // Usage: node scripts/third-party.mjs [--out <file>] [--pnpm <path>]
@@ -18,6 +19,7 @@ import { runPnpm } from './check-npm-licenses.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const viewers = join(repoRoot, 'apps', 'desktop', 'src-viewers');
+const uiStatic = join(repoRoot, 'apps', 'desktop', 'static');
 /** What of the workspace ships, and for which target (the Tauri CLI names it). */
 const SHIPPED = ['monolith-desktop', 'monolith-relay'];
 const TARGET = process.env.TAURI_ENV_TARGET_TRIPLE || 'x86_64-pc-windows-msvc';
@@ -208,6 +210,8 @@ function main(argv) {
   const dist = join(viewers, 'dist');
   const carried = licenseFilesUnder(dist);
   if (carried.length === 0) throw new Error('the viewer pages are not built (pnpm -C apps/desktop/src-viewers build)');
+  const served = licenseFilesUnder(uiStatic);
+  if (served.length === 0) throw new Error('apps/desktop/static has lost the licence of its file-type icons');
   const { version } = JSON.parse(readFileSync(join(repoRoot, 'apps', 'desktop', 'package.json'), 'utf8'));
   const text = render(
     `Monolith ${version}`,
@@ -215,6 +219,16 @@ function main(argv) {
       { title: 'Programs', entries: [consoleHost(pins)] },
       { title: 'Rust crates', entries: crates },
       { title: 'npm packages', entries: packages },
+      {
+        title: 'Files of the UI',
+        entries: served.map((path) => ({
+          name: relative(uiStatic, path).replaceAll('\\', '/'),
+          version: '',
+          license: '',
+          home: '',
+          texts: [readFileSync(path, 'utf8')],
+        })),
+      },
       {
         title: 'Files of the viewer pages',
         entries: carried.map((path) => ({

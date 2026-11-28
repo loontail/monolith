@@ -111,7 +111,7 @@
           aria-expanded={open}
           onclick={() => (open = !open)}
         >
-          {#if open}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+          {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
           {t('ui.details')}
         </Pressable>
       {/if}
@@ -129,7 +129,7 @@
     <Tip text={line.kind === 'answeredBy' ? visibleText(line.item.text) : ''} lines>
       {#snippet children({ props })}
         <p {...props} class="flex min-h-[26px] items-center gap-[9px] text-muted">
-          <Icon size={line.kind === 'stopped' ? 14 : 15} class="shrink-0" />
+          <Icon size={line.kind === 'stopped' ? 14 : 16} class="shrink-0" />
           <span class="min-w-0 wrap-anywhere">
             {#if line.kind === 'stopped'}
               {t('line.stopped')}

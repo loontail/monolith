@@ -50,7 +50,7 @@
                 role="img"
                 aria-label={t(item.checked ? 'work.taskDone' : 'work.taskOpen')}
               >
-                {#if item.checked}<Check size={11} />{/if}
+                {#if item.checked}<Check size={12} />{/if}
               </span>
             {/if}
             <span class={['min-w-0 flex-1', item.checked && 'text-muted']}>

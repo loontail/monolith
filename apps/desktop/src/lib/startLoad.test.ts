@@ -89,6 +89,13 @@ describe('the start', () => {
     expect(late.filter((m) => start.includes(m))).toEqual([]);
   });
 
+  it('holds neither the table of the file-type icons nor their pictures', () => {
+    expect(start).toContain('lib/components/ui/icons/FileTypeIcon.svelte');
+    expect(
+      start.filter((m) => m.startsWith('lib/components/ui/icons/files/') && !m.endsWith('/load.svelte.ts')),
+    ).toEqual([]);
+  });
+
   it('reads imports as the bundler does', () => {
     expect(
       staticImports(

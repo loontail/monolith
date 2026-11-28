@@ -3,7 +3,7 @@
   // nothing typed it lists the open files, earlier picks, or the folder's own. `name:42` opens at a
   // line; `:42` and `@name` go to a line and to a definition of the file on screen.
   import { PickList } from '$lib/components/ui';
-  import { File, Hash } from '$lib/components/ui/icons';
+  import { Hash } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
@@ -116,7 +116,7 @@
         {#each finder.rows as row (`${row.base}|${row.path}`)}
           <PickList.Item
             value={`${row.base}|${row.path}`}
-            icon={File}
+            file={{ name: row.name }}
             label={row.name}
             match={row.match}
             path={row.folder || undefined}
