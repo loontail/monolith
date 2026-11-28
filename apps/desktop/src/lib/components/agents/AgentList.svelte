@@ -14,6 +14,7 @@
   import {
     agentTime,
     commandTime,
+    commandTitle,
     FINISHED_MAX,
     firstLine,
     nowLine,
@@ -149,8 +150,8 @@
           {@const time = commandTime(node, clock.now)}
           <ItemRow
             mark={AGENT_MARK[node.state]}
-            title={firstLine(node.command)}
-            mono
+            title={commandTitle(node)}
+            mono={node.command !== null}
             value={node.stopping ? t('agents.now.stopping') : time === null ? undefined : formatSpan(time)}
             selected={marked.has(node.key)}
             onclick={() => onopen(node.key)}

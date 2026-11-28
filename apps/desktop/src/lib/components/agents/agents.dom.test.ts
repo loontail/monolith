@@ -69,13 +69,14 @@ function work(id: string): SessionEvent[] {
       toolUseId: 'sh',
       name: 'Bash',
       kind: 'bash',
-      input: { command: 'npm run dev', run_in_background: true },
+      input: { command: 'npm run dev', description: 'Start the dev server', run_in_background: true },
     }),
+    // The CLI names the task by its call's description (b3-background).
     e('taskStarted', {
       taskId: 'b1',
       toolUseId: 'sh',
       kind: 'shell',
-      description: 'npm run dev',
+      description: 'Start the dev server',
       background: true,
     }),
     e('toolCallStarted', {
@@ -101,7 +102,7 @@ function work(id: string): SessionEvent[] {
       tasks: [
         { taskId: 'a1', kind: 'agent', description: 'Trace how a session starts' },
         { taskId: 'a2', kind: 'agent', description: 'Read the manifests', parentTaskId: 'a1' },
-        { taskId: 'b1', kind: 'shell', description: 'npm run dev' },
+        { taskId: 'b1', kind: 'shell', description: 'Start the dev server' },
       ],
       ambient: 0,
     }),
@@ -544,11 +545,36 @@ describe('one agent', () => {
     ui.showAgent(id, 'b1');
     await settle();
     expect(calls).toEqual(['taskOutput:b1:click']);
+    // What it is for, and what it ran, to copy.
+    expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('Start the dev server');
+    expect(text('[data-agent-command] pre')).toBe('npm run dev');
+    expect(document.querySelector('[data-agent-command] button')).not.toBeNull();
     expect(text('[data-agent-output-text]')).toContain('ready in 312 ms');
     expect(text('[data-agent-output-cut]')).toBe('The end of 40 KB');
     expect(text('[data-agent-facts]')).toContain('Stops at');
     await click('[data-agent-stop] button');
     expect(calls).toEqual(['taskOutput:b1:click', 'stopTask:b1']);
+  });
+
+  it('a command whose call the chat never saw goes by what it is for, without a command line', async () => {
+    const { id, emit } = await panel();
+    // A workflow's agent's command: the CLI streams its task, never its call.
+    emit([
+      ev(id, 'taskStarted', {
+        taskId: 'b9',
+        toolUseId: 'toolu_wf_agent',
+        kind: 'shell',
+        description: 'Start Vite dev server on port 5500',
+        background: true,
+      }),
+    ]);
+    await settle();
+    expect(text('[data-agent-row="b9"]')).toContain('Start Vite dev server on port 5500');
+    expect(document.querySelector('[data-agent-row="b9"] .mono')).toBeNull();
+    ui.showAgent(id, 'b9');
+    await settle();
+    expect(text('[data-agent-view="b9"] [data-agent-title]')).toBe('Start Vite dev server on port 5500');
+    expect(document.querySelector('[data-agent-command]')).toBeNull();
   });
 
   it('a schedule asks Claude to cancel it on the click, once', async () => {
