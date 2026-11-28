@@ -14,18 +14,20 @@ export const MOST = 50;
 
 export interface AvatarDeps {
   api: () => Pick<GitApi, 'gitAvatars'>;
-  /** Changes when a host is connected, signed out of or changed. */
-  hosts: () => string;
+  /** Changes when a host is connected, signed out of or changed; null until the profiles are read. */
+  hosts: () => string | null;
 }
 
 const keyOf = (repo: string, email: string) => `${repo}\n${email.trim().toLowerCase()}`;
 
 /** The profiles' hosts as they stand. */
 const hostsNow = () =>
-  gitProfiles.profiles
-    .flatMap((p) => p.hosts.map((h) => `${h.id}:${h.state}:${h.api}`))
-    .sort()
-    .join(' ');
+  gitProfiles.loaded
+    ? gitProfiles.profiles
+        .flatMap((p) => p.hosts.map((h) => `${h.id}:${h.state}:${h.api}`))
+        .sort()
+        .join(' ')
+    : null;
 
 export class Avatars {
   /** By repository and address. */
@@ -52,7 +54,7 @@ export class Avatars {
   /** The author of a row that is drawn, by one of their commits: asked about a moment later. */
   want(repo: string, email: string, commit: string): void {
     const hosts = this.#deps.hosts();
-    if (hosts !== this.#hosts) {
+    if (hosts !== null && hosts !== this.#hosts) {
       // A host was connected or changed: who had no picture is asked about again.
       if (this.#hosts !== null) this.#asked.clear();
       this.#hosts = hosts;

@@ -69,13 +69,18 @@ describe('the authors’ pictures', () => {
 
   it('of an author without one are asked about again once a host is connected', async () => {
     vi.useFakeTimers();
-    let hosts = 'h1:connected:full';
+    // Before the profiles are read, what they say is not known yet: not a change.
+    let hosts: string | null = null;
     const pictures: Record<string, string> = { 'sam@home.example': 'data:image/png;base64,c2Ft' };
     const { api, asked } = host(pictures);
     const avatars = new Avatars({ api: () => api, hosts: () => hosts });
     avatars.want('r', 'sam@home.example', 'a');
     avatars.want('r', 'kim@work.example', 'b');
     await settle();
+    hosts = 'h1:connected:full';
+    avatars.want('r', 'kim@work.example', 'b');
+    await settle();
+    expect(asked).toHaveLength(1);
     hosts = 'h1:connected:full h2:connected:full';
     pictures['kim@work.example'] = 'data:image/png;base64,a2lt';
     avatars.want('r', 'sam@home.example', 'a');
