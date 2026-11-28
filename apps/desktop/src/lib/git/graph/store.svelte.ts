@@ -239,6 +239,11 @@ export class GraphStore {
     }
   }
 
+  /** The read starts from this commit, so reading on comes to it. */
+  startsFrom(id: string): boolean {
+    return this.#tips.includes(id);
+  }
+
   /** The row of a commit, read as far as it stands; -1 when the history does not have it. */
   async ensure(id: string): Promise<number> {
     for (;;) {

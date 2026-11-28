@@ -148,17 +148,23 @@
     if (repo.reveal?.id === id) repo.reveal = null;
   }
 
-  // A stash picked among the names, not here: the graph goes to its row once its commit was read.
-  /** The stash last picked here. */
+  // A stash picked among the names, not here: the graph goes to its row once its commit was read,
+  // once for each pick, not again each time the tab is seen.
+  /** The stash picked last, here or among the names. */
   let picked: string | null = null;
   $effect(() => {
     const { selection } = repo;
     if (selection.kind !== 'stash') picked = null;
-    else if (visible && picked !== selection.oid) untrack(() => void revealStash(selection.oid));
+    else if (visible && picked !== selection.oid) {
+      picked = selection.oid;
+      untrack(() => void revealStash(selection.oid));
+    }
   });
   async function revealStash(oid: string) {
     const base = repo.refs?.stashes.find((s) => s.oid === oid)?.base;
-    if (!base) return;
+    // The graph starts from each stash's commit; one it does not (yet) is not looked for through the
+    // whole history.
+    if (!base || !graph.startsFrom(base)) return;
     await graph.ensure(base);
     await tick();
     const index = graph.indexOf(oid);
