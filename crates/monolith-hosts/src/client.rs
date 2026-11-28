@@ -1,7 +1,8 @@
 //! The one HTTPS client for Git hosts' interfaces (hard constraint 12).
 //!
 //! - HTTPS only, over the system's TLS stack and roots; no cookies, no compression, the user
-//!   agent `Monolith/<version>`, the headers `Accept` and, for a sign-in, `Authorization`.
+//!   agent `Monolith/<version>`, the headers `Accept` and, for a sign-in, `Authorization`. A
+//!   picture is read without a sign-in.
 //! - At most [`MAX_REDIRECTS`] redirects, each to the same host and port: the sign-in goes
 //!   nowhere else.
 //! - [`MAX_BODY`] and [`TIME`] per request; a host of the vendors (`banned_host`) is never asked.
@@ -24,6 +25,8 @@ use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
 pub const MAX_REDIRECTS: usize = 3;
 /// The largest answer read.
 pub const MAX_BODY: u64 = 4 << 20;
+/// The largest picture read.
+pub const MAX_IMAGE: u64 = 512 << 10;
 /// The time one request may take, redirects included.
 pub const TIME: Duration = Duration::from_secs(20);
 
@@ -230,6 +233,17 @@ impl Client {
 
     /// `GET url` as `auth`: the answer of any status but the redirects it follows.
     pub fn get(&self, url: &str, auth: &Auth<'_>) -> Result<Answer, HostError> {
+        self.fetch(url, auth, "application/json", MAX_BODY)
+    }
+
+    /// `GET url` of a picture, without a sign-in: its bytes, at most [`MAX_IMAGE`]. What they are
+    /// is told by the bytes themselves ([`crate::avatars::image_type`]), not by the host's word.
+    pub fn image(&self, url: &str) -> Result<Vec<u8>, HostError> {
+        let answer = self.fetch(url, &Auth::None, "image/png, image/jpeg, image/gif, image/webp", MAX_IMAGE)?;
+        Ok(answer.body)
+    }
+
+    fn fetch(&self, url: &str, auth: &Auth<'_>, accept: &str, most: u64) -> Result<Answer, HostError> {
         let started = Instant::now();
         let host = https_authority(url).ok_or(HostError::Invalid)?;
         if banned_host(&host) {
@@ -240,7 +254,7 @@ impl Client {
         for _ in 0..=MAX_REDIRECTS {
             let left = self.time.checked_sub(started.elapsed()).ok_or(HostError::Timeout)?;
             tracing::info!(host = %host, "git host: request");
-            let mut request = self.agent.get(&self.target(&current)).header("Accept", "application/json");
+            let mut request = self.agent.get(&self.target(&current)).header("Accept", accept);
             if let Some(value) = &header {
                 request = request.header("Authorization", value.reveal());
             }
@@ -257,7 +271,7 @@ impl Client {
                         response.headers().get("x-oauth-scopes").and_then(|v| v.to_str().ok()).map(str::to_string);
                     let challenge =
                         response.headers().get("www-authenticate").and_then(|v| v.to_str().ok()).map(str::to_string);
-                    let body = read_body(response)?;
+                    let body = read_body(response, most)?;
                     return answer(status, body, scopes, challenge.as_deref());
                 }
             }
@@ -290,7 +304,7 @@ impl Client {
             return Err(HostError::Redirect);
         }
         let challenge = response.headers().get("www-authenticate").and_then(|v| v.to_str().ok()).map(str::to_string);
-        let body = read_body(response)?;
+        let body = read_body(response, MAX_BODY)?;
         match status {
             400 | 409 | 422 => Ok(Answer { status, body, scopes: None }),
             _ => answer(status, body, None, challenge.as_deref()),
@@ -327,17 +341,17 @@ fn transport(e: ureq::Error) -> HostError {
     }
 }
 
-fn read_body(response: ureq::http::Response<ureq::Body>) -> Result<Vec<u8>, HostError> {
-    if response.body().content_length().is_some_and(|n| n > MAX_BODY) {
+fn read_body(response: ureq::http::Response<ureq::Body>, most: u64) -> Result<Vec<u8>, HostError> {
+    if response.body().content_length().is_some_and(|n| n > most) {
         return Err(HostError::TooLarge);
     }
-    let mut reader = response.into_body().into_reader().take(MAX_BODY + 1);
+    let mut reader = response.into_body().into_reader().take(most + 1);
     let mut body = Vec::new();
     reader.read_to_end(&mut body).map_err(|e| match e.kind() {
         std::io::ErrorKind::TimedOut => HostError::Timeout,
         _ => HostError::Unreachable,
     })?;
-    if body.len() as u64 > MAX_BODY {
+    if body.len() as u64 > most {
         return Err(HostError::TooLarge);
     }
     Ok(body)
