@@ -5,8 +5,8 @@
 // The main thread never runs a big comparison: above MAX_SYNC_CELLS line pairs an
 // interactive view gets a plain line diff (old lines out, new lines in) at once, and the
 // longest common subsequence, up to MAX_DIFF_CELLS, is computed in a worker
-// (lib/diff/worker.ts) that refines the view when it is done. Views show DIFF_ROW_CAP rows
-// until the user asks for all of them.
+// (lib/diff/worker.ts) that refines the view when it is done. A permission card shows DIFF_ROW_CAP
+// rows until the user asks for all of them; an opened step of the transcript draws them all.
 
 import type { Value } from '$lib/ipc/client';
 
@@ -29,7 +29,7 @@ export type DiffRow = DiffLine | DiffGap;
 export const MAX_DIFF_CELLS = 4_000_000;
 /** Above this many line pairs the main thread shows a plain line diff (the worker refines it). */
 export const MAX_SYNC_CELLS = 200_000;
-/** Rows a diff view shows before "Show all". */
+/** Rows a permission card's diff shows before "Show all". */
 export const DIFF_ROW_CAP = 400;
 
 export function splitLines(text: string): string[] {

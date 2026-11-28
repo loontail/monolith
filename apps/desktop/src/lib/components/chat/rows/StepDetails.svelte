@@ -220,10 +220,19 @@
             {hunks}
             finished={tool.phase === 'done'}
             cut={editFacts(structured)?.cut ?? false}
+            cap={null}
+            max={420}
           />
         {:else if edits.diffs}
           {#each edits.diffs as diff, i (i)}
-            <m.default path={diff.file || file || ''} {cwd} {diff} finished={tool.phase === 'done'} />
+            <m.default
+              path={diff.file || file || ''}
+              {cwd}
+              {diff}
+              finished={tool.phase === 'done'}
+              cap={null}
+              max={420}
+            />
           {/each}
         {/if}
       {/await}
