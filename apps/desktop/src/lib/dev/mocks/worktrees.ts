@@ -45,6 +45,30 @@ function state(world: MockWorld): State {
 
 const NAMES = ['aspen-41c', 'linden-0b7', 'rowan-9e2', 'spruce-5d0'];
 
+/**
+ * The reference's atlas worktree that Git shows (`git-worktree`, dev/mocks/git.ts): Monolith's, so
+ * its chat, New chat's plates and Git name one worktree.
+ */
+export const GIT_HUNKS = {
+  id: 'wt-git-hunks',
+  path: 'C:\\src\\atlas-worktrees\\git-hunks',
+  branch: 'task/git-hunks',
+} as const;
+
+function gitHunks(world: MockWorld): Worktree {
+  return {
+    ...GIT_HUNKS,
+    projectId: ATLAS,
+    base: 'main',
+    baseCommit: '3f2a9c1e',
+    mainCheckout: 'C:\\src\\atlas',
+    subdir: '',
+    ports: null,
+    createdAt: world.now - 2 * 3_600_000,
+    removedAt: null,
+  };
+}
+
 function seeded(world: MockWorld): Worktree {
   return {
     id: 'wt-mock1',
@@ -198,9 +222,15 @@ export const worktrees: MockArea = {
   },
   init: (world) => {
     const s = state(world);
+    if (world.flags.has('git-worktree')) {
+      const hunks = gitHunks(world);
+      s.worktrees = [hunks];
+      world.folders.set(hunks.id, hunks.path);
+      world.trusted.add(hunks.id);
+    }
     if (!FLAGS.some((f) => world.flags.has(f))) return;
     const w = seeded(world);
-    s.worktrees = [w];
+    s.worktrees = [...s.worktrees, w];
     world.folders.set(w.id, w.path);
     if (!world.flags.has('empty')) world.chats = [...world.chats, { ...CHAT, status: { ...CHAT.status } }];
     if (world.flags.has('worktree-untrusted')) world.trusted.delete('mockp1');

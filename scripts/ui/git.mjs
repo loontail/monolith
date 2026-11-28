@@ -948,16 +948,21 @@ export const scenes = {
     await page.locator('[data-new-chat]').waitFor();
     await pause(page, 600);
   }),
-  // Changes beside that New chat shows the worktree it starts in, as Files does.
+  // Changes beside that New chat shows the worktree it starts in, as Files and its branch plate do.
   'git-worktree-new-chat-changes': checked(
     'git-worktree-new-chat-changes',
-    `${TABS},git-worktree,worktree`,
+    `${TABS},git-worktree`,
     async (page) => {
       await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
       await pause(page, 700);
       await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
       await choose(page, 'New chat here');
       await page.locator('[data-new-chat]').waitFor();
+      same(
+        'the branch plate',
+        await page.locator('[data-new-chat] [data-chip="start"]').getAttribute('aria-label'),
+        'Starts in: git-hunks',
+      );
       await page.locator('[data-panel-button="changes"]').first().click();
       const repository = page.locator('[data-panel="changes"] [data-git-repository]');
       await repository.waitFor();

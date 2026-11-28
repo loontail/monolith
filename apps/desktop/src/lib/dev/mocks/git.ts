@@ -45,7 +45,7 @@ import { MockFiles } from './gitFiles';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
-import { repositoryProject } from './worktrees';
+import { GIT_HUNKS, repositoryProject } from './worktrees';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -750,19 +750,19 @@ class MockGit {
     const tree = plain(this.#now, {
       id: 'wt-git-hunks',
       name: 'git-hunks',
-      path: 'C:\\src\\atlas-worktrees\\git-hunks',
-      rel: 'C:\\src\\atlas-worktrees\\git-hunks',
+      path: GIT_HUNKS.path,
+      rel: GIT_HUNKS.path,
       kind: 'worktree',
       parent: 'atlas',
-      worktree: { origin: 'monolith', worktreeId: 'wt-mock1', chats: [], locked: false },
+      worktree: { origin: 'monolith', worktreeId: GIT_HUNKS.id, chats: [], locked: false },
     });
-    tree.content.branch = 'task/git-hunks';
+    tree.content.branch = GIT_HUNKS.branch;
     tree.content.head = main.content.commits[2]?.id ?? null;
     tree.content.files = [change('crates/git/src/hunks.rs', 'M', 18, 2)];
     this.repos.push(tree);
     // The repository's own list names it as Monolith's.
     main.content.worktrees = main.content.worktrees.map((w) =>
-      w.name === 'git-hunks' ? { ...w, origin: 'monolith', worktreeId: 'wt-mock1' } : w,
+      w.name === 'git-hunks' ? { ...w, origin: 'monolith', worktreeId: GIT_HUNKS.id } : w,
     );
   }
 
@@ -1887,6 +1887,6 @@ export const git: MockArea = {
   },
   reference: (world) => {
     if (world.flags.has('git-worktree'))
-      world.chats = world.chats.map((c) => (c.id === 'done' ? { ...c, worktreeId: 'wt-mock1' } : c));
+      world.chats = world.chats.map((c) => (c.id === 'done' ? { ...c, worktreeId: GIT_HUNKS.id } : c));
   },
 };
