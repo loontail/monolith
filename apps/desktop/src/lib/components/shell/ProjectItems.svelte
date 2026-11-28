@@ -16,8 +16,8 @@
   let pinned = $derived(projectMeta.isPinned(project.id));
 
   /** Runs what the row does, then what follows it. */
-  const then = (run: () => unknown) => () => {
-    void run();
+  const then = (run: () => void) => () => {
+    run();
     done?.();
   };
 </script>
@@ -33,7 +33,9 @@
   icon={Pen}
   iconSize={16}
   keys="F2"
-  onselect={then(() => (projectMeta.editing = { id: project.id, name: true }))}
+  onselect={then(() => {
+    projectMeta.editing = { id: project.id, name: true };
+  })}
 >
   {t('project.edit')}
 </Menu.Item>
@@ -42,7 +44,7 @@
   icon={FolderOpen}
   iconSize={16}
   disabled={project.missing}
-  onselect={then(() => projects.reveal(project.id))}
+  onselect={then(() => void projects.reveal(project.id))}
 >
   {t('project.reveal')}
 </Menu.Item>
@@ -55,6 +57,13 @@
   {t('shell.side.openGit')}
 </Menu.Item>
 <Menu.Divider />
-<Menu.Item icon={Trash2} iconSize={16} danger onselect={then(() => (projects.removing = project.id))}>
+<Menu.Item
+  icon={Trash2}
+  iconSize={16}
+  danger
+  onselect={then(() => {
+    projects.removing = project.id;
+  })}
+>
   {t('project.remove')}
 </Menu.Item>
