@@ -9,7 +9,9 @@ use std::path::PathBuf;
 
 use monolith_adapter_claude::stream::extensions::{CommandFold, mcp_status};
 use monolith_adapter_claude::stream::usage::context_usage;
-use monolith_adapter_claude::stream::{ControlIn, ProgressFrames, StreamMapper, initialize_events};
+use monolith_adapter_claude::stream::{
+    ControlIn, ProgressFrames, Signal, StreamMapper, initialize_events, interrupted,
+};
 use monolith_adapter_claude::structured::effective_settings;
 use monolith_core::{Event, EventKind, EventSource, SessionId, Timestamp};
 use serde_json::{Value, json};
@@ -73,15 +75,62 @@ fn answered(subtype: &str, body: &Value, mapper: &mut StreamMapper) -> Vec<(Even
     }
 }
 
+/// What the session adds to a turn's end (`ChatShared::on_line`, `Signal::TurnEnded`): the
+/// turn's own cost as the difference of the CLI's running totals (`costUsd`; the first turn of
+/// a resumed conversation has none), and `interrupted` on the failure an interrupt caused.
+#[derive(Default)]
+struct TurnEnds {
+    last_total: Option<f64>,
+    resumed: bool,
+    interrupt_sent: bool,
+}
+
+impl TurnEnds {
+    fn apply(&mut self, signals: &[Signal], events: &mut [Event]) {
+        for sig in signals {
+            match sig {
+                Signal::TurnEnded { failed, total_cost_usd, .. } => {
+                    let delta = match (total_cost_usd, self.last_total) {
+                        (Some(t), Some(last)) if *t >= last => Some(t - last),
+                        (Some(t), None) if !self.resumed => Some(*t),
+                        _ => None,
+                    };
+                    if let Some(t) = total_cost_usd {
+                        self.last_total = Some(*t);
+                    }
+                    for e in events.iter_mut() {
+                        match e.kind {
+                            EventKind::TurnCompleted => {
+                                if let Some(d) = delta {
+                                    e.payload["costUsd"] = json!((d * 1_000_000.0).round() / 1_000_000.0);
+                                }
+                            }
+                            EventKind::TurnFailed if *failed && self.interrupt_sent => interrupted(&mut e.payload),
+                            _ => {}
+                        }
+                    }
+                    self.interrupt_sent = false;
+                }
+                Signal::EmptyResult { total_cost_usd: Some(t), .. } => self.last_total = Some(*t),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// The events a chat gets from the recording, as `ChatShared::on_line` makes them: the
 /// mapper's, task progress in frames (`ProgressFrames`), the `/` commands folded
-/// (`CommandFold`), the answers to the recording's own control requests, and at the end what
-/// the process left open (`StreamMapper::abandon`).
+/// (`CommandFold`), the turn ends' cost and interrupts ([`TurnEnds`]), the answers to the
+/// recording's own control requests, and at the end what the process left open
+/// (`StreamMapper::abandon`). A recording whose name says `resume` or `fork` continues a
+/// conversation. Left out: what needs the session's queue (`messagesStarted`, Send now's mark).
 pub fn session_events(rec: &Recording) -> Vec<Event> {
     let session = SessionId::new("s1");
     let mut mapper = StreamMapper::new(session.clone());
     let mut progress = ProgressFrames::default();
     let mut commands = CommandFold::default();
+    let resumed = rec.name.contains("resume") || rec.name.contains("fork");
+    let mut ends = TurnEnds { resumed, ..TurnEnds::default() };
     let mut asked: HashMap<String, String> = HashMap::new();
     let mut out = Vec::new();
     let mut last = Timestamp(0);
@@ -95,6 +144,7 @@ pub fn session_events(rec: &Recording) -> Vec<Event> {
             if line["type"] == "control_request"
                 && let (Some(id), Some(subtype)) = (line["request_id"].as_str(), line["request"]["subtype"].as_str())
             {
+                ends.interrupt_sent |= subtype == "interrupt";
                 asked.insert(id.to_string(), subtype.to_string());
             }
             continue;
@@ -107,6 +157,7 @@ pub fn session_events(rec: &Recording) -> Vec<Event> {
         let frame = progress.take(&mut events, t);
         events.extend(frame);
         commands.take(&mut events, t);
+        ends.apply(&m.signals, &mut events);
         if let Some(ControlIn::Response { request_id, result: Ok(body) }) = &m.control
             && let Some(subtype) = asked.get(request_id)
         {

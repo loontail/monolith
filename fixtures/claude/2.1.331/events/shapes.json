@@ -2835,6 +2835,12 @@
             "number"
           ]
         },
+        "costUsd": {
+          "count": 17,
+          "types": [
+            "number"
+          ]
+        },
         "credentialExpiresAt": {
           "count": 19,
           "types": [
