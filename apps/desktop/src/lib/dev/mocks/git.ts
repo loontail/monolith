@@ -271,6 +271,36 @@ const worktreeRef = (
   ...over,
 });
 
+/** A repository of a team that never deletes a branch: long lists in every tile of the refs. */
+function manyRefs(repo: Repo): void {
+  const c = repo.content;
+  const oidAt = (i: number) => c.commits[i % c.commits.length]?.id ?? '';
+  const areas = ['ai', 'as', 'bp', 'br', 'ch', 'ct', 'ds', 'fe', 'gt', 'ux'];
+  const name = (i: number) => `task/${areas[i % areas.length]}-${Math.floor(i / areas.length) + 1}`;
+  c.locals = [
+    ...c.locals,
+    ...Array.from({ length: 150 }, (_, i) => ({
+      name: name(i),
+      oid: oidAt(i),
+      upstream: null,
+      worktree: null,
+    })),
+  ];
+  c.remoteBranches = [
+    ...c.remoteBranches,
+    ...Array.from({ length: 300 }, (_, i) => ({ remote: 'origin', name: name(i), oid: oidAt(i + 3) })),
+  ];
+  c.tags = [
+    ...c.tags,
+    ...Array.from({ length: 400 }, (_, i) => ({
+      name: `v0.3.${i}`,
+      oid: oidAt(i + 5),
+      annotated: i % 3 === 0,
+      at: null,
+    })),
+  ];
+}
+
 function atlas(now: number): Repo {
   const commits = commitsOf(ATLAS_ROWS, 'atlas', now);
   const at = (n: number) => commits[n - 1]?.id ?? '';
@@ -578,6 +608,7 @@ class MockGit {
           },
         ),
       );
+    if (on('git-refs-many')) manyRefs(main);
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);
       main.content.head = main.content.commits[0]?.id ?? null;
@@ -803,7 +834,8 @@ class MockGit {
           .map((b) => ({ name: b.name, full: `refs/remotes/${r.name}/${b.name}`, oid: b.oid })),
       })),
       tags: c.tags,
-      tagsMore: false,
+      // The core lists so many tags at most.
+      tagsMore: this.#world.flags.has('git-refs-many'),
       worktrees: [
         {
           ...worktreeRef(repo.view.name, c.branch ?? '', c.head ?? ''),
@@ -1698,6 +1730,7 @@ export const git: MockArea = {
     'git-graph-failed': 'the history cannot be read',
     'git-big': '20 000 commits',
     'git-many': '3 000 changed files',
+    'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-worktree': 'the open chat runs in a worktree',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',

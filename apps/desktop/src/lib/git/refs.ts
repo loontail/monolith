@@ -24,8 +24,6 @@ export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'prsFailed'; message: string }
   /** Not signed in to the host, or the sign-in may not list them (`scope`). */
   | { kind: 'prsSignIn'; host: string; scope: boolean }
-  /** "Show all" of a group. */
-  | { kind: 'more'; group: GroupId }
   | { kind: 'pr'; pr: PrItem; /** It is of the second remote, `upstream`. */ upstream: boolean }
   | { kind: 'worktree'; worktree: WorktreeRef }
   | { kind: 'stash'; stash: StashRef }
@@ -36,7 +34,7 @@ export type GroupId = 'local' | 'remote' | 'prs' | 'worktrees' | 'stashes' | 'ta
 
 export interface RefGroup {
   readonly id: GroupId;
-  /** The first ones and "Show all", until all are asked for. */
+  /** All of them: the column draws them as they come into sight. */
   readonly rows: readonly RefRow[];
 }
 
@@ -47,9 +45,6 @@ export interface Prs {
   /** A remote's host is connected: there may be some. */
   readonly connected: boolean;
 }
-
-/** Rows a group shows until "Show all". */
-export const FIRST_ROWS = 60;
 
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
@@ -143,7 +138,6 @@ export function refGroups(
   refs: RefsView,
   pulls: Prs,
   filter: string,
-  open: ReadonlySet<GroupId>,
   unborn: string | null = null,
 ): RefGroup[] {
   const wanted = filter.trim().toLocaleLowerCase();
@@ -163,12 +157,7 @@ export function refGroups(
       id,
       rows: wanted === '' ? rows : rows.filter((r) => r.label.toLocaleLowerCase().includes(wanted)),
     }))
-    .filter(({ id, rows }) => rows.length > 0 || (wanted === '' && (id === 'local' || id === 'remote')))
-    .map(({ id, rows }) => {
-      if (open.has(id) || rows.length <= FIRST_ROWS) return { id, rows };
-      const more: RefRow = { kind: 'more', key: `more ${id}`, label: '', group: id };
-      return { id, rows: [...rows.slice(0, FIRST_ROWS), more] };
-    });
+    .filter(({ id, rows }) => rows.length > 0 || (wanted === '' && (id === 'local' || id === 'remote')));
 }
 
 /** The commit a row stands at. */

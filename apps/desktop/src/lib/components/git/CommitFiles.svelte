@@ -1,6 +1,6 @@
 <script lang="ts">
   // The files of a commit or a stash: a click shows the diff in
-  // place of the graph.
+  // place of the graph. The actions under them stay in reach: a long list scrolls on its own.
   import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
@@ -86,6 +86,7 @@
             ondblclick={edit}
             more={truncated ? t('git.files.more') : undefined}
             first
+            capped
           />
         </div>
       {/snippet}

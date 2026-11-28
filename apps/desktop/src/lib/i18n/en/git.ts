@@ -168,7 +168,6 @@ export const git = area(['git.'], {
   // The refs.
   'git.ref.filter': 'Filter',
   'git.ref.nothing': 'Nothing matches',
-  'git.ref.showAll': 'Show all',
   'git.ref.more': 'and {count} more',
   'git.ref.local': 'Local',
   'git.ref.remote': 'Remote',

@@ -407,6 +407,42 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
+  // Long lists of refs: every tile is so high at most and scrolls on its own; it draws its first rows,
+  // and more as its end comes into sight.
+  'git-refs-many': tab('git-refs-many', async (page) => {
+    await ready(page);
+    const tile = (id) => page.locator(`[data-ref-tile="${id}"]`);
+    const facts = (id) =>
+      tile(id).evaluate((el) => ({
+        high: el.getBoundingClientRect().height <= 252,
+        rows: el.querySelectorAll('[data-ref-row]').length,
+      }));
+    same('Local at first', await facts('local'), { high: true, rows: 40 });
+    same('Tags at first', await facts('tags'), { high: true, rows: 40 });
+    await tile('local').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
+    same('Local after its end came near', (await facts('local')).rows, 80);
+    // The keys draw the rows they go to.
+    await page.locator('[data-ref-row="local main"]').click();
+    await press(page, 'End');
+    same('Tags at the last one', (await facts('tags')).rows, 401);
+    same('the last tag is seen', await page.locator('[data-ref-row="tag v0.3.399"]').isVisible(), true);
+    await page.getByText('More tags are not listed').waitFor();
+    await tile('local').evaluate((el) => (el.scrollTop = 0));
+    await page.locator('[data-git-refs]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 300);
+  }),
+  // A long card of changes scrolls on its own while Staged stands under it, which stays in sight.
+  'git-files-capped': tab('git-many', async (page) => {
+    await ready(page);
+    await fileRow(page, 'tab', 'part_0001.rs').getByRole('button', { name: 'Stage', exact: true }).click();
+    await pause(page, 400);
+    const pane = page.locator('[data-git-pane="tab"]');
+    same('Changes scroll on their own', await pane.locator('[data-git-files="Changes"] [data-git-capped]').count(), 1);
+    const staged = await pane.locator('[data-git-files="Staged"]').boundingBox();
+    same('Staged in sight', staged !== null && staged.y + staged.height < 820, true);
+    same('Changes draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
+  }),
   'git-filter': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);

@@ -160,9 +160,8 @@ describe('the group of pull requests', () => {
     items: [],
   });
   const prs = (state: PrList['state'], connected = true) =>
-    refGroups(refs, { list: list(state), loading: false, connected }, '', new Set()).find(
-      (g) => g.id === 'prs',
-    )?.rows ?? [];
+    refGroups(refs, { list: list(state), loading: false, connected }, '').find((g) => g.id === 'prs')?.rows ??
+    [];
 
   it('says Sign in, and that a sign-in may not list them', () => {
     expect(prs({ kind: 'signIn', host: 'GitHub' }, false)).toEqual([
@@ -191,12 +190,7 @@ describe('the group of pull requests', () => {
       updated: 0,
     });
     const rows = (items: PrList['items']) =>
-      refGroups(
-        refs,
-        { list: { ...list({ kind: 'ok' }), items }, loading: false, connected: true },
-        '',
-        new Set(),
-      )
+      refGroups(refs, { list: { ...list({ kind: 'ok' }), items }, loading: false, connected: true }, '')
         .find((g) => g.id === 'prs')
         ?.rows.map((r) => (r.kind === 'pr' ? [r.key, r.upstream] : null));
     // The branch follows `upstream`: its list is the first one.

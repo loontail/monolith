@@ -1,7 +1,8 @@
 <script lang="ts">
   // A card of changed files: the groups of a pane, the files of a
-  // commit or a stash. A long one draws the rows that are seen. The arrows go from row to row, also
-  // into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
+  // commit or a stash. A long one draws the rows that are seen; one with something under it is so high
+  // at most and scrolls on its own (`capped`). The arrows go from row to row, also into the next list
+  // of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
@@ -26,6 +27,8 @@
     first?: boolean;
     /** Ctrl and Shift select several, which the row button, Space and the menu act on. */
     multiple?: boolean;
+    /** Something stands under it that a long list would push away: it scrolls on its own. */
+    capped?: boolean;
   }
 
   let {
@@ -39,6 +42,7 @@
     more,
     first = false,
     multiple = false,
+    capped = false,
   }: Props = $props();
 
   const HEIGHT = 38;
@@ -89,43 +93,50 @@
 </script>
 
 <CardList {label} action={head} data-git-files={label}>
+  <!-- Eight rows and a half: the cut one says there are more. -->
   <div
-    bind:this={box}
-    class="rows"
-    role="grid"
-    aria-label={label}
-    aria-multiselectable={multiple}
-    style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
-    style:padding-bottom={windowed
-      ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
-      : undefined}
+    class={capped ? 'max-h-[331px] overflow-y-auto' : undefined}
+    data-git-scroll={capped ? '' : undefined}
+    data-git-capped={capped ? '' : undefined}
   >
-    {#each shown as entry, i (entryKey(entry))}
-      {@const row = rowOf(entry)}
-      <Tip text={row.tip}>
-        {#snippet children({ props })}
-          <FileRow
-            {...props}
-            grid
-            status={row.letter}
-            from={row.from}
-            name={row.name}
-            path={row.folder}
-            added={entry.added}
-            removed={entry.removed}
-            binary={entry.binary}
-            selected={selected(entry)}
-            label={row.label}
-            tab={first && i === 0 ? 0 : -1}
-            action={action?.(entry)}
-            onclick={(e) => onopen(entry, e)}
-            ondblclick={() => ondblclick?.(entry)}
-            data-file-row={entryKey(entry)}
-            data-measure="git-file"
-          />
-        {/snippet}
-      </Tip>
-    {/each}
+    <div
+      bind:this={box}
+      class="rows"
+      role="grid"
+      aria-label={label}
+      aria-multiselectable={multiple}
+      style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
+      style:padding-bottom={windowed
+        ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
+        : undefined}
+    >
+      {#each shown as entry, i (entryKey(entry))}
+        {@const row = rowOf(entry)}
+        <Tip text={row.tip}>
+          {#snippet children({ props })}
+            <FileRow
+              {...props}
+              grid
+              status={row.letter}
+              from={row.from}
+              name={row.name}
+              path={row.folder}
+              added={entry.added}
+              removed={entry.removed}
+              binary={entry.binary}
+              selected={selected(entry)}
+              label={row.label}
+              tab={first && i === 0 ? 0 : -1}
+              action={action?.(entry)}
+              onclick={(e) => onopen(entry, e)}
+              ondblclick={() => ondblclick?.(entry)}
+              data-file-row={entryKey(entry)}
+              data-measure="git-file"
+            />
+          {/snippet}
+        </Tip>
+      {/each}
+    </div>
   </div>
   {#if more}<div class="px-[13px] py-2 text-label text-muted">{more}</div>{/if}
 </CardList>

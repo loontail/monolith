@@ -1,8 +1,10 @@
 <script lang="ts">
   // The refs of a checkout: a filter over tiles of branches, pull requests,
   // worktrees, stashes and tags. A click selects and the graph goes there; a double click or Enter does
-  // what the row is for.
+  // what the row is for. A tile is so high at most and scrolls on its own; it draws its first rows,
+  // and more as its end comes into sight or the keys go there.
   import { tick } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
   import { Archive, Branch, Cloud, Folder, GitPullRequest, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
@@ -20,7 +22,6 @@
   const uid = $props.id();
 
   let filter = $state('');
-  let open = $state.raw<ReadonlySet<GroupId>>(new Set());
   let field = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLElement>();
   /** The row the keys are at. */
@@ -32,10 +33,50 @@
     connected: repo.detail?.remotes.some((r) => r.hostId !== null) ?? false,
   });
   let unborn = $derived(repo.head?.kind === 'unborn' ? repo.head.branch : null);
-  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, open, unborn) : []);
+  let groups = $derived(repo.refs ? refGroups(repo.refs, prs, filter, unborn) : []);
   let rows = $derived(groups.flatMap((g) => g.rows));
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
+
+  /** Rows a tile draws at first, and how many more each time its end comes near. */
+  const STEP = 40;
+  /** How near, px. */
+  const NEAR = 160;
+  /** What each tile was asked to draw beyond its first rows, for what is typed now. */
+  let asked = $state.raw<{ filter: string; counts: Partial<Record<GroupId, number>> }>({
+    filter: '',
+    counts: {},
+  });
+  const countOf = (id: GroupId) => (asked.filter === filter ? (asked.counts[id] ?? STEP) : STEP);
+  /** The rows each tile draws: the row the keys are at, or the selected one, among them. */
+  let drawn = $derived(
+    groups.map((group) => {
+      const here = group.rows.findIndex((r) => r.key === rows[at]?.key);
+      const count = Math.max(countOf(group.id), here + 1);
+      return { group, count, rows: group.rows.slice(0, count), all: count >= group.rows.length };
+    }),
+  );
+  function more(id: GroupId, count: number) {
+    const counts = asked.filter === filter ? asked.counts : {};
+    asked = { filter, counts: { ...counts, [id]: count + STEP } };
+  }
+  /**
+   * After a tile's drawn rows: asks for more once it is near the foot of the tile, and again after
+   * each step while it still is (`count` gives a new one).
+   */
+  const nearEnd =
+    (id: GroupId, count: number): Attachment<HTMLElement> =>
+    (el) => {
+      if (typeof IntersectionObserver === 'undefined') return;
+      const seen = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) more(id, count);
+        },
+        { root: el.parentElement, rootMargin: `0px 0px ${NEAR}px 0px` },
+      );
+      seen.observe(el);
+      return () => seen.disconnect();
+    };
 
   const ICONS: Readonly<Record<GroupId, IconComponent>> = {
     local: Branch,
@@ -65,7 +106,7 @@
   }
 
   /** Rows that do something at once, instead of being selected. */
-  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'prsSignIn', 'more'].includes(row.kind);
+  const acts = (row: Row) => ['pr', 'addRemote', 'prsFailed', 'prsSignIn'].includes(row.kind);
 
   function press(row: Row) {
     list?.focus({ preventScroll: true });
@@ -76,7 +117,6 @@
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
     else if (row.kind === 'prsFailed') void repo.refresh(true);
     else if (row.kind === 'prsSignIn') signIn(row.scope);
-    else if (row.kind === 'more') open = new Set([...open, row.group]);
   }
 
   /**
@@ -238,7 +278,7 @@
             {onkeydown}
             {oncontextmenucapture}
           >
-            {#each groups as group (group.id)}
+            {#each drawn as { group, count, rows: shown, all } (group.id)}
               {@const Icon = ICONS[group.id]}
               <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
                 <div
@@ -249,9 +289,10 @@
                   <span class="min-w-0 truncate">{t(labels[group.id])}</span>
                 </div>
                 <div
-                  class="grid grid-cols-[minmax(0,1fr)] gap-px rounded-md border border-line surface-card p-1"
+                  class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto rounded-md border border-line surface-card p-1"
+                  data-ref-tile={group.id}
                 >
-                  {#each group.rows as row (row.key)}
+                  {#each shown as row (row.key)}
                     <RefRow
                       id={idOf(row)}
                       {row}
@@ -264,7 +305,9 @@
                       }}
                     />
                   {/each}
-                  {#if group.id === 'tags' && repo.refs?.tagsMore && open.has('tags')}
+                  {#if !all}
+                    <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
+                  {:else if group.id === 'tags' && repo.refs?.tagsMore}
                     <div class="px-2.5 py-1 text-label text-faint">{t('git.ref.onlyTags')}</div>
                   {/if}
                 </div>

@@ -96,10 +96,10 @@ describe('the refs (2.5)', () => {
 
   it('list the branch of a repository without commits as the current one of Local', () => {
     const refs = refsView({ locals: [], tips: [] });
-    const [local] = refGroups(refs, prs, '', new Set(), 'main');
+    const [local] = refGroups(refs, prs, '', 'main');
     expect(local?.rows).toEqual([{ kind: 'unborn', key: 'local main', label: 'main' }]);
     // Once it has a commit, it is a branch like any other.
-    const born = refGroups(refsView(), prs, '', new Set(), 'main')[0];
+    const born = refGroups(refsView(), prs, '', 'main')[0];
     expect(born?.rows.map((r) => r.kind)).toEqual(['local']);
   });
 });

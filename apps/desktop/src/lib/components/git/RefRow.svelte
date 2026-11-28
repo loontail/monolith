@@ -41,7 +41,7 @@
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row',
     selected || current ? 'bg-selected text-fg' : 'over:bg-hover',
     !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
-    (row.kind === 'more' || row.kind === 'prsLoading') && 'text-faint',
+    row.kind === 'prsLoading' && 'text-faint',
   )}
   {onclick}
   {ondblclick}
@@ -52,8 +52,6 @@
   {#if row.kind === 'addRemote'}
     <Plus size={13} class="shrink-0" />
     <span class="min-w-0 flex-1 truncate">{t('git.ref.addRemote')}</span>
-  {:else if row.kind === 'more'}
-    <span class="min-w-0 flex-1 truncate">{t('git.ref.showAll')}</span>
   {:else if row.kind === 'prsLoading'}
     <Spinner />
     <span class="min-w-0 flex-1 truncate">{t('git.pr.loading')}</span>

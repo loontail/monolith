@@ -1,7 +1,8 @@
 <script lang="ts">
   // The uncommitted changes of a checkout: conflicts, changes and what
   // is staged as cards, and the commit at the foot. The Changes panel and the Git tab's column are the
-  // same pane.
+  // same pane. A card with another one under it scrolls on its own: a long list of changes never
+  // pushes what is staged away.
   import { tick } from 'svelte';
   import {
     Button,
@@ -302,6 +303,7 @@
                 ondblclick={edit}
                 multiple
                 first
+                capped={groups.changes.length + groups.staged.length > 0}
               />
             {/if}
             {#if groups.changes.length > 0}
@@ -315,6 +317,7 @@
                 multiple
                 {more}
                 first={groups.conflicts.length === 0}
+                capped={groups.staged.length > 0}
               >
                 {#snippet head()}
                   <Button
