@@ -18,6 +18,8 @@ const TITLE = {
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 44, h: 44 },
   tab: { h: 30, radius: 6 },
+  // A document's tab is as high as the title bar: its line lies on the lower edge.
+  'tab-doc': { h: 44 },
   'tab-plus': { w: 37, h: 30, radius: 6 },
 };
 const WINDOW = { ...TITLE, ...SIDE_BAR };
@@ -59,8 +61,6 @@ const MANY = [
 
 // ---- Checks ----
 
-/** A chat of the side bar that is not on screen. */
-const OTHER_CHAT = '[data-side-list] [data-chat-row]:not([aria-current])';
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
 export const activeTab = (page) =>
@@ -103,6 +103,26 @@ const cost = (page, selector, back) =>
     },
     [selector, back],
   );
+
+/** Opens each chat, checks that its head's ring and avatar share one centre, and takes the head. */
+async function heads(page, out, ids) {
+  for (const id of ids) {
+    await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
+    await pause(page, 700);
+    const head = page.locator('[data-tab-head]');
+    same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
+    const ring = await page.locator('[data-tab-head] [data-ring]').evaluate((el) => {
+      // To a hundredth of a pixel: a turning ring measures a hair off.
+      const round = (n) => Math.round(n * 100) / 100;
+      const middle = (r) => [round(r.left + r.width / 2), round(r.top + r.height / 2)];
+      const avatar = el.firstElementChild?.getBoundingClientRect();
+      const svg = el.querySelector('svg')?.getBoundingClientRect() ?? el.getBoundingClientRect();
+      return { state: el.dataset.ring, avatar: avatar ? middle(avatar) : null, ring: middle(svg) };
+    });
+    same(`${id}: one centre`, ring.avatar, ring.ring);
+    await head.screenshot({ path: out(`tabs-heads-${id}-${ring.state}.png`), animations: 'disabled' });
+  }
+}
 
 /** The focus is in an open card of the chat on screen, and stays there. */
 const expectFocusInCard = async (page, what) => {
@@ -203,11 +223,7 @@ export const scenes = {
     // The core's order, by folder, as the picture has it.
     same('the project after it', await focus(page), 'row project:loontail-launcher');
     await press(page, 'ArrowRight', 'ArrowDown', 'Enter');
-    same(
-      'Enter',
-      await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
-      'tray',
-    );
+    same('Enter', await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'), 'tray');
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
     same('End', await focus(page), 'row settings');
@@ -228,35 +244,56 @@ export const scenes = {
     await page.locator('[data-tab-kind="file"]').click({ button: 'right' });
     await pause(page, 400);
   }),
-  // Every chat has its own tabs: another chat shows only its own, and the first one's come back
-  // with it; New chat shows only itself, and its close mark goes back.
-  'tabs-per-chat': checked(
-    'tabs-per-chat',
+  // Every project has its own tabs: every chat of it and its New chat show them at the head, a chat
+  // of another project shows that project's, and the first one's come back with its chats.
+  'tabs-per-project': checked(
+    'tabs-per-project',
     'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
     async (page) => {
       await pause(page, 900);
       const kinds = async () => (await tabIds(page)).map((id) => id.split(/[:|]/)[0]);
-      same('the open chat’s tabs', await kinds(), ['chat', 'git', 'file']);
-      await page.locator(OTHER_CHAT).first().click();
+      const head = () => page.locator('[data-tab-head]').getAttribute('data-tab-id');
+      same('the project’s tabs', await kinds(), ['chat', 'git', 'file']);
+      await page.locator('[data-side-list] [data-chat-row="working"]').click();
       await pause(page, 600);
-      same('another chat’s tabs', await kinds(), ['chat']);
-      await page.locator('[data-side-list] [data-chat-row="done"]').click();
-      await pause(page, 600);
-      same('the first chat’s again', await kinds(), ['chat', 'git', 'file']);
+      same('another chat of the project', await kinds(), ['chat', 'git', 'file']);
+      same('at the head', await page.locator('[data-tab-head] [data-tab-avatar]').count(), 1);
       await page.locator('[data-side-row="new"]').click();
       await pause(page, 600);
-      same('New chat’s tabs', await kinds(), ['new']);
+      same('its New chat', await kinds(), ['new', 'git', 'file']);
+      same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
+      // Another project: the billing chat's row is under its project, which opens first.
+      await page.locator('[data-side-row="project:billing-api"]').click();
+      await pause(page, 400);
+      await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
+      await pause(page, 600);
+      same('another project’s tabs', await kinds(), ['chat']);
+      await page.locator('[data-side-list] [data-chat-row="done"]').click();
+      await pause(page, 600);
+      same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
     },
   ),
-  'tabs-other-chat': checked(
-    'tabs-other-chat',
-    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml',
-    async (page) => {
+  'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
+    await pause(page, 900);
+  }),
+  // The head's mark in each state: the ring stands about the avatar's centre. Run them with
+  // --scale=4 (and 2) to see the gap even.
+  'tabs-heads': checked('tabs-heads', 'ref,open:sketch,tabs:file=atlas/README.md', async (page, { out }) => {
+    await pause(page, 900);
+    await heads(page, out, ['sketch', 'working', 'decide', 'done']);
+    await page.locator('[data-side-row="new"]').click();
+    await pause(page, 700);
+    await page
+      .locator('[data-tab-head]')
+      .screenshot({ path: out('tabs-heads-new.png'), animations: 'disabled' });
+  }),
+  'tabs-heads-failed': checked(
+    'tabs-heads-failed',
+    'sidebar-states,open:m5',
+    async (page, { out }) => {
       await pause(page, 900);
-      await page.locator(OTHER_CHAT).first().click();
-      await pause(page, 900);
-      same('another chat’s tabs', (await tabIds(page)).length, 1);
+      await heads(page, out, ['m5']);
     },
   ),
   'tabs-names': mock(

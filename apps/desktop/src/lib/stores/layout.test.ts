@@ -237,6 +237,18 @@ describe('every project has its own tabs', () => {
     expect(closed).toEqual(['doc:m1:plan']);
   });
 
+  it('closes the saved tabs on screen, never the head nor one with unsaved edits', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    for (const name of ['a', 'b', 'c']) store.open(file(name), { keep: true });
+    store.openGit('p1');
+    store.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => id === file('b').id };
+    store.closeSaved();
+    expect(ids(store)).toEqual([CHAT_TAB, file('b').id]);
+    // Git was on screen: the nearest tab to its left that stays is.
+    expect(store.active.id).toBe(file('b').id);
+  });
+
   it('numbers unsaved files past the open and the closed ones', () => {
     const { store } = make();
     store.openUntitled('p1');
