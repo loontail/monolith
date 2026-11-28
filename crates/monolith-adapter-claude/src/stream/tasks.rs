@@ -48,6 +48,9 @@ pub struct TaskEntry {
     pub running: bool,
     /// `task_notification.output_file`: read only by the runtime (never shown, never an event).
     pub output_file: Option<String>,
+    /// A workflow run's phases as its last list said ([`super::workflow::progress`]): every
+    /// progress event of the run carries them, so a frame without a list loses nothing.
+    pub workflow: Option<Value>,
 }
 
 /// The kind of a task from its `task_type` (TS:6792-6838): `local_bash` (and the
@@ -180,6 +183,7 @@ impl StreamMapper {
             background: background || known.as_ref().is_some_and(|t| t.background),
             running: true,
             output_file: None,
+            workflow: None,
         };
         if kind == "agent"
             && entry.background
@@ -212,24 +216,39 @@ impl StreamMapper {
     }
 
     /// `system/task_progress` (TS:6761-6790): transient; `summary` is a model-written line
-    /// only with `agentProgressSummaries` (off) or an MCP server's status.
+    /// only with `agentProgressSummaries` (off) or an MCP server's status. A workflow run's
+    /// carries its phases (`workflow`, the last list's when this frame has none) and no
+    /// `lastTool`: its `last_tool_name` is the label of the agent that changed last.
     pub(super) fn task_progress(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let Some(task_id) = id(v, "task_id") else { return };
         let run_id = id(v, "run_id");
         if is_late(self.tasks.get(&task_id).and_then(|t| t.run_id.as_deref()), run_id.as_deref()) {
             return;
         }
-        out.events.push(self.event(
-            ts,
-            EventKind::TaskProgress,
-            json!({
-                "taskId": task_id,
-                "runId": run_id,
-                "usage": task_usage(v.get("usage")),
-                "lastTool": line(v, "last_tool_name"),
-                "summary": line(v, "summary"),
-            }),
-        ));
+        let rows =
+            v.get("workflow_progress").and_then(Value::as_array).map(|r| super::workflow::progress(r.as_slice()));
+        let known = self.tasks.get_mut(&task_id);
+        let is_workflow = rows.is_some() || known.as_ref().is_some_and(|t| t.kind == "workflow");
+        let workflow = match known {
+            Some(t) => {
+                if rows.is_some() {
+                    t.workflow.clone_from(&rows);
+                }
+                t.workflow.clone()
+            }
+            None => rows,
+        };
+        let mut p = json!({
+            "taskId": task_id,
+            "runId": run_id,
+            "usage": task_usage(v.get("usage")),
+            "lastTool": if is_workflow { None } else { line(v, "last_tool_name") },
+            "summary": line(v, "summary"),
+        });
+        if is_workflow {
+            p["workflow"] = workflow.unwrap_or(Value::Null);
+        }
+        out.events.push(self.event(ts, EventKind::TaskProgress, p));
     }
 
     /// `system/task_updated` (TS:6840-6863): the patch fields that are present.
@@ -335,6 +354,8 @@ impl StreamMapper {
     /// `report` says that the summary is the agent's own answer (`summary_is_report`;
     /// b3-background:41), not the CLI's line about its end.
     /// `output_file` stays in the registry (the output tail reads it); it is never an event.
+    /// A workflow run's end keeps its phases (`workflow`, stored): the end's own list, unless
+    /// it left rows out and a progress list came before, else the last progress list.
     pub(super) fn task_notification(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let task_id = id(v, "task_id");
         let launched = task_id.as_deref().and_then(|t| self.background.remove(t));
@@ -363,10 +384,20 @@ impl StreamMapper {
         if v.get("ambient").and_then(Value::as_bool) == Some(true) || known.as_ref().is_some_and(|t| t.ambient) {
             p["ambient"] = Value::Bool(true);
         }
+        let last = known.as_ref().and_then(|t| t.workflow.clone());
+        let omitted = v.get("workflow_progress_omitted").and_then(Value::as_u64).unwrap_or(0) > 0;
+        let workflow = match v.get("workflow_progress").and_then(Value::as_array) {
+            Some(rows) if !omitted || last.is_none() => Some(super::workflow::progress(rows)),
+            _ => last,
+        };
+        if let Some(w) = &workflow {
+            p["workflow"] = w.clone();
+        }
         out.events.push(self.event(ts, EventKind::TaskEnded, p));
         if let Some(task_id) = &task_id {
             let mut entry = known.unwrap_or(TaskEntry { kind: "other", ..TaskEntry::default() });
             entry.running = false;
+            entry.workflow = workflow;
             if let Some(f) = s(v, "output_file").filter(|f| !f.is_empty() && f.len() <= 1024) {
                 entry.output_file = Some(f.to_string());
             }
@@ -802,6 +833,141 @@ mod tests {
         assert_eq!(st.signals, vec![Signal::SessionState("requiresAction")]);
         assert_eq!(st.events[0].payload, json!({ "state": "requiresAction" }));
         assert!(m.map(&sys("session_state_changed", json!({ "state": "dancing" })), Timestamp(4)).events.is_empty());
+    }
+
+    /// A workflow agent's row as 2.1.331 sends it (`workflow_progress`).
+    fn wf_agent(index: u64, phase: u64, title: &str, state: &str, at: u64) -> Value {
+        let mut row = json!({ "type": "workflow_agent", "index": index, "label": format!("{}:{index}", title.to_lowercase()),
+            "phaseIndex": phase, "phaseTitle": title, "agentId": format!("a{index:016x}"), "model": "claude-sonnet-5-5",
+            "state": state, "queuedAt": at, "lastProgressAt": at + 500,
+            "promptPreview": "Strip the references to the docs from the comments of one batch of files" });
+        if state != "start" {
+            row["startedAt"] = json!(at + 10);
+            row["tokens"] = json!(1200);
+            row["toolCalls"] = json!(4);
+        }
+        if state == "done" {
+            row["durationMs"] = json!(3000);
+            row["resultPreview"] = json!("{\"edited\":3}");
+        }
+        row
+    }
+
+    fn wf_phases() -> Vec<Value> {
+        ["Clean", "Review", "Extract", "Verify", "Write"]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| json!({ "type": "workflow_phase", "index": i + 1, "title": t }))
+            .collect()
+    }
+
+    /// A workflow run as 2.1.331 reports it: its start, progress frames whose `description`
+    /// and `last_tool_name` name the agent that changed last ("Clean: clean:12", "clean:12"),
+    /// with the whole row list or (an agent's progress alone) none, then its end without one.
+    #[test]
+    fn a_workflow_reports_its_phases_never_an_agent_label_as_its_tool() {
+        let mut m = mapper();
+        m.map(&json!({ "type": "assistant", "message": { "id": "m-wf", "content": [
+            { "type": "tool_use", "id": "toolu_wf", "name": "Workflow", "input": { "script": "export const meta = { name: 'strip-docs', phases: [{ title: 'Clean' }] }" } }
+        ] } }), Timestamp(1));
+        let s = m.map(
+            &sys("task_started", json!({ "task_id": "w1f2", "run_id": "wf_1", "tool_use_id": "toolu_wf", "task_type": "local_workflow",
+                "workflow_name": "strip-docs", "description": "Strip documentation references", "is_backgrounded": true, "spawn_depth": 0 })),
+            Timestamp(2),
+        );
+        assert_eq!(s.events[0].payload["kind"], "workflow");
+        let mut rows = wf_phases();
+        rows.extend((1..=12).map(|i| wf_agent(i, 1, "Clean", if i < 12 { "done" } else { "progress" }, 1000 * i)));
+        rows.push(json!({ "type": "workflow_log", "message": "batch 12 of 12" }));
+        let p = m.map(
+            &sys("task_progress", json!({ "task_id": "w1f2", "run_id": "wf_1", "tool_use_id": "toolu_wf", "description": "Clean: clean:12",
+                "usage": { "total_tokens": 14_400, "tool_uses": 48, "duration_ms": 30_000 }, "last_tool_name": "clean:12", "workflow_progress": rows })),
+            Timestamp(3),
+        );
+        let e = &p.events[0].payload;
+        assert_eq!(e["lastTool"], Value::Null, "the label of an agent is no tool");
+        let phases = e["workflow"]["phases"].as_array().unwrap();
+        let titles: Vec<&str> = phases.iter().map(|r| r["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, ["Clean", "Review", "Extract", "Verify", "Write"]);
+        assert_eq!(
+            phases[0]["agents"],
+            json!({ "total": 12, "queued": 0, "running": 1, "done": 11, "failed": 0, "stopped": 0 })
+        );
+        assert_eq!(phases[1]["agents"]["total"], 0);
+        assert!(!e.to_string().contains("clean:12"), "{e}");
+        // An agent's progress alone: no list, the last one goes on.
+        let q = m.map(
+            &sys("task_progress", json!({ "task_id": "w1f2", "run_id": "wf_1", "description": "Clean: clean:12",
+                "usage": { "total_tokens": 15_000, "tool_uses": 50, "duration_ms": 31_000 }, "last_tool_name": "clean:12" })),
+            Timestamp(4),
+        );
+        assert_eq!(q.events[0].payload["workflow"], e["workflow"]);
+        assert_eq!(q.events[0].payload["usage"]["tokens"], 15_000);
+        // Clean is done, Review runs two agents and queues one.
+        let mut rows = wf_phases();
+        rows.extend((1..=12).map(|i| wf_agent(i, 1, "Clean", "done", 1000 * i)));
+        rows.extend([
+            wf_agent(13, 2, "Review", "progress", 20_000),
+            wf_agent(14, 2, "Review", "progress", 20_100),
+            wf_agent(15, 2, "Review", "start", 20_200),
+        ]);
+        let r = m.map(
+            &sys("task_progress", json!({ "task_id": "w1f2", "run_id": "wf_1", "description": "Review: review:15",
+                "usage": { "total_tokens": 17_000, "tool_uses": 56, "duration_ms": 40_000 }, "last_tool_name": "review:15", "workflow_progress": rows })),
+            Timestamp(5),
+        );
+        let w = r.events[0].payload["workflow"].clone();
+        assert_eq!(w["phases"][0]["agents"]["done"], 12);
+        assert_eq!(w["phases"][0]["endedAt"], 12_000 + 10 + 3000);
+        assert_eq!(
+            w["phases"][1]["agents"],
+            json!({ "total": 3, "queued": 1, "running": 2, "done": 0, "failed": 0, "stopped": 0 })
+        );
+        assert_eq!(w["agents"]["total"], 15);
+        // The coalesced frame is the latest, and it has the phases.
+        let mut frames = ProgressFrames::default();
+        let mut batch = [p.events, q.events, r.events.clone()].concat();
+        let out = frames.take(&mut batch, Timestamp(6));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].payload["workflow"]["phases"][1]["agents"]["running"], 2);
+        // Its end carries no list: the last one is kept with it (stored).
+        let end = m.map(
+            &sys("task_notification", json!({ "task_id": "w1f2", "tool_use_id": "toolu_wf", "status": "completed",
+                "summary": "Dynamic workflow \"Strip documentation references\" completed", "output_file": "C:\\t\\w1f2.output",
+                "usage": { "total_tokens": 8_540_000, "tool_uses": 900, "duration_ms": 2_714_000 } })),
+            Timestamp(7),
+        );
+        assert_eq!(end.events[0].payload["workflow"], w);
+        assert_eq!(end.events[0].payload["kind"], "workflow");
+        // An end with a full list of its own wins; one that left rows out keeps the last.
+        let mut rows = wf_phases();
+        rows.extend((1..=3).map(|i| wf_agent(i, 5, "Write", "done", 1000 * i)));
+        let own = m.map(
+            &sys(
+                "task_notification",
+                json!({ "task_id": "w1f2", "status": "completed", "workflow_progress": rows.clone() }),
+            ),
+            Timestamp(8),
+        );
+        assert_eq!(own.events[0].payload["workflow"]["phases"][4]["agents"]["done"], 3);
+        let cut = m.map(
+            &sys(
+                "task_notification",
+                json!({ "task_id": "w1f2", "status": "completed",
+                "workflow_progress": rows[..5].to_vec(), "workflow_progress_omitted": 3 }),
+            ),
+            Timestamp(9),
+        );
+        assert_eq!(cut.events[0].payload["workflow"]["phases"][4]["agents"]["done"], 3);
+        // An agent's frames keep their tool and carry no phases.
+        agent_call(&mut m, "toolu_a");
+        m.map(
+            &sys("task_started", json!({ "task_id": "a1", "tool_use_id": "toolu_a", "task_type": "local_agent" })),
+            Timestamp(10),
+        );
+        let a = m.map(&sys("task_progress", json!({ "task_id": "a1", "last_tool_name": "Grep" })), Timestamp(11));
+        assert_eq!(a.events[0].payload["lastTool"], "Grep");
+        assert!(a.events[0].payload.get("workflow").is_none());
     }
 
     fn ev(kind: EventKind, payload: Value) -> monolith_core::Event {
