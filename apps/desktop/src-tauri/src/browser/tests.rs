@@ -1437,8 +1437,18 @@ fn the_apps_own_hosts_are_blocked() {
 }
 
 /// What a file's tab answers to in `src/lib/keys/actions.ts`.
-const FILE_KEYS: &[&str] =
-    &["save", "modePreview", "modeEdit", "modeDiff", "modeBlame", "jumpBack", "jumpForward", "goToLine", "goToSymbol"];
+const FILE_KEYS: &[&str] = &[
+    "save",
+    "modePreview",
+    "modeEdit",
+    "modeDiff",
+    "modeBlame",
+    "modeHistory",
+    "jumpBack",
+    "jumpForward",
+    "goToLine",
+    "goToSymbol",
+];
 
 /// A chord as `src/lib/keys/actions.ts` writes it.
 fn ui_chord(text: &str) -> Chord {
