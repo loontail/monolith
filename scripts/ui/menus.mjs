@@ -2,8 +2,8 @@
 // padding, rounded, the check at the right, 2 px between two rows that stand one after the other so
 // that a lit row never touches the one beside it, the lit row by its ground alone (no ring, also under
 // the keys), the words over a group, the line, the row that adds, the rows of profiles with their
-// ring and second line, a list that ends at the foot of its last row. Each scene also writes `<scene>-menu.png`: the open panel and what opened it
-// (with --scale=2, at twice the pixels).
+// ring and second line, a list that ends at the foot of its last row. Each scene also writes
+// `<scene>-menu.png`: the open panel and what opened it (with --scale=2, at twice the pixels).
 
 import { chatBox, checked, openChatMenu, openSettings, pause, press } from './lib.mjs';
 
@@ -60,6 +60,31 @@ async function expectLook(page, what, { lit, inset = 7, radius = '6px', panel = 
   if (lit && !seen.lit?.startsWith(lit)) problems.push(`the lit row is "${seen.lit}", not "${lit}"`);
   if (seen.ring) problems.push(`the lit row has a ring (${seen.ring})`);
   if (problems.length > 0) throw new Error(`${what}: ${problems.join('; ')}`);
+}
+
+/**
+ * Throws where a pick list that scrolls is cut through a row: the rows in sight above the rows that
+ * add (which stay in sight while the others scroll under them) must be `rows`, the last ending where
+ * those begin, or at the list's foot.
+ */
+async function expectCut(list, what, rows) {
+  const cut = await list.evaluate((el) => {
+    const edge = el.getBoundingClientRect();
+    const adds = [...el.querySelectorAll('[data-pick-add]')].map((add) => add.getBoundingClientRect());
+    const foot = adds.length > 0 ? Math.min(...adds.map((add) => add.top)) : edge.bottom;
+    const seen = [...el.querySelectorAll('[data-pick-row]:not([data-pick-add])')]
+      .map((row) => row.getBoundingClientRect())
+      .filter((row) => row.top < foot - 0.5);
+    return {
+      high: Math.round(edge.height * 10) / 10,
+      more: el.scrollHeight > el.clientHeight,
+      rows: seen.length,
+      left: Math.round((foot - (seen.at(-1)?.bottom ?? 0)) * 10) / 10,
+    };
+  });
+  if (!cut.more) throw new Error(`${what}: the list does not scroll, no row to hide`);
+  if (cut.rows !== rows || Math.abs(cut.left) > 0.5)
+    throw new Error(`${what}: the list is ${cut.high} px high, ${cut.rows} rows show, the last ${cut.left} px above its foot`);
 }
 
 /** A picture of the open panels and of what opened them, with room around them. */
@@ -145,6 +170,30 @@ const branches = (name, flags) =>
     await shootMenu(page, tools, `${name}-add`, button);
   });
 
+/**
+ * The project list of New chat with two dozen more projects, in the reference's window (in a lower one
+ * the window cuts it): eight rows over the rows that add.
+ */
+const manyProjects = (name, flags) =>
+  checked(name, flags, async (page, tools) => {
+    await tools.resize(1440, 900);
+    await pause(page, 400);
+    const chip = page.getByRole('button', { name: /^Project:/ });
+    await chip.click();
+    const list = page.locator('[data-overlay="popover"] [role="listbox"]');
+    await list.locator('[data-pick-row]').nth(9).waitFor();
+    await pause(page, 400);
+    await expectCut(list, 'the project list', 8);
+    // The rows that add stay at the foot while the others go on under them: the projects alone.
+    await expectLook(page, 'the project list', { rows: '[role="option"]:not([data-pick-add])' });
+    await shootMenu(page, tools, name, chip);
+    // While a name is typed the rows that add are gone, and rows take their room, none cut.
+    await page.keyboard.type('service');
+    await pause(page, 400);
+    await expectCut(list, 'the projects found', 10);
+    await shootMenu(page, tools, `${name}-found`, chip);
+  });
+
 export const scenes = {
   'menus-model': modelMenu('menus-model', DONE),
   'menus-model-light': modelMenu('menus-model-light', `${DONE},theme:light`),
@@ -152,6 +201,26 @@ export const scenes = {
   'menus-commit-as-light': commitAs('menus-commit-as-light', `${GIT},theme:light`),
   'menus-branches': branches('menus-branches', GIT),
   'menus-branches-light': branches('menus-branches-light', `${GIT},theme:light`),
+  'menus-project-many': manyProjects('menus-project-many', `${NEW_CHAT},proj-many`),
+  'menus-project-many-light': manyProjects('menus-project-many-light', `${NEW_CHAT},proj-many,theme:light`),
+
+  // A repository with 150 branches: nine of them under their group's words, none cut.
+  'menus-branches-many': checked('menus-branches-many', `${GIT},git-refs-many`, async (page, tools) => {
+    await gitTab(page);
+    const button = page.locator('[data-git-tab] [data-git-branch]');
+    await button.click();
+    const list = page.locator('[data-overlay="popover"] [role="listbox"]');
+    await list.locator('[data-pick-row]').nth(9).waitFor();
+    await pause(page, 400);
+    await expectCut(list, 'the branches', 9);
+    await shootMenu(page, tools, 'menus-branches-many', button);
+    // A new name: the row that makes it under its line, and eight rows still above it.
+    await page.keyboard.type('task/a');
+    await pause(page, 400);
+    if ((await list.locator('[data-pick-add]').count()) !== 1) throw new Error('no row makes the branch');
+    await expectCut(list, 'the branches over the row that makes one', 8);
+    await shootMenu(page, tools, 'menus-branches-many-add', button);
+  }),
 
   // The chat's menu: icons, keys at the right, a line before what ends it.
   'menus-chat': checked('menus-chat', 'demo,open:m1', async (page, tools) => {
@@ -368,25 +437,35 @@ export const scenes = {
     await page.locator('[data-fact="language"]').click();
     const list = page.locator('[data-file-popover="language"] [role="listbox"]');
     await list.locator('[data-pick-row]').nth(8).waitFor();
-    await pause(page, 300);
-    await list.locator('[data-pick-row]').nth(1).hover();
-    await pause(page, 300);
-    // In the popover's own padding, as its facts.
-    await expectLook(page, 'the languages', { inset: 15 });
-    const cut = await list.evaluate((el) => {
+    await pause(page, 400);
+    // It opens on the file's language, lit and checked at the right (no other is), under three rows:
+    // the list's top at a row's, its foot at a row's.
+    const now = await list.evaluate((el) => {
       const edge = el.getBoundingClientRect();
+      const lit = el.querySelector('[aria-selected="true"]');
       const rows = [...el.querySelectorAll('[data-pick-row]')].map((row) => row.getBoundingClientRect());
-      const seen = rows.filter((row) => row.top < edge.bottom - 0.5);
+      const seen = rows.filter((row) => row.bottom > edge.top + 0.5 && row.top < edge.bottom - 0.5);
       return {
-        high: Math.round(edge.height * 10) / 10,
-        more: el.scrollHeight > el.clientHeight,
-        rows: seen.length,
-        foot: Math.round((edge.bottom - (seen.at(-1)?.bottom ?? 0)) * 10) / 10,
+        lit: lit?.getAttribute('data-value') ?? null,
+        above: lit ? seen.filter((row) => row.bottom <= lit.getBoundingClientRect().top).length : null,
+        ends: [Math.round((seen[0].top - edge.top) * 10) / 10, Math.round((edge.bottom - seen.at(-1).bottom) * 10) / 10],
+        checked: [...el.querySelectorAll('[data-pick-row]')]
+          .filter((row) => row.querySelector('.lucide-check'))
+          .map((row) => row.getAttribute('data-value')),
       };
     });
-    if (!cut.more) throw new Error('the languages do not scroll: no ninth row to hide');
-    if (cut.rows !== 8 || Math.abs(cut.foot) > 0.5)
-      throw new Error(`the list is ${cut.high} px high: ${cut.rows} rows show, the last ${cut.foot} px above its foot`);
+    if (now.lit !== 'Rust' || now.above !== 3 || now.ends.some((x) => Math.abs(x) > 0.5) || now.checked.join() !== 'Rust')
+      throw new Error(
+        `the languages open on ${now.lit} under ${now.above} rows, ${now.ends.join(' and ')} px from the ends, ${now.checked.join(', ') || 'none'} checked`,
+      );
+    await shootMenu(page, tools, 'menus-language-now', name);
+    // From the top: the rows inside the panel's padding, as every menu's, and eight of them in sight.
+    await list.evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 200);
+    await list.locator('[data-pick-row]').nth(1).hover();
+    await pause(page, 300);
+    await expectLook(page, 'the languages');
+    await expectCut(list, 'the languages', 8);
     await shootMenu(page, tools, 'menus-language', name);
   }),
 
@@ -432,6 +511,22 @@ export const scenes = {
       const at = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
       await expectLook(page, 'the narrow list under the keys', { panel, rows, lit: at.slice(0, 30) });
       await shootMenu(page, tools, 'menus-settings-narrow-keys', current);
+    },
+  ),
+
+  // No AI account yet: the row that links one is alone, with no line over it.
+  'menus-settings-narrow-none': checked(
+    'menus-settings-narrow-none',
+    'ref,open:working,settings:aiAccounts,narrow,acc-none',
+    async (page, tools) => {
+      const current = page.locator('[data-master-current]');
+      await current.click();
+      const panel = page.locator('[data-overlay="popover"]');
+      await panel.locator('[data-master-add]').waitFor();
+      await pause(page, 300);
+      const lines = await panel.locator('[aria-hidden="true"].h-px').count();
+      if (lines !== 0) throw new Error(`${lines} lines stand over the only row`);
+      await shootMenu(page, tools, 'menus-settings-narrow-none', current);
     },
   ),
 
