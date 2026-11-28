@@ -2,20 +2,32 @@
 // bar, the right panel's frame and the Inbox's place (the terminal's are in terminal.mjs). The walks with
 // the keyboard and the measurements fail the run (FAIL) when the window does not do what it must.
 
-import { checked, mock, openFirstChat, openInbox, openPanel, pause, press, ref, same } from './lib.mjs';
+import {
+  checked,
+  mock,
+  openFirstChat,
+  openInbox,
+  openPanel,
+  pause,
+  pickProject,
+  press,
+  ref,
+  same,
+} from './lib.mjs';
 
 // ---- What the shell measures, as the reference does ----
 
-// The rail of the window's height, and the list beside it under the brand.
+// One column of the window's height: its band with the toggle and the brand, the project's switcher
+// and the rows under it. Folded, a rail.
 const SIDE_BAR = {
-  'side-rail': { w: 52, h: 900 },
-  'title-left': { w: 247, h: 44 },
-  'side-bar': { w: 248, h: 900 },
-  'side-row': { w: 231, h: 30, radius: 6 },
-  'side-head': { w: 247, h: 48 },
+  'title-left': { w: 259, h: 44 },
+  'side-bar': { w: 260, h: 900 },
+  'side-switch': { w: 243, h: 52, radius: 8 },
+  'side-row': { w: 243, h: 30, radius: 6 },
 };
+const RAIL = { 'side-rail': { w: 52, h: 900 } };
 const TITLE = {
-  'title-bar': { w: 1140, h: 44 },
+  'title-bar': { w: 1180, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 44, h: 44 },
@@ -157,7 +169,7 @@ export const scenes = {
   ...ref('tabs', { sizes: WINDOW }),
   // Folded: the rail alone beside the title bar.
   ...ref('bare', {
-    sizes: { ...TITLE, 'title-bar': { w: 1388, h: 44 }, 'side-rail': SIDE_BAR['side-rail'], ...HEADER },
+    sizes: { ...TITLE, 'title-bar': { w: 1388, h: 44 }, ...RAIL, ...HEADER },
   }),
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
@@ -186,64 +198,83 @@ export const scenes = {
 
   // The side bar's lists and states.
   'side-chats': mock('card-permission,open:m2', (page) => pause(page, 700)),
-  // Folded: the rail alone, the brand on the title bar, and a project's list over the window.
+  // Folded: the rail alone, the brand on the title bar, and the project's list over the window.
   'side-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
     await page.locator('[data-side-toggle]').click();
     await pause(page, 300);
-    await page.locator('[data-rail-project="mockp1"] [data-side-row]').click();
+    await page.locator('[data-side-rail] [data-side-row="project"]').click();
     await pause(page, 500);
   }),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  // Every project, the pinned ones first: All projects.
-  'side-all': mock('many,proj-pins', async (page) => {
-    await pause(page, 600);
-    await page.locator('[data-side-row="all-projects"]').click();
+  // The switcher's list: the pinned projects, then the others by use, each once.
+  'side-switch': mock('ref,open:done', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
   }),
-  // The menu of a project's tile, and of a chat's.
+  'side-switch-many': mock('many,proj-pins', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+  }),
+  // The menu of the project, on the switcher and on a row of its list, and of a chat.
   'side-menus': mock('ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
-    await page.locator('[data-rail-project="billing-api"]').click({ button: 'right' });
+    await page.locator('[data-side-bar] [data-side-row="project"]').click({ button: 'right' });
     await pause(page, 400);
     await shot('side-menus-project');
     await press(page, 'Escape');
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
+    await pause(page, 400);
+    await shot('side-menus-switch');
+    await press(page, 'Escape', 'Escape');
     await page.locator('[data-chat-tile="decide"]').hover();
     await pause(page, 300);
     await shot('side-menus-hover');
     await page.locator('[data-chat-tile="decide"] [data-chat-menu]').click();
     await pause(page, 400);
   }),
-  // A pinned project dragged above the other: the rail keeps the order, the list stays.
-  'side-drag': checked('side-drag', 'ref,open:done', async (page) => {
+  // A pinned project moved above the other with Alt and Up: the keys stay on it, the list stays.
+  'side-move': checked('side-move', 'ref,open:done', async (page) => {
     await pause(page, 900);
-    const order = () =>
-      page.locator('[data-rail-project]').evaluateAll((all) => all.map((el) => el.dataset.railProject));
-    same('the pinned first', (await order()).slice(0, 2), ['atlas', 'billing-api']);
-    const from = await box(page, '[data-rail-project="billing-api"]');
-    await page.mouse.move(from.x + 26, from.y + 17);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 26, from.y + 10, { steps: 4 });
-    await page.mouse.move(from.x + 26, from.y - 24, { steps: 8 });
-    await page.mouse.up();
-    await pause(page, 500);
-    same('dragged above', (await order()).slice(0, 2), ['billing-api', 'atlas']);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 300);
+    const pinned = () =>
+      page
+        .locator('[data-project-switch] [role="group"]')
+        .first()
+        .locator('[data-pick-row]')
+        .evaluateAll((all) => all.map((el) => el.dataset.value));
+    same('the pinned first', (await pinned()).slice(0, 2), ['atlas', 'billing-api']);
+    await press(page, 'ArrowDown', 'Alt+ArrowUp');
+    await pause(page, 400);
+    same('moved above', (await pinned()).slice(0, 2), ['billing-api', 'atlas']);
+    same(
+      'the keys stay on it',
+      await page.locator('[data-project-switch] [aria-selected="true"]').getAttribute('data-value'),
+      'billing-api',
+    );
+    await press(page, 'Escape');
     same(
       'the list it showed',
       await page.locator('[data-project-head]').getAttribute('data-project-head'),
       'atlas',
     );
   }),
-  // The icon of a project: its dialog from the head of the list.
+  // The name and icon of a project: its dialog from the switcher's menu, and from a row's.
   'side-look': mock('ref,open:done', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-project-head] [data-project-icon]').click();
+    await page.locator('[data-side-bar] [data-side-row="project"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Name and icon…' }).click();
     await pause(page, 500);
   }),
   'side-look-letters': mock('ref,open:done', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-rail-project="billing-api"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Change icon…' }).click();
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Name and icon…' }).click();
     await pause(page, 500);
   }),
   // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
@@ -252,7 +283,8 @@ export const scenes = {
     await pause(page, 900);
     await page.locator('[data-side-row="inbox"]').click();
     await pause(page, 500);
-    same('no project’s head', await page.locator('[data-project-head]').count(), 0);
+    same('its row', await page.locator('[data-side-row="inbox"]').getAttribute('aria-current'), 'page');
+    same('the switcher stays', await page.locator('[data-project-head]').count(), 1);
     const groups = await page
       .locator('[data-side-list] [data-side-label]')
       .evaluateAll((all) => all.map((el) => el.dataset.sideLabel));
@@ -299,21 +331,25 @@ export const scenes = {
     await pause(page, 900);
     await page.locator('[data-side-row="search"]').focus();
     await press(page, 'ArrowDown');
-    same('the button under Search', await focus(page), 'row inbox');
+    same('the row under Search', await focus(page), 'row inbox');
     await press(page, 'ArrowDown');
-    same('the tile under Inbox', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowRight');
-    same('Right of the tile: the chat on screen', await focus(page), 'row chat:done');
-    await press(page, 'ArrowDown');
-    same('the chat under it', await focus(page), 'row chat:sketch');
-    await press(page, 'ArrowLeft');
-    same('Left of a chat', await focus(page), 'row project:atlas');
-    await press(page, 'ArrowDown', 'ArrowDown');
-    // The pinned ones first, then the most recently used.
-    same('two tiles further', await focus(page), 'row project:loontail-launcher');
+    const first = await page.locator('[data-side-list] [data-side-row]').first().getAttribute('data-side-row');
+    same('the first chat under Inbox', await focus(page), `row ${first}`);
+    await press(page, 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp');
+    same('the switcher over New chat', await focus(page), 'row project');
     await press(page, 'Enter');
-    same('Enter shows its chats', await page.locator('[data-side-list] [data-chat-row]').count(), 1);
-    await press(page, 'ArrowRight', 'Enter');
+    same('Enter opens it', await page.locator('[data-project-switch]').count(), 1);
+    // The pinned ones first, then the most recently used: 3 picks the third.
+    await press(page, '3');
+    await pause(page, 300);
+    same(
+      'its digit picks a project',
+      await page.locator('[data-project-head]').getAttribute('data-project-head'),
+      'loontail-launcher',
+    );
+    same('and shows its chats', await page.locator('[data-side-list] [data-chat-row]').count(), 1);
+    await page.locator('[data-side-row="inbox"]').focus();
+    await press(page, 'ArrowDown', 'Enter');
     same(
       'Enter on a chat',
       await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
@@ -322,6 +358,8 @@ export const scenes = {
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
     same('End', await focus(page), 'row settings');
+    await press(page, 'Home');
+    same('Home', await focus(page), 'row toggle');
     // One tab stop in the list, whatever its length.
     const stops = await page.locator('[data-side-list] [tabindex="0"]').evaluateAll((all) => all.length);
     same('the list’s tab stops', stops, 1);
@@ -358,14 +396,14 @@ export const scenes = {
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
-      // Another project: its tile on the rail shows its chats beside it, and keeps the tabs.
-      await page.locator('[data-side-row="project:billing-api"]').click();
+      // Another project: picked in the switcher it shows its chats, and keeps the tabs.
+      await pickProject(page, 'billing-api');
       await pause(page, 400);
       same('a tile keeps the tabs', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
-      await page.locator('[data-side-row="project:atlas"]').click();
+      await pickProject(page, 'atlas');
       await pause(page, 400);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
@@ -688,7 +726,7 @@ export const scenes = {
     }
     // A chat that is opened to write in has its composer: its project's tile brings its list back in
     // place of the side bar's Inbox.
-    await page.locator('[data-side-row="project:atlas"]').click();
+    await pickProject(page, 'atlas');
     await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 700);
     if (!(await page.evaluate(() => document.activeElement?.matches('textarea'))))
