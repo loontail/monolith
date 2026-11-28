@@ -84,7 +84,7 @@ export interface PaneBounds {
 /**
  * The parts of views whose edge the user moves: the Git tab's refs and its commit column, the menu of
  * Settings and the list of its pages that have one, a preview's tree or contents, the Hex viewer's
- * facts, and the two sides of Compare. A part never moved has no width here and takes the one its
+ * facts, the two sides of Compare and a notebook's HTML output. A part never moved has no width here and takes the one its
  * view gives it.
  */
 export const PANES = {
@@ -97,6 +97,8 @@ export const PANES = {
   hexSide: { min: 256, max: 480, default: 256 },
   // Not a width: the disk's share of Compare, per mille.
   compareSplit: { min: 200, max: 800, default: 500 },
+  // Not a width either: the HTML output's share of a notebook's height, per mille.
+  notebookHtml: { min: 200, max: 800, default: 450 },
 } as const satisfies Record<string, PaneBounds>;
 export type PaneId = keyof typeof PANES;
 const PANE_IDS = Object.keys(PANES) as PaneId[];

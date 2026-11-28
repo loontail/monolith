@@ -59,6 +59,7 @@ export const documents = area(
     'preview.notebook.htmlTitle': 'HTML output of In [{n}], without scripts',
     'preview.notebook.htmlTitleNoCount': 'HTML output, without scripts',
     'preview.notebook.htmlClose': 'Close the HTML output',
+    'preview.notebook.htmlHeight': 'Height of the HTML output',
     'preview.notebook.blocked': 'Not run: {types}',
     'preview.notebook.empty': 'This notebook has no cells.',
     'preview.notebook.more': 'Show more cells',
