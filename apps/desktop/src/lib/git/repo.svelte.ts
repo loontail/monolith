@@ -372,7 +372,7 @@ export class RepoState implements OpTarget {
     const { refs } = this;
     if (!refs || this.#tabs === 0) return;
     const head = refs.tips.find((t) => t.kind === 'head')?.oid ?? null;
-    await this.graph.follow([...tipsByCommit(refs.tips).keys()], head);
+    await this.graph.follow([...tipsByCommit(refs.tips).keys()], head, refs.stashes);
   }
 
   /** A fresh state, read or from an operation. */

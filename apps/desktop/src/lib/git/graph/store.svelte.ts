@@ -1,9 +1,17 @@
 // A checkout's commits as the graph shows them: streamed while
 // git prints, laid out as they come, 20 000 at a time. A read that starts over replaces the rows once
 // it has as many as are on screen, so the view stays where it is; one that is not needed any more is
-// not heard.
+// not heard. A stash is a row right before the commit it was made on, its line to it dashed.
 
-import { gitApi, gitChannel, type Author, type GitApi, type GitError, type GraphChunk } from '../api';
+import {
+  gitApi,
+  gitChannel,
+  type Author,
+  type GitApi,
+  type GitError,
+  type GraphChunk,
+  type StashRef,
+} from '../api';
 import { errorOf } from '../errors';
 import { createLayout, type CellRow, type Layout } from './layout';
 
@@ -18,12 +26,29 @@ export interface GraphCommit {
   readonly author: Author;
   readonly at: number;
   readonly subject: string;
+  /** The row is this stash (its id is the stash's commit). */
+  readonly stash?: StashRef;
+  /** Its lines to its parents are dashed. */
+  readonly dashed?: boolean;
 }
 
 export interface GraphDeps {
   api: GitApi;
   channel: () => ReturnType<typeof gitChannel<GraphChunk>>;
 }
+
+const NOBODY: Author = { name: '', email: '' };
+
+/** A stash's row. */
+const stashRow = (stash: StashRef): GraphCommit => ({
+  id: stash.oid,
+  parents: stash.base ? [stash.base] : [],
+  author: NOBODY,
+  at: stash.at,
+  subject: stash.message,
+  stash,
+  dashed: true,
+});
 
 /** What one read from the top has brought. */
 class Rows {
@@ -32,21 +57,33 @@ class Rows {
   readonly index = new Map<string, number>();
   readonly authors: Author[] = [];
   readonly layout: Layout;
+  /** Commits git gave, without the stashes among them: where the next page starts. */
+  read = 0;
+  /** The stashes whose commit has not come yet, by that commit. */
+  readonly #stashes = new Map<string, StashRef[]>();
 
-  constructor(head: string | null) {
+  constructor(head: string | null, stashes: readonly StashRef[] = []) {
     this.layout = createLayout(head);
+    for (const stash of stashes) {
+      if (!stash.base) continue;
+      const list = this.#stashes.get(stash.base);
+      if (list) list.push(stash);
+      else this.#stashes.set(stash.base, [stash]);
+    }
   }
 
   take(chunk: GraphChunk): void {
     this.authors.push(...chunk.authors);
-    const nobody: Author = { name: '', email: '' };
-    const added = chunk.rows.map(({ id, parents, author, at, subject }) => ({
-      id,
-      parents,
-      author: this.authors[author] ?? nobody,
-      at,
-      subject,
-    }));
+    const added: GraphCommit[] = [];
+    for (const { id, parents, author, at, subject } of chunk.rows) {
+      const stashes = this.#stashes.get(id);
+      if (stashes) {
+        this.#stashes.delete(id);
+        added.push(...stashes.map(stashRow));
+      }
+      added.push({ id, parents, author: this.authors[author] ?? NOBODY, at, subject });
+    }
+    this.read += chunk.rows.length;
     for (const commit of added) {
       this.index.set(commit.id, this.commits.length);
       this.commits.push(commit);
@@ -73,6 +110,7 @@ export class GraphStore {
   #rows = new Rows(null);
   #head: string | null = null;
   #tips: readonly string[] = [];
+  #stashes: readonly StashRef[] = [];
   /** Which read is heard. */
   #read = 0;
   #asked = '';
@@ -108,11 +146,19 @@ export class GraphStore {
     return this.#rows.index.get(id) ?? -1;
   }
 
-  /** Reads from the top when the tips or HEAD are others than last time, or when that read failed. */
-  async follow(tips: readonly string[], head: string | null): Promise<void> {
-    const asked = `${head ?? ''} ${[...tips].sort().join(' ')}`;
+  /**
+   * Reads from the top when the tips, HEAD or the stashes are others than last time, or when that
+   * read failed.
+   */
+  async follow(
+    tips: readonly string[],
+    head: string | null,
+    stashes: readonly StashRef[] = [],
+  ): Promise<void> {
+    const asked = `${head ?? ''} ${[...tips].sort().join(' ')} ${stashes.map((s) => `${s.oid}:${s.message}`).join(' ')}`;
     if (asked === this.#asked) return;
     this.#asked = asked;
+    this.#stashes = stashes;
     await this.reload(tips, head);
   }
 
@@ -126,7 +172,7 @@ export class GraphStore {
     this.#tips = tips;
     this.error = null;
     if (tips.length === 0) {
-      this.#show(new Rows(head), head);
+      this.#show(new Rows(head, this.#stashes), head);
       this.more = false;
       this.busy = false;
       this.state = 'ready';
@@ -135,9 +181,9 @@ export class GraphStore {
     const first = this.#rows.commits.length === 0;
     if (first) this.state = 'loading';
     this.busy = true;
-    const next = new Rows(head);
+    const next = new Rows(head, this.#stashes);
     // As many as were there: a page that was scrolled to stays.
-    const limit = Math.max(PAGE, Math.min(this.#rows.commits.length, this.lastShown + AHEAD));
+    const limit = Math.max(PAGE, Math.min(this.#rows.read, this.lastShown + AHEAD));
     const channel = this.#deps.channel();
     channel.onmessage = (chunk) => {
       if (read !== this.#read) return;
@@ -170,7 +216,7 @@ export class GraphStore {
   async #page(): Promise<void> {
     const read = this.#read;
     const rows = this.#rows;
-    const before = rows.commits.length;
+    const before = rows.read;
     this.busy = true;
     this.error = null;
     // Authors are numbered per read.
@@ -184,7 +230,7 @@ export class GraphStore {
     try {
       const r = await this.#deps.api.gitGraph(this.#repo, [...this.#tips], before, PAGE, channel);
       if (read !== this.#read) return;
-      if (r.status === 'ok') this.more = r.data.more && rows.commits.length > before;
+      if (r.status === 'ok') this.more = r.data.more && rows.read > before;
       else this.#fail(r.error);
     } catch (e) {
       if (read === this.#read) this.#fail(errorOf(e));

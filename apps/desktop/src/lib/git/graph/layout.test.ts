@@ -24,7 +24,7 @@ const PICTURE: CommitLike[] = [
 ].map(([id = '', ...parents]) => ({ id, parents }));
 
 /** The first row, "Uncommitted changes", as the graph draws it above HEAD. */
-const WORK: CellRow = { lane: 0, pieces: [{ kind: 'out', from: 0, to: 0, dashed: true }] };
+const WORK: CellRow = { lane: 0, pieces: [{ kind: 'out', from: 0, to: 0, dashed: true, work: true }] };
 
 /** Where a path ends. */
 function endOf(path: string): [number, number] {
@@ -82,7 +82,7 @@ describe('the lanes of the graph (5.4)', () => {
     const rows = createLayout('1').push(PICTURE);
     // 3, 4, 6 in lane 1; 8 in lane 2; 14 in lane 1 (2.15: the reference has it in lane 3); the rest in 0.
     expect(rows.map((r) => r.lane)).toEqual([0, 0, 1, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
-    expect(rows[0]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, dashed: true });
+    expect(rows[0]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, dashed: true, work: true });
     const lines = picture([WORK, ...rows]);
     expect(lines).toContain('M14 15V45');
     expect(lines).toContain('M14 165H40q8 0 8 8V255');
@@ -115,8 +115,38 @@ describe('the lanes of the graph (5.4)', () => {
       from: 0,
       to: 0,
       dashed: true,
+      work: true,
     });
     expect(rows[3]?.pieces.every((p) => !p.dashed)).toBe(true);
+  });
+
+  it('dashes the line of a stash down to the commit it was made on, and nothing after', () => {
+    // A stash on b, beside the line to HEAD; a commit's line that joins it stays as it is.
+    const rows = createLayout('a').push([
+      { id: 'a', parents: ['b'] },
+      { id: 's', parents: ['b'], dashed: true },
+      { id: 'b', parents: ['c'] },
+      { id: 'c', parents: [] },
+    ]);
+    expect(rows.map((r) => r.lane)).toEqual([0, 1, 0, 0]);
+    expect(rows[1]?.pieces).toEqual([
+      { kind: 'through', from: 0, to: 0 },
+      { kind: 'out', from: 1, to: 1, dashed: true },
+    ]);
+    expect(rows[2]?.pieces).toEqual([
+      { kind: 'into', from: 0, to: 0 },
+      { kind: 'into', from: 1, to: 0, dashed: true },
+      { kind: 'out', from: 0, to: 0 },
+    ]);
+    expect(rows[3]?.pieces.every((p) => !p.dashed)).toBe(true);
+    // A merge's second line into a lane that waits for the same parent dashed: the lane stays solid.
+    const joined = createLayout(null).push([
+      { id: 'x', parents: ['p'] },
+      { id: 's', parents: ['q', 'p'], dashed: true },
+      { id: 'q', parents: ['p'] },
+      { id: 'p', parents: [] },
+    ]);
+    expect(joined[2]?.pieces.find((p) => p.from === 0)).toEqual({ kind: 'through', from: 0, to: 0 });
   });
 
   it('ends the line at a parent that was drawn already, and at one named twice', () => {
@@ -176,8 +206,7 @@ describe('the colour of a line', () => {
 
   it('is the same for each piece of one line, row after row', () => {
     // Every row's piece in a lane that is not a curve has the lane's colour.
-    for (const row of rows)
-      for (const p of row.pieces) if (p.from === p.to) expect(laneOf(p)).toBe(p.from);
+    for (const row of rows) for (const p of row.pieces) if (p.from === p.to) expect(laneOf(p)).toBe(p.from);
     expect(laneOf({ kind: 'through', from: 3, to: 3 })).toBe(3);
   });
 });

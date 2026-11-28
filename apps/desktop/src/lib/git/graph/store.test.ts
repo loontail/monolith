@@ -1,0 +1,112 @@
+// The graph's rows with the stashes among them: a stash stands right before the commit it was made
+// on, its line to it dashed; pages go on from the commits git gave, not from the rows.
+
+import { describe, expect, it } from 'vitest';
+import type { GitApi, GraphChunk, StashRef } from '../api';
+import { GraphStore } from './store.svelte';
+
+const id = (n: number) => n.toString(16).padStart(40, '0');
+/** A line of commits, the newest first: `n` stands on `n + 1`. */
+const line = (from: number, count: number, last: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: id(from + i),
+    parents: from + i + 1 <= last ? [id(from + i + 1)] : [],
+    author: 0,
+    at: 1000 - from - i,
+    subject: `commit ${from + i}`,
+  }));
+const stash = (oid: number, base: number, message: string): StashRef => ({
+  index: 0,
+  oid: id(oid),
+  message,
+  branch: 'main',
+  at: 2000,
+  base: id(base),
+});
+
+/** A history of `total` commits; every read gives its page in chunks of three. */
+function fake(total: number) {
+  const asked: { skip: number; limit: number }[] = [];
+  let channel: { onmessage: (chunk: GraphChunk) => void } = { onmessage: () => {} };
+  const api = {
+    gitGraph: async (_repo: string, _tips: string[], skip: number, limit: number) => {
+      asked.push({ skip, limit });
+      const end = Math.min(total, skip + limit);
+      const rows = line(1 + skip, end - skip, total);
+      for (let i = 0; i < rows.length; i += 3)
+        channel.onmessage({
+          authors: i === 0 ? [{ name: 'Sam', email: 's@x.invalid' }] : [],
+          rows: rows.slice(i, i + 3),
+        });
+      return { status: 'ok' as const, data: { total: rows.length, more: end < total, ordered: true } };
+    },
+  } as unknown as GitApi;
+  const store = new GraphStore('repo', {
+    api,
+    channel: () => {
+      channel = { onmessage: () => {} };
+      return channel as never;
+    },
+  });
+  return { store, asked };
+}
+
+describe('the stashes in the graph', () => {
+  it('stand right before the commit they were made on, with dashed lines to it', async () => {
+    const { store } = fake(6);
+    await store.follow([id(1)], id(1), [stash(100, 1, 'on top'), stash(101, 4, 'further down')]);
+    const subjects = store.commits.map((c) => c.subject);
+    expect(subjects).toEqual([
+      'on top',
+      'commit 1',
+      'commit 2',
+      'commit 3',
+      'further down',
+      'commit 4',
+      'commit 5',
+      'commit 6',
+    ]);
+    const top = store.commits[0];
+    expect([top?.stash?.oid, top?.parents, top?.dashed]).toEqual([id(100), [id(1)], true]);
+    expect(store.indexOf(id(101))).toBe(4);
+    // Beside HEAD's lane, its line dashed down into HEAD.
+    const [cell, head] = store.cells;
+    expect(cell?.lane).toBe(1);
+    expect(cell?.pieces.find((p) => p.kind === 'out')).toEqual({ kind: 'out', from: 1, to: 1, dashed: true });
+    expect(head?.pieces.find((p) => p.kind === 'into' && p.from === 1)).toEqual({
+      kind: 'into',
+      from: 1,
+      to: 0,
+      dashed: true,
+    });
+    // HEAD's line from the uncommitted changes is theirs: it goes when there are none.
+    expect(head?.pieces.find((p) => p.from === 0)).toMatchObject({ dashed: true, work: true });
+  });
+
+  it('read again when they change, and leave the pages to the commits', async () => {
+    const { store, asked } = fake(25_000);
+    await store.follow([id(1)], id(1), [stash(100, 2, 'one')]);
+    expect(store.commits).toHaveLength(20_001);
+    await store.follow([id(1)], id(1), [stash(100, 2, 'one')]);
+    expect(asked).toHaveLength(1);
+    await store.loadMore();
+    // The next page starts after the 20 000 commits, not after the 20 001 rows.
+    expect(asked[1]?.skip).toBe(20_000);
+    expect(store.commits).toHaveLength(25_001);
+    // Another stash, or one renamed: the graph is read again.
+    await store.follow([id(1)], id(1), [stash(100, 2, 'renamed')]);
+    expect(asked).toHaveLength(3);
+    expect(store.commits[1]?.subject).toBe('renamed');
+    await store.follow([id(1)], id(1), []);
+    expect(store.commits.some((c) => c.stash)).toBe(false);
+  });
+
+  it('a stash whose commit is not in the graph is not drawn', async () => {
+    const { store } = fake(3);
+    await store.follow([id(1)], id(1), [
+      stash(100, 99, 'elsewhere'),
+      { ...stash(101, 1, 'no base'), base: null },
+    ]);
+    expect(store.commits.map((c) => c.subject)).toEqual(['commit 1', 'commit 2', 'commit 3']);
+  });
+});

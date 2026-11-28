@@ -8,6 +8,8 @@
 export interface CommitLike {
   readonly id: string;
   readonly parents: readonly string[];
+  /** Its lines to its parents are dashed (a stash's to the commit it was made on). */
+  readonly dashed?: boolean;
 }
 
 /**
@@ -18,8 +20,10 @@ export interface Piece {
   readonly kind: 'through' | 'into' | 'out';
   readonly from: number;
   readonly to: number;
-  /** The line of the uncommitted changes. */
+  /** Drawn dashed: the line of the uncommitted changes, or of a stash. */
   readonly dashed?: boolean;
+  /** The line of the uncommitted changes to HEAD: there is none without changes. */
+  readonly work?: boolean;
 }
 
 export interface CellRow {
@@ -33,12 +37,18 @@ export interface Layout {
   push(commits: readonly CommitLike[]): CellRow[];
 }
 
+/** How a lane's line is drawn on its way down. */
+type Look = { dashed?: true; work?: true };
+const SOLID: Look = {};
+const WORK: Look = { dashed: true, work: true };
+const DASHED: Look = { dashed: true };
+
 export function createLayout(head: string | null): Layout {
   /** The commit each lane waits for; null: free. */
   const waiting: (string | null)[] = head === null ? [] : [head];
+  /** How each lane's line looks; the line of the uncommitted changes is on its way to HEAD. */
+  const looks: Look[] = head === null ? [] : [WORK];
   const drawn = new Set<string>();
-  /** The line of the uncommitted changes is on its way to HEAD. */
-  let dashed = head !== null;
   let widest = 1;
 
   function free(): number {
@@ -46,25 +56,26 @@ export function createLayout(head: string | null): Layout {
     return at < 0 ? waiting.length : at;
   }
 
-  function row({ id, parents }: CommitLike): CellRow {
+  function row({ id, parents, dashed }: CommitLike): CellRow {
     const pieces: Piece[] = [];
     let lane = -1;
     for (let l = 0; l < waiting.length; l++) {
       const wanted = waiting[l];
       if (wanted === null || wanted === undefined) continue;
-      const line = dashed && l === 0 ? { dashed: true } : {};
+      const look = looks[l] ?? SOLID;
       if (wanted !== id) {
-        pieces.push({ kind: 'through', from: l, to: l, ...line });
+        pieces.push({ kind: 'through', from: l, to: l, ...look });
         continue;
       }
       if (lane < 0) lane = l;
-      pieces.push({ kind: 'into', from: l, to: lane, ...line });
+      pieces.push({ kind: 'into', from: l, to: lane, ...look });
       waiting[l] = null;
+      looks[l] = SOLID;
     }
     if (lane < 0) lane = free();
-    if (id === head) dashed = false;
     drawn.add(id);
 
+    const own = dashed ? DASHED : SOLID;
     parents.forEach((parent, i) => {
       // One that stands above (an unordered history) or is named twice: its line ends here.
       if (drawn.has(parent) || parents.indexOf(parent) < i) return;
@@ -73,11 +84,17 @@ export function createLayout(head: string | null): Layout {
         to = waiting.indexOf(parent);
         if (to < 0) to = free();
       }
+      // A line that joins one on its way to the same parent looks like that one.
+      const joins = i > 0 && waiting[to] === parent;
+      if (!joins) looks[to] = own;
       waiting[to] = parent;
-      pieces.push({ kind: 'out', from: lane, to });
+      pieces.push({ kind: 'out', from: lane, to, ...own });
     });
 
-    while (waiting.length > 0 && waiting.at(-1) === null) waiting.pop();
+    while (waiting.length > 0 && waiting.at(-1) === null) {
+      waiting.pop();
+      looks.length = waiting.length;
+    }
     widest = Math.max(widest, lane + 1);
     for (const p of pieces) widest = Math.max(widest, p.from + 1, p.to + 1);
     return { lane, pieces };
