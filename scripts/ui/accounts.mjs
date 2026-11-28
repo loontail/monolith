@@ -332,6 +332,22 @@ export const scenes = {
       'it does not',
     );
   }),
+  // Search finds the card by "icon" and opens Settings at it.
+  'accounts-look-search': mock('ref,open:working', async (page) => {
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await page.keyboard.press('Control+KeyK');
+    await page.keyboard.type('icon');
+    const hit = page.locator('[data-search] [data-value="setting:aiAccounts/look"]');
+    await hit.waitFor();
+    await pause(page, 300);
+    await hit.click();
+    await page.locator('[data-setting-row="look"]').waitFor();
+    await pause(page, 200);
+    await expectThat(page, 'the card is lit', () =>
+      document.querySelector('[data-setting-row="look"]')?.hasAttribute('data-lit') || 'it is not',
+    );
+  }),
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
