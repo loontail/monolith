@@ -160,18 +160,39 @@
   background-color: var(--error-fill);
 }
 
-/* The soft mark of an AI account or a browser profile: a tint of its colour, its letter or sign in a
-   shade of it. `softMark` (lib/identity.ts) gives both themes' pairs as #rrggbb. */
-@utility identity-soft {
-  /* Where the mark's style gives none: neutral. */
-  --mark-dark: var(--selected-base);
-  --mark-ink-dark: var(--fg);
-  --mark-light: var(--selected-base);
-  --mark-ink-light: var(--fg);
-  background-color: light-dark(var(--mark-light), var(--mark-dark));
-  color: light-dark(var(--mark-ink-light), var(--mark-ink-dark));
+/* An AI account or a browser profile: a diagonal of two tones of its colour, its letter or sign
+   white. `identityMark` (lib/identity.ts) gives the three stops as #rrggbb, the same in both themes;
+   white reads on each, so on all the fill. Under forced colours: an outline. */
+@utility identity-fill {
+  background-color: var(--fill-mid);
+  background-image: linear-gradient(135deg, var(--fill-from), var(--fill-mid) 50%, var(--fill-to));
+  color: white;
   & svg {
     stroke-width: 2.1;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+    color: CanvasText;
+  }
+}
+
+/* A Git profile or an author: a ring of 2 px of the same diagonal around a tint of its colour, the
+   initials in a shade of it. `identityMark` gives the ring's ends, and each theme's tint and shade.
+   A picture inside covers the tint. */
+@utility identity-ring {
+  --ring-inside: light-dark(var(--ring-light), var(--ring-dark));
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--ring-inside), var(--ring-inside)) padding-box,
+    linear-gradient(135deg, var(--ring-from), var(--ring-to)) border-box;
+  color: light-dark(var(--ring-ink-light), var(--ring-ink-dark));
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 }
 

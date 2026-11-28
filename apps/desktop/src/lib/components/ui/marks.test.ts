@@ -4,7 +4,7 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS, softMark } from '$lib/identity';
+import { AVATAR_COLORS, identityMark, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
 import {
   AccountAvatar,
   AvatarRing,
@@ -86,22 +86,23 @@ describe('a state mark', () => {
 });
 
 describe('identity', () => {
-  /** The soft mark's four colours, as the style gives them. */
+  /** The colours a mark's style gives, by their property. */
   const shades = (style: string) =>
-    Object.fromEntries([...style.matchAll(/--(mark[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+    Object.fromEntries(
+      [...style.matchAll(/(--(?:fill|ring)[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]),
+    );
 
-  it('an avatar draws one letter on a soft tint of its colour, and is decoration without a name', () => {
+  it('an avatar draws one letter on a diagonal of its colour, and is decoration without a name', () => {
     const plain = show(AccountAvatar, { letter: 'Personal', color: AVATAR_COLORS[0] });
     expect(tag(plain)['data-letters']).toBe('P');
     expect(tag(plain)['aria-hidden']).toBe('true');
     expect(text(plain)).toBe('');
-    expect(tag(plain).class).toContain('identity-soft');
-    const { dark, light } = softMark(AVATAR_COLORS[0] as string);
+    expect(tag(plain).class).toContain('identity-fill');
+    const [from, mid, to] = identityMark(AVATAR_COLORS[0] as string).fill;
     expect(shades(tag(plain).style ?? '')).toEqual({
-      'mark-dark': dark.ground,
-      'mark-ink-dark': dark.ink,
-      'mark-light': light.ground,
-      'mark-ink-light': light.ink,
+      '--fill-from': from,
+      '--fill-mid': mid,
+      '--fill-to': to,
     });
     // A circle at every size; a browser profile is a tab.
     const big = tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 }));
@@ -154,7 +155,13 @@ describe('identity', () => {
     ]);
     const plain = show(BrowserProfileMark, { label: 'Work', color: RING_COLORS[1], size: 24 });
     expect(text(plain)).toBe('');
-    expect(tag(plain).style).toContain(`--mark-dark: ${softMark(RING_COLORS[1] as string).dark.ground}`);
+    expect(tag(plain).class).toContain('identity-fill');
+    const [from, mid, to] = identityMark(RING_COLORS[1] as string).fill;
+    expect(shades(tag(plain).style ?? '')).toEqual({
+      '--fill-from': from,
+      '--fill-mid': mid,
+      '--fill-to': to,
+    });
     expect(tag(plain).style).toContain('width: 24px');
     // A half circle at the top, nearly square at the foot: neither an account's circle, a ring nor a
     // project's rounded square.
@@ -164,6 +171,26 @@ describe('identity', () => {
     expect([tag(plain)['aria-hidden'], tag(plain).role]).toEqual(['true', undefined]);
     const alone = mark('Work', { alone: true });
     expect([alone.role, alone['aria-label'], alone['data-tip']]).toEqual(['img', 'Work', 'Work']);
+  });
+
+  it('a Git profile draws its initials in a ring of its colour around a tint of it, by theme', () => {
+    const ring = tag(show(ProfileRing, { initials: 'Pe', color: RING_COLORS[2], size: 20 }));
+    expect(ring.class).toContain('identity-ring');
+    expect(ring.class).toContain('rounded-full');
+    const { ring: ends, inside } = identityMark(RING_COLORS[2] as string);
+    expect(shades(ring.style ?? '')).toEqual({
+      '--ring-from': ends[0],
+      '--ring-to': ends[1],
+      '--ring-dark': inside.dark.ground,
+      '--ring-ink-dark': inside.dark.ink,
+      '--ring-light': inside.light.ground,
+      '--ring-ink-light': inside.light.ink,
+    });
+    // Without a colour: the neutral ring, and no colour of its own.
+    const neutral = tag(show(ProfileRing, { initials: 'Pe', color: '', size: 20 }));
+    expect(neutral.class).not.toContain('identity-ring');
+    expect(neutral.class).toContain('border-line-strong');
+    expect(neutral.style).not.toContain('--ring');
   });
 
   it('lets only #rrggbb into a style', () => {

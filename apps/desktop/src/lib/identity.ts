@@ -3,7 +3,7 @@
 // letter and a name stand beside them), and away from the colours of states. Only #rrggbb ever
 // reaches a style.
 
-import { contrast, mix, parseHex, toHex, TOKENS, type Rgb } from './palette';
+import { contrast, fromOklch, mix, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
 import type { Theme } from './theme.svelte';
 
 /** AI accounts, in the order new ones take them, or as the user chose. */
@@ -18,7 +18,7 @@ export const AVATAR_COLORS: readonly string[] = [
   '#9c3f6f', // plum
 ];
 
-/** Git profiles, as rings, and browser profiles, as circles. */
+/** Git profiles, as rings, and browser profiles, as tabs. */
 export const RING_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue
@@ -87,44 +87,107 @@ export type MarkGlyph = (typeof MARK_GLYPHS)[number];
 export const glyphOf = (stored: string | null | undefined): MarkGlyph =>
   (MARK_GLYPHS as readonly string[]).includes(stored ?? '') ? (stored as MarkGlyph) : 'initial';
 
-/** A soft mark in one theme: a tint of the colour, and the letter or sign in a shade of it. */
-export interface SoftMark {
-  ground: string;
-  ink: string;
+/** How an identity's colour is drawn; every value #rrggbb. */
+export interface IdentityMark {
+  /**
+   * An AI account's or a browser profile's fill, from the top left to the bottom right: a neighbour
+   * hue a little lighter, the colour, a deeper shade of it. White reads on each, so on every point
+   * between them too (mixed in sRGB, none is lighter than the lighter of its ends). The same in both
+   * themes.
+   */
+  readonly fill: readonly [string, string, string];
+  /** A Git profile's or an author's ring, from the top left to the bottom right. */
+  readonly ring: readonly [string, string];
+  /** Inside the ring, by theme: a tint of the colour, and the initials in a shade of it. */
+  readonly inside: Readonly<Record<Theme, { readonly ground: string; readonly ink: string }>>;
+}
+
+const WHITE: Rgb = [255, 255, 255];
+const BLACK: Rgb = [0, 0, 0];
+
+/** A colour as it is shown: whole channels. */
+const shown = (rgb: Rgb): Rgb => parseHex(toHex(rgb)) ?? BLACK;
+
+/** White letters read on a ground. */
+const whiteReads = (ground: Rgb): boolean => contrast(WHITE, ground) >= 4.5;
+
+/** As much darker, all channels scaled down alike, as white letters on it take. */
+function deepened(rgb: Rgb): Rgb {
+  for (let part = 1; part > 0; part -= 0.01) {
+    const darker = shown([rgb[0] * part, rgb[1] * part, rgb[2] * part]);
+    if (whiteReads(darker)) return darker;
+  }
+  return BLACK;
 }
 
 /**
- * How much of the colour the tint has over the theme's card, and how far the ink starts from the
- * colour towards white (Black) or black (Fog).
+ * The colour `shift` off `lightness` in OKLCH, or as much darker, in steps of 0.005, as white letters
+ * on it take.
  */
-const SOFT: Readonly<Record<Theme, { fill: number; ink: number; toward: Rgb }>> = {
-  dark: { fill: 0.42, ink: 0.58, toward: [255, 255, 255] },
-  light: { fill: 0.2, ink: 0.28, toward: [0, 0, 0] },
-};
-
-const softMarks = new Map<string, Readonly<Record<Theme, SoftMark>>>();
+function underWhite(lightness: number, shift: number, chroma: number, hue: number): Rgb {
+  for (let step = shift; lightness + step > 0; step -= 0.005) {
+    const color = fromOklch(lightness + step, chroma, hue);
+    if (whiteReads(color)) return color;
+  }
+  return BLACK;
+}
 
 /**
- * An identity's soft mark in both themes: its colour as a quiet tint, its letter or sign in a lighter
- * shade of it in Black and a deeper one in Fog, as much further as 4.5:1 takes. Opaque, so it looks
- * the same on every ground; only #rrggbb comes out.
+ * A shade of `rgb` from `start` of the way to `to`, and further in steps of 0.02 until it has 4.5:1
+ * on `ground`.
  */
-export function softMark(color: string): Readonly<Record<Theme, SoftMark>> {
-  const known = softMarks.get(color);
+function inkOver(rgb: Rgb, to: Rgb, start: number, ground: Rgb): Rgb {
+  for (let share = start; share <= 1.0001; share += 0.02) {
+    const shade = shown(mix(rgb, to, share));
+    if (contrast(shade, ground) >= 4.5) return shade;
+  }
+  return to;
+}
+
+/**
+ * Inside a ring: how much of the colour its tint has over the theme's card, and where its initials
+ * start on their way from the colour, and towards what.
+ */
+const INSIDE: Readonly<Record<Theme, { tint: number; ink: number; toward: Rgb }>> = {
+  dark: { tint: 0.22, ink: 0.8, toward: WHITE },
+  light: { tint: 0.14, ink: 0.3, toward: BLACK },
+};
+
+const identityMarks = new Map<string, IdentityMark>();
+
+/**
+ * How an identity of a colour is drawn. Its fill: at the top left the hue 25° on in OKLCH and 0.06
+ * lighter, or less where white would not read; the colour itself, deepened where white does not read
+ * on it (the rings' teal); at the bottom right 6° back and 0.08 darker. Its ring: 25° on and 0.08
+ * lighter to 6° back and 0.04 darker, around a tint of the colour over the theme's card with the
+ * initials in a shade of it at 4.5:1. Opaque, so the same on every ground; whatever is stored that is
+ * not #rrggbb draws as slate.
+ */
+export function identityMark(color: string): IdentityMark {
+  const known = identityMarks.get(color);
   if (known) return known;
   const rgb = parseHex(identityColor(color)) ?? [61, 68, 80];
-  const one = (theme: Theme): SoftMark => {
-    const { fill, ink, toward } = SOFT[theme];
-    const ground = toHex(mix(parseHex(TOKENS[theme].card) ?? [0, 0, 0], rgb, fill));
-    const on = parseHex(ground) ?? rgb;
-    let shade = toHex(mix(rgb, toward, ink));
-    for (let share = ink; share < 1 && contrast(parseHex(shade) ?? rgb, on) < 4.5; share += 0.02)
-      shade = toHex(mix(rgb, toward, share));
-    return { ground, ink: shade };
+  const [lightness, chroma, hue] = toOklch(rgb);
+  const fill = [
+    underWhite(lightness, 0.06, chroma, hue + 25),
+    whiteReads(rgb) ? rgb : deepened(rgb),
+    underWhite(lightness, -0.08, chroma * 0.92, hue - 6),
+  ];
+  const ring = [fromOklch(lightness + 0.08, chroma, hue + 25), fromOklch(lightness - 0.04, chroma, hue - 6)];
+  const inside = (theme: Theme) => {
+    const { tint, ink, toward } = INSIDE[theme];
+    const ground = shown(mix(parseHex(TOKENS[theme].card) ?? BLACK, rgb, tint));
+    return { ground: toHex(ground), ink: toHex(inkOver(rgb, toward, ink, ground)) };
   };
-  const marks = { dark: one('dark'), light: one('light') };
-  softMarks.set(color, marks);
-  return marks;
+  const [from, mid, to] = fill.map(toHex) as [string, string, string];
+  const [start, end] = ring.map(toHex) as [string, string];
+  const mark: IdentityMark = {
+    fill: [from, mid, to],
+    ring: [start, end],
+    inside: { dark: inside('dark'), light: inside('light') },
+  };
+  identityMarks.set(color, mark);
+  return mark;
 }
 
 /** A stable number from a text (FNV-1a): the same author always gets the same ring. */
@@ -164,6 +227,7 @@ export function letterGround(color: string): string {
   }
   return color;
 }
+
 
 /** One or two letters for a mark: the first letters of the first two words. */
 export function initials(label: string): string {

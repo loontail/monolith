@@ -36,3 +36,14 @@ export function letterWidth(letter: string): number {
   if (!/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\d]/u.test(base)) return SQUARE;
   return base === base.toLocaleLowerCase() && !/\d/.test(base) ? SMALL : LARGE;
 }
+
+/**
+ * How much letters of `text` px are narrowed to stand in a ring of `size` px: 1 where they fit as
+ * they are. They may touch the ring, not leave it.
+ */
+export function ringFit(letters: readonly string[], size: number, text: number): number {
+  return Math.min(
+    1,
+    (size - 2) / (letters.reduce((sum, letter) => sum + letterWidth(letter), 0) * text || 1),
+  );
+}
