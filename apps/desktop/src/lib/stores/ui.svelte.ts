@@ -189,6 +189,8 @@ export class UiStore {
 
   /** A chat with its own tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
+    // A rename asked for a chat that never came on screen is not asked of the next one.
+    this.renameAsked = null;
     this.#layout.showChat(id, projectId);
   }
 
