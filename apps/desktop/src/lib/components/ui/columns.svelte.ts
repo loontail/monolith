@@ -72,8 +72,8 @@ export class ColumnStore {
     const all = this.#all();
     const widths = all[table];
     if (!widths || !(id in widths)) return;
-    const { [id]: _gone, ...left } = widths;
-    const { [table]: _table, ...rest } = all;
+    const left = Object.fromEntries(Object.entries(widths).filter(([key]) => key !== id));
+    const rest = Object.fromEntries(Object.entries(all).filter(([key]) => key !== table));
     this.#change(Object.keys(left).length > 0 ? { ...rest, [table]: left } : rest);
   }
 
