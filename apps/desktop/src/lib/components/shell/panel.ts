@@ -1,18 +1,32 @@
 // What the right panel and its buttons share.
 
 import { tick } from 'svelte';
+import type { PanelChat } from '$lib/git/projects.svelte';
+import type { ProjectId } from '$lib/ipc/client';
+import { NEW_TAB } from '$lib/layout/strip';
 import { app, layout, sessions } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { PanelContext } from './registry';
 
-/** What the panels are about: the chat of the first tab, whatever tab shows, and the project in view. */
+/**
+ * What the panels are about: the chat of the first tab, whatever tab shows, and the project in view;
+ * in New chat's set the chat it would start, in the worktree its draft picked.
+ */
 export function panelContext(): PanelContext {
   const chat = layout.chatId ? (app.chat(layout.chatId) ?? null) : null;
+  const projectId = layout.projectId;
   return {
-    projectId: layout.projectId,
+    projectId,
     chat,
     session: chat ? (sessions.get(chat.session.id) ?? null) : null,
+    checkout: layout.chatId === null && projectId ? draftChat(projectId) : chat,
   };
+}
+
+/** The chat New chat would start in the project, as the Changes panel and the + menu see it. */
+export function draftChat(projectId: ProjectId): PanelChat {
+  const worktreeId = sessions.home.worktreeFor(projectId);
+  return { session: { id: NEW_TAB, projectId, worktreeId } };
 }
 
 /**

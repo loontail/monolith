@@ -9,6 +9,7 @@ import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
 import { plainPlace, plainTitle, untitledName } from '$lib/layout/title';
+import type { PanelChat } from '$lib/git/projects.svelte';
 import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { nameOf } from '$lib/workspace/open';
@@ -174,6 +175,8 @@ export interface PanelContext {
   projectId: ProjectId | null;
   chat: SessionListItem | null;
   session: LiveSession | null;
+  /** Whose checkout Changes shows: the chat; in New chat's set the chat it would start. Absent: `chat`. */
+  checkout?: PanelChat | null;
 }
 
 export type PanelMark = 'working' | 'needsYou' | 'failed' | null;

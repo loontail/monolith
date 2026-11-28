@@ -3,12 +3,13 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
-import type { TabRef } from '$lib/layout/strip';
-import { app, layout, ui } from '$lib/stores';
+import { NEW_TAB, type TabRef } from '$lib/layout/strip';
+import { app, layout, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
 import Frame from './fixtures/Frame.svelte';
+import { panelContext } from './panel';
 import { PANELS } from './registry';
 import SideBar from './SideBar.svelte';
 
@@ -86,6 +87,15 @@ describe('the buttons', () => {
     expect(mark('agents')).toBeNull();
     expect(mark('agents', { projectId: 'p1', chat: null, session: null } as never)).toBeNull();
     for (const id of ['changes', 'files']) expect(mark(id), id).toBeNull();
+  });
+
+  it('are about the chat New chat would start, in the worktree its draft picked', () => {
+    expect(panelContext().checkout).toBe(app.sessions[0]);
+    layout.dropChat('c1');
+    expect(panelContext().checkout?.session).toEqual({ id: NEW_TAB, projectId: 'p1', worktreeId: null });
+    sessions.home.pickWorktree('p1', 'w1');
+    expect(panelContext().checkout?.session.worktreeId).toBe('w1');
+    sessions.home.pickWorktree('p1', null);
   });
 });
 

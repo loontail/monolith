@@ -14,7 +14,7 @@
   const t = i18n.t;
 
   let projectId = $derived(context.projectId);
-  let repo = $derived(projectId ? git.shown(projectId, 'panel', context.chat) : null);
+  let repo = $derived(projectId ? git.shown(projectId, 'panel', context.checkout ?? context.chat) : null);
 
   function open() {
     if (!projectId) return;

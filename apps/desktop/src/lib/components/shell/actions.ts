@@ -9,7 +9,7 @@ import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import { filesPanel, stepResult } from '$lib/workspace/filesPanel.svelte';
 import { handInto } from './focus';
-import { focusPanelButton } from './panel';
+import { draftChat, focusPanelButton } from './panel';
 
 /**
  * Git of the project in view; else the + menu at Git, where the user picks a project, or sees that
@@ -46,9 +46,12 @@ function toggleRightSide(): void {
   if (follows) void focusPanelButton(layout.panelToggled);
 }
 
-/** The folder of the open chat's worktree, when the chat runs in one of this project's. */
+/**
+ * The folder of the open chat's worktree, when the chat runs in one of this project's; in New chat's
+ * set the worktree its draft picked there.
+ */
 export function worktreeOf(projectId: string | null): string | null {
-  const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
+  const chat = layout.chatId ? app.chat(layout.chatId) : projectId ? draftChat(projectId) : undefined;
   if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
   return worktrees.get(chat.session.worktreeId)?.path ?? null;
 }
