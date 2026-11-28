@@ -255,7 +255,8 @@ describe('the switcher', () => {
     el.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
     );
-  const MENU = ['Pin', 'Change', 'Rename', 'Open', 'Open', 'Remove'];
+  // "Name and icon…" is one row: the dialog has both.
+  const MENU = ['Pin', 'Name', 'Open', 'Open', 'Remove'];
 
   it('opens the project’s menu on its right click, and on a row’s; F2 renames', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
@@ -275,7 +276,7 @@ describe('the switcher', () => {
     expect(words()).toEqual(MENU);
     // What opens something else closes the switcher too.
     await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][1] as HTMLElement);
-    expect(projectMeta.editing).toEqual({ id: 'p2', name: false });
+    expect(projectMeta.editing).toEqual({ id: 'p2', name: true });
     expect(document.querySelector('[data-project-switch]')).toBeNull();
     projectMeta.editing = null;
   });

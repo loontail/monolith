@@ -1,10 +1,11 @@
 <script lang="ts">
   // The rows of a project's menu, on the right click of the side bar's switcher, of a row of its list
-  // of projects and of the project's square on the folded rail: Pin to the top (or Unpin), Change
-  // icon…, Rename, Open in Explorer, Open Git and, after a line, Remove from Monolith, which asks
-  // first. Each runs on the user's click only; `done` follows each that opens something else.
+  // of projects and of the project's square on the folded rail: Pin to the top (or Unpin), Name and
+  // icon… (F2: one dialog has both, the name ready to type over), Open in Explorer, Open Git and,
+  // after a line, Remove from Monolith, which asks first. Each runs on the user's click only; `done`
+  // follows each that opens something else.
   import { Menu } from '$lib/components/ui';
-  import { FolderOpen, Git, Palette, Pen, Pin, PinOff, Trash2 } from '$lib/components/ui/icons';
+  import { FolderOpen, Git, Pen, Pin, PinOff, Trash2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { app, layout, projectMeta, projects } from '$lib/stores';
@@ -29,19 +30,12 @@
   {t(pinned ? 'shell.side.unpinProject' : 'shell.side.pinProject')}
 </Menu.Item>
 <Menu.Item
-  icon={Palette}
-  iconSize={16}
-  onselect={then(() => (projectMeta.editing = { id: project.id, name: false }))}
->
-  {t('project.look.change')}
-</Menu.Item>
-<Menu.Item
   icon={Pen}
   iconSize={16}
   keys="F2"
   onselect={then(() => (projectMeta.editing = { id: project.id, name: true }))}
 >
-  {t('project.rename')}
+  {t('project.edit')}
 </Menu.Item>
 <Menu.Divider />
 <Menu.Item
