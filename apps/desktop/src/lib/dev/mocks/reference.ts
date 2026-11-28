@@ -26,7 +26,7 @@ import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
-import { workflowRows } from './workflowsView';
+import { workflowRows, type MockPhase } from './workflowsView';
 import { worklogTurn } from './worklog';
 
 const MINUTE = 60_000;
@@ -635,27 +635,52 @@ export function refOutput(world: MockWorld, taskId: string): TaskOutputView | nu
   };
 }
 
-// ---- A workflow in "Nightly audit" (flag `ref-workflow`; ended with `ref-workflow-done`; without
-// phases with `ref-workflow-flat`) ----
+// ---- A workflow in "Nightly audit" (flag `ref-workflow`; ended with `ref-workflow-done`, failed in its
+// second phase with `ref-workflow-failed`; without phases with `ref-workflow-flat`) ----
 
 const AUDIT_CALL = 'audit-workflow';
 const AUDIT_ID = 'ref_audit';
-/** Its phases with their agents [done, running, queued]: now, and once it completed. */
-type Counted = [string, number, number, number];
-const AUDIT_NOW: Counted[] = [
+/** The agents of its second phase, one per file of the ledger. */
+const COMPARE = {
+  labels: [
+    'ledger/accounts.ts',
+    'ledger/entries.ts',
+    'ledger/rounding.ts',
+    'ledger/currency.ts',
+    'ledger/journal.ts',
+    'ledger/periods.ts',
+  ],
+};
+/** Its phases with their agents [done, running, queued]: now, once it completed, once it failed. */
+const AUDIT_NOW: MockPhase[] = [
   ['Collect the accounts', 1, 0, 0],
-  ['Compare the entries', 2, 3, 1],
+  ['Compare the entries', 2, 3, 1, COMPARE],
   ['Write the report', 0, 0, 0],
 ];
-const AUDIT_DONE: Counted[] = [
+const AUDIT_DONE: MockPhase[] = [
   ['Collect the accounts', 1, 0, 0],
-  ['Compare the entries', 6, 0, 0],
+  ['Compare the entries', 6, 0, 0, COMPARE],
   ['Write the report', 1, 0, 0],
+];
+const AUDIT_FAILED: MockPhase[] = [
+  ['Collect the accounts', 1, 0, 0],
+  [
+    'Compare the entries',
+    5,
+    0,
+    0,
+    { ...COMPARE, failed: 1, error: 'The rounded totals of 3 entries do not match the account' },
+  ],
+  ['Write the report', 0, 0, 0],
 ];
 const AUDIT_SCRIPT = `export const meta = {
   name: 'ledger-audit',
   description: 'Compare every account with its entries and list what does not add up',
-  phases: ['Collect the accounts', 'Compare the entries', 'Write the report'],
+  phases: [
+    { title: 'Collect the accounts', detail: 'List every account of the ledger' },
+    { title: 'Compare the entries', detail: 'Check each file of entries against its accounts' },
+    { title: 'Write the report', detail: 'List what does not add up' },
+  ],
 }
 
 phase('Collect the accounts')
@@ -668,7 +693,7 @@ const AUDIT_FLAT_SCRIPT = `export const meta = {
 `;
 const AUDIT_FLAT_NOW = { total: 7, queued: 1, running: 2, done: 4, failed: 0, stopped: 0, skipped: 0 };
 
-function auditWorkflow(s: Script, done: boolean, flat: boolean): void {
+function auditWorkflow(s: Script, end: 'completed' | 'failed' | null, flat: boolean): void {
   s.add('toolCallStarted', {
     toolUseId: AUDIT_CALL,
     name: 'Workflow',
@@ -731,20 +756,20 @@ function auditWorkflow(s: Script, done: boolean, flat: boolean): void {
       0,
     );
   }
-  if (done) {
-    // It completed: its end keeps its phases, and how long each took.
+  if (end) {
+    // It ended: its end keeps its phases, how long each took, and where it failed.
     s.add(
       'taskEnded',
       {
         taskId: AUDIT_ID,
         toolUseId: AUDIT_CALL,
-        status: 'completed',
-        summary: 'Dynamic workflow "ledger-audit" completed',
+        status: end,
+        summary: `Dynamic workflow "ledger-audit" ${end}`,
         report: false,
         runId: 'wf_ref_audit',
-        usage: { tokens: 412_800, toolUses: 61, durationMs: 128_000 },
+        usage: { tokens: end === 'completed' ? 412_800 : 296_400, toolUses: 61, durationMs: 128_000 },
         kind: 'workflow',
-        workflow: workflowRows(AUDIT_DONE, Date.now() - 128_000),
+        workflow: workflowRows(end === 'completed' ? AUDIT_DONE : AUDIT_FAILED, Date.now() - 128_000),
       },
       2_000,
     );
@@ -1311,7 +1336,15 @@ function histories(world: MockWorld): void {
   responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
   if (world.flags.has('ref-workflow'))
-    auditWorkflow(nightly, world.flags.has('ref-workflow-done'), world.flags.has('ref-workflow-flat'));
+    auditWorkflow(
+      nightly,
+      world.flags.has('ref-workflow-done')
+        ? 'completed'
+        : world.flags.has('ref-workflow-failed')
+          ? 'failed'
+          : null,
+      world.flags.has('ref-workflow-flat'),
+    );
   endNow(world, audit, nightly);
 }
 
@@ -1412,6 +1445,8 @@ export const reference: MockArea = {
       'with ref: "Nightly audit" runs a workflow in the background, in the second of its three phases',
     'ref-workflow-done':
       'with ref-workflow: the workflow completed, each phase done with its agents and time',
+    'ref-workflow-failed':
+      'with ref-workflow: the workflow failed in its second phase, one of its agents with the reason',
     'ref-workflow-flat': 'with ref-workflow: its script names no phase; only its agents are counted',
   },
   reference: (world) => {
@@ -1439,7 +1474,8 @@ export const reference: MockArea = {
   },
   afterAttach: (world, s) => {
     if (world.flags.has('ref') && s.chat.id === CHAT.working) report(s);
-    if (world.flags.has('ref-workflow') && !world.flags.has('ref-workflow-done') && s.chat.id === CHAT.audit)
+    const ended = world.flags.has('ref-workflow-done') || world.flags.has('ref-workflow-failed');
+    if (world.flags.has('ref-workflow') && !ended && s.chat.id === CHAT.audit)
       s.emit(
         'taskProgress',
         {
@@ -1452,7 +1488,7 @@ export const reference: MockArea = {
           summary: null,
           workflow: world.flags.has('ref-workflow-flat')
             ? { phases: [], agents: AUDIT_FLAT_NOW }
-            : workflowRows(AUDIT_NOW, Date.now() - 27_000),
+            : workflowRows(AUDIT_NOW, Date.now() - 27_000, 12_000),
         },
         { transient: true },
       );

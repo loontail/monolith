@@ -51,7 +51,15 @@ const parse = (e: SessionEvent): ChatEvent | null => chatEvent(e);
 
 /** What the Agents panel's list of a chat reads. */
 const shown = (session: LiveSession): string =>
-  render(AgentList, { props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} } })
+  render(AgentList, {
+    props: {
+      view: agentsView(session),
+      marked: new Set<string>(),
+      unfolded: new Set<string>(),
+      onfold: () => {},
+      onopen: () => {},
+    },
+  })
     .body.replace(/<!--[\s\S]*?-->/gu, '')
     .replace(/\s(?:class|style)="[^"]*"/gu, '')
     .replace(/<[^>]+>/gu, ' ')

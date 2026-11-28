@@ -894,7 +894,16 @@ mod tests {
             json!({ "total": 12, "queued": 0, "running": 1, "done": 11, "failed": 0, "stopped": 0, "skipped": 0 })
         );
         assert_eq!(phases[1]["agents"]["total"], 0);
-        assert!(!e.to_string().contains("clean:12"), "{e}");
+        // The label names only its agent, under its phase.
+        assert_eq!(
+            phases[0]["listed"][11],
+            json!({ "index": 12, "label": "clean:12", "state": "running", "tokens": 1200, "startedAt": 12_010 })
+        );
+        let mut unnamed = e.clone();
+        for phase in unnamed["workflow"]["phases"].as_array_mut().unwrap() {
+            phase.as_object_mut().unwrap().remove("listed");
+        }
+        assert!(!unnamed.to_string().contains("clean:12"), "{unnamed}");
         // An agent's progress alone: no list, the last one goes on.
         let q = m.map(
             &sys("task_progress", json!({ "task_id": "w1f2", "run_id": "wf_1", "description": "Clean: clean:12",

@@ -66,7 +66,9 @@ export type {
   TaskKind,
   TaskState,
   TaskUsage,
+  WorkflowAgentRow,
   WorkflowAgents,
+  WorkflowAgentState,
   WorkflowPhaseProgress,
   WorkflowProgress,
 } from './tasks';

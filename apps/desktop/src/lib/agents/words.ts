@@ -1,15 +1,18 @@
 // What the Agents panel says of an agent, a command and a schedule:
 // what an agent does now in plain words ("Reading lifecycle.rs",
-// "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · 2/5" or, one without
-// phases, "3/8 agents"), how it stands once it ended, what a workflow's phase holds ("3/8 agents",
-// "8 agents · 1:12"), and what a schedule is called; and what a waiting chat asks, the Inbox's
-// line 1. Words of the model and of tools are text, never markup.
+// "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · phase 2 of 5" or, one
+// without phases, "3/8 agents"), how it stands once it ended ("Failed in Verify: …"), a workflow's
+// facts ("5.02M tokens · 21:48 · 34 agents"), what its phases hold in its view ("3 of 6 agents done
+// · 0.79M tokens") and in the list's branch ("3 of 6", "28 agents", "next"), and what a schedule is
+// called; and what a waiting chat asks, the Inbox's line 1. Words of the model and of tools are
+// text, never markup.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import { scheduleWords } from '$lib/activity/schedule';
 import { workflowPlan } from '$lib/activity/workflow';
 import { cardHeadline, cardKind, elicitationPayload, permissionPayload } from '$lib/cards/model';
 import { formatSpan } from '$lib/chat/format';
+import { kTokens1 } from '$lib/usage/tokens';
 import { baseName, hostOf, mcpServerName, mcpToolName } from '$lib/chat/tools';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
@@ -21,7 +24,7 @@ import {
   type NowLine,
   type ScheduleNode,
 } from './model';
-import { finishedAgents, type PhaseRow } from './phases';
+import { finishedAgents, type BranchRow, type CurrentPhase, type PhaseRow } from './phases';
 
 export type T = (key: MessageKey, params?: Params) => string;
 
@@ -39,7 +42,7 @@ export function nowText(line: NowLine, t: T): string {
     case 'waitingForMany':
       return t('agents.now.waitingForMany', { count: line.count });
     case 'phase':
-      return t('agents.now.phase', { phase: line.title, at: line.at, total: line.total });
+      return phaseNow(line.phase, t);
     case 'workflowAgents':
       return t('agents.phase.progress', { finished: line.finished, total: line.total });
     case 'call': {
@@ -57,27 +60,112 @@ export function nowText(line: NowLine, t: T): string {
   }
 }
 
+/** The phases a working workflow is in: "Extract · phase 3 of 5", "Clean, Review · phases 1–2 of 5". */
+export function phaseNow(phase: CurrentPhase, t: T): string {
+  const names = phase.titles.join(', ');
+  if (phase.titles.length === 1)
+    return t('agents.now.phase', { phase: names, at: phase.from, total: phase.total });
+  return phase.adjacent
+    ? t('agents.now.phases', { phases: names, from: phase.from, to: phase.to, total: phase.total })
+    : t('agents.now.phasesApart', { phases: names, count: phase.titles.length, total: phase.total });
+}
+
+const agentCount = (count: number, t: T) =>
+  count === 1 ? t('agents.phase.agents.one') : t('agents.phase.agents.many', { count });
+
+/** One part of a line of facts; a count of failed agents is said in red. */
+export interface FactPart {
+  text: string;
+  error?: boolean;
+}
+
 /**
- * What a workflow's phase holds, at its right: while it runs (or where the run cut it off) how many
- * of its agents finished, "3/8 agents" (an agent the user skipped is out of the way); once done how
- * many it had and how long it took, "8 agents · 1:12", and a failed one whose every agent finished
- * how many it had; the agents that failed in all. Nothing for a phase that waits or is not known.
+ * What a phase holds, under its name in its workflow's view: while it runs (or where the run cut it
+ * off) how many of its agents finished, "3 of 6 agents done" (an agent the user skipped is out of
+ * the way); once it ended how many it had, "14 agents"; then those that failed and its tokens.
+ * "Not run" for a phase the ended run never reached; nothing for one that waits or is not known.
  */
-export function phaseFacts(phase: Pick<PhaseRow, 'state' | 'agents' | 'durationMs'>, t: T): string {
+export function phaseFacts(
+  phase: Pick<PhaseRow, 'state' | 'agents' | 'tokens'>,
+  run: 'working' | 'ended',
+  t: T,
+): FactPart[] {
   const a = phase.agents;
-  if (phase.state === 'pending' || phase.state === 'unknown' || !a) return '';
+  if (phase.state === 'pending') return run === 'ended' && a ? [{ text: t('agents.phase.notRun') }] : [];
+  if (phase.state === 'unknown' || !a || a.total === 0) return [];
+  const finished = finishedAgents(a);
+  const parts: FactPart[] = [
+    phase.state === 'done' || (phase.state !== 'running' && finished === a.total)
+      ? { text: agentCount(a.total, t) }
+      : { text: t('agents.phase.doneOf', { finished, total: a.total }) },
+  ];
+  if (a.failed > 0) parts.push({ text: t('agents.phase.failed', { count: a.failed }), error: true });
+  if (phase.tokens) parts.push({ text: t('agents.facts.tokens', { count: kTokens1(phase.tokens) }) });
+  return parts;
+}
+
+/**
+ * What a row of a workflow's branch in the list says at its right: a phase at work how many of its
+ * agents finished, "3 of 6"; one that failed how many failed; once the run ended how long a phase
+ * took; the phases it is past how many agents they had, "28 agents"; those ahead "next".
+ */
+export function branchValue(row: BranchRow, t: T): string {
+  if (row.kind === 'fold')
+    return row.state === 'pending' ? t('agents.phase.next') : row.agents > 0 ? agentCount(row.agents, t) : '';
+  if (row.kind !== 'phase') return '';
+  const { state, agents: a, durationMs } = row.phase;
+  if (durationMs !== null && state !== 'running') return formatSpan(durationMs);
+  if (!a || a.total === 0) return '';
+  if (state === 'failed' && a.failed > 0) return t('agents.phase.failed', { count: a.failed });
+  return t('agents.phase.of', { finished: finishedAgents(a), total: a.total });
+}
+
+/** How many agents an ended run's phase had, after its name in the list: "14 agents". */
+export function phaseCount(phase: Pick<PhaseRow, 'state' | 'agents'>, t: T): string {
+  const total = phase.agents?.total ?? 0;
+  if (total > 0) return agentCount(total, t);
+  return phase.state === 'pending' && phase.agents ? t('agents.phase.notRun') : '';
+}
+
+/**
+ * A workflow's facts under how it stands: its tokens, how long it ran, how many agents it started,
+ * "5.02M tokens · 21:48 · 34 agents".
+ */
+export function workflowFacts(
+  node: Pick<AgentNode, 'tokens' | 'runAgents'>,
+  time: number | null,
+  t: T,
+): string {
   const parts: string[] = [];
-  if (a.total > 0) {
-    const finished = finishedAgents(a);
-    if (phase.state === 'done' || (phase.state !== 'running' && finished === a.total))
-      parts.push(
-        a.total === 1 ? t('agents.phase.agents.one') : t('agents.phase.agents.many', { count: a.total }),
-      );
-    else parts.push(t('agents.phase.progress', { finished, total: a.total }));
-  }
-  if (a.failed > 0) parts.push(t('agents.phase.failed', { count: a.failed }));
-  if (phase.durationMs !== null) parts.push(formatSpan(phase.durationMs));
+  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: kTokens1(node.tokens) }));
+  if (time !== null) parts.push(formatSpan(time));
+  if (node.runAgents && node.runAgents.total > 0) parts.push(agentCount(node.runAgents.total, t));
   return parts.join(' · ');
+}
+
+/**
+ * The second line of a workflow that ended, in the list: "5 phases · 45:14" once it completed;
+ * where it failed or stopped, "Failed in Classify, phase 2 of 3"; else why it failed, or nothing.
+ */
+export function workflowEnded(
+  node: Pick<AgentNode, 'state' | 'phases' | 'endedIn' | 'error'>,
+  time: number | null,
+  t: T,
+): string {
+  const at = node.endedIn;
+  if (at && node.state !== 'done')
+    return t(node.state === 'failed' ? 'agents.workflow.failedIn' : 'agents.workflow.stoppedIn', {
+      phase: at.title,
+      at: at.at,
+      total: at.total,
+    });
+  if (node.state === 'failed') return node.error ? firstLine(node.error) : '';
+  if (node.state !== 'done' || node.phases.length === 0) return '';
+  const count =
+    node.phases.length === 1
+      ? t('agents.workflow.phases.one')
+      : t('agents.workflow.phases.many', { count: node.phases.length });
+  return time === null ? count : `${count} · ${formatSpan(time)}`;
 }
 
 /** An agent's title, or what it is. */
@@ -85,13 +173,25 @@ export function agentTitle(node: Pick<AgentNode, 'title'>, t: T): string {
   return firstLine(node.title) || t('agents.untitled');
 }
 
-/** How an agent that ended stands: "Finished, report is ready", "Failed: …", "Stopped". */
-export function endedText(node: Pick<AgentNode, 'state' | 'report' | 'error'>, t: T): string {
-  if (node.state === 'failed')
-    return node.error
-      ? t('agents.state.failedBecause', { reason: firstLine(node.error) })
-      : t('agents.state.failed');
-  if (node.state === 'stopped') return t('agents.state.stopped');
+/**
+ * How an agent that ended stands: "Finished, report is ready", "Failed: …", "Stopped"; a workflow
+ * where it ended: "Failed in Verify: …", "Stopped in Extract".
+ */
+export function endedText(
+  node: Pick<AgentNode, 'state' | 'report' | 'error'> & Partial<Pick<AgentNode, 'endedIn'>>,
+  t: T,
+): string {
+  const at = node.endedIn ?? null;
+  if (node.state === 'failed') {
+    const reason = node.error ?? at?.error ?? null;
+    if (at)
+      return reason
+        ? t('agents.state.failedIn', { phase: at.title, reason: firstLine(reason) })
+        : t('agents.state.failedInPhase', { phase: at.title });
+    return reason ? t('agents.state.failedBecause', { reason: firstLine(reason) }) : t('agents.state.failed');
+  }
+  if (node.state === 'stopped')
+    return at ? t('agents.state.stoppedIn', { phase: at.title }) : t('agents.state.stopped');
   return node.report ? t('agents.state.report') : t('agents.state.done');
 }
 

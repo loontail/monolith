@@ -1,5 +1,5 @@
-// What a Workflow call plans: its name, its description and its planned phases, read from the call's own
-// input. A Workflow script must begin with a literal `export const meta = { name,
+// What a Workflow call plans: its name, its description and its planned phases (each with the line
+// that says what it does, when the script has one), read from the call's own input. A Workflow script must begin with a literal `export const meta = { name,
 // description, phases? }` (Agent SDK `WorkflowInput`; workflows.md "What the saved script
 // looks like"), so the plan is read from that literal only: nothing runs, nothing is
 // guessed. A call by `name` or `scriptPath` carries no script, so its phases are unknown
@@ -19,6 +19,8 @@ export interface WorkflowPlan {
   description: string | null;
   /** The planned phases in order, or null when the input does not say (no script, no list). */
   phases: string[] | null;
+  /** What each of them does (`detail`), beside `phases`; null where the script does not say. */
+  details: (string | null)[] | null;
   /** More phases than MAX_PHASES were planned. */
   morePhases: number;
   /** Where the workflow comes from: an inline script, a saved or built-in name, a file. */
@@ -151,33 +153,39 @@ function metaStart(script: string): number {
   return m ? m[0].length - 1 : -1;
 }
 
-/** A phase entry: a string, or an object with a `title` (or `name`) string. */
-function phaseOf(src: string, at: number): string | null {
+interface PlannedPhase {
+  title: string;
+  detail: string | null;
+}
+
+/** A phase entry: a string, or an object with a `title` (or `name`) string and maybe a `detail`. */
+function phaseOf(src: string, at: number): PlannedPhase | null {
   const s = stringAt(src, at);
-  if (s) return s.value.trim() || null;
+  if (s) return s.value.trim() ? { title: s.value.trim(), detail: null } : null;
   if (src[at] !== '{') return null;
   const props = properties(src, at);
-  for (const key of ['title', 'name']) {
+  const read = (key: string): string | null => {
     const span = props.get(key);
     const v = span ? stringAt(src, span[0]) : null;
-    if (v && v.value.trim()) return v.value.trim();
-  }
-  return null;
+    return v && v.value.trim() ? v.value.trim() : null;
+  };
+  const title = read('title') ?? read('name');
+  return title ? { title, detail: read('detail') } : null;
 }
 
 /** The entries of an array literal at `at` read as phases; null when it is no plain list. */
-function phasesAt(src: string, at: number): string[] | null {
+function phasesAt(src: string, at: number): PlannedPhase[] | null {
   if (src[at] !== '[') return null;
   const end = closing(src, at);
   if (end < 0) return null;
-  const out: string[] = [];
+  const out: PlannedPhase[] = [];
   let i = at + 1;
   while (i < end - 1) {
     i = skip(src, i);
     if (i >= end - 1) break;
     const phase = phaseOf(src, i);
     if (phase === null) return null;
-    out.push(clip(phase));
+    out.push({ title: clip(phase.title), detail: phase.detail === null ? null : clip(phase.detail) });
     // To the comma after this entry.
     const c = src[i];
     if (c === '{') i = closing(src, i);
@@ -199,6 +207,7 @@ export function workflowPlan(input: Value | undefined): WorkflowPlan {
     name: '',
     description: null,
     phases: null,
+    details: null,
     morePhases: 0,
     // `scriptPath` takes precedence over `script` and `name` (WorkflowInput).
     source: scriptPath ? 'scriptPath' : script ? 'script' : callName ? 'name' : 'unknown',
@@ -220,7 +229,9 @@ export function workflowPlan(input: Value | undefined): WorkflowPlan {
       const span = props.get('phases');
       const phases = span ? phasesAt(script, span[0]) : null;
       if (phases && phases.length > 0) {
-        plan.phases = phases.slice(0, MAX_PHASES);
+        const kept = phases.slice(0, MAX_PHASES);
+        plan.phases = kept.map((p) => p.title);
+        plan.details = kept.map((p) => p.detail);
         plan.morePhases = Math.max(0, phases.length - MAX_PHASES);
       }
     }

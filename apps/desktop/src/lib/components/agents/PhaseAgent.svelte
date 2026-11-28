@@ -1,0 +1,86 @@
+<script lang="ts">
+  // One agent of a workflow's phase, the same row in the list's branch and in the workflow's view:
+  // it hangs off its phase by the tree's lines, 34 px high as a kid row, its mark, its label and its
+  // tokens; why it failed on a second line. The rows of a phase that stand for several agents ("5
+  // finished", "3 more") are drawn the same way, muted.
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { fullText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
+  import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
+  import { cn } from '$lib/utils';
+
+  interface Props extends Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> {
+    mark: MarkState;
+    markLabel?: string;
+    title: string;
+    /** `quiet`: a row that stands for several agents. */
+    tone?: 'plain' | 'quiet';
+    value?: string;
+    /** Its second line: why it failed. */
+    detail?: string | null;
+    level: number;
+    bars?: readonly boolean[];
+    last?: boolean;
+    /** Its lines are a stretch its run is past: lighter. */
+    past?: boolean;
+    /** A row that shows more agents: whether they show. */
+    expanded?: boolean;
+    selected?: boolean;
+    onclick?: (event: MouseEvent) => void;
+  }
+
+  let {
+    mark,
+    markLabel,
+    title,
+    tone = 'plain',
+    value,
+    detail = null,
+    level,
+    bars = [],
+    last = false,
+    past = false,
+    expanded,
+    selected = false,
+    onclick,
+    ...rest
+  }: Props = $props();
+
+  let root = $derived(
+    cn('relative grid min-w-0 pr-[13px] text-row', tone === 'quiet' ? 'text-muted' : 'text-nav'),
+  );
+  let pad = $derived(
+    `padding-left: ${46 + 33 * (level - 1)}px${past ? '; --tree-line: var(--fg-faint)' : ''}`,
+  );
+  let Chevron = $derived(expanded ? ChevronDown : ChevronRight);
+</script>
+
+{#if onclick}
+  <Pressable
+    inset
+    aria-expanded={expanded}
+    aria-current={selected ? 'true' : undefined}
+    class={cn(root, 'w-full text-left', selected ? 'bg-selected' : 'over:bg-hover')}
+    style={pad}
+    {onclick}
+    {...rest}
+  >
+    {@render content()}
+  </Pressable>
+{:else}
+  <div class={root} style={pad} {...rest}>{@render content()}</div>
+{/if}
+
+{#snippet content()}
+  <TreeLines {level} {bars} {last} />
+  <span class="flex h-[34px] min-w-0 items-center gap-[11px]">
+    <StateMark state={mark} label={markLabel} />
+    <span class="min-w-0 flex-1 truncate" use:fullText>{title}</span>
+    {#if value}<span class="max-w-[50%] shrink-0 truncate text-muted tabular-nums" use:fullText>
+        {value}
+      </span>{/if}
+    {#if expanded !== undefined}<Chevron size={14} class="shrink-0 text-faint" />{/if}
+  </span>
+  {#if detail}
+    <span class="-mt-1.5 truncate pb-2 pl-[27px] text-label text-error" use:fullText>{detail}</span>
+  {/if}
+{/snippet}

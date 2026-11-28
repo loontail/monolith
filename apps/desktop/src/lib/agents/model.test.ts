@@ -31,6 +31,7 @@ import {
   treeRows,
   type AgentNode,
   type AgentsSource,
+  type AgentsView,
   type CommandNode,
 } from './model';
 import { endedText, nowText, scheduleTitle } from './words';
@@ -113,6 +114,14 @@ function source(
 }
 
 const keys = (rows: readonly { key: string }[]) => rows.map((r) => r.key);
+/** What the list is given: nothing pointed out, no finished workflow unfolded. */
+const listProps = (view: AgentsView, unfolded: ReadonlySet<string> = new Set<string>()) => ({
+  view,
+  marked: new Set<string>(),
+  unfolded,
+  onfold: () => {},
+  onopen: () => {},
+});
 
 /** The chat's launch, then a background agent and a background command. */
 function background(): SessionEvent[] {
@@ -305,7 +314,7 @@ describe('the lists', () => {
     const view = agentsView(source([...ended, task({ taskId: 'live' })]));
     expect(view.finished).toHaveLength(60);
     expect(view.finished[0]?.key).toBe('t59');
-    const html = render(AgentList, { props: { view, marked: new Set<string>(), onopen: () => {} } }).body;
+    const html = render(AgentList, { props: listProps(view) }).body;
     expect(html.match(/data-agent-row="t\d+"/gu)).toHaveLength(FINISHED_MAX);
     expect(html).toContain('data-agents-all');
   });
@@ -333,7 +342,7 @@ describe('the lists', () => {
       '## Found it',
       'Finished, report is ready',
     ]);
-    const html = render(AgentList, { props: { view, marked: new Set<string>(), onopen: () => {} } }).body;
+    const html = render(AgentList, { props: listProps(view) }).body;
     expect(textOf(html)).toContain('API Error: 500');
     expect(html).toContain('data-mark="failed"');
     expect(html).toContain('data-mark="stopped"');
@@ -373,7 +382,7 @@ describe('the lists', () => {
       ),
     );
     expect(keys(view.working)).toEqual(['cloud']);
-    expect(view.background.map((n) => [n.key, n.type === 'command' ? n.kind : n.type])).toEqual([
+    expect(view.commands.map((n) => [n.key, n.kind])).toEqual([
       ['bg', 'command'],
       ['w', 'watcher'],
       ['sh', 'command'],
@@ -421,7 +430,7 @@ describe('the lists', () => {
     expect(stoppables(view)).toEqual([]);
     expect(agentsBusy(session)).toBe(true);
     // Deeper than three keeps the third indent in the list.
-    const html = render(AgentList, { props: { view, marked: new Set<string>(), onopen: () => {} } }).body;
+    const html = render(AgentList, { props: listProps(view) }).body;
     expect(html.match(/padding-left: 112px/gu)).toHaveLength(2);
   });
 
@@ -451,7 +460,7 @@ describe('the lists', () => {
       }),
     ]);
     const view = agentsView(session);
-    const schedules = view.background.filter((n) => n.type === 'schedule');
+    const schedules = view.scheduled;
     expect(schedules.map((n) => scheduleTitle(n, t))).toEqual(['Wakeup', 'Hourly', 'Check the deploy']);
     expect(schedules[2]?.prompt).toBe('Check the deploy\nand say so');
     // A schedule is nothing that works, and nothing Stop all stops.
@@ -484,6 +493,7 @@ describe('what an agent does now', () => {
     phases: [],
     morePhases: 0,
     phase: null,
+    endedIn: null,
     runAgents: null,
     item: null,
     parent: null,
@@ -771,7 +781,8 @@ describe('the Agents button spins', () => {
     emit([ev('backgroundTasksChanged', { tasks: [], ambient: 0 })]);
     const view = agentsView(session);
     expect(view.working).toEqual([]);
-    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped', 'bash_1:stopped']);
+    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped']);
+    expect(view.commands.map((n) => `${n.key}:${n.state}`)).toEqual(['bash_1:stopped']);
     expect(session.timeline.agents.map((a) => `${a.key}:${a.phase}`)).toEqual(['task1:running']);
     expect(agentsBusy(session)).toBe(false);
     // An agent of the turn itself, which no task stands for, works while its call runs.
@@ -811,6 +822,7 @@ phase('Clean')`;
         tokens: 0,
         startedAt: done + running > 0 ? 1_000 * (i + 1) : null,
         endedAt: done > 0 && running + queued === 0 ? 1_000 * (i + 1) + 30_000 : null,
+        listed: [],
       };
     });
     return {
@@ -858,10 +870,10 @@ phase('Clean')`;
     // An older runtime's frame named the agent that changed last as its tool: never shown.
     emit([progress(rows({ Clean: [11, 1, 0] }), 'clean:12')]);
     expect(wf().lastTool).toBeNull();
-    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Clean · 1/5');
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Clean · phase 1 of 5');
     emit([progress(rows({ Clean: [12, 0, 0], Review: [0, 2, 1] }))]);
     const view = agentsView(session);
-    expect(nowText(nowLine(wf(), view), t)).toBe('Review · 2/5');
+    expect(nowText(nowLine(wf(), view), t)).toBe('Review · phase 2 of 5');
     expect(wf().phases.map((p) => p.state)).toEqual(['done', 'running', 'pending', 'pending', 'pending']);
     // A frame without phases keeps the last ones.
     emit([
@@ -871,13 +883,11 @@ phase('Clean')`;
         usage: { tokens: 15_000, toolUses: 50, durationMs: 31_000 },
       }),
     ]);
-    expect(wf().phase).toMatchObject({ title: 'Review', at: 2, total: 5 });
+    expect(wf().phase).toMatchObject({ titles: ['Review'], from: 2, to: 2, total: 5 });
     expect(wf().tokens).toBe(15_000);
     // The list's row: the phase under its title, muted.
-    const html = render(AgentList, {
-      props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} },
-    }).body;
-    expect(textOf(html)).toContain('Strip documentation references from code comments Review · 2/5');
+    const html = render(AgentList, { props: listProps(agentsView(session)) }).body;
+    expect(textOf(html)).toContain('Strip documentation references from code comments Review · phase 2 of 5');
     expect(html).not.toContain('clean:12');
   });
 
@@ -898,9 +908,7 @@ phase('Clean')`;
     expect(wf().phases).toEqual([]);
     expect(wf().phase).toBeNull();
     expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('3/8 agents');
-    const html = render(AgentList, {
-      props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} },
-    }).body;
+    const html = render(AgentList, { props: listProps(agentsView(session)) }).body;
     expect(textOf(html)).toContain('Strip documentation references from code comments 3/8 agents');
     expect(html).not.toContain('clean:6');
   });

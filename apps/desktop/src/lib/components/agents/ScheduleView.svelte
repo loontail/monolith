@@ -1,12 +1,12 @@
 <script lang="ts">
   // One pending wakeup or cron: when it fires; its card
-  // (next, how often, until when, who scheduled it); what it will ask; and "Cancel this schedule",
+  // (next, how often, until when, the agent that scheduled it); what it will ask; and "Cancel this schedule",
   // which sends Claude a message as the user's own on the click and then reads "Asked to cancel"
   // until the job is gone, or for a minute (the store's CANCEL_ASKED_MS); the focus it had goes to "All
   // agents" meanwhile. No control request cancels a schedule: Claude does. It needs the chat's
   // process; without one nothing fires and the button is left out.
   import type { ScheduleNode } from '$lib/agents/model';
-  import { agentTitle, scheduleTitle, scheduleWhen } from '$lib/agents/words';
+  import { scheduleTitle, scheduleWhen } from '$lib/agents/words';
   import { scheduleWords } from '$lib/activity/schedule';
   import { formatMoment } from '$lib/chat/format';
   import { Button, CardList, KeyValueRow, PanelBody } from '$lib/components/ui';
@@ -15,6 +15,7 @@
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { focusBackWhenOff } from './focus.svelte';
+  import StartedBy from './StartedBy.svelte';
   import TaskText from './TaskText.svelte';
   import ViewHead from './ViewHead.svelte';
 
@@ -22,9 +23,11 @@
     node: ScheduleNode;
     session: LiveSession;
     onback: () => void;
+    /** Opens the agent that scheduled it. */
+    onopen: (key: string) => void;
   }
 
-  let { node, session, onback }: Props = $props();
+  let { node, session, onback, onopen }: Props = $props();
   const t = i18n.t;
 
   let job = $derived(node.job);
@@ -74,10 +77,7 @@
     {#if job.recurring && job.expiresAt !== null}
       <KeyValueRow name={t('agents.row.until')} value={formatMoment(job.expiresAt)} />
     {/if}
-    <KeyValueRow
-      name={t('agents.row.startedBy')}
-      value={node.parent ? agentTitle(node.parent, t) : t('agents.row.thisChat')}
-    />
+    <StartedBy parent={node.parent} as="row" {onopen} />
   </CardList>
 
   {#if node.prompt}

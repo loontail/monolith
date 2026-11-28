@@ -62,24 +62,63 @@ const CHECKLIST: [string, string, 'pending' | 'in_progress' | 'completed'][] = [
   ['Add a regression test', 'Adding a regression test', 'pending'],
 ];
 
-/** A workflow's phases as the adapter counts its rows: each title with its [done, running, queued]. */
-export function workflowRows(phases: readonly [string, number, number, number][], start: number): Value {
+/** What else a mock phase has: agents that failed (why), and its agents' labels in the order they started. */
+export interface MockPhaseMore {
+  failed?: number;
+  error?: string;
+  labels?: readonly string[];
+}
+
+/** A mock phase: its title, its agents [done, running, queued], and what else it has. */
+export type MockPhase = readonly [string, number, number, number, MockPhaseMore?];
+
+/**
+ * A workflow's phases as the adapter counts its rows, with the agents it names under each: those
+ * that finished, failed, run and wait, in that order, labelled as `labels` says (else `<phase>:<n>`).
+ * The phases start `step` apart from `start`.
+ */
+export function workflowRows(phases: readonly MockPhase[], start: number, step = 40_000): Value {
   const all = { total: 0, queued: 0, running: 0, done: 0, failed: 0, stopped: 0, skipped: 0 };
-  const rows = phases.map(([title, done, running, queued], i) => {
-    const total = done + running + queued;
+  let index = 0;
+  const rows = phases.map(([title, done, running, queued, more = {}], i) => {
+    const failed = more.failed ?? 0;
+    const total = done + failed + running + queued;
     all.total += total;
     all.done += done;
+    all.failed += failed;
     all.running += running;
     all.queued += queued;
-    const at = start + i * 40_000;
+    const at = start + i * step;
+    const states = [
+      ...Array<string>(done).fill('done'),
+      ...Array<string>(failed).fill('failed'),
+      ...Array<string>(running).fill('running'),
+      ...Array<string>(queued).fill('queued'),
+    ];
+    const listed = states.map((state, n) => {
+      index += 1;
+      const row: Record<string, Value> = {
+        index,
+        label: more.labels?.[n] ?? `${title.split(' ')[0]?.toLowerCase()}:${n + 1}`,
+        state,
+      };
+      if (state !== 'queued') {
+        row.startedAt = at + n * 1_500;
+        row.tokens = state === 'running' ? 41_000 + n * 7_300 : 18_000 + n * 2_100;
+      }
+      if (state === 'done' || state === 'failed') row.durationMs = 24_000 + n * 1_200;
+      if (state === 'failed') row.error = more.error ?? 'The agent stopped with an error';
+      return row;
+    });
     return {
       index: i + 1,
       title,
       child: false,
-      agents: { total, queued, running, done, failed: 0, stopped: 0, skipped: 0 },
-      tokens: done * 18_000 + running * 6_000,
-      startedAt: done + running > 0 ? at : null,
-      endedAt: done > 0 && running + queued === 0 ? at + 38_000 : null,
+      agents: { total, queued, running, done, failed, stopped: 0, skipped: 0 },
+      tokens: done * 18_000 + failed * 21_000 + running * 6_000,
+      startedAt: done + failed + running > 0 ? at : null,
+      endedAt: done + failed > 0 && running + queued === 0 ? at + 38_000 : null,
+      listed,
     };
   });
   return { phases: rows, agents: all };
@@ -114,7 +153,7 @@ function auditPhases(started: number): (n: number) => Value {
   return (n) => {
     const step = steps[Math.min(Math.max(n, 1), steps.length) - 1] ?? [];
     return workflowRows(
-      names.map((title, i): [string, number, number, number] => {
+      names.map((title, i): MockPhase => {
         const [done, running, queued] = step[i] ?? [0, 0, 0];
         return [title, done, running, queued];
       }),

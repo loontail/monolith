@@ -39,6 +39,24 @@ export interface WorkflowAgents {
   skipped: number;
 }
 
+/** Where one agent of a workflow run stands. */
+export type WorkflowAgentState = 'queued' | 'running' | 'done' | 'failed' | 'stopped' | 'skipped';
+
+/** One agent of a workflow run the adapter names under its phase (not a prompt, not a result). */
+export interface WorkflowAgentRow {
+  /** The CLI's number for it, from 1 in the order the run started them. */
+  index: number;
+  /** The script's label for it, else its prompt's start ('' when the row had none). */
+  label: string;
+  state: WorkflowAgentState;
+  tokens: number | null;
+  startedAt: number | null;
+  /** How long it ran, once it ended. */
+  durationMs: number | null;
+  /** Why it failed. */
+  error: string | null;
+}
+
 /** One phase of a workflow run as its last progress said (the adapter counts its rows). */
 export interface WorkflowPhaseProgress {
   /** The CLI's number for it, from 1 in the order the run named it. */
@@ -51,6 +69,8 @@ export interface WorkflowPhaseProgress {
   /** When its first agent started (ms since the epoch), and when its last finished one ended. */
   startedAt: number | null;
   endedAt: number | null;
+  /** Some of its agents, in the order the run started them: those at work and those that failed, then the newest. */
+  listed: WorkflowAgentRow[];
 }
 
 /** A workflow run's phases and agents (`taskProgress`, `taskEnded` of a workflow). */
@@ -199,6 +219,36 @@ function agentsOf(v: unknown): WorkflowAgents {
   };
 }
 
+const AGENT_STATES: readonly WorkflowAgentState[] = [
+  'queued',
+  'running',
+  'done',
+  'failed',
+  'stopped',
+  'skipped',
+];
+
+/** The agents a phase names; a row without a number or a state is left out. */
+function listedOf(v: unknown): WorkflowAgentRow[] {
+  return list(v as never).flatMap((row): WorkflowAgentRow[] => {
+    const a = obj(row);
+    const index = num(a?.index);
+    const state = AGENT_STATES.find((s) => s === a?.state);
+    if (!a || index === null || !state) return [];
+    return [
+      {
+        index,
+        label: text(a.label).trim(),
+        state,
+        tokens: num(a.tokens),
+        startedAt: num(a.startedAt),
+        durationMs: num(a.durationMs),
+        error: text(a.error).trim() || null,
+      },
+    ];
+  });
+}
+
 /** A workflow run's phases; null when the payload has none. */
 export function workflowOf(v: unknown): WorkflowProgress | null {
   const w = obj(v as never);
@@ -217,6 +267,7 @@ export function workflowOf(v: unknown): WorkflowProgress | null {
         tokens: num(p.tokens) ?? 0,
         startedAt: num(p.startedAt),
         endedAt: num(p.endedAt),
+        listed: listedOf(p.listed),
       },
     ];
   });
