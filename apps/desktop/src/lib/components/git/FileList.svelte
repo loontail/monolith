@@ -16,7 +16,7 @@
     selected: (entry: ChangeEntry) => boolean;
     /** The row's button. */
     action?: (entry: ChangeEntry) => FileRowProps['action'];
-    /** The button that opens the file in Edit, shown on the row that is pointed at or focused. */
+    /** The button that opens the file in Edit, shown on the row pointed at or that the keys are on. */
     edit?: (entry: ChangeEntry) => FileRowProps['action'];
     onopen: (entry: ChangeEntry, event: MouseEvent) => void;
     ondblclick?: (entry: ChangeEntry) => void;

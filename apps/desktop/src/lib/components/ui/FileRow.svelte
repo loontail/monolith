@@ -1,6 +1,6 @@
 <script lang="ts">
   // A changed file: Git's letter, its name and folder, the lines it gained and lost, and one action;
-  // an `extra` one before it shows on the row that is pointed at or holds the focus. Its
+  // an `extra` one before it shows on the row that is pointed at or that the keys are on. Its
   // button is named by what it shows. In a list whose rows are selected (`grid`) the row is a grid's
   // `row` that says whether it is selected and carries the full name, and the button and the actions
   // each stand in a `gridcell`: a list box's option cannot hold buttons.
@@ -31,13 +31,12 @@
   }: FileRowProps = $props();
 
   /**
-   * The extra action takes its room only while the pointer is on the row or the row holds the focus
-   * (Tab reaches it then): the counts stay at the end otherwise.
+   * The extra action takes its room only while the pointer is on the row or the keys brought the
+   * focus into it: the counts stay at the end otherwise, also on a row clicked. Out of sight it has no
+   * width but is there, so Tab reaches it (a button that is not drawn could not take the focus).
    */
-  const revealed = (shown: 'flex' | 'inline-grid'): string =>
-    shown === 'flex'
-      ? 'hidden shrink-0 group-focus-within/row:flex group-hover/row:flex'
-      : 'hidden shrink-0 group-focus-within/row:inline-grid group-hover/row:inline-grid';
+  const revealed =
+    'flex w-0 shrink-0 overflow-hidden group-hover/row:w-auto group-has-focus-visible/row:w-auto';
 </script>
 
 {#snippet open()}
@@ -78,7 +77,6 @@
     busy={a.busy}
     why={a.why}
     onclick={a.onclick}
-    class={more && !grid ? revealed('inline-grid') : undefined}
     data-row-extra={more || undefined}
   />
 {/snippet}
@@ -95,11 +93,11 @@
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
-    {#if extra}<div role="gridcell" class={revealed('flex')}>{@render act(extra, true)}</div>{/if}
+    {#if extra}<div role="gridcell" class={revealed}>{@render act(extra, true)}</div>{/if}
     {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
   {:else}
     {@render open()}
-    {#if extra}{@render act(extra, true)}{/if}
+    {#if extra}<span class={revealed}>{@render act(extra, true)}</span>{/if}
     {#if action}{@render act(action)}{/if}
   {/if}
 </div>

@@ -936,7 +936,7 @@ export interface FileRowProps extends Plain {
   /** -1 in a list whose rows are reached with the arrows. */
   tab?: number;
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
-  /** One more action before `action` (Edit), shown on the row pointed at or focused. */
+  /** One more action before `action` (Edit), shown on the row pointed at or that the keys are on. */
   extra?: FileRowProps['action'];
   onclick: (event: MouseEvent) => void;
 }
