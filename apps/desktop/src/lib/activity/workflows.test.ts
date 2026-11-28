@@ -238,6 +238,18 @@ describe('a Workflow call plans only what its input says', () => {
     expect(workflowPlan(null)).toMatchObject({ name: '', phases: null, source: 'unknown' });
   });
 
+  it('keeps what a phase does, its `detail`, beside its title', () => {
+    const plan = workflowPlan({
+      script: `export const meta = {
+  name: 'strip-docs',
+  phases: [{ title: 'Clean', detail: 'Strip doc   references from comments' }, 'Review', { name: 'Write' }],
+}`,
+    });
+    expect(plan.phases).toEqual(['Clean', 'Review', 'Write']);
+    expect(plan.details).toEqual(['Strip doc references from comments', null, null]);
+    expect(workflowPlan({ script: SCRIPT }).details).toEqual([null, null, null]);
+  });
+
   it('caps a long phase list and keeps escaped quotes', () => {
     const many = Array.from({ length: MAX_PHASES + 3 }, (_, i) => `'P${i}'`).join(', ');
     const plan = workflowPlan({ script: `export const meta = { name: 'it\\'s', phases: [${many}] }` });
@@ -338,10 +350,18 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
     const { session } = await opened(work());
     const view = agentsView(session);
     const list = textOf(
-      render(AgentList, { props: { view, marked: new Set<string>(), onopen: () => {} } }).body,
+      render(AgentList, {
+        props: {
+          view,
+          marked: new Set<string>(),
+          unfolded: new Set<string>(),
+          onfold: () => {},
+          onopen: () => {},
+        },
+      }).body,
     );
     expect(list).toContain('Working Audit every route handler for missing auth checks');
-    expect(list).toContain(`Background Check the deploy ${formatMoment(NOW + 300_000)}`);
+    expect(list).toContain(`Scheduled Check the deploy ${formatMoment(NOW + 300_000)}`);
     expect(list).toContain(`the build runs ${formatMoment(NOW + 600_000)}`);
     const node = view.find('w1');
     if (node?.type !== 'agent') throw new Error('no workflow');
@@ -353,10 +373,11 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
       props: { node, view, session, cwd: null, onback: () => {}, onopen: () => {} },
     }).body;
     const text = textOf(one);
-    expect(text).toContain('Workflow');
     expect(text).toContain('Phases Discover Audit Verify');
-    expect(text).toContain('Task Audit every route handler for missing auth checks');
-    // A workflow has no model, and no steps while no frame came under its call.
+    // What it was asked is its title again: no card says it twice; the chat started it.
+    expect(text).not.toContain('Task');
+    expect(text).not.toContain('Started by');
+    // A workflow has no model, and its phases stand for its steps.
     expect(text).not.toContain('Model');
     expect(text).not.toContain('Steps');
     expect(text).toContain('Stop this workflow');
