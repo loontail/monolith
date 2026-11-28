@@ -244,12 +244,30 @@
           class="grid-cols-10"
         >
           {#snippet mark(value)}
-            <ProjectMark
-              glyph={shown.glyph}
-              letters={shown.letters}
-              color={value === NO_COLOR ? null : value}
-              size={24}
-            />
+            {#if value === NO_COLOR}
+              <!-- No colour: the neutral ground crossed out, so it never reads as the first colour. -->
+              <span class="relative grid" data-project-color-none>
+                <span class="block size-6 border border-line-strong bg-selected" style:border-radius="7px"
+                ></span>
+                <svg
+                  class="pointer-events-none absolute inset-0 text-muted"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <line
+                    x1="4"
+                    y1="20"
+                    x2="20"
+                    y2="4"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </span>
+            {:else}
+              <ProjectMark glyph={shown.glyph} letters={shown.letters} color={value} size={24} />
+            {/if}
           {/snippet}
         </GlyphTiles>
       </div>
