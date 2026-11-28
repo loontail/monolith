@@ -279,7 +279,8 @@ export const accounts: MockArea = {
         wrongKind: false,
         message: null,
         pendingIdentity: null,
-        loginExpiresAt: world.now + 33 * DAY,
+        // With `acc-real` the CLI names no end of the login: the core keeps the date it knew.
+        loginExpiresAt: world.flags.has('acc-real') ? (view?.loginExpiresAt ?? null) : world.now + 33 * DAY,
         profile: mockProfile(id, label, color, true, world.now),
         email: view?.email ?? (none ? null : `${name || 'account'}@example.com`),
         organization: view?.organization ?? null,

@@ -367,6 +367,14 @@ export const scenes = {
       const ids = [...document.querySelectorAll('[data-limit]')].map((r) => r.getAttribute('data-limit'));
       return (ids.length === 1 && ids[0] === 'seven_day:') || `the rows are ${ids.join(', ')}`;
     });
+    // Its page's check names no e-mail and no end of the login: the date known before stays.
+    await account(page, 'Claude Client').click();
+    await pause(page, 900);
+    await expectThat(page, 'the check keeps the date and names no e-mail', () => {
+      const head = document.querySelector('[data-detail-head]')?.textContent ?? '';
+      const signIn = document.querySelector('[data-setting-row="sign-in"]')?.textContent ?? '';
+      return (!head.includes('@') && signIn.includes('Signed in until')) || `${head} | ${signIn}`;
+    });
   }),
   ...accounts('limits-loading', ',acc-limits-loading'),
   ...accounts('limits-failed', ',acc-limits-failed'),
