@@ -275,6 +275,29 @@ export const scenes = {
   }),
 
   // ---- Settings, AI accounts ----
+  // The edges of the menu and of the list of accounts move, and are kept.
+  'settings-edges': mock('ref,open:working,tabs:git=atlas+chat,panel:agents,settings:aiAccounts', async (page) => {
+    await page.locator(page_).waitFor();
+    await pause(page, 500);
+    const width = (selector) =>
+      page.locator(selector).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const drag = async (id, dx) => {
+      const box = await page.locator(`[data-pane-edge="${id}"]`).boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps: 8 });
+      await page.mouse.up();
+      await pause(page, 400);
+    };
+    await drag('settingsMenu', 40);
+    await drag('settingsList', 60);
+    const [menu, list] = [await width('[data-settings] > :first-child'), await width('[data-measure="master-list"]')];
+    if (menu !== 256 || list !== 284) throw new Error(`the menu ${menu} and the list ${list}, not 256 and 284`);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
+    if (JSON.stringify(kept) !== '{"settingsMenu":256,"settingsList":284}')
+      throw new Error(`kept ${JSON.stringify(kept)}`);
+  }),
   ...accounts('accounts-work', '', async (page) => {
     await account(page, 'Claude Work').click();
     await pause(page, 400);

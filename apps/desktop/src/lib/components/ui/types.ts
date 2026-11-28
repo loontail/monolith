@@ -777,6 +777,10 @@ export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** The name of its close button, in the sentence case of the app ("Close settings"); else "Close". */
   closeLabel?: string;
   nav: Snippet;
+  /** The menu's width, px; else its own. */
+  navWidth?: number;
+  /** Between the menu and the page: what moves the menu's edge. */
+  navEdge?: Snippet;
   children: Snippet;
   onclose: (reason: CloseReason) => void;
 }

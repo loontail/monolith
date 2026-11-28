@@ -22,6 +22,7 @@ export const viewers = area(['frame.', 'model3d.', 'viewer.'], {
   'viewer.bar.archive': 'Archive',
   'viewer.bar.document': 'Document',
   'viewer.bar.contents': 'Contents',
+  'viewer.sideWidth': 'Width of the side panel',
   'viewer.bar.showPages': 'Show pages',
   'viewer.bar.book': 'Book',
   'viewer.bar.font': 'Font',

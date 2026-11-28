@@ -1,0 +1,50 @@
+<script lang="ts" module>
+  import { layout } from '$lib/stores';
+  import { PANES, type PaneId } from '$lib/stores/layout.svelte';
+
+  /**
+   * The width a part of a view takes: the one the user gave it, else its own; no more than `max`
+   * where the rest needs its room.
+   */
+  export const paneWidth = (id: PaneId, max = Infinity): number =>
+    Math.max(PANES[id].min, Math.min(layout.paneWidth(id) ?? PANES[id].default, max));
+</script>
+
+<script lang="ts">
+  // The edge of a part of a view whose width the window keeps (`PANES`): a flex item of no width
+  // between the part and the rest, the handle over the line between them. `pane`: which side of the
+  // edge the part stands on. Let go at the part's own width, nothing is kept.
+  import { ResizeHandle } from '$lib/components/ui';
+
+  let {
+    id,
+    label,
+    pane = 'before',
+    max,
+  }: {
+    id: PaneId;
+    label: string;
+    pane?: 'before' | 'after';
+    /** Less than the part's most, where the rest needs its room. */
+    max?: number;
+  } = $props();
+
+  let bounds = $derived(PANES[id]);
+  let top = $derived(Math.max(bounds.min, Math.min(bounds.max, max ?? bounds.max)));
+</script>
+
+<div class="relative w-0 shrink-0 self-stretch">
+  <ResizeHandle
+    axis="x"
+    reverse={pane === 'after'}
+    class="absolute inset-y-0 -left-[3px]"
+    {label}
+    value={paneWidth(id, top)}
+    min={bounds.min}
+    max={top}
+    default={bounds.default}
+    onchange={(width) => layout.setPaneWidth(id, width, false)}
+    onend={(width) => layout.setPaneWidth(id, width === bounds.default ? null : width)}
+    data-pane-edge={id}
+  />
+</div>

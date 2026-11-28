@@ -9,6 +9,8 @@ export const settings = area(['settings.'], {
   'settings.title': 'Settings',
   'settings.close': 'Close settings',
   'settings.sections': 'Settings sections',
+  'settings.menuWidth': 'Width of the menu',
+  'settings.listWidth': 'Width of the list',
 
   'settings.nav.general': 'General',
   'settings.nav.appearance': 'Appearance',

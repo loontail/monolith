@@ -11,12 +11,17 @@
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import BarGap from './BarGap.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
 
   let { root, target, stat }: ViewerProps = $props();
   const t = i18n.t;
+  /** The row the facts stand in, and what it leaves the view at least. */
+  let across = $state(0);
+  const VIEW = 320;
+  let most = $derived(across > 0 ? across - VIEW : Infinity);
 
   const ROW = 20;
   /** Pages kept at once (64 KiB each). */
@@ -151,7 +156,7 @@
   }
 </script>
 
-<div class="flex h-full min-h-0" data-hex-viewer>
+<div class="flex h-full min-h-0" bind:clientWidth={across} data-hex-viewer>
   {#if failed}
     <ErrorState scale="page" text={t('layout.viewer.failed')} />
   {:else}
@@ -243,9 +248,11 @@
       </ViewerBar>
     </div>
     {#if inspector}
+      <PaneEdge id="hexSide" label={t('viewer.sideWidth')} pane="after" max={most} />
       <!-- Wide enough for a 64-bit number, 20 digits and their label, in the large text too. -->
       <aside
-        class="flex w-64 shrink-0 flex-col surface-side border-l border-line text-label"
+        class="flex shrink-0 flex-col surface-side border-l border-line text-label"
+        style:width="{paneWidth('hexSide', most)}px"
         data-hex-inspector
       >
         <p class="flex h-8 shrink-0 items-center px-3 text-muted">

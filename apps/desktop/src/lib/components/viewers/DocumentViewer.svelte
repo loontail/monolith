@@ -17,6 +17,7 @@
   import DocBlocks from './DocBlocks.svelte';
   import { OfficePages } from './officePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
+  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -25,6 +26,10 @@
   let props: ViewerProps = $props();
   let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
+  /** The row the side stands in, and what it leaves the view at least. */
+  let across = $state(0);
+  const VIEW = 320;
+  let most = $derived(across > 0 ? across - VIEW : Infinity);
   /** Blocks in the page at first, and per "Show more" (also when the end comes near). */
   const STEP = 400;
 
@@ -184,10 +189,11 @@
   </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-document-viewer={doc ? 'ok' : 'loading'}>
-    <div class="relative flex min-h-0 flex-1">
+    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
       {#if contents && doc}
         <nav
-          class="w-[220px] shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
+          class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
+          style:width="{paneWidth('previewSide', most)}px"
           aria-label={t('viewer.bar.contents')}
           data-document-contents
         >
@@ -203,6 +209,7 @@
             <EmptyState scale="row" text={t('viewer.noContents')} />
           {/each}
         </nav>
+        <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
       {/if}
       {#if !doc}
         <LoadingState scale="page" />
