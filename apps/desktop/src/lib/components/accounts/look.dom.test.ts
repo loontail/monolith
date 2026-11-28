@@ -7,6 +7,7 @@ import { accountLetter } from '$lib/accounts/names';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ACCOUNT, CHAT } from '$lib/dev/mocks/reference';
 import { AVATAR_COLORS, MARK_GLYPHS } from '$lib/identity';
+import { runtime } from '$lib/runtime';
 import { accounts, app, cli, link } from '$lib/stores';
 import AccountsPage from '../settings/accounts/AccountsPage.svelte';
 import ChatRow from '../shell/ChatRow.svelte';
@@ -86,6 +87,52 @@ describe('the look of an account', () => {
     await vi.waitFor(() => expect(accounts.view(ACCOUNT.P)?.glyph).toBe('initial'));
     await settle();
     expect(mark('[data-detail-head]').dataset.letters).toBe('P');
+  });
+
+  it('shows a change at once and saves the last of quick changes, one save at a time', async () => {
+    show(AccountsPage, {});
+    await vi.waitFor(() => expect(all('[data-settings-group="look"] [data-glyph-tile]')).not.toEqual([]));
+    expect(accounts.view(ACCOUNT.P)?.glyph).toBe('initial');
+    const color = accounts.view(ACCOUNT.P)?.profile.color;
+    const real = runtime().profiles.setLook.bind(runtime().profiles);
+    const answers: (() => void)[] = [];
+    const setLook = vi.spyOn(runtime().profiles, 'setLook').mockImplementation(async (id, look) => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return real(id, look);
+    });
+    const reload = vi.spyOn(app, 'reloadSessions');
+    const checked = () =>
+      all('[data-settings-group="look"] [aria-checked="true"]').map(
+        (r) => r.dataset.glyphTile ?? r.getAttribute('aria-label'),
+      );
+    try {
+      // An icon, and before its answer a colour and two more icons.
+      await click('[data-settings-group="look"] [data-glyph-tile="heart"]');
+      expect(checked()).toEqual(['heart', expect.any(String)]);
+      await click(colour('[data-settings-group="look"]', 'Teal'));
+      await click('[data-settings-group="look"] [data-glyph-tile="moon"]');
+      await click('[data-settings-group="look"] [data-glyph-tile="leaf"]');
+      expect(checked()).toEqual(['leaf', 'Teal']);
+      expect(setLook).toHaveBeenCalledOnce();
+      expect(setLook).toHaveBeenLastCalledWith(ACCOUNT.P, { color, glyph: 'heart' });
+      // The icon alone: the chats are not read again.
+      answers.shift()?.();
+      await vi.waitFor(() => expect(setLook).toHaveBeenCalledTimes(2));
+      expect(reload).not.toHaveBeenCalled();
+      expect(setLook).toHaveBeenLastCalledWith(ACCOUNT.P, { color: AVATAR_COLORS[2], glyph: 'leaf' });
+      expect(checked()).toEqual(['leaf', 'Teal']);
+      answers.shift()?.();
+      await vi.waitFor(() => expect(accounts.view(ACCOUNT.P)?.glyph).toBe('leaf'));
+      expect(accounts.view(ACCOUNT.P)?.profile.color).toBe(AVATAR_COLORS[2]);
+      // The colour changed: the chats, which carry it, are read again.
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      await settle();
+      expect(setLook).toHaveBeenCalledTimes(2);
+      expect(checked()).toEqual(['leaf', 'Teal']);
+    } finally {
+      setLook.mockRestore();
+      reload.mockRestore();
+    }
   });
 
   it('keeps a colour the list has no more, where only the icon changes', async () => {

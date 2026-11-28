@@ -112,12 +112,36 @@
 
   /** Why the last change of an account's look was not saved, by account; until its next change. */
   let lookFailed = $state<Partial<Record<string, string>>>({});
-  async function restyle(view: ProfileView, change: Partial<AccountLook>): Promise<void> {
+  /**
+   * The look last chosen for an account and not saved yet: the card shows it at once. One save of an
+   * account's look runs at a time; what is chosen meanwhile goes in the next, only the last of it.
+   */
+  let wanted = $state.raw<Partial<Record<string, AccountLook>>>({});
+  const saving = new Set<string>();
+  const lookOf = (view: ProfileView): AccountLook =>
+    wanted[view.profile.id] ?? { color: view.profile.color, glyph: view.glyph };
+
+  function restyle(view: ProfileView, change: Partial<AccountLook>): void {
     const id = view.profile.id;
+    wanted = { ...wanted, [id]: { ...lookOf(view), ...change } };
     lookFailed = { ...lookFailed, [id]: undefined };
-    const refused = await accounts.setLook(id, { color: view.profile.color, glyph: view.glyph, ...change });
-    if (refused)
-      lookFailed = { ...lookFailed, [id]: t('settings.state.notSaved', { reason: refused.message }) };
+    if (!saving.has(id)) void save(id);
+  }
+
+  async function save(id: string): Promise<void> {
+    saving.add(id);
+    try {
+      for (let look = wanted[id]; look; look = wanted[id]) {
+        const refused = await accounts.setLook(id, look);
+        // Chosen again meanwhile: that one is saved next, and only its answer counts.
+        if (wanted[id] !== look) continue;
+        wanted = { ...wanted, [id]: undefined };
+        if (refused)
+          lookFailed = { ...lookFailed, [id]: t('settings.state.notSaved', { reason: refused.message }) };
+      }
+    } finally {
+      saving.delete(id);
+    }
   }
 </script>
 
@@ -229,8 +253,8 @@
       <div class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]" data-setting-row="look">
         <AccountLookPicker
           label={view.profile.label}
-          look={{ color: view.profile.color, glyph: view.glyph }}
-          onchange={(change) => void restyle(view, change)}
+          look={lookOf(view)}
+          onchange={(change) => restyle(view, change)}
         />
         {#if lookFailed[id]}
           <p class="text-label wrap-anywhere text-error" role="alert" data-look-failed>{lookFailed[id]}</p>

@@ -176,11 +176,12 @@ export class AccountsStore {
 
   /** Its colour and its sign; what the core said when it did not take them. */
   async setLook(id: ProfileId, look: AccountLook): Promise<CommandError | null> {
+    const before = this.view(id)?.profile.color;
     const result = await call(() => this.#deps.rt().profiles.setLook(id, look));
     if (result.status === 'error') return result.error;
     this.#take(result.data);
-    // The chats carry their account's colour.
-    await this.#deps.reloadSessions();
+    // The chats carry their account's colour; its sign they take from here.
+    if (result.data.profile.color !== before) await this.#deps.reloadSessions();
     return null;
   }
 
