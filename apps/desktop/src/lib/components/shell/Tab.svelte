@@ -5,15 +5,18 @@
   // for what can be closed a close mark. The active tab keeps the mark's room, and so does one with
   // unsaved edits, whose dot stands in the mark's place; another tab shows the mark only under the
   // pointer, over the end of its name, so nothing moves. It is `role="tab"`, so it never drags the
-  // window; the strip hears its clicks and keys.
-  import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  // window; the strip hears its clicks and keys. The chat's title is renamed in place on its tab: a
+  // double click or F2 make the title itself take the caret (ChatTitleField).
+  import { tick } from 'svelte';
+  import { inlinePlace, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markName, MARK_NAME } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { app, layout } from '$lib/stores';
+  import { app, layout, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
+  import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { TABS, tabTip, tabTitle } from './registry';
   import TabAvatar from './TabAvatar.svelte';
 
@@ -45,12 +48,38 @@
     if (dirty) parts.push(t('ui.unsaved'));
     return parts.join(', ');
   });
+
+  // ---- The chat's title, renamed in place ----
+
+  let el = $state<HTMLElement | null>(null);
+  let renaming = $state(false);
+
+  function rename(): void {
+    if (chat && sessions.available) renaming = true;
+  }
+
+  /** The edit ended; after Enter or Esc the tab has the keys again. */
+  async function renamed(by: 'keys' | 'leaving'): Promise<void> {
+    renaming = false;
+    if (by !== 'keys') return;
+    await tick();
+    el?.focus();
+  }
+
+  /** F2 on the chat's tab; the chat's header does not take it too. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (!chat || event.key !== 'F2' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
+      return;
+    event.preventDefault();
+    rename();
+  }
 </script>
 
 <Tip text={tabTip(tab) ?? ''}>
   {#snippet children({ props })}
     <div
       {...props}
+      bind:this={el}
       role="tab"
       tabindex={stop ? 0 : -1}
       aria-selected={active}
@@ -79,6 +108,8 @@
       data-tab-head={head || undefined}
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
+      ondblclick={chat ? rename : undefined}
+      onkeydown={chat ? onkeydown : undefined}
     >
       {#if head}
         <TabAvatar {tab} {mark} />
@@ -90,7 +121,17 @@
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
-      <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
+      {#if renaming && chat}
+        <span class="flex min-w-0 flex-1" {@attach inlinePlace}>
+          <ChatTitleField
+            chatId={chat.session.id}
+            title={sessions.get(chat.session.id)?.title ?? chat.session.title}
+            onend={renamed}
+          />
+        </span>
+      {:else}
+        <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
+      {/if}
       {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
       {#if closable && head}
         <!-- On the ground of the head that shows, so the name does not show through. -->

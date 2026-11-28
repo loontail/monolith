@@ -20,7 +20,6 @@ export const sidebar = area(['project.'], {
   'project.look.title': 'Project icon',
   'project.look.change': 'Change icon…',
   'project.look.changeOf': 'Change the icon of {name}',
-  'project.look.name': 'Name',
   'project.look.kind': 'Kind of icon',
   'project.look.icon': 'Icon',
   'project.look.letters': 'Letters',

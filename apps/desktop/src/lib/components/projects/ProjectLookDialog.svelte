@@ -1,12 +1,21 @@
 <script lang="ts">
-  // How a project looks, from its menu, the head of its list and its page in Settings: its name, a
-  // sign or one or two letters of its own, and a colour (or none), each drawn as the project's square
-  // would be, and the square on the rail, in a menu and in a row. "Use generated" takes back the
-  // letters of its name and the colour of its folder. Nothing is kept before Done; nothing is written
-  // into the project's folder.
-  import { tick } from 'svelte';
-  import { Button, Dialog, Field, GlyphTiles, Input, ProjectMark, Segmented } from '$lib/components/ui';
+  // How a project looks, from its menu, the head of its list and its page in Settings: a sign or one
+  // or two letters of its own, and a colour (or none), each drawn as the project's square would be,
+  // and the square on the rail, in a menu and in a row. "Use generated" takes back the letters of its
+  // name and the colour of its folder. Nothing is kept before Done; nothing is written into the
+  // project's folder. Its name is renamed in place where it stands, never here.
+  import {
+    Button,
+    Dialog,
+    Field,
+    fullText,
+    GlyphTiles,
+    Input,
+    ProjectMark,
+    Segmented,
+  } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { plainTitle } from '$lib/layout/title';
   import {
     madeLook,
     PROJECT_COLORS,
@@ -16,11 +25,9 @@
     type ProjectGlyph,
     type StoredLook,
   } from '$lib/projects/look';
-  import { app, projectMeta, projects } from '$lib/stores';
+  import { app, projectMeta } from '$lib/stores';
 
   const t = i18n.t;
-  /** As the core has it (projects.rs `MAX_NAME_CHARS`). */
-  const MAX_NAME = 80;
   const NO_COLOR = 'none';
 
   const COLOR_NAMES: readonly MessageKey[] = [
@@ -37,16 +44,13 @@
 
   let project = $derived(projectMeta.editing ? app.project(projectMeta.editing.id) : undefined);
 
-  let name = $state('');
   let mode = $state<'icon' | 'letters'>('icon');
   let glyph = $state<Exclude<ProjectGlyph, 'initial'>>('map');
   let letters = $state('');
   let color = $state<string | null>(null);
   /** The made look stands: nothing of it was picked. */
   let made = $state(true);
-  let nameProblem = $state<string | null>(null);
   let busy = $state(false);
-  let nameField = $state<HTMLInputElement | null>(null);
 
   let generated = $derived(project ? madeLook(project) : null);
   let typed = $derived(letters.trim().toLocaleUpperCase());
@@ -67,14 +71,11 @@
     if (!project) return;
     const look = projectMeta.look(project);
     const stored = projectMeta.of(project.id).look;
-    name = project.name;
     mode = look.glyph === 'initial' ? 'letters' : 'icon';
     glyph = look.glyph === 'initial' ? 'map' : look.glyph;
     letters = stored?.letters ?? '';
     color = look.color;
     made = stored === null;
-    nameProblem = null;
-    if (projectMeta.editing?.name) void tick().then(() => nameField?.select());
   });
 
   function changed(): void {
@@ -94,27 +95,12 @@
     projectMeta.editing = null;
   }
 
-  function checkName(value: string): string | null {
-    const trimmed = value.trim();
-    if (trimmed === '') return t('settings.projects.name.empty');
-    if ([...trimmed].length > MAX_NAME) return t('settings.projects.name.long', { count: MAX_NAME });
-    return null;
-  }
-
   async function done(): Promise<void> {
     if (!project || busy) return;
     const id = project.id;
-    nameProblem = checkName(name);
-    if (nameProblem !== null || !lettersOk) return;
+    if (!lettersOk) return;
     busy = true;
     try {
-      if (name.trim() !== project.name) {
-        const refused = await projects.rename(id, name.trim(), true);
-        if (refused !== null) {
-          nameProblem = t('settings.state.notSaved', { reason: refused });
-          return;
-        }
-      }
       const look: StoredLook | null = made
         ? null
         : {
@@ -160,24 +146,11 @@
 >
   {#if project}
     <div class="grid gap-4">
-      <div class="flex items-end gap-3">
+      <div class="flex min-w-0 items-center gap-3">
         <ProjectMark glyph={shown.glyph} letters={shown.letters} color={shown.color} size={40} />
-        <Field label={t('project.look.name')} error={nameProblem} class="min-w-0 flex-1">
-          {#snippet children({ id, describedby, invalid })}
-            <Input
-              {id}
-              bind:ref={nameField}
-              bind:value={name}
-              aria-describedby={describedby}
-              {invalid}
-              maxlength={MAX_NAME + 20}
-              spellcheck={false}
-              oninput={() => (nameProblem = null)}
-              onkeydown={(e) => e.key === 'Enter' && void done()}
-              data-project-look-name
-            />
-          {/snippet}
-        </Field>
+        <span class="min-w-0 truncate font-semibold" use:fullText data-project-look-of>
+          {plainTitle(project.name)}
+        </span>
       </div>
 
       <Segmented

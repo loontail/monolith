@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
 import { commands } from '$lib/ipc/bindings';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { ProjectMeta } from '$lib/ipc/client';
-import { app, layout, projectMeta, sessions, ui } from '$lib/stores';
+import { app, layout, projectMeta, projects, sessions, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
 import SideBar from './SideBar.svelte';
 import { side } from './sideState.svelte';
+
+const t = i18n.t;
 
 /** What has the focus: its row, or the words of a button that is none. */
 const at = () => {
@@ -239,21 +242,99 @@ describe('a tile’s menu', () => {
     await press('Escape');
   });
 
-  it('renames in the chat’s header: Rename and F2 bring the chat with the edit asked for', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
+  it('renames a chat in place on its tile: F2, a double click and Rename', async () => {
+    app.sessions = [chat('a', 'p1', { title: 'Alpha' }, 2), chat('b', 'p1', { title: 'Beta' }, 1)];
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     show(SideBar, {});
     await settle();
+    const field = () => document.querySelector<HTMLInputElement>('[data-chat-title-field]');
     $('[data-chat-row="b"]').focus();
     await press('F2');
-    expect([layout.chatId, ui.renameAsked]).toEqual(['b', 'b']);
-    ui.renameAsked = null;
+    await settle();
+    // The title itself, the caret at its end; the tile is no button while it is renamed.
+    expect([field()?.value, document.activeElement]).toEqual(['Beta', field()]);
+    expect(field()?.selectionStart).toBe(4);
+    expect(document.querySelector('[data-chat-renaming="b"]')?.closest('button')).toBeNull();
+    // Its keys are the field's: the list does not move on them.
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(field());
+    (field() as HTMLInputElement).value = 'Beta two';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed).toHaveBeenCalledWith('b', 'Beta two');
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe($('[data-chat-row="b"]'));
+    // A double click, and Esc keeps the old title.
+    $('[data-chat-row="a"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(field()?.value).toBe('Alpha');
+    await press('Escape');
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    // Rename of the list's right click; the chat on screen stays as it is.
+    const before = layout.chatId;
     $(`[data-chat-row="a"]`).dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
     );
     await settle();
     await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][0] as HTMLElement);
-    expect([layout.chatId, ui.renameAsked]).toEqual(['a', 'a']);
-    ui.renameAsked = null;
+    await settle();
+    expect([field()?.value, layout.chatId]).toEqual(['Alpha', before]);
+    // Leaving it with the title unchanged saves nothing.
+    field()?.blur();
+    await settle();
+    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    renamed.mockRestore();
+  });
+
+  it('renames a project in place in the head of its list: F2 on its tile, a double click, Rename', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2)];
+    const renamed = vi.spyOn(projects, 'rename').mockResolvedValue(null);
+    show(SideBar, {});
+    await settle();
+    const field = () => document.querySelector<HTMLInputElement>('[data-project-name-field]');
+    // F2 on another project's tile: its list shows, its name takes the caret at its end.
+    $('[data-side-row="project:p2"]').focus();
+    await press('F2');
+    await settle();
+    expect($('[data-project-head]').dataset.projectHead).toBe('p2');
+    expect([field()?.value, document.activeElement, field()?.selectionStart]).toEqual([
+      'billing',
+      field(),
+      7,
+    ]);
+    // No dialog: that is the icon's.
+    expect(projectMeta.editing).toBeNull();
+    (field() as HTMLInputElement).value = ' ';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    // What is wrong stands under it, and the field stays.
+    expect($('[data-project-head] [role="alert"]').textContent).toContain(t('settings.projects.name.empty'));
+    expect(field()).not.toBeNull();
+    (field() as HTMLInputElement).value = 'billing-api';
+    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed).toHaveBeenCalledWith('p2', 'billing-api', true);
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe($('[data-side-row="project:p2"]'));
+    // A double click on the name; Esc keeps it.
+    $('[data-project-head] h2').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(field()?.value).toBe('billing');
+    await press('Escape');
+    expect(field()).toBeNull();
+    // Rename of its menu.
+    await click('[data-project-menu]');
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+        el.textContent?.includes(t('project.rename')),
+      ) as HTMLElement,
+    );
+    await settle();
+    expect(field()?.value).toBe('billing');
+    expect(document.activeElement).toBe(field());
+    await press('Escape');
+    renamed.mockRestore();
   });
 
   it('of an archived chat: Rename, Export, Unarchive, and no Pin', async () => {

@@ -9,10 +9,11 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
-  import { projectMeta } from '$lib/stores';
+  import { layout, projectMeta } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ProjectItems from './ProjectItems.svelte';
   import { projectRow } from './side';
+  import { side } from './sideState.svelte';
 
   let {
     project,
@@ -66,10 +67,11 @@
       .join('\n'),
   );
 
+  /** F2: the head of its list renames it in place. */
   function onkeydown(event: KeyboardEvent): void {
     if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
     event.preventDefault();
-    projectMeta.editing = { id: project.id, name: true };
+    side.renameProject(project.id, !layout.sideBar);
   }
 </script>
 

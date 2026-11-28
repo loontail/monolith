@@ -242,6 +242,60 @@ export const scenes = {
       'atlas',
     );
   }),
+  // Renaming in place: a project's name in the head of its list (its menu's Rename, F2 on its tile, a
+  // double click), a chat's title on its tile and on its tab. The text itself takes the caret at its
+  // end, nothing selected; Esc and Enter give the keys back to what started it.
+  'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    const caret = (selector) =>
+      page
+        .locator(selector)
+        .evaluate((el) => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]);
+    const end = (text) => [text, text.length, text.length, true];
+    await page.locator('[data-side-row="project:billing-api"]').click({ button: 'right' });
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await pause(page, 500);
+    same('the menu’s Rename', await caret('[data-project-name-field]'), end('billing-api'));
+    same('in the head of its list', await page.locator('[data-project-head]').getAttribute('data-project-head'), 'billing-api');
+    same('no dialog', await page.locator('[data-project-look]:visible').count(), 0);
+    await shot('side-rename-project');
+    await press(page, 'Escape');
+    same('Esc gives the keys back', await focus(page), 'row project:billing-api');
+    await press(page, 'F2');
+    await pause(page, 300);
+    same('F2 on its tile', await caret('[data-project-name-field]'), end('billing-api'));
+    await press(page, 'Escape');
+    await page.locator('[data-project-head] h2').dblclick();
+    await pause(page, 300);
+    same('a double click on the name', await caret('[data-project-name-field]'), end('billing-api'));
+    await press(page, 'Escape');
+    // A chat's tile: ⋯ › Rename, then Enter.
+    const tile = page.locator('[data-side-list] [data-chat-tile]').first();
+    const id = await tile.getAttribute('data-chat-tile');
+    const title = (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim();
+    await tile.hover();
+    await page.locator(`[data-chat-tile="${id}"] [data-chat-menu]`).click();
+    await pause(page, 300);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await pause(page, 500);
+    same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
+    await shot('side-rename-chat');
+    await page.keyboard.type(' 2');
+    await press(page, 'Enter');
+    await pause(page, 500);
+    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title} 2`);
+    same('Enter gives the keys back', await focus(page), `row chat:${id}`);
+    // The chat's tab.
+    const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
+    const named = (await head.getAttribute('aria-label')).split(',')[0];
+    await head.dblclick();
+    await pause(page, 300);
+    same('its tab', await caret('[data-tab-strip] [data-chat-title-field]'), end(named));
+    await shot('side-rename-tab');
+    await press(page, 'Escape');
+    same('Esc on the tab', await focus(page), 'tab chat');
+  }),
   // The icon of a project: its dialog from the head of the list.
   'side-look': mock('ref,open:done', async (page) => {
     await pause(page, 900);

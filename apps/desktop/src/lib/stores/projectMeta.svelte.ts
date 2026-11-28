@@ -20,8 +20,8 @@ export class ProjectMetaStore {
   #metas = $state.raw<Readonly<Record<ProjectId, ProjectMeta>>>({});
   /** Read at least once. */
   loaded = $state(false);
-  /** The project whose look the dialog shows (`name`: its name takes the caret first); null: none. */
-  editing = $state<{ id: ProjectId; name: boolean } | null>(null);
+  /** The project whose look the dialog shows; null: none. */
+  editing = $state<{ id: ProjectId } | null>(null);
 
   readonly #api: ProjectMetaApi;
   readonly #failed: (message: string) => void;
