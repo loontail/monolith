@@ -1,9 +1,9 @@
 <script lang="ts">
   // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
-  // and one action.
-  // Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
+  // and one action; an `extra` one before it shows on the row that is pointed at or that the keys are
+  // on. Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
   // grid's `row` that says whether it is selected and carries the full name, and the button and the
-  // action each stand in a `gridcell`: a list box's option cannot hold buttons.
+  // actions each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
   import { FileTypeIcon } from './icons';
   import IconButton from './IconButton.svelte';
@@ -25,10 +25,19 @@
     label,
     tab,
     action,
+    extra,
     onclick,
     class: className,
     ...rest
   }: FileRowProps = $props();
+
+  /**
+   * The extra action takes its room only while the pointer is on the row or the keys brought the
+   * focus into it: the counts stay at the end otherwise, also on a row clicked. Out of sight it has no
+   * width but is there, so Tab reaches it (a button that is not drawn could not take the focus).
+   */
+  const revealed =
+    'flex w-0 shrink-0 overflow-hidden group-hover/row:w-auto group-has-focus-visible/row:w-auto';
 </script>
 
 {#snippet open()}
@@ -39,7 +48,7 @@
     class={[
       'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
       // Before an action the counts keep clear of the focus ring, which is drawn inside the button.
-      action ? 'pr-1' : 'pr-3.5',
+      action || extra ? 'pr-1' : 'pr-3.5',
     ]}
     {onclick}
   >
@@ -61,7 +70,7 @@
   </Pressable>
 {/snippet}
 
-{#snippet act(a: NonNullable<FileRowProps['action']>)}
+{#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
   <IconButton
     label={a.label}
     icon={a.icon}
@@ -70,13 +79,14 @@
     busy={a.busy}
     why={a.why}
     onclick={a.onclick}
+    data-row-extra={more || undefined}
   />
 {/snippet}
 
 <div
   class={cn(
-    'flex h-[38px] min-w-0 items-center',
-    action && 'pr-1',
+    'group/row flex h-[38px] min-w-0 items-center',
+    (action || extra) && 'pr-1',
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
   )}
@@ -85,9 +95,11 @@
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
+    {#if extra}<div role="gridcell" class={revealed}>{@render act(extra, true)}</div>{/if}
     {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
   {:else}
     {@render open()}
+    {#if extra}<span class={revealed}>{@render act(extra, true)}</span>{/if}
     {#if action}{@render act(action)}{/if}
   {/if}
 </div>

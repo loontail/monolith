@@ -159,14 +159,21 @@
       ?.focus({ preventScroll: true });
   }
 
-  // ---- The active tab's file ----
+  // ---- The active tab's file, and a folder its header asked for ----
+
+  const here = (base: string) => base.toLowerCase() === root.path.toLowerCase();
 
   $effect(() => {
     const target = layout.active.kind === 'file' ? layout.active.target : undefined;
-    if (!target?.path || target.base.toLowerCase() !== root.path.toLowerCase()) return;
+    if (!target?.path || !here(target.base)) return;
     const path = target.path;
     untrack(() => {
-      if (scroller?.contains(document.activeElement)) return;
+      // The folder asked for goes first.
+      if (
+        scroller?.contains(document.activeElement) ||
+        (filesPanel.revealing && here(filesPanel.revealing.base))
+      )
+        return;
       void tree.reveal(path).then(async () => {
         tree.selected.clear();
         tree.selected.add(path);
@@ -178,19 +185,24 @@
     });
   });
 
-  // A file the panel was asked to show (the media viewer's "Show in Files"): its folders open, it is
-  // selected and takes the focus. Only an ask of a moment ago; the panel's tree of another folder
-  // drops it, so that no tree shown later jumps to it.
+  // A file or folder the panel was asked to show (a file header's folder, the media viewer's "Show in
+  // Files"): its folders open (a folder itself too), it is selected and takes the focus. The tree of
+  // its root takes it; an ask of more than a moment ago is dropped, so that no tree shown later jumps.
   const REVEAL_MS = 5000;
   $effect(() => {
     const asked = filesPanel.revealing;
-    if (!asked) return;
+    if (!asked || !here(asked.base)) return;
+    const path = asked.path;
     untrack(() => {
       filesPanel.revealing = null;
-      if (asked.target.base.toLowerCase() !== root.path.toLowerCase()) return;
       if (Date.now() - asked.at > REVEAL_MS) return;
-      const path = asked.target.path;
+      if (path === '') {
+        if (scroller) scroller.scrollTop = 0;
+        tree.scrolled(0);
+        return;
+      }
       void tree.reveal(path).then(async () => {
+        if (asked.folder) tree.expand(path);
         tree.selected.clear();
         tree.selected.add(path);
         tree.anchor = path;

@@ -40,6 +40,7 @@ export const git = area(['git.'], {
   'git.files.stage': 'Stage',
   'git.files.unstage': 'Unstage',
   'git.files.resolved': 'Mark resolved',
+  'git.files.edit': 'Edit',
   'git.files.added': '{n} added',
   'git.files.removed': '{n} removed',
   'git.files.state.M': 'modified',
@@ -266,6 +267,8 @@ export const git = area(['git.'], {
   'git.diff.layout': 'Layout',
   'git.diff.unified': 'Unified',
   'git.diff.split': 'Split',
+  'git.diff.preview': 'Preview',
+  'git.diff.edit': 'Edit',
   'git.diff.blame': 'Blame',
   'git.diff.history': 'History',
   // Diff, Blame or a conflict's view, whose code could not be loaded.
@@ -278,11 +281,8 @@ export const git = area(['git.'], {
   'git.lines.copy': 'Copy',
 
   // Blame and a file's history.
-  'git.blame.label': 'Blame of {file}',
-  'git.blame.reading': 'Reading the history',
   'git.blame.notTracked': 'This file is not committed yet.',
   'git.blame.long': 'This file is too long for Blame.',
-  'git.blame.binary': 'This file is not text.',
   'git.blame.failed': 'Blame could not be read: {reason}',
   'git.blame.openCommit': 'Open commit',
   'git.history.label': 'History of {file}',

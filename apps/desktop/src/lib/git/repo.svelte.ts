@@ -47,8 +47,8 @@ import { stripOf, type StripState } from './strip';
 /** What the Git tab shows on its right. */
 export type Selection = { kind: 'work' } | { kind: 'commit'; id: string } | { kind: 'stash'; oid: string };
 
-/** What the centre shows of a file: its diff, who wrote its lines, or the commits that changed it. */
-export type CentreMode = 'diff' | 'blame' | 'history';
+/** What the centre shows of a file: its diff, or the commits that changed it (Blame opens its tab). */
+export type CentreMode = 'diff' | 'history';
 
 /** A file in place of the graph. */
 export interface Centre {
@@ -681,7 +681,7 @@ export class RepoState implements OpTarget {
     this.reveal = { id };
   }
 
-  /** A file's diff, or who wrote its lines, or its history, in place of the graph. */
+  /** A file's diff, or its history, in place of the graph. */
   open(source: DiffSource, mode: CentreMode = 'diff'): void {
     this.centre = { source, mode };
   }

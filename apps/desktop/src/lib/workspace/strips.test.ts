@@ -104,7 +104,7 @@ describe('the strip', () => {
   });
 
   it('of the other views is about what they do not show', () => {
-    const others: FileMode[] = ['preview', 'diff', 'blame'];
+    const others: FileMode[] = ['preview', 'diff', 'history'];
     for (const mode of others) {
       expect(strip({ mode, isDirty: true }), mode).toMatchObject({ id: 'unsaved', actions: ['save'] });
       // Why it cannot be written matters where it is written.
@@ -123,7 +123,10 @@ describe('the strip', () => {
 
   it('of the language server shows only in Edit, below what keeps the file from being written', () => {
     const stopped: Partial<StripState> = { server: { kind: 'stopped', name: 'gopls' } };
-    for (const mode of ['preview', 'diff', 'blame'] as const) expect(strip({ ...stopped, mode })).toBeNull();
+    for (const mode of ['preview', 'diff', 'history'] as const)
+      expect(strip({ ...stopped, mode })).toBeNull();
+    // Blame is the editor too.
+    expect(strip({ ...stopped, mode: 'blame' })?.id).toBe('serverStopped');
     expect(strip({ ...stopped, access: 'linked' })?.id).toBe('linked');
     expect(strip({ ...stopped, lossy: true })?.id).toBe('lossy');
     expect(strip({ server: null })).toBeNull();

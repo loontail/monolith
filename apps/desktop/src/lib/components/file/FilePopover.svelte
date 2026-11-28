@@ -37,6 +37,7 @@
   import { reopenDoc } from '$lib/workspace/files';
   import type { Indentation } from '$lib/workspace/indent';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
+  import { editorMode } from '$lib/workspace/modes';
   import { servedLanguage } from '$lib/workspace/lsp/languages';
   import { openFile } from '$lib/workspace/open';
   import type { FileDoc } from '$lib/workspace/store.svelte';
@@ -67,7 +68,7 @@
   let defaultApp = $state(false);
 
   /** The text of the file, while the tab edits it. */
-  let buffer = $derived(mode === 'edit' && doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
+  let buffer = $derived(editorMode(mode) && doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
   let path = $derived(plainPlace(filePath(tab) ?? ''));
   let relative = $derived(tab.target ? relativeOf(tab.target) : null);
 

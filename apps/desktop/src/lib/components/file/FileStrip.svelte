@@ -10,6 +10,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { defaultAppAllows, openWith } from '$lib/workspace/external';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
+  import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { fileStrip, type ServerStrip, type StripAction } from '$lib/workspace/strips';
   import { filePopover } from './popover.svelte';
@@ -61,7 +62,7 @@
       restored: doc.draft?.restored ?? false,
       lossy: doc.lossy,
       access: doc.access,
-      comparing: doc.comparing && mode === 'edit',
+      comparing: doc.comparing && editorMode(mode),
       encoding: doc.meta?.encoding ?? '',
       tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
@@ -110,7 +111,7 @@
   const DO: Readonly<Record<StripAction, (event: MouseEvent) => void>> = {
     compare: () => {
       // Both texts show where the file is edited.
-      if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
+      if (!editorMode(mode)) layout.patch(tab.id, { mode: 'edit' });
       doc.comparing = true;
     },
     back: () => leaveCompare(true),

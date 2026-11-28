@@ -180,15 +180,27 @@ class FilesPanel {
     layout.openPanel('files', { list });
   }
 
-  /** A file the tree is asked to show (FileTree takes it); `at` makes a second ask a new one. */
-  revealing = $state.raw<{ target: TabTarget; at: number } | null>(null);
+  /**
+   * A file or folder asked to show in the tree of the root at `base` ("" is the root's top), until
+   * that tree takes it; `at` makes a second ask a new one, and an ask older than a moment is dropped.
+   */
+  revealing = $state.raw<{ base: string; path: string; folder: boolean; at: number } | null>(null);
 
   /**
    * Shows a file in the tree beside the tab on screen: the panel opens on it, its folders open, and
-   * it is selected. The tree of another folder drops it (`treeShows` says which one shows).
+   * it is selected (`treeShows` says whether the tree of its root is the one on screen).
    */
   reveal(target: TabTarget): void {
-    this.revealing = { target, at: Date.now() };
+    this.revealing = { base: target.base, path: target.path, folder: false, at: Date.now() };
+    this.show('tree');
+  }
+
+  /**
+   * A folder of a file's header: the panel on Files, the tree in place of a search's results, the
+   * folder open, selected and in view ("" is the root's top).
+   */
+  showFolder(base: string, path: string): void {
+    this.revealing = { base, path, folder: true, at: Date.now() };
     this.show('tree');
   }
 

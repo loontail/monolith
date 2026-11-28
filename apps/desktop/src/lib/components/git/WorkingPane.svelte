@@ -13,13 +13,14 @@
     PanelBody,
     StickyFoot,
   } from '$lib/components/ui';
-  import { Check, Minus, Plus } from '$lib/components/ui/icons';
+  import { Check, Minus, Pencil, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
-  import { changedFile, diffShown, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, closeDiff, diffShown, openDiff, openFile } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { openFile as openTab } from '$lib/workspace/open';
   import CommitBlock from './CommitBlock.svelte';
   import FileList from './FileList.svelte';
   import FileMenu from './FileMenu.svelte';
@@ -67,10 +68,23 @@
       ? shownSource !== null && sameSource(sourceOf(entry), shownSource)
       : diffShown(projectId, repo, entry));
 
+  /** The row's diff is what shows: in place of the graph, or in the tab on screen beside the chat. */
+  const shows = (entry: ChangeEntry): boolean =>
+    where === 'tab'
+      ? shownSource !== null && sameSource(sourceOf(entry), shownSource)
+      : diffShown(projectId, repo, entry);
+
   function open(entry: ChangeEntry, event: MouseEvent) {
     if (event.ctrlKey || event.metaKey) picked.toggle(entry);
     else if (event.shiftKey) picked.extend(entry, order);
-    else {
+    // The second click of a double click: the first one did its part, the double click opens the file.
+    else if (event.detail > 1) return;
+    else if (!entry.folder && shows(entry)) {
+      // The file that shows, again: its diff goes (a kept tab stays, with what it showed before).
+      picked.clear();
+      if (where === 'tab') repo.centre = null;
+      else closeDiff();
+    } else {
       picked.only(entry);
       // In the panel the file's Diff opens in the centre beside the chat, which stays with its panel.
       if (!entry.folder) openDiff(projectId, repo, entry, where);
@@ -81,6 +95,18 @@
     const target = changedFile(projectId, repo.view, entry);
     if (target) openFile(target);
   }
+
+  /** The file in a tab of its own, in Edit. */
+  const editor = (entry: ChangeEntry) => {
+    const target = changedFile(projectId, repo.view, entry);
+    return target
+      ? {
+          label: t('git.files.edit'),
+          icon: Pencil,
+          onclick: () => void openTab(target, null, { mode: 'edit', keep: true, focus: 'editor' }),
+        }
+      : undefined;
+  };
 
   /** The row's button: it acts on every selected file of the group. */
   function act(entry: ChangeEntry) {
@@ -99,6 +125,13 @@
 
   const rows = () => [...(lists?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
   const button = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>('button');
+  /**
+   * The buttons a focus that moves keeps to, by their place: the row's own and its action. Edit, which
+   * only some rows have and only the pointed-at or focused one shows, is not counted.
+   */
+  const stops = (row: Element | undefined): HTMLElement[] => [
+    ...(row?.querySelectorAll<HTMLElement>('button:not([data-row-extra])') ?? []),
+  ];
 
   /**
    * Runs a move of rows. The focus on a row, or on its button, goes to the row that takes its place in
@@ -108,15 +141,14 @@
     const on = document.activeElement;
     const row = on instanceof HTMLElement ? on.closest<HTMLElement>('[data-file-row]') : null;
     const at = row ? rows().indexOf(row) : -1;
-    const which =
-      row && on instanceof HTMLElement ? [...row.querySelectorAll<HTMLElement>('button')].indexOf(on) : -1;
+    const which = row && on instanceof HTMLElement ? stops(row).indexOf(on) : -1;
     run();
     if (at < 0) return;
     await tick();
     if (on instanceof HTMLElement && on.isConnected && lists?.contains(on)) return;
     const left = rows();
     const next = left[Math.min(at, left.length - 1)];
-    const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const buttons = stops(next);
     (buttons[which] ?? buttons[0])?.focus();
   }
 
@@ -145,7 +177,7 @@
 
   /** The focus on a drawn row's button, without scrolling the pane. */
   function focusRow(row: HTMLElement | undefined, which: number): boolean {
-    const buttons = [...(row?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const buttons = stops(row);
     const to = buttons[which] ?? buttons[0];
     to?.focus({ preventScroll: true });
     return to !== undefined;
@@ -248,7 +280,7 @@
     if (!on) return;
     const all = rows();
     for (const row of all) for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
-    const which = [...on.querySelectorAll('button')].indexOf(event.target as HTMLButtonElement);
+    const which = stops(on).indexOf(event.target as HTMLElement);
     const key = on.dataset.fileRow ?? '';
     held = { el: event.target as Element, key, at: all.indexOf(on), which: Math.max(0, which), away: false };
   }
@@ -299,6 +331,7 @@
                 entries={groups.conflicts}
                 {selected}
                 action={resolve}
+                edit={editor}
                 onopen={open}
                 ondblclick={edit}
                 multiple
@@ -312,6 +345,7 @@
                 entries={groups.changes}
                 {selected}
                 action={stage}
+                edit={editor}
                 onopen={open}
                 ondblclick={edit}
                 multiple
@@ -337,6 +371,7 @@
                 entries={groups.staged}
                 {selected}
                 action={unstage}
+                edit={editor}
                 onopen={open}
                 ondblclick={edit}
                 multiple

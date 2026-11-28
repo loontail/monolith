@@ -146,6 +146,19 @@
     filesPanel.rootPath = place?.root.path ?? null;
   });
 
+  // A folder a file's header asked for shows in the tree, which a search's results stand in for.
+  $effect(() => {
+    const asked = filesPanel.revealing;
+    const s = find;
+    const root = place?.root.path;
+    if (!asked || !s || !root || asked.base.toLowerCase() !== root.toLowerCase()) return;
+    untrack(() => {
+      if (!s.active) return;
+      s.query = '';
+      s.clear();
+    });
+  });
+
   function focusTree(): void {
     document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]')?.focus();
   }

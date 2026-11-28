@@ -386,13 +386,6 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-conflict={path} {onkeydown}>
   {#if header}
     <Bar inset="file" top={false}>
-      <IconButton
-        label={t('git.diff.back')}
-        keys={['Esc']}
-        icon={X}
-        iconSize={16}
-        onclick={() => onclose?.()}
-      />
       <span class="min-w-0 truncate font-semibold">{visibleText(place.name)}</span>
       <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
       <span class="flex-1"></span>
@@ -412,6 +405,14 @@
           onclick={() => view && goToBlock(view, 1)}
         />
       {/if}
+      <!-- Close stands last, as in the header of every file in place of the graph. -->
+      <IconButton
+        label={t('git.diff.back')}
+        keys={['Esc']}
+        icon={X}
+        iconSize={16}
+        onclick={() => onclose?.()}
+      />
     </Bar>
   {/if}
   {#if editing}

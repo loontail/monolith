@@ -4,6 +4,7 @@
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { FileAccess } from '$lib/ipc/bindings';
 import type { FileMode } from '$lib/layout/strip';
+import { editorMode } from './modes';
 import type { DocStatus } from './store.svelte';
 
 /** What the file's language server needs from the user, in Edit (2.7, strips 12 to 14). */
@@ -38,7 +39,7 @@ export interface StripState {
   fileRoot: boolean;
   /** The default app may open it (the core's answer: never programs and scripts). */
   defaultApp: boolean;
-  /** What the tab shows. */
+  /** What the tab shows; Blame is Edit with who wrote each line. */
   mode: FileMode;
   /** The language server's want, where it has one. */
   server?: ServerStrip | null;
@@ -133,7 +134,7 @@ export function fileStrip(s: StripState): FileStripModel | null {
     };
   if (s.restored && s.isDirty)
     return { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] };
-  if (s.mode !== 'edit')
+  if (!editorMode(s.mode))
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
   if (s.status === 'tooLarge')
     return {

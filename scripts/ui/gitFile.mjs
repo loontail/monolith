@@ -1,7 +1,8 @@
 // Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
-// Blame and its card, a file's history, the conflict view in the Git tab and in a file's tab, and how a
-// 20 000-line diff scrolls.
+// Blame in the file's tab and its card, a file's history, the row that closes its diff, a row's diff
+// in a narrow file tab, the conflict view in the Git tab and in a file's tab, and how a 20 000-line
+// diff scrolls.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -172,13 +173,74 @@ export const scenes = {
     await pause(page, 300);
   }),
 
+  // Blame opens the file's own tab: its editor with who wrote each run.
   'git-blame': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'session.rs');
+    await shot('head');
     await page.locator('[data-git-centre="blame"]').click();
-    await page.locator('[data-git-blame-who]').first().waitFor();
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 400);
     await shot('lines');
-    await page.locator('[data-git-blame-who]').first().hover();
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().hover();
     await page.locator('[data-git-blame-card]').waitFor();
+    await pause(page, 300);
+  }),
+  // The row of the file that shows, clicked again: the graph comes back.
+  'git-diff-again': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.locator('[data-git-diff]').waitFor({ state: 'detached', timeout: 10_000 });
+    await fileRow(page, 'tab', 'session.rs').hover();
+    await pause(page, 300);
+  }),
+  // Beside the chat: the file is open in Edit in a kept tab; its row shows the diff in that tab, and
+  // the row again gives the tab its Edit back instead of closing it.
+  'git-diff-again-kept': panel('', async (page, { shot }) => {
+    const row = fileRow(page, 'panel', 'session.rs');
+    await row.hover();
+    await row.locator('[data-row-extra]').click();
+    await page.locator('[data-file-tab][data-file-mode="edit"]').waitFor({ timeout: 10_000 });
+    await row.locator('button').first().click();
+    await page.locator('[data-file-tab][data-file-mode="diff"]').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    await shot('diff');
+    await row.locator('button').first().click();
+    await page.locator('[data-file-tab][data-file-mode="edit"]').waitFor({ timeout: 10_000 });
+    same('session.rs tabs', await page.getByRole('tab', { name: /session\.rs/u }).count(), 1);
+    await pause(page, 300);
+  }),
+  // A row's diff in a narrow file tab: the one pill says Diff, and its menu has Diff checked.
+  'git-diff-narrow': panel('', async (page, { resize }) => {
+    await resize(640, 700);
+    await open(page, 'panel', 'session.rs');
+    await page.locator('[data-file-tab][data-file-mode="diff"]').waitFor({ timeout: 10_000 });
+    const chip = page.locator('[data-file-tab] [data-chips-one]');
+    await chip.waitFor({ timeout: 10_000 });
+    same('the one pill', (await chip.innerText()).trim(), 'Diff');
+    // The panel lies over the tab in a window this narrow.
+    await page.keyboard.press('Control+Alt+KeyB');
+    await page.locator('[data-git-pane="panel"]').waitFor({ state: 'hidden', timeout: 10_000 });
+    same('the one pill without the panel', (await chip.innerText()).trim(), 'Diff');
+    await chip.click();
+    const checked = page.locator('[data-overlay="menu"] [role="menuitemradio"][aria-checked="true"]');
+    same('the checked pick', (await checked.innerText()).trim(), 'Diff');
+    await pause(page, 300);
+  }),
+  // A row's Edit: not on a clicked row, on the row the keys are on, where Tab reaches it.
+  'git-row-edit-keys': tab('', async (page) => {
+    const extra = (name) => fileRow(page, 'tab', name).locator('[data-row-extra]');
+    // Out of sight it stands in a place without width.
+    const seen = async (name) =>
+      (await extra(name).evaluate((el) => el.parentElement?.getBoundingClientRect().width ?? 0)) > 0;
+    await open(page, 'tab', 'session.rs');
+    await page.mouse.move(5, 400);
+    same('Edit on the clicked row', await seen('session.rs'), false);
+    await page.keyboard.press('ArrowDown');
+    same('Edit on the row the keys are on', await seen('resize.rs'), true);
+    same('Edit on the row they left', await seen('session.rs'), false);
+    await page.keyboard.press('Tab');
+    same('Tab on Edit', await extra('resize.rs').evaluate((el) => el === document.activeElement), true);
+    same('Edit seen', await seen('resize.rs'), true);
     await pause(page, 300);
   }),
   'git-history': tab('', async (page, { shot }) => {

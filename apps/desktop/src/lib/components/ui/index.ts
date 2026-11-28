@@ -12,6 +12,7 @@ export { default as Spinner } from './Spinner.svelte';
 
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
+export { default as ChipButton } from './ChipButton.svelte';
 export { default as Chips } from './Chips.svelte';
 export { default as ChipToggle } from './ChipToggle.svelte';
 export { default as ColorDots } from './ColorDots.svelte';

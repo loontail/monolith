@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BlameCommit } from './api';
-import { blameLines, decodeBlob, textLines, whoOf } from './blame';
+import { commitsOf, gitLineCount, keptLines, whoOf } from './blame';
 
 const DAY = 86_400_000;
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
@@ -12,36 +12,40 @@ const commit = (id: string, name: string, days: number, uncommitted = false): Bl
 });
 
 describe('Blame of a text (2.7)', () => {
-  it('says who on the first line of each run, nothing on lines not committed', () => {
+  it('gives each line its commit, none to lines not committed, and says who briefly', () => {
     const view = {
       commits: [commit('a', 'Sam Reed', 3), commit('b', 'Kim', 40), commit('0', '', 0, true)],
       lines: [0, 0, 1, 0, 2, 2],
       truncated: false,
     };
-    const lines = blameLines(['a', 'b', 'c', 'd', 'e', 'f'], view);
-    expect(lines.map((l) => (l.first ? l.commit?.summary : ''))).toEqual([
+    expect(commitsOf(view).map((c) => c?.summary ?? null)).toEqual([
       'Sam Reed',
-      '',
+      'Sam Reed',
       'Kim',
       'Sam Reed',
-      '',
-      '',
+      null,
+      null,
     ]);
-    expect(lines.map((l) => l.commit === null)).toEqual([false, false, false, false, true, true]);
     expect(whoOf(view.commits[0] as BlameCommit, 1_000 * DAY)).toBe('Sam 3 d');
     expect(whoOf(view.commits[1] as BlameCommit, 1_000 * DAY)).toBe('Kim 5 w');
   });
 
-  it('counts lines as git does, whatever their ends', () => {
-    expect(textLines('a\r\nb\nc\n')).toEqual(['a', 'b', 'c']);
-    expect(textLines('a\nb')).toEqual(['a', 'b']);
-    expect(textLines('')).toEqual(['']);
+  it('counts lines as git does: the end of the last one starts none, an empty text has none', () => {
+    // "a\nb\n" is three lines to the editor, the last one empty.
+    expect(gitLineCount(3, '')).toBe(2);
+    expect(gitLineCount(2, 'b')).toBe(2);
+    expect(gitLineCount(1, '')).toBe(0);
   });
 
-  it('reads a blob as UTF-8 or UTF-16 by its mark, and not a binary one', () => {
-    const bytes = (...b: number[]) => new Uint8Array(b).buffer;
-    expect(decodeBlob(new TextEncoder().encode('fn main() {}').buffer as ArrayBuffer)).toBe('fn main() {}');
-    expect(decodeBlob(bytes(0xff, 0xfe, 0x61, 0, 0x62, 0))).toBe('ab');
-    expect(decodeBlob(bytes(0x89, 0x50, 0, 0))).toBeNull();
+  it('keeps the lines an edit did not touch where they are now', () => {
+    const saved = ['a', 'b', 'c', 'd', 'e'];
+    expect(keptLines(saved, saved)).toEqual([1, 2, 3, 4, 5]);
+    // Two lines typed after the second, one line changed.
+    expect(keptLines(saved, ['a', 'b', 'x', 'y', 'c', 'd', 'e'])).toEqual([1, 2, 5, 6, 7]);
+    expect(keptLines(saved, ['a', 'b', 'C', 'd', 'e'])).toEqual([1, 2, null, 4, 5]);
+    // A line removed, and two changes far apart that kept the count.
+    expect(keptLines(saved, ['a', 'c', 'd', 'e'])).toEqual([1, null, 2, 3, 4]);
+    expect(keptLines(saved, ['A', 'b', 'c', 'd', 'E'])).toEqual([null, 2, 3, 4, null]);
+    expect(keptLines(['a', 'a'], ['a'])).toEqual([1, null]);
   });
 });

@@ -269,6 +269,8 @@ export const scenes = {
     run: drafted('tab', async (page) => {
       await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
       await page.locator('[data-git-diff] [data-diff]').first().waitFor();
+      // The pointer leaves the row, whose Edit shows only under it.
+      await page.mouse.move(800, 600);
       await pause(page, 300);
     }),
     sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },
@@ -661,6 +663,26 @@ export const scenes = {
     await row(page, 1).click();
     await page.locator('[data-git-details] [data-file-row]').first().waitFor();
     await menuOf(page, page.locator('[data-git-details] [data-file-row]').first());
+  }),
+  // A commit's files: Edit on the ones the work tree has; none on one it has not (src/lib.rs of the
+  // older commits), whose menu has no Open file either.
+  'git-commit-file-edit': tab('', async (page) => {
+    const files = page.locator('[data-git-details] [data-file-row]');
+    const edits = () =>
+      files.evaluateAll((rows) =>
+        rows.map((r) => [r.dataset.fileRow, r.querySelector('[data-row-extra]') !== null]),
+      );
+    await row(page, 1).click();
+    await files.first().waitFor();
+    await pause(page, 300);
+    same('Edit on the files the work tree has', (await edits()).every(([, has]) => has), true);
+    await row(page, 2).click();
+    const gone = page.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
+    await gone.waitFor();
+    await pause(page, 300);
+    same('Edit on one it has not', (await edits()).find(([at]) => at === 'staged src/lib.rs')?.[1], false);
+    await menuOf(page, gone);
+    same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
   }),
   'git-dialog-add-remote': tab('git-local', async (page) => {
     await page.locator('[data-ref-row="addRemote"]').click();

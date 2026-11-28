@@ -93,6 +93,47 @@ describe('the tree by keys', () => {
     await settle();
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
   });
+
+  it('opens a folder a file’s header asked for, with the folders above it, and goes to it', async () => {
+    const listing: Record<string, FsEntry[]> = {
+      '': [entry('apps', true), entry('a.rs')],
+      apps: [entry('desktop', true)],
+      'apps/desktop': [entry('src', true), entry('main.ts')],
+      'apps/desktop/src': [entry('lib.ts')],
+    };
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => ({
+          status: 'ok',
+          data: { entries: listing[path] ?? [], truncated: false },
+        }),
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    // Asked before the tree shows: the panel opens on it.
+    filesPanel.showFolder(ROOT.path, 'apps/desktop');
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    await settle();
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual([
+      'apps',
+      'apps/desktop',
+      'apps/desktop/src',
+      'apps/desktop/main.ts',
+      'a.rs',
+    ]);
+    expect([...tree.selected]).toEqual(['apps/desktop']);
+    expect(at().fileRow).toBe('apps/desktop');
+    expect(filesPanel.revealing).toBeNull();
+    expect(layout.panel).toBe('files');
+    // Another root's folder waits for its own tree.
+    filesPanel.showFolder('D:\\other', 'x');
+    await settle();
+    expect(filesPanel.revealing).not.toBeNull();
+    filesPanel.revealing = null;
+  });
 });
 
 describe('a file the panel is asked to show', () => {
@@ -136,10 +177,26 @@ describe('a file the panel is asked to show', () => {
     expect(filesPanel.revealing).toBeNull();
   });
 
-  it('in another folder is not this tree’s, and no tree takes it later', async () => {
+  it('in another folder is not this tree’s', async () => {
     const tree = nested();
     await settle();
     filesPanel.reveal({ scope: SCOPE, base: 'C:\\src\\other', path: 'docs/img/chart.png' });
+    await settle();
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['docs', 'a.rs']);
+    expect(tree.selected.has('docs/img/chart.png')).toBe(false);
+    expect(filesPanel.revealing).not.toBeNull();
+    filesPanel.revealing = null;
+  });
+
+  it('of more than a moment ago is dropped, so no tree shown later jumps to it', async () => {
+    const tree = nested();
+    await settle();
+    filesPanel.revealing = {
+      base: 'c:\\SRC\\p',
+      path: 'docs/img/chart.png',
+      folder: false,
+      at: Date.now() - 60_000,
+    };
     await settle();
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['docs', 'a.rs']);
     expect(tree.selected.has('docs/img/chart.png')).toBe(false);

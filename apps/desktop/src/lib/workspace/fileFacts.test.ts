@@ -7,6 +7,7 @@ import type { TabTarget } from '$lib/layout/strip';
 import {
   breaksText,
   chosenEncoding,
+  crumbsOf,
   encodingText,
   ENCODINGS,
   folderOf,
@@ -36,6 +37,19 @@ describe('a file’s folder', () => {
     expect(folderOf(target('Cargo.toml'), null)).toBe('');
     expect(folderOf(target('src/a.rs'), root('worktree', 'fix-usage'))).toBe('fix-usage/src');
     expect(folderOf(target('a.rs'), root('addedDir', 'shared'))).toBe('shared');
+  });
+
+  it('is a step of the tree for each folder, its root first where that is not the project', () => {
+    expect(crumbsOf(target('apps/desktop/main.ts'), root('project'))).toEqual([
+      { name: 'apps', path: 'apps' },
+      { name: 'desktop', path: 'apps/desktop' },
+    ]);
+    expect(crumbsOf(target('Cargo.toml'), root('project'))).toEqual([]);
+    expect(crumbsOf(target('src/a.rs'), root('worktree', 'fix-usage'))).toEqual([
+      { name: 'fix-usage', path: '' },
+      { name: 'src', path: 'src' },
+    ]);
+    expect(crumbsOf(target('', 'D:\\notes\\todo.txt'), root('pick', 'todo.txt'))).toEqual([]);
   });
 
   it('is the whole one of a picked file', () => {

@@ -8,37 +8,43 @@
     tab: TabRef;
     doc: FileDoc;
     visible: boolean;
+    /** What the tab shows: Edit's body shows Blame too. */
+    mode: FileMode;
   }
 
   type Body = Promise<{ default: Component<FileBodyProps> }>;
+  type BodyKind = Exclude<FileMode, 'blame'>;
 
   // Each body is a chunk of its own, asked for by the first tab that shows it; the main chunk has
-  // the header and the strips.
-  const LOAD: Readonly<Record<FileMode, () => Body>> = {
+  // the header and the strips. Blame is the editor with who wrote each line beside it: switching
+  // between the two keeps the editor.
+  const LOAD: Readonly<Record<BodyKind, () => Body>> = {
     preview: () => import('./FilePreview.svelte'),
     edit: () => import('./FileEdit.svelte'),
     diff: () => import('./FileDiff.svelte'),
-    blame: () => import('./FileBlame.svelte'),
+    history: () => import('./FileLog.svelte'),
   };
   // Bookkeeping, not state.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const loaded = new Map<FileMode, Body>();
+  const loaded = new Map<BodyKind, Body>();
 
-  function body(mode: FileMode): Body {
-    const known = loaded.get(mode);
+  const kindOf = (mode: FileMode): BodyKind => (mode === 'blame' ? 'edit' : mode);
+
+  function body(kind: BodyKind): Body {
+    const known = loaded.get(kind);
     if (known) return known;
-    const chunk = LOAD[mode]();
-    loaded.set(mode, chunk);
+    const chunk = LOAD[kind]();
+    loaded.set(kind, chunk);
     // One that could not be loaded is asked for again.
-    chunk.catch(() => loaded.delete(mode));
+    chunk.catch(() => loaded.delete(kind));
     return chunk;
   }
 </script>
 
 <script lang="ts">
-  // One file of a root, in one tab: the header with its name, folder and the
-  // chips of what it can show, at most one strip, and under them Preview, Edit, Diff or Blame. An
-  // unsaved new file is text only: no folder and no chips until Ctrl+S gives it a place.
+  // One file of a root, in one tab: the header with its name, the folders it is in and the
+  // pills of what it can show, at most one strip, and under them Preview, Edit (with Blame), a Diff
+  // or History. An unsaved new file is text only: no folder and no pills until Ctrl+S gives it a place.
   import { untrack } from 'svelte';
   import { ErrorState, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -48,7 +54,7 @@
   import { browser, keymap, layout, ui } from '$lib/stores';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { files } from '$lib/workspace/files';
-  import { fileView, isPicture, rememberMode } from '$lib/workspace/modes';
+  import { editorMode, fileView, isPicture, isText, rememberMode } from '$lib/workspace/modes';
   import { jumps } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { TabViewProps } from '../shell/registry';
@@ -66,14 +72,16 @@
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
 
-  // A picture has its Diff only where a repository holds it: the deepest one, also in a folder
-  // outside the project's, asked for each time the tab shows; a checkout the project lists
-  // answers at once.
-  let picture = $derived(doc !== null && doc.untitled === null && isPicture(doc.name, doc.stat));
+  /** A file with a place, not an unsaved new one. */
+  let placed = $derived(doc !== null && doc.untitled === null);
+  /** What is not text has its History only where a repository holds it. */
+  let bytes = $derived(placed && doc !== null && (doc.status === 'binary' || !isText(doc.name, doc.stat)));
+  // Where a repository holds it: the deepest one, also in a folder outside the project's, asked for
+  // each time the tab shows; a checkout the project lists answers at once.
   let located = $state(false);
   $effect(() => {
     const target = tab.target;
-    if (!visible || !picture || !target) return;
+    if (!visible || !bytes || !target) return;
     let live = true;
     untrack(() => git.locate(target)).then(
       (at) => {
@@ -87,22 +95,28 @@
       live = false;
     };
   });
-  let held = $derived(
-    picture && doc !== null && (located || git.checkoutOf(tab.projectId, doc.path) !== null),
+  let held = $derived(bytes && doc !== null && (located || git.checkoutOf(tab.projectId, doc.path) !== null));
+  /** A file in conflict: Merge, its Diff, is one of its pills. */
+  let merge = $derived(
+    placed &&
+      doc !== null &&
+      !bytes &&
+      (git.diffSource(tab.id).kind === 'conflict' || git.conflicted(tab.projectId, doc.path)),
   );
   let view = $derived.by(() => {
     if (!doc) return null;
     if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };
-    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, held });
+    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, held, merge });
   });
   let modes = $derived(view?.modes ?? []);
   let mode = $derived(view?.mode ?? 'edit');
+  let kind = $derived(kindOf(mode));
   let attempt = $state(0);
   let late = $state(false);
   let frame: HTMLElement | undefined = $state();
 
   $effect(() => {
-    void mode;
+    void kind;
     late = false;
     const timer = setTimeout(() => (late = true), WAIT_MS);
     return () => clearTimeout(timer);
@@ -110,7 +124,8 @@
 
   // The tab it became active by may have asked for the focus; text takes it itself.
   $effect(() => {
-    if (visible && mode !== 'edit' && frame && editorFocus.take(tab.id)) frame.focus({ preventScroll: true });
+    if (visible && !editorMode(mode) && frame && editorFocus.take(tab.id))
+      frame.focus({ preventScroll: true });
   });
 
   /** The user picks what the tab shows. */
@@ -121,7 +136,7 @@
       return;
     }
     rememberMode(doc.name, next);
-    // The chip's Diff is against the last commit; a row of the Changes panel asks for its own side.
+    // Merge is the diff of the conflict; a row of the Changes panel asks for its own side.
     if (next === 'diff') git.setDiffSource(tab.id, null);
     layout.patch(tab.id, { mode: next });
   }
@@ -131,41 +146,40 @@
     if (visible && doc && isPage(doc.name)) void browser.ensure();
   });
 
-  // A file in conflict: its Diff chip reads Merge. The project's repositories are
-  // read, and the checkout that holds the file is kept up to date while the tab shows. The watch
-  // follows only whether the tab shows and has a Diff: what the reading changes in the Git state, a
-  // list it reads or a new version of the file would otherwise end it and start the next one, which
-  // reads again, for good, and the window would stop answering.
-  let diff = $derived(modes.includes('diff'));
+  // Merge, Blame and History read the project's repositories, and the checkout that holds the file
+  // is kept up to date while the tab shows. The watch follows only whether the tab shows: what the
+  // reading changes in the Git state, a list it reads or a new version of the file would otherwise
+  // end it and start the next one, which reads again, for good, and the window would stop answering.
   $effect(() => {
     const project = tab.projectId;
-    if (!visible || !project || !(diff || picture)) return;
+    if (!visible || !project || !placed) return;
     return untrack(() => {
       void git.ensure(project);
       return git.attach(project);
     });
   });
   $effect(() => {
-    if (!visible || !doc || !diff) return;
+    if (!visible || !doc || !placed) return;
     return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
   });
-  let merge = $derived(
-    doc !== null &&
-      diff &&
-      (git.diffSource(tab.id).kind === 'conflict' || git.conflicted(tab.projectId, doc.path)),
-  );
   let labels = $derived<Readonly<Record<FileMode, string>>>({
     preview: t('file.mode.preview'),
     edit: t('file.mode.edit'),
     diff: t(merge ? 'file.mode.merge' : 'file.mode.diff'),
     blame: t('file.mode.blame'),
+    history: t('file.mode.history'),
   });
+  /** A diff of text shows Unified or Split: not one of bytes, a picture or a document. */
+  let layouts = $derived(
+    mode === 'diff' && !merge && doc !== null && !bytes && !isPicture(doc.name, doc.stat),
+  );
 
   const MODE: Readonly<Record<string, FileMode>> = {
     modePreview: 'preview',
     modeEdit: 'edit',
     modeDiff: 'diff',
     modeBlame: 'blame',
+    modeHistory: 'history',
   };
 
   function onkeydown(event: KeyboardEvent): void {
@@ -196,7 +210,7 @@
     data-file-mode={mode}
     data-untitled={doc.untitled ?? undefined}
   >
-    <FileHeader {tab} {doc} {modes} {mode} {labels} controls="{id}-body" onmode={show} />
+    <FileHeader {tab} {doc} {modes} {mode} {labels} {layouts} controls="{id}-body" onmode={show} />
     <FileStrip {tab} {doc} {mode} />
     <div
       bind:this={frame}
@@ -207,11 +221,11 @@
       aria-label={modes.length > 1 ? labels[mode] : undefined}
       data-file-body
     >
-      {#key `${mode}:${attempt}`}
-        {#await body(mode)}
+      {#key `${kind}:${attempt}`}
+        {#await body(kind)}
           {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
         {:then { default: Shown }}
-          <Shown {tab} {doc} {visible} />
+          <Shown {tab} {doc} {visible} {mode} />
         {:catch}
           <ErrorState
             scale="page"

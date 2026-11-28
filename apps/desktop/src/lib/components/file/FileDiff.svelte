@@ -1,14 +1,16 @@
 <script lang="ts">
-  // A file's Diff: the Git area's diff of the file, against the last commit unless a
-  // row of the Changes panel asked for its side; a file in conflict shows the conflict view (its chip reads
-  // Merge), and what is typed there waits in a draft of the tab's project until it is marked resolved.
-  // Lines are picked on their numbers and staged, unstaged or discarded from the bar over them; a double
-  // click or Enter opens Edit at the line.
+  // A file's Diff, opened by a row of the Git area or of a chat's changes: the Git area's diff of the
+  // file, against the last commit unless the row asked for its side, unified or split as the header
+  // says; a file in conflict shows the conflict view (its pill reads Merge), and what is typed there
+  // waits in a draft of the tab's project until it is marked resolved. Lines are picked on their
+  // numbers and staged, unstaged or discarded from the bar over them; a double click or Enter opens
+  // Edit at the line.
   import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { tabDiff } from '$lib/git/open';
+  import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { files } from '$lib/workspace/files';
@@ -60,6 +62,11 @@
   }
 
   const conflictView = () => import('../git/ConflictView.svelte');
+
+  /** Px under which two sides beside each other do not fit: the diff is unified (the header says). */
+  const NARROW = 480;
+  let width = $state(0);
+  let wide = $derived(width >= NARROW);
 </script>
 
 {#if found && (conflicted || asked.kind === 'conflict')}
@@ -75,19 +82,22 @@
     />
   {/await}
 {:else if found}
-  <DiffView
-    repoId={found.repo.id}
-    source={tabDiff(found.path, asked)}
-    tools="bar"
-    {visible}
-    target={tab.target ?? null}
-    onopen={edit}
-    onsource={(next) =>
-      git.setDiffSource(tab.id, {
-        kind: 'unstaged',
-        from: next.kind === 'unstaged' ? (next.from ?? null) : null,
-      })}
-  />
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width}>
+    <DiffView
+      repoId={found.repo.id}
+      source={tabDiff(found.path, asked)}
+      layout={wide && gitUi.split ? 'split' : 'unified'}
+      tools="bar"
+      {visible}
+      target={tab.target ?? null}
+      onopen={edit}
+      onsource={(next) =>
+        git.setDiffSource(tab.id, {
+          kind: 'unstaged',
+          from: next.kind === 'unstaged' ? (next.from ?? null) : null,
+        })}
+    />
+  </div>
 {:else}
   <GitState
     state={shown}

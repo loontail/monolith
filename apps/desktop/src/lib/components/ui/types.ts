@@ -161,6 +161,8 @@ export interface SegmentedProps<V extends string> extends Root {
   label: string;
   items: readonly Choice<V>[];
   disabled?: boolean;
+  /** `sm`: as high as a row of pills beside it. */
+  size?: 'md' | 'sm';
   onchange?: (value: V) => void;
 }
 
@@ -174,6 +176,11 @@ export interface ChipsProps<V extends string> extends Root {
   /** No room for the row: the chosen one alone, with `down`, opens a pick menu of all of them. */
   one?: boolean;
   onchange?: (value: V) => void;
+}
+
+export interface ChipButtonProps extends RootButton {
+  /** Its words. */
+  label: string;
 }
 
 export interface ChipToggleProps extends RootButton {
@@ -979,6 +986,8 @@ export interface FileRowProps extends Plain {
   /** -1 in a list whose rows are reached with the arrows. */
   tab?: number;
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
+  /** One more action before `action` (Edit), shown on the row pointed at or that the keys are on. */
+  extra?: FileRowProps['action'];
   onclick: (event: MouseEvent) => void;
 }
 

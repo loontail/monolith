@@ -4,6 +4,7 @@
     AccountAvatar,
     Checkbox,
     ChoiceTiles,
+    ChipButton,
     Chips,
     ChipToggle,
     ColorDots,
@@ -314,6 +315,23 @@
     />
   {/each}
   <ChipToggle label="Off" disabled onchange={keep} />
+</Row>
+
+<Row name="chip buttons">
+  <Segmented
+    label="Layout"
+    size="sm"
+    value="unified"
+    onchange={keep}
+    items={[
+      { value: 'unified', label: 'Unified' },
+      { value: 'split', label: 'Split' },
+    ]}
+    data-measure="segmented-sm"
+  />
+  <ChipButton label="Edit" onclick={() => {}} data-measure="chip-button" />
+  <ChipButton label="Blame" onclick={() => {}} />
+  <ChipToggle label="History" pressed onchange={keep} />
 </Row>
 
 <Row name="select">

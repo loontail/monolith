@@ -10,6 +10,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { app, layout, notices, sessions } from '$lib/stores';
+  import { caretCommit, showCaretCommit } from '$lib/workspace/editor/blame';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { copyText } from '$lib/workspace/external';
   import { type EditorCommands, editorCommands } from '$lib/workspace/lsp/features';
@@ -31,6 +32,8 @@
 
   let open = $state(false);
   let commands = $state.raw<EditorCommands | null>(null);
+  /** Blame tells who wrote the caret's line: its commit's card is offered. */
+  let blamed = $state(false);
   let selected = $derived(doc.cursor.selected > 0);
   let chat = $derived(layout.chatId ? app.chat(layout.chatId) : undefined);
   let session = $derived(layout.chatId ? sessions.get(layout.chatId) : undefined);
@@ -41,9 +44,10 @@
     if (!view) return;
     commands = view.state.facet(editorCommands)[0] ?? null;
     const at = event.button === 2 ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
-    if (at === null) return;
-    const inside = view.state.selection.ranges.some((r) => !r.empty && r.from <= at && at <= r.to);
-    if (!inside) view.dispatch({ selection: { anchor: at }, userEvent: 'select.pointer' });
+    const inside =
+      at !== null && view.state.selection.ranges.some((r) => !r.empty && r.from <= at && at <= r.to);
+    if (at !== null && !inside) view.dispatch({ selection: { anchor: at }, userEvent: 'select.pointer' });
+    blamed = caretCommit(view.state) !== null;
   }
 
   /** The text has the focus again before the command runs: the menu gives it back as it closes. */
@@ -108,6 +112,12 @@
     {/snippet}
   </ContextMenu.Trigger>
   <ContextMenu.Content label={t('file.menu.label')}>
+    {#if blamed}
+      <ContextMenu.Item onselect={() => void run(showCaretCommit)}>
+        {t('file.menu.lineCommit')}
+      </ContextMenu.Item>
+      <ContextMenu.Divider />
+    {/if}
     {#if commands && SERVED.some((what) => commands?.[what]())}
       {@const server = commands}
       {#if server.definition()}

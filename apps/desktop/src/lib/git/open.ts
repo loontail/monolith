@@ -4,7 +4,9 @@
 import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
+import { workspace } from '$lib/workspace';
 import { openWith } from '$lib/workspace/external';
+import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
@@ -30,7 +32,7 @@ export function openRepo(projectId: ProjectId, repo: RepoState, aimed = false): 
     }, 0);
 }
 
-/** A file's diff, its blame or its history in place of the graph of the Git tab. */
+/** A file's diff or its history in place of the graph of the Git tab. */
 export function openCentre(
   projectId: ProjectId,
   repo: RepoState,
@@ -65,8 +67,32 @@ export function openDiff(
     openCentre(projectId, repo, sourceOf(entry));
     return;
   }
-  git.setDiffSource(targetId('file', target), { kind: kindOf(entry), from: entry.from });
+  const id = targetId('file', target);
+  const open = layout.tabs.find((tab) => tab.id === id);
+  if (!open) before.delete(id);
+  else if (open.mode && open.mode !== 'diff') before.set(id, open.mode);
+  git.setDiffSource(id, { kind: kindOf(entry), from: entry.from });
   openFile(target, true, 'diff');
+}
+
+/** What a file's open tab showed before a row of Changes turned it to its Diff, by tab id. */
+const before = new Map<string, FileMode>();
+
+/**
+ * The Diff a row of Changes shows in the active tab goes again: a preview closes, a kept tab shows
+ * what it showed before (its text, its edits and its place stay), else what its file opens in.
+ */
+export function closeDiff(): void {
+  const tab = layout.active;
+  if (tab.kind !== 'file' || tab.mode !== 'diff') return;
+  const was = before.get(tab.id);
+  before.delete(tab.id);
+  if (tab.preview) {
+    layout.close(tab.id);
+    return;
+  }
+  const kind = defaultMode(tab.title, null, false);
+  layout.patch(tab.id, { mode: was ?? (kind === 'browser' ? 'edit' : kind) });
 }
 
 /** A file in conflict, in its view. */
@@ -163,6 +189,46 @@ export function fileTarget(projectId: ProjectId, view: RepoView, path: string): 
     return is ? { scope, base: project.path, path: file.slice(inside.length) } : null;
   }
   return view.kind === 'worktree' ? { scope, base: view.path, path: file } : null;
+}
+
+/** Paths the core stats in one call. */
+const STAT_BATCH = 512;
+
+/**
+ * The tab ids of the files, of a commit or a stash, not in the work tree now (deleted then or since,
+ * or renamed away): a tab of one would find nothing. One that could not be asked is not among them:
+ * its tab says itself what it finds.
+ */
+export async function notInWorkTree(targets: readonly TabTarget[]): Promise<Set<string>> {
+  const gone = new Set<string>();
+  const byBase = new Map<string, TabTarget[]>();
+  for (const target of targets) {
+    const base = target.base.toLowerCase();
+    const same = byBase.get(base);
+    if (same) same.push(target);
+    else byBase.set(base, [target]);
+  }
+  for (const files of byBase.values()) {
+    const root = files[0] ? await rootOf(files[0]) : null;
+    if (!root) continue;
+    for (let at = 0; at < files.length; at += STAT_BATCH) {
+      const part = files.slice(at, at + STAT_BATCH);
+      try {
+        const read = await workspace.fsStat(
+          root.id,
+          part.map((f) => f.path),
+        );
+        if (read.status !== 'ok') continue;
+        read.data.forEach((item, i) => {
+          const file = part[i];
+          if (file && item.error === 'notFound') gone.add(targetId('file', file));
+        });
+      } catch {
+        // Not known: these stay offered.
+      }
+    }
+  }
+  return gone;
 }
 
 /** A worktree's folder, where Explorer may be asked for it. */

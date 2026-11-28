@@ -25,6 +25,21 @@ export function folderOf(target: TabTarget, root: Pick<RootInfo, 'kind' | 'name'
   return folder === '' ? root.name : `${root.name}/${folder}`;
 }
 
+/** A folder of the header's path: its name, and its path in the root ("" is the root itself). */
+export interface Crumb {
+  name: string;
+  path: string;
+}
+
+/** The folders a file is in, as the header names them; none for a file that is its own root. */
+export function crumbsOf(target: TabTarget, root: Pick<RootInfo, 'kind' | 'name'> | null): Crumb[] {
+  if (target.path === '') return [];
+  const parts = target.path.split('/').slice(0, -1);
+  const crumbs = parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
+  // The project's own folder goes without saying.
+  return !root || root.kind === 'project' ? crumbs : [{ name: root.name, path: '' }, ...crumbs];
+}
+
 /** The path in its root, as the system spells it; null: it has none. */
 export function relativeOf(target: TabTarget): string | null {
   if (target.path === '') return null;

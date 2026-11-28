@@ -24,7 +24,7 @@ export interface TabTarget {
 }
 
 /** What a file's tab shows of its file. */
-export type FileMode = 'preview' | 'edit' | 'diff' | 'blame';
+export type FileMode = 'preview' | 'edit' | 'diff' | 'blame' | 'history';
 
 /** The place in a file a link, a result or a problem asked for. */
 export interface Reveal {
@@ -470,7 +470,7 @@ function readTarget(value: unknown): TabTarget | undefined {
   return { scope: { kind: scope.kind, id: scope.id } as WsScope, base: v.base, path: v.path };
 }
 
-const MODES: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame'];
+const MODES: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame', 'history'];
 
 /** One stored tab; null for anything that is not one. */
 function readTab(value: unknown): TabRef | null {

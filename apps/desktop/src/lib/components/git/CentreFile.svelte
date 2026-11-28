@@ -1,20 +1,32 @@
 <script lang="ts">
-  // A file in place of the graph: its header (back, name, folder,
-  // Unified or Split, Blame, History) over its diff with the line strip, who wrote its lines, or the
-  // commits that changed it. A file in conflict shows the conflict view with its own header. What does
-  // not apply is left out: the layout of a diff that is no text, Blame and History of a submodule. A
-  // narrow column shows the diff unified, without the choice, and its folder goes before its name.
+  // A file in place of the graph: its header (name, folder, Unified or Split while a diff shows, the
+  // pills Preview, Edit, Blame and History, and Close at the end) over its diff with the line strip, or
+  // the commits that changed it. Preview, Edit and Blame open the file in a tab of its own (Blame is
+  // its editor with who wrote each line); History shows here. A file in conflict shows the conflict
+  // view with its own header. What does not apply is left out: the layout of a diff that is no text,
+  // the file's tabs where there is no file, Blame and History of a submodule. A narrow column shows the
+  // diff unified, without the choice, and without the folder.
   import { untrack } from 'svelte';
-  import { Bar, Button, Chips, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import {
+    Bar,
+    ChipButton,
+    ChipToggle,
+    ErrorState,
+    IconButton,
+    LoadingState,
+    Segmented,
+  } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
   import type { DiffSource, DiffWhat, HistoryRow } from '$lib/git/api';
   import { split } from '$lib/git/changes';
-  import { fileTarget } from '$lib/git/open';
-  import type { Centre, CentreMode, RepoState } from '$lib/git/repo.svelte';
+  import { fileTarget, notInWorkTree } from '$lib/git/open';
+  import type { Centre, RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { targetId, type FileMode } from '$lib/layout/strip';
+  import { isText, modesOf } from '$lib/workspace/modes';
   import { openFile } from '$lib/workspace/open';
   import FileHistory from './FileHistory.svelte';
 
@@ -36,7 +48,7 @@
   let mode = $derived(centre.mode);
   let place = $derived(split(source.path));
   let target = $derived(fileTarget(projectId, repo.view, source.path));
-  /** Blame and History of a commit's file start at that commit. */
+  /** History of a commit's file starts at that commit. */
   let rev = $derived(source.kind === 'commit' ? source.id : source.kind === 'stash' ? source.oid : null);
 
   /** The column's width, px; 0 until it was laid out. */
@@ -45,8 +57,6 @@
   let layout = $derived<'unified' | 'split'>(!narrow && gitUi.split ? 'split' : 'unified');
   /** What the diff that was read last is; null until one was. */
   let what = $state<DiffWhat | null>(null);
-  /** Only a text has two ways to be shown. */
-  let layouts = $derived(!narrow && (what === null || what === 'text'));
   /** A submodule has no lines of its own, a protected file is never read. */
   let lines = $derived(what !== 'submodule' && what !== 'protected');
 
@@ -68,14 +78,54 @@
       ? { kind: 'commit', id: picked.row.id, path: picked.row.path, from: picked.from }
       : source,
   );
+  /** A diff shows: of the file, or of a commit of its history. */
+  let diffShows = $derived(mode !== 'history' || picked !== null);
+  /** Only a text has two ways to be shown. */
+  let layouts = $derived(diffShows && !narrow && (what === null || what === 'text'));
 
-  function show(next: CentreMode): void {
+  /** The tab id of the file, a string to stay the same while the checkout is read again. */
+  let targetKey = $derived(target ? targetId('file', target) : null);
+  /** The tab id of a commit's or a stash's file found not in the work tree (deleted then, or since). */
+  let missing = $state<string | null>(null);
+  $effect(() => {
+    const key = targetKey;
+    const at = untrack(() => target);
+    if (!key || !at || (source.kind !== 'commit' && source.kind !== 'stash')) return;
+    let live = true;
+    void notInWorkTree([at]).then((gone) => {
+      if (live && gone.has(key)) missing = key;
+    });
+    return () => {
+      live = false;
+    };
+  });
+
+  /** The file is in the work tree, where its tabs show it: not deleted, nor a submodule. */
+  let present = $derived(
+    target !== null &&
+      lines &&
+      missing !== targetKey &&
+      !repo.files.some((e) => e.path === source.path && e.letter === 'D'),
+  );
+  /** Its text is edited, and told who wrote it. */
+  let textual = $derived(present && what !== 'binary' && isText(place.name, null));
+  let previewed = $derived(present && !narrow && modesOf(place.name, null).includes('preview'));
+
+  function history(): void {
     // History again: the list again, then the diff.
-    if (next === 'history' && mode === 'history' && picked) {
-      picked = null;
-      return;
-    }
-    repo.open(source, next === mode ? 'diff' : next);
+    if (mode === 'history' && picked) picked = null;
+    else repo.open(source, mode === 'history' ? 'diff' : 'history');
+  }
+
+  /** The file in a tab of its own, kept, in what was picked (Edit there is without Blame's lines). */
+  function tab(next: FileMode): void {
+    if (target)
+      openFile(target, null, {
+        mode: next,
+        keep: true,
+        focus: next === 'preview' ? 'none' : 'editor',
+        exact: true,
+      });
   }
 
   function edit(line: number): void {
@@ -94,7 +144,6 @@
   // so, and Try again asks for it again.
   const conflictView = () => import('./ConflictView.svelte');
   const diffView = () => import('./DiffView.svelte');
-  const blameView = () => import('./BlameView.svelte');
   let attempt = $state(0);
 </script>
 
@@ -121,7 +170,6 @@
     {/key}
   {:else}
     <Bar inset="file" top={false} data-measure="git-diff-head">
-      <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
       <!-- The name says which file this is: the folder gives way first. -->
       <span class="min-w-0 truncate font-semibold" data-git-file-name>{visibleText(place.name)}</span>
       {#if !narrow}
@@ -129,82 +177,75 @@
       {/if}
       <span class="flex-1"></span>
       {#if layouts}
-        <Chips
+        <Segmented
+          size="sm"
           label={t('git.diff.layout')}
-          value={mode === 'diff' ? layout : undefined}
+          value={layout}
           items={[
             { value: 'unified', label: t('git.diff.unified') },
             { value: 'split', label: t('git.diff.split') },
           ]}
-          onchange={(value) => {
-            setSplit(value === 'split');
-            if (mode !== 'diff') repo.open(source, 'diff');
-          }}
+          onchange={(value) => setSplit(value === 'split')}
+          data-git-layout
         />
       {/if}
-      {#if lines}
-        <Button
-          variant={mode === 'blame' ? 'quiet' : 'ghost'}
-          size="sm"
-          pressed={mode === 'blame'}
-          onclick={() => show('blame')}
-          data-git-centre="blame"
-        >
-          {t('git.diff.blame')}
-        </Button>
-        <Button
-          variant={mode === 'history' ? 'quiet' : 'ghost'}
-          size="sm"
-          pressed={mode === 'history'}
-          onclick={() => show('history')}
-          data-git-centre="history"
-        >
-          {t('git.diff.history')}
-        </Button>
-      {/if}
+      <div class="flex shrink-0 items-center gap-1.5">
+        {#if previewed}
+          <ChipButton
+            label={t('git.diff.preview')}
+            onclick={() => tab('preview')}
+            data-git-centre="preview"
+          />
+        {/if}
+        {#if textual && !narrow}
+          <ChipButton label={t('git.diff.edit')} onclick={() => tab('edit')} data-git-centre="edit" />
+        {/if}
+        {#if textual}
+          <ChipButton label={t('git.diff.blame')} onclick={() => tab('blame')} data-git-centre="blame" />
+        {/if}
+        {#if lines}
+          <ChipToggle
+            label={t('git.diff.history')}
+            pressed={mode === 'history'}
+            onchange={history}
+            data-git-centre="history"
+          />
+        {/if}
+      </div>
+      <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
     </Bar>
-    {#if mode === 'blame'}
+    {#if mode === 'history'}
+      <!-- Kept while a commit's diff shows: back again, its pages, its place and its row are there. -->
+      <FileHistory
+        repoId={repo.id}
+        path={source.path}
+        {rev}
+        hidden={picked !== null}
+        selected={last}
+        onpick={(row, from) => {
+          picked = { row, from };
+          last = row.id;
+        }}
+      />
+    {/if}
+    {#if diffShows}
       {#key attempt}
-        {#await blameView() then { default: BlameView }}
-          <BlameView repoId={repo.id} path={source.path} {rev} {target} {visible} onopen={edit} />
+        {#await diffView() then { default: DiffView }}
+          <DiffView
+            repoId={repo.id}
+            source={shownSource}
+            {layout}
+            tools="strip"
+            {visible}
+            {target}
+            onopen={edit}
+            onsource={(next) => repo.open(next)}
+            bind:what
+          />
         {:catch}
           {@render viewFailed()}
         {/await}
       {/key}
-    {:else}
-      {#if mode === 'history'}
-        <!-- Kept while a commit's diff shows: back again, its pages, its place and its row are there. -->
-        <FileHistory
-          repoId={repo.id}
-          path={source.path}
-          {rev}
-          hidden={picked !== null}
-          selected={last}
-          onpick={(row, from) => {
-            picked = { row, from };
-            last = row.id;
-          }}
-        />
-      {/if}
-      {#if mode !== 'history' || picked}
-        {#key attempt}
-          {#await diffView() then { default: DiffView }}
-            <DiffView
-              repoId={repo.id}
-              source={shownSource}
-              {layout}
-              tools="strip"
-              {visible}
-              {target}
-              onopen={edit}
-              onsource={(next) => repo.open(next)}
-              bind:what
-            />
-          {:catch}
-            {@render viewFailed()}
-          {/await}
-        {/key}
-      {/if}
     {/if}
   {/if}
 </div>
