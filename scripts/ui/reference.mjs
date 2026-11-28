@@ -35,8 +35,8 @@ const SECTIONS = {
     [
       'tabs',
       'Several tabs',
-      // The project's tabs only: Git of another project would bring that project's.
-      `open:working,tabs:${SESSION_RS}+file=atlas/README.md+browser=localhost:5173+git=atlas`,
+      // The project's tabs only, Git on screen: Git of another project would bring that project's.
+      `open:working,tabs:git=atlas+${SESSION_RS}+file=atlas/README.md+browser=localhost:5173+git=atlas`,
     ],
     ['bare', 'Side bar hidden, no panel', `${DONE},bare`],
     ['inbox', 'Inbox', 'open:working,tabs:git=atlas+inbox'],
