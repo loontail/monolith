@@ -4,9 +4,12 @@
   // its own size); a double click goes between the fit and its own size, a drag moves a zoomed one.
   // The strip under it lists all of them in order: a click there, the arrows and the keys go through
   // them ("3 / 12"). Esc, the close mark and a click beside the picture close it. What can be done
-  // with the one shown, and the small pictures of the strip, are the caller's.
+  // with the one shown, and the small pictures of the strip, are the caller's; a small picture is
+  // drawn while its cell is in view or near the one shown. The viewer is the `media` container: the
+  // caller's actions can fold in a narrow one.
   import { Dialog } from 'bits-ui';
   import type { Attachment } from 'svelte/attachments';
+  import { SvelteSet } from 'svelte/reactivity';
   import { i18n } from '$lib/i18n/index.svelte';
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
@@ -105,8 +108,8 @@
     pan = { x: 0, y: 0 };
   }
 
-  /** Its own size; one that is that small already doubles. */
-  function actualSize(around?: Point): void {
+  /** A double click on a fitted one: its own size; one that is that small already doubles. */
+  function enlarge(around: Point): void {
     zoomTo(fitted < 1 ? 1 : 2, around);
   }
 
@@ -170,7 +173,7 @@
 
   function dblclick(e: MouseEvent & { currentTarget: HTMLElement }): void {
     if (!natural || why) return;
-    if (fit) actualSize(pointIn(e, e.currentTarget));
+    if (fit) enlarge(pointIn(e, e.currentTarget));
     else fitView();
   }
 
@@ -193,13 +196,48 @@
       '=': () => zoomTo(scale * ZOOM.step),
       '-': () => zoomTo(scale / ZOOM.step),
       '0': fitView,
-      '1': () => actualSize(),
+      '1': () => zoomTo(1),
     };
     const run = act[event.key];
     if (!run) return;
     event.preventDefault();
     run();
   }
+
+  // ---- The strip ----
+
+  /** Cells this far from the one shown draw their small picture without being in view. */
+  const NEAR = 12;
+  /** The keys of the cells in view (and a little beyond), where it can be seen. */
+  const inView = new SvelteSet<string>();
+  let sight: IntersectionObserver | null = null;
+
+  const watchStrip: Attachment<HTMLElement> = (el) => {
+    if (typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const key = (entry.target as HTMLElement).dataset.mediaCell;
+          if (!key) continue;
+          if (entry.isIntersecting) inView.add(key);
+          else inView.delete(key);
+        }
+      },
+      { root: el, rootMargin: '0px 240px' },
+    );
+    sight = observer;
+    for (const cell of el.querySelectorAll('[data-media-cell]')) observer.observe(cell);
+    return () => {
+      observer.disconnect();
+      sight = null;
+      inView.clear();
+    };
+  };
+
+  const watchCell: Attachment<HTMLElement> = (el) => {
+    sight?.observe(el);
+    return () => sight?.unobserve(el);
+  };
 
   // The one shown stays in view in the strip.
   $effect(() => {
@@ -260,7 +298,7 @@
             role="dialog"
             aria-label={label}
             class={cn(
-              'inset-0 z-dialog grid grid-rows-[auto_minmax(0,1fr)_auto] outline-none',
+              '@container/media inset-0 z-dialog grid grid-rows-[auto_minmax(0,1fr)_auto] outline-none',
               scope === 'area' ? 'absolute' : 'fixed',
             )}
             onkeydown={keys}
@@ -298,7 +336,7 @@
                   class="h-[26px] min-w-[52px] rounded-sm px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
                   aria-label={t('ui.media.actual')}
                   disabled={!natural}
-                  onclick={() => actualSize()}
+                  onclick={() => zoomTo(1)}
                   data-media-zoom
                 >
                   {percent}
@@ -425,10 +463,11 @@
                   class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5 [scrollbar-width:thin]"
                   role="list"
                   aria-label={t('ui.media.all')}
+                  {@attach watchStrip}
                   data-media-strip
                 >
                   {#each items as one, i (one.key)}
-                    <div role="listitem" class="shrink-0">
+                    <div role="listitem" class="shrink-0" {@attach watchCell} data-media-cell={one.key}>
                       <Pressable
                         class={cn(
                           'block size-14 overflow-hidden rounded-sm border-2 opacity-60 transition-opacity over:opacity-100',
@@ -440,7 +479,7 @@
                         onclick={() => onchange(i)}
                         data-media-key={one.key}
                       >
-                        {@render thumb?.(one)}
+                        {#if Math.abs(i - at) <= NEAR || inView.has(one.key)}{@render thumb?.(one)}{/if}
                       </Pressable>
                     </div>
                   {/each}

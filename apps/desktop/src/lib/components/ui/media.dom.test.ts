@@ -48,6 +48,17 @@ describe('the media viewer', () => {
     expect($('[data-media-counter]').textContent?.trim()).toBe('3 / 3');
   });
 
+  it('the strip draws the small pictures near the one shown, not all of a long chat', async () => {
+    await cleanup();
+    show(Media, { log, count: 60 });
+    await click('#opener');
+    expect(all('[data-media-strip] button')).toHaveLength(60);
+    // The second is shown: the first 14 (it and 12 after it) are near it, the rest wait to be seen.
+    expect(all('[data-thumb]').map((el) => el.dataset.thumb)).toEqual(
+      Array.from({ length: 14 }, (_, i) => `k${i}`),
+    );
+  });
+
   it('the arrows go through them round, Home and End to the ends', async () => {
     await press('ArrowRight');
     await press('ArrowRight');
@@ -74,6 +85,18 @@ describe('the media viewer', () => {
     );
     await settle();
     expect(zoom()).toBe('200%');
+    expect($('[aria-label="Fit"]').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('the percent and 1 go to its own size, never twice it', async () => {
+    await loaded(200, 100);
+    await press('+');
+    expect(zoom()).toBe('125%');
+    await click($('[data-media-zoom]'));
+    expect(zoom()).toBe('100%');
+    await press('-');
+    await press('1');
+    expect(zoom()).toBe('100%');
     expect($('[aria-label="Fit"]').getAttribute('aria-pressed')).toBe('false');
   });
 
