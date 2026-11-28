@@ -173,9 +173,18 @@ describe('the commands', () => {
     layout.close(layout.active.id);
     expect(ids()).not.toContain('close-tab');
     expect(ids()).toContain('reopen-tab');
+    // Beside New chat, which has no chat yet, the project's panels only.
+    const panels = () => ids().filter((id) => id.startsWith('panel-'));
+    layout.showNew();
+    expect(panels()).toEqual(['panel-changes', 'panel-files']);
+    ui.openChat('c1', 'p1');
+    expect(panels()).toEqual(['panel-agents', 'panel-changes', 'panel-files', 'panel-context']);
     app.projects = [];
     for (const id of ['git', 'find-file']) expect(ids(), id).not.toContain(id);
     expect(ids()).toContain('add-project');
+    // Nor those without a project.
+    layout.showNew();
+    expect(panels()).toEqual([]);
   });
 
   it('switch the side bar, a panel and a tab', () => {

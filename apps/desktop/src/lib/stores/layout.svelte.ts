@@ -57,7 +57,6 @@ import {
   type CloseOptions,
   type OpenOptions,
   type Strip,
-  type TabKind,
   type TabRef,
 } from '$lib/layout/strip';
 import type { SessionId } from '$lib/runtime/types';
@@ -73,20 +72,19 @@ const CHAT_PANELS: ReadonlySet<PanelId> = new Set(['agents', 'context']);
 export type ProjectPanelId = Exclude<PanelId, 'agents' | 'context'>;
 const isProjectPanel = (id: PanelId): id is ProjectPanelId => !CHAT_PANELS.has(id);
 
-/** Panel `id` can show beside a tab of `kind`, in a chat's set (`chat`) or in New chat's. */
-export function panelFits(kind: TabKind, id: PanelId, chat: boolean): boolean {
-  return hasPanels(kind) && (chat || isProjectPanel(id));
-}
-
 /**
  * The panel of New chat's set, apart from the chats' one: Files at first, so that a project's files
- * are there before anything is written; what the user switches to or closes there stays so.
+ * are there before anything is written; what the user opens, switches to or closes there stays so.
  */
 export interface NewPanel {
   id: ProjectPanelId;
-  open: boolean;
+  /**
+   * Null: it shows by itself where it stands beside the page, never over it (a narrow window, where
+   * the panel floats, shows its buttons only).
+   */
+  open: boolean | null;
 }
-export const DEFAULT_NEW_PANEL: NewPanel = { id: 'files', open: true };
+export const DEFAULT_NEW_PANEL: NewPanel = { id: 'files', open: null };
 
 /** What a panel is asked to show as it opens; each panel reads its own part. */
 export interface PanelFocus {
@@ -198,6 +196,8 @@ export class LayoutStore {
   lastPanel = $state<PanelId>('agents');
   /** The panel of New chat's set; the chats' one never changes with it. */
   newPanel = $state.raw<NewPanel>(DEFAULT_NEW_PANEL);
+  /** The right panel floats over the centre (a window under 1100 px): the shell says so. */
+  floating = $state(false);
   panelWidth = $state<number>(PANEL_WIDTH.default);
   /** Never remembered: shells do not survive a restart, so it is hidden at every start. */
   terminalOpen = $state(false);
@@ -428,11 +428,16 @@ export class LayoutStore {
     this.#updateSets((sets) => showChatSet(sets, id, { stay: this.beside }));
   }
 
-  /** New chat started chat `id`: New chat's tabs become the chat's, and it comes on screen. */
+  /**
+   * New chat started chat `id`: New chat's tabs become the chat's, and it comes on screen. What stood
+   * beside New chat stands beside its chat: Send changes nothing on screen.
+   */
   startChat(id: SessionId, projectId: ProjectId | null = null): void {
+    const beside = this.chatId === null ? this.#newShown : undefined;
     if (projectId !== null) this.#chatProject = { id, project: projectId };
     this.#back(id);
     this.#updateSets((sets) => startChatSet(sets, id));
+    if (beside !== undefined && beside !== this.panel) this.#setPanel(beside);
   }
 
   /** The chat is one of the window's again (an archive's Undo opened it). */
@@ -611,9 +616,27 @@ export class LayoutStore {
 
   // ---- The right panel ----
 
+  /**
+   * Panel `id` has something to show in the set on screen: in a chat's set every one; in New chat's,
+   * which has no chat yet, the project's, once there is a project.
+   */
+  available(id: PanelId): boolean {
+    return this.chatId !== null || (isProjectPanel(id) && this.projectId !== null);
+  }
+
   /** Panel `id` can show beside the tab on screen. */
   fits(id: PanelId): boolean {
-    return panelFits(this.active.kind, id, this.chatId !== null);
+    return hasPanels(this.active.kind) && this.available(id);
+  }
+
+  /** New chat's panel is open: as the user left it, else by itself where it has room. */
+  get #newOpen(): boolean {
+    return this.newPanel.open ?? !this.floating;
+  }
+
+  /** What New chat's set shows beside its tabs. */
+  get #newShown(): ProjectPanelId | null {
+    return this.#newOpen && this.projectId !== null ? this.newPanel.id : null;
   }
 
   /**
@@ -622,8 +645,7 @@ export class LayoutStore {
    */
   get panelShown(): PanelId | null {
     if (this.beside || !hasPanels(this.active.kind)) return null;
-    if (this.chatId !== null) return this.panel;
-    return this.newPanel.open && this.projectId !== null ? this.newPanel.id : null;
+    return this.chatId !== null ? this.panel : this.#newShown;
   }
 
   /** The panel Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
@@ -642,28 +664,31 @@ export class LayoutStore {
     this.#save();
   }
 
-  /** A click on a panel's button: opens it, switches to it, or closes it. */
+  /**
+   * A click on a panel's button: opens it, switches to it, or closes it. In New chat's set without
+   * a project nothing can show, and nothing changes.
+   */
   togglePanel(id: PanelId): void {
-    if (this.chatId === null && isProjectPanel(id))
-      this.#setNewPanel(this.newPanel.open && this.newPanel.id === id ? null : id);
-    else if (this.chatId !== null) this.#setPanel(this.panel === id ? null : id);
+    if (!this.available(id)) return;
+    if (this.chatId !== null) this.#setPanel(this.panel === id ? null : id);
+    else if (isProjectPanel(id)) this.#setNewPanel(this.#newShown === id ? null : id);
   }
 
   /** Ctrl+Alt+B: closes the panel, or opens the last one; nothing beside a tab without panels. */
   toggleLastPanel(): void {
     if (!hasPanels(this.active.kind)) return;
-    if (this.chatId === null) this.#setNewPanel(this.newPanel.open ? null : this.newPanel.id);
-    else this.#setPanel(this.panel === null ? this.lastPanel : null);
+    if (this.chatId !== null) this.#setPanel(this.panel === null ? this.lastPanel : null);
+    else if (this.available(this.newPanel.id)) this.#setNewPanel(this.#newOpen ? null : this.newPanel.id);
   }
 
   /**
    * A command opens a panel. From a tab without panels the most recent tab that has them (a chat, New
-   * chat) comes on screen first. A chat's panel asked for in New chat's set waits for a chat: what
-   * shows stays.
+   * chat) comes on screen first. In New chat's set a chat's panel has nothing to show: nothing
+   * changes, the chats' panel neither.
    */
   openPanel(id: PanelId, focus: PanelFocus = {}): void {
-    const waits = this.chatId === null && !isProjectPanel(id);
-    if (!waits && !hasPanels(this.active.kind)) {
+    if (!this.available(id)) return;
+    if (!hasPanels(this.active.kind)) {
       const at = this.#strip.recent.find((x) => this.tabs.some((t) => t.id === x && hasPanels(t.kind)));
       // Without any, the panel waits for the first one.
       if (at !== undefined) this.activate(at);
@@ -674,10 +699,22 @@ export class LayoutStore {
     this.#focus = Object.keys(focus).length > 0 ? { panel: id, focus } : null;
   }
 
-  /** Closes the panel of the set on screen. */
+  /**
+   * Closes the panel of the set on screen (a click outside it or Esc, where it floats). Floating
+   * beside New chat it gives way and shows by itself again where it has room: only the user's own
+   * close of a panel that stands beside the page stays.
+   */
   closePanel(): void {
-    if (this.chatId === null) this.#setNewPanel(null);
-    else this.#setPanel(null);
+    if (this.chatId !== null) {
+      this.#setPanel(null);
+      return;
+    }
+    if (this.#newShown === null) return;
+    if (!this.floating) this.#setNewPanel(null);
+    else {
+      this.newPanel = { ...this.newPanel, open: null };
+      this.#save();
+    }
   }
 
   /** What the panel was asked to show; a view takes it once, as it acts on it. */
@@ -763,10 +800,11 @@ export class LayoutStore {
     if (typeof raw.sideBar === 'boolean') this.sideBar = raw.sideBar;
     this.panel = id(raw.panel);
     this.lastPanel = id(raw.lastPanel) ?? this.lastPanel;
-    // A record from before New chat had a panel of its own: Files shows there at first.
+    // A record from before New chat had a panel of its own: Files shows there by itself.
     const beside = raw.newPanel as Raw | null | undefined;
     const own = beside && typeof beside === 'object' ? id(beside.id) : null;
-    if (own !== null && isProjectPanel(own)) this.newPanel = { id: own, open: beside?.open !== false };
+    if (own !== null && isProjectPanel(own))
+      this.newPanel = { id: own, open: typeof beside?.open === 'boolean' ? beside.open : null };
     const width = size(raw.panelWidth);
     if (width !== null) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
     const height = size(raw.terminalHeight);

@@ -7,6 +7,7 @@ import { chat, project } from '$lib/testing';
 import { AppStore, type AppApi, type Lists } from './app.svelte';
 import {
   DEFAULT_CONTEXT,
+  DEFAULT_NEW_PANEL,
   LAYOUT_KEY,
   LayoutStore,
   PANEL_WIDTH,
@@ -586,16 +587,17 @@ describe('the right panel', () => {
     expect([none.active.kind, none.panelShown]).toEqual(['new', null]);
   });
 
-  it("a chat's panel asked for in New chat's set waits for a chat; what shows stays", () => {
+  it("a chat's panel asked for in New chat's set changes nothing, the chats' panel neither", () => {
     const { store } = make();
     store.open(file('a.rs'), { keep: true });
     store.showNew();
     store.togglePanel('changes');
     store.openPanel('context', { tab: 'usage' });
     expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'changes']);
+    expect(store.takePanelFocus('context')).toBeNull();
     store.showChat('m1', 'p1');
-    expect(store.panelShown).toBe('context');
-    expect(store.context.tab).toBe('usage');
+    expect(store.panelShown).toBeNull();
+    expect(store.context.tab).toBe('loaded');
     // A project's panel asked for from a tab without panels: New chat comes on screen with it.
     store.showNew();
     store.showInbox();
@@ -616,13 +618,72 @@ describe('the right panel', () => {
     expect(store.takePanelFocus('context')).toBeNull();
     expect(store.takePanelFocus('files')).toEqual({ find: 'resize' });
     expect(store.takePanelFocus('files')).toBeNull();
-    // Without such a tab the panel waits for the first one; what New chat shows stays.
-    const alone = make().store;
-    alone.openPanel('context', { tab: 'usage' });
-    expect(alone.panelShown).toBe('files');
-    alone.showChat('m1', 'p1');
-    expect(alone.panelShown).toBe('context');
-    expect(alone.context.tab).toBe('usage');
+  });
+
+  it('in a narrow window New chat has its buttons only; what the user opens there stays', () => {
+    const { store } = make();
+    // Where the panel would float over the page it does not open by itself.
+    store.floating = true;
+    expect([store.panelShown, store.fits('files'), store.fits('changes')]).toEqual([null, true, true]);
+    store.togglePanel('files');
+    expect(store.panelShown).toBe('files');
+    // A click outside the floating panel: it gives way, and shows by itself again with room.
+    store.closePanel();
+    expect([store.panelShown, store.newPanel.open]).toEqual([null, null]);
+    store.floating = false;
+    expect(store.panelShown).toBe('files');
+    // The user's own close stays, the window wide or narrow.
+    store.togglePanel('files');
+    store.floating = true;
+    store.floating = false;
+    expect(store.panelShown).toBeNull();
+    // So does an open: the panel floats then.
+    store.toggleLastPanel();
+    store.floating = true;
+    expect(store.panelShown).toBe('files');
+    // The chats' panel is as it was.
+    store.showChat('m1', 'p1');
+    expect(store.panelShown).toBeNull();
+  });
+
+  it('Send keeps what stands beside New chat beside its chat, nothing else', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openPanel('agents');
+    store.showNew();
+    store.open(file('a.rs'), { keep: true });
+    store.activate(NEW_TAB);
+    expect(store.panelShown).toBe('files');
+    store.startChat('fresh', 'p1');
+    expect([store.chatId, store.active.kind, store.panelShown]).toEqual(['fresh', 'chat', 'files']);
+    store.showChat('m1', 'p1');
+    expect(store.panelShown).toBe('files');
+    // Closed beside New chat: no panel beside its chat either.
+    store.showNew();
+    store.togglePanel('files');
+    store.startChat('next', 'p1');
+    expect(store.panelShown).toBeNull();
+    expect(store.lastPanel).toBe('files');
+    // A narrow window: Files did not open by itself, and nothing floats over the new chat.
+    const narrow = make().store;
+    narrow.showChat('m1', 'p1');
+    narrow.openPanel('agents');
+    narrow.floating = true;
+    narrow.showNew();
+    expect(narrow.panelShown).toBeNull();
+    narrow.startChat('fresh', 'p1');
+    expect([narrow.panelShown, narrow.lastPanel]).toEqual([null, 'agents']);
+  });
+
+  it('without a project nothing in New chat changes its panel', () => {
+    const none = new LayoutStore({ storage: null });
+    none.restore({ sessions: [], projects: [] });
+    expect(none.fits('files')).toBe(false);
+    none.togglePanel('files');
+    none.toggleLastPanel();
+    none.openPanel('changes');
+    none.closePanel();
+    expect([none.newPanel, none.panelShown]).toEqual([DEFAULT_NEW_PANEL, null]);
   });
 });
 

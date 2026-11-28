@@ -79,6 +79,9 @@
   $effect(() => {
     layout.contentWidth = contentWidth;
   });
+  $effect(() => {
+    layout.floating = narrow;
+  });
 
   // What the core should know: the chats that need the user, as the Inbox lists them, whether
   // something works, and the files no save holds (the taskbar count, the tray icon, a quit).
