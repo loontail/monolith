@@ -286,9 +286,14 @@ impl MarkdownExport {
     }
 }
 
-/// A file name for the save dialog from the chat's title: no characters Windows refuses,
-/// no reserved device names, at most 80 characters, `.md`.
+/// A file name for the save dialog from the chat's title: [`safe_file_name`] with `.md`.
 pub(crate) fn file_name(title: &str) -> String {
+    safe_file_name(title, "chat", "md")
+}
+
+/// A file name for the save dialog from `title`: no characters Windows refuses, no reserved device
+/// names, at most 80 characters, then `.<extension>`; `fallback` when nothing is left of it.
+pub(crate) fn safe_file_name(title: &str, fallback: &str, extension: &str) -> String {
     let mut name: String = title
         .chars()
         .map(|c| if c.is_control() || stream::hidden(c) || "<>:\"/\\|?*".contains(c) { '-' } else { c })
@@ -304,9 +309,9 @@ pub(crate) fn file_name(title: &str) -> String {
             && stem.len() == 4
             && stem.as_bytes()[3].is_ascii_digit());
     match (name.is_empty(), reserved) {
-        (true, _) => "chat.md".to_string(),
-        (false, true) => format!("chat-{name}.md"),
-        (false, false) => format!("{name}.md"),
+        (true, _) => format!("{fallback}.{extension}"),
+        (false, true) => format!("{fallback}-{name}.{extension}"),
+        (false, false) => format!("{name}.{extension}"),
     }
 }
 
@@ -502,6 +507,9 @@ mod tests {
         assert_eq!(file_name("COM1.txt"), "chat-COM1.txt.md");
         assert_eq!(file_name("ti\u{202e}tle"), "ti-tle.md");
         assert_eq!(file_name(&"x".repeat(300)).chars().count(), 83);
+        assert_eq!(safe_file_name("login resize", "image", "png"), "login resize.png");
+        assert_eq!(safe_file_name("", "image", "jpg"), "image.jpg");
+        assert_eq!(safe_file_name("nul", "image", "gif"), "image-nul.gif");
         assert_eq!(code("a`b"), "``a`b``");
         assert_eq!(code("`x"), "`` `x ``");
     }

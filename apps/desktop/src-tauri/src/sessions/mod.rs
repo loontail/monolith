@@ -40,7 +40,7 @@ pub(crate) mod attach;
 pub(crate) mod branch;
 pub(crate) mod bypass;
 pub(crate) mod continue_in;
-mod export;
+pub(crate) mod export;
 pub(crate) mod handoff;
 mod hooks;
 pub(crate) mod identity;

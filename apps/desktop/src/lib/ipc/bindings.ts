@@ -370,8 +370,9 @@ export const commands = {
 	 */
 	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
 	/**
-	 *  "Show in Explorer" on the notice of an export (the user's click): Explorer on the file's folder
-	 *  with it selected. Only a file an export of this run wrote; anything else is `notExported`.
+	 *  "Show in Explorer" on the notice of an export or a Save as (the user's click): Explorer on the
+	 *  file's folder with it selected. Only a file one of them wrote in this run; anything else is
+	 *  `notExported`.
 	 */
 	sessionExportShow: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_export_show", { path }, options)),
 	/**
@@ -431,6 +432,13 @@ export const commands = {
 	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
 	 */
 	attachmentThumbnail: (sessionId: SessionId, hash: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("attachment_thumbnail", { sessionId, hash }, options)),
+	/**
+	 *  Save as for an image a chat stored (a tool's screenshot, a pasted image), on the user's click:
+	 *  the system save dialog picks the file, suggesting `name` with the extension of the image's
+	 *  type, then its kept original is written there. Returns the path, or null when the user
+	 *  cancelled (or another picker is open). `notFound` when only its thumbnail is kept.
+	 */
+	attachmentSaveAs: (sessionId: SessionId, hash: string, name: string, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("attachment_save_as", { sessionId, hash, name }, options)),
 	/**
 	 *  What the project folder will run in a chat (with `session_id`, also what that chat's
 	 *  resume loads from its mods folder), and whether the user trusted exactly that. A chat

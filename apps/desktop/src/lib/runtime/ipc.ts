@@ -422,6 +422,7 @@ export const ipcRuntime: Runtime = {
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     exportShow: (path) => run(() => commands.sessionExportShow(path)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
+    saveImage: (sessionId, hash, name) => run(() => commands.attachmentSaveAs(sessionId, hash, name)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
         () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),

@@ -812,6 +812,10 @@ export class ChatTimeline {
         local.itemId = e.itemId;
         this.#byItemId.set(e.itemId, local);
       }
+      // Its images as the runtime stored them, in order: the preview shows on, the original is kept.
+      const stored = e.attachments.filter((a) => a.kind === 'image');
+      const own = local.attachments.filter((a) => a.kind === 'image');
+      own.forEach((a, i) => (a.image ??= stored[i]?.image ?? null));
       if (waiting && !queued) {
         // The runtime started a turn with it after all.
         this.#queued.splice(this.#queued.indexOf(local), 1);
