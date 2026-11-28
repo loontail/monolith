@@ -6,6 +6,7 @@
   import IconButton from '../IconButton.svelte';
   import Pressable from '../Pressable.svelte';
   import type { IconComponent, MenuStepperProps } from '../types';
+  import { ROW_GAP } from './look';
   import { menuOf } from './state';
 
   let { label, value, less, more, onless, onmore, reset, disabled = false }: MenuStepperProps = $props();
@@ -48,7 +49,8 @@
       {...props}
       bind:this={row}
       class={[
-        'focus-inset flex h-[38px] items-center gap-0.5 rounded-sm pr-1 pl-2.5 select-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover',
+        'flex h-9 items-center gap-0.5 rounded-sm pr-[3px] pl-2 select-none focus-visible:outline-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+        ROW_GAP,
         disabled && 'opacity-45',
       ]}
       aria-label="{label} {value}"

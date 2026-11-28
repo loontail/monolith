@@ -214,10 +214,10 @@ export const scenes = {
       'a row of one line': {
         at: '[role="menuitemradio"]:not(:has(.text-label))',
         w: 326,
-        h: 36,
+        h: 32,
         radius: 6,
       },
-      'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },
+      'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
     },
   }),
   ...ref('ch0', { flags: 'git-none', run: (page) => pause(page, 600) }),

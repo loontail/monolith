@@ -11,6 +11,7 @@
     label,
     highlight = 'first',
     control: given,
+    current,
     onkeydown,
     class: className,
     children,
@@ -18,6 +19,7 @@
   }: PickListProps = $props();
 
   const control = untrack(() => given ?? new PickControl({ highlight }));
+  control.current = () => (value.trim() === '' ? (current ?? null) : null);
   setPick({
     control,
     get value() {

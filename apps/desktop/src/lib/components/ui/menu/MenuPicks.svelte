@@ -4,6 +4,7 @@
   import { DropdownMenu } from 'bits-ui';
   import { fromKey, toKey } from '../choice';
   import type { MenuPicksProps } from '../types';
+  import { ROW_GAP } from './look';
   import { menuOf } from './state';
 
   let { value = $bindable(), label, onchange, children }: MenuPicksProps = $props();
@@ -22,7 +23,8 @@
 
 <DropdownMenu.RadioGroup bind:value={() => toKey(value), set}>
   {#snippet child({ props })}
-    <div {...props} aria-label={label} aria-labelledby={label ? undefined : labelledby}>
+    <!-- As far from a row before or after it as a row is from the next. -->
+    <div {...props} aria-label={label} aria-labelledby={label ? undefined : labelledby} class={ROW_GAP}>
       {@render children()}
     </div>
   {/snippet}

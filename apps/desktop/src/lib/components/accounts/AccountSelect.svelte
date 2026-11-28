@@ -25,7 +25,7 @@
   );
 </script>
 
-{#snippet mark(id: ProfileId, size: 18 | 26)}
+{#snippet mark(id: ProfileId, size: 18 | 24)}
   {@const view = accounts.live.find((one) => one.profile.id === id)}
   {#if view}<AccountMark account={view} {size} />{/if}
 {/snippet}

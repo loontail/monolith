@@ -5,7 +5,7 @@
   import { Plus } from '../icons';
   import { fullText } from '../text';
   import type { MenuAddProps } from '../types';
-  import { menuRow } from './look';
+  import { menuLine, menuRow } from './look';
   import { menuOf } from './state';
 
   let { onselect, children }: MenuAddProps = $props();
@@ -13,7 +13,7 @@
   menuOf('Add');
 </script>
 
-<DropdownMenu.Separator class="mt-1.5 mb-1 h-px bg-line" />
+<DropdownMenu.Separator class={menuLine} />
 <DropdownMenu.Item onSelect={onselect} class={menuRow({ add: true })}>
   <Plus size={16} class="shrink-0" />
   <span class="truncate" use:fullText>{@render children()}</span>

@@ -32,7 +32,7 @@ const IN_PICK: readonly MenuPart[] = [
 
 export interface MenuState {
   readonly kind: 'pick' | 'action';
-  /** `context`: the menu of a right click, one size for every area. */
+  /** `context`: the menu of a right click, as wide in every area; its rows are a menu's. */
   readonly look: 'menu' | 'context';
   readonly open: boolean;
   close(): void;

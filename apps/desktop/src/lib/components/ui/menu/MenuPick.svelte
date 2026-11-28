@@ -18,7 +18,7 @@
     ...content
   }: MenuPickProps = $props();
 
-  const menu = menuOf('Pick');
+  menuOf('Pick');
 
   function select(e: Event) {
     if (why || busy) e.preventDefault();
@@ -28,7 +28,7 @@
 
 <DropdownMenu.RadioItem value={toKey(value)} disabled={disabled && !why} onSelect={select}>
   {#snippet child({ props, checked })}
-    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {dim} {busy}>
+    <MenuRowFrame {props} tall={Boolean(detail)} {why} {dim} {busy}>
       <MenuRow {...content} {detail} {leading} {busy} {checked} />
     </MenuRowFrame>
   {/snippet}

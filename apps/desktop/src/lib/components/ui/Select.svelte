@@ -48,7 +48,7 @@
 
 {#snippet rows(of: readonly Choice<V>[])}
   {#each of as item (item.value)}
-    {#snippet own()}{@render mark?.(item.value, item.detail ? 26 : 18)}{/snippet}
+    {#snippet own()}{@render mark?.(item.value, item.detail ? 24 : 18)}{/snippet}
     <Menu.Pick
       value={item.value}
       icon={item.icon}

@@ -40,15 +40,15 @@ const HEADER = {
 const PANEL = { panel: { w: 392, h: 856 }, "panel-header": { h: 46 } };
 const PLUS_ROW = {
   at: '[data-measure="plus-menu"] [data-pick-row]:not([data-pick-add])',
-  h: 36,
+  h: 32,
   radius: 6,
 };
 const PLUS = {
-  "plus-menu": { w: 200, h: 122, radius: 12 },
+  "plus-menu": { w: 200, h: 114, radius: 12 },
   "a row of the + menu": { ...PLUS_ROW, w: 186 },
 };
 const PLUS_FILE = {
-  "plus-menu": { w: 330, h: 352.25, radius: 12 },
+  "plus-menu": { w: 330, h: 335, radius: 12 },
   "plus-field": { w: 312, h: 34, radius: 8 },
   "a row of the + menu": { ...PLUS_ROW, w: 316 },
 };

@@ -17,6 +17,8 @@
     off?: string;
     /** Why the rest could not be read. */
     failed?: string;
+    /** The row that is the choice now. */
+    current?: string;
   };
 
   let {
@@ -29,6 +31,7 @@
     later,
     off = 'off.rs',
     failed,
+    current,
   }: Props = $props();
 
   let open = $state(false);
@@ -60,7 +63,13 @@
     </Popover.Trigger>
   {/if}
   <Popover.Content label="Pick" initialFocus={outside ? 'none' : 'first'} {anchor} width={300}>
-    <PickList.Root bind:value={text} label="Find a file" control={outside ? control : undefined} {highlight}>
+    <PickList.Root
+      bind:value={text}
+      label="Find a file"
+      control={outside ? control : undefined}
+      {highlight}
+      {current}
+    >
       {#if !outside}<PickList.Field placeholder="Find a file" />{/if}
       <PickList.List>
         {#each rows as name, i (later ? i : name)}

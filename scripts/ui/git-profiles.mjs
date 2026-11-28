@@ -66,13 +66,13 @@ const PICKER = {
   "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 12 },
   "a profile of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"]',
-    h: 57,
+    h: 50.1,
     radius: 6,
   },
   "a ring of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"] [data-identity]',
-    w: 28,
-    h: 28,
+    w: 24,
+    h: 24,
   },
 };
 

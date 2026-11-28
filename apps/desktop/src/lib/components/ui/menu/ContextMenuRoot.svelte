@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of a right click: always actions, one size for every area.
+  // The menu of a right click: always actions, as wide in every area, its rows those of every menu.
   // Items that do not apply are left out, dangerous ones stand last after a divider.
   import { ContextMenu } from 'bits-ui';
   import type { Snippet } from 'svelte';

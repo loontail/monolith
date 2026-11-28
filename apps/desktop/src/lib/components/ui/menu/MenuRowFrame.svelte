@@ -4,13 +4,11 @@
   import { ariaKeys } from '../press';
   import { tipProps } from '../tip';
   import { menuRow } from './look';
-  import type { MenuState } from './state';
 
   interface Props {
     /** What the menu gives the row. */
     props: Record<string, unknown>;
-    look: MenuState['look'];
-    /** Under a mark or over a second line. */
+    /** Over a second line. */
     tall?: boolean;
     danger?: boolean;
     why?: string;
@@ -25,7 +23,6 @@
 
   let {
     props,
-    look,
     tall = false,
     danger = false,
     why,
@@ -56,7 +53,7 @@
   aria-busy={busy ? 'true' : undefined}
   data-dim={dim ? '' : undefined}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
-  class={menuRow({ tall, danger, compact: look === 'context' })}
+  class={menuRow({ tall, danger })}
 >
   {@render children()}
 </div>

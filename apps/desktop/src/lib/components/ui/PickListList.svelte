@@ -1,10 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { cn } from '$lib/utils';
+  import { listPx } from './menu/look';
   import { pickOf } from './pick.svelte';
   import type { PickListBodyProps } from './types';
 
-  let { max = 320, inset = false, class: className, children, ...rest }: PickListBodyProps = $props();
+  let {
+    max = listPx({ rows: 9 }),
+    inset = false,
+    class: className,
+    children,
+    ...rest
+  }: PickListBodyProps = $props();
 
   const pick = pickOf();
   const control = pick.control;
@@ -23,6 +30,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a list box without a field has the keys itself) -->
+<!-- Its rows' places are its own (`relative`): it scrolls to them. -->
 <div
   {...rest}
   id={control.listId}
@@ -32,7 +40,7 @@
   data-row-ring
   tabindex={control.hasField ? undefined : 0}
   class={cn(
-    'min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
+    'relative min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
     inset && 'px-1.5 pb-1.5',
     className,
   )}

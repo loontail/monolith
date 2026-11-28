@@ -188,7 +188,7 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-tooltip .cm-tooltip-section:not(:first-child)': { borderTopColor: 'var(--line)' },
   // The list stands inside its panel and a lit row is rounded, as a menu's: 4 px in and 4 px round
-  // under the panel's 8.
+  // under the panel's 8, and 2 px from the next, so a lit row never touches the one beside it.
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { padding: '4px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
     padding: '2px 8px',
@@ -196,6 +196,7 @@ export const editorTheme = EditorView.theme({
     fontFamily: 'var(--font-mono)',
     cursor: 'default',
   },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li + li': { marginTop: '2px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
     backgroundColor: 'var(--selected-base)',
     color: 'var(--fg)',

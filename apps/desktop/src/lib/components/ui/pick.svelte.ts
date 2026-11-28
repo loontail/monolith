@@ -17,6 +17,8 @@ export interface PickOptions {
 
 /** How many rows a page key moves by. */
 const PAGE = 8;
+/** How many rows stand over the current one when a list opens on it. */
+const AMID = 3;
 
 let lists = 0;
 
@@ -35,6 +37,8 @@ export class PickControl {
   #list = $state.raw<HTMLElement | null>(null);
   /** The user chose a row since the text changed. */
   #moved = false;
+  /** The row that is the choice now, lit in place of the first while the user chose none. */
+  current: () => string | null = () => null;
 
   constructor(options: PickOptions = {}) {
     this.listId = `pick-${++lists}`;
@@ -117,27 +121,29 @@ export class PickControl {
     return () => untrack(() => this.#fields--);
   }
 
-  /** The text changed: the first row again, in sight. */
+  /** The text changed: the first row (or the current one) again, in sight. */
   typed(): void {
     this.#moved = false;
     this.settle(true);
   }
 
   /**
-   * The rows changed: keep the user's row while it is there, else the first one. A first row that
-   * stays is brought into sight again only for new text (`reveal`): a list scrolled away from it, whose
-   * rows grow as its end comes near, stays where it was scrolled.
+   * The rows changed: keep the user's row while it is there, else the current one (`current`) or the
+   * first. A row that stays is brought into sight again only for new text (`reveal`): a list scrolled
+   * away from it, whose rows grow as its end comes near, stays where it was scrolled.
    */
   settle(reveal = false): void {
     untrack(() => {
       const rows = this.#rows();
       if (this.#moved && rows.some((r) => r.dataset.value === this.#active)) return;
       this.#moved = false;
-      const first = this.highlight === 'first' ? rows[0] : undefined;
+      const now = this.current();
+      const first =
+        this.highlight === 'first' ? (rows.find((r) => r.dataset.value === now) ?? rows[0]) : undefined;
       const next = first?.dataset.value ?? null;
       const other = next !== this.#active;
       this.#active = next;
-      if (first && (reveal || other)) this.#reveal(first, rows);
+      if (first && (reveal || other)) this.#reveal(first, rows, next === now);
     });
   }
 
@@ -247,10 +253,16 @@ export class PickControl {
     return list ? [...list.querySelectorAll<HTMLElement>('[data-pick-row]:not([aria-disabled="true"])')] : [];
   }
 
-  #reveal(row: HTMLElement, rows: HTMLElement[]): void {
-    // The label over the first row belongs to it.
+  /**
+   * Brings a row into sight. The current one (`amid`) stands under some of the rows before it, the
+   * list's top at the top of one of them, so that the list still ends at a row's foot.
+   */
+  #reveal(row: HTMLElement, rows: HTMLElement[], amid = false): void {
     const list = untrack(() => this.#list);
-    if (row === rows[0]) list?.scrollTo?.({ top: 0 });
+    const top = amid ? (rows[Math.max(0, rows.indexOf(row) - AMID)] ?? row) : row;
+    // The label over the first row belongs to it.
+    if (top === rows[0]) list?.scrollTo?.({ top: 0 });
+    else if (amid) list?.scrollTo?.({ top: top.offsetTop });
     else row.scrollIntoView?.({ block: 'nearest' });
   }
 }

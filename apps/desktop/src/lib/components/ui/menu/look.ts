@@ -1,5 +1,6 @@
-// How menus look, for every menu the app has: the
-// panel, its rows, the row at the end that adds something, the words over a group.
+// How menus look, for every menu the app has (and the pick lists, which look as menus do): the
+// panel, its rows, the row at the end that adds something, the words over a group, the line between
+// groups. A menu that opens from a button and the menu of a right click look the same.
 
 import { tv } from '../tv';
 
@@ -11,28 +12,73 @@ export const menuPanel =
   'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-lg border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]';
 
 /**
- * A row. `tall` ones hold a mark of 24 px and more, or a second line. The row the keys or the pointer
- * are at is lit: under the pointer, or with the focus of the keys. A menu that opens on its pick by a
- * click lights nothing until one of them comes; the row of a submenu that is open stays lit. A row
- * that is off fades; a dimmed one still acts, so its words keep their contrast and only turn muted.
+ * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind
+ * of row has it, and so has a group of picks, so it holds between any two of them.
+ */
+export const ROW_GAP = '[&+&]:mt-0.5';
+
+/**
+ * What a row of a menu and of a pick list is: inside the panel's padding, rounded, 32 high, its words
+ * 8 from its edge and 10 from its mark. Its line height comes after any size of its words (a size
+ * given later would drop it in the merge).
+ */
+export const rowBox = 'min-h-8 gap-2.5 rounded-sm px-2 py-1.5 leading-[1.35]';
+
+/** What `rowBox` and `ROW_GAP` come to, px: a row of one line, and the space before the next. */
+export const ROW_PX = 32;
+export const ROW_GAP_PX = 2;
+/** A pick list's row that adds, with the line over it and the space above that (`PickListAdd`). */
+export const ADD_PX = 5 + 6 + ROW_PX;
+/** The words over a group (`menuLabel`) of one line, at every size of the words. */
+export const LABEL_PX = 6 + 18 + 4;
+
+/** How high `count` rows of one line stand, from the top of the first to the foot of the last. */
+export function rowsPx(count: number): number {
+  return count * ROW_PX + Math.max(0, count - 1) * ROW_GAP_PX;
+}
+
+/**
+ * How high a pick list stands (its `max`) that shows `rows` rows of one line and no part of the next:
+ * under the words of `labels` groups, over `adds` rows that add, in one block under one line.
+ */
+export function listPx({ rows, labels = 0, adds = 0 }: { rows: number; labels?: number; adds?: number }) {
+  const under = adds > 0 ? ADD_PX + (adds - 1) * (ROW_GAP_PX + ROW_PX) : 0;
+  return labels * LABEL_PX + rowsPx(rows) + under;
+}
+
+/**
+ * A row. `tall` ones have a second line (50 high). The row the keys or the pointer are at is lit, by
+ * its ground alone, without a ring: under the pointer, or with the focus of the keys. A menu that
+ * opens on its pick by a click lights nothing until one of them comes; the row of a submenu that is
+ * open stays lit. A row that is off fades; a dimmed one still acts, so its words keep their contrast
+ * and only turn muted.
  */
 export const menuRow = tv({
-  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+  base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
   variants: {
-    tall: { true: 'py-2' },
-    /** In a context menu: one size for every area. */
-    compact: { true: 'min-h-8 py-[5px] text-row' },
+    tall: { true: 'py-[7px]' },
     danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error/10' },
-    /** The last row, under a line of its own: "Link an AI account". Lit, it is rounded as the rest. */
+    /** The last row, under a line of its own: "Link an AI account". Muted until it is lit. */
     add: {
       true: 'text-muted [&[data-highlighted]:is(:hover,:focus-visible)]:text-fg',
     },
   },
-  compoundVariants: [{ tall: true, compact: true, class: 'min-h-8 py-[5px]' }],
 });
 
-/** The words over a group of rows: "Continue in". */
-export const menuLabel = 'px-2.5 pt-2 pb-1 text-label wrap-anywhere text-faint';
+/**
+ * The words over a group of rows: "Commit and push as". Its lines are 18 high whatever the size of
+ * the words, so a list of a group's rows can end at a row's foot (`LABEL_PX`).
+ */
+export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-faint';
+
+/** The line between groups, and over the row that adds. */
+export const menuLine = 'mx-1 my-[5px] h-px bg-line';
+
+/** The two lines of a row: the name, and under it what it says more. */
+export const menuLines = 'grid min-w-0 flex-1 gap-px';
+
+/** The second line of a row: smaller, as close to the name as the name's own lines. */
+export const menuSecond = 'text-label leading-[1.35]';
 
 /** The second line of a row, by what it says. */
 export const menuDetail = {

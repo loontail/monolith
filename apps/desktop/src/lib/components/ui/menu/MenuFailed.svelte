@@ -11,7 +11,7 @@
   let { text, onretry }: MenuFailedProps = $props();
 
   const t = i18n.t;
-  const menu = menuOf('Failed');
+  menuOf('Failed');
   const id = $props.id();
 </script>
 
@@ -21,13 +21,13 @@
   aria-disabled="true"
   data-disabled
   data-menu-failed
-  class="px-2.5 pt-2 pb-1 text-label wrap-anywhere text-error"
+  class="px-2 pt-1.5 pb-1 text-label wrap-anywhere text-error"
 >
   {text}
 </div>
 <DropdownMenu.Item closeOnSelect={false} onSelect={onretry}>
   {#snippet child({ props })}
-    <MenuRowFrame props={{ ...props, 'aria-describedby': `${id}-why` }} look={menu.look}>
+    <MenuRowFrame props={{ ...props, 'aria-describedby': `${id}-why` }}>
       <span class="truncate">{t('ui.tryAgain')}</span>
     </MenuRowFrame>
   {/snippet}

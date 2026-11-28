@@ -240,9 +240,10 @@ export interface SelectProps<V extends string> extends RootButton {
   menuWidth?: number;
   /**
    * The mark of a choice (an account's avatar), at the size of its place: 18 on the button and in a
-   * row of one line, 26 in a row of two. It stands in place of the choices' own `leading`.
+   * row of one line, 24 in a row of two, as every menu has it. It stands in place of the choices' own
+   * `leading`.
    */
-  mark?: Snippet<[value: V, size: 18 | 26]>;
+  mark?: Snippet<[value: V, size: 18 | 24]>;
   why?: string;
   busy?: boolean;
   /** The last row: "Link an AI account". */
@@ -377,7 +378,7 @@ export interface AccountAvatarProps extends Root {
   color: string;
   /** The sign chosen for it (`MARK_GLYPHS`); without one, or with `initial`, its letter. */
   glyph?: string | null;
-  size?: 16 | 18 | 20 | 22 | 26 | 28 | 34 | 44;
+  size?: 16 | 18 | 20 | 22 | 24 | 26 | 28 | 34 | 44;
   /** Without it the avatar is decoration: the name stands beside it. */
   label?: string;
 }
@@ -693,6 +694,11 @@ export interface PopoverHeadProps {
   right?: Snippet;
 }
 
+export interface PopoverActionProps extends Omit<PressableProps, 'children' | 'class' | 'inset' | 'title'> {
+  label: string;
+  icon?: IconComponent;
+}
+
 // ---- Pick lists ----
 
 export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
@@ -703,6 +709,11 @@ export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'tit
   highlight?: 'first' | 'none';
   /** For a field outside the list: it takes `{@attach control.field}`. */
   control?: PickControl;
+  /**
+   * The value of the row that is the choice now (its check at the right): it is lit and in sight when
+   * the list opens, and again while nothing is typed.
+   */
+  current?: string | null;
   children: Snippet;
 }
 
@@ -716,7 +727,7 @@ export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'titl
 }
 
 export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
-  /** It scrolls from this height, px; null: as high as there is room. */
+  /** It scrolls from this height, px (`listPx`; nine rows if not given); null: as high as there is room. */
   max?: number | null;
   /** In a dialog, which has no padding of its own (Search). */
   inset?: boolean;
@@ -1091,6 +1102,10 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   /** The last row, which adds one. */
   add?: boolean;
   busy?: boolean;
+  /** In the list that opens where the page is too narrow for both: a menu's row, checked if chosen. */
+  menu?: boolean;
+  /** With `menu` and `add`: a line over it, between it and the rows before it (none where it is alone). */
+  line?: boolean;
 }
 
 export interface TreeRowProps extends Plain {

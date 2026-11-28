@@ -14,7 +14,7 @@
 {#if shown ?? (control.count === 0 && !control.loading)}
   <div
     {...control.hasRows ? { role: 'option', 'aria-selected': 'false', 'aria-disabled': 'true' } : {}}
-    class="flex min-h-9 items-center px-2.5 py-1.5 wrap-anywhere text-muted"
+    class="flex min-h-8 items-center px-2 py-1.5 wrap-anywhere text-muted"
     aria-live="polite"
   >
     {text ?? t('ui.nothingMatches')}

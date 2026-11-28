@@ -17,7 +17,7 @@
     ...content
   }: MenuToggleProps = $props();
 
-  const menu = menuOf('Toggle');
+  menuOf('Toggle');
 
   function set(next: boolean) {
     if (onchange) onchange(next);
@@ -31,7 +31,7 @@
 
 <DropdownMenu.CheckboxItem bind:checked={() => checked, set} disabled={disabled && !why} onSelect={select}>
   {#snippet child({ props })}
-    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {busy} {keys}>
+    <MenuRowFrame {props} tall={Boolean(detail)} {why} {busy} {keys}>
       <MenuRow {...content} {detail} {leading} {keys} {busy} {checked} />
     </MenuRowFrame>
   {/snippet}

@@ -456,7 +456,7 @@
   <output class="text-caption text-muted tabular-nums">{zoom}</output>
 </Row>
 
-{#snippet avatar(value: string, size: 18 | 26)}
+{#snippet avatar(value: string, size: 18 | 24)}
   {@const [letter, color] =
     value === 'p' ? ['P', ACCOUNTS[0]] : value === 'w' ? ['W', ACCOUNTS[1]] : ['T', ACCOUNTS[3]]}
   <AccountAvatar {letter} {color} {size} />

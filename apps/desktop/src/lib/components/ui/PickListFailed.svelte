@@ -19,7 +19,7 @@
   aria-disabled="true"
   aria-live="polite"
   data-pick-failed
-  class="px-2.5 pt-2 pb-1 text-label wrap-anywhere text-error"
+  class="px-2 pt-1.5 pb-1 text-label wrap-anywhere text-error"
 >
   {text}
 </div>
