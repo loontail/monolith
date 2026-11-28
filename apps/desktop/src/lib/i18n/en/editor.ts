@@ -15,6 +15,7 @@ export const editor = area(['file.'], {
   'file.waiting': 'Waiting for the agent',
   'file.saving': 'Saving',
   'file.problems': 'Problems',
+  'file.crumb.show': 'Show {folder} in Files',
 
   'file.pop.open': '{name}, about this file',
   'file.pop.position': 'Position',

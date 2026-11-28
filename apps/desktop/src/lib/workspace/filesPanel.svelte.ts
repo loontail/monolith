@@ -148,6 +148,18 @@ class FilesPanel {
     layout.openPanel('files', { list });
   }
 
+  /** A folder asked to show in the tree of the root at `base`, until the tree showed it. */
+  revealing = $state.raw<{ base: string; path: string } | null>(null);
+
+  /**
+   * A folder of a file's header: the panel on Files, the tree in place of a search's results, the
+   * folder open, selected and in view ("" is the root's top).
+   */
+  showFolder(base: string, path: string): void {
+    this.revealing = { base, path };
+    this.show('tree');
+  }
+
   #asked = 0;
 
   /**

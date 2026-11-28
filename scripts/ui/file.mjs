@@ -1,5 +1,5 @@
 // Scenes of a file's tab: the drawn screen,
-// its header, popover, strips, find bar, menu, modes (Blame, History) and states, over
+// its header and its folders, popover, strips, find bar, menu, modes (Blame, History) and states, over
 // the dev mocks' world `ref`.
 
 import { mock, pause, ref } from './lib.mjs';
@@ -153,6 +153,15 @@ export const scenes = {
     await page.locator('[data-file-history] [data-git-history-row]').nth(1).click();
     await page.locator('[data-file-history] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
     await pause(page, 300);
+  }),
+  // The folders of the header: one opens in the Files panel, open and in view.
+  'file-crumbs': mock(FLAGS, async (page) => {
+    await editor(page);
+    await page.locator('[data-file-tab] [data-file-crumb="crates/runtime"]').click();
+    const row = page.locator('[data-files-panel] [data-file-row="crates/runtime"]');
+    await row.waitFor({ timeout: 10_000 });
+    if ((await row.getAttribute('aria-expanded')) !== 'true') throw new Error('the folder is not open');
+    await pause(page, 400);
   }),
   // No repository: Blame's strip, whose Create repository makes the project's folder one.
   'file-blame-norepo': mock(`${FLAGS},git-none`, async (page) => {

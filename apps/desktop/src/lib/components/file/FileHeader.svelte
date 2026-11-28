@@ -1,10 +1,10 @@
 <script lang="ts">
   // The header of a file's tab: the name, which opens what there is to know of
-  // the file, its folder, what its saving waits for, its problems, Unified or Split while a diff shows,
-  // and the pills of what the tab shows. A narrow header leaves out the folder and the layout, then all
-  // pills but the one that is on.
+  // the file, the folders it is in (each one shows itself in the Files panel), what its saving waits
+  // for, its problems, Unified or Split while a diff shows, and the pills of what the tab shows. A
+  // narrow header leaves out the folders and the layout, then all pills but the one that is on.
   import { Chips, Pressable, Segmented, Tip } from '$lib/components/ui';
-  import { CircleX, TriangleAlert } from '$lib/components/ui/icons';
+  import { ChevronRight, CircleX, TriangleAlert } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -12,7 +12,8 @@
   import { plainTitle } from '$lib/layout/title';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import { folderOf } from '$lib/workspace/fileFacts';
+  import { crumbsOf, folderOf } from '$lib/workspace/fileFacts';
+  import { filesPanel } from '$lib/workspace/filesPanel.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import HeaderBar from '../shell/HeaderBar.svelte';
@@ -36,7 +37,7 @@
   let { tab, doc, modes, mode, labels, layouts = false, controls, onmode }: Props = $props();
   const t = i18n.t;
 
-  /** Px of the header under which the folder goes, and the pills become one. */
+  /** Px of the header under which the folders go, and the pills become one. */
   const NO_FOLDER = 520;
   const ONE_CHIP = 400;
   /** Px under which a diff is unified, without the choice (as the Git tab's). */
@@ -47,6 +48,8 @@
   let width = $state(NO_FOLDER);
   let name = $derived(plainTitle(doc.name));
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
+  /** The folders, each a step of the Files panel's tree; none for a file that is its own root. */
+  let crumbs = $derived(tab.target ? crumbsOf(tab.target, doc.root) : []);
   /** What is not text has its preview, and nothing to choose. */
   let items = $derived(
     modes.length > 1 || modes[0] === 'edit' ? modes.map((value) => ({ value, label: labels[value] })) : [],
@@ -64,6 +67,11 @@
       long = false;
     };
   });
+
+  /** The folder in the Files panel: the panel opens on its tree, which opens it and shows it. */
+  function reveal(path: string): void {
+    if (tab.target) filesPanel.showFolder(tab.target.base, path);
+  }
 </script>
 
 <div bind:clientWidth={width} class="shrink-0">
@@ -75,7 +83,26 @@
         class="min-w-0 shrink-[999] truncate text-left text-muted [direction:rtl]"
         data-measure="file-folder"
       >
-        <bdi dir="ltr">{plainTitle(folder)}</bdi>
+        <bdi dir="ltr">
+          {#if crumbs.length === 0}
+            {plainTitle(folder)}
+          {:else}
+            {#each crumbs as crumb, i (crumb.path)}
+              {#if i > 0}<ChevronRight
+                  size={12}
+                  class="mx-px inline-block align-[-1px] text-faint"
+                  aria-hidden="true"
+                />{/if}<Pressable
+                class="rounded-xs px-0.5 text-muted over:text-fg over:underline"
+                aria-label={t('file.crumb.show', { folder: crumb.name })}
+                onclick={() => reveal(crumb.path)}
+                data-file-crumb={crumb.path}
+              >
+                {plainTitle(crumb.name)}
+              </Pressable>
+            {/each}
+          {/if}
+        </bdi>
       </span>
     {/if}
     {#if waiting}
