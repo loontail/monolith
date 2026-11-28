@@ -382,23 +382,9 @@ export function groupKind(kind: ToolKind): 'explore' | 'edit' | null {
   return null;
 }
 
-/** Lines of a result shown before "Show all". */
-export const PREVIEW_LINES = 14;
-export const PREVIEW_CHARS = 2400;
-
-export interface Preview {
-  text: string;
-  /** More text exists than the preview shows. */
-  more: boolean;
-  lines: number;
-}
-
-export function preview(text: string, lines = PREVIEW_LINES, chars = PREVIEW_CHARS): Preview {
-  const all = text.replace(/\r\n?/gu, '\n').replace(/\n+$/u, '');
-  const split = all.split('\n');
-  let shown = split.slice(0, lines).join('\n');
-  if (shown.length > chars) shown = shown.slice(0, chars);
-  return { text: shown, more: shown.length < all.length, lines: split.length };
+/** A call's output as an opened step shows it, whole: its line ends as LF, no empty lines at its end. */
+export function outputText(text: string): string {
+  return text.replace(/\r\n?/gu, '\n').replace(/\n+$/u, '');
 }
 
 /** The input worth showing when a row expands (the command, the query, or JSON). */

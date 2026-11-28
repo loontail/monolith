@@ -24,7 +24,7 @@ export interface ExcerptLine {
   text: string;
 }
 
-/** Lines of an excerpt shown before "Show all". */
+/** Lines of an excerpt drawn at once, more than its box shows; the rest come a piece a frame. */
 export const EXCERPT_LINES = 24;
 
 /**

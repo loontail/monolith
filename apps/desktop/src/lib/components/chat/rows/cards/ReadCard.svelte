@@ -10,10 +10,11 @@
 </script>
 
 <script lang="ts">
-  // What a Read showed: the excerpt with the file's own line numbers and syntax colours. The
-  // file's name opens it at the first line shown.
-  import { tick } from 'svelte';
-  import { focusInstead, Pressable, scrollStop } from '$lib/components/ui';
+  // What a Read showed: the whole excerpt with the file's own line numbers and syntax colours, in a
+  // box that scrolls. The lines its box shows come at once, the rest a piece a frame, so a long one
+  // never takes a frame of its own and the box is as high from the start. The file's name opens it
+  // at the first line shown.
+  import { scrollStop } from '$lib/components/ui';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
@@ -23,18 +24,17 @@
 
   let { text, facts, path }: { text: string; facts: ReadFacts; path: string } = $props();
   const t = i18n.t;
+  /** Lines per frame after the first ones. */
+  const PIECE = 200;
 
   let lines = $derived(readExcerpt(text));
-  let all = $state(false);
-  let shown = $derived(all ? lines : lines.slice(0, EXCERPT_LINES));
-  let excerptBox = $state<HTMLElement | null>(null);
-
-  /** "Show all" goes, and the keys go to the lines it opened. */
-  async function showAll(): Promise<void> {
-    all = true;
-    await tick();
-    focusInstead(excerptBox);
-  }
+  let mounted = $state(EXCERPT_LINES);
+  $effect(() => {
+    if (mounted >= lines.length) return;
+    const frame = requestAnimationFrame(() => (mounted += PIECE));
+    return () => cancelAnimationFrame(frame);
+  });
+  let shown = $derived(lines.slice(0, mounted));
   let first = $derived(lines[0]?.n ?? facts.start ?? 1);
   let runs = $state.raw<Run[][] | null>(null);
 
@@ -74,7 +74,6 @@
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
   <div
-    bind:this={excerptBox}
     class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
     {@attach scrollStop}
   >
@@ -90,14 +89,4 @@
       </div>
     {/each}
   </div>
-  {#if lines.length > EXCERPT_LINES && !all}
-    <Pressable
-      inset
-      class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
-      onclick={showAll}
-      data-show-all
-    >
-      {t('ui.showAll')}
-    </Pressable>
-  {/if}
 </section>

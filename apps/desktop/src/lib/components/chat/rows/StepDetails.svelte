@@ -2,8 +2,8 @@
   // What an opened step shows: how it was answered or denied, then
   // by its kind an excerpt, the change, a command with its output, links, pictures, its input. The
   // parts of a kind load with the first step that shows them.
-  import { tick, type Snippet } from 'svelte';
-  import { CodeBlock, focusInstead, Pressable, scrollStop, Tip } from '$lib/components/ui';
+  import type { Snippet } from 'svelte';
+  import { CodeBlock, Pressable, scrollStop, Tip } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { formatBytes } from '$lib/chat/composer';
@@ -15,7 +15,7 @@
     hostOf,
     inputText,
     isWebSearch,
-    preview,
+    outputText,
     webLinks,
   } from '$lib/chat/tools';
   import { editPath } from '$lib/chat/turnFiles';
@@ -39,18 +39,9 @@
 
   let tool = $derived(step.kind === 'call' ? step.item : null);
   let structured = $derived(tool?.result?.structured ?? null);
-  // A failed call's error text is its output (the CLI reports it in place of a result).
-  let body = $derived(tool ? tool.result?.text || tool.error || '' : '');
-  let full = $state(false);
-  let cut = $derived(preview(body));
-  let outputBox = $state<HTMLElement | null>(null);
-
-  /** "Show all" goes, and the keys go to the output it opened. */
-  async function showAll(): Promise<void> {
-    full = true;
-    await tick();
-    focusInstead(outputBox);
-  }
+  // A failed call's error text is its output (the CLI reports it in place of a result). An opened
+  // step shows all of it: what the CLI kept of it is at most 64 KB, which the box scrolls.
+  let body = $derived(tool ? outputText(tool.result?.text || tool.error || '') : '');
   let image = $derived(tool?.result?.images ?? []);
   let read = $derived(tool?.toolKind === 'read' ? readFacts(structured) : null);
   let excerpt = $derived(
@@ -137,22 +128,12 @@
       <p class="px-[13px] py-2.5 text-label text-muted">{t('work.noOutput')}</p>
     {:else}
       <pre
-        bind:this={outputBox}
         class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-label leading-5 wrap-anywhere whitespace-pre-wrap select-text focus-inset"
         {@attach scrollStop}
-        data-tool-output>{#await import('./cards/OutputText.svelte')}{full
-            ? body
-            : cut.text}{:then m}<m.default text={full ? body : cut.text} />{/await}</pre>
-      {#if cut.more && !full}
-        <Pressable
-          inset
-          class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
-          onclick={showAll}
-          data-show-all
-        >
-          {t('ui.showAll')}
-        </Pressable>
-      {:else if item.result?.truncated}
+        data-tool-output>{#await import('./cards/OutputText.svelte')}{body}{:then m}<m.default
+            text={body}
+          />{/await}</pre>
+      {#if item.result?.truncated}
         <p class="border-t border-line px-[13px] py-1.5 text-label text-muted">
           {t('work.outputCut', { size: formatBytes(item.result.bytes) })}
         </p>

@@ -1,13 +1,14 @@
-// "Show all" goes with its own click: the keys go to what it opened, never to the page.
-// A long message, a command's output, a Read's excerpt and a code block of an answer.
+// "Show all" goes with its own click: the keys go to what it opened, never to the page. A long
+// message and a code block of an answer have one. What the user opened shows whole, without one: a
+// command's output and a Read's excerpt in a box that scrolls.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReadFacts } from '$lib/chat/cards';
+import { EXCERPT_LINES, type ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { stepsOf, type WorkItem } from '$lib/chat/steps';
 import { ChatTimeline, UserItem } from '$lib/chat/timeline.svelte';
-import { $, cleanup, click, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import CodeFence from '$lib/components/markdown/CodeFence.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
@@ -81,12 +82,21 @@ describe('Show all', () => {
     expect(at.textContent).toContain('line 16');
   });
 
-  it('of a command’s output gives the keys to the output', async () => {
+  it('of a long code block gives the keys to the code', async () => {
+    show(CodeFence, { lang: 'rust', text: lines(80, 'let') });
+    const at = await showAll();
+    expect(at.tagName).toBe('PRE');
+    expect(at.textContent).toContain('let 80');
+  });
+});
+
+describe('What the user opened shows whole', () => {
+  it('a command’s output, in a box that scrolls and is a tab stop', async () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       [
-        ev('toolCallStarted', { toolUseId: 'c1', name: 'Bash', kind: 'bash', input: { command: 'seq 40' } }),
-        ev('toolCallFinished', { toolUseId: 'c1', result: { text: lines(40) } }),
+        ev('toolCallStarted', { toolUseId: 'c1', name: 'Bash', kind: 'bash', input: { command: 'seq 400' } }),
+        ev('toolCallFinished', { toolUseId: 'c1', result: { text: `${lines(400)}\r\n` } }),
       ]
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
@@ -94,27 +104,27 @@ describe('Show all', () => {
     const work = t.items.filter((i): i is WorkItem => i.kind === 'tool');
     const [step] = stepsOf(work);
     if (!step) throw new Error('no step');
-    // Its first 14 lines fit; all 40 scroll.
-    contentHeight = (el) => ((el.textContent ?? '').split('\n').length > 20 ? 900 : 300);
     mount(StepDetails, { step, cwd: 'C:\\p' });
-    const at = await showAll();
-    expect(at.hasAttribute('data-tool-output')).toBe(true);
-    // Its own focus was for this once; the output that scrolls is a tab stop once it lets go.
-    at.blur();
-    await Promise.resolve();
-    expect(at.getAttribute('tabindex')).toBe('0');
+    await settle();
+    const output = $('[data-tool-output]');
+    expect(output.textContent).toContain('line 1\n');
+    expect(output.textContent?.endsWith('line 400')).toBe(true);
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(output.getAttribute('tabindex')).toBe('0');
   });
 
-  it('of a Read’s excerpt gives the keys to its lines, which stay a tab stop while they scroll', async () => {
-    const text = Array.from({ length: 40 }, (_, i) => `${String(i + 1).padStart(6)}\tlet x${i} = ${i};`).join(
-      '\n',
-    );
+  it('a Read’s excerpt, its first lines at once and the rest in the frames after them', async () => {
+    const count = 600;
+    const text = Array.from(
+      { length: count },
+      (_, i) => `${String(i + 1).padStart(6)}\tlet x${i} = ${i};`,
+    ).join('\n');
     const facts: ReadFacts = {
       type: 'text',
       path: null,
       start: 1,
-      lines: 40,
-      total: 40,
+      lines: count,
+      total: count,
       capped: false,
       width: null,
       height: null,
@@ -124,21 +134,14 @@ describe('Show all', () => {
       firstPage: null,
       cells: null,
     };
-    // Its 24 lines fit; all 40 scroll.
-    contentHeight = (el) => (el.childElementCount > 30 ? 900 : 300);
     show(ReadCard, { text, facts, path: 'C:\\p\\src\\a.rs' });
-    const at = await showAll();
-    expect(at.textContent).toContain('let x39');
-    // Its own focus was for this once; the region that scrolls is a tab stop again once it lets go.
-    at.blur();
-    await Promise.resolve();
-    expect(at.getAttribute('tabindex')).toBe('0');
-  });
-
-  it('of a long code block gives the keys to the code', async () => {
-    show(CodeFence, { lang: 'rust', text: lines(80, 'let') });
-    const at = await showAll();
-    expect(at.tagName).toBe('PRE');
-    expect(at.textContent).toContain('let 80');
+    const box = $('[data-read-card] [class*="overflow-auto"]');
+    expect(box.childElementCount).toBe(EXCERPT_LINES);
+    await settle();
+    await settle();
+    expect(box.childElementCount).toBe(count);
+    expect(box.textContent).toContain(`let x${count - 1}`);
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(box.getAttribute('tabindex')).toBe('0');
   });
 });
