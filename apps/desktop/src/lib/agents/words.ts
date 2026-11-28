@@ -57,8 +57,9 @@ export function nowText(line: NowLine, t: T): string {
 
 /**
  * What a workflow's phase holds, at its right: while it runs (or where the run cut it off) how many
- * of its agents finished, "3/8 agents" (an agent the user skipped is out of the way); once done how many it had and how long it took, "8 agents ·
- * 1:12"; the agents that failed in both. Nothing for a phase that waits or is not known.
+ * of its agents finished, "3/8 agents" (an agent the user skipped is out of the way); once done how
+ * many it had and how long it took, "8 agents · 1:12"; the agents that failed in both. Nothing for
+ * a phase that waits or is not known.
  */
 export function phaseFacts(phase: Pick<PhaseRow, 'state' | 'agents' | 'durationMs'>, t: T): string {
   const a = phase.agents;
