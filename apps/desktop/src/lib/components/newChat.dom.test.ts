@@ -1,12 +1,15 @@
-// New chat: a project whose folder is missing says so, "Locate"
-// moves the project to the folder the user picks, and a move that was refused says why; `@` lists the
-// folder the chat will run in.
+// New chat: its header says where and who ("New chat in" the
+// project and where it starts, the account at its end); a project whose folder is missing says so,
+// "Locate" moves the project to the folder the user picks, and a move that was refused says why; `@`
+// lists the folder the chat will run in.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { installDevMocks } from '$lib/dev/mocks';
+import { ATLAS, LOONTAIL } from '$lib/dev/mocks/reference';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { WsScope } from '$lib/ipc/bindings';
-import { app, projectSettings, sessions, ui, worktrees } from '$lib/stores';
+import { accounts, app, layout, limits, projectSettings, sessions, ui, worktrees } from '$lib/stores';
 import { project } from '$lib/testing';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import NewChat from './NewChat.svelte';
@@ -24,6 +27,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await cleanup();
+  layout.floating = false;
   vi.restoreAllMocks();
   useWorkspace(workspaceBindings);
   sessions.home.pickWorktree('atlas', null);
@@ -120,5 +124,72 @@ describe('New chat’s `@` list', () => {
     await settle();
     await at('see @s');
     expect(asked.at(-1)).toEqual({ kind: 'project', id: 'atlas' });
+  });
+});
+
+describe('New chat’s header', () => {
+  const header = () => $('[data-new-chat] [data-header]');
+  const plate = (part: 'project' | 'start') =>
+    document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
+  const buttons = () => all('[data-new-chat] [data-panel-button]').map((b) => b.dataset.panelButton);
+  const until = async (what: () => boolean) => {
+    for (let i = 0; i < 100 && !what(); i++) await settle();
+    expect(what()).toBe(true);
+  };
+
+  it('has neither where it starts nor the panels without a project', async () => {
+    app.projects = [];
+    ui.composerProjectId = null;
+    layout.floating = true;
+    show(NewChat, {});
+    await settle();
+    expect(header().textContent?.trim()).toBe(t('shell.tab.new'));
+    expect([plate('project'), plate('start'), buttons()]).toEqual([null, null, []]);
+  });
+
+  it('names the project of a missing folder, and no place in it to start', async () => {
+    show(NewChat, {});
+    await settle();
+    expect(plate('project')?.getAttribute('aria-label')).toBe(t('home.project.chip', { project: 'atlas' }));
+    expect(plate('start')).toBeNull();
+  });
+
+  describe('in the reference', () => {
+    beforeEach(async () => {
+      await installDevMocks('ref');
+      await Promise.all([app.load(), accounts.load(), limits.load()]);
+      ui.composerProjectId = ATLAS;
+    });
+
+    it('says New chat in the project, where it starts, and the account at its end', async () => {
+      // A narrow window: Files does not open by itself, its buttons are in the header.
+      layout.floating = true;
+      show(NewChat, {});
+      await until(() => plate('start') !== null);
+      const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+      expect(words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas main`)).toBe(true);
+      expect(plate('project')?.getAttribute('aria-label')).toBe(t('home.project.chip', { project: 'atlas' }));
+      expect(plate('start')?.getAttribute('aria-label')).toBe(t('home.start.chip', { place: 'main' }));
+      // The account stands after the header's room, where a chat has its own; the panels after it.
+      const parts = [...header().children];
+      const room = parts.findIndex((el) => el.matches('[data-header-room]'));
+      const account = parts.findIndex((el) => el.querySelector('[data-draft-account]') !== null);
+      expect(room).toBeGreaterThan(0);
+      expect(account).toBe(room + 1);
+      expect(buttons()).toEqual(['changes', 'files']);
+      // The line under the heading shows `@` and `/` as code.
+      expect(all('[data-new-chat-hint] code').map((c) => c.textContent)).toEqual(['@', '/']);
+    });
+
+    it('has no place to start in a folder without a repository or worktrees', async () => {
+      ui.composerProjectId = LOONTAIL;
+      show(NewChat, {});
+      await until(() => plate('project') !== null);
+      for (let i = 0; i < 10; i++) await settle();
+      expect(plate('project')?.getAttribute('aria-label')).toBe(
+        t('home.project.chip', { project: LOONTAIL }),
+      );
+      expect(plate('start')).toBeNull();
+    });
   });
 });

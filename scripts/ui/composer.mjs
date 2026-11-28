@@ -308,6 +308,96 @@ export const scenes = {
     await pause(page, 700);
     same('beside the chat', await shown(), 'agents');
   }),
+  // A common window with Files beside: the plates keep their names, the account gives way to its mark
+  // first; wider, its words come back.
+  'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
+    await resize(1120, 760);
+    await page.locator('[data-files-panel]').waitFor();
+    await pause(page, 900);
+    const names = () =>
+      page
+        .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+        .evaluateAll((all) =>
+          all.map((el) => (el.scrollWidth <= el.clientWidth + 1 ? el.textContent?.trim() : 'cut')),
+        );
+    const words = () => page.locator('[data-new-chat] [data-account-words]').count();
+    same('the plates', await names(), ['atlas', 'main']);
+    same('the account', await words(), 0);
+    await shot('new-1120-mark');
+    await resize(1440, 900);
+    await pause(page, 600);
+    same('wide, the plates', await names(), ['atlas', 'main']);
+    same('wide, the account', await words(), 1);
+  }),
+  // The least room Files leaves the header (the panel at its widest beside the narrowest window that
+  // has it beside): each plate keeps the first characters of its name, and nothing goes past the
+  // header's end.
+  'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
+    await resize(1100, 700);
+    await page.locator('[data-files-panel]').waitFor();
+    await pause(page, 600);
+    const edge = await page.locator('[data-panel] [role="separator"]').boundingBox();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(edge.x - 300, edge.y + edge.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await pause(page, 600);
+    const kept = await page
+      .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+      .evaluateAll((all) => all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)));
+    same('the plates keep their first characters', kept, kept.map(() => true));
+    same(
+      'within the header',
+      await page
+        .locator('[data-new-chat] [data-header]')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    );
+  }),
+  // The smallest window: Files would float over the field, so only its buttons show; opened, it
+  // floats, and a click into the field puts it away without closing it for a wide window.
+  'new-narrow': checked('new-narrow', 'ref,open:working,narrow,tabs:new=atlas', async (page, { resize, shot }) => {
+    await homeBox(page).waitFor();
+    await pause(page, 900);
+    await shot('new-narrow-start');
+    same('the panel', await page.locator('[data-panel]').count(), 0);
+    same(
+      'its buttons',
+      await page
+        .locator('[data-new-chat] [data-panel-button]')
+        .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
+      ['changes', 'files'],
+    );
+    const send = await page.locator('[data-new-chat] [data-send]').boundingBox();
+    same(
+      'Send is not covered',
+      await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-send]') != null,
+        [send.x + send.width / 2, send.y + send.height / 2],
+      ),
+      true,
+    );
+    await page.locator('[data-new-chat] [data-panel-button="files"]').click();
+    await page.locator('[data-panel="files"][data-panel-floating]').waitFor();
+    await shot('new-narrow-opened');
+    // At its left end: the panel floats over the rest of it.
+    await homeBox(page).click({ position: { x: 24, y: 8 } });
+    await pause(page, 400);
+    same('put away', await page.locator('[data-panel]').count(), 0);
+    await resize(1440, 900);
+    await page.locator('[data-panel="files"]:not([data-panel-floating])').waitFor();
+  }),
+  // Files beside New chat stays beside the chat Send starts: nothing on screen changes.
+  'new-send-keeps-files': checked(
+    'new-send-keeps-files',
+    working('panel:agents,tabs:new=atlas'),
+    async (page) => {
+      await page.locator('[data-panel="files"]').waitFor();
+      await startFromHome(page, 'Map the session runtime', 1500);
+      await page.locator('[data-new-chat]').waitFor({ state: 'hidden' });
+      same('beside the chat', await page.locator('[data-panel]').getAttribute('data-panel'), 'files');
+    },
+  ),
   // Where it starts with a worktree: each says where its folder is, New worktree closes the list.
   'new-start-worktrees': mock('worktree', (page) => openChip(page, 'Starts in')),
   // A worktree picked from the branch's plate: the plate says its branch, Files shows its folder.
