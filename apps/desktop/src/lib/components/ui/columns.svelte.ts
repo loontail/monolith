@@ -145,6 +145,7 @@ export class ColumnWidths {
   constructor(table: string, specs: readonly ColumnSpec[], store: ColumnStore = columnStore) {
     this.#table = table;
     this.#specs = specs;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made once, never changed
     this.#byId = new Map(specs.map((s) => [s.id, s]));
     this.#store = store;
   }
