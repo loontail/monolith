@@ -1,6 +1,6 @@
-// How wide letters are drawn, for marks that must hold them (`ProfileRing`). A table, not a
-// measurement: a font that is still on its way would measure wrong, and rows of a graph have
-// hundreds of rings.
+// How wide letters are drawn, for marks that must hold them (`ProfileRing`, the graph's authors).
+// A table, not a measurement: a font that is still on its way would measure wrong, and rows of a
+// graph have hundreds of rings.
 
 /** In em of the 600 weight of Geist, rounded up: the letters that are not about as wide as most. */
 const WIDTHS: ReadonlyMap<string, number> = new Map(
@@ -35,4 +35,15 @@ export function letterWidth(letter: string): number {
   if (/\p{Extended_Pictographic}/u.test(base)) return PICTURE;
   if (!/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\d]/u.test(base)) return SQUARE;
   return base === base.toLocaleLowerCase() && !/\d/.test(base) ? SMALL : LARGE;
+}
+
+/**
+ * How much letters of `text` px are narrowed to stand in a ring of `size` px: 1 where they fit as
+ * they are. They may touch the ring, not leave it.
+ */
+export function ringFit(letters: readonly string[], size: number, text: number): number {
+  return Math.min(
+    1,
+    (size - 2) / (letters.reduce((sum, letter) => sum + letterWidth(letter), 0) * text || 1),
+  );
 }

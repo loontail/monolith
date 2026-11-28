@@ -8,6 +8,7 @@ import {
   ANSI,
   codeMetrics,
   contrast,
+  fromOklch,
   LANES,
   luminance,
   mix,
@@ -17,6 +18,7 @@ import {
   REFS,
   terminalTheme,
   toHex,
+  toOklch,
   TOKENS,
   type Rgb,
   type Tokens,
@@ -360,5 +362,27 @@ describe('the arithmetic', () => {
     expect(contrast(rgb(navy), ground)).toBeLessThan(7);
     // The same question again is answered from memory.
     expect(readable([0, 0, 95], ground, ink)).toBe(navy);
+  });
+
+  it('goes to OKLCH and back', () => {
+    const [white, black] = [toOklch([255, 255, 255]), toOklch([0, 0, 0])];
+    expect([white[0], white[1]].map((v) => +v.toFixed(3))).toEqual([1, 0]);
+    expect([black[0], black[1]]).toEqual([0, 0]);
+    // sRGB red: L 0.628, C 0.258, h 29.2.
+    expect(toOklch([255, 0, 0]).map((v) => +v.toFixed(1))).toEqual([0.6, 0.3, 29.2]);
+    for (const color of [...AVATAR_COLORS, '#ffff00', '#00ffff', '#7f7f7f']) {
+      const [l, c, h] = toOklch(rgb(color));
+      expect(toHex(fromOklch(l, c, h)), color).toBe(color);
+    }
+  });
+
+  it('keeps lightness and hue where sRGB has no such chroma', () => {
+    const wanted: [number, number, number] = [0.7, 0.4, 150];
+    const shown = fromOklch(...wanted);
+    expect(shown.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)).toBe(true);
+    const [l, c, h] = toOklch(shown);
+    expect(l).toBeCloseTo(0.7, 2);
+    expect(Math.abs(h - 150)).toBeLessThan(2);
+    expect(c).toBeLessThan(0.4);
   });
 });

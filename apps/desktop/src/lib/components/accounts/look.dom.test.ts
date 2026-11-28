@@ -53,7 +53,7 @@ describe('the look of an account', () => {
     await click('[data-link-look] [data-glyph-tile="rocket"]');
     await click(colour('[data-link-look]', 'Magenta'));
     expect(link.look).toEqual({ color: AVATAR_COLORS[4], glyph: 'rocket' });
-    expect(mark('[data-link-look] [data-glyph-tile="rocket"]').style.cssText).toContain('--mark-dark');
+    expect(mark('[data-link-look] [data-glyph-tile="rocket"]').style.cssText).toContain('--fill-from');
 
     const before = new Set(accounts.live.map((v) => v.profile.id));
     await click('[data-link-sign-in]');
