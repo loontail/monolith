@@ -111,7 +111,7 @@
 
 <div
   class="relative grid h-full min-h-0 grid-rows-[auto_1fr]"
-  style:--compare-a="{share / 10}%"
+  style="--compare-a: {share / 10}%"
   bind:clientWidth={across}
   data-compare-view
 >
