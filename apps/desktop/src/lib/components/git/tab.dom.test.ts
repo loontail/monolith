@@ -77,6 +77,50 @@ describe('Esc', () => {
   });
 });
 
+describe('several commits', () => {
+  it('are selected by Ctrl+click, Shift+click and Shift+arrows, and Esc keeps the one the keys are at', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const rows = () => all('[data-git-rows] [data-git-row]');
+    const row = (text: string) => {
+      const found = rows().find((r) => r.textContent?.includes(text));
+      if (!found) throw new Error(`no row ${text}`);
+      return found;
+    };
+    const id = (text: string) => row(text).dataset.gitRow ?? '';
+    const click = async (text: string, more: MouseEventInit = {}) => {
+      row(text).dispatchEvent(new MouseEvent('click', { bubbles: true, ...more }));
+      await settle();
+    };
+    const selected = () => rows().filter((r) => r.getAttribute('aria-selected') === 'true');
+    const [clamp, resize, hunk] = ['Clamp terminal', 'Add a resize test', 'Stage by hunk'];
+
+    await click(clamp);
+    await click(resize, { ctrlKey: true });
+    expect(repo.selection).toMatchObject({ kind: 'commits', ids: [id(clamp), id(resize)], id: id(resize) });
+    // The stash between them is no commit of several.
+    expect(selected().map((r) => r.dataset.gitRow)).toEqual([id(clamp), id(resize)]);
+    expect($('[data-git-rows]').getAttribute('aria-multiselectable')).toBe('true');
+
+    // From the one Ctrl+click took in.
+    await click(hunk, { shiftKey: true });
+    expect(repo.selection).toMatchObject({ kind: 'commits', ids: [id(resize), id(hunk)], anchor: id(resize) });
+    $('[data-git-rows]').focus();
+    await press('ArrowDown', { shiftKey: true });
+    expect(repo.selection.kind === 'commits' && repo.selection.ids.length).toBe(3);
+    await press('ArrowUp', { shiftKey: true });
+    await press('ArrowUp', { shiftKey: true });
+    expect(repo.selection).toEqual({ kind: 'commit', id: id(resize) });
+
+    await click(clamp, { ctrlKey: true });
+    expect(repo.back()).toBe(true);
+    expect(repo.selection).toEqual({ kind: 'commit', id: id(clamp) });
+    stop();
+  });
+});
+
 describe('the commit block', () => {
   it('stays at the foot of a tall column and scrolls with the files of a short one', async () => {
     const tall = await measured(800);
