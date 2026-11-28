@@ -77,6 +77,7 @@ describe('the account menu of a chat', () => {
   it('leads from the card to the account’s page in Settings', async () => {
     await world('');
     await openChip(CHAT.limit);
+    expect($('[data-overlay="menu"] [data-account-card] svg.lucide-settings')).not.toBeNull();
     await click('[data-overlay="menu"] [data-account-card]');
     await until(() => ui.settings.open);
     expect(ui.settings.section).toBe('aiAccounts');
@@ -113,6 +114,18 @@ describe('the account menu of a chat', () => {
     expect(work.querySelector('[data-account-word]')?.classList.contains('text-attention')).toBe(true);
     expect(text(work)).toMatch(/New chat with a summary$/u);
     expect(text(row('Claude Client'))).toContain('New chat with a summary');
+  });
+
+  it('shows a removed account’s card, which leads nowhere: it has no page in Settings', async () => {
+    await world(',acc-removed');
+    await openChip(CHAT.done);
+    const card = $('[data-overlay="menu"] [data-account-card]');
+    expect(card.getAttribute('aria-disabled')).toBe('true');
+    expect(card.hasAttribute('aria-description')).toBe(false);
+    expect(card.querySelector('svg.lucide-settings')).toBeNull();
+    await click(card);
+    await settle();
+    expect(ui.settings.open).toBe(false);
   });
 });
 

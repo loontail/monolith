@@ -601,18 +601,26 @@ export interface MenuAddProps {
   children: Snippet;
 }
 
-export interface MenuCardProps {
-  /** Where choosing it goes: "Account settings". */
-  label: string;
-  /** Its sign, in the corner. */
-  icon: IconComponent;
-  onselect: () => void;
+interface MenuCardLook {
   /** The picture and the lines beside it. */
   head: Snippet;
   /** What stands under them. */
   children?: Snippet;
   [key: `data-${string}`]: unknown;
 }
+
+/** Where a card leads, or (all three left out) nowhere: it only shows. */
+export type MenuCardLead =
+  | {
+      /** Where choosing it goes: "Account settings". */
+      label: string;
+      /** Its sign, in the corner. */
+      icon: IconComponent;
+      onselect: () => void;
+    }
+  | { label?: undefined; icon?: undefined; onselect?: undefined };
+
+export type MenuCardProps = MenuCardLook & MenuCardLead;
 
 export interface MenuEmptyProps {
   /** "Nothing to choose" */

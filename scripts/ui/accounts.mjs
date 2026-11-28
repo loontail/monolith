@@ -632,6 +632,17 @@ export const scenes = {
             (row) => row.textContent?.trim() === 'Link an AI account',
           ) || 'it is not',
         );
+        // It has no page in Settings: the card has no gear and leads nowhere.
+        await expectThat(page, 'the card has no gear', () =>
+          document.querySelector('[data-account-card] svg.lucide-settings') === null || 'it has one',
+        );
+        await page.locator('[data-account-card]').click({ force: true });
+        await pause(page, 400);
+        await expectThat(page, 'Settings stays closed', () =>
+          document.querySelector('[data-settings]') === null || 'it opened',
+        );
+        await page.keyboard.press('Escape');
+        await openChip(page);
       }),
     ]),
   ),

@@ -2,10 +2,11 @@
   // The chat's own account at the head of its menu: who answers, its plan and e-mail where they are
   // known, and how much of its own limits is used, with when each resets. Only this account's figures
   // stand here; the other accounts' rows say a word at most, so the menu never compares what is left
-  // (hard constraint 5). Choosing the card opens the account's page in Settings.
+  // (hard constraint 5). Choosing the card opens the account's page in Settings; a removed account
+  // has no page there, and its card only shows.
   import { cardWindows, LOW } from '$lib/accounts/limits';
   import { conditionOf } from '$lib/accounts/state.svelte';
-  import { fullText, Menu, ProgressBar, Spinner } from '$lib/components/ui';
+  import { fullText, Menu, ProgressBar, Spinner, type MenuCardLead } from '$lib/components/ui';
   import { Settings } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -28,14 +29,18 @@
   let about = $derived([view.plan?.label, view.email].filter((part) => part).join(' · '));
   let record = $derived(state === null ? limits.of(view.profile.id) : null);
   let windows = $derived(record ? cardWindows(record, limits.now, t) : []);
+  let lead = $derived<MenuCardLead>(
+    view.removed
+      ? {}
+      : {
+          label: t('account.settings'),
+          icon: Settings,
+          onselect: () => ui.openSettings('aiAccounts', { account: view.profile.id }),
+        },
+  );
 </script>
 
-<Menu.Card
-  label={t('account.settings')}
-  icon={Settings}
-  onselect={() => ui.openSettings('aiAccounts', { account: view.profile.id })}
-  data-account-card={view.profile.id}
->
+<Menu.Card {...lead} data-account-card={view.profile.id}>
   {#snippet head()}
     <AccountMark account={view} size={34} />
     <span class="grid min-w-0 flex-1">
