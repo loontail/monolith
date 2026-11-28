@@ -124,6 +124,13 @@
 
   const rows = () => [...(lists?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
   const button = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>('button');
+  /**
+   * The buttons a focus that moves keeps to, by their place: the row's own and its action. Edit, which
+   * only some rows have and only the pointed-at or focused one shows, is not counted.
+   */
+  const stops = (row: Element | undefined): HTMLElement[] => [
+    ...(row?.querySelectorAll<HTMLElement>('button:not([data-row-extra])') ?? []),
+  ];
 
   /**
    * Runs a move of rows. The focus on a row, or on its button, goes to the row that takes its place in
@@ -133,15 +140,14 @@
     const on = document.activeElement;
     const row = on instanceof HTMLElement ? on.closest<HTMLElement>('[data-file-row]') : null;
     const at = row ? rows().indexOf(row) : -1;
-    const which =
-      row && on instanceof HTMLElement ? [...row.querySelectorAll<HTMLElement>('button')].indexOf(on) : -1;
+    const which = row && on instanceof HTMLElement ? stops(row).indexOf(on) : -1;
     run();
     if (at < 0) return;
     await tick();
     if (on instanceof HTMLElement && on.isConnected && lists?.contains(on)) return;
     const left = rows();
     const next = left[Math.min(at, left.length - 1)];
-    const buttons = [...(next?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const buttons = stops(next);
     (buttons[which] ?? buttons[0])?.focus();
   }
 
@@ -170,7 +176,7 @@
 
   /** The focus on a drawn row's button, without scrolling the pane. */
   function focusRow(row: HTMLElement | undefined, which: number): boolean {
-    const buttons = [...(row?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const buttons = stops(row);
     const to = buttons[which] ?? buttons[0];
     to?.focus({ preventScroll: true });
     return to !== undefined;
@@ -273,7 +279,7 @@
     if (!on) return;
     const all = rows();
     for (const row of all) for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
-    const which = [...on.querySelectorAll('button')].indexOf(event.target as HTMLButtonElement);
+    const which = stops(on).indexOf(event.target as HTMLElement);
     const key = on.dataset.fileRow ?? '';
     held = { el: event.target as Element, key, at: all.indexOf(on), which: Math.max(0, which), away: false };
   }

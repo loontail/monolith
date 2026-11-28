@@ -31,11 +31,13 @@
   }: FileRowProps = $props();
 
   /**
-   * The extra action takes its room only while the pointer is on the row: the counts stay at the end
-   * otherwise. The keys reach what it does through the row's menu.
+   * The extra action takes its room only while the pointer is on the row or the row holds the focus
+   * (Tab reaches it then): the counts stay at the end otherwise.
    */
   const revealed = (shown: 'flex' | 'inline-grid'): string =>
-    shown === 'flex' ? 'hidden shrink-0 group-hover/row:flex' : 'hidden shrink-0 group-hover/row:inline-grid';
+    shown === 'flex'
+      ? 'hidden shrink-0 group-focus-within/row:flex group-hover/row:flex'
+      : 'hidden shrink-0 group-focus-within/row:inline-grid group-hover/row:inline-grid';
 </script>
 
 {#snippet open()}
