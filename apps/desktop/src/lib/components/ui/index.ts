@@ -36,6 +36,7 @@ export { default as Tip } from './Tip.svelte';
 export const Tooltip = { Provider: TooltipProvider };
 
 export { default as AccountAvatar } from './AccountAvatar.svelte';
+export { default as AvatarRing } from './AvatarRing.svelte';
 export { default as BrandMark } from './BrandMark.svelte';
 export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';

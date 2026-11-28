@@ -182,6 +182,8 @@ export interface ChipsProps<V extends string> extends Root {
 export interface ChipButtonProps extends RootButton {
   /** Its words. */
   label: string;
+  /** After the words, 12 px: a chevron where it opens a menu, which it shows on while open. */
+  trailing?: IconComponent;
 }
 
 export interface ChipToggleProps extends RootButton {
@@ -376,6 +378,17 @@ export interface AccountAvatarProps extends Root {
   label?: string;
 }
 
+/** What the ring around an avatar says: a chat's mark, a draft's dashes, or nothing. */
+export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'result' | 'failed' | 'draft';
+
+export interface AvatarRingProps extends Root {
+  state?: AvatarRingState;
+  /** Without it the ring is decoration: what carries it says what it means. */
+  label?: string;
+  /** The avatar, 16 px. */
+  children: Snippet;
+}
+
 export interface ProfileRingProps extends Root {
   initials: string;
   color: string;
@@ -442,6 +455,10 @@ export interface ProgressBarProps extends Root {
 export interface TabCloseProps extends Omit<Root, 'onclick' | 'onclose' | 'aria-hidden'> {
   /** The mark was pressed; the tab does not hear it. */
   onclose: (event: MouseEvent) => void;
+  /** `sm`: 18 px with a 12 px cross, on an underlined tab. */
+  size?: 'md' | 'sm';
+  /** Unsaved edits: a dot stands in the cross's place until the pointer is over the tab (`group/tab`). */
+  dirty?: boolean;
 }
 
 export interface TagProps extends Root {
@@ -537,6 +554,8 @@ export interface MenuItemProps {
   keys?: string;
   /** It leads to a next step. */
   more?: boolean;
+  /** What it stands for has unsaved edits: a dot at its end, which its name says too. */
+  unsaved?: boolean;
   danger?: boolean;
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
