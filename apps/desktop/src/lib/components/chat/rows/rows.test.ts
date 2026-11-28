@@ -1,8 +1,8 @@
 // The transcript's rows as markup (rendered on the server, no browser): the live line with the
 // turn's clock, and a retry's without it; a step that waits, a provisional "Writing" step, a denied
 // step with its reason and hidden characters, an edit group, the steps on their line (signs, times,
-// exit codes, thoughts, the opened command), the lines that ask approvals again, a withdrawn answer,
-// the foot, and a fresh view per chat. The clocks read a still time.
+// exit codes, thoughts, the opened command, a skill's words in a card), the lines that ask approvals
+// again, a withdrawn answer, the foot, and a fresh view per chat. The clocks read a still time.
 
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -382,6 +382,24 @@ describe('the steps on their line', () => {
     expect(html.match(/rounded-md border/gu)).toHaveLength(1);
     expect(html).toContain('surface-card');
     expect(html).not.toContain('surface-detail');
+  });
+
+  it('in a card, a skill that said something and ran nothing shows only what it said', () => {
+    const t = timeline(
+      ev('toolCallStarted', { toolUseId: 's1', name: 'Skill', kind: 'skill', input: { skill: 'review' } }),
+      ev(
+        'agentText',
+        { messageId: 'm2', blockIndex: 0, text: 'Reviewing', parentToolUseId: 's1' },
+        { kind: { type: 'agentText' } as SessionEvent['kind'] },
+      ),
+      ev('toolCallFinished', { toolUseId: 's1', result: { text: 'ok', truncated: false, bytes: 2 } }),
+    );
+    const html = render(StepDetails, { props: { step: call(t.get('s1') as ToolItem), cwd: null } }).body;
+    expect(html).toContain('data-inside');
+    expect(textOf(html)).toContain('Reviewing');
+    // No strip for steps it has not, and no divider under its one part.
+    expect(html).not.toContain('data-inside-steps');
+    expect(html).not.toContain('border-b');
   });
 });
 

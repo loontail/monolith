@@ -200,25 +200,31 @@
   {/if}
 
   {#if inside.length > 0 || texts.length > 0}
-    <!-- Its own steps stand on a line of their own, under what it said. -->
-    <div class={rail ? 'grid' : 'overflow-hidden rounded-md border border-line surface-card'} data-inside>
+    <!-- Its own steps stand on a line of their own, under what it said; in a card, what it said and
+         its steps are the card's parts, a divider between each two. -->
+    <div
+      class={rail ? 'grid' : 'overflow-hidden rounded-md border border-line surface-card [&>*+*]:border-t'}
+      data-inside
+    >
       {#each texts as text (text.key)}
-        <div class={['text-row', rail ? 'pb-1' : 'border-b border-line px-[13px] py-[9px]']}>
+        <div class={['text-row', rail ? 'pb-1' : 'px-[13px] py-[9px]']}>
           <Markdown blocks={text.blocks} class="md-muted" />
         </div>
       {/each}
-      <div class={rail ? '' : 'px-[13px] py-1'}>
-        {#each inside as s, i (s.key)}
-          <StepRow
-            step={s}
-            {cwd}
-            first={i === 0}
-            last={i === inside.length - 1}
-            open={opened[s.key] === true}
-            onToggle={() => (opened = { ...opened, [s.key]: opened[s.key] !== true })}
-          />
-        {/each}
-      </div>
+      {#if inside.length > 0}
+        <div class={rail ? '' : 'px-[13px] py-1'} data-inside-steps>
+          {#each inside as s, i (s.key)}
+            <StepRow
+              step={s}
+              {cwd}
+              first={i === 0}
+              last={i === inside.length - 1}
+              open={opened[s.key] === true}
+              onToggle={() => (opened = { ...opened, [s.key]: opened[s.key] !== true })}
+            />
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 
