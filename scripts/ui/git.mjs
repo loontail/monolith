@@ -695,12 +695,12 @@ export const scenes = {
     await pause(page, 400);
   }),
   'git-branch-here': tab('', async (page) => {
-    await row(page, 2).click();
+    await row(page, 3).click();
     await page.getByRole('button', { name: 'Branch here' }).click();
     await pause(page, 400);
   }),
   'git-pick-onto': tab('', async (page) => {
-    await row(page, 2).click();
+    await row(page, 3).click();
     await page.getByRole('button', { name: 'Cherry-pick' }).click();
     await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
@@ -866,7 +866,7 @@ export const scenes = {
     await choose(page, 'Drop');
   }),
   'git-dialog-tag': tab('', async (page) => {
-    await menuOf(page, row(page, 2));
+    await menuOf(page, row(page, 3));
     await choose(page, 'Tag here');
   }),
   'git-dialog-delete-tag': tab('', async (page) => {
