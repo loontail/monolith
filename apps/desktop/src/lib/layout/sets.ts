@@ -293,13 +293,75 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 /**
  * The sets read back from the layout's record (`SETS_KEY`). A set of a project that is gone is left
  * out; when it was on screen, New chat of the composer's project is. A record of an earlier version,
- * one set per chat, is read once into one set per project: `migrate`.
+ * one strip or one set per chat, is read once into one set per project: `migrate`. Either way every
+ * tab comes back among its own project's tabs (`ownSets`).
  */
 export function restoreSets(raw: unknown, known: SetsKnown): TabSets {
   const value = record(raw) ?? {};
   const kept = record(value[SETS_KEY]);
   const k: SetsKnown = { ...known, chats: [...known.chats], projects: [...known.projects] };
-  return kept ? readSets(kept, k) : migrate(value, k);
+  const sets = kept ? readSets(kept, k) : migrate(value, k);
+  const projects = new Set(k.projects);
+  const ownerOf = (tab: TabRef): ProjectId | null => {
+    const scope = tab.target?.scope;
+    const id =
+      tab.projectId ??
+      (scope?.kind === 'chat' ? k.projectOf(scope.id) : null) ??
+      (tab.chatId ? k.projectOf(tab.chatId) : null);
+    return id !== null && projects.has(id) ? id : null;
+  };
+  const [shown = sets.shown, ...parked] = ownSets(setsOf(sets), ownerOf);
+  return { ...sets, shown, parked };
+}
+
+/**
+ * Each tab in its own project's set: a tab of another project the app knows (`ownerOf`) leaves the
+ * set it is in, open or closed, for that project's, behind the tabs there; a project that has no set
+ * gets one, with its New chat, after the others. A tab of no project (a page) stays where it is. A
+ * set whose tab on screen left shows its most recent one that stayed.
+ */
+export function ownSets(list: readonly Strip[], ownerOf: (tab: TabRef) => ProjectId | null): Strip[] {
+  const out = [...list];
+  const moved = new Map<ProjectId, Strip>();
+  list.forEach((s, i) => {
+    const away = (t: TabRef): ProjectId | null => {
+      const owner = ownerOf(t);
+      return owner !== null && owner !== s.projectId ? owner : null;
+    };
+    const leaving = [...s.open, ...s.closed].filter((t) => away(t) !== null);
+    if (leaving.length === 0) return;
+    const gone = new Set(leaving.map((t) => t.id));
+    const recent = s.recent.filter((id) => !gone.has(id));
+    const active = gone.has(s.active) ? (recent[0] ?? headId(s)) : s.active;
+    out[i] = {
+      ...s,
+      open: s.open.filter((t) => !gone.has(t.id)),
+      closed: s.closed.filter((t) => !gone.has(t.id)),
+      active,
+      back: s.back !== null && gone.has(s.back) ? null : s.back,
+      recent: [active, ...recent.filter((id) => id !== active)],
+    };
+    for (const owner of new Set(leaving.map((t) => away(t) as ProjectId))) {
+      const mine = (t: TabRef) => away(t) === owner;
+      const as = (t: TabRef): TabRef => (t.projectId === null ? { ...t, projectId: owner } : t);
+      const open = s.open.filter(mine).map(as);
+      const ids = new Set(open.map((t) => t.id));
+      const piece: Strip = {
+        ...emptyStrip(owner),
+        open,
+        recent: [...new Set([NEW_TAB, ...s.recent.filter((id) => ids.has(id)), ...ids])],
+        closed: s.closed.filter(mine).map(as),
+      };
+      const there = moved.get(owner);
+      moved.set(owner, there ? mergeSets(there, piece) : piece);
+    }
+  });
+  for (const [owner, piece] of moved) {
+    const at = out.findIndex((s) => s.projectId === owner);
+    if (at < 0) out.push(piece);
+    else out[at] = mergeSets(out[at] as Strip, piece);
+  }
+  return out;
 }
 
 function readSets(kept: Raw, known: SetsKnown): TabSets {
