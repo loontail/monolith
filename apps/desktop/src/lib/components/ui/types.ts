@@ -1045,6 +1045,8 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   busy?: boolean;
   /** In the list that opens where the page is too narrow for both: a menu's row, checked if chosen. */
   menu?: boolean;
+  /** With `menu` and `add`: a line over it, between it and the rows before it (none where it is alone). */
+  line?: boolean;
 }
 
 export interface TreeRowProps extends Plain {

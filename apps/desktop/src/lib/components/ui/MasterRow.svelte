@@ -2,8 +2,8 @@
   // A thing of a list whose page stands beside it (accounts, Git profiles, projects), or with `add`
   // the row that makes another one. With `menu` it is a row of the list that opens over a page too
   // narrow for both, drawn as every menu's row: inside the panel, the chosen one checked at the
-  // right, lit by its ground alone under the pointer and under the keys; the row that adds stands
-  // under a line, muted until it is lit.
+  // right, lit by its ground alone under the pointer and under the keys; the row that adds is muted
+  // until it is lit, under a line where rows stand before it (`line`).
   import { cn } from '$lib/utils';
   import { Check, Plus } from './icons';
   import { menuLine, menuLines, menuSecond, rowBox } from './menu/look';
@@ -25,6 +25,7 @@
     add = false,
     busy = false,
     menu = false,
+    line = false,
     tone = 'nav',
     class: className,
     ...rest
@@ -34,7 +35,7 @@
   const MENU_TONE = { nav: 'text-fg', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
 </script>
 
-{#if menu && add}<div class={menuLine} aria-hidden="true"></div>{/if}
+{#if menu && add && line}<div class={menuLine} aria-hidden="true"></div>{/if}
 <Pressable
   inset={!menu}
   {busy}
@@ -57,7 +58,7 @@
   {...rest}
 >
   {#if add}
-    <!-- The plus is muted, its words are the list's (2.1); in a menu the row is muted as a whole. -->
+    <!-- The plus is muted, its words are the list's; in a menu the row is muted as a whole. -->
     <span class={cn('grid shrink-0 place-items-center', menu ? 'size-4' : 'size-[18px] text-muted')}>
       {#if busy}<Spinner />{:else}<Plus size={menu ? 16 : 18} />{/if}
     </span>

@@ -361,10 +361,12 @@ describe('a place', () => {
     expect(row).toContain('keys:focus-visible:bg-hover');
     expect(chosen).toContain('lucide-check');
     expect(show(MasterRow, { label: 'atlas', menu: true, onclick: nothing })).not.toContain('lucide-check');
-    // The row that adds stands under a line of its own.
-    const add = show(MasterRow, { add: true, menu: true, label: 'Add project', onclick: nothing });
+    // The row that adds stands under a line of its own where rows stand before it.
+    const add = show(MasterRow, { add: true, menu: true, line: true, label: 'Add project', onclick: nothing });
     expect(add.indexOf('aria-hidden="true"')).toBeLessThan(add.indexOf('<button'));
     expect(classes(add, '<button')).toContain('text-muted');
+    const alone = show(MasterRow, { add: true, menu: true, label: 'Link account', onclick: nothing });
+    expect(alone.slice(0, alone.indexOf('<button'))).not.toContain('aria-hidden="true"');
   });
 
   it('of a menu: a list as high as some of them ends at the foot of the last', () => {

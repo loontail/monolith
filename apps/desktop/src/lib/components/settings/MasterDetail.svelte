@@ -155,6 +155,7 @@
     <MasterRow
       add
       {menu}
+      line={items.length > 0}
       label={add.label}
       busy={add.busy ?? false}
       data-master-add
