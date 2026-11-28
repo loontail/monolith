@@ -1291,7 +1291,8 @@ export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#
 /* Types */
 /**
  *  Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
- *  or removed, or its plan or expiry became known: the UI reads the accounts again.
+ *  or removed, or its plan, expiry, e-mail or organization became known: the UI reads the
+ *  accounts again.
  */
 export type AccountChanged = {
 	profileId: ProfileId,
@@ -6728,8 +6729,8 @@ export type ProfileView_Deserialize = {
 	 */
 	continueTo: ProfileId[],
 	/**
-	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
-	 *  never stored.
+	 *  The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+	 *  `auth status`), while it is signed in; never stored. None while no output named it.
 	 */
 	email?: string | null,
 	/**  Its organization's name, likewise. */
@@ -6773,8 +6774,8 @@ export type ProfileView_Serialize = {
 	 */
 	continueTo: ProfileId[],
 	/**
-	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
-	 *  never stored.
+	 *  The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+	 *  `auth status`), while it is signed in; never stored. None while no output named it.
 	 */
 	email: string | null,
 	/**  Its organization's name, likewise. */

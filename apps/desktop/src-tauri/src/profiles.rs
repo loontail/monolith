@@ -108,8 +108,8 @@ pub struct ProfileView {
     /// An organization's account: the accounts its chats may continue in (the user's switches);
     /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
-    /// The account's e-mail as `auth status` reported it in this run, while it is signed in;
-    /// never stored.
+    /// The account's e-mail as the CLI named it in this run (a chat's `initialize`, or
+    /// `auth status`), while it is signed in; never stored. None while no output named it.
     pub email: Option<String>,
     /// Its organization's name, likewise.
     pub organization: Option<String>,

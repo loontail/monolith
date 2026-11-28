@@ -182,8 +182,9 @@ pub fn models(v: Option<&Value>) -> Vec<Value> {
 
 /// The plan of the signed-in account, from the `initialize` response's `account`
 /// (`subscriptionType`): the plain word, or the display name 2.1.331 sends there,
-/// as that word ([`plan_of`]). Nothing else of `account` is read here: it can
-/// carry the e-mail and the organization's name, which Monolith never keeps (hard constraint 2).
+/// as that word ([`plan_of`]). Nothing else of `account` is read here: its e-mail and its
+/// organization's name go only to the account's facts in memory (`crate::facts`), never into
+/// an event.
 pub fn account_plan(account: Option<&Value>) -> Option<String> {
     plan_of(account?.get("subscriptionType")?.as_str()?)
 }
