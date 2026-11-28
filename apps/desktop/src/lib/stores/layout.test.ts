@@ -10,6 +10,7 @@ import {
   LAYOUT_KEY,
   LayoutStore,
   PANEL_WIDTH,
+  PANES,
   SAVE_MS,
   type TabInput,
 } from './layout.svelte';
@@ -632,6 +633,27 @@ describe('storage', () => {
     expect(store.panelWidth).toBe(PANEL_WIDTH.min);
   });
 
+  it('keeps the widths the user gave the parts of views, in their bounds, until one is put back', () => {
+    const storage = memory();
+    const { store } = make(storage);
+    expect(store.paneWidth('gitRefs')).toBeNull();
+    store.setPaneWidth('gitRefs', 300.4);
+    store.setPaneWidth('gitColumn', 9000);
+    expect([store.paneWidth('gitRefs'), store.paneWidth('gitColumn')]).toEqual([300, PANES.gitColumn.max]);
+    store.setPaneWidth('gitColumn', 1);
+    expect(store.paneWidth('gitColumn')).toBe(PANES.gitColumn.min);
+    store.setPaneWidth('gitColumn', null);
+    store.flush();
+    const again = new LayoutStore({ storage });
+    expect(again.panes).toEqual({ gitRefs: 300 });
+    // What is not a part, or not a width, is left out; what is out of bounds comes back in them.
+    const junk = '{"panes":{"gitRefs":"wide","gitColumn":20,"todos":300}}';
+    expect(make(memory({ [LAYOUT_KEY]: junk })).store.panes).toEqual({ gitColumn: PANES.gitColumn.min });
+    expect(make(memory({ [LAYOUT_KEY]: '{"panes":[300]}' })).store.panes).toEqual({});
+    again.forget();
+    expect(again.panes).toEqual({});
+  });
+
   it('works without storage, and without a storage that answers', () => {
     const store = new LayoutStore({ storage: null });
     store.restore(APP);
@@ -662,6 +684,7 @@ describe('storage', () => {
     store.openPanel('context', { tab: 'usage' });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
+    store.setPaneWidth('gitRefs', 300);
     store.toggleTerminal();
     store.setSplit(true);
     store.flush();
@@ -681,6 +704,7 @@ describe('storage', () => {
       focus: s.panelFocus('context'),
       width: s.panelWidth,
       terminal: [s.terminalOpen, s.terminalHeight],
+      panes: s.panes,
       split: s.split,
       context: s.context,
     });

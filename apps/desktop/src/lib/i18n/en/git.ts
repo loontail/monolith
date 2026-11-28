@@ -176,6 +176,8 @@ export const git = area(['git.'], {
   'git.ref.stashes': 'Stashes',
   'git.ref.tags': 'Tags',
   'git.ref.list': 'Branches, worktrees, stashes and tags',
+  'git.ref.width': 'Width of the refs',
+  'git.column.width': 'Width of the commit column',
   'git.ref.gone': 'gone',
   'git.ref.ahead': 'Something to push',
   'git.ref.behind': 'Something to pull',

@@ -12,7 +12,7 @@
 </script>
 
 <div
-  class="flex min-h-0 w-[364px] shrink-0 flex-col border-l border-line surface-ground @max-[1100px]/content:w-80 @max-[700px]/content:w-[300px] @max-[560px]/content:h-[45%] @max-[560px]/content:w-full @max-[560px]/content:border-t @max-[560px]/content:border-l-0"
+  class="flex min-h-0 w-(--git-column,364px) shrink-0 flex-col border-l border-line surface-ground @max-[560px]/content:h-[45%] @max-[560px]/content:w-full @max-[560px]/content:border-t @max-[560px]/content:border-l-0"
   data-measure="git-commits"
   data-git-column
 >

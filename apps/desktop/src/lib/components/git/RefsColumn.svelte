@@ -200,7 +200,7 @@
 </script>
 
 <div
-  class="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[1100px]/content:w-[200px] @max-[860px]/content:hidden"
+  class="flex w-(--git-refs,228px) shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
 >

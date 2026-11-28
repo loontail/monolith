@@ -1,5 +1,6 @@
 // The window's layout: the one tab strip, the side
-// bar, the right panel, the terminal's height and the page beside the chat. A per-window
+// bar, the right panel, the terminal's height, the page beside the chat and the widths the user gave
+// the parts of views (`PANES`). A per-window
 // convenience kept in the webview's storage as one record, never a setting and never sent
 // anywhere. Opening a tab never writes to a chat (hard constraint 4).
 //
@@ -74,6 +75,24 @@ export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 export const TERMINAL_SHARE = 0.6;
 export const DEFAULT_CONTEXT: ContextLayout = { tab: 'loaded', open: ['mcp', 'skills', 'hooks'] };
 
+/** The least and most width of a part of a view, and the one a double click on its edge puts back. */
+export interface PaneBounds {
+  readonly min: number;
+  readonly max: number;
+  readonly default: number;
+}
+
+/**
+ * The parts of views whose edge the user moves: the Git tab's refs and its commit column. A part
+ * never moved has no width here and takes the one its view gives it.
+ */
+export const PANES = {
+  gitRefs: { min: 160, max: 480, default: 228 },
+  gitColumn: { min: 280, max: 720, default: 364 },
+} as const satisfies Record<string, PaneBounds>;
+export type PaneId = keyof typeof PANES;
+const PANE_IDS = Object.keys(PANES) as PaneId[];
+
 /** The one record. */
 export const LAYOUT_KEY = 'monolith.layout';
 /** Changes are written together this long after the last one. */
@@ -125,6 +144,8 @@ export class LayoutStore {
   /** "Beside the chat" is wanted; it shows on a browser tab (`beside`). */
   split = $state(false);
   context = $state.raw<ContextLayout>(DEFAULT_CONTEXT);
+  /** The widths the user gave the parts of views. */
+  panes = $state.raw<Partial<Record<PaneId, number>>>({});
   /** The content column's width: the centre reports it; until then nothing shows beside. */
   contentWidth = $state(0);
 
@@ -488,6 +509,23 @@ export class LayoutStore {
     if (save) this.#save();
   }
 
+  /** The width the user gave a part of a view; null: never moved, or put back. */
+  paneWidth(id: PaneId): number | null {
+    return this.panes[id] ?? null;
+  }
+
+  /** Within its bounds; null: the width its view gives it again. */
+  setPaneWidth(id: PaneId, width: number | null, save = true): void {
+    const { min, max } = PANES[id];
+    const others = Object.entries(this.panes).filter(([key]) => key !== id);
+    this.panes = Object.fromEntries(
+      width === null || !Number.isFinite(width)
+        ? others
+        : [...others, [id, clamp(Math.round(width), min, max)]],
+    );
+    if (save) this.#save();
+  }
+
   setContext(patch: Partial<ContextLayout>): void {
     this.context = { ...this.context, ...patch };
     this.#save();
@@ -543,6 +581,15 @@ export class LayoutStore {
     if (width !== null) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
     const height = size(raw.terminalHeight);
     if (height !== null) this.terminalHeight = Math.max(TERMINAL_HEIGHT.min, height);
+    const panes = raw.panes as Raw | null | undefined;
+    if (panes && typeof panes === 'object' && !Array.isArray(panes)) {
+      const kept: Partial<Record<PaneId, number>> = {};
+      for (const id of PANE_IDS) {
+        const width = size(panes[id]);
+        if (width !== null) kept[id] = clamp(Math.round(width), PANES[id].min, PANES[id].max);
+      }
+      this.panes = kept;
+    }
     this.split = raw.split === true;
     if (typeof raw.projectId === 'string') this.#lastProject = raw.projectId;
     const context = raw.context as Raw | null | undefined;
@@ -615,6 +662,7 @@ export class LayoutStore {
     this.panelWidth = PANEL_WIDTH.default;
     this.terminalOpen = false;
     this.terminalHeight = TERMINAL_HEIGHT.default;
+    this.panes = {};
     this.split = false;
     this.context = DEFAULT_CONTEXT;
     try {
@@ -642,6 +690,7 @@ export class LayoutStore {
       lastPanel: this.lastPanel,
       panelWidth: this.panelWidth,
       terminalHeight: this.terminalHeight,
+      panes: this.panes,
       split: this.split,
       context: this.context,
     };
