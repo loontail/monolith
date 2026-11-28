@@ -1,7 +1,8 @@
-// New chat's project menu: a search that finds no project says so
-// and offers nothing else to Enter; New worktree and Add project stand under one line, New worktree
-// disabled with the reason where the folder has no repository; the worktrees' read shows its loading
-// and its failure with Try again.
+// New chat's plates of where it starts: the project's lists the projects, then where the
+// picked one starts, then New worktree and Add project under one line; a search that finds no
+// project says so and offers nothing else to Enter; the branch's lists only where it starts. New
+// worktree is disabled with the reason where the folder has no repository; the worktrees' read shows
+// its loading and its failure with Try again.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -11,9 +12,29 @@ import ProjectMenu from './ProjectMenu.svelte';
 
 const t = i18n.t;
 const NAMES = ['atlas', 'billing-api', 'cedar', 'docs', 'edge', 'forms', 'gateway', 'hub', 'web-admin'];
-const projects = NAMES.map((name) => ({ id: name, name, missing: false }));
+const projects = NAMES.map((name) => ({ id: name, name, path: `D:\\code\\${name}`, missing: false }));
 const options = () => all('[data-overlay="popover"] [role="option"]');
-const words = () => options().map((o) => o.textContent?.replace(/\s+/gu, ' ').trim());
+/** Each row's first line. */
+const words = () =>
+  options().map((o) => (o.querySelector('.truncate') ?? o).textContent?.replace(/\s+/gu, ' ').trim());
+const checked = () =>
+  options()
+    .filter((o) => o.querySelector('svg.text-fg') !== null)
+    .map((o) => o.dataset.value);
+
+const TREE: Worktree = {
+  id: 'wt1',
+  projectId: 'atlas',
+  path: 'C:\\trees\\resize-clamp',
+  branch: 'monolith/resize-clamp',
+  base: 'main',
+  baseCommit: null,
+  mainCheckout: 'D:\\code\\atlas',
+  subdir: '',
+  ports: null,
+  createdAt: 0,
+  removedAt: null,
+};
 
 function mount(over: Record<string, unknown> = {}) {
   const calls = {
@@ -25,10 +46,12 @@ function mount(over: Record<string, unknown> = {}) {
     open: vi.fn(),
   };
   show(ProjectMenu, {
+    part: 'project',
     projects,
     project: projects[0],
     worktrees: [] as Worktree[],
     worktree: null,
+    head: 'main',
     onproject: calls.project,
     onworktree: calls.worktree,
     onnewworktree: calls.newWorktree,
@@ -49,16 +72,25 @@ async function type(text: string): Promise<void> {
 
 afterEach(cleanup);
 
-describe("New chat's project menu", () => {
-  it('lists the projects, then New worktree and Add project under one line', async () => {
-    const calls = mount();
+describe("New chat's project plate", () => {
+  it('lists the projects, where the picked one starts, then New worktree and Add project under one line', async () => {
+    const calls = mount({ worktrees: [TREE] });
     await click('[data-chip="project"]');
     expect(calls.open).toHaveBeenCalledTimes(1);
-    expect(words()).toEqual([...NAMES, t('home.project.newWorktree'), t('home.project.add')]);
+    expect(words()).toEqual([
+      ...NAMES,
+      'main',
+      'resize-clamp',
+      t('home.project.newWorktree'),
+      t('home.project.add'),
+    ]);
+    expect(checked()).toEqual(['atlas', 'project.folder']);
     const adds = all('[data-overlay="popover"] [data-pick-add]');
     expect(adds.map((a) => a.dataset.value)).toEqual(['project.newWorktree', 'ui.add']);
     // One block, in view while the projects scroll.
     expect(adds[0]?.parentElement).toBe(adds[1]?.parentElement);
+    await click($('[data-overlay="popover"] [data-value="wt1"]'));
+    expect(calls.worktree).toHaveBeenCalledWith('wt1');
   });
 
   it('a search that finds no project says so, and Enter picks nothing', async () => {
@@ -79,22 +111,39 @@ describe("New chat's project menu", () => {
   });
 
   it('New worktree is disabled with the reason where the folder has no repository', async () => {
-    const calls = mount({ newWorktreeWhy: t('git.state.none') });
+    const calls = mount({ head: null, newWorktreeWhy: t('git.state.none') });
     await click('[data-chip="project"]');
+    expect(words()).toContain(t('home.start.folder'));
     const row = $('[data-overlay="popover"] [data-value="project.newWorktree"]');
     expect(row.getAttribute('aria-disabled')).toBe('true');
     expect(row.dataset.tip).toBe(t('git.state.none'));
     await click(row);
     expect(calls.newWorktree).not.toHaveBeenCalled();
   });
+});
 
-  it("shows the worktrees' read under the project: loading, then why it failed with Try again", async () => {
-    const calls = mount({ worktreesState: 'loading' });
-    await click('[data-chip="project"]');
+describe("New chat's branch plate", () => {
+  it('says the branch it starts on and lists only where it starts', async () => {
+    const calls = mount({ part: 'start', worktrees: [TREE], worktree: TREE });
+    expect($('[data-chip="start"]').getAttribute('aria-label')).toBe(
+      t('home.start.chip', { place: 'resize-clamp' }),
+    );
+    await click('[data-chip="start"]');
+    expect(all('[data-overlay="popover"] [role="combobox"]')).toEqual([]);
+    expect(words()).toEqual(['main', 'resize-clamp', t('home.project.newWorktree')]);
+    expect(checked()).toEqual(['wt1']);
+    await click($('[data-overlay="popover"] [data-value="project.folder"]'));
+    expect(calls.worktree).toHaveBeenCalledWith(null);
+    expect(calls.add).not.toHaveBeenCalled();
+  });
+
+  it("shows the worktrees' read: loading, then why it failed with Try again", async () => {
+    const calls = mount({ part: 'start', worktreesState: 'loading' });
+    await click('[data-chip="start"]');
     expect($('[data-overlay="popover"]').textContent).toContain(t('ui.loading'));
     await cleanup();
-    const failed = mount({ worktreesState: { message: 'the registry could not be read' } });
-    await click('[data-chip="project"]');
+    const failed = mount({ part: 'start', worktreesState: { message: 'the registry could not be read' } });
+    await click('[data-chip="start"]');
     expect($('[data-overlay="popover"] [data-pick-failed]').textContent).toContain(
       'the registry could not be read',
     );
