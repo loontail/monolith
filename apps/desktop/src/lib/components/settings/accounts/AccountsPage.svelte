@@ -226,7 +226,7 @@
     {#if view.plan?.kind === 'organization'}<ContinueRules {view} />{/if}
 
     <CardList label={t('mark.glyphs')} labelTone="plain" density="settings" data-settings-group="look">
-      <div class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]">
+      <div class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]" data-setting-row="look">
         <AccountLookPicker
           label={view.profile.label}
           look={{ color: view.profile.color, glyph: view.glyph }}

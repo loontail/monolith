@@ -286,7 +286,7 @@ describe('the index of Search', () => {
     // The cards of AI accounts and Projects: each is on the page of some account or project here.
     const rows = (section: SettingsSection) =>
       index.filter((hit) => hit.section === section && hit.row).map((hit) => hit.row);
-    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'continue-in']);
+    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'continue-in', 'look']);
     expect(rows('projects')).toEqual(['git-profile', 'copy-files', 'run', 'browser-profile', 'trust']);
     // Tools draws its groups for an account.
     const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
