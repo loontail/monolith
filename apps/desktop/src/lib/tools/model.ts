@@ -114,7 +114,7 @@ export function twins(rows: readonly ToolRow[], row: ToolRow): boolean {
 }
 
 /** The account website's page where a connector or a synced skill is switched: a link-out after the
- * whole address is shown (hard constraint 12). */
+ * whole address is shown. */
 export function accountSettingsUrl(row: Pick<ToolRow, 'group'>): string {
   return row.group === 'skill' ? SKILLS_SETTINGS_URL : CONNECTOR_SETTINGS_URL;
 }

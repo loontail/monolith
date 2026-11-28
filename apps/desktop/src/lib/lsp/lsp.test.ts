@@ -52,7 +52,7 @@ function setup(first: LspOverview = overview(language())) {
   return { port, store: new LspStore(() => port) };
 }
 
-describe('language servers: nothing without a click (C12)', () => {
+describe('language servers: nothing without a click', () => {
   it('reading the languages only reads', async () => {
     const { port, store } = setup();
     await Promise.all([store.load(), store.load()]);
