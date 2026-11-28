@@ -93,7 +93,7 @@
         style:border-color={color}
         data-git-node="stash"
       >
-        <Archive size={11} />
+        <Archive size={12} />
       </span>
     {/if}
   </span>

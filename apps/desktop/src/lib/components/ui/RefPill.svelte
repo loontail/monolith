@@ -40,18 +40,18 @@
 <span {...rest} class={cn(look({ kind }), className)} data-ref={kind}>
   {#if places}
     <span class="flex shrink-0 items-center gap-0.5" data-ref-places>
-      {#if kind === 'head'}<Check size={11} />{/if}
-      {#if places.local}{#if kind === 'worktree'}<Folder size={11} />{:else}<Laptop
-            size={11}
+      {#if kind === 'head'}<Check size={12} />{/if}
+      {#if places.local}{#if kind === 'worktree'}<Folder size={12} />{:else}<Laptop
+            size={12}
             data-ref-place="local"
           />{/if}{/if}
       {#each { length: Math.min(CLOUDS, places.remotes) }, i (i)}<Cloud
-          size={11}
+          size={12}
           data-ref-place="remote"
         />{/each}
     </span>
   {:else}
-    <Icon size={11} class="shrink-0" />
+    <Icon size={12} class="shrink-0" />
   {/if}
   <span class="min-w-0 truncate leading-[18px]" use:fullText>{name}</span>
 </span>
