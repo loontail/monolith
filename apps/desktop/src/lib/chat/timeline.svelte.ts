@@ -439,7 +439,10 @@ export interface UsageTotals {
   contextTokens: number | null;
   /** The main model's context window, from the last turn that named it. */
   contextWindow: number | null;
-  /** When `contextTokens` was reported. */
+  /**
+   * When `contextTokens` was reported, or when the context started over (`/clear`, a compaction)
+   * and left it unknown: a context report from before no longer counts.
+   */
   contextAt: number | null;
 }
 
@@ -1172,8 +1175,10 @@ export class ChatTimeline {
       }
       case 'compaction':
         this.compacting = e.phase === 'started';
-        if (e.phase === 'finished' && !e.failed)
+        if (e.phase === 'finished' && !e.failed) {
           this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'compacted'));
+          this.#contextOver(e.ts);
+        }
         break;
       case 'accountMoved': {
         if (this.#lastMove) this.#lastMove.undoable = false;
@@ -1205,7 +1210,10 @@ export class ChatTimeline {
         break;
       case 'init':
         this.#initialized = true;
-        if (e.reset) this.tokens.reset();
+        if (e.reset) {
+          this.tokens.reset();
+          this.#contextOver(e.ts);
+        }
         break;
       case 'contextReport':
         this.contextReport = { report: e.report, at: e.ts };
@@ -1253,6 +1261,14 @@ export class ChatTimeline {
       default:
         break;
     }
+  }
+
+  /**
+   * The context started over: how full the old one was says nothing of the new one, until the next
+   * response or context report tells it. The window stays the model's.
+   */
+  #contextOver(at: number): void {
+    this.usage = { ...this.usage, contextTokens: null, contextAt: at };
   }
 
   /** The process ended in a turn, which has no end of its own. */

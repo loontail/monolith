@@ -8,7 +8,7 @@
   import { textScrollStop } from './scroll';
   import type { CodeBlockProps } from './types';
 
-  let { code, language, runs, oncopy, foot, class: className, ...rest }: CodeBlockProps = $props();
+  let { code, language, runs, oncopy, class: className, ...rest }: CodeBlockProps = $props();
 
   const t = i18n.t;
   const LINE_END = '\n';
@@ -40,5 +40,4 @@
                 class={run.cls}>{run.text}</span
               >{:else}{run.text}{/if}{/each}{/each}{:else}{code}{/if}</code
     ></pre>
-  {@render foot?.()}
 </div>

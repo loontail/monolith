@@ -284,8 +284,18 @@ export const scenes = {
   'composer-split': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,split', (page) =>
     pause(page, 1200),
   ),
-  // A turn runs and the context runs low beside a page: the figure is its percentage, the chips their
-  // icons; Stop and Send stay in the box, at 374 px and in a 360 px column (a composer of 328).
+  // The context figure left of Send, always there once a turn told it: its bar and "42k / 200k";
+  // its tooltip has the figures and the chat's tokens.
+  'composer-context': mock(done(), async (page) => {
+    await pause(page, 900);
+    const meter = page.locator('[data-context-meter]');
+    same('the context figure', (await meter.textContent())?.trim(), '42k / 200k');
+    await meter.hover();
+    await pause(page, 1200);
+  }),
+  // A turn runs and the context runs low beside a page: the figure is the share used only,
+  // the chips their icons; Stop and Send stay in the box, at 374 px and in a 360 px column (a
+  // composer of 328).
   ...Object.fromEntries(
     [
       ['composer-split-context', null],
@@ -301,8 +311,8 @@ export const scenes = {
           same('what leaves the composer', await checkComposer(page), []);
           same(
             'the context figure',
-            (await page.locator('[data-context-left]').textContent())?.trim(),
-            '12%',
+            (await page.locator('[data-context-meter="low"]').textContent())?.trim(),
+            '88%',
           );
         },
       ),

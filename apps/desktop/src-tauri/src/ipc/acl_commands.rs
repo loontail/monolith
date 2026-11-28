@@ -112,10 +112,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "profiles_limits",
     "profiles_limits_refresh",
     "profile_limits_check",
-    // ---- The Context panel (context.rs, extensions.rs, sessions/lifecycle.rs) ----
+    // ---- The Context panel (context.rs, extensions.rs) ----
     "session_context_files",
     "context_open_file",
-    "session_wake",
     "session_extensions_view",
     "session_extensions_choose",
     "session_extensions_reload",

@@ -284,10 +284,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::usage::profiles_limits,
             crate::sessions::usage::profiles_limits_refresh,
             crate::sessions::usage::profile_limits_check,
-            // ---- The Context panel (context.rs, extensions.rs, sessions/lifecycle.rs) ----
+            // ---- The Context panel (context.rs, extensions.rs) ----
             crate::context::session_context_files,
             crate::context::context_open_file,
-            crate::sessions::lifecycle::session_wake,
             crate::extensions::session_extensions_view,
             crate::extensions::session_extensions_choose,
             crate::extensions::session_extensions_reload,

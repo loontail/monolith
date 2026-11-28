@@ -1,13 +1,16 @@
-// "Show all" goes with its own click: the keys go to what it opened, never to the page.
-// A long message, a command's output, a Read's excerpt and a code block of an answer.
+// "Show all" goes with its own click: the keys go to what it opened, never to the page. A long
+// message has one. What the user opened shows whole, without one: a command's output, a Read's
+// excerpt and an edit's diff in a box that scrolls; and so does a code block of an answer, as long
+// as it is.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReadFacts } from '$lib/chat/cards';
+import { DIFF_ROW_CAP } from '$lib/cards/diff';
+import { EXCERPT_LINES, type ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { stepsOf, type WorkItem } from '$lib/chat/steps';
 import { ChatTimeline, UserItem } from '$lib/chat/timeline.svelte';
-import { $, cleanup, click, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import CodeFence from '$lib/components/markdown/CodeFence.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
@@ -80,13 +83,15 @@ describe('Show all', () => {
     expect(at.hasAttribute('data-message')).toBe(true);
     expect(at.textContent).toContain('line 16');
   });
+});
 
-  it('of a command’s output gives the keys to the output', async () => {
+describe('What the user opened shows whole', { timeout: 20_000 }, () => {
+  it('a command’s output, in a box that scrolls and is a tab stop', async () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       [
-        ev('toolCallStarted', { toolUseId: 'c1', name: 'Bash', kind: 'bash', input: { command: 'seq 40' } }),
-        ev('toolCallFinished', { toolUseId: 'c1', result: { text: lines(40) } }),
+        ev('toolCallStarted', { toolUseId: 'c1', name: 'Bash', kind: 'bash', input: { command: 'seq 400' } }),
+        ev('toolCallFinished', { toolUseId: 'c1', result: { text: `${lines(400)}\r\n` } }),
       ]
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
@@ -94,27 +99,83 @@ describe('Show all', () => {
     const work = t.items.filter((i): i is WorkItem => i.kind === 'tool');
     const [step] = stepsOf(work);
     if (!step) throw new Error('no step');
-    // Its first 14 lines fit; all 40 scroll.
-    contentHeight = (el) => ((el.textContent ?? '').split('\n').length > 20 ? 900 : 300);
     mount(StepDetails, { step, cwd: 'C:\\p' });
-    const at = await showAll();
-    expect(at.hasAttribute('data-tool-output')).toBe(true);
-    // Its own focus was for this once; the output that scrolls is a tab stop once it lets go.
-    at.blur();
-    await Promise.resolve();
-    expect(at.getAttribute('tabindex')).toBe('0');
+    await settle();
+    const output = $('[data-tool-output]');
+    expect(output.textContent).toContain('line 1\n');
+    expect(output.textContent?.endsWith('line 400')).toBe(true);
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(output.getAttribute('tabindex')).toBe('0');
   });
 
-  it('of a Read’s excerpt gives the keys to its lines, which stay a tab stop while they scroll', async () => {
-    const text = Array.from({ length: 40 }, (_, i) => `${String(i + 1).padStart(6)}\tlet x${i} = ${i};`).join(
-      '\n',
+  it('a big Write’s diff, its rows piece by piece', async () => {
+    const path = 'C:\\p\\src\\a.rs';
+    const before = 300;
+    const after = 320;
+    const marked = (n: number, mark: string, word: string) =>
+      Array.from({ length: n }, (_, i) => `${mark}${word} ${i + 1}`);
+    const t = new ChatTimeline((run) => run());
+    t.apply(
+      [
+        ev('toolCallStarted', {
+          toolUseId: 'w1',
+          name: 'Write',
+          kind: 'write',
+          input: { file_path: path, content: lines(after, 'new') },
+        }),
+        ev('toolCallFinished', {
+          toolUseId: 'w1',
+          result: { text: `The file ${path} has been updated.` },
+          structured: {
+            v: 1,
+            kind: 'write',
+            tool: 'Write',
+            filePath: path,
+            patch: [
+              {
+                oldStart: 1,
+                oldLines: before,
+                newStart: 1,
+                newLines: after,
+                lines: [...marked(before, '-', 'old'), ...marked(after, '+', 'new')],
+              },
+            ],
+          },
+        }),
+      ]
+        .map(chatEvent)
+        .filter((e): e is ChatEvent => e !== null),
     );
+    const work = t.items.filter((i): i is WorkItem => i.kind === 'tool');
+    const [step] = stepsOf(work);
+    if (!step) throw new Error('no step');
+    mount(StepDetails, { step, cwd: 'C:\\p' });
+    // More rows than a permission card shows before its "Show all" (the first hunk has no head).
+    const rows = before + after;
+    expect(rows).toBeGreaterThan(DIFF_ROW_CAP);
+    // The first opened step loads the diff view.
+    await vi.waitFor(
+      () => expect($('[data-diff-block]').getAttribute('data-diff-block')).toBe(String(rows)),
+      { timeout: 10_000 },
+    );
+    const list = () => $('[data-diff-block] [role="group"] > div');
+    await vi.waitFor(() => expect(list().childElementCount).toBe(rows), { timeout: 10_000 });
+    expect(list().lastElementChild?.textContent).toContain(`new ${after}`);
+    expect(document.body.textContent).not.toContain('Show all');
+  });
+
+  it('a Read’s excerpt, its first lines at once and the rest in the frames after them', async () => {
+    const count = 600;
+    const text = Array.from(
+      { length: count },
+      (_, i) => `${String(i + 1).padStart(6)}\tlet x${i} = ${i};`,
+    ).join('\n');
     const facts: ReadFacts = {
       type: 'text',
       path: null,
       start: 1,
-      lines: 40,
-      total: 40,
+      lines: count,
+      total: count,
       capped: false,
       width: null,
       height: null,
@@ -124,21 +185,20 @@ describe('Show all', () => {
       firstPage: null,
       cells: null,
     };
-    // Its 24 lines fit; all 40 scroll.
-    contentHeight = (el) => (el.childElementCount > 30 ? 900 : 300);
     show(ReadCard, { text, facts, path: 'C:\\p\\src\\a.rs' });
-    const at = await showAll();
-    expect(at.textContent).toContain('let x39');
-    // Its own focus was for this once; the region that scrolls is a tab stop again once it lets go.
-    at.blur();
-    await Promise.resolve();
-    expect(at.getAttribute('tabindex')).toBe('0');
+    const box = $('[data-read-card] [class*="overflow-auto"]');
+    expect(box.childElementCount).toBe(EXCERPT_LINES);
+    await vi.waitFor(() => expect(box.childElementCount).toBe(count), { timeout: 10_000 });
+    expect(box.textContent).toContain(`let x${count - 1}`);
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(box.getAttribute('tabindex')).toBe('0');
   });
 
-  it('of a long code block gives the keys to the code', async () => {
-    show(CodeFence, { lang: 'rust', text: lines(80, 'let') });
-    const at = await showAll();
-    expect(at.tagName).toBe('PRE');
-    expect(at.textContent).toContain('let 80');
+  it('a long code block of an answer, with its copy button', async () => {
+    show(CodeFence, { lang: 'rust', text: lines(400, 'let') });
+    await settle();
+    expect($('.md-code pre').textContent).toContain('let 400');
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(document.querySelector('.md-code [aria-label="Copy"]')).not.toBeNull();
   });
 });

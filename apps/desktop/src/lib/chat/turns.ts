@@ -37,9 +37,13 @@ import type { TurnFile } from './turnFiles';
 /** A text of so many characters is content, not narration: it never folds. */
 export const LONG_TEXT = 800;
 
-/** The space above a row: 0, 0, 8, 14 px. */
-export type Space = 'none' | 'joined' | 'list' | 'block';
-export const SPACE_PX: Readonly<Record<Space, number>> = { none: 0, joined: 0, list: 8, block: 14 };
+/**
+ * The space above a row: none for the first, the steps of opened work joined and their first one
+ * under its line, a block (a message, a text, a line of work) apart from the one before, and a
+ * turn's first message more apart, so each exchange reads as one.
+ */
+export type Space = 'none' | 'joined' | 'list' | 'block' | 'turn';
+export const SPACE_PX: Readonly<Record<Space, number>> = { none: 0, joined: 0, list: 8, block: 18, turn: 28 };
 
 /** What a work line says: the work, or why the CLI began by itself. */
 export type WorkWord = 'worked' | 'thought' | { origin: TurnOrigin };
@@ -468,17 +472,19 @@ function folded(turn: ViewTurn, blocks: readonly Block[], rows: Rows): void {
 /** The rows of one turn. */
 export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   const rows = new Rows(turn, f);
-  for (const item of turn.messages)
+  turn.messages.forEach((item, i) => {
+    const space = i === 0 ? 'turn' : 'block';
     rows.push(
       item.kind === 'user'
-        ? { kind: 'user', key: item.key, space: 'block', item }
-        : { kind: 'injected', key: item.key, space: 'block', item },
+        ? { kind: 'user', key: item.key, space, item }
+        : { kind: 'injected', key: item.key, space, item },
     );
+  });
   const blocks = blocksOf(turn, f);
   if (f.running || f.held(turn.key)) unfolded(blocks, rows, f);
   else folded(turn, blocks, rows);
   const end = turn.end;
-  if (!end) return rows.out;
+  if (!end) return apart(rows.out, turn);
   const asked = turn.messages.some((m) => m.kind === 'user');
   if (end.kind === 'failed')
     rows.push({
@@ -494,7 +500,14 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   const answer = f.last ? answerTexts(blocks) : [];
   if (end.files.length > 0 || answer.length > 0)
     rows.push({ kind: 'foot', key: `foot:${end.key}`, space: 'block', files: end.files, answer });
-  return rows.out;
+  return apart(rows.out, turn);
+}
+
+/** A turn the CLI began by itself has no message: its first row stands a turn apart instead. */
+function apart(out: ViewRow[], turn: ViewTurn): ViewRow[] {
+  const first = out[0];
+  if (turn.messages.length === 0 && first?.space === 'block') out[0] = { ...first, space: 'turn' };
+  return out;
 }
 
 /** The texts of the turn's answer, for Copy. */
@@ -536,7 +549,7 @@ export function viewRows(input: ViewInput): ViewRow[] {
       out.push({
         kind: 'live',
         key: 'work:next',
-        space: 'block',
+        space: 'turn',
         state: live,
         members: [],
         open: false,

@@ -303,13 +303,15 @@
 </script>
 
 <!-- The column lines up with the dock's (748 px with 24 px sides, 16 px under 420): the list keeps
-     8 px for its scrollbar on each edge, which the rows' padding gives back. -->
+     8 px for its scrollbar on each edge, which the rows' padding gives back. Under the last row
+     40 px stay free, so the end of the conversation reads as its end; less than the list's
+     `STICK_PX`, so a view that shows the last row whole counts as at the end. -->
 <VirtualList
   bind:this={list}
   {rows}
   estimate={estimateRow}
   label={t('chat.list')}
-  class="h-full pt-5 pb-3"
+  class="h-full pt-5 pb-10"
   innerClass="mx-auto w-full max-w-[732px] @max-[420px]/chat:max-w-none"
   rowClass="px-4 @max-[420px]/chat:px-2"
   start={view.anchor}

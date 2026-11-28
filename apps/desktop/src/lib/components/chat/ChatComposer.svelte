@@ -20,7 +20,7 @@
   import ModelMenu from '../composer/ModelMenu.svelte';
   import PermissionMenu from '../composer/PermissionMenu.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
-  import ContextLeft from './dock/ContextLeft.svelte';
+  import ContextMeter from './dock/ContextMeter.svelte';
 
   let { session, autofocus = true }: { session: LiveSession; autofocus?: boolean } = $props();
   const t = i18n.t;
@@ -174,7 +174,7 @@
     />
   {/snippet}
   {#snippet end()}
-    <ContextLeft {session} />
+    <ContextMeter {session} />
     {#if stoppable}
       {@const now = pressed && late}
       <IconButton

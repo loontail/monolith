@@ -22,10 +22,7 @@ export const context = area(['ctx.'], {
   'ctx.showAll': 'Show all',
 
   // The process.
-  'ctx.notRunning': '{program} is not running',
-  'ctx.beforeLaunch': 'Nothing is loaded before the first message',
   'ctx.starting': 'Starting',
-  'ctx.start': 'Start',
 
   // States of a card.
   'ctx.reading': 'Reading',

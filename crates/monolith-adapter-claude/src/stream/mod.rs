@@ -389,6 +389,8 @@ pub struct StreamMapper {
     /// the order (`agentUsage`, `assistant.rs`).
     agent_usage: HashMap<(String, String), Value>,
     agent_usage_order: VecDeque<(String, String)>,
+    /// What the main conversation's context held after its last API response: the turn's
+    /// `contextTokens`. None after a compaction or `/clear` until a response tells it anew.
     context_tokens: Option<u64>,
     /// The model of the main conversation's latest API response (its `usageUpdated`): the
     /// `modelUsage` row whose window the turn's `contextWindow` names.
@@ -576,6 +578,7 @@ impl StreamMapper {
             "result" => self.result(v, ts, &mut out),
             "rate_limit_event" => self.rate_limit(v, ts, &mut out),
             "conversation_reset" => {
+                self.context_tokens = None;
                 let id = s(v, "new_conversation_id").map(str::to_string);
                 out.events.push(self.event(
                     ts,

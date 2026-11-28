@@ -1452,19 +1452,6 @@ impl ChatSession {
         self.shared.ensure_running().await.map(|_| ())
     }
 
-    /// Starts the chat's process without a message, on the user's click (Start in the Context
-    /// panel): the launch of a send, with its refusals. Nothing is written but the launch's own
-    /// requests; the idle ceiling ends the process like any other.
-    pub async fn wake(&self, by: &UserAction) -> Result<(), CoreError> {
-        let _one = self.shared.launch_lock.lock().await;
-        tracing::info!(session = %self.id, by = by.command(), "waking the chat");
-        if lock(&self.shared.state).faulted {
-            return Err(policy("internalError", "Monolith hit an internal error in this chat"));
-        }
-        let proc = self.shared.ensure_running().await?;
-        self.shared.settled_launch(&proc).await
-    }
-
     /// Waits up to `timeout` until no process runs.
     pub async fn wait_stopped(&self, timeout: Duration) -> bool {
         let Some(proc) = self.shared.current() else { return true };

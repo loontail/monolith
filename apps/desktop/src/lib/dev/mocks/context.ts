@@ -2,8 +2,8 @@
 // lists (plugins, one with a load error, skills, agents), the `initialize` catalog, MCP servers in
 // several states, the settings files' hooks, hook runs; with `ref`, the chat "Clamp terminal
 // resize" as the approved pictures show it. An open panel's reads answer with `mcpStatusChanged`;
-// pending servers connect at its follow-ups; Turn off here, Turn on, Reconnect, Reload, Start and
-// the sign-in answer as the runtime would. Nothing here is real data; paths use placeholders.
+// pending servers connect at its follow-ups; Turn off here, Turn on, Reconnect, Reload and the
+// sign-in answer as the runtime would. Nothing here is real data; paths use placeholders.
 
 import type { ExtensionChoices } from '$lib/chat/events';
 import type { ContextFiles } from '$lib/ipc/bindings';
@@ -15,7 +15,6 @@ import { COMMANDS_96 } from './commands';
 import { ATLAS as ATLAS_ID, CHAT } from './reference';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
-import { initLive } from './session';
 import type { MockSession, MockWorld } from './world';
 import { rootOf } from './workspace';
 
@@ -555,29 +554,6 @@ function withChange(c: ExtensionChoices, change: ExtensionChange, project: boole
   }
 }
 
-/** A process starts: what it was launched with, and the launch's reads. */
-function launch(world: MockWorld, s: MockSession, resumed: boolean): void {
-  const st = stateOf(world, s.chat.id);
-  st.launched = st.choices;
-  st.since = Date.now();
-  s.emit('processStarted', {
-    pid: 4242,
-    cliVersion: '2.1.330',
-    resumed,
-    cwd: world.project(s.chat.projectId)?.path ?? 'C:\\src',
-    addDirs: [],
-    perTaskStopAffordance: true,
-  });
-  s.running = true;
-  s.emit('statusChanged', { state: 'starting' });
-  later(world.flags.has('ctx-starting') ? 60_000 : 700, () => {
-    if (!s.running) return;
-    initLive(s, !world.flags.has('ctx-no-init'));
-    s.emit('statusChanged', { state: 'idle' });
-    answer(world, s, 'launch');
-  });
-}
-
 // ---- Seeding ----
 
 /** Puts events into a stored history after the first of `kind`, a second apart. */
@@ -619,8 +595,6 @@ export const context: MockArea = {
     'ctx-problem': 'with ext: a settings file is not valid JSON',
     'ctx-files-fail': 'the settings files cannot be read',
     'ctx-exited': 'with ext: m1’s process ended after being idle (what it loaded stays)',
-    'ctx-starting': 'Start stays at "Starting" (the process never finishes starting)',
-    'ctx-no-init': 'Start brings no init, as Claude Code’s comes with the first message',
     'ctx-log-long': 'with ext: m1’s log holds 2,100 lines (older ones are not kept)',
   },
   seed: (world) => {
@@ -742,18 +716,6 @@ export const context: MockArea = {
         if (!root || !path.toLowerCase().startsWith(`${root.path.toLowerCase()}\\`))
           return fail('notFound', `${path} is not there any more`);
         return ok({ root, path: path.slice(root.path.length + 1).replaceAll('\\', '/') });
-      },
-      wake: async (sessionId) => {
-        const s = world.sessions.get(sessionId);
-        if (!s) return fail('notFound', 'no such chat');
-        if (s.running) return ok(null);
-        await wait(150);
-        launch(
-          world,
-          s,
-          s.events.some((e) => e.kind.type === 'vendorSessionStarted'),
-        );
-        return ok(null);
       },
       enable: async (sessionId, server, ownSetupConfirmed) => {
         const s = world.sessions.get(sessionId);

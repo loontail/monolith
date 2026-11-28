@@ -473,7 +473,6 @@ mod tests {
             ".chat.mcp_reconnect(",
             ".chat.choose(",
             ".chat.reload_plugins(",
-            ".chat.wake(",
             // Every library call that runs the CLI.
             ".adapter.ext_change(",
             ".adapter.ext_save_options(",

@@ -32,9 +32,20 @@
     cut?: boolean;
     /** It scrolls from this height, px. */
     max?: number;
+    /** So many rows, then "Show all"; null draws all of them, piece by piece. */
+    cap?: number | null;
   }
 
-  let { path, cwd = null, hunks = null, diff = null, finished = false, cut = false, max }: Props = $props();
+  let {
+    path,
+    cwd = null,
+    hunks = null,
+    diff = null,
+    finished = false,
+    cut = false,
+    max,
+    cap = DIFF_ROW_CAP,
+  }: Props = $props();
   const t = i18n.t;
   const paths = chatPaths();
 
@@ -104,7 +115,7 @@
       {rows}
       label={t('work.changesOf', { path })}
       gutter={hunks ? 'both' : 'none'}
-      cap={DIFF_ROW_CAP}
+      cap={cap ?? undefined}
       onunfold={unfold}
     >
       {#snippet text(content)}<VisibleText text={content} />{/snippet}

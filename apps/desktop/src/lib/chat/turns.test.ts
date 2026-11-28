@@ -334,6 +334,8 @@ describe('a finished turn', () => {
       'text',
       'foot',
     ]);
+    // Each turn stands as far from the one before as a turn the user began does.
+    expect(rows(t).map((r) => r.space)).toEqual(['none', 'block', 'turn', 'block', 'turn', 'block', 'block']);
   });
 
   it('starts a view turn at a message sent mid-turn; the CLI turn’s end has the foot', () => {
@@ -421,7 +423,9 @@ describe('a running turn', () => {
 
   it('shows the live line of a turn the CLI goes on with by itself', () => {
     const t = timeline(user('go'), text('m1', 'Done.'), done());
-    expect(shape(rows(t, { running: true, live: () => live }))).toEqual(['user', 'text', 'foot', 'live']);
+    const list = rows(t, { running: true, live: () => live });
+    expect(shape(list)).toEqual(['user', 'text', 'foot', 'live']);
+    expect(list.at(-1)?.space).toBe('turn');
   });
 });
 

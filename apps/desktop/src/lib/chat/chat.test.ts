@@ -4,7 +4,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, chatStateOf, kindName, storedStatus, type ChatEvent } from './events';
 import { MarkdownStream } from './markdownStream';
 import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
-import { preview, relativePath, resultFileCount, toolView } from './tools';
+import { outputText, relativePath, resultFileCount, toolView } from './tools';
 
 let seq = 0;
 function ev(
@@ -493,14 +493,12 @@ describe('tool rows', () => {
     });
   });
 
-  it('counts result files and previews long output', () => {
+  it('counts result files and shows the whole output', () => {
     expect(resultFileCount('a.rs\nb.rs\n\n')).toBe(2);
     expect(resultFileCount('No files found')).toBe(0);
-    const long = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
-    const p = preview(long);
-    expect(p.more).toBe(true);
-    expect(p.text.split('\n')).toHaveLength(14);
-    expect(preview('short').more).toBe(false);
+    const long = Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\r\n');
+    expect(outputText(`${long}\r\n\n`).split('\n')).toHaveLength(400);
+    expect(outputText('short\n')).toBe('short');
     expect(relativePath('C:/x/y.rs', null)).toBe('C:/x/y.rs');
   });
 });

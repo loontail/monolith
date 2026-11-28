@@ -138,8 +138,8 @@ describe('Loaded (2.1)', () => {
     expect(html).toContain('No skills');
     expect(html).toContain('No hooks');
     expect(html).toContain('No plugins');
-    // The process runs: no Start line.
-    expect(html).not.toContain('is not running');
+    // The process runs: no line about it.
+    expect(html).not.toContain('data-process');
   });
 
   it('a failed server’s detail: the exit code, the reason and its safe arguments, Restart and Turn off here', () => {
@@ -180,15 +180,15 @@ describe('Loaded (2.1)', () => {
     const text = words(loadedTab(failed));
     expect(text).toContain('Claude Code did not answer Try again');
     expect(text).toContain('The settings files were not read Try again');
-    // Before the first message.
+    // Before the first message: the groups say what they know, nothing asks to start the chat.
     const fresh = session(false);
     fresh.state = null;
-    const before = words(loadedTab(fresh));
-    expect(before).toContain('Nothing is loaded before the first message Start');
-    expect(before).toContain('Not reported yet');
+    const html = loadedTab(fresh);
+    expect(html).not.toContain('data-process');
+    expect(words(html)).toContain('MCP servers Not reported yet');
   });
 
-  it('started without a message: what the launch reads told, and no endless Reading', () => {
+  it('before the init: what the launch reads told, and no endless Reading', () => {
     // Ready, no init yet (it comes with the first message), the panel's read on its way.
     const s = session();
     s.parts.context.files = { ...must(loaded(session()).parts.context.files) };
@@ -252,14 +252,30 @@ describe('Loaded (2.1)', () => {
     expect(hooks).toContain('The settings files were not read Try again');
   });
 
-  it('a stopped chat keeps what it knew, under a line that offers Start', () => {
+  it('a stopped chat keeps what it knew and says nothing of its process; one that starts says so', () => {
     const s = loaded(session(false));
     s.parts.context.starts = 1;
-    const text = words(loadedTab(s));
-    expect(text).toContain('Claude Code is not running Start');
-    expect(text).toContain('issue-tracker project');
-    s.parts.context.waking = true;
+    const html = loadedTab(s);
+    expect(html).not.toContain('data-process');
+    expect(words(html)).not.toMatch(/not running|\bStart\b/u);
+    expect(words(html)).toContain('issue-tracker project');
+    // A message started it again.
+    s.running = true;
+    s.state = 'starting';
     expect(words(loadedTab(s))).toContain('Starting');
+  });
+
+  it('a stopped chat offers no button that needs its process', () => {
+    const s = loaded(session(false));
+    s.parts.context.openItem = 'server:plugin:ui-kit:design-bridge';
+    const html = loadedTab(s);
+    expect(html).not.toContain('data-server-action="restart"');
+    expect(html).toContain('data-server-action="turnOffHere"');
+    expect(words(html)).not.toContain('not running');
+    // The same detail of a chat that runs has Restart.
+    const running = loaded(session());
+    running.parts.context.openItem = 'server:plugin:ui-kit:design-bridge';
+    expect(loadedTab(running)).toContain('data-server-action="restart"');
   });
 
   it('Session: the chat’s facts', () => {

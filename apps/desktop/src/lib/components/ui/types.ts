@@ -1124,8 +1124,6 @@ export interface CodeBlockProps extends Plain {
   runs?: readonly (readonly { text: string; cls: string | null }[])[];
   /** Copies it; without it the block does. */
   oncopy?: () => void;
-  /** Under the code, inside the block. */
-  foot?: Snippet | undefined;
 }
 
 export type DiffLine =
