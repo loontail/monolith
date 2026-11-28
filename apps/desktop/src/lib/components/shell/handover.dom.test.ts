@@ -150,6 +150,35 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     }
   });
 
+  it('a double click makes the title the field itself: the caret at its end, nothing selected', async () => {
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
+    ui.openChat('a', 'p1');
+    show(Centre, {});
+    await settle();
+    const title = own('a').querySelector<HTMLElement>('[data-chat-title]');
+    if (!title) throw new Error('no title');
+    const text = title.textContent?.trim() ?? '';
+    title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    // In the title's own place, with its look: no box around it.
+    const field = title.querySelector<HTMLInputElement>('input[aria-label="Chat title"]');
+    if (!field) throw new Error('no title field');
+    expect(field.matches('[data-inline-input]')).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([text, text.length, text.length]);
+    // A double click in the field selects in it; it starts nothing again.
+    field.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(title.querySelector('input')).toBe(field);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect([title.querySelector('input'), title.textContent?.trim(), renamed.mock.calls]).toEqual([
+      null,
+      text,
+      [],
+    ]);
+  });
+
   it('renames the chat whose title was being edited, not the one that came', async () => {
     const warn = vi.spyOn(console, 'warn');
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);

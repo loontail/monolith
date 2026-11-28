@@ -25,6 +25,7 @@ export { default as Switch } from './Switch.svelte';
 export { default as Field } from './Field.svelte';
 export { default as FieldToggle } from './FieldToggle.svelte';
 export { default as FilePick } from './FilePick.svelte';
+export { default as InlineInput } from './InlineInput.svelte';
 export { default as Input } from './Input.svelte';
 export { default as SearchField } from './SearchField.svelte';
 export { default as Textarea } from './Textarea.svelte';

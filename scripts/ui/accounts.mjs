@@ -322,6 +322,8 @@ export const scenes = {
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
+    // The caret stands at the end of the name: the new one replaces all of it.
+    await page.keyboard.press('Control+A');
     await page.keyboard.type('Claude Work');
     await page.keyboard.press('Enter');
     await pause(page, 400);

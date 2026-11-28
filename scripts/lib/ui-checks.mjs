@@ -297,7 +297,8 @@ export function hiddenFocus(page) {
       if (!el.isConnected || el.tabIndex < 0 || el.closest('[inert]') || el.getClientRects().length === 0) continue;
       // Editors, terminals and documents have focus of their own (a caret); a handle shows a line
       // (2.10). The text of an editor that cannot be edited has no caret: it needs a ring.
-      const caret = el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false';
+      const caret =
+        (el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false') || el.matches('[data-inline-input]');
       if (caret || el.closest('.xterm, iframe') || el.matches('.cursor-col-resize, .cursor-row-resize')) continue;
       document.activeElement?.blur?.();
       const before = look(el);

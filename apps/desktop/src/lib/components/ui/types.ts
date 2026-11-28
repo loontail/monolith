@@ -252,8 +252,7 @@ export interface FieldProps extends Root {
 export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'children' | 'value'> {
   ref?: HTMLInputElement | null;
   value?: string;
-  /** `page`: at the size and height of a page's title (with `bare="line"`, a title renamed in place). */
-  size?: 'md' | 'sm' | 'xs' | 'page';
+  size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
   /**
    * Without a box: in a strip that is the field and shows its focus. `line`: without a box among
@@ -264,6 +263,16 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
+}
+
+export interface InlineInputProps extends Omit<
+  HTMLInputAttributes,
+  'size' | 'title' | 'children' | 'value' | 'type' | 'autofocus'
+> {
+  ref?: HTMLInputElement | null;
+  value?: string;
+  /** What is typed cannot be used: the text says so in the error colour, the reason stands beside. */
+  invalid?: boolean;
 }
 
 export interface SearchFieldProps extends Omit<
