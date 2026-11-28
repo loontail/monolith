@@ -127,6 +127,8 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
         '!/src/lib/components/shell/commands.ts',
         // Its one is "Link" while no account exists (components/shell/first.dom.test.ts).
         '!/src/lib/components/shell/FirstSteps.svelte',
+        // New chat's tab shows the account New chat starts in (`accounts.resolve`, a lookup); it offers none.
+        '!/src/lib/components/shell/TabAvatar.svelte',
         '/src/lib/components/settings/general/*.svelte',
         '/src/lib/components/QuitDialog.svelte',
         '/src/lib/quit/*.ts',
