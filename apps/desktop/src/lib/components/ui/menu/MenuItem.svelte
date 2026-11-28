@@ -19,7 +19,7 @@
     ...content
   }: MenuItemProps = $props();
 
-  const menu = menuOf('Item');
+  menuOf('Item');
 
   /** The user's own click, release or key chose it, this moment. A key, and a release after a
    * press elsewhere, become a click the menu makes, which no browser calls the user's. */
@@ -44,8 +44,7 @@
   {#snippet child({ props })}
     <MenuRowFrame
       props={mergeProps({ onkeydown: note, onpointerup: note, onclick: note }, props)}
-      look={menu.look}
-      tall={Boolean(detail || leading)}
+      tall={Boolean(detail)}
       {danger}
       {why}
       {tip}

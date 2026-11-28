@@ -1,12 +1,12 @@
 <script lang="ts">
   // The last row, under a line: it makes another thing ("New file"). It stays in view while the rows
   // scroll under it. Several in a row stand under one line (keep them in one sticky block). One that
-  // cannot be had now is disabled, with the reason as its tooltip. The row is lit inside the line,
-  // with round corners, as every row is: the line and the ground that hides the rows are the
-  // option's, the light is its inner box's.
+  // cannot be had now is disabled, with the reason as its tooltip. The line and the row are a menu's:
+  // the line and the ground that hides the rows are the option's, the light is its inner box's.
   import { cn } from '$lib/utils';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
+  import { rowBox } from './menu/look';
   import { fullText } from './text';
   import { tipProps } from './tip';
   import type { PickAddProps } from './types';
@@ -31,8 +31,10 @@
   data-pick-add
   data-value={value}
   class={cn(
-    'group sticky bottom-0 mt-1.5 rounded-b-sm border-t border-line surface-card pt-[3px] text-muted outline-none select-none aria-selected:text-fg',
-    '[[data-pick-add]+&]:mt-0 [[data-pick-add]+&]:border-t-0 [[data-pick-add]+&]:pt-0 [&:has(+[data-pick-add])]:rounded-b-none',
+    'group sticky bottom-0 mt-[5px] rounded-b-sm surface-card pt-1.5 text-muted outline-none select-none aria-selected:text-fg',
+    // The line, as wide as a menu's: 4 in from the panel's padding.
+    'before:absolute before:inset-x-1 before:top-0 before:h-px before:bg-line',
+    '[[data-pick-add]+&]:mt-0 [[data-pick-add]+&]:pt-0.5 [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
     disabled && 'opacity-45',
   )}
   onclick={() => {
@@ -46,7 +48,8 @@
 >
   <span
     class={cn(
-      'flex min-h-9 items-center gap-[11px] rounded-sm px-2.5 py-2',
+      'flex items-center',
+      rowBox,
       control.highlight === 'first'
         ? 'group-aria-selected:bg-hover'
         : 'group-hover:bg-hover group-aria-selected:bg-selected',

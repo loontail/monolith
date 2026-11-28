@@ -15,7 +15,7 @@
 
 <div
   {...control.hasRows ? { role: 'option', 'aria-selected': 'false', 'aria-disabled': 'true' } : {}}
-  class="flex min-h-9 items-center gap-[11px] px-2.5 text-muted"
+  class="flex min-h-8 items-center gap-2.5 px-2 text-muted"
   aria-live="polite"
 >
   <Spinner />

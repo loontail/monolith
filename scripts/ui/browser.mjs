@@ -50,7 +50,7 @@ const LIST = {
   'browser-list': { w: 855, radius: 12 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
-    h: 36,
+    h: 32,
     radius: 6,
   },
 };
@@ -67,12 +67,12 @@ const MORE = {
   },
   'a row of More': {
     at: '[data-browser-more] [role="menuitem"]:not([aria-label])',
-    h: 36,
+    h: 32,
     radius: 6,
   },
   'the zoom row': {
     at: '[data-browser-more] [role="menuitem"][aria-label]',
-    h: 38,
+    h: 36,
     radius: 6,
   },
 };
@@ -84,7 +84,7 @@ const PROFILES = {
   },
   'a profile': {
     at: '[data-browser-identities] [role="menuitemradio"]',
-    h: 40,
+    h: 36,
     radius: 6,
   },
 };

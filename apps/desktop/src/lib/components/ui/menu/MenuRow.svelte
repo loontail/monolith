@@ -8,7 +8,7 @@
   import StateMark from '../StateMark.svelte';
   import { fullText } from '../text';
   import type { IconComponent, MarkState, Tone } from '../types';
-  import { menuDetail } from './look';
+  import { menuDetail, menuLines, menuSecond } from './look';
 
   interface Props {
     icon?: IconComponent;
@@ -59,15 +59,15 @@
 {/if}
 {#snippet line()}{#if typeof detail === 'string'}{detail}{:else if detail}{@render detail()}{/if}{/snippet}
 
-<span class="grid min-w-0 flex-1 gap-0.5">
+<span class={menuLines}>
   <span class="truncate" use:fullText>{@render children()}</span>
   {#if detail && working}
-    <span class={cn('flex min-w-0 items-center gap-1.5 text-label', menuDetail[tone])}>
+    <span class={cn('flex min-w-0 items-center gap-1.5', menuSecond, menuDetail[tone])}>
       <Spinner />
       <span class="truncate" use:fullText>{@render line()}</span>
     </span>
   {:else if detail}
-    <span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{@render line()}</span>
+    <span class={cn('truncate', menuSecond, menuDetail[tone])} use:fullText>{@render line()}</span>
   {/if}
 </span>
 {#if busy && leading}<Spinner />{/if}

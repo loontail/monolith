@@ -1,10 +1,11 @@
 <script lang="ts">
-  // A row of a pick list. What a name hides (a bidi override, a zero-width character) shows as a
-  // token: names come from repositories, folders and pages.
+  // A row of a pick list, as a menu's row is drawn. What a name hides (a bidi override, a zero-width
+  // character) shows as a token: names come from repositories, folders and pages.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
   import { ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
+  import { menuLines, menuSecond, ROW_GAP, rowBox } from './menu/look';
   import { pickOf } from './pick.svelte';
   import { fullText } from './text';
   import type { PickItemProps } from './types';
@@ -48,7 +49,10 @@
   data-pick-row
   data-value={value}
   class={cn(
-    'flex min-h-9 items-center gap-[11px] rounded-sm px-2.5 py-1.5 outline-none select-none',
+    'flex items-center outline-none select-none',
+    rowBox,
+    ROW_GAP,
+    sub && 'py-[7px]',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
     muted && 'text-muted aria-selected:text-fg',
     disabled && 'opacity-45',
@@ -69,8 +73,8 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <!-- With a second line 54 high (Search). -->
-  <span class="grid min-w-0 flex-1 gap-[3px]">
+  <!-- With a second line 50 high, as a menu's row. -->
+  <span class={menuLines}>
     <span class="flex min-w-0 gap-1">
       <!--
         What comes after the label gives way first, all of it: it has no width of its own but the
@@ -88,9 +92,9 @@
         </span>{/if}
     </span>
     {#if typeof sub === 'string'}
-      <span class="truncate text-label text-muted" use:fullText>{visibleText(sub)}</span>
+      <span class={cn('truncate text-muted', menuSecond)} use:fullText>{visibleText(sub)}</span>
     {:else if sub}
-      <span class="truncate text-label text-muted" use:fullText>{@render sub()}</span>
+      <span class={cn('truncate text-muted', menuSecond)} use:fullText>{@render sub()}</span>
     {/if}
   </span>
   {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">

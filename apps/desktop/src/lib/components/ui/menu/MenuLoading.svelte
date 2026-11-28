@@ -14,7 +14,7 @@
   role="menuitem"
   aria-disabled="true"
   data-disabled
-  class="flex min-h-9 items-center gap-3 px-2.5 text-muted"
+  class="flex min-h-8 items-center gap-2.5 px-2 text-muted"
 >
   <Spinner />
   <span class="truncate">{text ?? t('ui.loading')}</span>

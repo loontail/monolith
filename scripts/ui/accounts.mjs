@@ -24,7 +24,7 @@ const LINK = {
 const CHIP = { 'account-chip': { h: 26, radius: 8 } };
 const MENU = {
   'the account menu': { at: '[data-overlay="menu"]', w: 344, radius: 12, pad: '6px' },
-  'a row of two lines': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 330, h: 57, radius: 6 },
+  'a row of two lines': { at: '[data-overlay="menu"] [role="menuitemradio"]:has(.text-label)', w: 330, h: 50.1, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
 

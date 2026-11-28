@@ -10,12 +10,12 @@
 
   let { icon, children }: { icon?: IconComponent; children: Snippet } = $props();
 
-  const menu = menuOf('Sub');
+  menuOf('Sub');
 </script>
 
 <DropdownMenu.SubTrigger>
   {#snippet child({ props })}
-    <MenuRowFrame {props} look={menu.look}>
+    <MenuRowFrame {props}>
       <MenuRow {icon} more>{@render children()}</MenuRow>
     </MenuRowFrame>
   {/snippet}

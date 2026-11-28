@@ -206,27 +206,27 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
   acc: {
-    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 334.8, radius: 12, pad: '6px' },
-    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },
-    'the row that adds': { at: '[role="menuitem"]', h: 40.3 },
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 279.3, radius: 12, pad: '6px' },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+    'the row that adds': { at: '[role="menuitem"]', h: 32 },
   },
   webm: {
-    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 209, radius: 12, pad: '6px' },
-    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 36, radius: 6 },
-    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 38, radius: 6 },
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 12, pad: '6px' },
+    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
   },
   action: {
     'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },
-    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 57 },
+    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
   },
   plusf: {
-    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 352.3, radius: 12, pad: '6px' },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 335, radius: 12, pad: '6px' },
     'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 32 },
-    'a row': { at: '[data-pick-row]:not(:last-child)', h: 36, radius: 6 },
+    'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
   },
   context: {
     'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 12, pad: '6px' },
-    'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '5px 10px' },
+    'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '6px 8px' },
   },
   cont: {
     dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' },
@@ -251,9 +251,9 @@ export const LAYER_SIZES = {
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
   'the menu': { at: '[data-overlay="menu"]', radius: 12 },
-  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },
-  'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
-  'the row that adds': { at: '[role="menuitem"]', h: 41 },
+  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+  'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },
+  'the row that adds': { at: '[role="menuitem"]', h: 32 },
 };
 
 /**
