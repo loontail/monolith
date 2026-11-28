@@ -106,6 +106,8 @@ async function shootMenu(page, tools, name, opener, panel = PANEL) {
 }
 
 const DONE = 'ref,open:done';
+/** The rows of the model menu: its models, not the effort's segments. */
+const MODEL_ROWS = `:is(${ROWS}):not([data-menu-segments] *)`;
 const GIT = 'ref,open:working,tabs:git=atlas';
 const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
 const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
@@ -121,7 +123,10 @@ const gitTab = async (page) => {
 /** A web page of the browser tab, there. */
 const webPage = (page) => page.locator('[data-mock-page]').waitFor({ state: 'visible', timeout: 10_000 });
 
-/** The model menu of a chat, the pointer on the row under the checked one. */
+/**
+ * The model menu of a chat, the pointer on the row under the checked one. Its rows are the models: the
+ * effort's segments under them stand side by side in a row of their own, no rows of the menu.
+ */
 const modelMenu = (name, flags) =>
   checked(name, flags, async (page, tools) => {
     const chip = page.getByRole('button', { name: /^Model:/ });
@@ -129,7 +134,7 @@ const modelMenu = (name, flags) =>
     await pause(page, 400);
     await page.getByRole('menuitemradio', { name: /^Sonnet/ }).hover();
     await pause(page, 300);
-    await expectLook(page, 'the model menu', { lit: 'Sonnet' });
+    await expectLook(page, 'the model menu', { lit: 'Sonnet', rows: MODEL_ROWS });
     await shootMenu(page, tools, name, chip);
   });
 

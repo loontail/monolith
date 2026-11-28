@@ -271,6 +271,8 @@ export const git = area(['git.'], {
   'git.diff.edit': 'Edit',
   'git.diff.blame': 'Blame',
   'git.diff.history': 'History',
+  // A narrow column's menu of Preview, Blame and History.
+  'git.diff.more': 'More',
   // Diff, Blame or a conflict's view, whose code could not be loaded.
   'git.diff.viewFailed': 'This view could not be loaded.',
   'git.lines.discard': 'Discard',
@@ -283,6 +285,8 @@ export const git = area(['git.'], {
   // Blame and a file's history.
   'git.blame.notTracked': 'This file is not committed yet.',
   'git.blame.long': 'This file is too long for Blame.',
+  // Git's lines and the editor's did not match up, even when read again.
+  'git.blame.unlaid': 'Blame could not be laid on the lines of this file.',
   'git.blame.failed': 'Blame could not be read: {reason}',
   'git.blame.openCommit': 'Open commit',
   'git.history.label': 'History of {file}',
@@ -610,7 +614,6 @@ export const git = area(['git.'], {
   'git.dialog.allow': 'Allow',
   'git.dialog.output': 'Output',
   'git.dialog.outputGone': 'The output is not kept any more.',
-  'git.dialog.copy': 'Copy',
   'git.dialog.close': 'Close',
   'git.dialog.commitAnyway': 'Commit anyway',
   'git.dialog.keptOut': '{files} holds an AI sign-in and stays out.',

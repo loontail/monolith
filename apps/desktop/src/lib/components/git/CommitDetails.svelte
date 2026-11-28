@@ -3,7 +3,7 @@
   // subject is there at once, from the graph.
   import {
     CardList,
-    copied,
+    CopyButton,
     EmptyState,
     ErrorState,
     KeyValueRow,
@@ -12,7 +12,6 @@
     Skeleton,
     Tip,
   } from '$lib/components/ui';
-  import { Check } from '$lib/components/ui/icons';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import { minute } from '$lib/git/minute.svelte';
@@ -24,7 +23,6 @@
 
   let { projectId, repo, id }: { projectId: string; repo: RepoState; id: string } = $props();
   const t = i18n.t;
-  const hash = copied();
 
   $effect(() => repo.readCommit(id));
   let read = $derived(repo.commitOf(id));
@@ -102,19 +100,9 @@
         </KeyValueRow>
       {/if}
       <KeyValueRow name={t('git.details.hash')}>
-        {#if hash.on}<Check size={14} class="text-muted" />{/if}
-        <Tip text={t('git.details.copyHash')}>
-          {#snippet children({ props })}
-            <Pressable
-              {...props}
-              class="rounded-xs mono over:underline"
-              onclick={() => void hash.write(id)}
-              data-git-hash
-            >
-              {id.slice(0, 7)}
-            </Pressable>
-          {/snippet}
-        </Tip>
+        <CopyButton text={id} label={t('git.details.copyHash')} data-git-hash>
+          <span class="mono">{id.slice(0, 7)}</span>
+        </CopyButton>
       </KeyValueRow>
       {#if view}
         {#each view.parents as parent (parent.id)}

@@ -145,6 +145,8 @@ export type ToolEvent =
       bytes: number;
       started: boolean;
       mcpServer: string | null;
+      /** The API response it streams in (its start names it). */
+      messageId: string | null;
     }
   | {
       /** The CLI denied a call without asking (auto mode, a rule, the mode, a hook). */
@@ -253,6 +255,7 @@ export const toolParsers: EventParsers<ToolEvent> = {
       bytes: num(p.bytes) ?? 0,
       started: p.started === true,
       mcpServer: str(p.mcpServer),
+      messageId: str(p.messageId),
     };
   },
   permissionDenied: ({ p, base }) => ({

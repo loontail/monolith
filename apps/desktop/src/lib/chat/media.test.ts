@@ -231,7 +231,9 @@ describe('the media of a chat', () => {
 
   it('the key of an attachment is the one of its picture', () => {
     const image = { sessionId: 's', hash: SENT, mediaType: 'image/png', width: null, height: null };
-    expect(attachmentKey({ image, url: 'blob:x' })).toBe(storedKey(SENT));
+    // A new message's preview keeps its key once the runtime stored the image: the viewer stays on it.
+    expect(attachmentKey({ image, url: 'blob:x' })).toBe(localKey('blob:x'));
+    expect(attachmentKey({ image, url: null })).toBe(storedKey(SENT));
     expect(attachmentKey({ image: null, url: 'blob:x' })).toBe(localKey('blob:x'));
     expect(attachmentKey({ image: null, url: null })).toBeNull();
   });

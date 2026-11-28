@@ -47,7 +47,6 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'paths.open.folder': 'A folder opens in Explorer.',
   'paths.open.failed': 'The file could not be opened.',
   'paths.copied': 'Copied.',
-  'paths.copyFailed': 'The clipboard could not be used.',
 
   'attachDoc.pdf': 'PDF, sent as a document',
   'attachDoc.text': 'Text, sent as a document',

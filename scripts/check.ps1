@@ -3,7 +3,7 @@
     The Monolith quality gate. CI runs this same script.
 
 .DESCRIPTION
-    Runs these steps in order, prints one PASS/FAIL/SKIP line per step with its time and
+    Runs these steps in order, prints one PASS/FAIL/SKIP/WARN line per step with its time and
     a summary at the end. A failing step does not stop the run; the exit code is 1 when
     any step failed, 2 on a usage error.
 
@@ -20,6 +20,10 @@
                        --json for every workspace project against deny.toml's allow list
       gitleaks         gitleaks git --redact --no-banner over the whole history (.gitleaks.toml)
       scan-sensitive   scripts/scan-sensitive.ps1 over the tracked files
+      cli-drift        node scripts/cli-strings.mjs --check: reads the installed claude.exe's
+                       embedded JavaScript (never runs it); WARN when no fixtures/claude/<version>
+                       folder exists for its version, FAIL when that folder's cli-strings.json
+                       differs from the binary, SKIP without a binary
       plugin-validate  claude plugin validate --strict --json on plugins/claude-bridge,
                        only when that template exists and an at-gate Claude CLI is found
                        with the clean environment and the sandbox profile; otherwise SKIP.
@@ -61,6 +65,7 @@ $steps = @(
     [pscustomobject]@{ Name = 'npm-licenses'; InFast = $true; Command = 'node scripts/check-npm-licenses.mjs' }
     [pscustomobject]@{ Name = 'gitleaks'; InFast = $true; Command = 'gitleaks git --redact --no-banner --config .gitleaks.toml .' }
     [pscustomobject]@{ Name = 'scan-sensitive'; InFast = $true; Command = 'scripts/scan-sensitive.ps1' }
+    [pscustomobject]@{ Name = 'cli-drift'; InFast = $true; Command = 'node scripts/cli-strings.mjs --check' }
     [pscustomobject]@{ Name = 'plugin-validate'; InFast = $true; Command = 'claude plugin validate plugins/claude-bridge --strict --json' }
 )
 $stepNames = @($steps | ForEach-Object { $_.Name })
@@ -223,6 +228,20 @@ function Invoke-ScanSensitive {
     return (New-Result 'FAIL' ('scan-sensitive.ps1 exited with {0}' -f $r.ExitCode))
 }
 
+function Invoke-CliDrift {
+    # What the installed CLI names against the fixtures of its version (scripts/cli-strings.mjs).
+    $node = Resolve-Tool 'node'
+    if (-not $node) { return (New-Result 'FAIL' 'node was not found on PATH') }
+    $r = Invoke-Exe $node @((Join-Path $repo 'scripts\cli-strings.mjs'), '--check')
+    $said = (@($r.Lines) -join ' ').Trim()
+    switch ($r.ExitCode) {
+        0 { return (New-Result 'PASS' $said) }
+        2 { return (New-Result 'SKIP' $said) }
+        3 { return (New-Result 'WARN' ($said + '; record its scenarios (scrub-fixtures scenarios)')) }
+        default { return (New-Result 'FAIL' ($said + '; run node scripts/cli-strings.mjs')) }
+    }
+}
+
 function Invoke-PluginValidate {
     # Validate the bridge template with an at-gate CLI. Runs only the `plugin validate`
     # subcommand (never a session) with the docs/constraints.md Appendix B environment, the
@@ -272,6 +291,7 @@ function Invoke-Step([string]$Name) {
             return (Invoke-Tool 'gitleaks' $gitleaksArgs 'gitleaks is not installed; install it, e.g. winget install Gitleaks.Gitleaks')
         }
         'scan-sensitive' { return (Invoke-ScanSensitive) }
+        'cli-drift' { return (Invoke-CliDrift) }
         'plugin-validate' { return (Invoke-PluginValidate) }
     }
     throw "No implementation for step '$Name'."
@@ -316,7 +336,7 @@ try {
         Set-Location -LiteralPath $repo
         $entry = [pscustomobject]@{ Name = $step.Name; Status = $result.Status; Detail = $result.Detail; Seconds = $watch.Elapsed.TotalSeconds }
         $results.Add($entry)
-        $color = switch ($entry.Status) { 'PASS' { 'Green' } 'SKIP' { 'Yellow' } default { 'Red' } }
+        $color = switch ($entry.Status) { 'PASS' { 'Green' } 'SKIP' { 'Yellow' } 'WARN' { 'Yellow' } default { 'Red' } }
         $line = '{0}  {1,-16}{2}' -f $entry.Status, $entry.Name, (Format-Seconds $entry.Seconds)
         if ($entry.Detail) { $line += '  ' + $entry.Detail }
         Write-Host $line -ForegroundColor $color
@@ -329,6 +349,7 @@ $total.Stop()
 $failed = @($results | Where-Object { $_.Status -eq 'FAIL' })
 $passed = @($results | Where-Object { $_.Status -eq 'PASS' })
 $skipped = @($results | Where-Object { $_.Status -eq 'SKIP' })
+$warned = @($results | Where-Object { $_.Status -eq 'WARN' })
 
 Write-Host ''
 Write-Host '==> Summary' -ForegroundColor Cyan
@@ -339,6 +360,6 @@ foreach ($entry in $results) {
 }
 if ($notRun.Count -gt 0) { Write-Host ('Not run: {0}' -f ($notRun -join ', ')) }
 $verdict = if ($failed.Count -gt 0) { 'FAILED' } else { 'PASSED' }
-Write-Host ('check: {0} ({1} passed, {2} failed, {3} skipped) in {4}' -f $verdict, $passed.Count, $failed.Count, $skipped.Count, (Format-Seconds $total.Elapsed.TotalSeconds).Trim()) -ForegroundColor $(if ($failed.Count -gt 0) { 'Red' } else { 'Green' })
+Write-Host ('check: {0} ({1} passed, {2} failed, {3} skipped, {4} warned) in {5}' -f $verdict, $passed.Count, $failed.Count, $skipped.Count, $warned.Count, (Format-Seconds $total.Elapsed.TotalSeconds).Trim()) -ForegroundColor $(if ($failed.Count -gt 0) { 'Red' } else { 'Green' })
 if ($failed.Count -gt 0) { exit 1 }
 exit 0

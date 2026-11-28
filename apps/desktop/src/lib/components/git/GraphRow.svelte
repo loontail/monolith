@@ -153,7 +153,7 @@
     {/if}
   </span>
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell pieces={cells.pieces} lane={cells.lane} {lanes} {node} work={dirty} />
+    <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={dirty} />
   </span>
   {#if commit}
     <span

@@ -727,7 +727,23 @@ class MockGit {
       main.content.remoteBranches = [{ remote: 'origin', name: 'main', oid: main.content.head ?? '' }];
       main.content.tags = [];
       main.content.worktrees = [];
-      main.content.stashes = [];
+      // A stash on a commit whose lanes beside it are all taken, as in a busy history.
+      const base = main.content.commits.find((c) => c.subject === 'Main step 2');
+      main.content.stashes = base
+        ? [
+            {
+              ref: {
+                index: 0,
+                oid: oid('lanes stash'),
+                message: 'WIP on main: Main step 2',
+                branch: 'main',
+                at: base.at + MINUTE,
+                base: base.id,
+              },
+              files: [change('src/lib.rs', 'M', 2, 1, { group: 'staged' })],
+            },
+          ]
+        : [];
     }
     if (on('git-big')) {
       main.content.commits = big(this.#now, 20_000);
@@ -911,8 +927,28 @@ class MockGit {
     return true;
   }
 
+  /**
+   * The branches checked out in another worktree of the repository, at its path: as with git, the
+   * main checkout's for a linked worktree, and those of the linked ones. Git switches to none of them
+   * here.
+   */
+  #elsewhere(repo: Repo): Map<string, string> {
+    const c = repo.content;
+    const parent = repo.view.parent ? this.find(repo.view.parent) : undefined;
+    const trees = [
+      ...(parent?.content.branch ? [{ branch: parent.content.branch, path: parent.view.path }] : []),
+      ...c.worktrees,
+    ];
+    const out = new Map<string, string>();
+    for (const w of trees)
+      if (w.branch && w.branch !== c.branch && w.path.toLowerCase() !== repo.view.path.toLowerCase())
+        out.set(w.branch, out.get(w.branch) ?? w.path);
+    return out;
+  }
+
   refs(repo: Repo): RefsView {
     const c = repo.content;
+    const elsewhere = this.#elsewhere(repo);
     const locals: LocalRef[] = c.locals.map((b) => {
       const up = this.#upstream(c, b.upstream);
       return {
@@ -923,7 +959,7 @@ class MockGit {
         ahead: up ? this.#count(c, b.oid, up.oid) : null,
         behind: up ? (b.name === c.branch ? c.behind : 0) : null,
         gone: b.upstream !== null && up === undefined,
-        worktree: b.worktree,
+        worktree: b.worktree ?? elsewhere.get(b.name) ?? null,
       };
     });
     const tips: Tip[] = [];
@@ -936,7 +972,12 @@ class MockGit {
       });
     for (const b of c.locals)
       if (b.name !== c.branch)
-        tips.push({ oid: b.oid, kind: 'local', name: b.name, full: `refs/heads/${b.name}` });
+        tips.push({
+          oid: b.oid,
+          kind: elsewhere.has(b.name) ? 'worktree' : 'local',
+          name: b.name,
+          full: `refs/heads/${b.name}`,
+        });
     for (const b of c.remoteBranches)
       tips.push({
         oid: b.oid,
@@ -1189,6 +1230,19 @@ class MockGit {
       if (ended) return { kind: 'cancelled', detail: this.detail(repo) };
     }
     await wait(op.op === 'stage' || op.op === 'unstage' ? 40 : 90);
+    // A branch checked out in another worktree: git refuses to switch to it here.
+    const wanted =
+      op.op === 'switch' && (op.to.kind === 'local' || op.to.kind === 'remote') ? op.to.name : null;
+    const taken = wanted === null ? undefined : this.#elsewhere(repo).get(wanted);
+    if (wanted !== null && taken !== undefined) {
+      const line = `fatal: '${wanted}' is already used by worktree at '${taken}'`;
+      this.#outputs.set(id, `${line}\n`);
+      return {
+        kind: 'failed',
+        failure: { code: 'checkedOutElsewhere', subject: taken, files: [], line, output: true, op: id },
+        detail: this.detail(repo),
+      };
+    }
     const before = structuredClone(repo.content);
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
@@ -1740,11 +1794,9 @@ class MockGit {
       },
       gitFileHistory: async (id, path, rev, skip) => {
         await wait(30);
-        return at(id, (repo) => {
-          const c = repo.content;
-          const from = rev ? c.commits.findIndex((x) => x.id === rev) : 0;
-          return this.files.history(path, c.commits.slice(Math.max(0, from)), skip);
-        });
+        return at(id, (repo) =>
+          this.files.history(path, repo.content.commits, rev ?? repo.content.head, skip),
+        );
       },
       gitBlob: async (id, side) => {
         await wait(15);

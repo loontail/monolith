@@ -4,8 +4,8 @@
   // came; Copy and Save as Markdown. While the plan's card is open, the same card stands at the
   // bottom, so it can be answered here. The text comes from the chat's events: a restored tab reads
   // them again. Nothing here reaches the CLI but that card's answer, on the user's click.
-  import { EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
-  import { Check, Copy, Download } from '$lib/components/ui/icons';
+  import { CopyButton, EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import { Download } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { app, notices, sessions } from '$lib/stores';
@@ -38,18 +38,6 @@
   let failed = $derived(session?.attachError ?? null);
   let loading = $derived(!plan && failed === null && session?.loaded !== true);
 
-  let copied = $state(false);
-  async function copy(): Promise<void> {
-    if (!plan) return;
-    try {
-      await navigator.clipboard.writeText(plan.text);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      notices.push('error', t('card.doc.copyFailed'));
-    }
-  }
-
   async function save(): Promise<void> {
     if (!plan) return;
     const result = await exportMarkdown(plan.text, planFileName(plan.text));
@@ -63,12 +51,7 @@
     <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
     {#snippet end()}
       {#if plan}
-        <IconButton
-          label={copied ? t('card.doc.copied') : t('card.doc.copy')}
-          icon={copied ? Check : Copy}
-          onclick={() => void copy()}
-          data-plan-copy
-        />
+        <CopyButton text={plan.text} data-plan-copy />
         <IconButton label={t('card.doc.save')} icon={Download} onclick={() => void save()} data-plan-save />
       {/if}
     {/snippet}

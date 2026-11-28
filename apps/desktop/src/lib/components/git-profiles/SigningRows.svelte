@@ -2,7 +2,7 @@
   // "Sign commits" and, while it is on, "Signing key". Switching it on without exactly one key that
   // fits opens the key menu at once; closing it without a choice turns the switch back off. A key is
   // tried once when it is chosen, so a wrong or locked one is found before the first commit.
-  import { Button, Select, SettingRow, Switch, type Choice } from '$lib/components/ui';
+  import { CopyButton, Select, SettingRow, Switch, type Choice } from '$lib/components/ui';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';
   import { firstLine, refusalText } from '$lib/git-profiles/model';
@@ -22,7 +22,6 @@
   let busy = $state(false);
   let failed = $state<string | null>(null);
   let making = $state(false);
-  let copied = $state(false);
   let switcher = $state<HTMLButtonElement | null>(null);
 
   let on = $derived(profile.signing.on || choosing);
@@ -133,20 +132,13 @@
     requestAnimationFrame(look);
   }
 
-  async function copy(): Promise<void> {
-    if (!current || !copyable) return;
+  /** The public half of the signing key, for Copy; null where it could not be read, which is said. */
+  async function publicKey(): Promise<string | null> {
+    if (!current || !copyable) return null;
     const key = await gitProfiles.publicKey(current.id);
-    if (key.status !== 'ok') {
-      failed = refusalText(t, key.error);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(key.data);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access.
-    }
+    if (key.status === 'ok') return key.data;
+    failed = refusalText(t, key.error);
+    return null;
   }
 </script>
 
@@ -161,9 +153,7 @@
     data-setting-row="git-profile-signing-key"
   >
     {#if copyable}
-      <Button variant="ghost" size="sm" onclick={() => void copy()}>
-        {copied ? t('ui.copied') : t('gitProfiles.copyPublicKey')}
-      </Button>
+      <CopyButton text={publicKey} label={t('gitProfiles.copyPublicKey')} words="ghost" size="sm" />
     {/if}
     <Select
       bind:open

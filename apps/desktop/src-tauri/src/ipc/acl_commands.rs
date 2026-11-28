@@ -99,6 +99,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "chats_search",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
+    "attachment_save_as",
     // ---- Trust (trust.rs) ----
     "project_trust_status",
     "project_trust_accept",

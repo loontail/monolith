@@ -1,6 +1,6 @@
 <script lang="ts">
   // The lanes of one row of the graph and what stands on its lane, as GitKraken draws it: a commit's
-  // author in a ring of the lane's colour, as their picture from the connected host or else their
+  // author in a ring of its line's colour, as their picture from the connected host or else their
   // letters on their own colour (the user's own profile has its own), a merge as a dot, a stash as a
   // box, the uncommitted changes as a dashed ring. Lanes wider than the column move with the
   // column's scroll (`--graph-x`).
@@ -10,15 +10,17 @@
   import { gitProfiles } from '$lib/git-profiles';
   import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
-  import { laneColor, laneOf, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, lanesWidth, nodeX, piecePath, ROW, type GraphNode } from '$lib/git/graph/paths';
   import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
 
-  /** An author's mark with its 2 px ring of the lane's colour, px; its letters are 12 px. */
+  /** An author's mark with its 2 px ring of its line's colour, px; its letters are 12 px. */
   const AUTHOR = 22;
 
   interface Props {
     pieces: readonly Piece[];
     lane: number;
+    /** The colour of the node's line. */
+    hue: number;
     /** Lanes of the whole graph. */
     lanes: number;
     node: GraphNode;
@@ -26,14 +28,14 @@
     work?: boolean;
   }
 
-  let { pieces, lane, lanes, node, work = true }: Props = $props();
+  let { pieces, lane, hue, lanes, node, work = true }: Props = $props();
 
   void gitProfiles.ensure();
 
   let width = $derived(lanesWidth(lanes));
   let shown = $derived(work ? pieces : pieces.filter((p) => !p.work));
   let x = $derived(nodeX(lane));
-  let color = $derived(laneColor(lane));
+  let color = $derived(laneColor(hue));
 
   /** A picture that could not be shown: the letters stand instead. */
   let broken = $state<string | null>(null);
@@ -68,7 +70,7 @@
         <!-- A dashed line goes on where the row above left it. -->
         <path
           d={piecePath(piece)}
-          style:stroke={laneColor(laneOf(piece))}
+          style:stroke={laneColor(piece.hue)}
           stroke-dasharray={piece.dashed ? '3 3' : undefined}
           stroke-dashoffset={piece.dashed && piece.kind !== 'out' ? 3 : undefined}
         />

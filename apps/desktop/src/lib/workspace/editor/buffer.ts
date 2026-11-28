@@ -309,6 +309,11 @@ export class Buffer implements BufferHandle {
     return this.#savedDoc;
   }
 
+  /** The breaks of that text, as `eol.ts` keeps them: `savedBreaks[i]` follows its line `i + 1`. */
+  get savedBreaks(): Uint8Array {
+    return this.#savedBreaks;
+  }
+
   /** The app's look changed: CodeMirror's dark or light rules, and new sizes to measure. */
   #relook(): void {
     this.apply({ effects: this.c.dark.reconfigure(darkExtension()) });

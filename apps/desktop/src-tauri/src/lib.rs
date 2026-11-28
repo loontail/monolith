@@ -241,6 +241,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             }
             tray::follow_setting(app.handle(), &limit_watch);
             limit_watch.account_events.connect(app.handle());
+            accounts::AccountEvents::follow_facts(app.handle(), limit_watch.adapter.account_facts());
             limits::start(app.handle(), &limit_watch);
             Ok(())
         })

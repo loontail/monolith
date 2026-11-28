@@ -322,16 +322,11 @@ impl Git {
             path,
         ];
         let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let mut fields = text.split('\0').map(|f| f.trim_start_matches('\n')).peekable();
         let mut renames = Vec::new();
-        while let Some(field) = fields.next() {
-            let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
-            let mut files = Vec::new();
-            status_entries(&mut fields, &mut files);
+        for (id, files) in id_files(&out.stdout) {
             for (letter, to, from) in files {
                 if let Some(from) = from.filter(|f| letter == 'R' && plain_path(f)) {
-                    renames.push(Rename { id: id.to_string(), from, to });
+                    renames.push(Rename { id: id.clone(), from, to });
                 }
             }
         }
@@ -339,9 +334,12 @@ impl Git {
         Ok(renames)
     }
 
-    /// The first `count` commits that changed any of the file's paths, each before its parents,
-    /// which are rewritten past the commits that changed none. A merge is compared with its first
-    /// parent, so it says what it brought to the file.
+    /// The first `count` commits of git's history of the file's paths, each before its parents,
+    /// which are rewritten past the commits that changed none. Git's simplification passes over a
+    /// merge that took one side's version of them, and follows that side only, so neither a branch
+    /// that never touched the file nor what came before the file is in it; a merge it keeps (it
+    /// differs from each parent there) is compared with its first parent, so it says what it
+    /// brought to the file.
     fn file_log(
         &self,
         dir: &Path,
@@ -351,12 +349,20 @@ impl Git {
         count: u64,
     ) -> Result<Vec<Logged>, GitError> {
         let count = format!("--max-count={count}");
+        let mut paths = vec![path];
+        for rename in renames {
+            if !paths.contains(&rename.from.as_str()) {
+                paths.push(&rename.from);
+            }
+        }
+        // No `--diff-merges`: with it git 2.51 walks every merge of the range, each with an empty
+        // list. `--root`: a first commit lists what it added, whatever `log.showRoot` says.
         let mut args = vec![
             "--literal-pathspecs",
             "log",
             "--parents",
             "--date-order",
-            "--diff-merges=first-parent",
+            "--root",
             "-z",
             "-M",
             "--name-status",
@@ -368,16 +374,63 @@ impl Git {
             &count,
             start,
             "--",
-            path,
         ];
-        for rename in renames {
-            if !args.contains(&rename.from.as_str()) {
-                args.push(&rename.from);
+        args.extend(&paths);
+        let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
+        let mut logged = parse_log(&out.stdout);
+        // Git lists no files of a merge.
+        let bare: Vec<&str> = logged.iter().filter(|c| c.files.is_empty()).map(|c| c.id.as_str()).collect();
+        if !bare.is_empty() {
+            let mut lists = self.first_parent_files(dir, &paths, &bare)?;
+            for c in logged.iter_mut().filter(|c| c.files.is_empty()) {
+                c.files = lists.remove(&c.id).unwrap_or_default();
             }
         }
-        let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
-        Ok(parse_log(&out.stdout))
+        Ok(logged)
     }
+
+    /// What each of `ids` changed of `paths` against its first parent.
+    fn first_parent_files(
+        &self,
+        dir: &Path,
+        paths: &[&str],
+        ids: &[&str],
+    ) -> Result<HashMap<String, Vec<Entry>>, GitError> {
+        let mut args = vec![
+            "--literal-pathspecs",
+            "log",
+            "--no-walk=unsorted",
+            "--stdin",
+            "--diff-merges=first-parent",
+            "-z",
+            "-M",
+            "--name-status",
+            "--no-decorate",
+            "--no-notes",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--format=%x01%H",
+            "--",
+        ];
+        args.extend(paths);
+        let stdin = ids.iter().flat_map(|id| [id.as_bytes(), b"\n"]).flatten().copied().collect();
+        let out = self.execute(self.read_spec(dir, &args).long().stdin(stdin))?.ok()?;
+        Ok(id_files(&out.stdout).into_iter().collect())
+    }
+}
+
+/// `\x01 id`, then its files, for each commit.
+fn id_files(bytes: &[u8]) -> Vec<(String, Vec<Entry>)> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut fields = text.split('\0').map(|f| f.trim_start_matches('\n')).peekable();
+    let mut out = Vec::new();
+    while let Some(field) = fields.next() {
+        let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
+        let mut files = Vec::new();
+        status_entries(&mut fields, &mut files);
+        out.push((id.to_string(), files));
+    }
+    out
 }
 
 /// A rename of a file's past: the commit, and the file's path before and after it.
@@ -388,6 +441,9 @@ struct Rename {
     to: String,
 }
 
+/// A file of a commit: its letter, path, and the path before a rename or a copy.
+type Entry = (char, String, Option<String>);
+
 /// A commit of the log of a file's paths, before it is known to be the file's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Logged {
@@ -397,8 +453,7 @@ struct Logged {
     email: String,
     at: i64,
     subject: String,
-    /// (letter, path, the path before a rename or a copy).
-    files: Vec<(char, String, Option<String>)>,
+    files: Vec<Entry>,
 }
 
 /// The commits of `logged` (each before its parents) that changed the file. Each of its names is
@@ -438,18 +493,13 @@ fn follow(logged: Vec<Logged>, path: &str, renames: &[Rename]) -> Vec<HistoryCom
         }
         let rank = |p: &str| (0..names.len()).find(|&i| names[i] == p && owns(mine, i));
         let file = c.files.iter().filter_map(|f| rank(&f.1).map(|i| (i, f))).min_by_key(|(i, _)| *i);
-        let (letter, path, from) = match file {
-            Some((_, (letter, path, from))) => (*letter, path.clone(), from.clone()),
-            // Git has nothing to compare it with: the name it has there.
-            None if c.files.is_empty() => {
-                let own = (0..names.len()).find(|&i| owns(mine, i)).map_or(path, |i| names[i]);
-                ('M', own.to_string(), None)
-            }
-            None => {
-                gone.insert(c.id, parents);
-                continue;
-            }
+        // One that changed none of the file's names (or nothing that was told) is passed over:
+        // its diff would be empty.
+        let Some((_, (letter, path, from))) = file else {
+            gone.insert(c.id, parents);
+            continue;
         };
+        let (letter, path, from) = (*letter, path.clone(), from.clone());
         out.push(HistoryCommit {
             id: c.id,
             parents,
@@ -467,10 +517,7 @@ fn follow(logged: Vec<Logged>, path: &str, renames: &[Rename]) -> Vec<HistoryCom
 }
 
 /// Reads entries up to the next commit's `\x01`.
-fn status_entries<'a>(
-    fields: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
-    out: &mut Vec<(char, String, Option<String>)>,
-) {
+fn status_entries<'a>(fields: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>, out: &mut Vec<Entry>) {
     while let Some(status) = fields.next_if(|f| !f.starts_with('\u{1}')) {
         let Some(letter) = status.chars().next() else { continue };
         let from = matches!(letter, 'R' | 'C').then(|| fields.next().unwrap_or_default().to_string());
@@ -756,6 +803,74 @@ mod tests {
     }
 
     #[test]
+    fn a_files_history_passes_over_merges_that_did_not_change_it_and_what_came_before_it() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let write = |name: &str, text: &str| std::fs::write(repo.join(name), text).unwrap();
+        let merge = |branch: &str| {
+            git_ok(&git, &repo, &["switch", "-q", "main"]);
+            git_ok(&git, &repo, &["merge", "-q", "--no-ff", "-m", &format!("Merge {branch}"), branch]);
+        };
+        // Before the file: a branch and its merge.
+        git_ok(&git, &repo, &["switch", "-q", "-c", "early"]);
+        write("e.txt", "e\n");
+        commit_all(&git, &repo, "early work");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        write("m0.txt", "m\n");
+        commit_all(&git, &repo, "main before");
+        merge("early");
+        write("f.txt", "a\nb\nc\n");
+        commit_all(&git, &repo, "add f");
+        // A branch that never touched it.
+        git_ok(&git, &repo, &["switch", "-q", "-c", "other"]);
+        write("o.txt", "o\n");
+        commit_all(&git, &repo, "other work");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        write("f.txt", "a\nB\nc\n");
+        commit_all(&git, &repo, "edit f");
+        merge("other");
+        // A branch that changed it while the main line did not: its merge took that version.
+        git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
+        write("f.txt", "a\nB\nC\n");
+        commit_all(&git, &repo, "side edits f");
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        write("m1.txt", "m\n");
+        commit_all(&git, &repo, "main elsewhere");
+        merge("side");
+        // A rename, then one more branch that never touched it.
+        git_ok(&git, &repo, &["mv", "f.txt", "g.txt"]);
+        commit_all(&git, &repo, "rename f to g");
+        git_ok(&git, &repo, &["switch", "-q", "-c", "late"]);
+        write("l.txt", "l\n");
+        commit_all(&git, &repo, "late work");
+        merge("late");
+
+        let (list, more) = git.file_history(&repo, "g.txt", None, 0).unwrap();
+        let got: Vec<(&str, char, &str)> =
+            list.iter().map(|c| (c.subject.as_str(), c.letter, c.path.as_str())).collect();
+        assert_eq!(
+            got,
+            [
+                ("rename f to g", 'R', "g.txt"),
+                ("side edits f", 'M', "f.txt"),
+                ("edit f", 'M', "f.txt"),
+                ("add f", 'A', "f.txt")
+            ]
+        );
+        assert!(!more);
+        for pair in list.windows(2) {
+            assert_eq!(pair[0].parents, [pair[1].id.clone()], "{list:?}");
+        }
+        assert!(list[3].parents.is_empty());
+        // Every row has something to show.
+        for c in &list {
+            let d = git.commit_read(&repo, &c.id).unwrap();
+            assert!(d.files.iter().any(|f| f.path == c.path), "{} lists {:?}", c.subject, d.files);
+        }
+    }
+
+    #[test]
     fn no_name_and_no_subject_passes_for_a_commit() {
         let (id, other) = ("a".repeat(40), "b".repeat(40));
         let first =
@@ -818,6 +933,16 @@ mod tests {
         // Without the rename read (it is older than what was), a name is the file's all along.
         let late = follow(list[..2].to_vec(), "b.txt", &renames);
         assert_eq!(late.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["c6", "c5"]);
+        // One that lists nothing of the file is passed over, merge or not.
+        let bare = vec![
+            logged(4, &[3], &[('M', "b.txt", None)]),
+            logged(3, &[2, 1], &[]),
+            logged(2, &[1], &[('M', "b.txt", None)]),
+            logged(1, &[], &[('A', "b.txt", None)]),
+        ];
+        let got: Vec<(String, Vec<String>)> =
+            follow(bare, "b.txt", &[]).into_iter().map(|c| (c.subject, c.parents)).collect();
+        assert_eq!(got, [("c4".into(), vec![id(2), id(1)]), ("c2".into(), vec![id(1)]), ("c1".into(), vec![])]);
     }
 
     #[test]

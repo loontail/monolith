@@ -7,8 +7,12 @@
 //! with `FAKE_CLAUDE_BACKGROUND_STATUS`, the empty `background_tasks_changed`, and a
 //! task-notification turn (a user message with `origin.kind: "task-notification"`, a
 //! reply, a `result` with the same origin). End of input delivers the notification at once,
-//! without the turn. With `FAKE_CLAUDE_TASK_PROGRESS_MS` the agent reports
-//! `system/task_progress` at that interval while it runs (the host coalesces them).
+//! without the turn. As 2.1.331 does (its code; b3-background's agent made no tool call and
+//! got none), each message of the agent that calls a tool is followed by a
+//! `system/task_progress` (`last_tool_name` that tool), with a model-written `summary` only
+//! when `initialize` asked for `agentProgressSummaries`. `FAKE_CLAUDE_TASK_PROGRESS_MS` adds
+//! frames at that interval while it runs: not the CLI's rhythm, a load for the host's
+//! coalescing.
 //! A `stop_task` for it, or an interrupt without `perTaskStopAffordance` (the CLI "fails
 //! closed"), ends it `stopped` with no notification turn. The prompt word `nested` adds a
 //! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`), which shows no
@@ -16,10 +20,11 @@
 //! (`AgentOutput`, `SDKTaskStartedMessage`, `SDKTaskProgressMessage`, `SDKTaskUpdatedMessage`,
 //! `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
 //!
-//! A `workflow` run (`workflow.rs`) lives here too (`Kind::Workflow`): the same idle time,
-//! progress, end status, `stop_task` and interrupt rules, its own `task_type`
-//! (`local_workflow`) in the live set, and no work of its own at its end. So do the agents of
-//! `agents` (`agents.rs`), which work step by step and end after their last one.
+//! A `workflow` run (`workflow.rs`) lives here too (`Kind::Workflow`): the same idle time, end
+//! status, `stop_task` and interrupt rules, its own `task_type` (`local_workflow`) in the live
+//! set, its agents' messages spread over its time (one `task_progress` per batch, never on
+//! the timer), and no work of its own at its end. So do the agents of `agents` (`agents.rs`),
+//! which work step by step and end after their last one.
 
 use std::time::{Duration, Instant};
 
@@ -35,7 +40,7 @@ use crate::log::log;
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_BACKGROUND_MS", "<ms>", "400", "structured mode: idle time before the `background` agent or the `workflow` run ends (its task_notification)"),
     knob("FAKE_CLAUDE_BACKGROUND_STATUS", "completed|failed|stopped", "completed", "structured mode: the status of the task_notification of a `background` or `agents` agent or a `workflow` run (failed: with its reason in task_updated)"),
-    knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "<ms> (0: none)", "0", "structured mode: a running `background` agent or `workflow` run sends system/task_progress this often"),
+    knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "<ms> (0: none)", "0", "structured mode: a running `background` agent also sends system/task_progress this often (not the CLI's rhythm: a load for the host's coalescing)"),
 ];
 
 const DESCRIPTION: &str = "Map the crates";
@@ -84,6 +89,8 @@ pub(in crate::chat) struct Background {
     pub(super) agent_type: &'static str,
     /// The steps of an `agents` agent.
     pub(super) work: Option<Work>,
+    /// A workflow run's agents, and how long the run takes (its frames spread over it).
+    pub(super) run: Option<(super::workflow::Run, Duration)>,
 }
 
 impl Background {
@@ -98,6 +105,7 @@ impl Background {
         description: &'static str,
     ) -> Background {
         let now = Instant::now();
+        let life = idle_time();
         Background {
             kind: Kind::Workflow(name),
             task_id,
@@ -105,15 +113,25 @@ impl Background {
             run_id,
             output_file,
             started: now,
-            due: Some(now + idle_time()),
-            progress: progress_interval().map(|d| now + d),
+            due: Some(now + life),
+            progress: None,
             reports: 0,
             parent: None,
             spawned: false,
             description,
             agent_type: "",
             work: None,
+            run: Some((super::workflow::Run::new(super::work::epoch_ms()), life)),
         }
+    }
+
+    /// When a run's next batch of agents' messages is due: its frames spread evenly over its
+    /// time, the last one before its end.
+    fn next_frame(&self) -> Option<Instant> {
+        let (run, life) = self.run.as_ref()?;
+        let all = super::workflow::Run::frames();
+        let sent = run.sent();
+        (sent < all).then(|| self.started + life.mul_f64((sent + 1) as f64 / (all + 1) as f64))
     }
 
     /// The API usage of a `background` agent's work, its last response.
@@ -211,6 +229,7 @@ impl Chat {
             description: DESCRIPTION,
             agent_type: AGENT_TYPE,
             work: None,
+            run: None,
         });
         if nested {
             // The background agent's own Agent call: a child task one level down, keyed by
@@ -226,6 +245,12 @@ impl Chat {
             let uuid = self.s.uuid();
             emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": call, "agent_id": agent_id,
                           "session_id": self.s.session_id, "uuid": uuid }));
+            // The message called a tool: its progress, as the CLI reports it after each one.
+            if let Some(at) = self.background.iter().position(|b| b.task_id == agent_id) {
+                let mut parent = self.background.remove(at);
+                self.agent_progress(&mut parent, "Agent", "Starting an agent to read the manifests");
+                self.background.insert(at, parent);
+            }
             let child_run = format!("run_{}", self.s.rng.hex(8));
             self.system(json!({
                 "subtype": "task_started", "task_id": child, "run_id": child_run, "tool_use_id": child_call,
@@ -247,6 +272,7 @@ impl Chat {
                 description: CHILD_DESCRIPTION,
                 agent_type: AGENT_TYPE,
                 work: None,
+                run: None,
             });
         }
         self.background_set();
@@ -282,7 +308,11 @@ impl Chat {
 
     /// When the next background agent works, reports or ends, if one runs.
     pub(in crate::chat) fn background_due(&self) -> Option<Instant> {
-        self.background.iter().flat_map(|b| [b.due, b.progress, b.work.as_ref().and_then(Work::due)]).flatten().min()
+        self.background
+            .iter()
+            .flat_map(|b| [b.due, b.progress, b.work.as_ref().and_then(Work::due), b.next_frame()])
+            .flatten()
+            .min()
     }
 
     /// Does the steps and sends the progress that are due, then ends the background agents
@@ -290,6 +320,7 @@ impl Chat {
     pub(in crate::chat) fn finish_background(&mut self, all: bool) {
         let now = Instant::now();
         self.step_agents(now);
+        self.step_workflows(now);
         self.report_progress(now);
         let (due, rest): (Vec<Background>, Vec<Background>) =
             std::mem::take(&mut self.background).into_iter().partition(|b| all || b.due.is_some_and(|d| d <= now));
@@ -306,42 +337,54 @@ impl Chat {
         }
     }
 
-    /// `system/task_progress` of each running agent whose report is due (shape: TS:5698-5716,
-    /// `usage {total_tokens, tool_uses, duration_ms}`, `last_tool_name`; a workflow's with
-    /// `workflow_progress`, `workflow.rs`).
-    fn report_progress(&mut self, now: Instant) {
-        let Some(every) = progress_interval() else { return };
-        let mut frames = Vec::new();
-        for b in &mut self.background {
-            if b.progress.is_some_and(|t| t <= now) {
-                b.reports += 1;
-                b.progress = Some(now + every);
-                let mut f = json!({
-                    "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
-                    "description": b.description,
-                    "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": b.started.elapsed().as_millis() as u64 }
-                });
-                match b.kind {
-                    Kind::Agent => {
-                        f["subagent_type"] = json!(b.agent_type);
-                        f["last_tool_name"] = json!("Read");
-                    }
-                    // A workflow's frames name no subagent type; their last tool and description
-                    // name the agent that changed last, and the run's row list comes with them.
-                    Kind::Workflow(_) => {
-                        let start = super::work::epoch_ms().saturating_sub(b.started.elapsed().as_millis() as u64);
-                        let (rows, description, label) = super::workflow::progress_rows(b.reports, start);
-                        f["description"] = json!(description);
-                        f["last_tool_name"] = json!(label);
-                        f["workflow_progress"] = rows;
-                    }
-                }
-                frames.push(f);
+    /// One `system/task_progress` of a background agent after a message of it that called
+    /// `tool` (shape: SDKTaskProgressMessage, `usage {total_tokens, tool_uses, duration_ms}`,
+    /// `last_tool_name`): with `agentProgressSummaries`, `summary` is the model's line about it.
+    fn agent_progress(&mut self, b: &mut Background, tool: &str, summary: &str) {
+        b.reports += 1;
+        let mut f = json!({
+            "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
+            "description": b.description, "subagent_type": b.agent_type, "last_tool_name": tool,
+            "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": b.started.elapsed().as_millis() as u64 }
+        });
+        if self.progress_summaries {
+            f["summary"] = json!(summary);
+        }
+        self.system(f);
+    }
+
+    /// The runs' batches of agents' messages that are due, one `task_progress` each
+    /// (`workflow.rs`).
+    fn step_workflows(&mut self, now: Instant) {
+        let mut all = std::mem::take(&mut self.background);
+        for b in &mut all {
+            while b.next_frame().is_some_and(|t| t <= now) {
+                let Some(frame) = b.run.as_mut().and_then(|(run, _)| run.next(now)) else { break };
+                self.workflow_progress(b, frame);
             }
         }
-        for f in frames {
-            self.system(f);
+        self.background = all;
+    }
+
+    /// A run that ends with `status` reports its agents at work cut off first (`workflow.rs`).
+    fn close_workflow(&mut self, b: &mut Background, status: &str) {
+        if let Some(frame) = b.run.as_mut().and_then(|(run, _)| run.close(status, Instant::now())) {
+            self.workflow_progress(b, frame);
         }
+    }
+
+    /// `FAKE_CLAUDE_TASK_PROGRESS_MS`: more frames of each running background agent, at that
+    /// interval (a load for the host, not the CLI's rhythm; never for a workflow run).
+    fn report_progress(&mut self, now: Instant) {
+        let Some(every) = progress_interval() else { return };
+        let mut all = std::mem::take(&mut self.background);
+        for b in &mut all {
+            if b.kind == Kind::Agent && b.progress.is_some_and(|t| t <= now) {
+                b.progress = Some(now + every);
+                self.agent_progress(b, "Read", "Reading the crates' manifests");
+            }
+        }
+        self.background = all;
     }
 
     /// Ends a background agent at once as `stopped` (a `stop_task`, or an interrupt without
@@ -360,7 +403,8 @@ impl Chat {
             self.stop_background(&c, why);
         }
         let at = self.background.iter().position(|b| b.task_id == task_id).unwrap_or(at);
-        let b = self.background.remove(at);
+        let mut b = self.background.remove(at);
+        self.close_workflow(&mut b, "stopped");
         let ms = b.started.elapsed().as_millis() as u64;
         let (tokens, uses) = b.used();
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": { "status": "killed" } }));
@@ -388,6 +432,7 @@ impl Chat {
 
     fn end_background(&mut self, b: &mut Background) {
         let status = end_status();
+        self.close_workflow(b, status);
         let report = if status == "completed" { self.agent_report(b) } else { None };
         if let Some(usage) = b.unseen() {
             let model = self.s.model.clone();
@@ -408,6 +453,7 @@ impl Chat {
                           "subagent_type": b.agent_type, "task_description": b.description,
                           "session_id": self.s.session_id, "uuid": uuid }),
             );
+            self.agent_progress(b, "Read", "Reading the workspace manifest");
             let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
             self.tool_result(
                 &read,

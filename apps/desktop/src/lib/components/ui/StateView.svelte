@@ -33,8 +33,8 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
-  import { copied } from './copied.svelte';
-  import { Check, ChevronDown, ChevronRight, Copy } from './icons';
+  import CopyButton from './CopyButton.svelte';
+  import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import { fullText } from './text';
@@ -54,7 +54,6 @@
 
   const t = i18n.t;
   const id = $props.id();
-  const copy = copied();
 
   let s = $derived(look({ scale }));
   let unfolded = $state(false);
@@ -101,14 +100,7 @@
             <pre
               class="max-h-60 overflow-auto px-[13px] py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
             <span class="absolute top-1 right-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={copy.on ? Check : Copy}
-                onclick={() => copy.write(details)}
-              >
-                {copy.on ? t('ui.copied') : t('ui.copy')}
-              </Button>
+              <CopyButton text={details} words="ghost" size="sm" />
             </span>
           </div>
         {/if}

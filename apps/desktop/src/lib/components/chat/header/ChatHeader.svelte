@@ -11,7 +11,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { modalOpen } from '$lib/keys/modal';
   import { plainTitle } from '$lib/layout/title';
-  import { layout, sessions, ui, worktrees } from '$lib/stores';
+  import { layout, sessions, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
@@ -51,15 +51,6 @@
     was = title;
     edit.begin(title);
   }
-
-  // Rename asked for from the side bar: the header of that chat begins the edit once it shows.
-  $effect(() => {
-    if (visible && ui.renameAsked === id)
-      untrack(() => {
-        ui.renameAsked = null;
-        rename();
-      });
-  });
 
   async function save(): Promise<void> {
     // Esc (or a save already done) ended the edit; the blur of the field that goes must not save.

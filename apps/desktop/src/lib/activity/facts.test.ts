@@ -25,7 +25,10 @@ import {
   type AgentNode,
   type CommandNode,
 } from '$lib/agents/model';
-import b3 from '../../../../../fixtures/claude/2.1.331/events/b3-background.json';
+import { fixtureJson } from '$lib/dev/fixtures';
+
+// The newest fixtures folder's ($lib/dev/fixtures).
+const b3: unknown = fixtureJson('events/b3-background.json');
 
 let seq = 0;
 function ev(

@@ -359,14 +359,6 @@ describe('UiStore', () => {
     expect(ui.composerProjectId).toBe('p2');
   });
 
-  it('asks the header of a chat to rename it, and not of the next chat that opens', () => {
-    const ui = new UiStore(new LayoutStore({ storage: null }));
-    ui.renameChat('s1', 'p1');
-    expect([ui.chatId, ui.renameAsked]).toEqual(['s1', 's1']);
-    ui.openChat('s2', 'p1');
-    expect(ui.renameAsked).toBeNull();
-  });
-
   it('opens the Inbox over whatever is on screen', () => {
     const layout = new LayoutStore({ storage: null });
     const ui = new UiStore(layout);

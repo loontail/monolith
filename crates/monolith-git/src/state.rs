@@ -64,7 +64,7 @@ const MAX_MESSAGE: usize = 64 << 10;
 /// The longest subject handed on, in characters.
 const MAX_SUBJECT: usize = 400;
 /// How long "is it on a remote" may take; unknown counts as yes.
-const PUSHED_LIMIT: Duration = Duration::from_secs(2);
+pub const PUSHED_LIMIT: Duration = Duration::from_secs(2);
 /// Reflog entries looked through for a replaced commit.
 const REWRITTEN_DEPTH: &str = "200";
 
@@ -292,12 +292,17 @@ impl Git {
 
     /// A remote branch holds the commit. Unknown (too slow) counts as yes.
     pub fn pushed(&self, dir: &Path, oid: &str) -> Result<bool, GitError> {
+        self.pushed_within(dir, oid, PUSHED_LIMIT)
+    }
+
+    /// [`Self::pushed`], unknown (yes) after `limit`.
+    pub fn pushed_within(&self, dir: &Path, oid: &str, limit: Duration) -> Result<bool, GitError> {
         if !is_commit_id(oid) {
             return Err(GitError::Invalid("not a commit id".into()));
         }
         let spec = self
             .read_spec(dir, &["for-each-ref", "--contains", oid, "--count=1", "--format=%(refname)", "refs/remotes"])
-            .limit(PUSHED_LIMIT);
+            .limit(limit);
         match self.execute(spec) {
             Ok(out) => Ok(!out.success() || !out.text().is_empty()),
             Err(GitError::Timeout(_)) => Ok(true),
@@ -565,13 +570,15 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         commit_all(&git, &repo, "pushed");
         let pushed = head(&git, &repo);
-        assert!(!git.pushed(&repo, &pushed).unwrap());
+        // The answer itself, not the 2 s after which a busy machine's "unknown" counts as yes.
+        let on_remote = |oid: &str| git.pushed_within(&repo, oid, crate::READ_TIMEOUT).unwrap();
+        assert!(!on_remote(&pushed));
         git_ok(&git, &repo, &["update-ref", "refs/remotes/origin/main", &pushed]);
-        assert!(git.pushed(&repo, &pushed).unwrap());
+        assert!(on_remote(&pushed));
         assert!(git.rewritten(&repo, "main", &pushed).unwrap(), "it is in the branch's own reflog");
         git_ok(&git, &repo, &["commit", "-q", "--amend", "-m", "amended"]);
         assert!(git.rewritten(&repo, "main", &pushed).unwrap());
-        assert!(!git.pushed(&repo, &head(&git, &repo)).unwrap());
+        assert!(!on_remote(&head(&git, &repo)));
         // Somebody else's commit was never this branch's.
         assert!(!git.rewritten(&repo, "main", &"1".repeat(40)).unwrap());
         assert!(!git.rewritten(&repo, "nope", &pushed).unwrap());

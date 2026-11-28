@@ -1,8 +1,8 @@
 <script lang="ts">
   // The rows of a chat's menu in the side bar, its ⋯ and its right click alike: Rename (F2), Pin to
   // the top (or Unpin), Fork, Export and, after a line, Archive; of an archived chat Rename, Export
-  // and Unarchive. Rename hands over to the chat's own header: the chat comes on screen and its
-  // title takes the caret. An item that cannot run now stays and says why. A tile that says why its
+  // and Unarchive. Rename renames the chat in place on its tile: its title takes the caret. An item
+  // that cannot run now stays and says why. A tile that says why its
   // chat stopped offers no Fork (`fork`): nothing on an error offers another way to go on (hard
   // constraint 5). Each runs on the user's click only.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
@@ -10,7 +10,8 @@
   import { Archive, ArchiveRestore, Download, GitFork, Pen, Pin, PinOff } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { chatActions, projectMeta, sessions, ui } from '$lib/stores';
+  import { chatActions, projectMeta, sessions } from '$lib/stores';
+  import { side } from '../shell/sideState.svelte';
   import { focusAfterLeaving, forkAndFocus } from './focus';
 
   let {
@@ -44,7 +45,7 @@
   );
 
   function run(which: ChatMenuId, event: Event): void {
-    if (which === 'rename') ui.renameChat(id, chat.session.projectId);
+    if (which === 'rename') side.renamingChat = id;
     else if (which === 'fork') {
       // The menu stays with the row's spinner until the new chat opened, which takes the keys.
       event.preventDefault();

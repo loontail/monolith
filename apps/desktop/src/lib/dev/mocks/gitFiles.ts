@@ -495,6 +495,14 @@ export class MockFiles {
     };
   }
 
+  /**
+   * A file's history from `start`, as git simplifies it. `commits` come each before its parents. The
+   * file came with the third oldest; since then every other commit changed it, and every thirteenth. A
+   * merge that has one parent's version of the file (the other sides did not change it) is passed over
+   * and only that parent is followed: a branch that never touched the file is not in its history, nor
+   * is what came before it. A merge that differs from each parent is there. A commit's parents are the
+   * nearest of the history, as git rewrites them.
+   */
   history(
     path: string,
     commits: readonly {
@@ -504,32 +512,82 @@ export class MockFiles {
       at: number;
       subject: string;
     }[],
+    start: string | null,
     skip: number,
   ): HistoryPage {
-    // Every other commit changed the file, and each merge; a commit's parents are the nearest of
-    // those, as git rewrites them.
-    const kept = commits.filter((c, i) => i % 2 === 0 || i < 3 || c.parents.length > 1);
-    const ids = new Set(kept.map((c) => c.id));
-    const byId = new Map(commits.map((c) => [c.id, c]));
-    const nearest = (id: string, seen: Set<string>): string[] => {
-      if (ids.has(id)) return [id];
-      if (seen.has(id)) return [];
-      seen.add(id);
-      return (byId.get(id)?.parents ?? []).flatMap((p) => nearest(p, seen));
+    const index = new Map(commits.map((c, i) => [c.id, i]));
+    const parentsOf = (i: number) =>
+      (commits[i]?.parents ?? []).map((p) => index.get(p)).filter((p) => p !== undefined);
+    const made = Math.max(0, commits.length - 3);
+    const changed = (i: number) =>
+      (commits[i]?.parents.length ?? 0) < 2 &&
+      i <= made &&
+      (i < 3 || i % 2 === 0 || i % 13 === 0 || i === made);
+    // The commits `b` has and `a` has not, painted down the list as git finds a merge base.
+    const only = (a: number, b: number): number[] => {
+      const flags = new Map<number, number>([[a, 1]]);
+      flags.set(b, (flags.get(b) ?? 0) | 2);
+      let left = flags.get(b) === 2 ? 1 : 0;
+      const out: number[] = [];
+      for (let i = Math.min(a, b); left > 0 && i < commits.length; i++) {
+        const f = flags.get(i);
+        if (f === undefined) continue;
+        if (f === 2) {
+          out.push(i);
+          left--;
+        }
+        for (const p of parentsOf(i)) {
+          const was = flags.get(p) ?? 0;
+          const now = was | f;
+          if (now === was) continue;
+          if (was === 2) left--;
+          if (now === 2) left++;
+          flags.set(p, now);
+        }
+      }
+      return out;
     };
+    // Each commit's parents that git follows, and whether it is in the history.
+    const walk = commits.map((_, i) => {
+      const parents = parentsOf(i);
+      if (parents.length < 2) return { own: changed(i), parents };
+      const same = parents.find((p) => parents.every((q) => q === p || !only(p, q).some(changed)));
+      return same === undefined ? { own: true, parents } : { own: false, parents: [same] };
+    });
+    // The nearest commits of the history at or under each, oldest first so that its parents' are known.
+    const nearest: number[][] = [];
+    for (let i = commits.length - 1; i >= 0; i--) {
+      const step = walk[i];
+      nearest[i] = step?.own ? [i] : [...new Set(step?.parents.flatMap((p) => nearest[p] ?? []))];
+    }
+    const reached = new Set<number>();
+    const queue = [index.get(start ?? '') ?? 0];
+    for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
+      if (reached.has(i) || !commits[i]) continue;
+      reached.add(i);
+      queue.push(...(walk[i]?.parents ?? []));
+    }
+    const kept = [...reached].filter((i) => walk[i]?.own).sort((a, b) => a - b);
     // The third commit gave the file its name; it had another before.
     const renamed = path.endsWith('session.rs');
     const before = path.replace('session.rs', 'console.rs');
-    const rows = kept.map((c, i) => ({
-      id: c.id,
-      parents: [...new Set(c.parents.flatMap((p) => nearest(p, new Set())))],
-      author: c.author,
-      at: c.at,
-      subject: c.subject,
-      path: i >= 3 && renamed ? before : path,
-      from: i === 2 && renamed ? before : null,
-      letter: i === kept.length - 1 ? 'A' : i === 2 && renamed ? 'R' : 'M',
-    }));
+    const rows = kept.flatMap((i, n) => {
+      const c = commits[i];
+      if (!c) return [];
+      const parents = [...new Set(walk[i]?.parents.flatMap((p) => nearest[p] ?? []))];
+      return [
+        {
+          id: c.id,
+          parents: parents.map((p) => commits[p]?.id ?? ''),
+          author: c.author,
+          at: c.at,
+          subject: c.subject,
+          path: n >= 3 && renamed ? before : path,
+          from: n === 2 && renamed ? before : null,
+          letter: n === kept.length - 1 ? 'A' : n === 2 && renamed ? 'R' : 'M',
+        },
+      ];
+    });
     return { rows: rows.slice(skip, skip + 200), more: rows.length > skip + 200 };
   }
 

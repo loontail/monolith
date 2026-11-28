@@ -149,6 +149,28 @@ mod tests {
         path.display().to_string().replace('\\', "/")
     }
 
+    /// How long what must not wait may take on a busy machine; what waits for the test's word
+    /// (`go_after`) gets it twice as late at the latest.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Writes `file` once the test did not within twice [`PATIENCE`]: a hook's child that waits
+    /// for it ends then, also where the test failed before it said the word.
+    fn go_after(file: &Path) {
+        let file = file.to_path_buf();
+        std::thread::spawn(move || {
+            let until = Instant::now() + 2 * PATIENCE;
+            while Instant::now() < until && !file.exists() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = std::fs::write(&file, "go\n");
+        });
+    }
+
+    /// A shell loop that waits until `file` exists (`sleep` as `sleep_cmd` names it).
+    fn wait_for(file: &Path, sleep_cmd: &str) -> String {
+        format!("while [ ! -e '{}' ]; do {sleep_cmd} 0.1; done", slashed(file))
+    }
+
     /// Waits until `file` holds something.
     fn appears(file: &Path, limit: Duration) -> bool {
         let until = Instant::now() + limit;
@@ -161,37 +183,48 @@ mod tests {
         false
     }
 
+    // The hooks' children wait for the test's word, not for a time a busy machine could pass
+    // before the commit or the cancel came back.
+
     #[test]
     fn what_a_hook_left_running_outlives_a_normal_end() {
         let Some((tmp, git, repo)) = fixture() else { return };
-        let done = tmp.path().join("done.txt");
-        hook(&repo, "pre-commit", &format!("(sleep 4; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
+        let (go, done) = (tmp.path().join("go.txt"), tmp.path().join("done.txt"));
+        let child = format!("({}; echo late > '{}')", wait_for(&go, "sleep"), slashed(&done));
+        hook(&repo, "pre-commit", &format!("{child} > /dev/null 2>&1 &\nexit 0"));
+        go_after(&go);
         let started = Instant::now();
         let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
         let new = NewCommit { message: "with a background child", amend: false, skip_hooks: false };
         git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
-        // The commit did not wait for the child, however busy the machine is.
-        assert!(!done.exists() && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
-        assert!(appears(&done, Duration::from_secs(15)), "the child was ended with the commit");
+        // The commit did not wait for the child, which still waits.
+        assert!(!done.exists() && started.elapsed() < PATIENCE, "{:?}", started.elapsed());
+        std::fs::write(&go, "go\n").unwrap();
+        assert!(appears(&done, PATIENCE), "the child was ended with the commit");
     }
 
     #[test]
     fn a_hooks_child_that_holds_the_pipes_does_not_hold_the_commit() {
-        let Some((_tmp, git, repo)) = fixture() else { return };
-        hook(&repo, "pre-commit", "(sleep 20) &\nexit 0");
+        let Some((tmp, git, repo)) = fixture() else { return };
+        let go = tmp.path().join("go.txt");
+        hook(&repo, "pre-commit", &format!("({}) &\nexit 0", wait_for(&go, "sleep")));
+        go_after(&go);
         let started = Instant::now();
         let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
         let new = NewCommit { message: "with a child on the pipes", amend: false, skip_hooks: false };
         git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+        assert!(started.elapsed() < PATIENCE, "{:?}", started.elapsed());
+        std::fs::write(&go, "go\n").unwrap();
     }
 
     #[test]
     fn cancel_ends_the_whole_tree() {
         let Some((tmp, git, repo)) = fixture() else { return };
-        let (began, done) = (tmp.path().join("began.txt"), tmp.path().join("done.txt"));
+        let (began, go, done) = (tmp.path().join("began.txt"), tmp.path().join("go.txt"), tmp.path().join("done.txt"));
         let (b, d) = (slashed(&began), slashed(&done));
-        hook(&repo, "pre-commit", &format!("(sleep 3; echo late > '{d}') &\necho began > '{b}'\nsleep 30"));
+        let child = format!("({}; echo late > '{d}')", wait_for(&go, "sleep"));
+        hook(&repo, "pre-commit", &format!("{child} &\necho began > '{b}'\nsleep 30"));
+        go_after(&go);
         let token = CancelToken::new();
         let other = token.clone();
         let seen = began.clone();
@@ -204,6 +237,8 @@ mod tests {
         let err = git.commit(&repo, &new, &WriteRun::new(&who, &token)).unwrap_err();
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
+        // A child that outlived the cancel would go on now.
+        std::fs::write(&go, "go\n").unwrap();
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");
     }
 
@@ -217,10 +252,12 @@ mod tests {
         let Some(sh) = Tools::find(&git, None).sh else { return };
         for breakaway in [true, false] {
             let opened = tmp.path().join(format!("opened-{breakaway}.txt"));
+            let go = tmp.path().join(format!("go-{breakaway}.txt"));
             let ran = tmp.path().join(format!("ran-{breakaway}.txt"));
             // Git's shell finds its own programs by their place; its PATH is the user's.
-            let browser =
-                format!("(echo there > '{}'; /usr/bin/sleep 2; echo on > '{}')", slashed(&opened), slashed(&ran));
+            let waits = wait_for(&go, "/usr/bin/sleep");
+            let browser = format!("(echo there > '{}'; {waits}; echo on > '{}')", slashed(&opened), slashed(&ran));
+            go_after(&go);
             let script = format!("{browser} > /dev/null 2>&1 &\n/usr/bin/sleep 60");
             let invocation = git.tool_invocation(&sh, tmp.path(), &["-c", &script], &[], &[]);
             let token = CancelToken::new();
@@ -236,6 +273,8 @@ mod tests {
             let err = git.execute(spec).unwrap_err();
             stopper.join().unwrap();
             assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err:?}");
+            // A browser that outlived the cancel goes on now.
+            std::fs::write(&go, "go\n").unwrap();
             assert_eq!(appears(&ran, Duration::from_secs(10)), breakaway, "breakaway: {breakaway}");
         }
     }
