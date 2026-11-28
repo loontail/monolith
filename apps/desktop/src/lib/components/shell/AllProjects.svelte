@@ -1,7 +1,8 @@
 <script lang="ts">
   // "All projects" on the rail: every project, the pinned ones first, then the others by when they
   // were used, each with its folder; a name typed finds one. A click shows the project's chats; the
-  // pin at a row's end pins it to the top of the rail, or takes it off; Add a project… at the foot.
+  // pin at a row's end pins it to the top of the rail, or takes it off: drawn on a pinned row, and on
+  // the row under the pointer or the keys; Add a project… at the foot.
   import { matchRanges } from '$lib/chat/composer';
   import { IconButton, PickList, Popover, ProjectMark } from '$lib/components/ui';
   import { LayoutGrid, Pin } from '$lib/components/ui/icons';
@@ -9,6 +10,7 @@
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
   import { app, projectMeta, projects } from '$lib/stores';
+  import { cn } from '$lib/utils';
   import { addProject } from './actions';
   import { byUse } from './side';
 
@@ -56,18 +58,25 @@
       <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={20} />
     {/snippet}
     {#snippet right()}
-      <IconButton
-        size="xs"
-        icon={Pin}
-        active={on}
-        label={t(on ? 'shell.side.unpinProject' : 'shell.side.pinProject')}
-        tabindex={-1}
-        onclick={(event) => {
-          event.stopPropagation();
-          void projectMeta.pin(app.projects, project.id, !on);
-        }}
-        data-project-pin={project.id}
-      />
+      <span
+        class={cn(
+          'flex',
+          !on && 'opacity-0 [[aria-selected=true]_&]:opacity-100 [[data-pick-row]:hover_&]:opacity-100',
+        )}
+      >
+        <IconButton
+          size="xs"
+          icon={Pin}
+          active={on}
+          label={t(on ? 'shell.side.unpinProject' : 'shell.side.pinProject')}
+          tabindex={-1}
+          onclick={(event) => {
+            event.stopPropagation();
+            void projectMeta.pin(app.projects, project.id, !on);
+          }}
+          data-project-pin={project.id}
+        />
+      </span>
     {/snippet}
   </PickList.Item>
 {/snippet}
