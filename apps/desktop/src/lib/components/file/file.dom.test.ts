@@ -391,7 +391,10 @@ describe('Diff, Blame and History of a file', () => {
     const { tab } = await tabOf('src/a.rs');
     layout.patch(tab.id, { mode: 'blame' });
     mountOf(FileTab, { tab: current(tab.id), visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-file-blame-strip]')).not.toBeNull());
+    // Blame's code is a chunk of its own, loaded at its first use.
+    await vi.waitFor(() => expect(document.querySelector('[data-file-blame-strip]')).not.toBeNull(), {
+      timeout: 10_000,
+    });
     expect($('[data-file-blame-strip]').textContent).toContain('Create repository');
     expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size');
   });
@@ -467,7 +470,7 @@ describe('Diff, Blame and History of a file', () => {
       visible: true,
     });
     const who = () => [...document.querySelectorAll('[data-git-blame-who]')].map((e) => e.textContent);
-    await vi.waitFor(() => expect(who()).toEqual(['Sam 3 d', '', 'Kim 3 d', 'Sam 3 d']));
+    await vi.waitFor(() => expect(who()).toEqual(['Sam 3 d', '', 'Kim 3 d', 'Sam 3 d']), { timeout: 10_000 });
     // The text is the editor's, written as in Edit; its first line written over is no one's now.
     expect($('[data-code-editor] .cm-content').getAttribute('contenteditable')).toBe('true');
     const buffer = doc.buffer as Buffer;
@@ -485,8 +488,9 @@ describe('Diff, Blame and History of a file', () => {
     const kim = document.querySelector<HTMLElement>(`[data-git-blame-who="${'b'.repeat(40)}"]`);
     if (!kim) throw new Error('no mark of Kim');
     kim.dispatchEvent(new Event('pointerenter'));
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-git-blame-card]')?.textContent).toContain('Size the third'),
+    await vi.waitFor(
+      () => expect(document.querySelector('[data-git-blame-card]')?.textContent).toContain('Size the third'),
+      { timeout: 5_000 },
     );
     kim.click();
     await settle();
