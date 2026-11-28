@@ -142,6 +142,29 @@ export function ringColor(email: string): string {
   return AUTHOR_RINGS[hash(email.trim().toLowerCase()) % AUTHOR_RINGS.length] as string;
 }
 
+/** White or near-black letters, whichever reads better on a #rrggbb ground. */
+export function inkOn(color: string): '#ffffff' | '#14181c' {
+  const ground = parseHex(color);
+  if (!ground) return '#ffffff';
+  return contrast([255, 255, 255], ground) >= contrast([20, 24, 28], ground) ? '#ffffff' : '#14181c';
+}
+
+/**
+ * A colour as the ground of letters: where none read on it (the rings' teal), as much darker as it
+ * takes for white ones.
+ */
+export function letterGround(color: string): string {
+  const rgb = parseHex(color);
+  const ink = parseHex(inkOn(color));
+  if (!rgb || !ink || contrast(ink, rgb) >= 4.5) return color;
+  for (let part = 0.99; part > 0; part -= 0.01) {
+    const darker: Rgb = [Math.round(rgb[0] * part), Math.round(rgb[1] * part), Math.round(rgb[2] * part)];
+    if (contrast([255, 255, 255], darker) >= 4.5)
+      return `#${darker.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return color;
+}
+
 /** One or two letters for a mark: the first letters of the first two words. */
 export function initials(label: string): string {
   const words = label
