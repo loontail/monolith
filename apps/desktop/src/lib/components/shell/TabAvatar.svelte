@@ -3,10 +3,11 @@
   // names the account beside the chat; New chat's is the account it would start in, a draft. Without
   // an account the mark or the tab's icon stands in the same room, so the name never moves.
   import { AccountAvatar, AvatarRing, StateMark } from '$lib/components/ui';
+  import { draftAccount } from '$lib/accounts/draft';
   import { accountLetter } from '$lib/accounts/names';
   import type { ChatMark } from '$lib/attention/marks';
   import type { TabRef } from '$lib/layout/strip';
-  import { accounts, app, sessions } from '$lib/stores';
+  import { accounts, app } from '$lib/stores';
   import { TABS } from './registry';
 
   let { tab, mark }: { tab: TabRef; mark: ChatMark | null } = $props();
@@ -31,7 +32,7 @@
       };
     }
     if (tab.kind !== 'new') return null;
-    const view = accounts.resolve(sessions.home.pickFor(tab.projectId), tab.projectId, app.sessions);
+    const view = draftAccount(tab.projectId);
     if (!view) return null;
     const { profile } = view;
     return { id: profile.id, letter: accountLetter(profile.label), color: profile.color, glyph: view.glyph };
