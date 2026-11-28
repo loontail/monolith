@@ -1,5 +1,5 @@
 <script lang="ts">
-  // How a project looks, from its menu, the head of its list and its page in Settings: a sign or one
+  // How a project looks, from its menu (Change icon…) and its page in Settings: a sign or one
   // or two letters of its own, and a colour (or none), each drawn as the project's square would be,
   // and the square on the rail, in a menu and in a row. "Use generated" takes back the letters of its
   // name and the colour of its folder. Nothing is kept before Done; nothing is written into the

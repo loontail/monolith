@@ -1,5 +1,5 @@
-// A project's name as the user may give it, wherever it is renamed (the head of its list, its page in
-// Settings). The core checks it again (projects.rs).
+// A project's name as the user may give it, wherever it is renamed (the side bar's switcher, its page
+// in Settings). The core checks it again (projects.rs).
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 
