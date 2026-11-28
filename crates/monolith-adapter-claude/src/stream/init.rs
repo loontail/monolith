@@ -83,6 +83,31 @@ impl StreamMapper {
     }
 }
 
+/// What an accepted `initialize` response gives the chat, in order: the account's plan
+/// (`accountPlan`, a hint for the kind the user confirms), the `/` commands
+/// (`commandsChanged`), the agents and output styles (`sessionCatalogChanged`) and the model
+/// catalog (`modelsChanged`). `account` is read for `subscriptionType` only (hard constraint 2).
+pub fn initialize_events(r: &Value) -> Vec<(EventKind, Value)> {
+    let mut out = Vec::new();
+    if let Some(plan) = account_plan(r.get("account")) {
+        out.push((EventKind::Other("accountPlan".into()), json!({ "plan": plan })));
+    }
+    let commands = commands(r.get("commands"));
+    if !commands.is_empty() {
+        out.push((EventKind::Other("commandsChanged".into()), json!({ "commands": commands })));
+    }
+    out.push((EventKind::SessionCatalogChanged, super::extensions::catalog(r)));
+    let models = models(r.get("models"));
+    if !models.is_empty() {
+        let mut p = json!({ "models": models });
+        if let Some(state) = r.get("fast_mode_state").and_then(Value::as_str) {
+            p["fastModeState"] = Value::String(clean_text(state));
+        }
+        out.push((EventKind::Other("modelsChanged".into()), p));
+    }
+    out
+}
+
 /// The init among `events`, if one is: the stored one, or the one that repeats it.
 pub fn init_event(events: &[Event]) -> Option<&Event> {
     let init = |e: &&Event| matches!(e.kind, EventKind::VendorSessionStarted | EventKind::SessionInfo);
@@ -284,7 +309,7 @@ mod tests {
     /// fixture's is `Claude <Plan>` (the plan itself is replaced there).
     #[test]
     fn the_plans_display_name_gives_its_plain_word() {
-        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let text = &crate::test_fixtures::recording("a1-control");
         let reply: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
         let account = &reply["line"]["response"]["response"]["account"];
         let real = account["subscriptionType"].as_str().unwrap();

@@ -51,8 +51,13 @@ function state(world: MockWorld): Live {
   return l;
 }
 
+/** The live set as the CLI reports it: the rows without the call each started from (Monolith's own). */
 const set = (rows: Row[]): Record<string, Value> => ({
-  tasks: rows.map((r) => ({ ...r }) as unknown as Value),
+  tasks: rows.map((r) => {
+    const row: Record<string, unknown> = { ...r };
+    delete row.call;
+    return row as unknown as Value;
+  }),
   ambient: 0,
 });
 
@@ -208,7 +213,7 @@ export function playActivity(world: MockWorld, m1: MockSession): void {
   started(s, shell, dev, 0);
   const wake = s.tool(
     'ScheduleWakeup',
-    'wakeup',
+    'schedule',
     { delaySeconds: 600, reason: 'the build is still running' },
     'Scheduled.',
   );

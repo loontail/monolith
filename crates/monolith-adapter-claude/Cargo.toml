@@ -35,6 +35,8 @@ tempfile.workspace = true
 # The policy reader's log-capture test.
 tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }
+# The tests that read real recordings: the newest fixtures folder, payload shapes.
+scrub-fixtures.workspace = true
 
 [lints]
 workspace = true

@@ -337,53 +337,19 @@ impl ChatShared {
                     return;
                 }
                 proc.ready.send_replace(true);
+                // The account's e-mail and organization go to its facts in memory, never into an
+                // event.
                 if let Some(account) = r.get("account") {
                     self.note_account(account);
                 }
-                // The account's plan, a hint for the kind the user confirms: the
-                // desktop keeps it per profile.
-                if let Some(plan) = stream::account_plan(r.get("account")) {
-                    out.push(Event::new(
-                        self.id.clone(),
-                        now(),
-                        EventKind::Other("accountPlan".into()),
-                        EventSource::Stream,
-                        json!({ "plan": plan }),
-                    ));
-                }
-                let commands = stream::commands(r.get("commands"));
-                if !commands.is_empty() {
-                    out.push(Event::new(
-                        self.id.clone(),
-                        now(),
-                        EventKind::Other("commandsChanged".into()),
-                        EventSource::Stream,
-                        json!({ "commands": commands }),
-                    ));
-                }
-                // What the chat can use beside its commands: agents and output styles.
-                out.push(Event::new(
-                    self.id.clone(),
-                    now(),
-                    EventKind::SessionCatalogChanged,
-                    EventSource::Stream,
-                    stream::extensions::catalog(r),
-                ));
-                // The model catalog of this CLI and account (Fable, effort levels, Auto).
-                let models = stream::models(r.get("models"));
-                if !models.is_empty() {
-                    let mut p = json!({ "models": models });
-                    if let Some(state) = r.get("fast_mode_state").and_then(Value::as_str) {
-                        p["fastModeState"] = Value::String(stream::clean_text(state));
-                    }
-                    out.push(Event::new(
-                        self.id.clone(),
-                        now(),
-                        EventKind::Other("modelsChanged".into()),
-                        EventSource::Stream,
-                        p,
-                    ));
-                }
+                // The plan (the desktop keeps it per profile), the commands, the agents and
+                // output styles, the model catalog (Fable, effort levels, Auto).
+                let ts = now();
+                out.extend(
+                    stream::initialize_events(r)
+                        .into_iter()
+                        .map(|(kind, payload)| Event::new(self.id.clone(), ts, kind, EventSource::Stream, payload)),
+                );
                 // Part of the launch the user started: what the CLI applies and loads (`-p` init
                 // does not say). Read-only; its own task, since this one reads stdout.
                 let shared = Arc::clone(self);
