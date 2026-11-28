@@ -6700,7 +6700,11 @@ export type ProfileView_Deserialize = {
 	message?: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
+	/**
+	 *  The latest known end of the login: a check's `loginExpiresAt` or a chat's
+	 *  `credential_expires_at`, kept while later checks name none (the login can end up to ~3
+	 *  days earlier).
+	 */
 	loginExpiresAt?: Timestamp | null,
 	checkedAt?: Timestamp | null,
 	/**  Other profiles signed in to the same account (shown as a warning). */
@@ -6745,7 +6749,11 @@ export type ProfileView_Serialize = {
 	message: string | null,
 	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
 	wrongKind: boolean,
-	/**  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier). */
+	/**
+	 *  The latest known end of the login: a check's `loginExpiresAt` or a chat's
+	 *  `credential_expires_at`, kept while later checks name none (the login can end up to ~3
+	 *  days earlier).
+	 */
 	loginExpiresAt: Timestamp | null,
 	checkedAt: Timestamp | null,
 	/**  Other profiles signed in to the same account (shown as a warning). */
