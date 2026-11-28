@@ -192,12 +192,19 @@ export const startFromHome = async (page, text, wait) => {
   await page.keyboard.press('Enter');
   await pause(page, wait);
 };
-/** Opens the chip menu whose button's name starts with `name`, then picks the row named `item`. */
+/**
+ * Opens the chip menu whose button's name starts with `name`, then picks the row named `item`. A
+ * pick that leaves its menu open (a model, with the effort under it) closes it with Esc.
+ */
 export const pickChip = async (page, name, item) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page);
   await page.getByRole('menuitemradio', { name: item }).first().click();
   await pause(page, 300);
+  if ((await page.locator('[role="menu"][data-state="open"]').count()) > 0) {
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
+  }
 };
 export const openModeMenu = async (page) => {
   await pause(page, 500);

@@ -55,6 +55,38 @@ const openChip = async (page, name) => {
   await pause(page, 400);
 };
 
+/** The level the focus is at: its name, whether it is lit (a ground of its own), and whether it has a ring. */
+const litLevel = (page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    if (!(at instanceof HTMLElement) || !at.closest('[data-menu-segments]')) return { name: null };
+    const look = getComputedStyle(at);
+    const checked = at.getAttribute('aria-checked') === 'true';
+    return {
+      name: at.textContent?.trim(),
+      lit: checked || (at.hasAttribute('data-highlighted') && look.backgroundColor !== 'rgba(0, 0, 0, 0)'),
+      ring: look.outlineStyle !== 'none' && parseFloat(look.outlineWidth) > 0,
+    };
+  });
+
+/** Where the open menu, the line under its switch, the model plate and the composer's field stand. */
+const menuBoxes = (page, within) =>
+  page.evaluate((scope) => {
+    const box = (el) => {
+      const r = el?.getBoundingClientRect();
+      return r ? { top: r.top, bottom: r.bottom } : { top: NaN, bottom: NaN };
+    };
+    const root = scope ? document.querySelector(scope) : document;
+    const plate = [...(root?.querySelectorAll('[data-chip="model"]') ?? [])].find((el) => el.offsetParent);
+    const field = plate?.closest('[data-composer-row]')?.parentElement?.querySelector('[data-composer]');
+    return {
+      menu: box(document.querySelector('[role="menu"][data-state="open"]')),
+      hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
+      plate: box(plate),
+      field: box(field),
+    };
+  }, within);
+
 export const scenes = {
   ...ref('new', { sizes: NEW }),
   ...ref('work', { sizes: WORKING }),
@@ -71,16 +103,77 @@ export const scenes = {
     const hint = (await page.locator('[data-segments-hint]').textContent())?.trim() ?? '';
     same('the line under the switch', hint.startsWith('High:'), true);
   }),
-  // Haiku stops at High: Extra high and Max stay in the switch, faded, and say why.
+  // Haiku stops at High: picked in the menu, the menu stays and Extra high and Max stay in the
+  // switch, faded, and say why.
   'composer-effort-haiku': checked('composer-effort-haiku', 'demo,open:m1', async (page) => {
     await pause(page, 700);
-    await pickChip(page, 'Model', /^Haiku/);
-    await pause(page, 500);
     await openChip(page, 'Model');
+    await page.getByRole('menuitemradio', { name: /^Haiku/ }).first().click();
+    await pause(page, 600);
+    same('the menu', await page.locator('[role="menu"][data-state="open"]').count(), 1);
     const max = page.getByRole('menuitemradio', { name: 'Max', exact: true });
     same('Max', await max.getAttribute('aria-disabled'), 'true');
     await max.hover();
     await pause(page, 900);
+  }),
+  // Across the switch the pointer lights each level as a row of a menu is lit, and the keys light
+  // theirs the same way, without a ring; Up and Down come into it on the current level.
+  'composer-effort-hover': checked('composer-effort-hover', done(), async (page) => {
+    await openChip(page, 'Model');
+    for (const name of ['High', 'Extra high', 'Max']) {
+      await page.getByRole('menuitemradio', { name, exact: true }).hover();
+      await pause(page, 150);
+    }
+    await pause(page, 300);
+    same('the lit level', await litLevel(page), { name: 'Max', lit: true, ring: false });
+  }),
+  'composer-effort-keys': checked('composer-effort-keys', done(), async (page) => {
+    await page.locator('[data-chip="model"]').focus();
+    await page.keyboard.press('Enter');
+    await pause(page, 400);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 200);
+    same('Up comes in on', (await litLevel(page)).name, 'Medium');
+    await page.keyboard.press('ArrowRight');
+    await pause(page, 300);
+    same('the lit level', await litLevel(page), { name: 'High', lit: true, ring: false });
+  }),
+  // The window at its smallest: the models scroll, the switch and its line stay in the menu.
+  'composer-model-menu-min': checked('composer-model-menu-min', done(), async (page, tools) => {
+    await tools.resize(900, 560);
+    await pause(page, 600);
+    await openChip(page, 'Model');
+    await pause(page, 300);
+    const { menu, hint, field } = await menuBoxes(page, '');
+    same('the line under the switch is in the menu', hint.bottom <= menu.bottom + 0.5, true);
+    same('the menu is over the field', menu.bottom <= field.top, true);
+  }),
+  // Picked on, then a model without it: the switch holds a dot in its ring and says why.
+  'composer-ultracode-held': checked('composer-ultracode-held', 'demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-chip="ultracode"]').click();
+    await pause(page, 500);
+    await pickChip(page, 'Model', /^Haiku/);
+    await pause(page, 500);
+    const plate = page.locator('[data-chip="ultracode"]');
+    same('Ultracode', await plate.getAttribute('aria-pressed'), 'false');
+    same('its ring', await plate.locator('.held').count(), 1);
+    await plate.hover();
+    await pause(page, 900);
+  }),
+  // While the chat waits, Ultracode and then a level: each plate whose value changed has its dot.
+  'composer-ultracode-later': checked('composer-ultracode-later', 'demo,open:m3', async (page) => {
+    await pause(page, 700);
+    const dot = (chip) => page.locator(`[data-chip="${chip}"] .later`).count();
+    await page.locator('[data-chip="ultracode"]').click();
+    await pause(page, 500);
+    same('the dots after Ultracode', [await dot('model'), await dot('ultracode')], [0, 1]);
+    await pickChip(page, 'Model', /^High$/u);
+    same('the dots after a level', [await dot('model'), await dot('ultracode')], [1, 1]);
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
   }),
   // A level picked while the chat waits: the plate says it, with the dot of the next message.
   'composer-effort-later': checked('composer-effort-later', 'demo,open:m3', async (page) => {
@@ -125,7 +218,12 @@ export const scenes = {
     await pause(page, 500);
   }),
   'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
-  'new-model-menu': mock(NEW_CHAT, (page) => openChip(page, 'Model')),
+  // Downwards under the plate, or where that has no room over the field: never on it.
+  'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
+    await openChip(page, 'Model');
+    const { menu, plate, field } = await menuBoxes(page, IN_NEW);
+    same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
+  }),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
   'new-ultracode': mock(NEW_CHAT, async (page) => {
     await page.locator(`${IN_NEW} [data-chip="ultracode"]`).click();
