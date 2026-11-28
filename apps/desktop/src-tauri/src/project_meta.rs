@@ -181,7 +181,8 @@ fn set_pins(store: &StoreHandle, ids: &[ProjectId]) -> Result<HashMap<ProjectId,
 }
 
 /// The pinned chats of a project become `chats`, in that order: each one of its own, at most
-/// [`MAX_PINNED_CHATS`], each once.
+/// [`MAX_PINNED_CHATS`], each once. A chat that is no longer there is left out (a list kept before
+/// it was deleted still changes); a chat of another project is refused.
 fn set_chats(store: &StoreHandle, id: &ProjectId, chats: &[SessionId]) -> Result<ProjectMeta, IpcError> {
     known_project(store, id)?;
     if chats.len() > MAX_PINNED_CHATS {
@@ -196,7 +197,8 @@ fn set_chats(store: &StoreHandle, id: &ProjectId, chats: &[SessionId]) -> Result
             }
             match db.get_session(chat)? {
                 Some(session) if &session.project_id == id => kept.push(chat.clone()),
-                _ => return Err(IpcError::NotFound(format!("chat {chat} in project {id}"))),
+                None => {}
+                Some(_) => return Err(IpcError::NotFound(format!("chat {chat} in project {id}"))),
             }
         }
     }
@@ -205,6 +207,17 @@ fn set_chats(store: &StoreHandle, id: &ProjectId, chats: &[SessionId]) -> Result
     meta.chats = kept;
     save(store, id, &meta)?;
     Ok(meta)
+}
+
+/// A deleted chat leaves its project's pinned chats.
+pub(crate) fn forget_chat(store: &StoreHandle, project: &ProjectId, chat: &SessionId) -> Result<(), IpcError> {
+    let _turn = turn();
+    let mut meta = load(store, project);
+    if !meta.chats.contains(chat) {
+        return Ok(());
+    }
+    meta.chats.retain(|c| c != chat);
+    save(store, project, &meta)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -374,12 +387,29 @@ mod tests {
         let kept = set_chats(&s, &p, &[s2.clone(), s1.clone(), s2.clone()]).unwrap();
         assert_eq!(kept.chats, [s2.clone(), s1.clone()]);
         assert!(set_chats(&s, &p, std::slice::from_ref(&other)).is_err());
-        assert!(set_chats(&s, &p, &[SessionId::new("gone")]).is_err());
+        assert_eq!(load(&s, &p).chats, [s2.clone(), s1.clone()], "a refusal changes nothing");
         let many: Vec<SessionId> = (0..=MAX_PINNED_CHATS).map(|_| s1.clone()).collect();
         assert!(set_chats(&s, &p, &many).is_err());
         assert_eq!(load(&s, &p).chats, [s2, s1]);
         set_chats(&s, &p, &[]).unwrap();
         assert!(all(&s).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deleted_chat_leaves_the_pinned_ones_and_a_list_that_still_has_it_changes() {
+        let s = store();
+        let p = project(&s, "p1");
+        let (s1, s2, s3) = (chat(&s, "s1", &p), chat(&s, "s2", &p), chat(&s, "s3", &p));
+        set_chats(&s, &p, &[s1.clone(), s2.clone()]).unwrap();
+        s.database().unwrap().delete_session(&s1).unwrap();
+        // The UI's list still has the deleted chat: the change is made without it.
+        let kept = set_chats(&s, &p, &[s1.clone(), s2.clone(), s3.clone()]).unwrap();
+        assert_eq!(kept.chats, [s2.clone(), s3.clone()]);
+        forget_chat(&s, &p, &s2).unwrap();
+        assert_eq!(load(&s, &p).chats, [s3.clone()]);
+        forget_chat(&s, &p, &SessionId::new("never")).unwrap();
+        forget_chat(&s, &p, &s3).unwrap();
+        assert!(s.setting_get("project.meta.p1").unwrap().is_none(), "nothing left: no row");
     }
 
     #[test]
