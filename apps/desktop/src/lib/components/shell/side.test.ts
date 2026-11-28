@@ -461,7 +461,7 @@ describe('the side bar', () => {
     expect(html).toContain('data-side-rail');
     expect(html).toContain('data-side-toggle');
     expect(html).not.toContain('data-side-bar');
-    // The brand goes to the title bar.
+    // No brand: the tabs start right after the rail.
     expect(html).not.toContain('data-brand');
     expect(all(html, 'data-side-row')).toEqual(['toggle', 'project', 'new', 'search', 'inbox', 'settings']);
     expect(all(html, 'data-rail-project')).toEqual(['p1']);
