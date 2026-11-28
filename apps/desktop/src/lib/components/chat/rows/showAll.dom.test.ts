@@ -1,6 +1,6 @@
 // "Show all" goes with its own click: the keys go to what it opened, never to the page. A long
-// message and a code block of an answer have one. What the user opened shows whole, without one: a
-// command's output and a Read's excerpt in a box that scrolls.
+// message has one. What the user opened shows whole, without one: a command's output and a Read's
+// excerpt in a box that scrolls; and so does a code block of an answer, as long as it is.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,13 +81,6 @@ describe('Show all', () => {
     expect(at.hasAttribute('data-message')).toBe(true);
     expect(at.textContent).toContain('line 16');
   });
-
-  it('of a long code block gives the keys to the code', async () => {
-    show(CodeFence, { lang: 'rust', text: lines(80, 'let') });
-    const at = await showAll();
-    expect(at.tagName).toBe('PRE');
-    expect(at.textContent).toContain('let 80');
-  });
 });
 
 describe('What the user opened shows whole', () => {
@@ -143,5 +136,13 @@ describe('What the user opened shows whole', () => {
     expect(box.textContent).toContain(`let x${count - 1}`);
     expect(document.querySelector('[data-show-all]')).toBeNull();
     expect(box.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('a long code block of an answer, with its copy button', async () => {
+    show(CodeFence, { lang: 'rust', text: lines(400, 'let') });
+    await settle();
+    expect($('.md-code pre').textContent).toContain('let 400');
+    expect(document.querySelector('[data-show-all]')).toBeNull();
+    expect(document.querySelector('.md-code [aria-label="Copy"]')).not.toBeNull();
   });
 });
