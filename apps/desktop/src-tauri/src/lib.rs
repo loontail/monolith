@@ -38,6 +38,7 @@ mod platform;
 mod policy;
 mod profiles;
 mod programs;
+mod project_meta;
 mod project_settings;
 mod projects;
 mod quit;

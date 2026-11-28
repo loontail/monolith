@@ -740,6 +740,14 @@ export const commands = {
 	 *  (`initial`: its letter). Refused: `lookInvalid`, `profileRemoved`.
 	 */
 	profileSetLook: (profileId: ProfileId, look: AccountLook, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_look", { profileId, look }, options)),
+	/**  What is kept of each project for the side bar (a read; a project without anything is not in it). */
+	projectMetas: (options?: InvokeOptions) => typedError<{ [key in ProjectId]: ProjectMeta_Serialize }, IpcError>(__TAURI_INVOKE("project_metas", undefined, options)),
+	/**  How a project's tile looks; `None`: as it is made from its name and folder. */
+	projectSetLook: (projectId: ProjectId, look: ProjectLook_Deserialize | null, options?: InvokeOptions) => typedError<ProjectMeta_Serialize, IpcError>(__TAURI_INVOKE("project_set_look", { projectId, look }, options)),
+	/**  The projects pinned to the top of the rail, in their order; returns every meta. */
+	projectSetPins: (projectIds: ProjectId[], options?: InvokeOptions) => typedError<{ [key in ProjectId]: ProjectMeta_Serialize }, IpcError>(__TAURI_INVOKE("project_set_pins", { projectIds }, options)),
+	/**  A project's chats pinned to the top of its list, in their order. */
+	projectPinChats: (projectId: ProjectId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<ProjectMeta_Serialize, IpcError>(__TAURI_INVOKE("project_pin_chats", { projectId, sessionIds }, options)),
 	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
@@ -6856,6 +6864,52 @@ export type ProjectItem = {
 	path: string,
 	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
 	missing: boolean,
+};
+
+/**  How a project's tile looks, as the user chose it. */
+export type ProjectLook = ProjectLook_Serialize | ProjectLook_Deserialize;
+
+/**  How a project's tile looks, as the user chose it. */
+export type ProjectLook_Deserialize = {
+	/**  One of [`GLYPHS`]; `initial`: its letters. */
+	glyph: string,
+	/**  One or two letters or digits the user typed; `None`: the ones made from its name. */
+	letters?: string | null,
+	/**  One of [`COLORS`]; `None`: no colour. */
+	color?: string | null,
+};
+
+/**  How a project's tile looks, as the user chose it. */
+export type ProjectLook_Serialize = {
+	/**  One of [`GLYPHS`]; `initial`: its letters. */
+	glyph: string,
+	/**  One or two letters or digits the user typed; `None`: the ones made from its name. */
+	letters: string | null,
+	/**  One of [`COLORS`]; `None`: no colour. */
+	color: string | null,
+};
+
+/**  What is kept of a project for the side bar. */
+export type ProjectMeta = ProjectMeta_Serialize | ProjectMeta_Deserialize;
+
+/**  What is kept of a project for the side bar. */
+export type ProjectMeta_Deserialize = {
+	/**  `None`: the look made from its name and folder. */
+	look?: ProjectLook_Deserialize | null,
+	/**  Its place among the pinned projects, from 0; `None`: not pinned. */
+	pin?: number | null,
+	/**  Its chats pinned to the top of its list, in their order. */
+	chats?: SessionId[],
+};
+
+/**  What is kept of a project for the side bar. */
+export type ProjectMeta_Serialize = {
+	/**  `None`: the look made from its name and folder. */
+	look: ProjectLook_Serialize | null,
+	/**  Its place among the pinned projects, from 0; `None`: not pinned. */
+	pin: number | null,
+	/**  Its chats pinned to the top of its list, in their order. */
+	chats: SessionId[],
 };
 
 /**  A repository of a project with who commits in it. */
