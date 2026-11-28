@@ -74,7 +74,8 @@ export function openFile(
   const title = nameOf(target);
   const id = targetId('file', target);
   const reveal = revealOf(o);
-  const known = layout.tabs.find((tab) => tab.id === id);
+  // Open already among its project's tabs, on screen or not.
+  const known = layout.allTabs.find((tab) => tab.id === id);
   const kind = defaultMode(title, stat, reveal !== null);
   if (o.keep) {
     const project = projectOf(target);

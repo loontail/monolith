@@ -1333,9 +1333,9 @@ mod tests {
             }
         };
         let code = |e: &ControlError| crate::adapter::error_code(&mode_refusal(e)).unwrap_or_default().to_string();
-        let auto = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a2-haiku45-modes.ndjson"), 4);
+        let auto = reply(&crate::test_fixtures::recording("a2-haiku45-modes"), 4);
         assert_eq!(code(&auto), "autoNotForModel");
-        let bypass = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson"), 35);
+        let bypass = reply(&crate::test_fixtures::recording("a1-control"), 35);
         assert_eq!(code(&bypass), "bypassNotLaunched");
         assert!(!mode_refusal(&bypass).to_string().contains("--dangerously"), "not the CLI's text");
         // The same text without a code, and a code Monolith does not know.

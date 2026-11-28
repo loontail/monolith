@@ -120,10 +120,8 @@ describe('notices (P12, P13, the CLI-version notice)', () => {
       ),
     );
     t.apply(events(ev('chatEvicted', { forSessionId: 's2', forTitle: 'Fix the build' })));
-    expect(shown(t)).toEqual([
-      'notice:restart:Tools changed: the chat starts again',
-      expect.stringMatching(/^notice:restart:Closed to make room for “Fix the build”/u),
-    ]);
+    // Each says only that approvals are asked again (TurnLineRow); why is the Context Log's.
+    expect(shown(t)).toEqual(['notice:restart', 'notice:restart']);
   });
 
   it('keeps a refusal, and the model that answered instead', () => {

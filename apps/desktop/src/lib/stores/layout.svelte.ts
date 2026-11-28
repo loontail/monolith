@@ -9,6 +9,7 @@ import { besideState } from '$lib/browser/split';
 import type { ProjectId, WorktreeId, WsScope } from '$lib/ipc/bindings';
 import {
   allTabs,
+  changeSet,
   chatBefore,
   closedIds,
   closeNewSet,
@@ -21,6 +22,7 @@ import {
   restoreSets,
   retireSet,
   SETS_KEY,
+  setOf,
   setsOf,
   showChatSet,
   showNewSet,
@@ -485,15 +487,41 @@ export class LayoutStore {
     this.#update((s) => showTemp(s, 'inbox'));
   }
 
-  open(tab: TabInput, options?: OpenOptions): void {
+  /**
+   * Opens a tab among its project's tabs. One of another project than the set on screen's brings
+   * that project's set on screen first, as it was left (its head chat, else its New chat); one opened
+   * in the background waits there. A page, of no project, opens on screen; so does everything before
+   * the stored tabs are back, which sort it out.
+   */
+  open(tab: TabInput, options: OpenOptions = {}): void {
     const scope = tab.target?.scope;
     const own = scope === undefined ? null : this.projectOfScope(scope);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
-    // The preview that would give way has unsaved edits: it is kept, and the new one comes beside it.
-    const preview = this.#strip.open.find((t) => t.preview && t.id !== ref.id);
-    if (preview && (this.closeHooks?.dirty?.(preview.id) ?? false)) this.keep(preview.id);
-    this.#update((s) => openTab(s, ref, options));
-    this.#makeRoom(ref.id);
+    const away = this.#elsewhere(ref.projectId);
+    if (away !== null && !options.background) this.#showProject(away);
+    const into = away !== null && options.background ? away : this.#strip.projectId;
+    const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
+    this.#updateSets((sets) =>
+      changeSet(sets, into, (s) => {
+        // The preview that would give way has unsaved edits: it is kept, and the new one comes beside it.
+        const preview = s.open.find((t) => t.preview && t.id !== ref.id);
+        return openTab(preview && dirty(preview.id) ? keepTab(s, preview.id) : s, ref, options);
+      }),
+    );
+    this.#makeRoom(ref.id, {}, into !== this.#strip.projectId);
+  }
+
+  /** A tab's project when it is not the one whose set is on screen, once the stored tabs are back. */
+  #elsewhere(projectId: ProjectId | null): ProjectId | null {
+    if (!this.#restored || projectId === null || projectId === this.#strip.projectId) return null;
+    return this.#deps.hasProject(projectId) ? projectId : null;
+  }
+
+  /** The project's set comes on screen as it was left: with its head chat, else with its New chat. */
+  #showProject(id: ProjectId): void {
+    const head = setOf(this.#sets, id)?.chatId ?? null;
+    if (head === null) this.showNew(id);
+    else this.#updateSets((sets) => showChatSet(sets, head, id));
   }
 
   activate(id: string): void {
@@ -602,7 +630,7 @@ export class LayoutStore {
     const n = Math.max(0, ...numbers) + 1;
     const tab: TabRef = { id: untitledId(n), kind: 'file', title: name, projectId, untitled: n };
     this.open(tab, { keep: true, background: o.background });
-    return this.#strip.open.find((t) => t.id === tab.id) ?? tab;
+    return allTabs(this.#sets).find((t) => t.id === tab.id) ?? tab;
   }
 
   /** A read-only document of a chat, such as its plan. */

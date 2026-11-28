@@ -553,7 +553,7 @@ mod tests {
     fn verdicts_cover_every_case() {
         let dir = Path::new(r"D:\dh\profiles\ab12cd34\claude");
         let ok = obs(
-            r#"{"loggedIn":true,"authMethod":"claude.ai","configDirectory":"D:\\dh\\profiles\\ab12cd34\\claude","organizationId":"o1","email":"a@example.com"}"#,
+            r#"{"loggedIn":true,"authMethod":"claude.ai","configDirectory":"D:\\dh\\profiles\\ab12cd34\\claude","orgId":"o1","email":"a@example.com"}"#,
         );
         let c = verdict(&ok, Some(dir), None);
         assert_eq!(c.verdict, SignInVerdict::SignedIn);
@@ -562,7 +562,7 @@ mod tests {
         assert_eq!(verdict(&ok, Some(dir), Some(&pin)).verdict, SignInVerdict::SignedIn);
 
         let other = obs(
-            r#"{"loggedIn":true,"authMethod":"claude.ai","configDirectory":"D:\\dh\\profiles\\ab12cd34\\claude","organizationId":"o1","email":"b@example.com"}"#,
+            r#"{"loggedIn":true,"authMethod":"claude.ai","configDirectory":"D:\\dh\\profiles\\ab12cd34\\claude","orgId":"o1","email":"b@example.com"}"#,
         );
         assert_eq!(
             verdict(&other, Some(dir), Some(&pin)).verdict,

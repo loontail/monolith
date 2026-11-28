@@ -99,8 +99,6 @@ export class UiStore {
   }
   /** A terminal has the keyboard focus: its keys belong to the program in it. */
   terminalFocused = $state(false);
-  /** The chat whose header is asked to begin the edit of its title (Rename from the side bar). */
-  renameAsked = $state<SessionId | null>(null);
   /**
    * Chats with a finished answer the user has not dealt with yet (the green dot): it stays while its
    * chat is on screen, as the reference draws the open chat, and goes once the user leaves it.
@@ -204,15 +202,7 @@ export class UiStore {
 
   /** A chat at the head of its project's tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
-    // A rename asked for a chat that never came on screen is not asked of the next one.
-    this.renameAsked = null;
     this.#layout.showChat(id, projectId);
-  }
-
-  /** Rename from outside the chat's header: the chat comes on screen and its header begins the edit. */
-  renameChat(id: SessionId, projectId: ProjectId): void {
-    this.openChat(id, projectId);
-    this.renameAsked = id;
   }
 
   /** The chat New chat started takes its place at the head of the project's tabs. */

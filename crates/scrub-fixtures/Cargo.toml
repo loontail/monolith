@@ -6,8 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only: sanitizes recorded Claude Code payloads before they become fixtures"
+description = "Dev-only: turns recorded Claude Code payloads into fixtures (scrub, normalize) and reads them back (newest version, shapes, capture scenarios)"
 
 [dependencies]
 regex.workspace = true
 anyhow.workspace = true
+serde_json.workspace = true

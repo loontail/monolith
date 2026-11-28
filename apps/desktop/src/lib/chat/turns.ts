@@ -5,8 +5,7 @@
 // Pure: what a row shows beyond this is its component's.
 
 import type { CardEntry } from '$lib/stores/cards.svelte';
-import { countOnce } from '$lib/usage/tokens';
-import type { TurnOrigin } from './events';
+import type { TokenUsage, TurnOrigin } from './events';
 import type { LiveState } from './live';
 import { recordOf, type CardRecord } from './records';
 import {
@@ -48,10 +47,10 @@ export const SPACE_PX: Readonly<Record<Space, number>> = { none: 0, joined: 0, l
 /** What a work line says: the work, or why the CLI began by itself. */
 export type WorkWord = 'worked' | 'thought' | { origin: TurnOrigin };
 
-/** What a finished turn took, said in its last line of work. */
+/** What a finished turn took, said in its last line of work: its time and what its responses used. */
 export interface Spent {
   durationMs: number | null;
-  tokens: number;
+  usage: TokenUsage;
 }
 
 /** A line of what happened, between messages. */
@@ -314,7 +313,7 @@ class Rows {
       opens,
     } as const;
     const done = end && this.#turn.end?.kind === 'turn' ? this.#turn.end : null;
-    const spent = done ? { durationMs: done.durationMs, tokens: countOnce(done.usage) } : null;
+    const spent = done ? { durationMs: done.durationMs, usage: done.usage } : null;
     this.push(
       live
         ? { kind: 'live', state: live, since: this.#start, ...base }

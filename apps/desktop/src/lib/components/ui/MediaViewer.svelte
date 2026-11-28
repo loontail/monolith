@@ -3,7 +3,8 @@
   // it has. The wheel zooms around the pointer, as do the buttons and the keys (+ and -, 0 fits, 1 is
   // its own size); a double click goes between the fit and its own size, a drag moves a zoomed one.
   // The strip under it lists all of them in order: a click there, the arrows and the keys go through
-  // them ("3 / 12"). Esc, the close mark and a click beside the picture close it. What can be done
+  // them ("3 / 12"). Esc, the close mark and a click beside the picture close it, wherever in the
+  // viewer that is (as one outside a menu closes it). What can be done
   // with the one shown, and the small pictures of the strip, are the caller's; a small picture is
   // drawn while its cell is in view or near the one shown. The viewer is the `media` container: the
   // caller's actions can fold in a narrow one.
@@ -136,13 +137,28 @@
     return () => el.removeEventListener('wheel', on);
   };
 
-  /** The press on the stage: where it began, and whether it moved (then it was no click). */
-  let press = $state<{ x: number; y: number; pan: Point; moved: boolean; down: boolean } | null>(null);
+  let stage = $state<HTMLElement | null>(null);
 
-  function pointerdown(e: PointerEvent & { currentTarget: HTMLElement }): void {
+  /**
+   * The press in the viewer: where it began, whether it moved (then it was no click), and whether it
+   * moves the picture (one on the picture or the stage beside it, while the picture is larger than
+   * its room; never one on a control, whose click must reach it).
+   */
+  let press = $state<{
+    x: number;
+    y: number;
+    pan: Point;
+    moved: boolean;
+    down: boolean;
+    pans: boolean;
+  } | null>(null);
+
+  function pointerdown(e: PointerEvent): void {
     if (e.button !== 0) return;
-    press = { x: e.clientX, y: e.clientY, pan, moved: false, down: true };
-    if (movable) e.currentTarget.setPointerCapture(e.pointerId);
+    const on = e.target instanceof Element ? e.target : null;
+    const pans = movable && stage !== null && (on === stage || on?.closest('[data-media-image]') != null);
+    press = { x: e.clientX, y: e.clientY, pan, moved: false, down: true, pans };
+    if (pans) stage?.setPointerCapture(e.pointerId);
   }
 
   function pointermove(e: PointerEvent): void {
@@ -155,7 +171,7 @@
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
     if (!p.moved && Math.hypot(dx, dy) > CLICK_SLOP) p.moved = true;
-    if (movable && natural && p.moved)
+    if (p.pans && natural && p.moved)
       pan = clampPan(natural, box, scale, { x: p.pan.x + dx, y: p.pan.y + dy });
   }
 
@@ -163,12 +179,16 @@
     if (press) press.down = false;
   }
 
-  /** A click beside the picture closes it; one that ended a drag does not. */
-  function stageclick(e: MouseEvent & { currentTarget: HTMLElement }): void {
+  /**
+   * A click beside the picture closes it: on the dimmed ground around the picture, its bar and its
+   * strip (`data-media-beside`). One on the picture or on a control and its frame, one that ended a
+   * drag, and a double click do not.
+   */
+  function viewerclick(e: MouseEvent): void {
     const moved = press?.moved ?? false;
     press = null;
     if (moved || e.detail > 1) return;
-    if (e.target === e.currentTarget) onclose();
+    if (e.target instanceof HTMLElement && e.target.hasAttribute('data-media-beside')) onclose();
   }
 
   function dblclick(e: MouseEvent & { currentTarget: HTMLElement }): void {
@@ -302,12 +322,18 @@
               scope === 'area' ? 'absolute' : 'fixed',
             )}
             onkeydown={keys}
+            onpointerdown={pointerdown}
+            onpointermove={pointermove}
+            onpointerup={pointerup}
+            onpointercancel={() => (press = null)}
+            onclick={viewerclick}
             tabindex="-1"
             data-media-viewer={scope}
+            data-media-beside
           >
             <Dialog.Title class="sr-only">{label}</Dialog.Title>
-            <div class="flex min-w-0 items-center gap-3 p-3">
-              <div class="flex min-w-0 flex-1">
+            <div class="flex min-w-0 items-center gap-3 p-3" data-media-beside>
+              <div class="flex min-w-0 flex-1" data-media-beside>
                 <p
                   class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-md border border-line-strong surface-card px-3"
                 >
@@ -374,23 +400,20 @@
                 />
               </div>
             </div>
-            <!-- A click beside the picture closes it; Esc does it for the keyboard. -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <!-- A double click zooms; Esc closes it for the keyboard. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
+              bind:this={stage}
               class={cn(
                 'relative min-h-0 overflow-hidden select-none',
-                movable && (press?.down && press.moved ? 'cursor-grabbing' : 'cursor-grab'),
+                movable && (press?.down && press.moved && press.pans ? 'cursor-grabbing' : 'cursor-grab'),
               )}
               bind:clientWidth={box.w}
               bind:clientHeight={box.h}
               {@attach wheel}
-              onpointerdown={pointerdown}
-              onpointermove={pointermove}
-              onpointerup={pointerup}
-              onpointercancel={() => (press = null)}
-              onclick={stageclick}
               ondblclick={dblclick}
               data-media-stage
+              data-media-beside
             >
               {#if why}
                 <span
@@ -457,7 +480,7 @@
               {/if}
             </div>
             {#if several}
-              <div class="flex min-w-0 justify-center px-3 pb-3">
+              <div class="flex min-w-0 justify-center px-3 pb-3" data-media-beside>
                 <div
                   bind:this={strip}
                   class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5 [scrollbar-width:thin]"

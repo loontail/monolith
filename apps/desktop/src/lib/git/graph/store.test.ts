@@ -72,11 +72,18 @@ describe('the stashes in the graph', () => {
     // Beside HEAD's lane, its line dashed down into HEAD.
     const [cell, head] = store.cells;
     expect(cell?.lane).toBe(1);
-    expect(cell?.pieces.find((p) => p.kind === 'out')).toEqual({ kind: 'out', from: 1, to: 1, dashed: true });
+    expect(cell?.pieces.find((p) => p.kind === 'out')).toEqual({
+      kind: 'out',
+      from: 1,
+      to: 1,
+      hue: 1,
+      dashed: true,
+    });
     expect(head?.pieces.find((p) => p.kind === 'into' && p.from === 1)).toEqual({
       kind: 'into',
       from: 1,
       to: 0,
+      hue: 1,
       dashed: true,
     });
     // HEAD's line from the uncommitted changes is theirs: it goes when there are none.

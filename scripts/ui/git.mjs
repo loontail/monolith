@@ -569,26 +569,54 @@ export const scenes = {
     same('the wheel moved the lanes', (await left()) < before, true);
     same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
     await shot('scrolled');
-    // Room to drag it in: the message keeps its least.
+    // A row picked, or gone to with the keys, has its node in the column: the lanes scroll to it.
+    const column = await page.locator('[data-column="graph"]').boundingBox();
+    const inView = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box !== null && box.x >= column.x && box.x + box.width <= column.x + column.width;
+    };
+    await row(page, 1).click();
+    await pause(page, 200);
+    same('the merge’s node in the column', await inView(row(page, 1)), true);
+    await press(page, ...Array.from({ length: 14 }, () => 'ArrowDown'));
+    same('the last branch’s node in the column', await inView(row(page, 15)), true);
+    same('the lanes scrolled to it', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    // A stash among the lines, picked among the names: its row and node come into view, a lane right
+    // of the commit it was made on, the lines right of that one stepping aside for it.
+    await row(page, 1).click();
+    await page.locator('[data-ref-row^="stash"]').first().click();
+    const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
+    await stash.waitFor();
+    await pause(page, 400);
+    same('the stash’s node in the column', await inView(stash), true);
+    const middle = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box ? box.x + box.width / 2 : 0;
+    };
+    const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
+    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 20);
+    await shot('stash');
+    // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
     const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
     const lanes = () =>
       page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
-    const narrow = await width();
+    const fit = await width();
+    same('the column as wide as the lanes', Math.round(fit), 328);
     const handle = page.locator('[data-column-resize="graph"]');
     const box = await handle.boundingBox();
     if (!box) throw new Error('no line to drag');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 5 });
     await page.mouse.up();
     await pause(page, 300);
-    same('the column is wider', Math.round((await width()) - narrow), 80);
-    same('every row with it', Math.round(await lanes()), Math.round(narrow + 80));
+    same('the column is narrower', Math.round(fit - (await width())), 80);
+    same('every row with it', Math.round(await lanes()), Math.round(fit - 80));
     await handle.dblclick();
     await pause(page, 300);
-    same('and back', Math.round(await width()), Math.round(narrow));
+    same('and back', Math.round(await width()), Math.round(fit));
   }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
@@ -667,12 +695,12 @@ export const scenes = {
     await pause(page, 400);
   }),
   'git-branch-here': tab('', async (page) => {
-    await row(page, 2).click();
+    await row(page, 3).click();
     await page.getByRole('button', { name: 'Branch here' }).click();
     await pause(page, 400);
   }),
   'git-pick-onto': tab('', async (page) => {
-    await row(page, 2).click();
+    await row(page, 3).click();
     await page.getByRole('button', { name: 'Cherry-pick' }).click();
     await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
@@ -680,6 +708,21 @@ export const scenes = {
   'git-menu-commit': tab('', (page) => menuOf(page, row(page, 3))),
   'git-menu-work': tab('', (page) => menuOf(page, row(page, 0))),
   'git-menu-local': tab('', (page) => menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'))),
+  // A branch checked out in another worktree, as git has it: its pill in the graph is a worktree's,
+  // its row says where it is, and its menu opens that worktree instead of switching to it.
+  'git-worktree-branch': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'Stage by hunk' }).locator('[data-ref]').first();
+    same('the pill', [await pill.getAttribute('data-ref'), (await pill.textContent())?.trim()], [
+      'worktree',
+      'task/git-hunks',
+    ]);
+    const local = page.locator('[data-ref-row="local task/git-hunks"]');
+    same('the row’s mark', await local.getByRole('img', { name: 'Worktree' }).count(), 1);
+    same('the plain branch', await page.locator('[data-ref-row="local task/usage-ring"] [role="img"]').count(), 0);
+    await menuOf(page, local);
+    same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
+  }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
   'git-menu-remotes': tab('', (page) =>
     menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),
@@ -697,8 +740,8 @@ export const scenes = {
     same('the stash row is picked and drawn', await picked.count(), 1);
     await picked.scrollIntoViewIfNeeded();
   }),
-  // Sam's picture from the connected host stands in the lane's ring; Kim, who has none there, keeps
-  // the letters on her own colour.
+  // Sam's picture from the connected host stands in the ring of its line's colour; Kim, who has none
+  // there, keeps the letters on her own colour.
   'git-avatars': tab('', async (page) => {
     await ready(page);
     await page.locator('[data-git-face]').first().waitFor({ timeout: 5_000 });
@@ -714,6 +757,14 @@ export const scenes = {
     const kim = await marks('k.kim@work.example');
     same('Sam by a picture', sam.length > 0 && sam.every(Boolean), true);
     same('Kim by the letters', kim.length > 0 && !kim.some(Boolean), true);
+    // A line of each node's row has the colour of the node's ring: its own line.
+    const rings = await page.locator('[data-git-node="commit"]').evaluateAll((els) =>
+      els.every((el) => {
+        const lines = el.closest('[data-git-lanes-cell]')?.querySelectorAll('path') ?? [];
+        return [...lines].some((line) => line.style.stroke === el.style.borderColor);
+      }),
+    );
+    same('each ring in its line’s colour', rings, true);
   }),
   'git-menu-stash': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
   'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
@@ -749,7 +800,8 @@ export const scenes = {
     await files.first().waitFor();
     await pause(page, 300);
     same('Edit on the files the work tree has', (await edits()).every(([, has]) => has), true);
-    await row(page, 2).click();
+    // The second row is the stash; the third a commit whose file the work tree has not.
+    await row(page, 3).click();
     const gone = page.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
     await gone.waitFor();
     await pause(page, 300);
@@ -822,7 +874,7 @@ export const scenes = {
     await choose(page, 'Drop');
   }),
   'git-dialog-tag': tab('', async (page) => {
-    await menuOf(page, row(page, 2));
+    await menuOf(page, row(page, 3));
     await choose(page, 'Tag here');
   }),
   'git-dialog-delete-tag': tab('', async (page) => {

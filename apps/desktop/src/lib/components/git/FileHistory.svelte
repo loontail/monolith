@@ -18,7 +18,7 @@
   import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
   import { errorOf } from '$lib/git/errors';
   import { createLayout, type CellRow, type Layout } from '$lib/git/graph/layout';
-  import { GRAPH_COLUMNS, GRAPH_FIT, lanesWidth } from '$lib/git/graph/paths';
+  import { GRAPH_COLUMNS, graphFit, laneInView, lanesWidth } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { tipsByCommit } from '$lib/git/refs';
@@ -118,7 +118,7 @@
   const columns = new ColumnWidths('git.history', GRAPH_COLUMNS);
   let outer = $state(0);
   let width = $derived(lanesWidth(lanes));
-  $effect(() => columns.prefer('graph', Math.min(GRAPH_FIT, width)));
+  $effect(() => columns.prefer('graph', graphFit(lanes, columns.room)));
   let bar = $derived(pane && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
   /** The repository's names: the pills at the commits. */
@@ -137,10 +137,16 @@
 
   let list = $state<HTMLElement>();
   const idOf = (i: number) => `${uid}-${i}`;
+  /** The lanes scroll sideways so that a row's node is in their column. */
+  const seeLane = (i: number) => {
+    const cell = cells[i];
+    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'));
+  };
   const pick = (i: number) => {
     const row = rows[i];
     if (!row) return;
     active = i;
+    seeLane(i);
     onpick(row, row.from ?? null);
   };
 
@@ -171,6 +177,7 @@
     if (to === null) return;
     event.preventDefault();
     active = Math.max(0, Math.min(rows.length - 1, to));
+    seeLane(active);
     list?.querySelector(`#${CSS.escape(idOf(active))}`)?.scrollIntoView({ block: 'nearest' });
   }
 </script>

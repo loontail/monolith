@@ -62,6 +62,7 @@ export const notConnected: Runtime = {
     exportMarkdown: refuse,
     exportShow: refuse,
     thumbnail: refuse,
+    saveImage: refuse,
     branch: refuse,
     continuePreview: refuse,
     continueIn: refuse,

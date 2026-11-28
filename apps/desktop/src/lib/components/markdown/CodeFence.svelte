@@ -60,12 +60,7 @@
   <ContextMenu.Trigger disabled={partial}>
     {#snippet child({ props })}
       <div {...props} class="md-code">
-        <CodeBlock
-          code={text}
-          language={lang ?? undefined}
-          runs={runs ?? undefined}
-          oncopy={() => void navigator.clipboard.writeText(text).catch(() => undefined)}
-        />
+        <CodeBlock code={text} language={lang ?? undefined} runs={runs ?? undefined} />
       </div>
     {/snippet}
   </ContextMenu.Trigger>

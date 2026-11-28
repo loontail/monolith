@@ -337,7 +337,13 @@ export class LogProjector {
           this.#add(e, 'session', 'attention', (t) => t('ctx.log.evicted'));
           break;
         }
-        // A restart the conversation tells of: its Stopped and Started lines are here.
+        // A restart: why the process ends here (its Stopped and Started lines follow); the conversation
+        // says only that approvals are asked again.
+        if (e.code === 'toolsRestart' || e.code === 'bypassRestart') {
+          const key = e.code === 'toolsRestart' ? 'ctx.log.restartTools' : 'ctx.log.restartBypass';
+          this.#add(e, 'session', 'fg', (t) => t(key));
+          break;
+        }
         if (inConversation(e.code)) break;
         const text = firstLine(e.message) || e.code || '';
         if (text) this.#add(e, 'notice', e.level === 'warning' ? 'attention' : 'muted', () => text);

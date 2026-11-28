@@ -37,6 +37,20 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
+describe('a branch checked out in another worktree', () => {
+  it('is a worktree’s tip, says where it is, and git does not switch to it here', async () => {
+    await repo.needRefs();
+    const tip = repo.refs?.tips.find((t) => t.name === 'task/git-hunks');
+    const local = repo.refs?.locals.find((b) => b.name === 'task/git-hunks');
+    expect([tip?.kind, local?.worktree]).toEqual(['worktree', 'C:\\src\\atlas-worktrees\\git-hunks']);
+    expect(repo.refs?.tips.find((t) => t.name === 'task/usage-ring')?.kind).toBe('local');
+    const result = await repo.act({ op: 'switch', to: { kind: 'local', name: 'task/git-hunks' } });
+    expect(result?.kind).toBe('failed');
+    expect(repo.failure?.failure.code).toBe('checkedOutElsewhere');
+    expect(repo.head?.branch).toBe('main');
+  });
+});
+
 describe('Esc', () => {
   it('leaves the message for the row of the files Tab comes back to', async () => {
     show(WorkingPane, { projectId: ATLAS, repo, where: 'tab' });
@@ -138,10 +152,12 @@ describe('the graph', () => {
     const sam = marks('sam@home.example');
     const kim = marks('k.kim@work.example');
     expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
-    // As GitKraken draws them: each in a 2 px ring of its lane's colour; Sam (the user's profile) by
-    // his picture, Kim by her letters on her own colour.
+    // As GitKraken draws them: each in a 2 px ring of its line's colour, the one a line into or out of
+    // the node has; Sam (the user's profile) by his picture, Kim by her letters on her own colour.
     for (const mark of [...sam, ...kim]) {
       expect(mark.style.borderColor).toMatch(/^var\(--lane-\d\)$/);
+      const lines = [...(mark.closest('[data-git-lanes-cell]')?.querySelectorAll('path') ?? [])];
+      expect(lines.map((p) => p.style.stroke)).toContain(mark.style.borderColor);
     }
     for (const mark of sam) {
       expect(mark.classList.contains('pictured')).toBe(true);
@@ -193,7 +209,7 @@ describe('a pill of several names', () => {
         at: 0,
         subject: 's',
       },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips,
       selected: false,
@@ -207,7 +223,7 @@ describe('a pill of several names', () => {
     show(GraphRow, {
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [
         { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
@@ -243,7 +259,7 @@ describe('a pill of several names', () => {
         at: 0,
         subject: 'm',
       },
-      cells: { lane: 0, pieces: [] },
+      cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [{ oid: at, kind: 'remote', name: 'origin/task/x', full: 'refs/remotes/origin/task/x' }],
       remotes: ['origin'],

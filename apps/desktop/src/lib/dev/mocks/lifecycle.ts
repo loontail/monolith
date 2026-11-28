@@ -98,8 +98,11 @@ export const lifecycle: MockArea = {
         if (!chat) return fail('notFound', 'No such chat.', 'notFound');
         return ok(`C:\\Users\\<user>\\Documents\\${chat.title.replace(/[<>:"/\\|?*]/gu, '-')}.md`);
       },
+      // What an export or a Save as wrote (attachments.ts names its pictures `….png`).
       exportShow: async (path) =>
-        path.endsWith('.md') ? ok(null) : fail('notExported', 'only a file an export wrote can be shown'),
+        /\.(md|png)$/u.test(path)
+          ? ok(null)
+          : fail('notExported', 'only a file an export wrote can be shown'),
       // Edit and Remove take it back: the row goes after the receipt.
       cancelQueued: async (sessionId, itemId) => {
         const s = world.sessions.get(sessionId);

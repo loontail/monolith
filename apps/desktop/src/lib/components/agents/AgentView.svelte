@@ -54,9 +54,9 @@
   let standing = $derived(working ? nowText(nowLine(node, view), t) : endedText(node, t));
   let time = $derived(agentTime(node, clock.now));
   let plan = $derived(workflow ? workflowPlan(node.input ?? undefined) : null);
-  /** What it was asked, unless that is its title again. */
+  /** What it was asked, unless that is its title again; a workflow's is its script's description. */
   let task = $derived.by(() => {
-    const text = workflow ? (plan?.description ?? node.prompt) : node.prompt;
+    const text = workflow ? (plan?.description ?? null) : node.prompt;
     const flat = (s: string) => s.replace(/\s+/gu, ' ').trim().toLowerCase();
     return text && flat(text) !== flat(node.title) ? text : null;
   });

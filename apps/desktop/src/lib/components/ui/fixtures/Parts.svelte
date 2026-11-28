@@ -127,6 +127,5 @@
     actions={[{ label: 'Try again', onclick: () => log('again') }]}
   />
 {:else}
-  <CodeBlock code="let x = 1;" />
-  <CodeBlock code="let y = 2;" oncopy={() => log('copied')} />
+  <CodeBlock code="let x = 1;" language="rust" />
 {/if}

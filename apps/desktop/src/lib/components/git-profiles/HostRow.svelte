@@ -4,7 +4,16 @@
   // signs in, with which account, which e-mail its commits carry and which key it uses, and offers to
   // sign in again or disconnect. Opening it checks the sign-in, at most every five minutes.
   import { tick } from 'svelte';
-  import { Button, HostBadge, Input, Select, SettingRow, Spinner, type Choice } from '$lib/components/ui';
+  import {
+    Button,
+    CopyButton,
+    HostBadge,
+    Input,
+    Select,
+    SettingRow,
+    Spinner,
+    type Choice,
+  } from '$lib/components/ui';
   import { ChevronRight } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import type {
@@ -56,7 +65,6 @@
   let typed = $state('');
   let typedProblem = $state<string | null>(null);
   let field = $state<HTMLInputElement | null>(null);
-  let copied = $state(false);
 
   let line = $derived(
     host.state === 'signedOut'
@@ -164,20 +172,13 @@
     }
   }
 
-  async function copy(): Promise<void> {
-    if (!keyId) return;
+  /** The public half of the host's key, for Copy; null where it could not be read, which is said. */
+  async function publicKey(): Promise<string | null> {
+    if (!keyId) return null;
     const key = await gitProfiles.publicKey(keyId);
-    if (key.status !== 'ok') {
-      failed = refusalText(t, key.error);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(key.data);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access.
-    }
+    if (key.status === 'ok') return key.data;
+    failed = refusalText(t, key.error);
+    return null;
   }
 
   /** Esc inside an open row closes it; the focus goes back to its head. */
@@ -300,9 +301,13 @@
         {again}
       </Button>
       {#if ssh && keyId}
-        <Button variant="ghost" size="sm" {disabled} onclick={() => void copy()}>
-          {copied ? t('ui.copied') : t('gitProfiles.copyPublicKey')}
-        </Button>
+        <CopyButton
+          text={publicKey}
+          label={t('gitProfiles.copyPublicKey')}
+          words="ghost"
+          size="sm"
+          {disabled}
+        />
       {/if}
       <span class="min-w-0 flex-1"></span>
       <Button variant="danger" size="sm" {disabled} onclick={() => void gitProfiles.askDisconnect(host)}>

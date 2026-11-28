@@ -17,8 +17,11 @@ export type T = (key: MessageKey, params?: Params) => string;
 export type MediaOrigin =
   /** Stored by the runtime, by its hash. */
   | { kind: 'stored'; image: ImageRef }
-  /** A new message's own preview, before the runtime stored it. */
-  | { kind: 'local'; url: string }
+  /**
+   * A new message's own preview; `stored`: the image the runtime stored of it, once it took the
+   * message (its original can be saved).
+   */
+  | { kind: 'local'; url: string; stored: () => ImageRef | null }
   /** A Markdown image as written. */
   | { kind: 'markdown'; href: string };
 
@@ -28,6 +31,8 @@ export interface ChatMedia {
   label: string;
   /** The file it is or shows a page of, as the chat wrote it (a Read's path); null: none. */
   file: string | null;
+  /** The name Save as suggests: a sent image's own; absent: the runtime's. */
+  name?: string;
 }
 
 export const storedKey = (hash: string): string => `img:${hash}`;
@@ -37,10 +42,13 @@ export const markdownKey = (href: string): string => `md:${href.trim()}`;
 /** The address a Markdown image's key holds; null for the key of another picture. */
 export const markdownHref = (key: string): string | null => (key.startsWith('md:') ? key.slice(3) : null);
 
-/** The key of a message's attachment in the media, or null when it shows none. */
+/**
+ * The key of a message's attachment in the media, or null when it shows none: a new message's own
+ * preview while it has one (also once the runtime stored the image), else the stored image.
+ */
 export function attachmentKey(a: { image?: ImageRef | null; url?: string | null }): string | null {
-  if (a.image) return storedKey(a.image.hash);
-  return a.url ? localKey(a.url) : null;
+  if (a.url) return localKey(a.url);
+  return a.image ? storedKey(a.image.hash) : null;
 }
 
 /** What the images of a tool result are called: "Image 2 from the tool result", "Page 4". */
@@ -121,9 +129,18 @@ export function chatMedia(items: readonly ChatItem[], t: T, queued: readonly Use
     for (const a of item.attachments) {
       if (a.kind !== 'image') continue;
       const label = t('user.attachment', { name: a.name });
-      if (a.image)
-        add({ key: storedKey(a.image.hash), origin: { kind: 'stored', image: a.image }, label, file: null });
-      else if (a.url) add({ key: localKey(a.url), origin: { kind: 'local', url: a.url }, label, file: null });
+      const name = a.name;
+      if (a.url) {
+        const stored = () => a.image ?? null;
+        add({ key: localKey(a.url), origin: { kind: 'local', url: a.url, stored }, label, file: null, name });
+      } else if (a.image)
+        add({
+          key: storedKey(a.image.hash),
+          origin: { kind: 'stored', image: a.image },
+          label,
+          file: null,
+          name,
+        });
     }
   };
 

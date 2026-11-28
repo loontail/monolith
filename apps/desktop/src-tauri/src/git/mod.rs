@@ -35,6 +35,7 @@ pub mod views;
 pub mod watch;
 
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use monolith_core::{Project, ProjectId};
 use monolith_git::{GitError, locks};
@@ -46,6 +47,10 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 /// Checks and reads running at once while a list is built.
 const THREADS: usize = 4;
+
+/// How long "is this commit on a remote" may take before it counts as yes. (Under test the
+/// machine may be busy with the other tests.)
+const PUSHED_LIMIT: Duration = if cfg!(test) { Duration::from_secs(30) } else { monolith_git::state::PUSHED_LIMIT };
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)

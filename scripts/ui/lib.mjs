@@ -236,11 +236,11 @@ export const chatMenuItem = async (page, name) => {
   await openChatMenu(page);
   await page.getByRole('menuitem', { name }).click();
 };
-/** The chat's title as a field, with F2. */
+/** The chat's title as a field in place on its tab, with F2 there. */
 export const renameChat = async (page) => {
   await page.locator('[data-tab-kind="chat"]').focus();
   await page.keyboard.press('F2');
-  await page.locator('[data-header] input').first().waitFor();
+  await page.locator('[data-tab-strip] [data-chat-title-field]').waitFor();
 };
 /** Scrolls the conversation to a fraction of its height, as the user would. */
 export const scrollChat = async (page, fraction) => {

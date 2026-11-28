@@ -65,14 +65,16 @@
     return state.selection.ranges.map((r) => state.sliceDoc(r.from, r.to)).join(state.lineBreak);
   };
 
+  /** Copy says so, as every menu row that copies does; what Cut did shows in the text. */
   async function copy(cut: boolean): Promise<void> {
     try {
       await navigator.clipboard.writeText(text());
     } catch {
-      notices.push('error', t('file.clipboard'));
+      notices.push('error', t('ui.clipboardFailed'));
       return;
     }
     if (cut) await run((view) => view.dispatch(view.state.replaceSelection(''), { userEvent: 'delete.cut' }));
+    else notices.push('info', t('paths.copied'));
   }
 
   async function paste(): Promise<void> {
@@ -82,7 +84,7 @@
         view.dispatch(view.state.replaceSelection(held), { userEvent: 'input.paste', scrollIntoView: true }),
       );
     } catch {
-      notices.push('error', t('file.clipboard'));
+      notices.push('error', t('ui.clipboardFailed'));
     }
   }
 

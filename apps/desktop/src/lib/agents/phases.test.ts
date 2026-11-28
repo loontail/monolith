@@ -123,10 +123,15 @@ describe('a workflow’s phases', () => {
     expect(currentPhase(workflowPhases(TITLES, progress({}), 'working'), 'working')).toBeNull();
   });
 
-  it('are all done once it completed; where it failed or stopped, that phase says so', () => {
+  it('are done up to the last that worked once it completed; where it failed or stopped, that phase says so', () => {
     const done = workflowPhases(TITLES, progress({ Clean: { done: 12 }, Review: { running: 1 } }), 'done');
-    expect(states(done)).toEqual(['done', 'done', 'done', 'done', 'done']);
+    // The phases after the last one with agents never ran: the script ended first.
+    expect(states(done)).toEqual(['done', 'done', 'pending', 'pending', 'pending']);
     expect(currentPhase(done, 'done')).toBeNull();
+    expect(phaseFacts(done[2] as PhaseRow, 'ended', t)).toEqual([{ text: 'Not run' }]);
+    // One without agents before the last that worked was gone past.
+    const past = progress({ Clean: { done: 12 }, Extract: { done: 2 }, Write: { done: 1 } });
+    expect(states(workflowPhases(TITLES, past, 'done'))).toEqual(['done', 'done', 'done', 'done', 'done']);
     // A phase whose every agent failed (the script caught it and went on) stays failed.
     const caught = progress({ Clean: { done: 12 }, Review: { failed: 3 }, Extract: { done: 1 } });
     expect(states(workflowPhases(TITLES, caught, 'working')).slice(0, 3)).toEqual(['done', 'failed', 'done']);
@@ -134,8 +139,8 @@ describe('a workflow’s phases', () => {
       'done',
       'failed',
       'done',
-      'done',
-      'done',
+      'pending',
+      'pending',
     ]);
     // The run's end cut its running agents off (`endedWithRun`): stopped, or failed with the run.
     const cut = progress({ Clean: { done: 12 }, Review: { done: 1, stopped: 2 } });

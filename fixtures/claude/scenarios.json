@@ -1,0 +1,265 @@
+[
+  {
+    "does": "Start a chat and, before any message, change its permission mode, its model and Ultracode; Stop with no turn running.",
+    "frames": [
+      "control_response",
+      "system/status"
+    ],
+    "name": "a1-control"
+  },
+  {
+    "does": "With Haiku 4.5, try every permission mode (Auto is refused).",
+    "frames": [
+      "control_response",
+      "system/status"
+    ],
+    "name": "a2-haiku45-modes"
+  },
+  {
+    "does": "Resume a chat whose conversation the CLI no longer has.",
+    "frames": [
+      "result"
+    ],
+    "name": "a3-resume-missing"
+  },
+  {
+    "does": "Turn Ultracode on and read the settings back, with no message.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "a4-ultracode-settings"
+  },
+  {
+    "does": "Think, read a file, answer an AskUserQuestion, allow a Bash card, Stop with a card open and a message queued, /clear, then a plan.",
+    "frames": [
+      "system/init",
+      "system/thinking_tokens",
+      "control_request/can_use_tool",
+      "control_cancel_request",
+      "conversation_reset",
+      "command_lifecycle",
+      "rate_limit_event",
+      "result"
+    ],
+    "name": "b1-main"
+  },
+  {
+    "does": "Resume b1's conversation and let the agent keep a checklist (TaskCreate, TaskUpdate).",
+    "frames": [
+      "system/init",
+      "result"
+    ],
+    "name": "b2-resume"
+  },
+  {
+    "does": "A background shell, then a background agent that ends while the chat is idle.",
+    "frames": [
+      "system/task_started",
+      "system/task_updated",
+      "system/task_notification",
+      "system/background_tasks_changed"
+    ],
+    "name": "b3-background"
+  },
+  {
+    "does": "Branch a chat that had background work.",
+    "frames": [
+      "system/task_notification",
+      "system/init",
+      "result"
+    ],
+    "name": "b4-fork"
+  },
+  {
+    "does": "Allow an Edit and a Write.",
+    "frames": [
+      "tool_use:Edit",
+      "tool_use:Write",
+      "result"
+    ],
+    "name": "b5-edit-write"
+  },
+  {
+    "does": "Start a chat in a Monolith worktree of a repository.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c1-inrepo-worktree"
+  },
+  {
+    "does": "Start a chat in a repository's main checkout.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c2-main-checkout"
+  },
+  {
+    "does": "Start a chat in a worktree outside the repository's folder.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c3-outside-worktree"
+  },
+  {
+    "does": "Let Claude enter a worktree of its own (EnterWorktree).",
+    "frames": [
+      "tool_use:EnterWorktree",
+      "result"
+    ],
+    "name": "c4-enterworktree"
+  },
+  {
+    "does": "Resume the chat c4 left in its worktree.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c5-resume-after-worktree"
+  },
+  {
+    "does": "Type @ in the composer of a chat with synced skills (file suggestions).",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c6-suggestions"
+  },
+  {
+    "does": "Read the permission rules of a project with path rules.",
+    "frames": [
+      "control_response"
+    ],
+    "name": "c7-path-rules"
+  },
+  {
+    "does": "Schedule a wakeup and a one-shot cron, and let both fire while the chat is idle.",
+    "frames": [
+      "tool_use:ScheduleWakeup",
+      "tool_use:CronCreate",
+      "system/task_started",
+      "result"
+    ],
+    "name": "d1-wallclock"
+  },
+  {
+    "does": "Close a chat whose background shell still runs.",
+    "frames": [
+      "system/task_started",
+      "result"
+    ],
+    "name": "d2-stdin-closed"
+  },
+  {
+    "does": "Keep a chat with background work past the idle ceiling.",
+    "frames": [
+      "system/background_tasks_changed",
+      "result"
+    ],
+    "name": "d3-ceiling-env"
+  },
+  {
+    "does": "With the summarized thinking display, ask something that makes Claude think.",
+    "frames": [
+      "stream_event/content_block_delta",
+      "result"
+    ],
+    "name": "o1-thinking-summarized"
+  },
+  {
+    "does": "With Ultracode on, let Claude run a Workflow card.",
+    "frames": [
+      "tool_use:Workflow",
+      "control_request/can_use_tool",
+      "result"
+    ],
+    "name": "o2-ultracode"
+  },
+  {
+    "does": "In a project with a git repository, a PDF and a PNG, and a connected MCP server, ask Claude to search the code (Grep), fetch a web page, search the web, run a skill, read the PDF's first pages and the PNG, commit a change with Bash and call a tool of the MCP server; where the account offers them, also send a message to another session, a push notification and a review's findings. Allow each card.",
+    "frames": [
+      "tool_use:Grep",
+      "tool_use:WebFetch",
+      "tool_use:WebSearch",
+      "tool_use:Skill",
+      "tool_use:Read",
+      "tool_use:Bash",
+      "tool_use:mcp__*"
+    ],
+    "name": "e1-tool-rows"
+  },
+  {
+    "does": "Add to the dev profile a user stdio MCP server with an env variable, a project http server with a header, a plugin's server and one that fails to start; start a chat, open Context, MCP, wait until every server settled, then reconnect the failed one.",
+    "frames": [
+      "system/init",
+      "control_response"
+    ],
+    "name": "e2-mcp-servers"
+  },
+  {
+    "does": "In a chat of a project with a user CLAUDE.md, a project skill, a plugin skill and a custom agent, type /context, then /usage, then open Context, Usage.",
+    "frames": [
+      "result",
+      "control_response"
+    ],
+    "name": "e3-context-report"
+  },
+  {
+    "does": "Install a plugin with a command and a skill and one plugin that fails to load, add an account skill, a custom command in .claude/commands and an MCP server with a prompt; start a chat and open the / menu.",
+    "frames": [
+      "system/init",
+      "system/commands_changed"
+    ],
+    "name": "e4-plugins-and-commands"
+  },
+  {
+    "does": "Add a user PostToolUse hook that prints a line and a PreToolUse hook that blocks a command with exit code 2; ask Claude to run two Bash commands, one the hook blocks.",
+    "frames": [
+      "system/hook_started",
+      "system/hook_response"
+    ],
+    "name": "e5-hooks"
+  },
+  {
+    "does": "In Auto mode, ask for something the classifier denies; let an MCP server ask for a URL elicitation and finish it in the browser; keep the chat open until the CLI shows a notification.",
+    "frames": [
+      "system/permission_denied",
+      "system/elicitation_complete",
+      "system/notification"
+    ],
+    "name": "e6-cli-notices"
+  },
+  {
+    "does": "On an account close to its 5-hour limit, keep a chat working until a turn is refused at the limit.",
+    "frames": [
+      "rate_limit_event",
+      "result"
+    ],
+    "name": "e7-plan-limit"
+  },
+  {
+    "does": "Run a Workflow with two phases whose agents run in the background, a foreground Agent that calls tools, Stop one agent, and a recurring durable cron.",
+    "frames": [
+      "tool_use:Workflow",
+      "tool_use:Agent",
+      "system/task_started",
+      "system/task_progress",
+      "system/task_notification"
+    ],
+    "name": "e8-workflow"
+  },
+  {
+    "does": "Switch a chat to Accept edits, set effort High, add a project setting (.claude/settings.json), then send a message.",
+    "frames": [
+      "system/status",
+      "control_response",
+      "result"
+    ],
+    "name": "e9-choices"
+  },
+  {
+    "does": "Ask for a long answer and press Stop while its text streams.",
+    "frames": [
+      "stream_event/content_block_delta",
+      "result"
+    ],
+    "name": "e10-stop-while-streaming"
+  }
+]
