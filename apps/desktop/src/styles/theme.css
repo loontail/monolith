@@ -107,6 +107,15 @@
     var(--tw-animation-fill-mode, none);
 }
 
+/* Set on the boxes under the pointer (base layer, below) so that their scroll bars follow it: Chromium
+   restyles a box's scroll bar parts only when the box's own style changes, and `:hover` of a part
+   alone does not. Not inherited, so a box inside one under the pointer keeps its own. */
+@property --scroll-hover {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 /* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
 @custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
 @custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
@@ -391,7 +400,16 @@
     stroke-width: 1px;
   }
 
-  /* Thin, quiet, never hidden. */
+  /*
+   * Scroll bars as on a Mac: a thin round thumb that is not there until the pointer is over its
+   * scroll box or the box scrolls (`data-scrolling`, lib/scrolling.ts, which fades it out a second
+   * after the last scroll: its values 3 to 1 are the quarters left), wider and stronger under the
+   * pointer or while it is dragged. The 8 px of the bar are the box's whether the thumb shows or
+   * not: nothing moves when it comes, and no text lies under it. Chromium ignores these parts on a
+   * box that sets `scrollbar-width` or `scrollbar-color`, so nothing does (eslint's
+   * `monolith/ui-classes`). The viewer frames have the same rules (src-viewers/pdf/viewer.css,
+   * model/style.css), the terminal its own (editor.css).
+   */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -401,14 +419,33 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--thumb);
-    border-radius: 8px;
     border: 2px solid transparent;
+    border-radius: 8px;
     background-clip: padding-box;
+    background-color: transparent;
   }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--thumb-hover);
-    background-clip: padding-box;
+  [data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: var(--thumb);
+  }
+  [data-scrolling='3']::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--thumb) 75%, transparent);
+  }
+  [data-scrolling='2']::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--thumb) 50%, transparent);
+  }
+  [data-scrolling='1']::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--thumb) 25%, transparent);
+  }
+  :hover {
+    --scroll-hover: 1;
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: var(--thumb);
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 1px;
+    background-color: var(--thumb-hover);
   }
 }
 

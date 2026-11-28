@@ -460,7 +460,7 @@
               <div class="flex min-w-0 justify-center px-3 pb-3">
                 <div
                   bind:this={strip}
-                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5 [scrollbar-width:thin]"
+                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5"
                   role="list"
                   aria-label={t('ui.media.all')}
                   {@attach watchStrip}

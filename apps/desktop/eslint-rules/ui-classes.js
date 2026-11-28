@@ -13,7 +13,7 @@ const FORBIDDEN = [
   ['type', /^(?:leading-\[|tracking-|-tracking-)/],
   ['type', new RegExp(`^font-(?:${WEIGHTS}|\\[)`)],
   ['surface', /^bg-(?:ground|side|card)$/],
-  ['scroll', /^\[scrollbar-width:/],
+  ['scroll', /^\[scrollbar-(?:width|color):/],
 ];
 
 /** Colours and sizes, which a primitive has of its own; `class` places it and gives it width. */
@@ -187,8 +187,10 @@ export default {
       },
       SvelteStyleElement(node) {
         const text = context.sourceCode.getText(node);
-        if (/scrollbar-width\s*:/.test(text))
-          context.report({ node, messageId: 'scroll', data: { name: 'scrollbar-width' } });
+        // One look for every scroll bar (styles/theme.css): Chromium drops it on a box that sets
+        // either standard property, and a part of its own would be another.
+        const own = /scrollbar-(?:width|color)(?=\s*:)|::-webkit-scrollbar/.exec(text);
+        if (own) context.report({ node, messageId: 'scroll', data: { name: own[0] } });
       },
     };
   },
