@@ -221,6 +221,9 @@ fn an_account_is_stored_only_after_the_sign_in_worked() {
     assert_eq!(said[0]["profile"]["profile"]["label"], "Claude Work");
     assert_eq!(said[0]["profile"]["signIn"], "signedIn");
     assert_eq!(said[0]["profile"]["plan"]["kind"], "organization", "known before any chat ran");
+    // The e-mail the check saw: its page needs no second `auth status`.
+    assert!(said[0]["profile"]["email"].as_str().is_some_and(|e| e.ends_with("@example.invalid")), "{}", said[0]);
+    let runs = w.cli.ran("auth status --json");
     let stored = w.stored();
     assert_eq!(stored.len(), 1);
     assert!(stored[0].identity_pin.is_some());
@@ -229,6 +232,8 @@ fn an_account_is_stored_only_after_the_sign_in_worked() {
     let v = profiles::view_of(&w.rt, &profile.id).unwrap();
     assert_eq!(v.login_expires_at.map(|t| t.0), Some(1_900_000_000_000));
     assert_eq!(v.plan.unwrap().kind, PlanKind::Organization);
+    assert!(v.email.is_some_and(|e| e.ends_with("@example.invalid")));
+    assert_eq!(w.cli.ran("auth status --json"), runs, "from memory");
     assert!(w.rt.links.view().is_none());
     assert_eq!(code(w.cancel(&id)), "noLink", "it is an account now");
     assert!(w.root(&profile).is_dir());
@@ -429,6 +434,8 @@ fn the_next_start_finishes_or_removes_what_a_run_left() {
     let stored = w.stored();
     assert_eq!(stored.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), ["Claude Work"]);
     assert!(stored[0].identity_pin.is_some());
+    let email = profiles::view_of(&w.rt, &stored[0].id).unwrap().email;
+    assert!(email.is_some_and(|e| e.ends_with("@example.invalid")), "the check's e-mail is kept");
     assert!(w.root(&worked).is_dir() && !w.root(&not).exists() && !w.root(&key).exists());
     assert!(w.cli.of(World::folder(&key)) == SignIn::Out);
     assert!(w.rt.adapter.pending_links().is_empty(), "nothing is left");
