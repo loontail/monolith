@@ -27,10 +27,13 @@
     ArrowRight,
     Book,
     Branch,
+    Copy,
     Ellipsis,
+    ExternalLink,
     EyeOff,
     File,
     Folder,
+    FolderOpen,
     Git,
     Globe,
     Menu as List,
@@ -137,19 +140,19 @@
       <Menu.Label>Account</Menu.Label>
       <Menu.Picks value={account} onchange={pick}>
         <Menu.Pick value="work" detail="Limit until 21:00" tone="attention">
-          {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={26} />{/snippet}
+          {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={24} />{/snippet}
           Claude Work <span class="text-muted">Team</span>
         </Menu.Pick>
         <Menu.Pick value="personal" detail="9% left" tone="attention">
-          {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={26} />{/snippet}
+          {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={24} />{/snippet}
           Claude Personal <span class="text-muted">Max</span>
         </Menu.Pick>
         <Menu.Pick value="client">
-          {#snippet leading()}<AccountAvatar letter="C" color={ACCOUNTS[2]} size={26} />{/snippet}
+          {#snippet leading()}<AccountAvatar letter="C" color={ACCOUNTS[2]} size={24} />{/snippet}
           Claude Client <span class="text-muted">Pro</span>
         </Menu.Pick>
         <Menu.Pick value="lab" detail="Signed out" tone="error">
-          {#snippet leading()}<AccountAvatar letter="L" color={ACCOUNTS[3]} size={26} />{/snippet}
+          {#snippet leading()}<AccountAvatar letter="L" color={ACCOUNTS[3]} size={24} />{/snippet}
           Claude Lab <span class="text-muted">Max</span>
         </Menu.Pick>
       </Menu.Picks>
@@ -271,6 +274,23 @@
           </PickList.List>
         </PickList.Root>
       {/if}
+    </Popover.Content>
+  </Popover.Root>
+
+  <!-- A popover's own rows: each does something, drawn as a menu's row. -->
+  <Popover.Root>
+    <Popover.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="ghost" size="sm" data-open="pact">
+          Popover actions
+        </Button>{/snippet}
+    </Popover.Trigger>
+    <Popover.Content width={260} label="session.rs">
+      <Popover.Head title="session.rs" />
+      <div class="grid" role="group" aria-label="Actions">
+        <Popover.Action icon={Copy} label="Copy path" onclick={nothing} />
+        <Popover.Action icon={FolderOpen} label="Show in Explorer" onclick={nothing} />
+        <Popover.Action icon={ExternalLink} label="Open in VS Code" onclick={nothing} />
+      </div>
     </Popover.Content>
   </Popover.Root>
 

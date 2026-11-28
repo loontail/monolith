@@ -180,6 +180,9 @@ export const ROW_SIZES = {
   nav: { h: 30, radius: 6, pad: '0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
+  // In the menu it is where the page is narrow: a menu's rows.
+  'master-menu': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
+  'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 46, pad: '0px 12px 0px 22px' },
   tabs: { h: 41, pad: '0px 8px' },
@@ -206,11 +209,17 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
   acc: {
-    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 279.3, radius: 12, pad: '6px' },
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 277.3, radius: 12, pad: '6px' },
     'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
-  // The marks of accounts and Git profiles beside their two lines.
-  'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
+    // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
+    'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
+    'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
     'the row that adds': { at: '[role="menuitem"]', h: 32 },
+  },
+  // A popover's own rows, each of which does something: a menu's rows.
+  pact: {
+    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 12, pad: '6px' },
+    'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
   },
   webm: {
     'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 12, pad: '6px' },

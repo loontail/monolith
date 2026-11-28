@@ -344,6 +344,18 @@
   </div>
 </div>
 
+<!-- The same list where the page is too narrow for it beside: a menu of its rows. -->
+<div class="w-[260px] rounded-lg border border-line-strong surface-card p-1.5">
+  <div class="grid gap-0.5">
+    <MasterRow menu icon={Folder} label="atlas" selected data-measure="master-menu" onclick={nothing} />
+    <MasterRow menu icon={Folder} label="billing-api" onclick={nothing} />
+    <MasterRow menu label="Claude Work" detail="Signed out" onclick={nothing}>
+      {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={24} />{/snippet}
+    </MasterRow>
+  </div>
+  <MasterRow menu add line label="Add project" data-measure="master-menu-add" onclick={nothing} />
+</div>
+
 <div class="grid max-w-[391px] surface-side p-2" role="tree" aria-label="Files">
   <TreeRow depth={0} kind="folder" name="apps" onclick={nothing} data-measure="tree" />
   <TreeRow depth={0} kind="folder" name="crates" open status="M" onclick={nothing} />
