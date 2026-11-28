@@ -1,8 +1,10 @@
 // The graph's lanes: one pass over the commits, newest first.
 // A lane waits for a commit; the commit takes the lowest lane that waits for it and the others end
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
-// or to the first free one. Lane 0 belongs to the uncommitted changes and HEAD, so it is HEAD's line
-// from the first row on. The state survives between pages: a page goes on where the last one ended.
+// or to the first free one; a lane that ends in the commit is not free before the next row (its
+// line bends into the node in this one). Lane 0 belongs to the uncommitted changes and HEAD, so it
+// is HEAD's line from the first row on. The state survives between pages: a page goes on where the
+// last one ended.
 
 /** What the layout needs of a commit. */
 export interface CommitLike {
@@ -51,14 +53,20 @@ export function createLayout(head: string | null): Layout {
   const drawn = new Set<string>();
   let widest = 1;
 
-  function free(): number {
-    const at = waiting.indexOf(null);
-    return at < 0 ? waiting.length : at;
+  /** The first free lane but `taken`. */
+  function free(taken: readonly number[] = []): number {
+    for (let l = 0; l < waiting.length; l++) if (waiting[l] === null && !taken.includes(l)) return l;
+    return waiting.length;
   }
 
   function row({ id, parents, dashed }: CommitLike): CellRow {
     const pieces: Piece[] = [];
     let lane = -1;
+    /**
+     * Lanes whose line bends into the node in this row. A further parent's line out of the node
+     * in one of them would bend back the way the other came: one line through the node, to the eye.
+     */
+    const ended: number[] = [];
     for (let l = 0; l < waiting.length; l++) {
       const wanted = waiting[l];
       if (wanted === null || wanted === undefined) continue;
@@ -68,6 +76,7 @@ export function createLayout(head: string | null): Layout {
         continue;
       }
       if (lane < 0) lane = l;
+      else ended.push(l);
       pieces.push({ kind: 'into', from: l, to: lane, ...look });
       waiting[l] = null;
       looks[l] = SOLID;
@@ -82,7 +91,7 @@ export function createLayout(head: string | null): Layout {
       let to = lane;
       if (i > 0) {
         to = waiting.indexOf(parent);
-        if (to < 0) to = free();
+        if (to < 0) to = free(ended);
       }
       // A line that joins one on its way to the same parent looks like that one.
       const joins = i > 0 && waiting[to] === parent;

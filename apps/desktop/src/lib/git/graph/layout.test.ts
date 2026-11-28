@@ -158,6 +158,50 @@ describe('the lanes of the graph (5.4)', () => {
     expect(rows[1]?.pieces.filter((p) => p.kind === 'out')).toEqual([]);
   });
 
+  // The shape of a real history (the newest rows of a repository whose agents work in worktrees):
+  // two commits of an agent's branch on main, an integration branch whose one commit merges another
+  // agent's branch on main, main (HEAD), then main's merges of the agents' branches.
+  const AGENTS: CommitLike[] = [
+    ['tip', 'tip1'],
+    ['tip1', 'main'],
+    ['integrate', 'main', 'agent'],
+    ['main', 'm1'],
+    ['m1', 'm2'],
+    ['m2', 'm3'],
+    ['agent', 'a1'],
+    ['a1', 'a2'],
+    ['a2', 'b'],
+    ['m3', 'm4', 'fix'],
+    ['fix', 'm5'],
+    ['m4', 'm5', 'side'],
+    ['b', 'b1'],
+    ['m5', 'm6', 'avatars'],
+  ].map(([id = '', ...parents]) => ({ id, parents }));
+
+  it('keeps a lane that ends in a node from its own lines out of it in that row', () => {
+    const rows = createLayout('main').push(AGENTS);
+    expect(rows.map((r) => r.lane)).toEqual([1, 1, 2, 0, 0, 0, 3, 3, 3, 0, 1, 0, 3, 0]);
+    // m5: the branch `fix` in lane 1 ends in it, and its second parent takes the next free lane,
+    // not lane 1 (that line would bend out where `fix` bent in: one line through the node, to the
+    // eye).
+    expect(rows[13]?.pieces).toEqual([
+      { kind: 'into', from: 0, to: 0 },
+      { kind: 'into', from: 1, to: 0 },
+      { kind: 'through', from: 2, to: 2 },
+      { kind: 'through', from: 3, to: 3 },
+      { kind: 'out', from: 0, to: 0 },
+      { kind: 'out', from: 0, to: 4 },
+    ]);
+    for (const row of rows) {
+      const bentIn = row.pieces.filter((p) => p.kind === 'into' && p.from !== p.to).map((p) => p.from);
+      const bentOut = row.pieces.filter((p) => p.kind === 'out' && p.from !== p.to).map((p) => p.to);
+      expect(bentIn.filter((l) => bentOut.includes(l))).toEqual([]);
+    }
+    // Where it is free again, the lane is taken.
+    const next = createLayout('main').push([...AGENTS, { id: 'new', parents: ['m6'] }]);
+    expect(next.at(-1)?.lane).toBe(1);
+  });
+
   it('lays out 20 000 commits in a moment, with the lanes they need', () => {
     const commits: CommitLike[] = [];
     for (let i = 0; i < 20_000; i++) {
