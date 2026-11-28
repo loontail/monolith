@@ -385,6 +385,11 @@
   .ui-icon * {
     vector-effect: non-scaling-stroke;
   }
+  /* The window's caption glyphs and the toggles beside them: the line Windows draws its own in, 1 px
+     at 100 % (icons/CaptionIcon.svelte). */
+  .ui-icon.ui-caption {
+    stroke-width: 1px;
+  }
 
   /* Thin, quiet, never hidden. */
   ::-webkit-scrollbar {

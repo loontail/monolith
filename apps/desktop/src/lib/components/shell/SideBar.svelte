@@ -144,6 +144,7 @@
         label={t('shell.window.side')}
         keys={keymap.caps('leftSide')}
         icon={SideBarIcon}
+        iconSize={16}
         active
         tip="bottom"
         onclick={toggleSideBar}

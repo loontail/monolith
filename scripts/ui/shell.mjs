@@ -29,7 +29,7 @@ const TITLE = {
   'title-bar': { w: 1180, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
-  'window-control': { w: 44, h: 44 },
+  'window-control': { w: 46, h: 44 },
   // Every tab, the head and the documents alike.
   tab: { h: 30, radius: 6 },
   'tab-plus': { w: 37, h: 30, radius: 6 },

@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Maximize the window (13 px).
-  import RawIcon from './RawIcon.svelte';
+  // Maximize the window: a 10 px square with the corners of Windows 11.
+  import CaptionIcon from './CaptionIcon.svelte';
   import type { IconProps } from './types';
 
   let props: IconProps = $props();
 </script>
 
-<RawIcon {...props} d="M6 6h12v12H6z" />
+<CaptionIcon {...props} crisp box={10} d="M1.5.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" />

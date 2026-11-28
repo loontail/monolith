@@ -382,6 +382,25 @@ describe('icons', () => {
     },
   );
 
+  it('of the window and its parts are drawn in the caption line, each at the size of its box', () => {
+    const caption = [
+      [icons.WindowMin, 10],
+      [icons.WindowMax, 10],
+      [icons.WindowRestore, 10],
+      [icons.WindowClose, 10],
+      [icons.BottomPanel, 16],
+      [icons.SideBar, 16],
+    ] as const;
+    for (const [icon, box] of caption) {
+      const attributes = tag(show(icon as Component, {}));
+      expect([attributes.width, attributes.viewBox, attributes.class]).toEqual([
+        String(box),
+        `0 0 ${box} ${box}`,
+        'ui-icon ui-caption',
+      ]);
+    }
+  });
+
   it('of a file type is its picture, as decoration, once the icons are in', async () => {
     await vi.waitFor(() => expect(fileIcons()).not.toBeNull());
     const html = show(icons.FileTypeIcon, { name: 'main.rs', size: 16, class: 'opacity-50' });
