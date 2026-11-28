@@ -143,6 +143,8 @@ export class MockSession {
   #cost = 0;
   /** The process ran before (the next start resumes the conversation). */
   #started = false;
+  /** When each thinking block that streams began (`messageId:blockIndex`: its `started` estimate). */
+  #thinking = new Map<string, number>();
   lastTs: number;
 
   constructor(
@@ -160,7 +162,7 @@ export class MockSession {
       turnId: null,
       itemId: e.itemId ?? null,
       kind: kindOf(e.kind),
-      payload: this.#complete(e),
+      payload: this.#complete(e, ts),
       source: 'stream',
       raw: null,
     };
@@ -168,10 +170,18 @@ export class MockSession {
 
   /**
    * What the runtime and the CLI put in every event of a kind, where a script leaves it out: a
-   * process start's facts (the script's fields win), a turn end's running cost of the
-   * conversation (the CLI's `total_cost_usd`).
+   * process start's facts (the script's fields win), a streamed thinking block's start and length
+   * (adapter `stream/assistant.rs`: from its `started` estimate to the block), a turn end's running
+   * cost of the conversation (the CLI's `total_cost_usd`).
    */
-  #complete(e: MockEvent): Record<string, Value> {
+  #complete(e: MockEvent, ts: number): Record<string, Value> {
+    if (e.kind === 'agentThinking') {
+      const key = `${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`;
+      const startedAt = this.#thinking.get(key);
+      if (startedAt === undefined) return e.payload;
+      this.#thinking.delete(key);
+      return { ...e.payload, startedAt, durationMs: Math.max(0, ts - startedAt) };
+    }
     if (e.kind === 'processStarted') {
       const facts = processStartedPayload({
         chatId: this.chat.id,
@@ -192,7 +202,9 @@ export class MockSession {
     return { ...e.payload, totalCostUsd: this.#cost };
   }
 
-  #track(e: MockEvent): void {
+  #track(e: MockEvent, ts: number): void {
+    if (e.kind === 'agentThinkingProgress' && e.payload.started === true)
+      this.#thinking.set(`${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`, ts);
     if (e.kind === 'statusChanged') {
       this.state = String(e.payload.state);
       this.chat.status = (
@@ -212,7 +224,7 @@ export class MockSession {
   record(script: Script): void {
     for (const e of script.events) {
       this.lastTs += e.delay;
-      this.#track(e);
+      this.#track(e, this.lastTs);
       if (e.transient) continue;
       this.events.push(this.#event(e, this.lastTs));
     }
@@ -220,8 +232,9 @@ export class MockSession {
 
   emit(kind: string, payload: Record<string, Value>, extra: Partial<MockEvent> = {}): void {
     const e: MockEvent = { kind, payload, delay: 0, ...extra };
-    this.#track(e);
-    const event = this.#event(e, Date.now());
+    const ts = Date.now();
+    this.#track(e, ts);
+    const event = this.#event(e, ts);
     if (!e.transient) this.events.push(event);
     this.#keepProgress(e, event);
     for (const handler of this.handlers) handler([event]);

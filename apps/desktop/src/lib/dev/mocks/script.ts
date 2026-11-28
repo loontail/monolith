@@ -132,7 +132,7 @@ export class Script {
    * block's end, then the final block. The response's exact count is `output()`.
    */
   thinkingLive(text: string, ms: number, tokens: number, lead = 120): this {
-    const base = { messageId: `${this.id}-m${++this.#msg}`, blockIndex: 0, parentToolUseId: null };
+    const base = { messageId: `${this.id}-m${++this.#msg}`, blockIndex: 0 };
     const estimate = (estimatedTokens: number, delay: number, started = false) =>
       this.add(
         'agentThinkingProgress',
@@ -169,7 +169,7 @@ export class Script {
     const base = {
       messageId: `${this.id}-m${++this.#msg}`,
       blockIndex: 0,
-      parentToolUseId: opts.parent ?? null,
+      ...parentOf(opts.parent),
     };
     if (opts.stream) {
       const pace = Math.max(12, Math.round(ms / Math.max(1, text.length / 6)));

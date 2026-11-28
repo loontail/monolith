@@ -212,13 +212,6 @@ const ADAPTER = 'crates/monolith-adapter-claude/src';
 const own = (file: string): Why => ({ monolith: `${ADAPTER}/${file}` });
 const need = (scenario: string): Why => ({ noSample: scenario });
 
-/**
- * The live thinking and token counts of the mocks (script.ts `thinking`, `thinkingLive`,
- * `output`) are being reworked with the thinking rhythm; they follow the recordings with that
- * change.
- */
-const THINKING = 'the thinking and token rhythm of script.ts is being reworked (thinkingLive, output)';
-
 /** Keys: `kind`, `kind path` (a field), `kind path:type`, `kind path=word`. */
 const MOCK_ONLY: Readonly<Record<string, Why>> = {
   // Monolith's own kinds and fields.
@@ -240,8 +233,6 @@ const MOCK_ONLY: Readonly<Record<string, Why>> = {
   'permissionModeChanged requested': own('structured/control.rs'),
   'mcpStatusChanged servers[].connectedAt': own('structured/extensions.rs'),
   'mcpStatusChanged servers[].startedInMs': own('structured/extensions.rs'),
-  // The thinking rhythm's (THINKING).
-  'agentThinking parentToolUseId': { mockOnly: THINKING },
   // Tool rows no recording has.
   'toolCallStarted kind=findings': need('e1-tool-rows'),
   'toolCallStarted kind=mcp': need('e1-tool-rows'),
@@ -349,9 +340,6 @@ const MOCK_ONLY: Readonly<Record<string, Why>> = {
 
 /** Keys: `kind` (a parsed kind the mocks never send) or `kind path` (a read field they omit). */
 const REAL_ONLY: Readonly<Record<string, string>> = {
-  agentThinkingDelta: THINKING,
-  'agentThinking durationMs': THINKING,
-  'agentThinking startedAt': THINKING,
   'hookRun order': 'the mocks run one hook per event',
   'hookRun skipped': 'no mock hook is skipped',
   'hookRun startedAt': 'the mocks record hook runs once they ended',
@@ -397,8 +385,9 @@ const REAL_ONLY: Readonly<Record<string, string>> = {
 
 /** Rhythm facts of the recordings the mocks do not follow, and why. */
 const RHYTHM: Readonly<Record<string, string>> = {
-  'responses outputProgress=1 usageUpdated=0': THINKING,
-  'thinking more estimates than 23': THINKING,
+  // The estimates grow in the recordings' steps of about 250 (script.ts `thinkingLive`).
+  'thinking more estimates than 23':
+    'the mocks think for up to two minutes (the thinking flag: a minute, 18k tokens); the longest block of the recordings ends at 445',
 };
 
 // ---------------------------------------------------------------------------------------------
