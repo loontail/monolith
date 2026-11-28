@@ -1,7 +1,7 @@
 <script lang="ts">
   // New chat: the heading, what is missing
   // before a chat can start, a notice when the last Send did not start one, and the composer with the
-  // project, the account, model, permission and effort. Send starts the chat and sends its first
+  // project, the account, the model with its effort, permission and Ultracode. Send starts the chat and sends its first
   // message, text, files or both, as the result of that one click (hard constraint 4). The draft
   // lives in its store and is there again when the tab comes back.
   //
@@ -36,11 +36,11 @@
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
-  import EffortMenu from './composer/EffortMenu.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import UltracodeToggle from './composer/UltracodeToggle.svelte';
   import FirstSteps from './shell/FirstSteps.svelte';
   import { addProject } from './shell/actions';
 
@@ -113,8 +113,11 @@
     void settings.set('chat.defaults.claude', { model, effort, ultracode: ultracode === true });
   }
 
-  function pickModel(model: string | null): void {
-    if (!home.pickModel(model, catalog)) remember();
+  /** True: the pick asks first, and the model menu closes for its dialog. */
+  function pickModel(model: string | null): boolean {
+    const asks = home.pickModel(model, catalog);
+    if (!asks) remember();
+    return asks;
   }
 
   // ---- The `/` list: what chats of this project and account last knew ----
@@ -315,7 +318,13 @@
             failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
             disabled={starting || !profile}
             side="bottom"
+            effort={options.effort}
+            ultracode={options.ultracode === true}
             onpick={pickModel}
+            onpickEffort={(effort) => {
+              home.pickEffort(effort, options.ultracode === true);
+              remember();
+            }}
             onretry={() => profile && void sessions.loadProfileModels(profile.id)}
           />
           <PermissionMenu
@@ -327,12 +336,11 @@
             side="bottom"
             onpick={(permissionMode) => home.setOptions({ permissionMode })}
           />
-          <EffortMenu
+          <UltracodeToggle
             model={info}
             effort={options.effort}
             ultracode={options.ultracode === true}
             disabled={starting}
-            side="bottom"
             onpick={(s) => {
               home.pickEffort(s.effort, s.ultracode);
               remember();
@@ -352,6 +360,7 @@
             <IconButton
               variant="primary"
               size="lg"
+              round
               icon={ArrowUp}
               label={t('home.send')}
               tip="top"

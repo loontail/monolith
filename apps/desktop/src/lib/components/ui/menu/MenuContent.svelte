@@ -14,6 +14,7 @@
   let {
     width,
     at,
+    over,
     maxPicks,
     side = 'bottom',
     align = 'start',
@@ -25,8 +26,14 @@
   }: MenuContentProps = $props();
 
   const menu = menuAround('Content');
-  // A point to open at, as the floating layer measures an element.
-  let anchor = $derived(at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : undefined);
+  // A point to open at, or a box to open beside, as the floating layer measures an element.
+  let anchor = $derived(
+    at
+      ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }
+      : over
+        ? { getBoundingClientRect: over }
+        : undefined,
+  );
   const find = typeahead();
   setFloating();
 
@@ -70,9 +77,11 @@
       panel.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])');
     (row ?? panel).focus({ preventScroll: true });
     if (!row) return;
-    // Only the menu scrolls, not what is under it.
-    const [box, at] = [panel.getBoundingClientRect(), row.getBoundingClientRect()];
-    panel.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
+    // Only the menu scrolls, not what is under it; a menu whose rows scroll in a part of it
+    // (`data-menu-scroll`), that part.
+    const scroller = row.closest<HTMLElement>('[data-menu-scroll]') ?? panel;
+    const [box, at] = [scroller.getBoundingClientRect(), row.getBoundingClientRect()];
+    scroller.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2);
   }
 
   /**

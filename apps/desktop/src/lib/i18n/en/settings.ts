@@ -43,7 +43,7 @@ export const settings = area(['settings.'], {
   'settings.general.mode.acceptEdits': 'Accept edits',
   'settings.general.mode.acceptEdits.detail': 'Asks before commands',
   'settings.general.mode.plan': 'Plan',
-  'settings.general.mode.plan.detail': 'Changes nothing',
+  'settings.general.mode.plan.detail': 'Plans first and changes nothing',
   'settings.general.mode.auto': 'Auto',
   'settings.general.mode.auto.detail': 'Checks each action itself',
   'settings.general.thinking': 'Thinking summaries',

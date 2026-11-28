@@ -1,10 +1,10 @@
 <script lang="ts">
-  // A chat's composer: the box with Attach, the model,
-  // permission and effort chips, the context figure, Stop and Send. While a turn runs Send queues and
-  // Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that nothing
-  // ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI takes
-  // them, else with the next message (the chip's tooltip says so). Every send and stop is the user's
-  // click or key.
+  // A chat's composer: the field with Attach, Stop and Send, and under it the row of plates (the model
+  // with its effort, the permission mode, Ultracode) and the context figure. While a turn runs Send
+  // queues and Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that
+  // nothing ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI
+  // takes them, else with the next message (a dot on the plate, and its tooltip, say so). Every send
+  // and stop is the user's click or key.
   import { untrack } from 'svelte';
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { chatMentions } from '$lib/chat/mentionSource';
@@ -13,13 +13,14 @@
   import { ArrowUp, Stop } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
-  import { chipView } from '$lib/stores/options.svelte';
+  import { chipView, effortMarks } from '$lib/stores/options.svelte';
   import { chatCommands, stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
+  import type { EffortSettings } from '$lib/runtime/types';
   import BypassDialog from '../bypass/BypassDialog.svelte';
-  import EffortMenu from '../composer/EffortMenu.svelte';
   import ModelMenu from '../composer/ModelMenu.svelte';
   import PermissionMenu from '../composer/PermissionMenu.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
+  import UltracodeToggle from '../composer/UltracodeToggle.svelte';
   import ContextMeter from './dock/ContextMeter.svelte';
 
   let { session, autofocus = true }: { session: LiveSession; autofocus?: boolean } = $props();
@@ -81,7 +82,7 @@
     if (at === null || at === document.body) session.parts.view.focusBox(session.draft.length);
   });
 
-  // ---- The chips ----
+  // ---- The plates ----
 
   let view = $derived(chipView(session));
   let catalog = $derived(sessions.catalog(session, profileId));
@@ -105,6 +106,15 @@
   let info = $derived(findModel(catalog, view.model, session.init?.model ?? null));
   let later = $derived(session.parts.options.nextStart);
   let picking = $derived(!sessions.available || session.pending !== null);
+  /**
+   * The effort and Ultracode go to the CLI together: each plate whose value the pick changed has
+   * the spinner and the dot.
+   */
+  let marks = $derived(effortMarks(session.parts.options));
+
+  function pickEffort(settings: EffortSettings): void {
+    void sessions.applySettings(session.id, settings);
+  }
   let fableAsk = $derived(session.parts.options.fableAsk);
 
   // ---- The lists ----
@@ -142,12 +152,17 @@
       model={view.model}
       reported={session.init?.model ?? null}
       running={view.runningModel}
-      pending={view.pending === 'model'}
-      later={'model' in later}
+      pending={view.pending === 'model' || marks.level.pending}
+      waiting={session.pending !== null || view.pending !== null}
+      later={'model' in later || marks.level.later}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
       disabled={picking}
+      effort={view.effort}
+      ultracode={view.ultracode}
+      effective={session.effective}
       onpick={(model) => sessions.options.pickModel(session.id, model, catalog)}
+      onpickEffort={(effort) => pickEffort({ effort, ultracode: view.ultracode })}
       onretry={() => profileId && void sessions.loadProfileModels(profileId)}
     />
     <PermissionMenu
@@ -161,25 +176,28 @@
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}
     />
-    <EffortMenu
+    <UltracodeToggle
       model={info}
       effort={view.effort}
       ultracode={view.ultracode}
       effective={session.effective}
       tools={session.init ? session.init.tools : null}
-      pending={view.pending === 'effort'}
-      later={'effort' in later}
+      pending={marks.ultracode.pending}
+      later={marks.ultracode.later}
       disabled={picking}
-      onpick={(settings) => void sessions.applySettings(session.id, settings)}
+      onpick={pickEffort}
     />
   {/snippet}
-  {#snippet end()}
+  {#snippet aside()}
     <ContextMeter {session} />
+  {/snippet}
+  {#snippet end()}
     {#if stoppable}
       {@const now = pressed && late}
       <IconButton
         variant="outline"
         size="lg"
+        round
         icon={Stop}
         iconSize={14}
         label={now ? t('composer.stopNow') : t('composer.stop')}
@@ -198,6 +216,7 @@
     <IconButton
       variant="primary"
       size="lg"
+      round
       icon={ArrowUp}
       label={session.working ? t('composer.queue') : t('composer.send')}
       tip="top"

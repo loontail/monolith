@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The queue: messages sent while a turn runs, in the order the
-  // CLI takes them; one goes into the transcript when the CLI reads it. Until then: Send now (it
-  // interrupts the turn and goes next), Edit (back into the composer, before what it holds) and
-  // Remove (gone, with Undo). Each waits for the CLI's receipt.
+  // The queue, over the composer's field: messages sent while a turn runs, each "Queued", in the
+  // order the CLI takes them; one goes into the transcript when the CLI reads it. Until then: Edit
+  // (back into the composer, before what it holds), Send now (it interrupts the turn and goes next)
+  // and Remove (gone, with Undo). Each waits for the CLI's receipt.
   import { CardList, IconButton } from '$lib/components/ui';
   import { ArrowUp, Clock, Paperclip, Pen, X } from '$lib/components/ui/icons';
   import type { UserItem } from '$lib/chat/timeline.svelte';
@@ -54,11 +54,21 @@
       {#each queued as item (item.key)}
         {@const off = !sessions.available || item.withdrawing !== null}
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
-          <Clock size={16} class="shrink-0 text-muted" />
+          <Clock size={16} class="shrink-0 text-faint" />
+          <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
           <span class="min-w-0 flex-1 truncate select-text"><VisibleText text={item.text} /></span>
           {#if item.attachments.length > 0}<Paperclip size={14} class="shrink-0 text-muted" />{/if}
           {#if acts(item)}
             <span class="flex shrink-0 items-center">
+              <IconButton
+                label={t('queue.edit')}
+                icon={Pen}
+                size="sm"
+                busy={item.withdrawing === 'takeBack' && removing !== item.key}
+                disabled={off}
+                data-queue-edit
+                onclick={() => void chatActions.editQueued(session.id, item)}
+              />
               <IconButton
                 label={t('queue.sendNow')}
                 icon={ArrowUp}
@@ -70,15 +80,6 @@
                   pressed = true;
                   void chatActions.sendNow(session.id, item);
                 }}
-              />
-              <IconButton
-                label={t('queue.edit')}
-                icon={Pen}
-                size="sm"
-                busy={item.withdrawing === 'takeBack' && removing !== item.key}
-                disabled={off}
-                data-queue-edit
-                onclick={() => void chatActions.editQueued(session.id, item)}
               />
               <IconButton
                 label={t('queue.remove')}

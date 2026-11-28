@@ -108,11 +108,13 @@ export const DRAWN_SIZES = {
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
-  'drawn-model': { w: 109.5, h: 30, text: true },
-  'drawn-mode': { w: 105.7, h: 30, text: true },
-  'drawn-effort': { w: 103.6, h: 30, text: true },
-  'drawn-stop': { w: 32, h: 32 },
-  'drawn-send': { w: 32, h: 32 },
+  // The composer's row of plates (round two, 11 C): the model with its level, the mode, Ultracode.
+  'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
+  'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
+  'drawn-ultracode': { w: 90.4, h: 28, radius: 8, text: true },
+  // Round: the radius is capped at half the height and the pixel of tolerance.
+  'drawn-stop': { w: 32, h: 32, radius: 17 },
+  'drawn-send': { w: 32, h: 32, radius: 17 },
   'drawn-allow': { w: 154.6, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
   'drawn-deny': { w: 56.3, h: 32, text: true },
@@ -241,6 +243,12 @@ export const LAYER_SIZES = {
     'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 12, pad: '6px' },
     'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
     'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
+  },
+  // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
+  effort: {
+    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 12, pad: '6px' },
+    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
+    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
   },
   action: {
     'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },

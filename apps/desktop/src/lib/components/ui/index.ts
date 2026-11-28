@@ -7,6 +7,7 @@ import TooltipProvider from './TooltipProvider.svelte';
 export { default as Button } from './Button.svelte';
 export { default as IconButton } from './IconButton.svelte';
 export { default as PanelButton } from './PanelButton.svelte';
+export { default as Plate } from './Plate.svelte';
 export { default as Pressable } from './Pressable.svelte';
 export { default as Spinner } from './Spinner.svelte';
 
@@ -54,6 +55,7 @@ export { default as CodeText } from './CodeText.svelte';
 export { default as Divider } from './Divider.svelte';
 export { default as Keys } from './Keys.svelte';
 export { default as MonoText } from './MonoText.svelte';
+export { default as PieMeter } from './PieMeter.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 

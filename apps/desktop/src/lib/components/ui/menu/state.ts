@@ -17,6 +17,7 @@ export type MenuPart =
   | 'Toggle'
   | 'Stepper'
   | 'Card'
+  | 'Segments'
   | 'Sub';
 
 const IN_PICK: readonly MenuPart[] = [
@@ -28,6 +29,7 @@ const IN_PICK: readonly MenuPart[] = [
   'Empty',
   'Loading',
   'Failed',
+  'Segments',
 ];
 
 export interface MenuState {

@@ -1,0 +1,283 @@
+// The row under the composer's field: the model plate opens one menu, the models and under them the
+// effort switch, whose levels a model does not have stay in it, faded, and say why; a model picked
+// there leaves the menu open with that model's levels, and the switch waits while a pick is on its
+// way; Left and Right move along the switch, Up leaves it, Up and Down come into it on the current
+// level, the pointer and End where they point, and the level under either is lit; the line under it
+// says what a level does. Ultracode is a switch of its own that leaves the level as it is; picked on
+// where it cannot be on, it says so and a click takes the pick back.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { $ as one, all, cleanup, click, focused, press, settle, show } from '$lib/components/ui/dom';
+import { i18n } from '$lib/i18n/index.svelte';
+import type { Effort, ModelInfo } from '$lib/runtime/types';
+import ModelMenu from './ModelMenu.svelte';
+import UltracodeToggle from './UltracodeToggle.svelte';
+
+const t = i18n.t;
+
+const row = (value: string, displayName: string, levels: ModelInfo['supportedEffortLevels']): ModelInfo => ({
+  value,
+  resolvedModel: `claude-${value}`,
+  displayName,
+  description: null,
+  supportsEffort: true,
+  supportedEffortLevels: levels,
+  supportsAdaptiveThinking: true,
+  supportsFastMode: false,
+  supportsAutoMode: true,
+});
+const OPUS = row('opus', 'Opus 5.5', ['low', 'medium', 'high', 'xhigh', 'max']);
+const HAIKU = row('haiku', 'Haiku 5.5', ['low', 'medium', 'high']);
+
+function mount(over: Record<string, unknown> = {}) {
+  const calls = { model: vi.fn<(model: string | null) => boolean | undefined>(), effort: vi.fn() };
+  // The parent's pick: the plate and the switch follow it.
+  const props = $state({
+    catalog: [OPUS, HAIKU],
+    model: 'opus',
+    effort: 'medium' as Effort | null,
+    waiting: false,
+    onpick: (model: string | null) => {
+      const asks = calls.model(model);
+      if (asks !== true) props.model = model ?? 'opus';
+      return asks;
+    },
+    onpickEffort: calls.effort,
+    onretry: () => {},
+    ...over,
+  });
+  show(ModelMenu, props);
+  return { calls, props };
+}
+
+const mouse = (type: string, el: HTMLElement) =>
+  el.dispatchEvent(new PointerEvent(type, { bubbles: type === 'pointermove', pointerType: 'mouse' }));
+/** The pointer goes from one level onto the next, as it does across the switch. */
+async function hover(name: string): Promise<void> {
+  const at = document.activeElement;
+  if (at instanceof HTMLElement && at.matches('[data-menu-segments] *')) mouse('pointerleave', at);
+  await settle();
+  mouse('pointermove', segment(name));
+  mouse('pointerenter', segment(name));
+  await settle();
+}
+const modelRow = (name: string) => {
+  const el = all('[role="menuitemradio"]').find((r) => r.textContent?.includes(name));
+  if (!el) throw new Error(`no row ${name}`);
+  return el;
+};
+
+const segments = () => all('[data-menu-segments] [role="menuitemradio"]');
+const segment = (name: string) => {
+  const el = segments().find((s) => s.textContent?.trim() === name);
+  if (!el) throw new Error(`no level ${name}`);
+  return el;
+};
+const hint = () => one('[data-segments-hint]').textContent?.trim();
+/** The current level under the keys: the tint of a lit row over its own ground. */
+const KEYED_CURRENT = '[&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover';
+
+afterEach(cleanup);
+
+describe('the model plate', () => {
+  it('says the model and its level, and opens the models with the effort under them', async () => {
+    mount();
+    expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Opus 5.5 · Medium');
+    await click('[data-chip="model"]');
+    expect(segments().map((s) => s.textContent?.trim())).toEqual([
+      'Default',
+      'Low',
+      'Medium',
+      'High',
+      'Extra high',
+      'Max',
+    ]);
+    expect(segment('Medium').getAttribute('aria-checked')).toBe('true');
+    // The line under the switch: the current level, until the pointer is at another.
+    expect(hint()).toBe(t('effort.hintLine', { level: 'Medium', hint: t('effort.medium.hint') }));
+    segment('High').dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+    expect(hint()).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
+  });
+
+  it('picks a level, and Default as none', async () => {
+    const { calls } = mount();
+    await click('[data-chip="model"]');
+    await click(segment('High'));
+    expect(calls.effort).toHaveBeenCalledWith('high');
+    expect(all('[role="menu"]')).toEqual([]);
+    await click('[data-chip="model"]');
+    await click(segment('Default'));
+    expect(calls.effort).toHaveBeenLastCalledWith(null);
+    expect(calls.model).not.toHaveBeenCalled();
+  });
+
+  it('keeps the levels a model does not have, faded, with the reason, and picks none of them', async () => {
+    const { calls } = mount({ model: 'haiku', effort: 'high' });
+    await click('[data-chip="model"]');
+    const why = t('effort.notFor', { model: 'Haiku 5.5' });
+    for (const name of ['Extra high', 'Max']) {
+      expect(segment(name).getAttribute('aria-disabled')).toBe('true');
+      expect(segment(name).getAttribute('aria-description')).toBe(why);
+    }
+    await click(segment('Max'));
+    expect(calls.effort).not.toHaveBeenCalled();
+    expect(all('[role="menu"]')).not.toEqual([]);
+    // Its model row says how far it goes.
+    expect(document.body.textContent).toContain(t('model.effortUpTo', { level: 'High' }));
+  });
+
+  it('comes into the switch on the current level; Left and Right move, Up leaves it', async () => {
+    mount();
+    one('[data-chip="model"]').focus();
+    await press('Enter');
+    expect(focused()).toContain('Opus 5.5');
+    // At rest the current level has its own ground; the keys at it tint that ground (no ring).
+    expect(segment('Medium').hasAttribute('data-highlighted')).toBe(false);
+    expect(segment('Medium').className).toContain(KEYED_CURRENT);
+    // Down past the last model: the current level, not the first one.
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(focused()).toBe('Medium');
+    expect(segment('Medium').getAttribute('aria-checked')).toBe('true');
+    expect(segment('Medium').hasAttribute('data-highlighted')).toBe(true);
+    await press('ArrowRight');
+    expect(focused()).toBe('High');
+    expect(hint()).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(focused()).toBe('Low');
+    await press('ArrowUp');
+    expect(focused()).toContain('Haiku 5.5');
+  });
+
+  it('lights the level under the pointer or the keys, and leaves the pointer and End where they go', async () => {
+    const { calls } = mount();
+    await click('[data-chip="model"]');
+    // Across the switch the focus follows the pointer, not back to the current level.
+    for (const name of ['High', 'Extra high', 'Max']) {
+      await hover(name);
+      expect(focused()).toBe(name);
+      expect(segment(name).hasAttribute('data-highlighted')).toBe(true);
+    }
+    expect(hint()).toBe(t('effort.hintLine', { level: 'Max', hint: t('effort.max.hint') }));
+    // Lit by its ground, as a row of a menu is: no ring.
+    const look = segment('Max').className;
+    expect(look).toContain('focus-visible:outline-none');
+    expect(look).toContain(
+      '[&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover',
+    );
+    await press('Enter');
+    expect(calls.effort).toHaveBeenCalledWith('max');
+    await cleanup();
+
+    mount();
+    one('[data-chip="model"]').focus();
+    await press('Enter');
+    await press('End');
+    expect(focused()).toBe('Max');
+    await press('ArrowLeft');
+    expect(focused()).toBe('Extra high');
+    expect(segment('Extra high').hasAttribute('data-highlighted')).toBe(true);
+  });
+
+  it('stays open on a model pick, with the levels of that model, and waits while a pick goes', async () => {
+    const { calls, props } = mount();
+    await click('[data-chip="model"]');
+    await click(modelRow('Haiku 5.5'));
+    expect(calls.model).toHaveBeenCalledWith('haiku');
+    expect(all('[role="menu"]')).not.toEqual([]);
+    for (const name of ['Extra high', 'Max'])
+      expect(segment(name).getAttribute('aria-disabled')).toBe('true');
+    expect(segment('High').getAttribute('aria-disabled')).not.toBe('true');
+    // Until the CLI answered, no level and no other model is taken, and the rows say so.
+    props.waiting = true;
+    await settle();
+    expect(hint()).toBe(t('effort.wait'));
+    await click(segment('High'));
+    expect(calls.effort).not.toHaveBeenCalled();
+    const opus = modelRow('Opus 5.5');
+    expect(opus.getAttribute('aria-disabled')).toBe('true');
+    expect(opus.getAttribute('aria-description')).toBe(t('effort.wait'));
+    expect(modelRow('Haiku 5.5').hasAttribute('data-why')).toBe(false);
+    await click(opus);
+    expect(calls.model).toHaveBeenCalledTimes(1);
+    expect(modelRow('Haiku 5.5').getAttribute('aria-checked')).toBe('true');
+    expect(all('[role="menu"]')).not.toEqual([]);
+    props.waiting = false;
+    await settle();
+    expect(modelRow('Opus 5.5').hasAttribute('data-why')).toBe(false);
+    await click(segment('High'));
+    expect(calls.effort).toHaveBeenCalledWith('high');
+  });
+
+  it('closes on a model pick that asks first, and on one where it has no effort', async () => {
+    const { calls } = mount();
+    calls.model.mockReturnValue(true);
+    await click('[data-chip="model"]');
+    await click(modelRow('Haiku 5.5'));
+    expect(calls.model).toHaveBeenCalledWith('haiku');
+    expect(all('[role="menu"]')).toEqual([]);
+    await cleanup();
+
+    // A model without levels: the switch would go from under the pointer.
+    for (const [name, old] of [
+      ['Old 1', row('old', 'Old 1', [])],
+      ['Flat 1', { ...row('flat', 'Flat 1', ['low']), supportsEffort: false }],
+    ] as const) {
+      const picked = mount({ catalog: [OPUS, HAIKU, old] });
+      await click('[data-chip="model"]');
+      await click(modelRow(name));
+      expect(picked.calls.model).toHaveBeenCalledWith(old.value);
+      expect(all('[role="menu"]')).toEqual([]);
+      await cleanup();
+    }
+
+    const other = mount({ onpickEffort: undefined });
+    await click('[data-chip="model"]');
+    await click(modelRow('Haiku 5.5'));
+    expect(other.calls.model).toHaveBeenCalledWith('haiku');
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it('has no effort where the model has no levels or the caller takes none', async () => {
+    mount({ onpickEffort: undefined });
+    await click('[data-chip="model"]');
+    expect(segments()).toEqual([]);
+    await cleanup();
+    mount({ catalog: [row('old', 'Old 1', [])], model: 'old' });
+    expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Old 1');
+    await click('[data-chip="model"]');
+    expect(segments()).toEqual([]);
+  });
+});
+
+describe('the Ultracode switch', () => {
+  it('switches with the level unchanged, and is pressed only where the model has it', async () => {
+    const pick = vi.fn();
+    show(UltracodeToggle, { model: OPUS, effort: 'medium', ultracode: false, onpick: pick });
+    const plate = one('[data-chip="ultracode"]');
+    expect(plate.getAttribute('aria-pressed')).toBe('false');
+    await click(plate);
+    expect(pick).toHaveBeenCalledWith({ effort: 'medium', ultracode: true });
+    await cleanup();
+    const off = vi.fn();
+    show(UltracodeToggle, { model: HAIKU, effort: 'medium', ultracode: false, onpick: off });
+    expect(one('[data-chip="ultracode"]').getAttribute('aria-pressed')).toBe('false');
+    await click('[data-chip="ultracode"]');
+    expect(off).not.toHaveBeenCalled();
+  });
+
+  it('shows a pick of it that the model cannot have, and a click takes the pick back', async () => {
+    const pick = vi.fn();
+    show(UltracodeToggle, { model: HAIKU, effort: 'high', ultracode: true, onpick: pick });
+    const plate = one('[data-chip="ultracode"]');
+    // Never shown as on, but not as plainly off either.
+    expect(plate.getAttribute('aria-pressed')).toBe('false');
+    expect(plate.hasAttribute('aria-disabled')).toBe(false);
+    expect(plate.querySelector('.held')).not.toBeNull();
+    expect(plate.getAttribute('data-tip')).toBe(t('effort.ultracode.held'));
+    await click(plate);
+    expect(pick).toHaveBeenCalledWith({ effort: 'high', ultracode: false });
+  });
+});

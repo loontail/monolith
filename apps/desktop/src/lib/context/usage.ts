@@ -55,15 +55,21 @@ export function useTitle(use: ContextUse, t: Translate): string {
 const count = (n: number): string => kTokens(n) || '0';
 
 /**
- * The composer's figure of the context: "38k / 200k" ("38k" without a window); low, what is left
- * ("12% context left"); in a narrow composer the share used ("19%").
+ * The composer's figure of the context in its two parts: "38k" and "/ 200k" ("38k" alone without a
+ * window); in a narrow composer the share used ("19%"). Low, it is the same figure in amber; what
+ * is left is the first line of its tooltip.
  */
-export function meterWords(use: ContextUse, low: boolean, short: boolean, t: Translate): string {
-  if (low && !short) return t('composer.contextLeft', { percent: Math.round((use.left ?? 0) * 100) });
-  if (use.window === null || use.percent === null) return count(use.used);
+export function meterParts(use: ContextUse, short: boolean, t: Translate): { lead: string; rest: string } {
+  if (use.window === null || use.percent === null) return { lead: count(use.used), rest: '' };
   return short
-    ? t('composer.context.percent', { percent: use.percent })
-    : t('composer.context.figure', { used: count(use.used), window: count(use.window) });
+    ? { lead: t('composer.context.percent', { percent: use.percent }), rest: '' }
+    : { lead: count(use.used), rest: t('composer.context.of', { window: count(use.window) }) };
+}
+
+/** The composer's figure as one line: "38k / 200k", "38k", "19%". */
+export function meterWords(use: ContextUse, short: boolean, t: Translate): string {
+  const { lead, rest } = meterParts(use, short, t);
+  return rest ? `${lead} ${rest}` : lead;
 }
 
 /** What a conversation's models used, together. */

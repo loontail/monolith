@@ -17,15 +17,17 @@ import {
   type ModelInfo,
   type Result,
   type SessionEvent,
+  type SettingsApplied,
 } from '$lib/runtime/types';
 import NewChat from '$lib/components/NewChat.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
 import ComposerNotice from '$lib/components/chat/dock/ComposerNotice.svelte';
-import EffortMenu from '$lib/components/composer/EffortMenu.svelte';
+import ModelMenu from '$lib/components/composer/ModelMenu.svelte';
 import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
+import UltracodeToggle from '$lib/components/composer/UltracodeToggle.svelte';
 import { sessions as appSessions } from '$lib/stores';
-import { chipView } from '$lib/stores/options.svelte';
+import { chipView, effortMarks } from '$lib/stores/options.svelte';
 import { chatCommands, LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import { chat as listItem } from '$lib/testing';
@@ -251,65 +253,145 @@ describe('Ultracode where the running model does not have it', () => {
     await store.applySettings('s1', { effort: null, ultracode: true });
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: true });
     const xhigh = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'high', 'xhigh'] });
-    const chips = (view = chipView(s)) =>
-      text(
-        show(EffortMenu, {
-          model: xhigh,
-          effort: view.effort,
-          ultracode: view.ultracode,
-          effective: s.effective,
-          onpick: () => {},
-        }),
-      );
-    expect(chips()).toContain('Default');
-    expect(chips()).not.toContain('Ultracode');
-    expect(
-      show(EffortMenu, {
+    /** The Ultracode switch's button as the view draws it. */
+    const toggle = (view = chipView(s)) => {
+      const markup = show(UltracodeToggle, {
         model: xhigh,
-        effort: null,
-        ultracode: true,
+        effort: view.effort,
+        ultracode: view.ultracode,
         effective: s.effective,
         onpick: () => {},
-      }),
-    ).toContain(`aria-description="${en['effort.ultracode.off']}"`);
+      });
+      return /<button[^>]*data-chip="ultracode"[^>]*>/u.exec(markup)?.[0] ?? '';
+    };
+    // Picked, and the running model does not have it: off, and why; a click takes the pick back.
+    expect(toggle()).toContain('aria-pressed="false"');
+    expect(toggle()).toContain(`aria-description="${en['effort.ultracode.held']}"`);
+    expect(toggle()).not.toContain('data-why=""');
     // Another model: not known until the CLI says it; then it is on.
     emit([ev('modelChanged', { model: 'opus', applied: 'now' })]);
     expect(chipView(s).ultracodeOff).toBe(false);
     emit([ev('settingsReported', { effort: 'high', ultracode: true, ultracodeAvailable: true })]);
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: false });
-    expect(chips()).toContain('Ultracode');
+    expect(toggle()).toContain('aria-pressed="true"');
+    expect(toggle()).not.toContain('data-why=""');
     // A stopped chat shows the pick only.
     s.running = false;
     emit([ev('settingsReported', { effort: null, ultracode: false, ultracodeAvailable: false })]);
     expect(chipView(s).ultracodeOff).toBe(false);
   });
+
+  it('is a switch of its own; a model without Extra high, or not known yet, has none', () => {
+    const xhigh = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'high', 'xhigh'] });
+    const markup = show(UltracodeToggle, { model: xhigh, effort: 'low', ultracode: false, onpick: () => {} });
+    expect(text(markup)).toBe('Ultracode');
+    expect(markup).toContain(`aria-description="${en['effort.ultracode.hint']}"`);
+    const haiku = row('haiku', {
+      displayName: 'Haiku 5.5',
+      supportedEffortLevels: ['low', 'medium', 'high'],
+    });
+    const off = show(UltracodeToggle, { model: haiku, effort: 'low', ultracode: false, onpick: () => {} });
+    expect(off).toContain(`aria-description="${en['effort.ultracode.off']}"`);
+    // Before the catalog is read it waits for it.
+    const unknown = show(UltracodeToggle, { model: null, effort: null, ultracode: false, onpick: () => {} });
+    expect(unknown).toContain(`aria-description="${en['effort.ultracode.unknown']}"`);
+  });
 });
 
-describe('the effort chip says what the CLI applies', () => {
-  it('names the applied level, and the capped pick in its tooltip', () => {
-    const levels = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] });
-    const markup = show(EffortMenu, {
-      model: levels,
+describe('the effort and Ultracode go as one pick', () => {
+  it('mark the plate whose value a pick changed, on its way and for the next message', async () => {
+    const answer = later<Result<SettingsApplied>>();
+    const applySettings = vi.fn((): Promise<Result<SettingsApplied>> => answer.promise);
+    const { rt, emit } = runtime({ applySettings });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    const marks = () => effortMarks(s.parts.options);
+    const none = { pending: false, later: false };
+    expect(marks()).toEqual({ level: none, ultracode: none });
+
+    // Ultracode on its way: its spinner, not the level's.
+    let pick = store.applySettings('s1', { effort: null, ultracode: true });
+    expect(marks()).toEqual({ level: none, ultracode: { pending: true, later: false } });
+    answer.resolve(
+      ok({ applied: 'nextStart', effective: null, options: { ...DEFAULT_OPTIONS, ultracode: true } }),
+    );
+    await pick;
+    // What the marks are read from is the chat's, not the view's: a new view shows the same.
+    expect(marks()).toEqual({ level: none, ultracode: { pending: false, later: true } });
+
+    // Then a level for the next start too: both plates have the dot.
+    const next = later<Result<SettingsApplied>>();
+    applySettings.mockImplementation(() => next.promise);
+    pick = store.applySettings('s1', { effort: 'high', ultracode: true });
+    expect(marks()).toEqual({
+      level: { pending: true, later: false },
+      ultracode: { pending: false, later: true },
+    });
+    next.resolve(
+      ok({
+        applied: 'nextStart',
+        effective: null,
+        options: { ...DEFAULT_OPTIONS, effort: 'high', ultracode: true },
+      }),
+    );
+    await pick;
+    expect(marks()).toEqual({
+      level: { pending: false, later: true },
+      ultracode: { pending: false, later: true },
+    });
+
+    // A process that starts with them leaves no dot.
+    emit([ev('processStarted', {}, { kind: { type: 'processStarted' } })]);
+    expect(marks()).toEqual({ level: none, ultracode: none });
+  });
+});
+
+describe('the model plate says the model and the level the CLI applies', () => {
+  const levels = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] });
+  const plate = (props: Record<string, unknown>) => {
+    const markup = show(ModelMenu, {
+      catalog: [levels],
+      model: 'opus',
+      onpick: () => {},
+      onpickEffort: () => {},
+      onretry: () => {},
+      ...props,
+    });
+    const at = markup.indexOf('data-chip="model"');
+    return markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at));
+  };
+  const words = (button: string) => text(button.slice(button.indexOf('>') + 1));
+
+  it('names the applied level after the model, and the capped pick in its tooltip', () => {
+    const capped = plate({
       effort: 'high',
-      ultracode: false,
       effective: { effort: 'medium', ultracode: false, ultracodeAvailable: false },
-      onpick: () => {},
     });
-    const at = markup.indexOf('data-chip="effort"');
-    const chip = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('</button>', at));
-    expect(chip).toContain('aria-label="Effort: Medium"');
-    expect(chip).toContain('aria-description="High, capped"');
-    expect(text(chip.slice(chip.indexOf('data-chip="effort"')))).toMatch(/Medium$/u);
+    expect(capped).toContain('aria-label="Model: Opus 5.5 · Medium"');
+    expect(capped).toContain('aria-description="High, capped"');
+    expect(words(capped)).toBe('Opus 5.5 · Medium');
     // What the CLI applies is the pick: nothing to say.
-    const same = show(EffortMenu, {
-      model: levels,
+    const same = plate({
       effort: 'high',
-      ultracode: false,
       effective: { effort: 'high', ultracode: false, ultracodeAvailable: false },
-      onpick: () => {},
     });
-    expect(same).toContain('aria-label="Effort: High"');
+    expect(same).toContain('aria-label="Model: Opus 5.5 · High"');
     expect(same).not.toContain('capped');
+  });
+
+  it('writes no level for Default, and none where the menu has no effort', () => {
+    const plain = plate({ effort: null, effective: { effort: 'medium', ultracode: false } });
+    expect(plain).toContain('aria-label="Model: Opus 5.5"');
+    expect(words(plain)).toBe('Opus 5.5');
+    expect(plate({ effort: 'high', onpickEffort: undefined })).toContain('aria-label="Model: Opus 5.5"');
+  });
+
+  it('says that a pick applies with the next message, with a dot', () => {
+    const waits = plate({ effort: 'high', later: true });
+    expect(waits).toContain(`aria-description="${en['composer.later']}"`);
+    expect(waits).toMatch(/class="later\b/u);
+    expect(plate({ effort: 'high' })).not.toMatch(/class="later\b/u);
   });
 });
 
@@ -611,7 +693,7 @@ describe('the composer box', () => {
     expect(en['composer.slash.more']).toBe('Type to find more');
   });
 
-  it("draws the drawn box: files, text, Attach, the caller's chips and end", () => {
+  it("draws the field: files, text, Attach, the caller's end; the plates go under it", () => {
     const props = {
       value: 'Map the session runtime',
       files: [],
@@ -629,7 +711,7 @@ describe('the composer box', () => {
     expect(markup).toContain('placeholder="Reply…"');
     expect(markup).toMatch(/aria-label="Attach"/u);
     // One line of text in a chat, three in New chat.
-    expect(markup).toContain('min-height: 24px');
+    expect(markup).toContain('min-height: 20px');
     expect(show(PromptBox, { ...props, tall: true })).toContain('min-height: 54px');
   });
 

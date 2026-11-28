@@ -493,8 +493,8 @@ export const scenes = {
   'live-chips-stored': async (page) => {
     await openLatestChat(page);
     const chips = await page
-      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [aria-label^="Effort:"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [data-chip="ultracode"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? `Ultracode: ${e.ariaPressed}`));
     console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
 
@@ -505,16 +505,12 @@ export const scenes = {
     await page.getByRole('button', { name: /^Model:/ }).click();
     await pause(page);
   },
-  'live-effort-menu': async (page) => {
-    await openLatestChat(page);
-    await page.getByRole('button', { name: /^Effort:/ }).click();
-    await pause(page);
-  },
+  // The effort is under the models, in the model plate's menu.
   'live-effort-high': async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await page.getByRole('button', { name: /^Model:/ }).click();
     await pause(page);
-    await page.getByRole('menuitem', { name: /^High/ }).click();
+    await page.getByRole('menuitemradio', { name: 'High', exact: true }).click();
     await pause(page, 900);
   },
   'live-mode-menu': async (page) => {

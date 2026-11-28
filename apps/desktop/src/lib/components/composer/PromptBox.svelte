@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The message box of New chat and of a chat:
-  // the draft's files over its text, which grows to ten lines, and a row of Attach, the caller's
-  // chips and its end (Stop, Send). Send and New line are the keymap's; Up in an empty box edits the
-  // last queued message. `/` at the start opens the command list, `@` the file list; an open list
-  // owns Esc, and Esc never does anything else here. Files come by Attach, paste and drop. Every
-  // send is the user's key or click.
+  // The message box of New chat and of a chat: on top the field, with Attach, the draft's files over
+  // its text, which grows to ten lines, and the caller's end (Stop, Send); under it, apart, the row of
+  // the caller's plates (model and effort, mode, Ultracode) and at its right the caller's aside (the
+  // context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
+  // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
+  // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
+  // click.
   import { untrack, type Snippet } from 'svelte';
   import { FilePick, IconButton, Popover, PickControl, Textarea } from '$lib/components/ui';
   import { Paperclip } from '$lib/components/ui/icons';
@@ -31,7 +32,7 @@
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';
   import SlashList from './SlashList.svelte';
-  import { provideWidth } from './width';
+  import { provideField, provideWidth } from './width';
 
   /** What the `/` list offers. */
   export interface Commands {
@@ -65,6 +66,7 @@
     onEditQueued,
     onFocused,
     chips,
+    aside,
     end,
   }: {
     value: string;
@@ -97,18 +99,24 @@
     onEditQueued?: () => void;
     /** The focus request was taken: the caller lets it go. */
     onFocused?: () => void;
-    /** After Attach: the chips. */
+    /** The row under the field: its plates. */
     chips?: Snippet;
-    /** At the right: the context figure, Stop, Send. */
+    /** The row's right end: the context figure. */
+    aside?: Snippet;
+    /** The field's right end: Stop, Send. */
     end?: Snippet;
   } = $props();
 
   const t = i18n.t;
   let box = $state<HTMLTextAreaElement | null>(null);
+  /** The composer: the field and the row of its settings under it. */
+  let root = $state<HTMLElement | null>(null);
+  /** The field: the lists open over or under it, as wide as it is. */
   let card = $state<HTMLElement | null>(null);
-  /** The card's content box: the chips give way to their icons in a narrow one. */
+  /** The composer's content box: the row's plates give way in a narrow one. */
   let rect = $state.raw<DOMRectReadOnly | undefined>();
   provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
+  provideField(() => card);
   let caret = $state(0);
   let dragging = $state(false);
   /** The lists stay inside the tab's view: they never cover the tab strip. */
@@ -121,7 +129,7 @@
   /** Nothing else has the focus: no field, dialog or menu would lose it. */
   function free(): boolean {
     const at = document.activeElement;
-    return at === null || at === document.body || (card?.contains(at) ?? false);
+    return at === null || at === document.body || (root?.contains(at) ?? false);
   }
 
   // The box takes the focus when it comes, or comes back, and nothing else: what the focus handlers
@@ -367,7 +375,7 @@
   }
 
   function ondragleave(e: DragEvent): void {
-    if (!(e.relatedTarget instanceof Node) || !card?.contains(e.relatedTarget)) dragging = false;
+    if (!(e.relatedTarget instanceof Node) || !root?.contains(e.relatedTarget)) dragging = false;
   }
 
   const ACCEPT =
@@ -375,66 +383,80 @@
 </script>
 
 <div
-  bind:this={card}
+  bind:this={root}
   bind:contentRect={rect}
-  class={cn(
-    // The app's main field: a field's edge.
-    '@container/composer relative grid gap-2.5 rounded-md border border-edge surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors',
-    // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
-    // attach" in place of the draft and the row.
-    dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
-  )}
+  class="@container/composer grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5"
   role="group"
   aria-label={label}
   data-measure="composer"
-  data-composer
   {@attach keepsClear}
   {ondragover}
   {ondragleave}
   {ondrop}
 >
-  <div class={['grid gap-2', dragging && 'opacity-0']}>
-    {#if files.length > 0}
-      <DraftFiles {files} {disabled} onremove={onRemoveFile} />
+  <div
+    bind:this={card}
+    class={cn(
+      // The app's main field: a field's edge. Attach, the draft and Send are in it; the settings
+      // are the row under it.
+      'relative flex min-w-0 items-end gap-1 rounded-xl border border-edge surface-card p-[7px] transition-colors',
+      // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
+      // attach" in place of what the field holds.
+      dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
+    )}
+    data-composer
+    data-measure="composer-field"
+  >
+    <span class={['flex shrink-0', dragging && 'opacity-0']}>
+      <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
+        {#snippet children({ open })}
+          <IconButton label={t('composer.attach')} icon={Paperclip} {disabled} tip="top" onclick={open} />
+        {/snippet}
+      </FilePick>
+    </span>
+    <div class={['grid min-w-0 flex-1 gap-2 py-1.5 pr-1 pl-0.5', dragging && 'opacity-0']}>
+      {#if files.length > 0}
+        <DraftFiles {files} {disabled} onremove={onRemoveFile} />
+      {/if}
+      <Textarea
+        bind:ref={box}
+        bare
+        {value}
+        {placeholder}
+        aria-label={label}
+        spellcheck="true"
+        {disabled}
+        minHeight={tall ? 54 : 20}
+        maxHeight={203}
+        {oninput}
+        {onkeydown}
+        {onpaste}
+        onkeyup={where}
+        onclick={where}
+        onselect={where}
+        {onblur}
+        {@attach slash.field}
+        {@attach at.field}
+      />
+    </div>
+    {#if end}
+      <div class={['flex shrink-0 items-center gap-1.5', dragging && 'opacity-0']}>{@render end()}</div>
     {/if}
-    <Textarea
-      bind:ref={box}
-      bare
-      {value}
-      {placeholder}
-      aria-label={label}
-      spellcheck="true"
-      {disabled}
-      minHeight={tall ? 54 : 24}
-      maxHeight={203}
-      {oninput}
-      {onkeydown}
-      {onpaste}
-      onkeyup={where}
-      onclick={where}
-      onselect={where}
-      {onblur}
-      {@attach slash.field}
-      {@attach at.field}
-    />
+    {#if dragging}
+      <div
+        class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
+        aria-hidden="true"
+        data-drop
+      >
+        {t('composer.drop')}
+      </div>
+    {/if}
   </div>
-  <div class={['-ml-1.5 flex min-w-0 items-center gap-0.5', dragging && 'opacity-0']}>
-    <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
-      {#snippet children({ open })}
-        <IconButton label={t('composer.attach')} icon={Paperclip} {disabled} tip="top" onclick={open} />
-      {/snippet}
-    </FilePick>
-    {@render chips?.()}
-    <span class="min-w-2 flex-1"></span>
-    {@render end?.()}
-  </div>
-  {#if dragging}
-    <div
-      class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
-      aria-hidden="true"
-      data-drop
-    >
-      {t('composer.drop')}
+  {#if chips || aside}
+    <div class="flex h-7 min-w-0 items-center gap-1" data-composer-row>
+      {@render chips?.()}
+      <span class="min-w-2 flex-1"></span>
+      {@render aside?.()}
     </div>
   {/if}
 </div>

@@ -243,6 +243,7 @@ export const chat = area(
     'todo.title': 'Checklist',
 
     'queue.title': 'Queue',
+    'queue.queued': 'Queued',
     'queue.sendNow': 'Send now',
     'queue.edit': 'Edit',
     'queue.remove': 'Remove',

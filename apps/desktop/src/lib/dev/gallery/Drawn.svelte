@@ -13,6 +13,7 @@
     Input,
     Keys,
     PanelButton,
+    Plate,
     ProfileRing,
     ProgressBar,
     RefPill,
@@ -27,13 +28,11 @@
     Branch,
     Ellipsis,
     Folder,
-    Gauge,
     PanelAgents,
     PanelChanges,
     PanelContext,
     PanelFiles,
     Paperclip,
-    Shield,
     Sparkle,
     Stop,
     Terminal,
@@ -108,26 +107,47 @@
 </Row>
 
 <Row name="new, composer">
-  <span class="flex flex-wrap items-center gap-0.5 rounded-md border border-edge surface-card p-2">
-    <IconButton label="Attach" icon={Paperclip} />
-    <Button variant="outline" size="chip" icon={Folder} chevron data-measure="drawn-project">atlas</Button>
-    <Button variant="outline" size="chip" chevron data-measure="drawn-new-account">
-      {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={18} />{/snippet}
-      Personal
-      <span class="text-attention tabular-nums">9% left</span>
-    </Button>
-    <Button variant="ghost" size="chip" icon={Sparkle} chevron data-measure="drawn-model">Opus 5.5</Button>
-    <Button variant="ghost" size="chip" icon={Shield} chevron data-measure="drawn-mode">Ask first</Button>
-    <Button variant="ghost" size="chip" icon={Gauge} chevron data-measure="drawn-effort">Medium</Button>
-    <IconButton
-      label="Stop"
-      icon={Stop}
-      iconSize={14}
-      size="lg"
-      variant="outline"
-      data-measure="drawn-stop"
-    />
-    <IconButton label="Send" icon={ArrowUp} size="lg" variant="primary" data-measure="drawn-send" />
+  <span class="grid gap-1.5">
+    <span class="flex items-end gap-1 rounded-xl border border-edge surface-card p-[7px]">
+      <IconButton label="Attach" icon={Paperclip} />
+      <span class="w-60"></span>
+      <IconButton
+        label="Stop"
+        icon={Stop}
+        iconSize={14}
+        size="lg"
+        variant="outline"
+        round
+        data-measure="drawn-stop"
+      />
+      <IconButton label="Send" icon={ArrowUp} size="lg" variant="primary" round data-measure="drawn-send" />
+    </span>
+    <span class="flex flex-wrap items-center gap-1">
+      <Button variant="outline" size="chip" icon={Folder} chevron data-measure="drawn-project">atlas</Button>
+      <Button variant="outline" size="chip" chevron data-measure="drawn-new-account">
+        {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={18} />{/snippet}
+        Personal
+        <span class="text-attention tabular-nums">9% left</span>
+      </Button>
+      <Plate chevron detail="Medium" data-measure="drawn-model">Opus 5.5</Plate>
+      <Plate chevron data-measure="drawn-mode">Ask first</Plate>
+      <Plate chevron tone="attention">Bypass</Plate>
+      <Plate pressed={false} data-measure="drawn-ultracode">Ultracode</Plate>
+      <Plate pressed>Ultracode</Plate>
+      <Plate pressed={false} held>Ultracode</Plate>
+    </span>
+    <!-- Its states: a change for the next message (the dot), one on its way, the switch as its ring
+         only (a narrow row), and one that cannot be had now. -->
+    <span class="flex flex-wrap items-center gap-1">
+      <Plate chevron detail="High" later>Opus 5.5</Plate>
+      <Plate pressed later>Ultracode</Plate>
+      <Plate chevron busy>Opus 5.5</Plate>
+      <Plate pressed={false} busy>Ultracode</Plate>
+      <Plate pressed compact>Ultracode</Plate>
+      <Plate pressed={false} compact>Ultracode</Plate>
+      <Plate chevron why="One moment: the last change is being applied">Ask first</Plate>
+      <Plate pressed={false} why="Opus 5.5 only">Ultracode</Plate>
+    </span>
   </span>
 </Row>
 
