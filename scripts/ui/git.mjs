@@ -448,6 +448,22 @@ export const scenes = {
     same('the last change is drawn', await fileRow(page, 'tab', 'part_2999.rs').count(), 1);
     same('Changes still draw what is seen', (await pane.locator('[data-git-files="Changes"] [data-file-row]').count()) < 40, true);
   }),
+  // The branch popup draws its first rows, and more as its end comes into sight.
+  'git-branches-many': tab('git-refs-many', async (page, { shot }) => {
+    await ready(page);
+    await page.locator('[data-git-branch]').click();
+    const menu = page.locator('[data-git-branches]');
+    await menu.locator('[data-pick-row]').first().waitFor();
+    const rows = () => menu.locator('[data-pick-row]').count();
+    same('at first', await rows(), 40);
+    const list = menu.locator('[role="listbox"]');
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
+    same('after its end came near', (await rows()) >= 80, true);
+    // It stays where it was scrolled while it grows.
+    same('still scrolled', (await list.evaluate((el) => el.scrollTop)) > 300, true);
+    await shot('git-branches-many-1-more');
+  }),
   'git-filter': tab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
