@@ -1,6 +1,7 @@
-// The side bar under the keyboard: the arrows go along the rail and along the list that are drawn,
-// in every state of the lists, Right and Left between them, and the row the keyboard took stays in
-// view; folded, a tile opens its project's list over the window.
+// The side bar under the keyboard and the pointer: the arrows go down the column as it is drawn, in
+// every state of the lists, and the row the keyboard took stays in view; the switcher shows another
+// project's chats (its digits, Alt with the arrows, its menus); folded, the arrows go along the rail
+// and Right opens the project's list over the window.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
@@ -48,74 +49,113 @@ afterEach(async () => {
 });
 
 describe('the arrows', () => {
-  it('go along the rail, from its toggle to Settings', async () => {
+  it('go down the column, from its toggle to Settings', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
     show(SideBar, {});
     await settle();
     $('[data-side-toggle]').focus();
-    expect(
-      await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']),
-    ).toEqual(['search', 'inbox', 'project:p1', 'project:p2', 'all-projects', 'add-project']);
-    expect(await walk(['End', 'Home'])).toEqual(['settings', '']);
-    expect(document.activeElement?.hasAttribute('data-side-toggle')).toBe(true);
+    expect(await walk(Array.from({ length: 8 }, () => 'ArrowDown'))).toEqual([
+      'project',
+      'new',
+      'search',
+      'inbox',
+      'chat:a',
+      'chat:b',
+      'settings',
+      'settings',
+    ]);
+    expect(await walk(['ArrowUp', 'Home', 'End'])).toEqual(['chat:b', 'toggle', 'settings']);
   });
 
   it('reach Try again when the lists could not be read, and go on from it', async () => {
     app.projectsRead = false;
     show(SideBar, {});
     await settle();
-    $('[data-side-row="inbox"]').focus();
-    await press('ArrowRight');
-    expect(at()).toBe('Try again');
-    await press('ArrowLeft');
-    expect(at()).toBe('');
+    $('[data-side-row="search"]').focus();
+    expect(await walk(['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'])).toEqual([
+      'Try again',
+      'toggle',
+      'Try again',
+      'search',
+    ]);
   });
 
   it('reach Add project when there is no project', async () => {
     app.projects = [];
     show(SideBar, {});
     await settle();
-    $('[data-side-row="inbox"]').focus();
-    expect(await walk(['ArrowRight', 'ArrowDown', 'ArrowUp'])).toEqual(['add', 'add', 'add']);
-  });
-
-  it('go from the rail into the list, through its chats, and back', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
-    show(SideBar, {});
-    await settle();
-    $('[data-side-row="project:p1"]').focus();
-    expect(await walk(['ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Home', 'End'])).toEqual([
-      'chat:a',
-      'chat:b',
-      'chat:b',
-      'chat:a',
-      'new',
-      'chat:b',
-    ]);
-    expect(await walk(['ArrowLeft'])).toEqual(['project:p1']);
+    $('[data-side-row="search"]').focus();
+    expect(await walk(['ArrowUp', 'ArrowUp', 'ArrowDown'])).toEqual(['add', 'toggle', 'add']);
   });
 
   it('keep the chat they took in view, in a long list', async () => {
     app.sessions = Array.from({ length: 60 }, (_, i) => chat(`c${i}`, 'p1', {}, 60 - i));
     show(SideBar, {});
     await settle();
-    $('[data-side-row="new"]').focus();
-    await press('End');
+    $('[data-side-row="settings"]').focus();
+    await press('ArrowUp');
     expect(at()).toBe('chat:c59');
     const box = $('[data-side-list]');
     expect(box.scrollTop).toBe(60 * 32 - 2 - box.clientHeight);
   });
+
+  it('folded, go along the rail, into the list over the window and back to the square', async () => {
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
+    layout.setSideBar(false);
+    show(SideBar, {});
+    await settle();
+    $('[data-side-toggle]').focus();
+    expect(await walk(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'])).toEqual([
+      'project',
+      'new',
+      'search',
+      'inbox',
+      'settings',
+    ]);
+    // The project in view keeps its line on the rail.
+    expect($('[data-side-rail] [data-side-row="project"]').getAttribute('aria-current')).toBe('true');
+    $('[data-side-rail] [data-side-row="project"]').focus();
+    await press('ArrowRight');
+    await settle();
+    expect(side.peek).toBe('p1');
+    expect(at()).toBe('new');
+    // The switcher heads the list over the window.
+    expect(await walk(['End', 'Home', 'ArrowDown', 'ArrowDown'])).toEqual([
+      'chat:b',
+      'project',
+      'new',
+      'chat:a',
+    ]);
+    await press('ArrowLeft');
+    await settle();
+    expect(side.peek).toBeNull();
+    expect(document.activeElement).toBe($('[data-side-rail] [data-side-row="project"]'));
+  });
 });
 
-describe('the rail', () => {
+describe('the switcher', () => {
+  /** The projects of its list, in their order. */
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-project-switch] [data-pick-row]')].map(
+      (el) => el.dataset.value,
+    );
+  const head = () => $('[data-side-bar] [data-side-row="project"]');
+
   it('shows the chats of the project picked, without touching the tabs', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1)];
     show(SideBar, {});
     await settle();
     const tabs = layout.tabs.map((t) => t.id);
-    $('[data-side-row="project:p2"]').click();
-    await settle();
+    await click(head());
+    expect(rows()).toEqual(['p1', 'p2', 'add-project']);
+    // The project shown is checked, and lit.
+    expect(document.querySelector('[data-project-switch] [data-switch-current]')).not.toBeNull();
+    expect($('[data-project-switch] [aria-selected="true"]').dataset.value).toBe('p1');
+    await click('[data-project-switch] [data-value="p2"]');
+    expect(document.querySelector('[data-project-switch]')).toBeNull();
+    expect(head().dataset.projectHead).toBe('p2');
     expect(document.querySelector('[data-chat-row="b"]')).not.toBeNull();
     expect(document.querySelector('[data-chat-row="a"]')).toBeNull();
     expect(layout.tabs.map((t) => t.id)).toEqual(tabs);
@@ -125,65 +165,139 @@ describe('the rail', () => {
     expect(document.querySelector('[data-chat-row="a"]')).not.toBeNull();
   });
 
-  it('folded, the arrows go into the list over the window and back to its tile', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
-    layout.setSideBar(false);
+  it('picks a row by its digit while nothing is typed; typed, the digit is the field’s', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing'), project('p3', 'web-2')];
     show(SideBar, {});
     await settle();
-    // The project in view keeps its line on the rail.
-    expect($('[data-side-row="project:p1"]').getAttribute('aria-current')).toBe('true');
-    $('[data-side-row="project:p1"]').focus();
-    await press('ArrowRight');
+    await click(head());
+    const keys = () => [...document.querySelectorAll('[data-switch-key]')].map((el) => el.textContent);
+    expect(keys()).toEqual(['1', '2', '3']);
+    const field = $('[data-project-switch] input');
+    expect(document.activeElement).toBe(field);
+    (field as HTMLInputElement).value = 'web';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(side.peek).toBe('p1');
-    expect(at()).toBe('new');
-    expect(await walk(['End', 'Home', 'ArrowDown'])).toEqual(['chat:b', 'new', 'chat:a']);
-    await press('ArrowLeft');
+    expect([rows(), keys()]).toEqual([['p3', 'add-project'], []]);
+    expect((await press('2')).defaultPrevented).toBe(false);
+    (field as HTMLInputElement).value = '';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect([side.peek, at()]).toEqual([null, 'project:p1']);
+    // A digit no row has is the field's too.
+    expect((await press('7')).defaultPrevented).toBe(false);
+    // Ctrl with a digit stays the tabs'.
+    expect((await press('2', { ctrlKey: true })).defaultPrevented).toBe(false);
+    await press('2');
+    expect([document.querySelector('[data-project-switch]'), head().dataset.projectHead]).toEqual([
+      null,
+      'p2',
+    ]);
   });
 
-  it('moves a pinned project with Alt and the arrows, the keys staying on it', async () => {
-    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+  it('lists each project once; its menu pins it, Alt and the arrows move a pinned one', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing'), project('p3', 'web')];
     const pins = vi.spyOn(commands, 'projectSetPins').mockImplementation(async (ids) => ({
       status: 'ok',
       data: Object.fromEntries(
         ids.map((id, pin): [string, ProjectMeta] => [id, { look: null, pin, chats: [] }]),
       ),
     }));
-    await projectMeta.pin(app.projects, 'p1', true);
-    await projectMeta.pin(app.projects, 'p2', true);
     show(SideBar, {});
     await settle();
-    const order = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-rail-project]')].map((el) => el.dataset.railProject);
-    expect(order()).toEqual(['p1', 'p2']);
-    $('[data-side-row="project:p2"]').focus();
+    await click(head());
+    const labels = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"] > :first-child')].map(
+        (el) => el.textContent?.trim(),
+      );
+    // Without a pinned one, no group says "Recent"; no row has buttons of its own.
+    expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project']]);
+    expect(document.querySelectorAll('[data-project-switch] [data-pick-row] button')).toHaveLength(0);
+    await press('Escape');
+    await projectMeta.pin(app.projects, 'p1', true);
+    await click(head());
+    const groups = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"]')].map((group) =>
+        [...group.querySelectorAll<HTMLElement>('[data-pick-row]')].map((el) => el.dataset.value),
+      );
+    expect([labels(), groups()]).toEqual([
+      ['Pinned', 'Recent'],
+      [['p1'], ['p2', 'p3']],
+    ]);
+    $('[data-project-switch] [data-value="p3"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
+    );
+    await settle();
+    await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][0] as HTMLElement);
+    await settle();
+    // The switcher stays, the project among the pinned ones.
+    expect(groups()).toEqual([['p1', 'p3'], ['p2']]);
+    $('[data-project-switch] input').focus();
+    // The keys on the second pinned one: Alt and Up put it first, and they stay on it.
+    await press('ArrowDown');
+    expect($('[data-project-switch] [aria-selected="true"]').dataset.value).toBe('p3');
     await press('ArrowUp', { altKey: true });
     await settle();
-    expect(order()).toEqual(['p2', 'p1']);
-    expect(at()).toBe('project:p2');
+    expect(groups()).toEqual([['p3', 'p1'], ['p2']]);
+    expect($('[data-project-switch] [aria-selected="true"]').dataset.value).toBe('p3');
     // The first one goes no higher.
     await press('ArrowUp', { altKey: true });
     expect(pins).toHaveBeenCalledTimes(3);
-    await projectMeta.pin(app.projects, 'p1', false);
-    await projectMeta.pin(app.projects, 'p2', false);
+    await press('Escape');
+    for (const id of ['p1', 'p3']) await projectMeta.pin(app.projects, id, false);
     pins.mockRestore();
   });
 
-  it('folded, opens a project’s list over the window, and a chat chosen closes it', async () => {
-    app.sessions = [chat('a', 'p1', {}, 2)];
+  /** The first words of the rows of the menu that is open. */
+  const words = () =>
+    [...document.querySelectorAll('[role="menuitem"]')].map(
+      (el) => el.textContent?.trim().split(/\s+/u)[0] ?? '',
+    );
+  const rightClick = (el: HTMLElement) =>
+    el.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
+    );
+  const MENU = ['Pin', 'Change', 'Rename', 'Open', 'Open', 'Remove'];
+
+  it('opens the project’s menu on its right click, and on a row’s; F2 renames', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    show(SideBar, {});
+    await settle();
+    rightClick(head());
+    await settle();
+    expect(words()).toEqual(MENU);
+    await press('Escape');
+    head().focus();
+    await press('F2');
+    expect(projectMeta.editing).toEqual({ id: 'p1', name: true });
+    projectMeta.editing = null;
+    await click(head());
+    rightClick($('[data-project-switch] [data-value="p2"]'));
+    await settle();
+    expect(words()).toEqual(MENU);
+    // What opens something else closes the switcher too.
+    await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][1] as HTMLElement);
+    expect(projectMeta.editing).toEqual({ id: 'p2', name: false });
+    expect(document.querySelector('[data-project-switch]')).toBeNull();
+    projectMeta.editing = null;
+  });
+
+  it('folded, heads the list over the window: picked there, the other project’s list floats', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1)];
     layout.setSideBar(false);
     show(SideBar, {});
     await settle();
     expect(document.querySelector('[data-side-bar]')).toBeNull();
-    $('[data-side-row="project:p1"]').click();
+    $('[data-side-rail] [data-side-row="project"]').click();
     await settle();
     expect(side.peek).toBe('p1');
-    const tile = $('[data-side-peek="p1"] [data-chat-row="a"]');
+    await click('[data-side-peek] [data-side-row="project"]');
+    await click('[data-project-switch] [data-value="p2"]');
+    expect([side.peek, side.picked]).toEqual(['p2', 'p2']);
+    expect($('[data-side-rail] [data-rail-project]').dataset.railProject).toBe('p2');
+    const tile = $('[data-side-peek="p2"] [data-chat-row="b"]');
     tile.click();
     await settle();
-    expect([side.peek, layout.chatId]).toEqual([null, 'a']);
+    expect([side.peek, layout.chatId]).toEqual([null, 'b']);
   });
 });
 
@@ -288,7 +402,7 @@ describe('the Inbox', () => {
     side.float(null);
   });
 
-  it('the rail’s button shows it in the panel, over every project, and the project’s list again', async () => {
+  it('its row lists it in the column, over every project, and the project’s chats again', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [
       chat('n', 'p2', { status: { state: 'blocked', kind: 'permission' } }, 1),
@@ -300,18 +414,16 @@ describe('the Inbox', () => {
     await settle();
     await click('[data-side-row="inbox"]');
     expect(side.inbox).toBe(true);
-    expect($('[data-side-row="inbox"]').getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('[data-project-head]')).toBeNull();
+    expect($('[data-side-row="inbox"]').getAttribute('aria-current')).toBe('page');
     expect($('[data-inbox-sub]').textContent).toBe('2 chats in 2 projects');
     const tiles = [...document.querySelectorAll<HTMLElement>('[data-side-list] [data-chat-row]')];
     expect(tiles.map((el) => el.dataset.chatRow)).toEqual(['n', 'f']);
     expect(
       tiles.map((el) => el.querySelector('[data-chat-project]')?.getAttribute('data-chat-project')),
     ).toEqual(['p2', 'p1']);
-    // No tile of the rail is the list's while it shows; the keys go into it from the rail.
-    expect(document.querySelector('[data-rail-project] [aria-current]')).toBeNull();
+    // The keys go down into it.
     $('[data-side-row="inbox"]').focus();
-    await press('ArrowRight');
+    await press('ArrowDown');
     expect(document.activeElement?.getAttribute('data-side-row')).toBe('chat:n');
     // A chat opened from it keeps it on screen.
     tiles[1]?.click();
@@ -320,13 +432,13 @@ describe('the Inbox', () => {
     // The whole Inbox is one click further.
     await click('[data-side-inbox-open]');
     expect(layout.active.kind).toBe('inbox');
-    // Inbox again, or a project's tile: the project's list.
+    // Inbox again, or the switcher: the project's chats, without the switcher's list.
     await click('[data-side-row="inbox"]');
     expect(side.inbox).toBe(false);
     await click('[data-side-row="inbox"]');
-    $('[data-side-row="project:p2"]').click();
-    await settle();
-    expect([side.inbox, $('[data-project-head]').dataset.projectHead]).toEqual([false, 'p2']);
+    await click('[data-side-bar] [data-side-row="project"]');
+    expect([side.inbox, document.querySelector('[data-project-switch]')]).toEqual([false, null]);
+    expect(document.querySelector('[data-inbox-head]')).toBeNull();
   });
 
   it('folded, floats over the window, and a chat chosen closes it', async () => {

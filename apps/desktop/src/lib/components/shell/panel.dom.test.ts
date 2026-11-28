@@ -233,13 +233,13 @@ describe('the keys that hide a side', () => {
     expect([panel(), document.activeElement]).toEqual(['files', button('files')]);
   });
 
-  it('leave the focus of the side bar on the rail’s toggle', async () => {
+  it('leave the focus of the side bar on its toggle, which keeps its place folded', async () => {
     app.loaded = app.chatsRead = app.projectsRead = true;
     layout.setSideBar(true);
     show(SideBar, {});
     await settle();
     const toggle = $('[data-side-toggle]');
-    $('[data-side-bar] [data-side-row]').focus();
+    $('[data-side-bar] [data-side-row="search"]').focus();
     runAction('leftSide');
     expect([layout.sideBar, document.activeElement]).toEqual([false, toggle]);
     // Shown again, nothing moves the focus.

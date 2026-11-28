@@ -1,17 +1,24 @@
 <script lang="ts">
-  // The rows of a project's menu, on its tile's right click and behind ⋯ in the head of its list:
-  // Pin to the top (or Unpin), Change icon…, Rename, Open in Explorer, Open Git and, after a line,
-  // Remove from Monolith, which asks first. Each runs on the user's click only.
+  // The rows of a project's menu, on the right click of the side bar's switcher, of a row of its list
+  // of projects and of the project's square on the folded rail: Pin to the top (or Unpin), Change
+  // icon…, Rename, Open in Explorer, Open Git and, after a line, Remove from Monolith, which asks
+  // first. Each runs on the user's click only; `done` follows each that opens something else.
   import { Menu } from '$lib/components/ui';
   import { FolderOpen, Git, Palette, Pen, Pin, PinOff, Trash2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { app, layout, projectMeta, projects } from '$lib/stores';
 
-  let { project }: { project: ProjectItem } = $props();
+  let { project, done }: { project: ProjectItem; done?: () => void } = $props();
   const t = i18n.t;
 
   let pinned = $derived(projectMeta.isPinned(project.id));
+
+  /** Runs what the row does, then what follows it. */
+  const then = (run: () => unknown) => () => {
+    void run();
+    done?.();
+  };
 </script>
 
 <Menu.Item
@@ -24,7 +31,7 @@
 <Menu.Item
   icon={Palette}
   iconSize={16}
-  onselect={() => (projectMeta.editing = { id: project.id, name: false })}
+  onselect={then(() => (projectMeta.editing = { id: project.id, name: false }))}
 >
   {t('project.look.change')}
 </Menu.Item>
@@ -32,7 +39,7 @@
   icon={Pen}
   iconSize={16}
   keys="F2"
-  onselect={() => (projectMeta.editing = { id: project.id, name: true })}
+  onselect={then(() => (projectMeta.editing = { id: project.id, name: true }))}
 >
   {t('project.rename')}
 </Menu.Item>
@@ -41,14 +48,19 @@
   icon={FolderOpen}
   iconSize={16}
   disabled={project.missing}
-  onselect={() => void projects.reveal(project.id)}
+  onselect={then(() => projects.reveal(project.id))}
 >
   {t('project.reveal')}
 </Menu.Item>
-<Menu.Item icon={Git} iconSize={16} disabled={project.missing} onselect={() => layout.openGit(project.id)}>
+<Menu.Item
+  icon={Git}
+  iconSize={16}
+  disabled={project.missing}
+  onselect={then(() => layout.openGit(project.id))}
+>
   {t('shell.side.openGit')}
 </Menu.Item>
 <Menu.Divider />
-<Menu.Item icon={Trash2} iconSize={16} danger onselect={() => (projects.removing = project.id)}>
+<Menu.Item icon={Trash2} iconSize={16} danger onselect={then(() => (projects.removing = project.id))}>
   {t('project.remove')}
 </Menu.Item>

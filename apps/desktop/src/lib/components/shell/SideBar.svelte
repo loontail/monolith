@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The side bar: a rail of the window's full height (the button that folds and unfolds the side bar
-  // at its top, in the same place either way; Search, Inbox, the pinned projects, the recent ones,
-  // All projects, Add project; Settings at its foot) and, unfolded, the list of one project's chats
-  // beside it under the brand, or the Inbox's chats of every project. Folded, a project's tile opens
-  // its list over the window, and Inbox the Inbox's. Picking a tile changes the list, never the
-  // tabs; a chat of another project coming in view brings its list. The arrows move along the rail
-  // and along the list, Right and Left between them; Alt with Up or Down moves a pinned project.
+  // The side bar, of the window's full height. Unfolded, one column: a band with the button that
+  // folds it and the brand; the switcher of the project whose chats it lists (how many chats of the
+  // other projects need the user stands on it); New chat, Search and Inbox; the project's chats, or
+  // the Inbox's of every project while Inbox is on, with the notices at their foot; Settings at the
+  // foot. Folded, a rail: the same button in the same place, the project's square, New chat, Search,
+  // Inbox, Settings at the foot; the square opens its project's list over the window, Inbox the
+  // Inbox's. Picking a project changes the list, never the tabs; a chat of another project coming in
+  // view brings its list. The arrows go down the column (folded, the rail; Right opens the list over
+  // the window, Left comes back from it).
   import { tick, untrack } from 'svelte';
   import {
     BrandMark,
@@ -15,41 +17,30 @@
     LoadingState,
     NavRow,
     Popover,
-    Pressable,
   } from '$lib/components/ui';
   import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
   import { chatMark } from '$lib/attention/marks';
   import { chatsByProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
-  import { app, keymap, layout, projectMeta, projects, sessions, ui, waitingChats, win } from '$lib/stores';
+  import { app, keymap, layout, projectMeta, sessions, ui, waitingChats, win } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { addProject, newChat, toggleSideBar } from './actions';
-  import AllProjects from './AllProjects.svelte';
-  import Notices from './Notices.svelte';
-  import ProjectHead from './ProjectHead.svelte';
-  import RailTile from './RailTile.svelte';
   import InboxHead from './InboxHead.svelte';
-  import {
-    inboxCount,
-    inboxRows,
-    projectMarks,
-    projectRow,
-    railProjects,
-    shownProject,
-    sideRows,
-  } from './side';
+  import Notices from './Notices.svelte';
+  import ProjectSwitch from './ProjectSwitch.svelte';
+  import RailTile from './RailTile.svelte';
+  import { inboxCount, inboxRows, projectMarks, shownProject, sideRows, waitingByProject } from './side';
   import SideList from './SideList.svelte';
   import { side } from './sideState.svelte';
   import { noCore, readAgain, ready } from './start';
 
   const t = i18n.t;
 
-  let rail: HTMLElement | undefined = $state();
-  let panel: HTMLElement | undefined = $state();
+  let nav: HTMLElement | undefined = $state();
   let list: SideList | undefined = $state();
   let peekList: SideList | undefined = $state();
-  /** Folded: the tile (or Inbox) the list over the window hangs from. */
+  /** Folded: the square (or Inbox) the list over the window hangs from. */
   let anchor = $state<HTMLElement | null>(null);
   let inboxButton = $state<HTMLButtonElement | null>(null);
 
@@ -67,23 +58,11 @@
   let listed = $derived(app.loaded && !noCore() && app.lists !== null && app.projects.length > 0);
   let pinnedIds = $derived(projectMeta.pinned(app.projects).map((p) => p.id));
   let shown = $derived(listed ? shownProject(app.projects, side.picked, layout.projectId, pinnedIds) : null);
-  let railed = $derived(
-    listed
-      ? railProjects({
-          projects: app.projects,
-          pinned: pinnedIds,
-          chats: app.sessions,
-          shown: shown?.id ?? null,
-        })
-      : { pinned: [], recent: [], hidden: 0 },
-  );
+  let waitingBy = $derived(waitingByProject(waiting));
+  /** How many chats need the user outside a project. */
+  const othersOf = (id: ProjectId) => waiting.length - (waitingBy.get(id) ?? 0);
   let marks = $derived(projectMarks(app.sessions, mark));
   let counts = $derived(chatsByProject(app.sessions));
-  let waitingBy = $derived.by(() => {
-    const out: Partial<Record<ProjectId, number>> = {};
-    for (const chat of waiting) out[chat.session.projectId] = (out[chat.session.projectId] ?? 0) + 1;
-    return out;
-  });
   const listOf = (project: (typeof app.projects)[number]) =>
     sideRows({
       project,
@@ -101,13 +80,9 @@
     inboxListed && (side.inbox || side.peekInbox) ? inboxRows({ chats: app.sessions, waiting, mark }) : [],
   );
   let inboxSum = $derived(inboxCount(inboxed));
-  /** The panel shows the Inbox. */
-  let panelInbox = $derived(layout.sideBar && side.inbox);
-  /** Which tile is the list's: unfolded the one the list shows (none beside the Inbox), folded the one whose list floats, else the one in view. */
-  const isSelected = (id: ProjectId) =>
-    layout.sideBar ? !side.inbox && shown?.id === id : !side.peekInbox && (side.peek ?? shown?.id) === id;
-  /** The tile the rail's tab stop is on: the list's project, else the first one. */
-  let tileStop = $derived(shown?.id ?? railed.pinned[0]?.id ?? railed.recent[0]?.id ?? null);
+  /** The column lists the Inbox. */
+  let columnInbox = $derived(layout.sideBar && side.inbox);
+  let inboxTab = $derived(ready() && layout.active.kind === 'inbox');
 
   // What is kept of the projects, once they are read.
   $effect(() => {
@@ -128,54 +103,14 @@
     if (floats) untrack(() => side.float(null));
   });
 
-  // ---- Dragging a pinned tile among the pinned ones ----
-
-  /** A tile's place on the rail with the gap after it, px. */
-  const SLOT_PX = 40;
-  /** How far the pointer goes before a press becomes a drag, px. */
-  const DRAG_PX = 4;
-  let drag = $state<{ id: ProjectId; from: number; y: number; dy: number } | null>(null);
-  /** The click that ends a drag picks nothing. */
-  let dragged = false;
-
-  function grab(event: PointerEvent, id: ProjectId, from: number): void {
-    if (event.button !== 0 || railed.pinned.length < 2) return;
-    drag = { id, from, y: event.clientY, dy: 0 };
-  }
-
-  function dragTo(event: PointerEvent): void {
-    if (!drag) return;
-    const dy = event.clientY - drag.y;
-    if (drag.dy !== 0 || Math.abs(dy) > DRAG_PX) {
-      const top = -drag.from * SLOT_PX;
-      const bottom = (railed.pinned.length - 1 - drag.from) * SLOT_PX;
-      drag.dy = Math.max(top, Math.min(bottom, dy)) || 0.01;
-    }
-  }
-
-  function drop(): void {
-    if (!drag) return;
-    const { id, from, dy } = drag;
-    drag = null;
-    if (dy === 0) return;
-    dragged = true;
-    setTimeout(() => (dragged = false));
-    const to = from + Math.round(dy / SLOT_PX);
-    if (to !== from) void projectMeta.movePin(app.projects, id, to);
-  }
-
-  function pick(id: ProjectId, at: HTMLElement): void {
-    if (dragged) return;
-    if (layout.sideBar) {
-      side.show(id);
-      return;
-    }
+  /** Folded, the project's square: its list floats over the window, or goes. */
+  function float(id: ProjectId, at: HTMLElement): void {
     anchor = at;
     side.float(side.peek === id ? null : id);
   }
 
-  /** Inbox on the rail: the panel shows it, or the project's list again; folded, it floats. */
-  function inbox(at: HTMLElement): void {
+  /** Inbox: the column lists it, or the project's chats again; folded, it floats. */
+  function inbox(at: HTMLElement | null): void {
     if (layout.sideBar) {
       side.inbox = !side.inbox;
       return;
@@ -184,135 +119,94 @@
     side.float(side.peekInbox ? null : 'inbox');
   }
 
-  /** Folded, the list over the window unfolds into the side bar. */
+  /** A project picked in the switcher over the window: its list floats in place of the other one. */
+  function pickFloating(id: ProjectId): void {
+    side.show(id);
+    side.float(id);
+  }
+
+  /** Folded, the Inbox over the window unfolds into the side bar, listed there. */
   function unfold(): void {
-    const id = side.peek;
-    const wasInbox = side.peekInbox;
     side.float(null);
-    if (id !== null) side.show(id);
-    else if (wasInbox) side.inbox = true;
+    side.inbox = true;
     toggleSideBar();
   }
 
   // ---- Keys ----
 
-  const RAIL_ITEMS = '[data-rail-item]';
   /** The button that reads the lists again after they could not be read. */
   const AGAIN = 'again';
 
-  const railItems = (): HTMLElement[] => [...(rail?.querySelectorAll<HTMLElement>(RAIL_ITEMS) ?? [])];
-
-  /** The panel's rows, as they are drawn: New chat, then the list's (the Inbox's alone), else Try again or Add project. */
-  function panelStops(): string[] {
-    if (!app.loaded || noCore()) return [];
-    if (app.lists === null) return [AGAIN];
-    if (side.inbox) return list?.stops() ?? [];
-    if (app.projects.length === 0) return ['add'];
-    return ['new', ...(list?.stops() ?? [])];
+  /** The rows the arrows go along, as they are drawn, from the band's button to Settings. */
+  function stops(): string[] {
+    const out = ['toggle'];
+    if (!layout.sideBar) {
+      if (shown) out.push('project', 'new');
+      return [...out, 'search', 'inbox', 'settings'];
+    }
+    if (app.loaded && !noCore()) {
+      if (app.lists === null) out.push(AGAIN);
+      else if (app.projects.length === 0) out.push('add');
+      else if (shown) out.push('project');
+    }
+    if (shown) out.push('new');
+    return [...out, 'search', 'inbox', ...(list?.stops() ?? []), 'settings'];
   }
 
-  function focusPanel(id: string | undefined): void {
+  function focusStop(id: string | undefined): void {
     if (id === undefined) return;
-    if (id === AGAIN) panel?.querySelector<HTMLElement>('[data-side-failed] button')?.focus();
-    else if (id === 'new' || id === 'add')
-      panel?.querySelector<HTMLElement>(`[data-side-row="${id}"]`)?.focus();
-    else void list?.focus(id);
-  }
-
-  /** Into the list: where its tab stop is, else its first row. */
-  function intoPanel(): void {
-    const all = panelStops();
-    focusPanel(list?.stopId() ?? all[0]);
-  }
-
-  /** Back to the rail: the list's project, else the first of it. */
-  function intoRail(): void {
-    const tile = shown ? rail?.querySelector<HTMLElement>(`[data-side-row="${projectRow(shown.id)}"]`) : null;
-    (tile ?? railItems()[0])?.focus();
+    if (id === AGAIN) nav?.querySelector<HTMLElement>('[data-side-failed] button')?.focus();
+    else if (list?.stops().includes(id)) void list.focus(id);
+    else nav?.querySelector<HTMLElement>(`[data-side-row="${id}"]`)?.focus();
   }
 
   function moving(event: KeyboardEvent): boolean {
     return !(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey);
   }
 
-  /** Alt+Up or Alt+Down on a pinned tile: it moves among the pinned ones, and keeps the keys. */
-  async function moveKey(event: KeyboardEvent, el: HTMLElement): Promise<void> {
-    const id = el.closest<HTMLElement>('[data-rail-project]')?.dataset.railProject;
-    const from = railed.pinned.findIndex((p) => p.id === id);
-    if (id === undefined || from < 0) return;
-    event.preventDefault();
-    const to = from + (event.key === 'ArrowUp' ? -1 : 1);
-    if (to < 0 || to >= railed.pinned.length) return;
-    await projectMeta.movePin(app.projects, id, to);
-    await tick();
-    rail?.querySelector<HTMLElement>(`[data-side-row="${projectRow(id)}"]`)?.focus();
-  }
-
-  /** Folded, Right on a tile or on Inbox opens its list over the window with the keys in it. */
+  /** Folded, Right on the square or on Inbox opens its list over the window with the keys in it. */
   async function floatInto(el: HTMLElement): Promise<void> {
-    const id = el.closest<HTMLElement>('[data-rail-project]')?.dataset.railProject;
     const isInbox = el.dataset.sideRow === 'inbox';
-    if (id === undefined && !isInbox) return;
+    if (!isInbox && !shown) return;
     anchor = el;
-    side.float(isInbox ? 'inbox' : (id as ProjectId));
+    side.float(isInbox ? 'inbox' : (shown?.id ?? null));
     await tick();
     await tick();
-    focusFloat(floatStops()[0]);
+    const all = floatStops();
+    focusFloat(side.peekInbox ? all[0] : 'new');
   }
 
-  function onRailKey(event: KeyboardEvent): void {
-    if (!(event.target instanceof HTMLElement)) return;
-    const plainAlt = event.altKey && !(event.ctrlKey || event.metaKey || event.shiftKey);
-    if (plainAlt && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-      void moveKey(event, event.target);
-      return;
-    }
-    if (!moving(event)) return;
-    const all = railItems();
-    const at = all.indexOf(event.target.closest<HTMLElement>(RAIL_ITEMS) ?? event.target);
-    if (at < 0) return;
-    if (event.key === 'ArrowDown') all[Math.min(all.length - 1, at + 1)]?.focus();
-    else if (event.key === 'ArrowUp') all[Math.max(0, at - 1)]?.focus();
-    else if (event.key === 'Home') all[0]?.focus();
-    else if (event.key === 'End') all.at(-1)?.focus();
-    else if (event.key === 'ArrowRight' && layout.sideBar) intoPanel();
-    else if (event.key === 'ArrowRight') void floatInto(event.target);
-    else return;
-    event.preventDefault();
-  }
-
-  function onPanelKey(event: KeyboardEvent): void {
-    if (!moving(event)) return;
-    const el =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-side-row], [data-side-failed]')
-        : null;
+  function onkeydown(event: KeyboardEvent): void {
+    if (!moving(event) || !(event.target instanceof Element)) return;
+    const el = event.target.closest<HTMLElement>('[data-side-row], [data-side-failed]');
     const id = el?.dataset.sideRow ?? (el ? AGAIN : undefined);
-    if (!id) return;
-    const all = panelStops();
-    const at = all.indexOf(id);
-    if (event.key === 'ArrowDown') focusPanel(all[at + 1]);
-    else if (event.key === 'ArrowUp') focusPanel(all[at - 1]);
-    else if (event.key === 'Home') focusPanel(all[0]);
-    else if (event.key === 'End') focusPanel(all.at(-1));
-    else if (event.key === 'ArrowLeft') intoRail();
+    const all = stops();
+    const at = id === undefined ? -1 : all.indexOf(id);
+    if (!el || at < 0) return;
+    if (event.key === 'ArrowDown') focusStop(all[at + 1]);
+    else if (event.key === 'ArrowUp') focusStop(all[at - 1]);
+    else if (event.key === 'Home') focusStop(all[0]);
+    else if (event.key === 'End') focusStop(all.at(-1));
+    else if (event.key === 'ArrowRight' && !layout.sideBar && (id === 'project' || id === 'inbox'))
+      void floatInto(el);
     else return;
     event.preventDefault();
   }
 
-  /** The rows of the list over the window: New chat and the project's, or the Inbox's. */
+  /** The rows of the list over the window: its switcher, New chat and the project's; or the Inbox's. */
   function floatStops(): string[] {
     const rows = peekList?.stops() ?? [];
-    return side.peekInbox ? rows : ['new', ...rows];
+    return side.peekInbox ? rows : ['project', 'new', ...rows];
   }
 
   function focusFloat(id: string | undefined): void {
     if (id === undefined) return;
-    if (id === 'new') document.querySelector<HTMLElement>('[data-side-peek] [data-side-row="new"]')?.focus();
+    if (id === 'project' || id === 'new')
+      document.querySelector<HTMLElement>(`[data-side-peek] [data-side-row="${id}"]`)?.focus();
     else void peekList?.focus(id);
   }
 
-  /** As in the side bar's list: Up, Down, Home, End; Left goes back to the tile it hangs from. */
+  /** As in the column: Up, Down, Home, End; Left goes back to what it hangs from. */
   function onPeekKey(event: KeyboardEvent): void {
     if (!moving(event) || !(event.target instanceof Element)) return;
     const id = event.target.closest<HTMLElement>('[data-side-row]')?.dataset.sideRow;
@@ -338,157 +232,52 @@
   }
 </script>
 
-<svelte:window onpointermove={dragTo} onpointerup={drop} onpointercancel={() => (drag = null)} />
-
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys of its buttons) -->
+<!--
+  One element folded and unfolded: the band's button keeps its place and the focus. The button
+  comes first in the band, so a window whose system buttons stand at the left only gives the band
+  more room there.
+-->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys of its rows) -->
 <nav
-  bind:this={rail}
-  aria-label={t('shell.side.rail')}
-  class="relative z-bar flex h-full w-[52px] shrink-0 flex-col items-center gap-1.5 border-r border-line surface-side pb-2.5"
-  onkeydown={onRailKey}
-  data-side-rail
-  data-measure="side-rail"
+  bind:this={nav}
+  aria-label={t(layout.sideBar ? 'shell.side.label' : 'shell.side.rail')}
+  class={cn(
+    'relative z-bar flex h-full shrink-0 flex-col border-r border-line surface-side',
+    layout.sideBar ? 'w-[260px]' : 'w-[52px] items-center gap-1.5 pb-2.5',
+  )}
+  {onkeydown}
+  data-side-bar={layout.sideBar || undefined}
+  data-side-rail={!layout.sideBar || undefined}
+  data-measure={layout.sideBar ? 'side-bar' : 'side-rail'}
 >
-  <div class="-mb-1 grid h-11 w-full shrink-0 place-items-center" data-tauri-drag-region="deep">
+  <div
+    class={cn('flex h-11 w-full shrink-0 items-center gap-[9px] pl-[11px]', !layout.sideBar && '-mb-1')}
+    data-tauri-drag-region="deep"
+    data-measure={layout.sideBar ? 'title-left' : undefined}
+  >
     <IconButton
       label={t('shell.window.side')}
       keys={keymap.caps('leftSide')}
       icon={SideBarIcon}
       active={layout.sideBar}
-      tip="right"
+      tip={layout.sideBar ? 'bottom' : 'right'}
       onclick={toggleSideBar}
       data-measure="title-toggle"
       data-side-toggle
-      data-rail-item
+      data-side-row="toggle"
     />
-  </div>
-  <IconButton
-    label={t('shell.key.search')}
-    keys={keymap.caps('search')}
-    icon={Search}
-    tip="right"
-    onclick={() => ui.openSearch()}
-    data-side-row="search"
-    data-rail-item
-  />
-  <span class="relative grid">
-    <IconButton
-      bind:ref={inboxButton}
-      label={inboxName}
-      icon={Inbox}
-      active={panelInbox || side.peekInbox || (ready() && layout.active.kind === 'inbox')}
-      tip="right"
-      onclick={() => inboxButton && inbox(inboxButton)}
-      data-side-row="inbox"
-      data-rail-item
-    />
-    <CountBadge
-      value={waiting.length}
-      label={String(waiting.length)}
-      class="pointer-events-none absolute -top-1.5 -right-2"
-    />
-  </span>
-
-  {#if railed.pinned.length + railed.recent.length > 0}
-    <span class="my-[3px] h-px w-6 shrink-0 bg-line" aria-hidden="true"></span>
-  {/if}
-  <!-- Its padding keeps a tile's focus ring, and a tile dragged to the end, inside what scrolls. -->
-  <div
-    class="-my-1 flex min-h-0 flex-col items-center gap-1.5 overflow-y-auto py-1"
-    role="group"
-    aria-label={t('shell.side.projects')}
-  >
-    {#each railed.pinned as project, at (project.id)}
-      <RailTile
-        {project}
-        mark={marks.get(project.id) ?? null}
-        selected={isSelected(project.id)}
-        stop={tileStop === project.id}
-        chats={counts.get(project.id)?.length ?? 0}
-        waiting={waitingBy[project.id] ?? 0}
-        onpick={(anchor) => pick(project.id, anchor)}
-        ongrab={(event) => grab(event, project.id, at)}
-        lift={drag?.id === project.id ? drag.dy : 0}
-      />
-    {/each}
-    {#if railed.pinned.length > 0 && railed.recent.length > 0}
-      <span class="my-[3px] h-px w-6 shrink-0 bg-line" aria-hidden="true" data-rail-split></span>
+    {#if layout.sideBar}
+      <span
+        class={cn('flex items-center gap-[9px] transition-opacity', !win.focused && 'opacity-50')}
+        data-brand
+      >
+        <BrandMark />
+        <span class="brand font-semibold">{t('app.brand')}</span>
+      </span>
     {/if}
-    {#each railed.recent as project (project.id)}
-      <RailTile
-        {project}
-        mark={marks.get(project.id) ?? null}
-        selected={isSelected(project.id)}
-        stop={tileStop === project.id}
-        chats={counts.get(project.id)?.length ?? 0}
-        waiting={waitingBy[project.id] ?? 0}
-        onpick={(at) => pick(project.id, at)}
-      />
-    {/each}
   </div>
-  {#if listed}
-    <AllProjects
-      onpick={(id) => {
-        if (layout.sideBar) side.show(id);
-        else {
-          // A project the rail does not show hangs its list from All projects.
-          anchor =
-            rail?.querySelector<HTMLElement>(`[data-side-row="${projectRow(id)}"]`) ??
-            rail?.querySelector<HTMLElement>('[data-side-row="all-projects"]') ??
-            null;
-          side.float(id);
-        }
-      }}
-    />
-  {/if}
-  <Pressable
-    aria-label={t('shell.side.addProject')}
-    busy={projects.busy}
-    class="grid size-8 shrink-0 place-items-center rounded-md border border-dashed border-line-strong text-faint over:bg-hover over:text-fg"
-    onclick={() => void addProject().then((added) => added && side.show(added.id))}
-    data-side-row="add-project"
-    data-rail-item
-  >
-    <Plus size={16} />
-  </Pressable>
 
-  <div class="flex-1" data-tauri-drag-region></div>
-  <IconButton
-    label={t('shell.side.settings')}
-    icon={Sliders}
-    tip="right"
-    onclick={() => ui.openSettings()}
-    data-side-row="settings"
-    data-rail-item
-  />
-</nav>
-
-{#if layout.sideBar}
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys of its rows) -->
-  <aside
-    bind:this={panel}
-    aria-label={t('shell.side.label')}
-    class="flex h-full w-[248px] shrink-0 flex-col border-r border-line surface-side"
-    onkeydown={onPanelKey}
-    data-side-bar
-    data-measure="side-bar"
-  >
-    <div
-      class={cn(
-        'flex h-11 shrink-0 items-center gap-[9px] px-2.5 transition-opacity',
-        !win.focused && 'opacity-50',
-      )}
-      data-tauri-drag-region="deep"
-      data-brand
-      data-measure="title-left"
-    >
-      <BrandMark />
-      <span class="brand font-semibold">{t('app.brand')}</span>
-    </div>
-
-    {#if side.inbox}
-      <InboxHead id="side-inbox" chats={inboxListed ? inboxSum.chats : null} projects={inboxSum.projects} />
-    {/if}
+  {#if layout.sideBar}
     {#if !app.loaded}
       <div class="flex h-[30px] shrink-0 items-center px-4.5"><LoadingState scale="row" /></div>
     {:else if noCore()}
@@ -503,10 +292,8 @@
           actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
         />
       </div>
-    {:else if side.inbox}
-      <!-- The Inbox's head stands above. -->
     {:else if app.projects.length === 0}
-      <div class="shrink-0 px-2">
+      <div class="shrink-0 px-2 pb-1.5">
         <NavRow
           icon={Plus}
           label={t('shell.side.addProject')}
@@ -515,32 +302,125 @@
         />
       </div>
     {:else if shown}
-      <ProjectHead project={shown} id="side-project" />
+      <ProjectSwitch
+        project={shown}
+        id="side-project"
+        others={othersOf(shown.id)}
+        onpick={(id) => side.show(id)}
+        back={side.inbox ? () => (side.inbox = false) : undefined}
+        class="mx-2 mt-0.5 mb-1.5"
+      />
     {/if}
 
-    <!-- The list, and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
-         the rest. -->
-    <div class="flex min-h-0 flex-1 flex-col gap-0.5 px-2 pb-2" data-measure="side-middle">
-      {#if side.inbox}
-        {#if inboxListed}<SideList bind:this={list} rows={inboxed} label="side-inbox" />{/if}
-      {:else if listed && shown}
+    <div class="flex shrink-0 flex-col gap-0.5 px-2">
+      {#if shown}
         <NavRow
           icon={SquarePen}
           label={t('shell.tab.new')}
           keys={keymap.caps('newChat').join(' ') || undefined}
           selected={ready() && layout.active.kind === 'new' && layout.active.projectId === shown.id}
-          tabindex={0}
           onclick={() => newChat(shown.id)}
-          class="shrink-0"
           data-side-row="new"
           data-measure="side-row"
         />
+      {/if}
+      <NavRow
+        icon={Search}
+        label={t('shell.key.search')}
+        keys={keymap.caps('search').join(' ') || undefined}
+        onclick={() => ui.openSearch()}
+        data-side-row="search"
+      />
+      <NavRow
+        icon={Inbox}
+        label={t('shell.side.inbox')}
+        aria-label={inboxName}
+        count={waiting.length}
+        selected={columnInbox || inboxTab}
+        onclick={() => inbox(null)}
+        data-side-row="inbox"
+      />
+    </div>
+
+    {#if side.inbox}
+      <InboxHead
+        id="side-inbox"
+        chats={inboxListed ? inboxSum.chats : null}
+        projects={inboxSum.projects}
+        quiet
+      />
+    {/if}
+    <!-- The list, and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
+         the rest. -->
+    <div class="flex min-h-0 flex-1 flex-col gap-0.5 px-2" data-measure="side-middle">
+      {#if side.inbox}
+        {#if inboxListed}<SideList bind:this={list} rows={inboxed} label="side-inbox" />{/if}
+      {:else if listed && shown}
         <SideList bind:this={list} {rows} label="side-project" />
       {/if}
       <Notices place="side" />
     </div>
-  </aside>
-{/if}
+    <div class="shrink-0 px-2 pt-1 pb-2">
+      <NavRow
+        icon={Sliders}
+        label={t('shell.side.settings')}
+        onclick={() => ui.openSettings()}
+        data-side-row="settings"
+      />
+    </div>
+  {:else}
+    {#if shown}
+      <RailTile
+        project={shown}
+        mark={marks.get(shown.id) ?? null}
+        selected={!side.peekInbox}
+        chats={counts.get(shown.id)?.length ?? 0}
+        waiting={waitingBy.get(shown.id) ?? 0}
+        onpick={(at) => float(shown.id, at)}
+      />
+      <IconButton
+        label={t('shell.tab.new')}
+        keys={keymap.caps('newChat')}
+        icon={SquarePen}
+        tip="right"
+        onclick={() => newChat(shown.id)}
+        data-side-row="new"
+      />
+    {/if}
+    <IconButton
+      label={t('shell.key.search')}
+      keys={keymap.caps('search')}
+      icon={Search}
+      tip="right"
+      onclick={() => ui.openSearch()}
+      data-side-row="search"
+    />
+    <span class="relative grid">
+      <IconButton
+        bind:ref={inboxButton}
+        label={inboxName}
+        icon={Inbox}
+        active={side.peekInbox || inboxTab}
+        tip="right"
+        onclick={() => inbox(inboxButton)}
+        data-side-row="inbox"
+      />
+      <CountBadge
+        value={waiting.length}
+        label={String(waiting.length)}
+        class="pointer-events-none absolute -top-1.5 -right-2"
+      />
+    </span>
+    <div class="flex-1" data-tauri-drag-region></div>
+    <IconButton
+      label={t('shell.side.settings')}
+      icon={Sliders}
+      tip="right"
+      onclick={() => ui.openSettings()}
+      data-side-row="settings"
+    />
+  {/if}
+</nav>
 
 <Popover.Root
   bind:open={
@@ -592,11 +472,14 @@
     >
       <!-- svelte-ignore a11y_no_static_element_interactions (the keys of its rows) -->
       <div class="flex flex-col" onkeydown={onPeekKey} data-side-peek={peeked.id}>
-        <ProjectHead project={peeked} id="side-peek-project">
-          {#snippet end()}
-            <IconButton icon={SideBarIcon} label={t('shell.side.unfold')} onclick={unfold} data-side-unfold />
-          {/snippet}
-        </ProjectHead>
+        <!-- The rail's toggle beside it unfolds the side bar on this project. -->
+        <ProjectSwitch
+          project={peeked}
+          id="side-peek-project"
+          others={othersOf(peeked.id)}
+          onpick={pickFloating}
+          class="mb-1"
+        />
         <div class="flex flex-col gap-0.5 px-1 pb-1">
           <NavRow
             icon={SquarePen}

@@ -248,7 +248,6 @@ export { default as MapIcon } from '@lucide/svelte/icons/map';
 export { default as TreePine } from '@lucide/svelte/icons/tree-pine';
 export { default as Zap } from '@lucide/svelte/icons/zap';
 
-// Lucide's, for the side bar's rail: pinning, and every project.
-export { default as LayoutGrid } from '@lucide/svelte/icons/layout-grid';
+// Lucide's, for pinning projects and chats.
 export { default as Pin } from '@lucide/svelte/icons/pin';
 export { default as PinOff } from '@lucide/svelte/icons/pin-off';

@@ -1,6 +1,7 @@
-// What the side bar shows: the projects of its rail (the pinned ones in their order, then the most
-// recently used), and the chats of the one project its list shows, or of every project in its Inbox,
-// as rows of a few heights, so a list of any length draws only the rows in view. Pure.
+// What the side bar shows: the projects of its switcher (the pinned ones in their order, then the
+// others, the most recently used first), and the chats of the one project its list shows, or of
+// every project in its Inbox, as rows of a few heights, so a list of any length draws only the rows
+// in view. Pure.
 
 import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
@@ -8,27 +9,7 @@ import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
 
-// ---- The rail ----
-
-/** How many projects that are not pinned the rail shows, the most recently used first. */
-export const RAIL_RECENT = 5;
-
-export interface RailInput {
-  /** In the core's order. */
-  projects: readonly ProjectItem[];
-  /** The pinned ones, in their order. */
-  pinned: readonly ProjectId[];
-  chats: readonly SessionListItem[];
-  /** The project the list shows: on the rail whatever its place. */
-  shown: ProjectId | null;
-}
-
-export interface Rail {
-  readonly pinned: readonly ProjectItem[];
-  readonly recent: readonly ProjectItem[];
-  /** Projects only "All projects" lists. */
-  readonly hidden: number;
-}
+// ---- The projects ----
 
 /** When a project was used last: its most recent chat's activity; 0 without chats. */
 export function lastUsed(chats: readonly SessionListItem[]): Map<ProjectId, number> {
@@ -41,7 +22,7 @@ export function lastUsed(chats: readonly SessionListItem[]): Map<ProjectId, numb
   return out;
 }
 
-/** The projects others are not pinned, the most recently used first, else in the core's order. */
+/** The projects, the most recently used first, else in the core's order. */
 export function byUse(projects: readonly ProjectItem[], chats: readonly SessionListItem[]): ProjectItem[] {
   const used = lastUsed(chats);
   return projects
@@ -50,28 +31,50 @@ export function byUse(projects: readonly ProjectItem[], chats: readonly SessionL
     .map((x) => x.project);
 }
 
-export function railProjects({ projects, pinned, chats, shown }: RailInput): Rail {
+export interface SwitchInput {
+  /** In the core's order. */
+  projects: readonly ProjectItem[];
+  /** The pinned ones, in their order. */
+  pinned: readonly ProjectId[];
+  chats: readonly SessionListItem[];
+  /** What is typed: only the projects whose name has it, in the same order. */
+  query?: string;
+}
+
+export interface Switch {
+  readonly pinned: readonly ProjectItem[];
+  /** Every other project, the most recently used first. */
+  readonly recent: readonly ProjectItem[];
+}
+
+/** The projects of the switcher: the pinned ones in their order, then all the others by use. */
+export function switchProjects({ projects, pinned, chats, query = '' }: SwitchInput): Switch {
+  const typed = query.trim().toLowerCase();
+  const finds = (p: ProjectItem) => typed === '' || p.name.toLowerCase().includes(typed);
   const pins = pinned.flatMap((id) => projects.filter((p) => p.id === id));
   const pinnedIds = new Set(pins.map((p) => p.id));
   const others = byUse(
     projects.filter((p) => !pinnedIds.has(p.id)),
     chats,
   );
-  const recent = others.slice(0, RAIL_RECENT);
-  // The project in the list is on the rail too, after the recent ones.
-  const extra = others.slice(RAIL_RECENT).find((p) => p.id === shown);
-  if (extra) recent.push(extra);
-  return { pinned: pins, recent, hidden: others.length - recent.length };
+  return { pinned: pins.filter(finds), recent: others.filter(finds) };
+}
+
+/** How many chats need the user in each project that has one. */
+export function waitingByProject(waiting: readonly SessionListItem[]): Map<ProjectId, number> {
+  const out = new Map<ProjectId, number>();
+  for (const chat of waiting) out.set(chat.session.projectId, (out.get(chat.session.projectId) ?? 0) + 1);
+  return out;
 }
 
 /**
- * What a project's tile says first of its chats: needs you, then failed, then works, then a new
- * result. A failure outranks work here (a tab and the Inbox put work first): the rail is where a
- * project that went wrong is found.
+ * What a project's square on the folded rail and its row in the switcher say first of its chats:
+ * needs you, then failed, then works, then a new result. A failure outranks work here (a tab and the
+ * Inbox put work first): this is where a project that went wrong is found.
  */
 export const PROJECT_MARKS: readonly ChatMark[] = ['needsYou', 'failed', 'working', 'result'];
 
-/** The strongest mark of each project's chats (archived ones aside), in the rail's order. */
+/** The strongest mark of each project's chats (archived ones aside). */
 export function projectMarks(
   chats: readonly SessionListItem[],
   mark: (chat: SessionListItem) => ChatMark | null,
@@ -87,8 +90,8 @@ export function projectMarks(
 }
 
 /**
- * The project the list shows: the one the user picked on the rail, else the one in view, else the
- * first pinned one, else the first one.
+ * The project the list shows: the one the user picked in the switcher, else the one in view, else
+ * the first pinned one, else the first one.
  */
 export function shownProject(
   projects: readonly ProjectItem[],
@@ -136,7 +139,6 @@ export type SideRow =
       readonly inbox: boolean;
     };
 
-export const projectRow = (id: ProjectId): string => `project:${id}`;
 export const chatRow = (id: string): string => `chat:${id}`;
 
 export interface ListInput {
