@@ -50,7 +50,7 @@
   data-measure="git-ref"
 >
   {#if row.kind === 'addRemote'}
-    <Plus size={13} class="shrink-0" />
+    <Plus size={14} class="shrink-0" />
     <span class="min-w-0 flex-1 truncate">{t('git.ref.addRemote')}</span>
   {:else if row.kind === 'more'}
     <span class="min-w-0 flex-1 truncate">{t('git.ref.showAll')}</span>
@@ -87,7 +87,7 @@
       <Tip text={t('git.ref.inWorktree', { path: visibleText(row.branch.worktree) })}>
         {#snippet children({ props })}
           <span {...props} role="img" aria-label={t('git.worktree')} class="shrink-0 text-faint">
-            <Folder size={13} />
+            <Folder size={14} />
           </span>
         {/snippet}
       </Tip>
@@ -102,7 +102,7 @@
       <Tip text={t('git.ref.locked')}>
         {#snippet children({ props })}
           <span {...props} role="img" aria-label={t('git.ref.locked')} class="shrink-0 text-faint">
-            <Lock size={13} />
+            <Lock size={14} />
           </span>
         {/snippet}
       </Tip>

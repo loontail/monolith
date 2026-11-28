@@ -24,5 +24,5 @@
     onclose(e);
   }}
 >
-  <X size={13} />
+  <X size={14} />
 </span>

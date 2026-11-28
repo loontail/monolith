@@ -331,7 +331,7 @@
           aria-label={t('viewer.bar.filter')}
           data-json-filter
         >
-          {#snippet leading()}<Search size={13} class="text-faint" />{/snippet}
+          {#snippet leading()}<Search size={14} class="text-faint" />{/snippet}
         </Input>
       </ViewerBar>
     </div>

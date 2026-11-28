@@ -36,7 +36,7 @@
 </script>
 
 <span {...rest} class={cn(look({ kind }), className)} data-ref={kind}>
-  <Icon size={11} class="shrink-0" />
+  <Icon size={12} class="shrink-0" />
   <span class="min-w-0 truncate leading-[18px]" use:fullText>{name}</span>
 </span>
 

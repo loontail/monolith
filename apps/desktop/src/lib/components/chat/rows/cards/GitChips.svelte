@@ -35,7 +35,7 @@
 {#each chips as c, i (i)}
   {@const Icon = icon[c.kind]}
   {#snippet content()}
-    <Icon size={13} class="shrink-0" />
+    <Icon size={14} class="shrink-0" />
     <span class={['truncate', c.kind === 'commit' && 'font-mono text-caption']}>
       <VisibleText text={says(c)} />
     </span>

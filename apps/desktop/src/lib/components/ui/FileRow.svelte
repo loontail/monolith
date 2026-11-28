@@ -65,7 +65,7 @@
   <IconButton
     label={a.label}
     icon={a.icon}
-    iconSize={15}
+    iconSize={16}
     tabindex={tab}
     busy={a.busy}
     why={a.why}

@@ -93,7 +93,7 @@
           aria-controls={unfolded ? `${id}-details` : undefined}
           onclick={() => (unfolded = !unfolded)}
         >
-          {#if unfolded}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+          {#if unfolded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
           {t('ui.details')}
         </Pressable>
         {#if unfolded}

@@ -55,9 +55,9 @@
           data-box
         >
           {#if checked === 'mixed'}
-            <Minus size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
+            <Minus size={size === 'sm' ? 10 : 12} class="[stroke-width:1.5px]" />
           {:else if checked}
-            <Check size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
+            <Check size={size === 'sm' ? 10 : 12} class="[stroke-width:1.5px]" />
           {/if}
         </span>
       </span>

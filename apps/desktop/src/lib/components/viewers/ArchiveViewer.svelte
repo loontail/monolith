@@ -344,7 +344,7 @@
             aria-label={t('preview.archive.filter')}
             data-archive-filter
           >
-            {#snippet leading()}<Search size={13} class="text-faint" />{/snippet}
+            {#snippet leading()}<Search size={14} class="text-faint" />{/snippet}
           </Input>
         </ViewerBar>
       {/if}

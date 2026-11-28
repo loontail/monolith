@@ -286,7 +286,7 @@
             {...props}
             label={t('shell.tab.all')}
             icon={ChevronDown}
-            iconSize={15}
+            iconSize={16}
             data-tab-overflow
           />
         {/snippet}
@@ -297,7 +297,7 @@
             <Menu.Pick
               value={tab.id}
               icon={TABS[tab.kind].icon(tab)}
-              iconSize={15}
+              iconSize={16}
               file={tab.kind === 'file' ? { name: tabTitle(tab) } : undefined}
             >
               {tabTitle(tab)}

@@ -104,7 +104,7 @@
           <PickList.Item
             value={project.id}
             icon={Folder}
-            iconSize={17}
+            iconSize={18}
             label={project.name}
             onselect={() => onpick(project.id)}
           />
@@ -128,7 +128,7 @@
             class="grid h-[30px] w-[37px] shrink-0 place-items-center rounded-sm text-muted over:text-fg aria-expanded:bg-selected aria-expanded:text-fg"
             data-measure="tab-plus"
           >
-            <Plus size={15} />
+            <Plus size={16} />
           </Pressable>
         {/snippet}
       </Tip>
@@ -147,7 +147,7 @@
           <PickList.Item
             value="file"
             icon={File}
-            iconSize={17}
+            iconSize={18}
             label={t('shell.plus.file')}
             more
             onselect={() => go('file')}
@@ -155,7 +155,7 @@
           <PickList.Item
             value="git"
             icon={Git}
-            iconSize={17}
+            iconSize={18}
             label={t('shell.key.git')}
             more={app.projects.length !== 1}
             onselect={git}
@@ -163,7 +163,7 @@
           <PickList.Item
             value="browser"
             icon={Globe}
-            iconSize={17}
+            iconSize={18}
             label={t('shell.key.browser')}
             onselect={newPage}
           />

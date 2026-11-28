@@ -85,17 +85,20 @@ export const PRIMITIVE_SIZES = {
   skeleton: { h: 12, inner: 'span', radius: 4 },
 };
 
-/** The same controls with the words the reference draws on them, and the widths measured there. */
+/**
+ * The same controls with the words the reference draws on them, and the widths measured there; a
+ * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron).
+ */
 export const DRAWN_SIZES = {
-  'drawn-account-chip': { w: 206, h: 26, text: true },
+  'drawn-account-chip': { w: 205, h: 26, text: true },
   'drawn-chat-menu': { w: 30, h: 30 },
   'drawn-panel-button': { w: 34, h: 30 },
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
-  'drawn-project': { w: 83, h: 30, text: true },
+  'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
-  'drawn-model': { w: 108.5, h: 30, text: true },
-  'drawn-mode': { w: 104.7, h: 30, text: true },
-  'drawn-effort': { w: 102.6, h: 30, text: true },
+  'drawn-model': { w: 109.5, h: 30, text: true },
+  'drawn-mode': { w: 105.7, h: 30, text: true },
+  'drawn-effort': { w: 103.6, h: 30, text: true },
   'drawn-stop': { w: 32, h: 32 },
   'drawn-send': { w: 32, h: 32 },
   'drawn-allow': { w: 154.6, h: 32, text: true },
@@ -122,10 +125,10 @@ export const DRAWN_SIZES = {
   'drawn-name': { w: 200, h: 32 },
   'drawn-hosts': { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
-  'drawn-ref-head': { w: 55.9, h: 20, text: true },
-  'drawn-ref-local': { w: 110.7, h: 20, text: true },
-  'drawn-ref-remote': { w: 92, h: 20, text: true },
-  'drawn-ref-tag': { w: 63.6, h: 20, radius: 10, text: true },
+  'drawn-ref-head': { w: 56.9, h: 20, text: true },
+  'drawn-ref-local': { w: 111.7, h: 20, text: true },
+  'drawn-ref-remote': { w: 93, h: 20, text: true },
+  'drawn-ref-tag': { w: 64.6, h: 20, radius: 10, text: true },
   'drawn-filter': { w: 207, h: 30 },
   'drawn-keys': { w: 37, h: 20, inner: 'kbd', text: true },
   'drawn-bar': { w: 120, h: 5 },

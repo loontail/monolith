@@ -217,12 +217,12 @@
               value="file"
               label="File"
               icon={File}
-              iconSize={17}
+              iconSize={18}
               more
               onselect={() => (step = 'file')}
             />
-            <PickList.Item value="git" label="Git" icon={Git} iconSize={17} more onselect={nothing} />
-            <PickList.Item value="web" label="Browser" icon={Globe} iconSize={17} onselect={nothing} />
+            <PickList.Item value="git" label="Git" icon={Git} iconSize={18} more onselect={nothing} />
+            <PickList.Item value="web" label="Browser" icon={Globe} iconSize={18} onselect={nothing} />
           </PickList.List>
         </PickList.Root>
       {:else}
@@ -470,7 +470,7 @@
     <div class="grid gap-px">
       {#each NAV as entry, i (i)}
         {#if entry}
-          <NavRow icon={entry[0]} iconSize={15} label={entry[1]} selected={i === 0} onclick={nothing} />
+          <NavRow icon={entry[0]} iconSize={16} label={entry[1]} selected={i === 0} onclick={nothing} />
         {:else}
           <span class="h-[13px]"></span>
         {/if}

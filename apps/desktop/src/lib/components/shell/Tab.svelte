@@ -68,7 +68,7 @@
       {:else if tab.kind === 'file'}
         <FileTypeIcon name={title} />
       {:else}
-        <Icon size={15} class="shrink-0" />
+        <Icon size={16} class="shrink-0" />
       {/if}
       <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
       {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}

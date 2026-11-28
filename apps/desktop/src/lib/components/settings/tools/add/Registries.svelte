@@ -47,7 +47,7 @@
           {#if registry.custom}
             <IconButton
               icon={X}
-              iconSize={15}
+              iconSize={16}
               size="sm"
               label={t('tools.registries.remove', { name })}
               onclick={(event) => void flow.removeRegistry(registry.id, event)}

@@ -90,7 +90,7 @@
               onclick={() => layout.openPanel('files', { list: 'problems' })}
               data-file-problems
             >
-              <Problem size={15} />
+              <Problem size={16} />
             </Pressable>
           {/snippet}
         </Tip>

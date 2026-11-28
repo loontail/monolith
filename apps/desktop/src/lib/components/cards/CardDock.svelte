@@ -145,7 +145,7 @@
       <IconButton
         size="sm"
         icon={ChevronLeft}
-        iconSize={13}
+        iconSize={14}
         label={t('card.prev')}
         disabled={at <= 0}
         onclick={() => session.parts.cards.page(-1)}
@@ -153,7 +153,7 @@
       <IconButton
         size="sm"
         icon={ChevronRight}
-        iconSize={13}
+        iconSize={14}
         label={t('card.next')}
         disabled={at < 0 || at >= open.length - 1}
         onclick={() => session.parts.cards.page(1)}

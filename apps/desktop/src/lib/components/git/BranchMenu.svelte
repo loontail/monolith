@@ -125,8 +125,8 @@
                 {#snippet right()}
                   {#if b.ahead}<span class="text-ok">↑</span>{/if}
                   {#if b.behind}<span class="text-attention">↓</span>{/if}
-                  {#if b.worktree}<Folder size={13} />{/if}
-                  {#if b.current}<Check size={15} class="text-fg" />{/if}
+                  {#if b.worktree}<Folder size={14} />{/if}
+                  {#if b.current}<Check size={16} class="text-fg" />{/if}
                 {/snippet}
               </PickList.Item>
             {/each}

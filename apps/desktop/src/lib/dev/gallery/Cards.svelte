@@ -320,11 +320,11 @@
       {#snippet trailing()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={16} />{/snippet}
     </NavRow>
     <NavRow label="Show all" indent={51} tone="muted" onclick={nothing} />
-    <NavRow icon={Sliders} iconSize={15} label="General" selected onclick={nothing} />
-    <NavRow icon={Sun} iconSize={15} label="Appearance" onclick={nothing} />
+    <NavRow icon={Sliders} iconSize={16} label="General" selected onclick={nothing} />
+    <NavRow icon={Sun} iconSize={16} label="Appearance" onclick={nothing} />
     <NavRow
       icon={Sparkle}
-      iconSize={15}
+      iconSize={16}
       label="AI accounts"
       why="Set by your organization"
       onclick={nothing}

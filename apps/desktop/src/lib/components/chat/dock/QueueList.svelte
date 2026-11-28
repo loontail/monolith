@@ -54,7 +54,7 @@
       {#each queued as item (item.key)}
         {@const off = !sessions.available || item.withdrawing !== null}
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
-          <Clock size={15} class="shrink-0 text-muted" />
+          <Clock size={16} class="shrink-0 text-muted" />
           <span class="min-w-0 flex-1 truncate select-text"><VisibleText text={item.text} /></span>
           {#if item.attachments.length > 0}<Paperclip size={14} class="shrink-0 text-muted" />{/if}
           {#if acts(item)}

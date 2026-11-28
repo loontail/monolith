@@ -59,7 +59,7 @@
         data-attachment={image?.hash ?? 'none'}
         data-missing={missing}
       >
-        {#if missing || !image}<ImageOff size={17} />{:else}<ImageIcon size={17} />{/if}
+        {#if missing || !image}<ImageOff size={18} />{:else}<ImageIcon size={18} />{/if}
       </span>
     {/snippet}
   </Tip>

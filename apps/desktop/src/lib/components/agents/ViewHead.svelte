@@ -23,7 +23,7 @@
 </script>
 
 <Button variant="ghost" size="sm" class="-ml-2 self-start" onclick={onback} data-agents-back>
-  {#snippet leading()}<ChevronLeft size={13} class="shrink-0" />{/snippet}
+  {#snippet leading()}<ChevronLeft size={14} class="shrink-0" />{/snippet}
   {t('agents.back')}
 </Button>
 <div class="grid min-w-0">

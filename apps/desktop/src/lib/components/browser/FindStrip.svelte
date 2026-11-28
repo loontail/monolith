@@ -46,7 +46,7 @@
   data-browser-find
   data-measure="browser-find"
 >
-  <Search size={15} class="shrink-0 text-muted" />
+  <Search size={16} class="shrink-0 text-muted" />
   <!-- Among the strip's buttons its focus is the line under the text. -->
   <Input
     bind:ref={input}

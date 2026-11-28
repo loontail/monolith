@@ -38,7 +38,7 @@
   {...rest}
   {@attach overlay('notice', RADIUS)}
 >
-  <Icon size={15} class={cn('shrink-0', toneText[tone])} />
+  <Icon size={16} class={cn('shrink-0', toneText[tone])} />
   <!-- The action stands 10 px beside the words while they keep 8rem, else under them with its label
        in line with theirs; words break between themselves, a word only where it is longer than the
        line. -->

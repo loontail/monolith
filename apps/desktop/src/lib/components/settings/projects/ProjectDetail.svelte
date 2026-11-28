@@ -143,7 +143,7 @@
     },
   }}
 >
-  {#snippet media()}<Folder size={30} />{/snippet}
+  {#snippet media()}<Folder size={32} />{/snippet}
   {#snippet menu()}
     <Menu.Item disabled={missing} onselect={() => void projects.reveal(project.id)}>
       {t('settings.projects.open')}
@@ -181,7 +181,7 @@
         <IconButton
           label={t('settings.projects.removeFolder', { path: folder.path })}
           icon={X}
-          iconSize={15}
+          iconSize={16}
           onclick={() => void remove(folder)}
         />
       </SettingRow>

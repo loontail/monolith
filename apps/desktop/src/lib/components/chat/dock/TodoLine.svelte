@@ -66,13 +66,13 @@
       aria-expanded={open}
       onclick={() => (open = !open)}
     >
-      <List size={15} class="shrink-0 text-muted" />
+      <List size={16} class="shrink-0 text-muted" />
       <span class="min-w-0 flex-1 truncate">
         <VisibleText text={now.status === 'in_progress' ? now.activeForm : now.content} />
       </span>
       <ProgressBar value={(100 * done) / todos.length} tone="muted" width={110} label={t('todo.title')} />
-      {#if open}<ChevronDown size={13} class="shrink-0 text-muted" />{:else}<ChevronUp
-          size={13}
+      {#if open}<ChevronDown size={14} class="shrink-0 text-muted" />{:else}<ChevronUp
+          size={14}
           class="shrink-0 text-muted"
         />{/if}
     </Pressable>

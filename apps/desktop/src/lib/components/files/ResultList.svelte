@@ -214,7 +214,7 @@
     onclick={onback}
     data-list-back
   >
-    <ChevronLeft size={13} />{t('list.all')}
+    <ChevronLeft size={14} />{t('list.all')}
   </Pressable>
   <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
     <span class="shrink-0">{title}</span>
@@ -234,7 +234,7 @@
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
-    <Chevron size={13} class="shrink-0 text-muted" />
+    <Chevron size={14} class="shrink-0 text-muted" />
     <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {#if parts.dir}

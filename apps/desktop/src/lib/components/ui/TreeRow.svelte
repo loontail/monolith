@@ -66,8 +66,8 @@
   {...rest}
 >
   <!-- The chevron and the icon in the row's own colour, not in its status's. -->
-  <span class={cn('grid w-[13px] shrink-0 place-items-center', marks)}>
-    {#if busy}<Spinner />{:else if folder}<Chevron size={13} />{/if}
+  <span class={cn('grid w-3.5 shrink-0 place-items-center', marks)}>
+    {#if busy}<Spinner />{:else if folder}<Chevron size={14} />{/if}
   </span>
   {#if Icon}
     <Icon size={16} class={cn('shrink-0', marks)} />

@@ -74,5 +74,5 @@
 </DropdownMenu.Item>
 
 {#snippet step(name: string, icon: IconComponent, run: () => void)}
-  <IconButton label={name} {icon} iconSize={15} tip={false} tabindex={-1} {disabled} {...own(run)} />
+  <IconButton label={name} {icon} iconSize={16} tip={false} tabindex={-1} {disabled} {...own(run)} />
 {/snippet}

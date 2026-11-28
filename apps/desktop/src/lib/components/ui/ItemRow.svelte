@@ -17,8 +17,8 @@
           value: 'text-row',
         },
         compact: { root: 'h-[38px] gap-[11px] px-[13px]', value: 'text-label' },
-        /** A row of a list in a popover (webi, webn): as compact, 13 px, its icon and words as drawn. */
-        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label', icon: 'w-[15px]' },
+        /** A row of a list in a popover (webi, webn): as compact, 13 px, its words as drawn. */
+        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label' },
       },
     },
   });
@@ -42,7 +42,7 @@
     size,
     mark,
     icon: Icon,
-    iconSize = 15,
+    iconSize = 16,
     file,
     leading,
     title,

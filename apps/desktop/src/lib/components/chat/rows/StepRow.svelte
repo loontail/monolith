@@ -212,12 +212,12 @@
       <span class="shrink-0 text-label text-muted">{t('line.stopped')}</span>
     {/if}
     {#if opens}
-      {#if open}<ChevronDown size={13} class="shrink-0 text-faint" />{:else}<ChevronRight
-          size={13}
+      {#if open}<ChevronDown size={14} class="shrink-0 text-faint" />{:else}<ChevronRight
+          size={14}
           class="shrink-0 text-faint"
         />{/if}
     {:else}
-      <span class="w-[13px] shrink-0"></span>
+      <span class="w-3.5 shrink-0"></span>
     {/if}
   </div>
   {#if open && opens === 'details'}

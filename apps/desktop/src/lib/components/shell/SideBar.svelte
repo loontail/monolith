@@ -131,7 +131,7 @@
     <IconButton
       label={t('shell.side.addProject')}
       icon={Plus}
-      iconSize={15}
+      iconSize={16}
       busy={projects.busy}
       onclick={() => void addProject()}
     />

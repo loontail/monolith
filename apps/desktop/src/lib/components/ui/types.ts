@@ -486,7 +486,7 @@ export interface MenuContentProps {
 
 export interface MenuItemProps {
   icon?: IconComponent;
-  /** 17; files 16, repositories 18. */
+  /** 16; repositories 18. */
   iconSize?: number;
   /** A file's or a folder's name: the icon of its type stands in the icon's place. */
   file?: { name: string; folder?: boolean };
@@ -656,7 +656,7 @@ export interface PickItemProps {
   /** A second line. */
   sub?: string | Snippet;
   icon?: IconComponent;
-  /** 16; 17 in the + menu's first step. */
+  /** 16; 18 in the + menu's first step. */
   iconSize?: number;
   /** A file's or a folder's name: the icon of its type stands in the icon's place. */
   file?: { name: string; folder?: boolean };

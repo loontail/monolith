@@ -29,7 +29,7 @@
 
   let {
     icon: Icon,
-    iconSize = 17,
+    iconSize = 16,
     file,
     leading,
     children,

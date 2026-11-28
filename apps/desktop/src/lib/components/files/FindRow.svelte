@@ -118,7 +118,7 @@
     <Tip text={t(LOCK[blocked])}>
       {#snippet children({ props })}
         <span {...props} class="grid shrink-0 place-items-center text-faint" data-find-lock={blocked}>
-          <Lock size={13} />
+          <Lock size={14} />
         </span>
       {/snippet}
     </Tip>
@@ -149,7 +149,7 @@
   {@const parts = splitPath(row.file.path)}
   {@const Chevron = row.open ? ChevronDown : ChevronRight}
   <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
-    <Chevron size={13} class="shrink-0 text-muted" />
+    <Chevron size={14} class="shrink-0 text-muted" />
     <FileTypeIcon name={parts.name} />
     <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
     {@render folder(parts.dir)}

@@ -73,7 +73,7 @@
     />
     <IconButton
       icon={row.masked ? Eye : EyeOff}
-      iconSize={15}
+      iconSize={16}
       size="sm"
       label={row.masked
         ? t('tools.server.show', { name: row.name })
@@ -82,7 +82,7 @@
     />
     <IconButton
       icon={X}
-      iconSize={15}
+      iconSize={16}
       size="sm"
       label={t('tools.server.removeRow', { name: row.name })}
       onclick={() => flow.removeRow(which, row.id)}

@@ -107,7 +107,7 @@
     <Menu.Root kind="action">
       <Menu.Trigger>
         {#snippet child({ props })}
-          <IconButton {...props} icon={Ellipsis} iconSize={15} {label} />
+          <IconButton {...props} icon={Ellipsis} iconSize={16} {label} />
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="end" label={name}>

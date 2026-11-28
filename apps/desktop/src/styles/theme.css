@@ -294,9 +294,17 @@
     accent-color: var(--primary);
   }
 
+  /*
+   * One line for every icon at every size: the stroke is measured on the screen, not in the icon's
+   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.25 px line.
+   */
   .lucide-icon,
   .ui-icon {
-    stroke-width: 1.6;
+    stroke-width: 1.25px;
+  }
+  .lucide-icon *,
+  .ui-icon * {
+    vector-effect: non-scaling-stroke;
   }
 
   /* Thin, quiet, never hidden. */

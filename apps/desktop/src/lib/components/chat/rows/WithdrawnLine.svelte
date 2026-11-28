@@ -22,7 +22,7 @@
     aria-expanded={open}
     onclick={onToggle}
   >
-    <Undo2 size={15} class="shrink-0" />
+    <Undo2 size={16} class="shrink-0" />
     <span>{i18n.t('work.withdrawn')}</span>
     {#if open}<ChevronDown size={14} class="shrink-0" />{:else}<ChevronRight
         size={14}
