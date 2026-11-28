@@ -282,12 +282,12 @@
                           <Pressable
                             {...tip}
                             inset
-                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[30px] text-left text-row text-nav over:bg-hover"
+                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[31px] text-left text-row text-nav over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
                             data-problem={item.severity}
                           >
-                            <look.Icon size={15} class={cn('mt-0.5 shrink-0', look.tone)} />
+                            <look.Icon size={16} class={cn('mt-0.5 shrink-0', look.tone)} />
                             <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
                               {visibleText(item.message)}
                             </span>

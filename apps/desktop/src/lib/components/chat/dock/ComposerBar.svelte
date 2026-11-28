@@ -65,7 +65,7 @@
   data-measure="composer-bar"
   data-bar={kind}
 >
-  <bar.icon size={17} class="shrink-0 text-muted" />
+  <bar.icon size={18} class="shrink-0 text-muted" />
   <span class="min-w-0 flex-1 truncate">{t(bar.text)}</span>
   <Button variant="quiet" {busy} onclick={onaction}>{t(bar.action)}</Button>
 </div>

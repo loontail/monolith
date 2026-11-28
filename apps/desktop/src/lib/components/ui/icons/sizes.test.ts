@@ -40,8 +40,10 @@ export function sizesOf(source: string): { at: number; size: number }[] {
   const names = iconNames(source);
   const out: { at: number; size: number }[] = [];
   const line = (index: number) => source.slice(0, index).split('\n').length;
-  for (const m of source.matchAll(/<([A-Z]\w*)\b[^<>]*?\bsize=\{([^}]*)\}/gu))
-    if (names.has(m[1] as string))
+  // A dotted tag (`<bar.icon>`, `<look.Icon>`) draws the component a value holds, an icon here.
+  const tags = /<([A-Z]\w*|[A-Za-z_$][\w$]*(?:\.[\w$]+)+)\b[^<>]*?\bsize=\{([^}]*)\}/gu;
+  for (const m of source.matchAll(tags))
+    if (names.has(m[1] as string) || (m[1] as string).includes('.'))
       // A sum is a size worked out from another (`size - 2`), not one written.
       for (const n of (m[2] as string).replace(/[-+*/]\s*\d+/gu, '').matchAll(/\b\d+\b/gu))
         out.push({ at: line(m.index), size: Number(n[0]) });
@@ -65,8 +67,10 @@ describe('the sizes of icons', () => {
       'const ICON = { sm: 14, md: 18 } as const;</script>',
       '<Check size={15} /><Doc class="x" size={on ? 12 : 13} /><Mark size={16} />',
       '<Spinner size={9} /><IconButton iconSize={17} /><Icon size={size - 2} />',
+      '<bar.icon size={17} /><look.Icon',
+      '  class="x" size={11} />',
     ].join('\n');
-    expect(sizesOf(source).map((s) => s.size)).toEqual([15, 12, 13, 16, 17, 14, 18]);
+    expect(sizesOf(source).map((s) => s.size)).toEqual([15, 12, 13, 16, 17, 11, 17, 14, 18]);
   });
 
   it('are of the scale in every component', () => {
