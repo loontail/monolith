@@ -218,16 +218,18 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
     ['Run the PTY tests', 'Running the PTY tests', 'completed'],
   ]);
   s.text(DEMO_ANSWER);
-  s.turn(48_200, 1_840, 1_212, 38_400, 0.31);
+  // The response the answer came in reports its usage before the turn ends (`message_delta`).
   s.add(
     'usageUpdated',
     {
+      messageId: s.messageId,
       usage: { input: 1_840, output: 960, cacheRead: 38_400, cacheWrite: 0 },
       contextTokens: 41_200,
       model: 'claude-opus-5-5',
     },
     10,
   );
+  s.turn(48_200, 1_840, 1_212, 38_400, 0.31);
   // The plan's windows as `rate_limit_event` reports them (`utilization` a fraction, the
   // reset in ms after the runtime's mapping).
   s.add(
@@ -480,7 +482,12 @@ export const chat: MockArea = {
     const m5 = world.session(byId('m5'));
     const s5 = new Script('m5').status('idle', 0).user('Research how the profile sign-in flow works.');
     s5.tool('Bash', 'bash', { command: 'claude auth status --json' }, null);
-    s5.add('processExited', { exitCode: 1, stopRequested: false }, 2000);
+    // An unclean exit carries the end of what the CLI printed (structured/lifecycle.rs).
+    s5.add(
+      'processExited',
+      { exitCode: 1, stopRequested: false, error: 'SyntaxError: Unexpected end of JSON input' },
+      2000,
+    );
     s5.add(
       'statusChanged',
       {
@@ -643,7 +650,17 @@ export const chat: MockArea = {
           return fail('noTurnRunning', 'No turn is running.');
         if (world.flags.has('stop-hangs')) return ok(null);
         s.stopPlaying();
-        s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
+        // As an interrupted turn's result maps (b1-main): it says what started the turn.
+        s.emit('turnFailed', {
+          subtype: 'error_during_execution',
+          message: '',
+          interrupted: true,
+          durationMs: 4_200,
+          numTurns: 2,
+          origin: { kind: 'human' },
+          queuedTurns: 0,
+          userMessageIds: [],
+        });
         s.emit('statusChanged', { state: 'idle' });
         return ok(null);
       },
