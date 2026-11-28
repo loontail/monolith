@@ -50,6 +50,8 @@ export interface NextStart {
   model?: string | null;
   mode?: ChatMode;
   effort?: EffortSettings;
+  /** What the running process has of the effort, from before the first of these picks. */
+  effortRuns?: EffortSettings;
 }
 
 /** One chat's options and what its CLI reported about them (`session.parts.options`). */
@@ -120,6 +122,45 @@ export function chipView(
       pending === null &&
       session.parts.options.effective?.ultracodeAvailable === false,
     pending: pending?.kind ?? null,
+  };
+}
+
+/** Whether a pick of a plate is on its way, or applies with the next message. */
+export interface PlateMark {
+  pending: boolean;
+  later: boolean;
+}
+
+const settingsOf = (options: ChatOptions): EffortSettings => ({
+  effort: options.effort ?? null,
+  ultracode: options.ultracode === true,
+});
+
+/**
+ * The effort and Ultracode go to the CLI as one pick: what it changed marks each of their plates,
+ * the level's and the Ultracode switch, from what the pick on its way or the next start holds
+ * against what runs.
+ */
+export function effortMarks(
+  part: Pick<SessionOptions, 'options' | 'pending' | 'nextStart'>,
+): Record<'level' | 'ultracode', PlateMark> {
+  const going = part.pending?.kind === 'effort' ? settingsOf(part.pending.options) : null;
+  // While a pick is on its way, the stored options are still those before it.
+  const before = settingsOf(part.options);
+  const next = part.nextStart.effort;
+  const runs = part.nextStart.effortRuns;
+  const levelGoes = going !== null && going.effort !== before.effort;
+  const ultracodeGoes = going !== null && going.ultracode !== before.ultracode;
+  return {
+    // A pick that changes neither still shows its spinner, on the level's plate.
+    level: {
+      pending: levelGoes || (going !== null && !ultracodeGoes),
+      later: next !== undefined && (runs === undefined || next.effort !== runs.effort),
+    },
+    ultracode: {
+      pending: ultracodeGoes,
+      later: next !== undefined && runs !== undefined && next.ultracode !== runs.ultracode,
+    },
   };
 }
 
@@ -328,7 +369,7 @@ export class OptionsStore implements SessionPart {
     }
     const { applied, options } = result.data;
     part.options = options ?? (applied === 'now' || stopped ? next : part.options);
-    part.nextStart = withNote(part.nextStart, kind, applied === 'nextStart' ? next : null);
+    part.nextStart = withNote(part.nextStart, kind, applied === 'nextStart' ? next : null, before);
     return result;
   }
 
@@ -402,7 +443,12 @@ export class OptionsStore implements SessionPart {
 }
 
 /** The note's picks with `kind` set (to the pick) or cleared (null). */
-function withNote(note: NextStart, kind: OptionKind, next: ChatOptions | null): NextStart {
+function withNote(
+  note: NextStart,
+  kind: OptionKind,
+  next: ChatOptions | null,
+  before: ChatOptions,
+): NextStart {
   const out: NextStart = { ...note };
   if (kind === 'model') {
     if (next) out.model = next.model;
@@ -410,7 +456,12 @@ function withNote(note: NextStart, kind: OptionKind, next: ChatOptions | null): 
   } else if (kind === 'mode') {
     if (next?.permissionMode) out.mode = next.permissionMode;
     else delete out.mode;
-  } else if (next) out.effort = { effort: next.effort, ultracode: next.ultracode === true };
-  else delete out.effort;
+  } else if (next) {
+    out.effort = { effort: next.effort, ultracode: next.ultracode === true };
+    out.effortRuns = note.effortRuns ?? settingsOf(before);
+  } else {
+    delete out.effort;
+    delete out.effortRuns;
+  }
   return out;
 }

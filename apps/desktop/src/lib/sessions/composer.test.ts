@@ -17,6 +17,7 @@ import {
   type ModelInfo,
   type Result,
   type SessionEvent,
+  type SettingsApplied,
 } from '$lib/runtime/types';
 import NewChat from '$lib/components/NewChat.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
@@ -26,7 +27,7 @@ import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
 import UltracodeToggle from '$lib/components/composer/UltracodeToggle.svelte';
 import { sessions as appSessions } from '$lib/stores';
-import { chipView } from '$lib/stores/options.svelte';
+import { chipView, effortMarks } from '$lib/stores/options.svelte';
 import { chatCommands, LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import { chat as listItem } from '$lib/testing';
@@ -293,6 +294,55 @@ describe('Ultracode where the running model does not have it', () => {
     // Before the catalog is read it waits for it.
     const unknown = show(UltracodeToggle, { model: null, effort: null, ultracode: false, onpick: () => {} });
     expect(unknown).toContain(`aria-description="${en['effort.ultracode.unknown']}"`);
+  });
+});
+
+describe('the effort and Ultracode go as one pick', () => {
+  it('mark the plate whose value a pick changed, on its way and for the next message', async () => {
+    const answer = later<Result<SettingsApplied>>();
+    const applySettings = vi.fn((): Promise<Result<SettingsApplied>> => answer.promise);
+    const { rt, emit } = runtime({ applySettings });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    const marks = () => effortMarks(s.parts.options);
+    const none = { pending: false, later: false };
+    expect(marks()).toEqual({ level: none, ultracode: none });
+
+    // Ultracode on its way: its spinner, not the level's.
+    let pick = store.applySettings('s1', { effort: null, ultracode: true });
+    expect(marks()).toEqual({ level: none, ultracode: { pending: true, later: false } });
+    answer.resolve(
+      ok({ applied: 'nextStart', effective: null, options: { ...DEFAULT_OPTIONS, ultracode: true } }),
+    );
+    await pick;
+    // What the marks are read from is the chat's, not the view's: a new view shows the same.
+    expect(marks()).toEqual({ level: none, ultracode: { pending: false, later: true } });
+
+    // Then a level for the next start too: both plates have the dot.
+    const next = later<Result<SettingsApplied>>();
+    applySettings.mockImplementation(() => next.promise);
+    pick = store.applySettings('s1', { effort: 'high', ultracode: true });
+    expect(marks()).toEqual({
+      level: { pending: true, later: false },
+      ultracode: { pending: false, later: true },
+    });
+    next.resolve(
+      ok({
+        applied: 'nextStart',
+        effective: null,
+        options: { ...DEFAULT_OPTIONS, effort: 'high', ultracode: true },
+      }),
+    );
+    await pick;
+    expect(marks()).toEqual({
+      level: { pending: false, later: true },
+      ultracode: { pending: false, later: true },
+    });
+
+    // A process that starts with them leaves no dot.
+    emit([ev('processStarted', {}, { kind: { type: 'processStarted' } })]);
+    expect(marks()).toEqual({ level: none, ultracode: none });
   });
 });
 

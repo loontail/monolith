@@ -13,7 +13,7 @@
   import { ArrowUp, Stop } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
-  import { chipView } from '$lib/stores/options.svelte';
+  import { chipView, effortMarks } from '$lib/stores/options.svelte';
   import { chatCommands, stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
   import type { EffortSettings } from '$lib/runtime/types';
   import BypassDialog from '../bypass/BypassDialog.svelte';
@@ -107,15 +107,12 @@
   let later = $derived(session.parts.options.nextStart);
   let picking = $derived(!sessions.available || session.pending !== null);
   /**
-   * The effort and Ultracode go to the CLI together: the plate the last of them was picked on has
+   * The effort and Ultracode go to the CLI together: each plate whose value the pick changed has
    * the spinner and the dot.
    */
-  let effortFrom = $state<'level' | 'ultracode'>('level');
-  let effortPending = $derived(view.pending === 'effort');
-  let effortLater = $derived('effort' in later);
+  let marks = $derived(effortMarks(session.parts.options));
 
-  function pickEffort(settings: EffortSettings, from: 'level' | 'ultracode'): void {
-    effortFrom = from;
+  function pickEffort(settings: EffortSettings): void {
     void sessions.applySettings(session.id, settings);
   }
   let fableAsk = $derived(session.parts.options.fableAsk);
@@ -155,9 +152,9 @@
       model={view.model}
       reported={session.init?.model ?? null}
       running={view.runningModel}
-      pending={view.pending === 'model' || (effortPending && effortFrom === 'level')}
+      pending={view.pending === 'model' || marks.level.pending}
       waiting={view.pending !== null}
-      later={'model' in later || (effortLater && effortFrom === 'level')}
+      later={'model' in later || marks.level.later}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
       disabled={picking}
@@ -165,7 +162,7 @@
       ultracode={view.ultracode}
       effective={session.effective}
       onpick={(model) => sessions.options.pickModel(session.id, model, catalog)}
-      onpickEffort={(effort) => pickEffort({ effort, ultracode: view.ultracode }, 'level')}
+      onpickEffort={(effort) => pickEffort({ effort, ultracode: view.ultracode })}
       onretry={() => profileId && void sessions.loadProfileModels(profileId)}
     />
     <PermissionMenu
@@ -185,10 +182,10 @@
       ultracode={view.ultracode}
       effective={session.effective}
       tools={session.init ? session.init.tools : null}
-      pending={effortPending && effortFrom === 'ultracode'}
-      later={effortLater && effortFrom === 'ultracode'}
+      pending={marks.ultracode.pending}
+      later={marks.ultracode.later}
       disabled={picking}
-      onpick={(settings) => pickEffort(settings, 'ultracode')}
+      onpick={pickEffort}
     />
   {/snippet}
   {#snippet aside()}
