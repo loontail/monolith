@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The rows of a profile menu: it only picks. Rich, 322
-  // wide, with the name and e-mail under each profile; compact, 230 wide, with the label alone, and a
-  // second line only where the current one is not as written. The current row has the check;
+  // The rows of a profile menu: it only picks, each row with its ring of 24. Rich, 322 wide, with the
+  // name and e-mail under each profile; compact, 230 wide, with the label alone, and a second line
+  // only where the current one is not as written. The current row has the check;
   // picking it again writes it again. `own` ends the list with Git's own settings.
   import { Menu } from '$lib/components/ui';
   import type { MenuRow } from '$lib/git-profiles/model';
@@ -33,7 +33,7 @@
       onselect={() => onpick(row.value)}
     >
       {#snippet leading()}
-        <GitProfileMark letters={row.letters} color={row.color} size={form === 'rich' ? 28 : 24} />
+        <GitProfileMark letters={row.letters} color={row.color} size={24} />
       {/snippet}
       {row.label}
     </Menu.Pick>
