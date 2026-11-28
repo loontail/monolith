@@ -452,9 +452,9 @@
 
   // ---- Operations ----
 
-  /** Open tabs (and their buffers) follow a rename or move, in every mode. */
+  /** Open tabs (and their buffers) follow a rename or move, in every mode and every chat's tabs. */
   function followMove(from: string, to: string): void {
-    for (const tab of [...layout.tabs]) {
+    for (const tab of [...layout.allTabs]) {
       if (tab.kind !== 'file' || !tab.target || tab.target.base.toLowerCase() !== root.path.toLowerCase())
         continue;
       const moved = movedPath(tab.target.path, from, to);
@@ -546,9 +546,9 @@
       notices.push('error', errorText(r.error.code));
       return;
     }
-    // Clean tabs of what went close; a tab with unsaved edits stays (its strip says the file is
-    // gone, and a save writes it again).
-    const close = layout.tabs
+    // Clean tabs of what went close, in every chat's tabs; a tab with unsaved edits stays (its strip
+    // says the file is gone, and a save writes it again).
+    const close = layout.allTabs
       .filter(
         (tab) =>
           tab.kind === 'file' &&

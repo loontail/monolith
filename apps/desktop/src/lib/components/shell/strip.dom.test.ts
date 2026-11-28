@@ -249,11 +249,18 @@ describe('the temporary tab', () => {
     await click(tab('inbox').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], 'chat']);
     layout.showInbox();
-    layout.showNew();
     await settle();
-    expect(ids()).toEqual(['chat', 'git:p1', A, 'new']);
     await click(tab(A));
     expect(ids()).toEqual(['chat', 'git:p1', A]);
+  });
+
+  it('is not New chat, which shows its own tabs; its close mark goes back to the chat', async () => {
+    layout.activate(A);
+    layout.showNew();
+    await settle();
+    expect(ids()).toEqual(['new']);
+    await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
+    expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });
 
   it('is the first one while no chat is open, without a close mark', async () => {

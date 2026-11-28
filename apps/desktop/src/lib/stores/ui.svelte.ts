@@ -168,23 +168,33 @@ export class UiStore {
 
   // ---- Moves ----
 
-  /** The chat of the first tab. */
+  /** The chat of the tabs on screen. */
   get chatId(): SessionId | null {
     return this.#layout.chatId;
   }
 
-  /** New chat, in `projectId` when given. */
+  /** New chat with its own tabs, in `projectId` when given. */
   newChat(projectId?: ProjectId | null): void {
     if (projectId) this.composerProjectId = projectId;
     this.#layout.showNew();
   }
 
+  /** A chat with its own tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
     this.#layout.showChat(id, projectId);
-    if (!this.expanded.has(projectId)) {
-      this.expanded.add(projectId);
-      saveIds(EXPANDED_KEY, this.expanded);
-    }
+    this.#expand(projectId);
+  }
+
+  /** The chat New chat started: what was opened in New chat is its own from here on. */
+  chatStarted(id: SessionId, projectId: ProjectId): void {
+    this.#layout.startChat(id, projectId);
+    this.#expand(projectId);
+  }
+
+  #expand(projectId: ProjectId): void {
+    if (this.expanded.has(projectId)) return;
+    this.expanded.add(projectId);
+    saveIds(EXPANDED_KEY, this.expanded);
   }
 
   /** The Inbox, whatever is on screen. */

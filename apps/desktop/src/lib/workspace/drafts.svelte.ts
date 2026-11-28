@@ -39,7 +39,7 @@ export const DRAFT_MS = 500;
 export type DraftTab = Omit<TabRef, 'projectId'> & { projectId?: ProjectId | null };
 
 export interface DraftsDeps {
-  /** The tabs of the strip. */
+  /** The opened tabs of every chat's set. */
   tabs(): readonly TabRef[];
   /** Opens a tab without switching to it. */
   open(tab: DraftTab): void;

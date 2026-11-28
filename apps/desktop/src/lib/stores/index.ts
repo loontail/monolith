@@ -319,7 +319,7 @@ export const chatActions = new ChatActionsStore({
   openChatId: () => ui.chatId,
   leave: (id, projectId) => {
     if (projectId) ui.composerProjectId = projectId;
-    layout.dropChat(id);
+    layout.leaveChat(id);
   },
   notify: (kind, text, options) => notices.push(kind, text, options),
   dismissNotice: (id) => notices.dismiss(id),

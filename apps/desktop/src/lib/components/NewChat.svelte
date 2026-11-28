@@ -158,7 +158,7 @@
   function start(): void {
     if (!canSend || !project || !profile) return;
     const id = project.id;
-    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.openChat(chat, id)));
+    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.chatStarted(chat, id)));
   }
 
   // ---- A missing folder ----
