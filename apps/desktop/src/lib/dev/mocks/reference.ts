@@ -614,7 +614,8 @@ export function refOutput(world: MockWorld, taskId: string): TaskOutputView | nu
   };
 }
 
-// ---- A workflow in "Nightly audit" (flag `ref-workflow`; ended with `ref-workflow-done`) ----
+// ---- A workflow in "Nightly audit" (flag `ref-workflow`; ended with `ref-workflow-done`; without
+// phases with `ref-workflow-flat`) ----
 
 const AUDIT_CALL = 'audit-workflow';
 const AUDIT_ID = 'ref_audit';
@@ -638,13 +639,20 @@ const AUDIT_SCRIPT = `export const meta = {
 
 phase('Collect the accounts')
 `;
+/** The same run from a script that names no phase: only its agents are counted. */
+const AUDIT_FLAT_SCRIPT = `export const meta = {
+  name: 'ledger-audit',
+  description: 'Compare every account with its entries and list what does not add up',
+}
+`;
+const AUDIT_FLAT_NOW = { total: 7, queued: 1, running: 2, done: 4, failed: 0, stopped: 0, skipped: 0 };
 
-function auditWorkflow(s: Script, done: boolean): void {
+function auditWorkflow(s: Script, done: boolean, flat: boolean): void {
   s.add('toolCallStarted', {
     toolUseId: AUDIT_CALL,
     name: 'Workflow',
     kind: 'workflow',
-    input: { script: AUDIT_SCRIPT },
+    input: { script: flat ? AUDIT_FLAT_SCRIPT : AUDIT_SCRIPT },
     parentToolUseId: null,
     mcpServer: null,
   });
@@ -1280,7 +1288,8 @@ function histories(world: MockWorld): void {
   nightly.text('Comparing every account with its entries.');
   responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
-  if (world.flags.has('ref-workflow')) auditWorkflow(nightly, world.flags.has('ref-workflow-done'));
+  if (world.flags.has('ref-workflow'))
+    auditWorkflow(nightly, world.flags.has('ref-workflow-done'), world.flags.has('ref-workflow-flat'));
   endNow(world, audit, nightly);
 }
 
@@ -1378,6 +1387,7 @@ export const reference: MockArea = {
       'with ref: "Nightly audit" runs a workflow in the background, in the second of its three phases',
     'ref-workflow-done':
       'with ref-workflow: the workflow completed, each phase done with its agents and time',
+    'ref-workflow-flat': 'with ref-workflow: its script names no phase; only its agents are counted',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
@@ -1411,7 +1421,9 @@ export const reference: MockArea = {
           lastTool: null,
           description: null,
           summary: null,
-          workflow: workflowRows(AUDIT_NOW, Date.now() - 27_000),
+          workflow: world.flags.has('ref-workflow-flat')
+            ? { phases: [], agents: AUDIT_FLAT_NOW }
+            : workflowRows(AUDIT_NOW, Date.now() - 27_000),
         },
         { transient: true },
       );

@@ -79,6 +79,7 @@ const AT = {
   workflow: 'ref,ref-workflow,open:audit,agent:ref_audit',
   workflowDone: 'ref,ref-workflow,ref-workflow-done,open:audit,agent:ref_audit',
   workflowList: 'ref,ref-workflow,open:audit,panel:agents',
+  workflowFlat: 'ref,ref-workflow,ref-workflow-flat,open:audit,panel:agents',
   empty: 'ref,open:done,tabs:git=atlas+chat,panel:agents',
   loading: 'ref,attach-slow,open:working,panel:agents',
   error: 'ref,attach-failed,open:working,panel:agents',
@@ -153,6 +154,14 @@ export const scenes = {
     await row.waitFor();
     await page.waitForFunction(
       (at) => document.querySelector(at)?.textContent?.includes('Compare the entries · 2/3'),
+      `${PANEL} [data-agent-row="ref_audit"]`,
+    );
+    await pause(page, 400);
+  }),
+  // A workflow whose script names no phase: its row counts its agents.
+  ...both('agents-workflow-flat', AT.workflowFlat, async (page) => {
+    await page.waitForFunction(
+      (at) => document.querySelector(at)?.textContent?.includes('4/7 agents'),
       `${PANEL} [data-agent-row="ref_audit"]`,
     );
     await pause(page, 400);

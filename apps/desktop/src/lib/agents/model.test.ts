@@ -484,6 +484,7 @@ describe('what an agent does now', () => {
     phases: [],
     morePhases: 0,
     phase: null,
+    runAgents: null,
     item: null,
     parent: null,
     children: [],
@@ -826,10 +827,10 @@ phase('Clean')`;
       summary: null,
       workflow,
     });
-  const launch = () => [
+  const launch = (script = SCRIPT) => [
     ev('processStarted', { pid: 1, perTaskStopAffordance: true }),
     ev('userPrompt', { text: 'strip the docs references' }),
-    ev('toolCallStarted', { toolUseId: 'wf', name: 'Workflow', kind: 'workflow', input: { script: SCRIPT } }),
+    ev('toolCallStarted', { toolUseId: 'wf', name: 'Workflow', kind: 'workflow', input: { script } }),
     ev('taskStarted', {
       taskId: 'w1',
       runId: 'wf_1',
@@ -878,6 +879,30 @@ phase('Clean')`;
     }).body;
     expect(textOf(html)).toContain('Strip documentation references from code comments Review · 2/5');
     expect(html).not.toContain('clean:12');
+  });
+
+  it('without phases says how many of its agents finished', async () => {
+    // A script with neither meta phases nor phase() calls: its agents name no phase.
+    const { session, emit } = await opened(launch(`export const meta = { name: 'strip-docs' }`));
+    const wf = () => agentsView(session).find('w1') as AgentNode;
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('Starting');
+    emit([
+      progress(
+        {
+          phases: [],
+          agents: { total: 8, queued: 2, running: 3, done: 2, failed: 0, stopped: 0, skipped: 1 },
+        },
+        'clean:6',
+      ),
+    ]);
+    expect(wf().phases).toEqual([]);
+    expect(wf().phase).toBeNull();
+    expect(nowText(nowLine(wf(), agentsView(session)), t)).toBe('3/8 agents');
+    const html = render(AgentList, {
+      props: { view: agentsView(session), marked: new Set<string>(), onopen: () => {} },
+    }).body;
+    expect(textOf(html)).toContain('Strip documentation references from code comments 3/8 agents');
+    expect(html).not.toContain('clean:6');
   });
 
   it('keeps its phases with its end: all done once it completed', async () => {

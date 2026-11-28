@@ -10,7 +10,7 @@
 
 import { MAX_PHASES, workflowPlan } from '$lib/activity/workflow';
 import { agentFacts } from '$lib/chat/cards';
-import type { LiveTask, ScheduledJob, TaskKind, WorkflowProgress } from '$lib/chat/events';
+import type { LiveTask, ScheduledJob, TaskKind, WorkflowAgents, WorkflowProgress } from '$lib/chat/events';
 import { MOVABLE_TOOLS } from '$lib/chat/live';
 import { isPage } from '$lib/chat/steps';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
@@ -27,7 +27,7 @@ import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { agentTokens, type AgentUsage } from '$lib/usage/tokens';
-import { currentPhase, workflowPhases, type CurrentPhase, type PhaseRow } from './phases';
+import { currentPhase, finishedAgents, workflowPhases, type CurrentPhase, type PhaseRow } from './phases';
 
 /** Finished shows the last 50, then "Show all". */
 export const FINISHED_MAX = 50;
@@ -98,6 +98,8 @@ export interface AgentNode {
   morePhases: number;
   /** The phase a working workflow is in, when its progress says. */
   phase: CurrentPhase | null;
+  /** A workflow's agents of all its phases (and of none), when its progress says. */
+  runAgents: WorkflowAgents | null;
   /** Its call in the chat (a subagent, a workflow's call): what ran under it are its steps. */
   item: SubagentItem | ToolItem | null;
   /** Who started it; null: the chat. */
@@ -225,19 +227,13 @@ function inputOf(item: ChatItem | undefined): Obj | null {
   return item && (item.kind === 'tool' || item.kind === 'subagent') ? obj(item.input) : null;
 }
 
-/** What is not a workflow has no phases. */
-const noPhases = (): Pick<AgentNode, 'phases' | 'morePhases' | 'phase'> => ({
-  phases: [],
-  morePhases: 0,
-  phase: null,
-});
+type WorkflowFacts = Pick<AgentNode, 'phases' | 'morePhases' | 'phase' | 'runAgents'>;
 
-/** A workflow's phases: its progress's, else its plan's, and the one it is in. */
-function phasesOf(
-  input: Value,
-  progress: WorkflowProgress | null,
-  state: AgentState,
-): Pick<AgentNode, 'phases' | 'morePhases' | 'phase'> {
+/** What is not a workflow has no phases. */
+const noPhases = (): WorkflowFacts => ({ phases: [], morePhases: 0, phase: null, runAgents: null });
+
+/** A workflow's phases: its progress's, else its plan's, the one it is in, and all its agents. */
+function phasesOf(input: Value, progress: WorkflowProgress | null, state: AgentState): WorkflowFacts {
   const plan = workflowPlan(input ?? undefined);
   const all = workflowPhases(plan.phases, progress, state);
   const planned = !progress || progress.phases.length === 0;
@@ -245,6 +241,7 @@ function phasesOf(
     phases: all.slice(0, MAX_PHASES),
     morePhases: planned ? plan.morePhases : Math.max(0, all.length - MAX_PHASES),
     phase: currentPhase(all, state),
+    runAgents: progress?.agents ?? null,
   };
 }
 
@@ -636,6 +633,7 @@ export type NowLine =
   | { kind: 'waitingFor'; title: string }
   | { kind: 'waitingForMany'; count: number }
   | { kind: 'phase'; title: string; at: number; total: number }
+  | { kind: 'workflowAgents'; finished: number; total: number }
   | { kind: 'call'; item: ToolItem }
   | { kind: 'thinking' }
   | { kind: 'writing' }
@@ -644,9 +642,9 @@ export type NowLine =
 
 /**
  * What a working agent does now: stopping; waiting for the user; waiting out an API error; the
- * phase a workflow is in; waiting for the agents its last calls started; its last call (it stays
- * until the next one starts, so fast reads do not flicker); thinking; writing; the tool its
- * progress named; starting.
+ * phase a workflow is in, or how many of its agents finished when it has no phases; waiting for
+ * the agents its last calls started; its last call (it stays until the next one starts, so fast
+ * reads do not flicker); thinking; writing; the tool its progress named; starting.
  */
 export function nowLine(node: AgentNode, view: Pick<AgentsView, 'find'>): NowLine {
   if (node.stopping) return { kind: 'stopping' };
@@ -654,6 +652,8 @@ export function nowLine(node: AgentNode, view: Pick<AgentsView, 'find'>): NowLin
   if (node.retrying) return { kind: 'retrying' };
   if (node.phase)
     return { kind: 'phase', title: node.phase.title, at: node.phase.at, total: node.phase.total };
+  if (node.runAgents && node.runAgents.total > 0)
+    return { kind: 'workflowAgents', finished: finishedAgents(node.runAgents), total: node.runAgents.total };
   const children = node.item?.children ?? [];
   // The agents its last calls started, while they work.
   const started: string[] = [];

@@ -1,9 +1,9 @@
 // What the Agents panel says of an agent, a command and a schedule:
 // what an agent does now in plain words ("Reading lifecycle.rs",
-// "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · 2/5"), how it stands
-// once it ended, what a workflow's phase holds ("3/8 agents", "8 agents · 1:12"), and what a
-// schedule is called; and what a waiting chat asks, the Inbox's line 1. Words of the model
-// and of tools are text, never markup.
+// "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · 2/5" or, one without
+// phases, "3/8 agents"), how it stands once it ended, what a workflow's phase holds ("3/8 agents",
+// "8 agents · 1:12"), and what a schedule is called; and what a waiting chat asks, the Inbox's
+// line 1. Words of the model and of tools are text, never markup.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import { scheduleWords } from '$lib/activity/schedule';
@@ -40,6 +40,8 @@ export function nowText(line: NowLine, t: T): string {
       return t('agents.now.waitingForMany', { count: line.count });
     case 'phase':
       return t('agents.now.phase', { phase: line.title, at: line.at, total: line.total });
+    case 'workflowAgents':
+      return t('agents.phase.progress', { finished: line.finished, total: line.total });
     case 'call': {
       const words = callWords(line.item);
       return t(`agents.now.${words.word}`, { target: words.target });
