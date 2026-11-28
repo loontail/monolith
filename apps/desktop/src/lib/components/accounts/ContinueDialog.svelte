@@ -1,16 +1,19 @@
 <script lang="ts">
-  // "Continue in <account>": from which account to
-  // which, what the move means for the conversation, then the user's Continue. Nothing is launched or
+  // "Continue in <account>": two cards, the account the
+  // chat is in now and the one it continues in (plan and e-mail where they are known), what the move
+  // means for the conversation (what needs care on an amber plaque, the rest in grey lines), then the
+  // user's button, which names the account. Nothing is launched or
   // sent: the chat changes its account in place and the user's next message goes on there. A refusal
   // stays here with its reason and the one thing to do about it. A chat that has said nothing moves
   // without it (`continuing.quiet`); only its refusal shows here. "From" is where the continue starts:
-  // a pending move's source, which the core takes back first (the preview names it).
+  // a pending move's source, which the core takes back first (the preview names it). Its card says
+  // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, Dialog, Skeleton } from '$lib/components/ui';
-  import { ArrowRight } from '$lib/components/ui/icons';
+  import { Button, Dialog, fullText, IconBadge, Skeleton } from '$lib/components/ui';
+  import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
-  import { accounts, continuing, sessions, ui } from '$lib/stores';
+  import { accounts, app, continuing, sessions, ui } from '$lib/stores';
   import AccountMark from './AccountMark.svelte';
 
   const t = i18n.t;
@@ -22,6 +25,10 @@
     accounts.view(continuing.preview?.from ?? (asked ? continuing.sourceOf(asked.chat) : null) ?? undefined),
   );
   let to = $derived(accounts.view(asked?.target));
+  /** The chat is in the account it continues from: not so after a move that waits for its answer. */
+  let fromNow = $derived(
+    from !== undefined && asked !== null && app.chat(asked.chat)?.session.profileId === from.profile.id,
+  );
   let preview = $derived(continuing.preview);
   let block = $derived(continuing.refused);
   let working = $derived(continuing.step === 'working');
@@ -43,10 +50,25 @@
     'intoOrganization',
     'otherOrganization',
   ]);
+  /** What needs care first, on its plaque; the rest under it. */
   let lines = $derived(
-    (preview?.allowed ? preview.warnings : []).map((w) => ({ key: w, text: words(w), amber: AMBER.has(w) })),
+    (preview?.allowed ? preview.warnings : [])
+      .map((w) => ({ key: w, text: words(w), amber: AMBER.has(w) }))
+      .sort((a, b) => Number(b.amber) - Number(a.amber)),
   );
   let amber = $derived(lines.some((l) => l.amber));
+
+  /** The title of an amber plaque; its line stands under it. */
+  function heading(w: ContinueWarning): string {
+    switch (w) {
+      case 'toPersonal':
+        return t('continue.head.toPersonal');
+      case 'intoOrganization':
+        return t('continue.head.intoOrganization');
+      default:
+        return t('continue.head.otherOrganization');
+    }
+  }
 
   function words(w: ContinueWarning): string {
     switch (w) {
@@ -169,13 +191,24 @@
   });
 </script>
 
-<!-- `words`: the source keeps its own width up to 45 %, so a long target is cut first. -->
-{#snippet side(view: ProfileView, words: string)}
-  <AccountMark account={view} size={34} />
-  <span class={['grid', words]}>
-    <span class="truncate">{view.profile.label}</span>
-    {#if view.plan}<span class="truncate text-muted">{view.plan.label}</span>{/if}
-  </span>
+{#snippet side(view: ProfileView, which: 'from' | 'to')}
+  {@const about = [view.plan?.label, view.email].filter((part) => part).join(' · ')}
+  <div
+    class={[
+      'grid min-w-0 justify-items-center gap-0.5 rounded-md border px-3 pt-3 pb-3.5 text-center leading-snug',
+      which === 'to' ? 'border-line-strong bg-selected' : 'border-line',
+    ]}
+    data-continue-side={which}
+  >
+    <span class="text-caption text-faint">
+      {which === 'to' ? t('continue.to') : fromNow ? t('continue.now') : t('continue.from')}
+    </span>
+    <span class="mt-1 mb-1.5 flex"><AccountMark account={view} size={34} /></span>
+    <span class="max-w-full truncate font-semibold" use:fullText data-continue-name>
+      {view.profile.label}
+    </span>
+    {#if about}<span class="max-w-full truncate text-label text-muted" use:fullText>{about}</span>{/if}
+  </div>
 {/snippet}
 
 <Dialog
@@ -188,22 +221,39 @@
   data-continue-dialog={asked?.target}
 >
   {#if from && to}
-    <div
-      class="flex items-center gap-[13px] rounded-md border border-line px-4 py-[13px] leading-snug"
-      data-continue-move
-    >
-      {@render side(from, 'max-w-[45%] min-w-0 shrink-0')}
-      <ArrowRight size={20} class="mx-2.5 shrink-0 text-muted" />
-      {@render side(to, 'min-w-0')}
+    <div class="grid grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-center gap-2" data-continue-move>
+      {@render side(from, 'from')}
+      <IconBadge icon={ArrowRight} class="justify-self-center" data-continue-arrow />
+      {@render side(to, 'to')}
     </div>
   {/if}
   {#if !ready}
     <Skeleton lines={2} label={t('continue.title', { account: to?.profile.label ?? '' })} />
   {:else}
     {#if lines.length > 0}
-      <ul class="m-0 grid list-disc gap-[5px] pl-[18px]" data-continue-lines>
+      <ul class="m-0 grid list-none gap-2.5 p-0" data-continue-lines>
         {#each lines as line (line.key)}
-          <li class={line.amber ? 'text-attention' : undefined} data-continue-line={line.key}>{line.text}</li>
+          {#if line.amber}
+            <li
+              class="flex items-start gap-[11px] rounded-md border border-attention/35 bg-attention-fill/8 px-3.5 py-[11px]"
+              data-continue-line={line.key}
+            >
+              <TriangleAlert size={16} class="mt-0.5 shrink-0 text-attention" />
+              <span class="grid min-w-0 leading-snug">
+                <span class="font-medium text-attention">{heading(line.key)}</span>
+                <span class="text-label text-muted">{line.text}</span>
+              </span>
+            </li>
+          {:else}
+            <li class="flex items-start gap-[11px] px-3.5 text-muted" data-continue-line={line.key}>
+              {#if line.key === 'resent'}
+                <RefreshCw size={14} class="mt-[3px] shrink-0" />
+              {:else}
+                <Info size={14} class="mt-[3px] shrink-0" />
+              {/if}
+              <span class="min-w-0">{line.text}</span>
+            </li>
+          {/if}
         {/each}
       </ul>
     {/if}
@@ -231,9 +281,12 @@
         busy={working}
         disabled={!ready || !preview?.allowed}
         onclick={() => void continuing.confirm()}
+        class="max-w-[320px]"
         data-continue-yes
       >
-        {working ? t('continue.working') : t('continue.continue')}
+        <span class="min-w-0 truncate">
+          {working ? t('continue.working') : t('continue.title', { account: to?.profile.label ?? '' })}
+        </span>
       </Button>
     {/if}
   {/snippet}

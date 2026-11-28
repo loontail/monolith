@@ -452,7 +452,9 @@ fn verdict(profile: &Profile, check: &SignInCheck, enforced: bool) -> Verdict {
 }
 
 /// Stores the account (blocking): its row, its state, its plan and its sign in one transaction;
-/// then it is no link any more.
+/// then it is no link any more. What the check said of the account (its e-mail, its organization)
+/// is kept in memory as a check of its own sign-in keeps it (profiles.rs), so that its page has it
+/// without asking the CLI again.
 fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, glyph: Option<String>) -> Result<(), CommandError> {
     let at = now();
     let state = ProfileState {
@@ -468,6 +470,7 @@ fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, glyph: Option<Str
         settings.push((accounts::meta_key(&profile.id), serde_json::to_value(&meta).map_err(json)?));
     }
     rt.db()?.insert_profile(profile, &settings)?;
+    rt.adapter.account_facts().record(&profile.id, check.facts.clone());
     if let Err(e) = rt.adapter.clear_link_marker(&profile.id) {
         // The next start finds an account with a marker, and takes the marker away.
         tracing::warn!(profile = %profile.id, error = %e, "the link's marker stays until the next start");

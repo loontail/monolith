@@ -274,6 +274,19 @@ describe('R1-R5: where an account can change (source scan)', () => {
     expect(menu).not.toMatch(/limits\.(state|of)\(/u);
   });
 
+  it('R3: the card at the head of a chat’s menu shows its own account’s figures alone, and acts on none', () => {
+    const card = (SOURCES['components/accounts/AccountCard.svelte'] ?? '')
+      .split(/\r?\n/u)
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join(' ');
+    expect(card.match(/limits\.\w+\([^)]*\)/gu)).toEqual(['limits.of(view.profile.id)']);
+    expect(card).not.toMatch(/accounts\.|continuing\.|linkAccount|signInAgain|link\./u);
+    // The menu gives it the chat's own account, and no other's figures stand in the menu.
+    const menu = SOURCES['components/accounts/AccountMenu.svelte'] ?? '';
+    expect(menu.match(/<AccountCard [^>]*\/>/gu)).toEqual(['<AccountCard view={current} />']);
+    expect(menu).not.toMatch(/ProgressBar|cardWindows|windowRows/u);
+  });
+
   it('R4: only a chat that started writes the project memory', () => {
     const writers = Object.entries(CORE)
       .filter(([, text]) => /remember_project\(/u.test(text))

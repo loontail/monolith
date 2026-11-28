@@ -3,7 +3,8 @@
 //! A pin records what a profile's login looked like when the user signed in: the
 //! `authMethod`, the reported configuration folder, the organization id and a salted
 //! SHA-256 of the account e-mail, when `claude auth status` reports them. The raw e-mail
-//! is never stored: it is hashed the moment it is parsed. "The same account" means the
+//! is never stored: the pin has its hash (the account's page shows it from memory,
+//! [`crate::facts`]). "The same account" means the
 //! same organization id and the same e-mail hash; when either is missing,
 //! two profiles cannot be compared.
 //!
@@ -16,6 +17,7 @@ use monolith_core::{AuthStatus, IdentityPin, Timestamp};
 use sha2::{Digest, Sha256};
 
 use crate::auth::AuthReport;
+use crate::facts::AccountFacts;
 
 /// Lowercase hex of SHA-256(`salt` ":" `email` trimmed and lowercased). The salt is a
 /// per-installation random value the caller keeps (the desktop stores it in its settings).
@@ -43,8 +45,14 @@ pub struct ObservedIdentity {
 impl ObservedIdentity {
     /// Hashes the report's e-mail (if any) with `salt` and drops the raw value.
     pub fn from_report(report: AuthReport, salt: &str) -> ObservedIdentity {
+        ObservedIdentity::with_facts(report, salt).0
+    }
+
+    /// [`ObservedIdentity::from_report`], and what the report says of the account to show it.
+    pub fn with_facts(report: AuthReport, salt: &str) -> (ObservedIdentity, AccountFacts) {
+        let facts = AccountFacts::of(&report);
         let email_hash = report.email.as_ref().map(|e| email_hash(salt, e.expose()));
-        ObservedIdentity { status: report.status, email_hash }
+        (ObservedIdentity { status: report.status, email_hash }, facts)
     }
 
     /// A new pin from this observation. Call only after the identity check passed.

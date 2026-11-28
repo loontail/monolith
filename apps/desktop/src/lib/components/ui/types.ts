@@ -77,6 +77,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** The keys that do the same, after the label: "Ctrl Enter". */
   hint?: string;
   full?: boolean;
+  /** Round, for a `leading` round mark (the account of a chat's header). */
+  pill?: boolean;
   /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
   steady?: boolean;
 }
@@ -212,6 +214,8 @@ export interface GlyphTilesProps extends Root {
   items: readonly { value: string; label: string }[];
   /** A sign as it looks on the mark it is for. */
   mark: Snippet<[glyph: string]>;
+  /** The marks are circles (AI accounts): the ring of the chosen one is round too. */
+  round?: boolean;
   onchange?: (value: string) => void;
 }
 
@@ -413,6 +417,12 @@ export interface HostBadgeProps extends Root {
   label?: string;
 }
 
+export interface IconBadgeProps extends Root {
+  icon: IconComponent;
+  /** What it means, where the words around it do not say it; else it is not read out. */
+  label?: string;
+}
+
 export interface CountBadgeProps extends Root {
   value: number;
   label: string;
@@ -449,6 +459,8 @@ export interface ProgressBarProps extends Root {
   /** When not given: `muted`, and `attention` from 80. */
   tone?: 'muted' | 'attention';
   width?: 46 | 110 | 120 | 'full';
+  /** What it stands on: on a selected ground (the card at a menu's head) it is thinner, its track the window's ground. */
+  on?: 'card' | 'selected';
   label: string;
 }
 
@@ -613,6 +625,27 @@ export interface MenuAddProps {
   onselect: () => void;
   children: Snippet;
 }
+
+interface MenuCardLook {
+  /** The picture and the lines beside it. */
+  head: Snippet;
+  /** What stands under them. */
+  children?: Snippet;
+  [key: `data-${string}`]: unknown;
+}
+
+/** Where a card leads, or (all three left out) nowhere: it only shows. */
+export type MenuCardLead =
+  | {
+      /** Where choosing it goes: "Account settings". */
+      label: string;
+      /** Its sign, in the corner. */
+      icon: IconComponent;
+      onselect: () => void;
+    }
+  | { label?: undefined; icon?: undefined; onselect?: undefined };
+
+export type MenuCardProps = MenuCardLook & MenuCardLead;
 
 export interface MenuEmptyProps {
   /** "Nothing to choose" */
@@ -981,6 +1014,8 @@ export interface KeyValueRowProps extends Plain {
   value?: string;
   mono?: boolean;
   tone?: Tone;
+  /** `settings`: a row of a card in Settings, as high and as wide as a `SettingRow`. */
+  density?: 'panel' | 'settings';
   children?: Snippet;
 }
 

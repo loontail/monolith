@@ -13,6 +13,7 @@
     label,
     items,
     mark,
+    round = false,
     onchange,
     class: className,
     ...rest
@@ -39,7 +40,8 @@
           aria-label={item.label}
           {...tipProps({ text: item.label })}
           class={cn(
-            'grid size-[34px] shrink-0 place-items-center rounded-lg border-2 transition-colors',
+            'grid size-[34px] shrink-0 place-items-center border-2 transition-colors',
+            round ? 'rounded-full' : 'rounded-lg',
             item.value === value
               ? 'border-fg forced-colors:border-[Highlight]'
               : 'border-transparent over:border-line-strong',

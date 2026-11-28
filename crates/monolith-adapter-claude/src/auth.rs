@@ -59,13 +59,14 @@ pub fn auth_status_held(
     auth_report_held(runner, exe, env, cwd, timeout, hold).map(|r| r.status)
 }
 
-/// The account e-mail as `auth status` reported it. It is kept only long enough to hash
-/// it for the identity pin and is never stored, logged or shown; `Debug` is
-/// redacted and there is no `Display` or `Serialize`.
+/// The account e-mail as `auth status` reported it: hashed for the identity pin, and shown on
+/// the account's page while the app runs ([`crate::facts`]). It is never stored or logged;
+/// `Debug` is redacted and there is no `Display` or `Serialize`.
+#[derive(Clone, PartialEq, Eq)]
 pub struct AccountEmail(String);
 
 impl AccountEmail {
-    /// For hashing only ([`crate::identity::email_hash`]).
+    /// For the hash ([`crate::identity::email_hash`]) and the account's facts.
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -77,12 +78,23 @@ impl fmt::Debug for AccountEmail {
     }
 }
 
-/// `auth status` with the account e-mail, when the CLI reports one (the field name is
-/// pending a CLI check).
-#[derive(Debug)]
+/// `auth status` with the account e-mail and the organization's name, when the CLI reports
+/// them (the field names are pending a CLI check). Its `Debug` prints neither.
 pub struct AuthReport {
     pub status: AuthStatus,
     pub email: Option<AccountEmail>,
+    /// As reported, untrimmed: [`crate::facts::AccountFacts::of`] decides whether it is shown.
+    pub organization_name: Option<String>,
+}
+
+impl fmt::Debug for AuthReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthReport")
+            .field("status", &self.status)
+            .field("email", &self.email)
+            .field("organization_name", &self.organization_name.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 /// [`auth_status`] plus the reported e-mail (for the identity pin only).
@@ -123,7 +135,8 @@ pub fn auth_report_held(
 
 /// [`parse_auth_status`] plus the e-mail: `email`, `emailAddress`, `accountEmail` or
 /// `userEmail` at the top level or inside an `account` or `user` object. Only a value
-/// with an `@` counts.
+/// with an `@` counts. The organization's name: `organizationName` or `orgName`, or the `name` of
+/// an `organization` object (a plain `organization` string is its id).
 pub fn parse_auth_report(stdout: &str, exit_code: Option<i32>) -> Result<AuthReport, AuthError> {
     let status = parse_auth_status(stdout, exit_code)?;
     let value = first_json_object(stdout).ok_or(AuthError::Unparseable(exit_code))?;
@@ -135,7 +148,12 @@ pub fn parse_auth_report(stdout: &str, exit_code: Option<i32>) -> Result<AuthRep
         .or_else(|| ["account", "user"].iter().find_map(|k| value.get(*k).filter(|v| v.is_object()).and_then(pick)))
         .filter(|e| e.contains('@') && e.len() <= 320)
         .map(|e| AccountEmail(e.to_string()));
-    Ok(AuthReport { status, email })
+    let organization_name = ["organizationName", "orgName"]
+        .iter()
+        .find_map(|k| value.get(*k).and_then(Value::as_str))
+        .or_else(|| value.get("organization").filter(|o| o.is_object()).and_then(|o| o.get("name")?.as_str()))
+        .map(str::to_string);
+    Ok(AuthReport { status, email, organization_name })
 }
 
 /// Parses `auth status` JSON output, tolerating leading non-JSON lines and unknown fields.
@@ -401,14 +419,16 @@ mod tests {
     }
 
     #[test]
-    fn the_email_is_found_but_never_printed() {
+    fn the_email_and_the_organization_are_found_but_never_printed() {
         let r = parse_auth_report(
-            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"}}",
+            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"},\"orgName\":\"Example Org\"}",
             Some(0),
         )
         .unwrap();
         assert_eq!(r.email.as_ref().map(AccountEmail::expose), Some("a@example.com"));
-        assert!(!format!("{r:?}").contains("example.com"));
+        assert_eq!(r.organization_name.as_deref(), Some("Example Org"));
+        let printed = format!("{r:?}");
+        assert!(!printed.contains("example.com") && !printed.contains("Example Org"), "{printed}");
         let r = parse_auth_report("{\"loggedIn\":true,\"email\":\"not-an-address\"}", Some(0)).unwrap();
         assert!(r.email.is_none());
         let r = parse_auth_report("{\"loggedIn\":false}", Some(1)).unwrap();

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { AccountLimits, PlanWindow } from '$lib/runtime/types';
-import { lastSeen, limitState, limitText, seenAt, windowRows } from './limits';
+import { cardWindows, limitState, limitText, seenAt, updated, windowRows } from './limits';
 
 const t = i18n.t;
 const HOUR = 3_600_000;
@@ -122,26 +122,26 @@ describe('the state of an account’s limits', () => {
 });
 
 describe('the rows of the Limits card', () => {
-  it('are listed by window, with a second line only where it matters', () => {
+  it('are listed by window, each with when it resets', () => {
     const rows = windowRows(
       of([
         w('overage', 41, { status: null, resetsAt: NOW + 9 * DAY }),
         w('seven_day_opus', 84, { resetsAt: at(26, 9) }),
         w('seven_day', 91, { resetsAt: at(27, 9) }),
         w('five_hour', 38, { resetsAt: at(24, 22, 10) }),
-        w('model_scoped', 12, { label: 'Fable' }),
-        w('seven_day_oauth_apps', 3),
+        w('model_scoped', 12, { label: 'Fable', resetsAt: null }),
+        w('seven_day_oauth_apps', 3, { resetsAt: at(24, 20) }),
       ]),
       NOW,
       t,
     );
     expect(rows.map((r) => [r.label, r.value, r.detail])).toEqual([
-      ['5 hours', '38%', null],
-      ['Week', '91%', 'Resets on Friday'],
-      ['Week, Opus', '84%', 'Resets on Thursday'],
+      ['5 hours', '38%', 'Resets at 22:10, in 2 h 40 min'],
+      ['Week', '91%', 'Resets on Friday at 09:00'],
+      ['Week, Opus', '84%', 'Resets on Thursday at 09:00'],
       ['Week, Fable', '12%', null],
-      ['Week, other apps', '3%', null],
-      ['Extra usage', '41%', null],
+      ['Week, other apps', '3%', 'Resets at 20:00, in 30 min'],
+      ['Extra usage', '41%', 'Resets on Dec 3'],
     ]);
   });
 
@@ -152,39 +152,111 @@ describe('the rows of the Limits card', () => {
         w('seven_day', null, { resetsAt: at(31, 9) }),
         w('five_hour_b', 70, { resetsAt: at(24, 18) }),
         w('seven_day_x', 99.6, { resetsAt: at(20, 9) }),
+        w('ten_hour', 10, { resetsAt: at(24, 19, 30) + 20_000 }),
       ]),
       NOW,
       t,
     );
     expect(rows.map((r) => [r.value, r.percent, r.detail])).toEqual([
-      ['100%', 100, 'Resets at 21:00'],
-      ['-', null, null],
+      ['100%', 100, 'Resets at 21:00, in 1 h 30 min'],
+      ['-', null, 'Resets on Dec 1'],
       ['-', null, 'Reset at 18:00'],
       ['-', null, 'Reset on Friday'],
+      // Under a minute is a minute.
+      ['10%', 10, 'Resets at 19:30, in 1 min'],
     ]);
     // Not all of it reads as all only when it is.
     expect(windowRows(of([w('five_hour', 99.6)]), NOW, t)[0]?.value).toBe('99%');
     expect(
       windowRows(
-        of([w('five_hour', 100, { status: 'rejected', usedPercent: null, resetsAt: at(31, 9) })]),
+        of([
+          w('five_hour', 100, { status: 'rejected', usedPercent: null, resetsAt: at(24, 21, 0) + 2 * HOUR }),
+        ]),
         NOW,
         t,
       )[0],
-    ).toMatchObject({
-      value: '100%',
-      detail: 'Resets on Dec 1',
-    });
+    ).toMatchObject({ value: '100%', detail: 'Resets at 23:00, in 3 h 30 min' });
   });
 
-  it('end with when they were seen, where they are old or one has reset', () => {
-    expect(lastSeen(of([]), NOW, t)).toBeNull();
-    expect(lastSeen(of([w('five_hour', 20, { at: NOW - 5 * HOUR })]), NOW, t)).toBeNull();
-    expect(lastSeen(of([w('five_hour', 20, { at: at(24, 12, 40) })]), NOW, t)).toBe('Last seen at 12:40');
-    expect(lastSeen(of([w('five_hour', 20, { at: at(22, 9) })]), NOW, t)).toBe('Last seen on Sunday');
-    expect(lastSeen(of([w('five_hour', 20, { resetsAt: NOW - 1, at: NOW - HOUR })]), NOW, t)).toBe(
-      'Last seen at 18:30',
+  it('count down to a reset under a day away, past midnight too', () => {
+    const late = at(24, 23, 0);
+    expect(
+      windowRows(
+        of([w('five_hour', 40, { resetsAt: at(25, 3) }), w('seven_day', 5, { resetsAt: at(25, 22) })]),
+        late,
+        t,
+      ).map((r) => r.detail),
+    ).toEqual(['Resets tomorrow at 03:00, in 4 h', 'Resets tomorrow at 22:00, in 23 h']);
+    // A day and more away: the day says it.
+    expect(windowRows(of([w('seven_day', 5, { resetsAt: at(25, 23, 30) })]), late, t)[0]?.detail).toBe(
+      'Resets on Wednesday at 23:30',
     );
+  });
+
+  it('say over them when the figures came', () => {
+    const seen = (ago: number) => updated(of([w('five_hour', 20, { at: NOW - ago })]), NOW, t);
+    expect(updated(of([]), NOW, t)).toBeNull();
+    expect(seen(20_000)).toBe('Updated just now');
+    expect(seen(4 * 60_000 + 5_000)).toBe('Updated 4 min ago');
+    expect(seen(5 * HOUR)).toBe('Updated at 14:30');
+    expect(updated(of([w('five_hour', 20, { at: at(22, 9) })]), NOW, t)).toBe('Updated on Sunday');
+    // The newest figure counts.
+    expect(
+      updated(
+        of([w('five_hour', 20, { at: NOW - 5 * HOUR }), w('seven_day', 3, { at: NOW - 60_000 })]),
+        NOW,
+        t,
+      ),
+    ).toBe('Updated 1 min ago');
     expect(seenAt(null)).toBeNull();
     expect(seenAt(of([w('a', 1, { at: 5 }), w('b', 1, { at: 9 })]))).toBe(9);
+  });
+});
+
+describe('the card of a chat’s account', () => {
+  it('shows the account’s own windows only, each with a short reset', () => {
+    const windows = cardWindows(
+      of([
+        w('seven_day', 8, { resetsAt: at(27, 9) }),
+        w('five_hour', 38, { resetsAt: at(24, 21) }),
+        w('seven_day_opus', 84, { resetsAt: at(26, 9) }),
+        w('overage', 41, { status: null }),
+        w('seven_day_oauth_apps', 3),
+      ]),
+      NOW,
+      t,
+    );
+    expect(windows.map((x) => [x.label, x.value, x.resets, x.resetsText])).toEqual([
+      ['5 hours', '38%', '21:00', 'Resets at 21:00, in 1 h 30 min'],
+      ['Week', '8%', 'Fri', 'Resets on Friday at 09:00'],
+    ]);
+    // Far, unknown, and reset since it was reported.
+    expect(
+      cardWindows(
+        of([
+          w('five_hour', 100, { status: 'rejected', resetsAt: NOW - 1 }),
+          w('seven_day', 50, { resetsAt: at(31, 9) }),
+          w('ten_hour', null, { status: 'rejected', resetsAt: null }),
+        ]),
+        NOW,
+        t,
+      ).map((x) => [x.label, x.percent, x.value, x.resets]),
+    ).toEqual([
+      ['5 hours', null, '-', null],
+      ['Week', 50, '50%', 'Dec 1'],
+      ['Ten hour', 100, '100%', null],
+    ]);
+    // A five hours' window late in the evening resets after midnight: the clock, not the day.
+    const late = at(24, 23, 0);
+    expect(
+      cardWindows(
+        of([w('five_hour', 40, { resetsAt: at(25, 3) }), w('seven_day', 5, { resetsAt: at(26, 9) })]),
+        late,
+        t,
+      ).map((x) => [x.resets, x.resetsText]),
+    ).toEqual([
+      ['03:00', 'Resets tomorrow at 03:00, in 4 h'],
+      ['Thu', 'Resets on Thursday at 09:00'],
+    ]);
   });
 });

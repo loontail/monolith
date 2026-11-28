@@ -284,6 +284,13 @@
     <SettingRow label="Where its chats may continue" value="Claude Personal" onclick={nothing} />
     <AddRow label="Add a remote" data-measure="add-row" onclick={nothing} />
   </CardList>
+  <CardList label="Account" density="settings">
+    <KeyValueRow name="Plan" value="Max" density="settings" data-measure="kv-row-settings" />
+    <KeyValueRow name="Organization" value="Atlas Labs" density="settings" />
+    <KeyValueRow name="Profile folder" value="profiles/p1" mono density="settings">
+      <IconButton label="Open the folder" icon={Folder} size="sm" />
+    </KeyValueRow>
+  </CardList>
   <CardList label="Needs you" density="page" data-measure="card-page">
     <ItemRow
       mark="needsYou"

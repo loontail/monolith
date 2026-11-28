@@ -1,6 +1,7 @@
 <script lang="ts">
-  // An AI account: a soft tile of its colour, rounded, with its first letter or the sign the user
-  // chose for it in a shade of that colour. The colour is data and the same in both themes
+  // An AI account: a soft circle of its colour with its first letter or the sign the user chose for
+  // it in a shade of that colour. A Git profile is a ring, a browser profile a tab: the kinds of
+  // profile differ by shape (`BrowserProfileMark`). The colour is data and the same in both themes
   // (`softMark` gives each theme's tint and shade; only #rrggbb reaches the style). The letter is
   // drawn, not text, so a menu's type-ahead finds a row by its name.
   import { softMark } from '$lib/identity';
@@ -19,13 +20,12 @@
   {...named(label)}
   {...rest}
   class={cn(
-    'identity-soft inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
+    'identity-soft inline-grid shrink-0 place-items-center rounded-full leading-none font-semibold select-none',
     !Icon && 'before:content-[attr(data-letters)]',
     className,
   )}
   style:width="{size}px"
   style:height="{size}px"
-  style:border-radius="{Math.round(size * 0.3)}px"
   style:font-size="{size >= 44 ? 18 : size >= 34 ? 14 : 12}px"
   style:--mark-dark={mark.dark.ground}
   style:--mark-ink-dark={mark.dark.ink}

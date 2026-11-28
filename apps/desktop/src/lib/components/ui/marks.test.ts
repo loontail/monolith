@@ -103,10 +103,10 @@ describe('identity', () => {
       'mark-light': light.ground,
       'mark-ink-light': light.ink,
     });
-    // Rounded, not a circle: that is a browser profile.
-    expect(tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 })).style).toContain(
-      'border-radius: 13px',
-    );
+    // A circle at every size; a browser profile is a tab.
+    const big = tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 }));
+    expect(big.class).toContain('rounded-full');
+    expect(big.style).not.toMatch(/radius/u);
     const named = tag(show(AccountAvatar, { letter: 'W', color: AVATAR_COLORS[1], label: 'Claude Work' }));
     expect([named.role, named['aria-label'], named['data-tip']]).toEqual([
       'img',
@@ -142,7 +142,7 @@ describe('identity', () => {
     expect(MARK_GLYPHS.map((g) => glyphIcon(g) === null)).toEqual(MARK_GLYPHS.map((g) => g === 'initial'));
   });
 
-  it('a browser profile draws the first letter of its name in a circle of its colour', () => {
+  it('a browser profile draws the first letter of its name in a tab of its colour', () => {
     const mark = (label: string, more: Record<string, unknown> = {}) =>
       tag(show(BrowserProfileMark, { label, color: RING_COLORS[1], ...more }));
     expect(['work', 'Open source', 'ёлка', '😀x', ''].map((l) => mark(l)['data-letters'])).toEqual([
@@ -156,7 +156,10 @@ describe('identity', () => {
     expect(text(plain)).toBe('');
     expect(tag(plain).style).toContain(`--mark-dark: ${softMark(RING_COLORS[1] as string).dark.ground}`);
     expect(tag(plain).style).toContain('width: 24px');
-    expect(tag(plain).class).toContain('rounded-full');
+    // A half circle at the top, nearly square at the foot: neither an account's circle, a ring nor a
+    // project's rounded square.
+    expect(tag(plain).class).not.toContain('rounded-full');
+    expect(tag(plain).style).toContain('border-radius: 12px 12px 4px 4px');
     // Its name stands beside it, but where it stands alone.
     expect([tag(plain)['aria-hidden'], tag(plain).role]).toEqual(['true', undefined]);
     const alone = mark('Work', { alone: true });

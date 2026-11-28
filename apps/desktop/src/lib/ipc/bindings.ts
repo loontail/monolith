@@ -741,6 +741,13 @@ export const commands = {
 	 */
 	profileSetLook: (profileId: ProfileId, look: AccountLook, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_look", { profileId, look }, options)),
 	/**
+	 *  Opens the system's file manager on the account's own folder (its `CLAUDE_CONFIG_DIR`), on the
+	 *  user's click in Settings. Only the user looks into it: nothing of it is listed or read here.
+	 *  Refused: `noFolder` (the login of the user's own terminal has no folder of Monolith's),
+	 *  `profileRemoved`.
+	 */
+	profileOpenFolder: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_open_folder", { profileId }, options)),
+	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
 	 */
@@ -6712,6 +6719,13 @@ export type ProfileView_Deserialize = {
 	 *  empty for any other account, whose chats continue anywhere.
 	 */
 	continueTo: ProfileId[],
+	/**
+	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
+	 *  never stored.
+	 */
+	email?: string | null,
+	/**  Its organization's name, likewise. */
+	organization?: string | null,
 };
 
 /**  One profile as the UI shows it. */
@@ -6750,6 +6764,13 @@ export type ProfileView_Serialize = {
 	 *  empty for any other account, whose chats continue anywhere.
 	 */
 	continueTo: ProfileId[],
+	/**
+	 *  The account's e-mail as `auth status` reported it in this run, while it is signed in;
+	 *  never stored.
+	 */
+	email: string | null,
+	/**  Its organization's name, likewise. */
+	organization: string | null,
 };
 
 /**  One signed-in vendor identity with its own config folder. */

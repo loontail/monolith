@@ -15,6 +15,8 @@ export const PRIMITIVE_SIZES = {
   'button-sm': { h: 26, radius: 8 },
   'button-strip': { h: 30, radius: 8 },
   'button-chip': { h: 30, radius: 8 },
+  // A pill that starts with a round mark, 3 px from its edge.
+  'button-pill': { h: 26, radius: 13, pad: '0px 10px 0px 3px' },
   'icon-xs': { w: 20, h: 20, radius: 6 },
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 6 },
@@ -56,16 +58,21 @@ export const PRIMITIVE_SIZES = {
   'mark-badge-working': { w: 9, h: 9 },
   'mark-badge-dot': { w: 7, h: 7 },
   'mark-lg': { w: 22, h: 22 },
-  // Rounded by 30 % of the side.
-  'avatar-16': { w: 16, h: 16, radius: 5 },
-  'avatar-18': { w: 18, h: 18, radius: 5 },
-  'avatar-20': { w: 20, h: 20, radius: 6 },
-  'avatar-22': { w: 22, h: 22, radius: 7 },
-  'avatar-26': { w: 26, h: 26, radius: 8 },
-  'avatar-28': { w: 28, h: 28, radius: 8 },
-  'avatar-34': { w: 34, h: 34, radius: 10 },
-  'avatar-44': { w: 44, h: 44, radius: 13 },
+  // Circles.
+  'avatar-16': { w: 16, h: 16, radius: 8 },
+  'avatar-18': { w: 18, h: 18, radius: 9 },
+  'avatar-20': { w: 20, h: 20, radius: 10 },
+  'avatar-22': { w: 22, h: 22, radius: 11 },
+  'avatar-26': { w: 26, h: 26, radius: 13 },
+  'avatar-28': { w: 28, h: 28, radius: 14 },
+  'avatar-34': { w: 34, h: 34, radius: 17 },
+  'avatar-44': { w: 44, h: 44, radius: 22 },
+  // An icon in a round frame, between two things.
+  'icon-badge': { w: 28, h: 28, radius: 14 },
   'color-dots': { w: 222, h: 26 },
+  // An account's signs: a circle around each, as the account's mark is one.
+  'glyph-tiles': { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },
+  // A tab: a half circle at the top (15 % of the side at the foot).
   'browser-mark-18': { w: 18, h: 18, radius: 9 },
   'browser-mark-20': { w: 20, h: 20, radius: 10 },
   'browser-mark-24': { w: 24, h: 24, radius: 12 },
@@ -83,6 +90,8 @@ export const PRIMITIVE_SIZES = {
   status: { w: 14 },
   keys: { h: 20, inner: 'kbd', radius: 4 },
   bar: { w: 110, h: 5, radius: 3 },
+  // On a selected ground, thinner, the width of its column.
+  'bar-selected': { w: 216, h: 4, radius: 3 },
   divider: { h: 1 },
   'divider-vertical': { w: 1, h: 20 },
   skeleton: { h: 12, inner: 'span', radius: 4 },
@@ -169,6 +178,7 @@ export const ROW_SIZES = {
     right: 14,
   },
   'kv-row': { h: 36, pad: '0px 13px' },
+  'kv-row-settings': { h: 40, pad: '0px 14px' },
   'bar-row': { h: 36, pad: '0px 13px' },
   'log-row': { pad: '7px 13px' },
   'state-row': { h: 38, pad: '0px 13px' },
@@ -205,6 +215,12 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
+  card: {
+    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
+    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
+    'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 4 },
+    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
+  },
   acc: {
     'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 334.8, radius: 12, pad: '6px' },
     'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },

@@ -63,6 +63,20 @@
   <ProgressBar value={130} label="Over" width={46} />
   <ProgressBar value={60} label="Context" width="full" tone="attention" />
 </Row>
+<Row name="bars, on selected">
+  <!-- The card at the head of a chat's account menu stands on the selected ground. -->
+  <span class="grid w-[240px] gap-1.5 rounded-md bg-selected p-3">
+    <ProgressBar
+      value={38}
+      label="5 hours"
+      width="full"
+      on="selected"
+      tone="muted"
+      data-measure="bar-selected"
+    />
+    <ProgressBar value={91} label="Week" width="full" on="selected" tone="attention" />
+  </span>
+</Row>
 <Row name="divider">
   <Divider data-measure="divider" />
   <Divider label="Continued in Claude Personal, 19:42" />

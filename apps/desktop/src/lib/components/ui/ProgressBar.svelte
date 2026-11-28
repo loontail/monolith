@@ -4,7 +4,15 @@
   import { cn } from '$lib/utils';
   import type { ProgressBarProps } from './types';
 
-  let { value, tone, width = 110, label, class: className, ...rest }: ProgressBarProps = $props();
+  let {
+    value,
+    tone,
+    width = 110,
+    on = 'card',
+    label,
+    class: className,
+    ...rest
+  }: ProgressBarProps = $props();
 
   let percent = $derived(Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0);
   let high = $derived(tone === undefined ? percent >= 80 : tone === 'attention');
@@ -18,7 +26,8 @@
   aria-valuemax={100}
   aria-valuenow={Math.round(percent)}
   class={cn(
-    'bar block h-[5px] shrink-0 overflow-hidden bg-selected',
+    'bar block shrink-0 overflow-hidden',
+    on === 'selected' ? 'h-1 surface-ground' : 'h-[5px] bg-selected',
     width === 'full' && 'w-full',
     className,
   )}

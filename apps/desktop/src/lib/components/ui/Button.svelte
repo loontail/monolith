@@ -31,6 +31,8 @@
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',
       },
       full: { true: 'w-full' },
+      /** A pill that starts with a round mark (a chat's account): the mark sits 3 px from its edge. */
+      pill: { true: 'rounded-full pr-2.5 pl-[3px]' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
     },
@@ -61,6 +63,7 @@
     chevron = false,
     hint,
     full = false,
+    pill = false,
     steady = false,
     busy = false,
     class: className,
@@ -77,7 +80,7 @@
   {busy}
   aria-keyshortcuts={ariaKeys(hint?.split(' '))}
   {...rest}
-  class={cn(look({ size, variant, full, steady }), className)}
+  class={cn(look({ size, variant, full, pill, steady }), className)}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

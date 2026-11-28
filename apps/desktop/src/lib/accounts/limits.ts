@@ -1,5 +1,6 @@
 // An account's plan limits as the UI shows them:
-// one state for the chip, the menus and New chat, and the rows of Settings. Pure. Limits only
+// one state for the chip, the menus and New chat, the rows of Settings and the card at the head of a
+// chat's account menu. Pure. Limits only
 // inform: nothing here picks, sorts, hides or suggests an account (hard constraint 5). The core's
 // limit watch (limits.rs, `blocked_until`) has the same table of cases.
 
@@ -17,8 +18,6 @@ export type LimitState =
 
 /** From here on a window is worth a word, %. */
 export const LOW = 80;
-/** Figures this old are said to be, ms. */
-const OLD_MS = 6 * 60 * 60 * 1000;
 
 const MODEL_WINDOWS: ReadonlySet<string> = new Set(['seven_day_opus', 'seven_day_sonnet', 'model_scoped']);
 /** What other programs use of the account: no chat waits for it. */
@@ -117,11 +116,44 @@ function moment(ts: number, now: number, at: MessageKey, on: MessageKey, t: Tran
   return t(on, { day: near === 'week' ? weekday(ts, 'long') : date(ts, now) });
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Under a day away: the clock names it alone, and how long is left is worth saying. */
+const soon = (ts: number, now: number): boolean => ts - now < DAY;
+
+/** "2 h 14 min", "45 min", "1 min": how long until `ts`, by whole minutes up. */
+function timeLeft(ts: number, now: number, t: Translate): string {
+  const minutes = Math.max(1, Math.ceil((ts - now) / MINUTE));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return t('limit.left.minutes', { minutes: rest });
+  return rest === 0 ? t('limit.left.hours', { hours }) : t('limit.left.both', { hours, minutes: rest });
+}
+
+/**
+ * When a window resets: "Resets at 21:00, in 2 h 14 min", past midnight "Resets tomorrow at 03:00,
+ * in 4 h" (under a day away the time left counts most), "Resets on Friday at 09:00", "Resets on Dec 3".
+ */
+function resets(ts: number, now: number, t: Translate): string {
+  const near = nearness(ts, now);
+  if (soon(ts, now)) {
+    const words = { time: clock(ts), left: timeLeft(ts, now, t) };
+    return near === 'today' ? t('limit.resetsAtIn', words) : t('limit.resetsTomorrowAtIn', words);
+  }
+  if (near === 'week') return t('limit.resetsOnAt', { day: weekday(ts, 'long'), time: clock(ts) });
+  return t('limit.resetsOn', { day: date(ts, now) });
+}
+
 /** A figure that is not all never reads as all. */
 const percentText = (used: number): string =>
   `${used < 100 ? Math.min(99, Math.round(used)) : Math.round(used)}%`;
 
-/** One row per window; what it says besides its figure only when it matters. */
+/** What is used of a window that did not reset since it was reported; null: no figure. */
+const usedOf = (w: PlanWindow): number | null => w.usedPercent ?? (refuses(w) ? 100 : null);
+
+/** One row per window, each with when it resets, where that is known. */
 export function windowRows(limits: AccountLimits, now: number, t: Translate): WindowRow[] {
   return [...limits.windows]
     .sort((a, b) => rank(a) - rank(b))
@@ -131,17 +163,12 @@ export function windowRows(limits: AccountLimits, now: number, t: Translate): Wi
         const detail = moment(w.resetsAt, now, 'limit.resetAt', 'limit.resetOn', t);
         return { ...row, percent: null, value: '-', detail };
       }
-      const full = refuses(w);
-      const used = w.usedPercent ?? (full ? 100 : null);
-      const matters = full || (used !== null && used > LOW);
+      const used = usedOf(w);
       return {
         ...row,
         percent: used,
         value: used === null ? '-' : percentText(used),
-        detail:
-          matters && w.resetsAt !== null
-            ? moment(w.resetsAt, now, 'limit.resetsAt', 'limit.resetsOn', t)
-            : null,
+        detail: w.resetsAt === null ? null : resets(w.resetsAt, now, t),
       };
     });
 }
@@ -152,10 +179,62 @@ export function seenAt(limits: AccountLimits | null): number | null {
   return at.length > 0 ? Math.max(...at) : null;
 }
 
-/** "Last seen at 19:40", when the figures are old or one has reset since; null: they are fresh. */
-export function lastSeen(limits: AccountLimits, now: number, t: Translate): string | null {
+/** "Updated just now", "Updated 4 min ago", "Updated at 14:20", "Updated on Friday"; null: none was reported. */
+export function updated(limits: AccountLimits, now: number, t: Translate): string | null {
   const at = seenAt(limits);
   if (at === null) return null;
-  if (now - at <= OLD_MS && !limits.windows.some((w) => isPast(w, now))) return null;
-  return moment(at, now, 'limit.seenAt', 'limit.seenOn', t);
+  if (now - at < MINUTE) return t('limit.updatedNow');
+  if (now - at < HOUR) return t('limit.updatedAgo', { minutes: Math.floor((now - at) / MINUTE) });
+  return moment(at, now, 'limit.updatedAt', 'limit.updatedOn', t);
+}
+
+// ---- The card at the head of a chat's account menu ----
+
+export interface CardWindow {
+  id: string;
+  label: string;
+  /** Null: no figure, the bar is empty. */
+  percent: number | null;
+  value: string;
+  /**
+   * When it resets, as short as a column: "21:00" under a day away (past midnight too), "Fri",
+   * "Dec 3"; null: not known, or it did.
+   */
+  resets: string | null;
+  /** The same in words: "Resets at 21:00, in 2 h 14 min". */
+  resetsText: string | null;
+}
+
+/**
+ * The account's own windows (not a model's, extra usage or other programs'), in as few letters as
+ * the card of the account's menu has. Only that account's: the menu shows no other's figures.
+ */
+export function cardWindows(limits: AccountLimits, now: number, t: Translate): CardWindow[] {
+  return [...limits.windows]
+    .filter(isGeneral)
+    .sort((a, b) => rank(a) - rank(b))
+    .map((w): CardWindow => {
+      const id = `${w.window}:${w.label ?? ''}`;
+      const label = windowName(w, t);
+      if (w.resetsAt !== null && isPast(w, now))
+        return { id, label, percent: null, value: '-', resets: null, resetsText: null };
+      const used = usedOf(w);
+      const at = w.resetsAt;
+      const near = at === null ? null : nearness(at, now);
+      return {
+        id,
+        label,
+        percent: used,
+        value: used === null ? '-' : percentText(used),
+        resets:
+          at === null
+            ? null
+            : soon(at, now)
+              ? clock(at)
+              : near === 'week'
+                ? weekday(at, 'short')
+                : date(at, now),
+        resetsText: at === null ? null : resets(at, now, t),
+      };
+    });
 }

@@ -431,6 +431,7 @@
     label="Icon"
     items={MARK_GLYPHS.map((value) => ({ value, label: value }))}
     bind:value={glyph}
+    round
     data-measure="glyph-tiles"
   >
     {#snippet mark(g)}<AccountAvatar letter="W" glyph={g} color={ACCOUNTS[1]} size={26} />{/snippet}

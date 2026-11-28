@@ -77,11 +77,20 @@ describe('the index of Settings', () => {
       ...over,
     });
     expect(rowsOf({}, 'aiAccounts')).toEqual([]);
-    expect(rowsOf({ accounts: [account({ signedIn: false })] }, 'aiAccounts')).toEqual(['sign-in', 'look']);
-    expect(rowsOf({ accounts: [account({})] }, 'aiAccounts')).toEqual(['sign-in', 'limits', 'look']);
+    expect(rowsOf({ accounts: [account({ signedIn: false })] }, 'aiAccounts')).toEqual([
+      'sign-in',
+      'account',
+      'look',
+    ]);
+    expect(rowsOf({ accounts: [account({})] }, 'aiAccounts')).toEqual([
+      'sign-in',
+      'limits',
+      'account',
+      'look',
+    ]);
     expect(
       rowsOf({ accounts: [account({ signedIn: false }), account({ organization: true })] }, 'aiAccounts'),
-    ).toEqual(['sign-in', 'limits', 'continue-in', 'look']);
+    ).toEqual(['sign-in', 'limits', 'account', 'continue-in', 'look']);
   });
 
   it('has the cards of projects that some project has, New worktree while it may be in a repository', () => {

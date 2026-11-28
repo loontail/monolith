@@ -3,8 +3,11 @@
 //!
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last named (the sign-in
 //!   check, then each chat's `initialize`), mapped by the adapter to a plan and its kind. Nothing
-//!   else of the CLI's account facts reaches Monolith, and nothing chooses an account by a plan.
+//!   else of the CLI's account facts is kept (the e-mail and organization name of `auth status`
+//!   are shown from memory only, profiles.rs), and nothing chooses an account by a plan.
 //!   Beside it the sign the user chose for the account (its colour is the profile's own).
+//! - **Its folder**: the user may open the account's own folder in the system's file manager
+//!   ([`profile_open_folder`]); nothing of it is listed or read in the app.
 //! - **Project memory** (`project.account.<project>`): the account the last chat started in a
 //!   project ran under. Only a chat that started writes it ([`remember_project`], called by
 //!   `session_start`); a limit, an error or a sign-in never does (hard constraint 5).
@@ -344,6 +347,38 @@ fn set_look(rt: &Runtime, id: &ProfileId, look: &AccountLook) -> Result<ProfileV
     view_of(rt, id)
 }
 
+/// Opens the system's file manager on the account's own folder (its `CLAUDE_CONFIG_DIR`), on the
+/// user's click in Settings. Only the user looks into it: nothing of it is listed or read here.
+/// Refused: `noFolder` (the login of the user's own terminal has no folder of Monolith's),
+/// `profileRemoved`.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_open_folder(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<(), CommandError> {
+    let rt = Arc::clone(&rt);
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = own_folder(&rt, &profile_id)?;
+        crate::platform::open_folder(&dir).map_err(|e| {
+            tracing::warn!(error = %e, "cannot open an account's folder");
+            CommandError::new(
+                crate::runtime::CommandErrorKind::Platform,
+                Some("notShown"),
+                "the folder could not be opened",
+            )
+        })
+    })
+    .await
+    .map_err(CommandError::join)?
+}
+
+/// The account's own folder, while it is there to be opened.
+fn own_folder(rt: &Runtime, id: &ProfileId) -> Result<std::path::PathBuf, CommandError> {
+    let profile = get_profile(rt, id)?;
+    if is_removed(rt, id) {
+        return Err(CommandError::refused("profileRemoved", "the account was removed"));
+    }
+    profile.home_dir.ok_or_else(|| CommandError::refused("noFolder", "the account has no folder of its own"))
+}
+
 /// The meta of an account that is being linked: its plan, if the check named one, and its sign.
 pub(crate) fn first_meta(plan: Option<AccountMeta>, glyph: Option<String>) -> Option<AccountMeta> {
     let meta = AccountMeta { glyph, ..plan.unwrap_or_default() };
@@ -385,6 +420,25 @@ mod tests {
     fn remove(rt: &Runtime, id: &str) {
         let key = format!("profile.state.{id}");
         rt.store.setting_set(&key, &serde_json::json!({ "removedAt": 5 })).unwrap();
+    }
+
+    /// Only an account with a folder of its own, and not removed, has one to open.
+    #[test]
+    fn the_folder_is_the_accounts_own() {
+        let (_tmp, rt) = runtime();
+        profile(&rt, "ab12cd34", Some(r"C:\Users\<user>\profiles\ab12cd34\claude"));
+        profile(&rt, "default", None);
+        profile(&rt, "gone0001", Some(r"C:\Users\<user>\profiles\gone0001\claude"));
+        remove(&rt, "gone0001");
+        assert_eq!(
+            own_folder(&rt, &ProfileId::new("ab12cd34")).unwrap(),
+            std::path::PathBuf::from(r"C:\Users\<user>\profiles\ab12cd34\claude")
+        );
+        let code = |id: &str| own_folder(&rt, &ProfileId::new(id)).unwrap_err().code;
+        assert_eq!(code("default").as_deref(), Some("noFolder"));
+        assert_eq!(code("gone0001").as_deref(), Some("profileRemoved"));
+        let kind = own_folder(&rt, &ProfileId::new("nobody00")).unwrap_err().kind;
+        assert_eq!(kind, crate::runtime::CommandErrorKind::NotFound);
     }
 
     /// One plan per account, mapped once; the kind comes with the word.

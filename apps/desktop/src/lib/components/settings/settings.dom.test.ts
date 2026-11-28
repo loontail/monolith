@@ -286,7 +286,7 @@ describe('the index of Search', () => {
     // The cards of AI accounts and Projects: each is on the page of some account or project here.
     const rows = (section: SettingsSection) =>
       index.filter((hit) => hit.section === section && hit.row).map((hit) => hit.row);
-    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'continue-in', 'look']);
+    expect(rows('aiAccounts')).toEqual(['sign-in', 'limits', 'account', 'continue-in', 'look']);
     expect(rows('projects')).toEqual(['git-profile', 'copy-files', 'run', 'browser-profile', 'trust']);
     // Tools draws its groups for an account.
     const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
@@ -358,7 +358,8 @@ describe('the index of Search', () => {
     expect(found('limits')).toEqual(['aiAccounts/limits']);
     expect(found('sign-in')).toEqual(['aiAccounts/sign-in']);
     expect(found('continue')[0]).toBe('aiAccounts/continue-in');
-    expect(found('organization')).toEqual(['aiAccounts/', 'aiAccounts/continue-in']);
+    expect(found('organization')).toEqual(['aiAccounts/', 'aiAccounts/account', 'aiAccounts/continue-in']);
+    expect(found('profile', 'folder')).toEqual(['aiAccounts/account']);
     expect(found('copy', 'files')).toEqual(['projects/copy-files']);
     expect(found('new', 'worktree')).toEqual(['projects/copy-files', 'projects/run']);
     expect(found('commits')).toEqual(['projects/git-profile']);
@@ -396,13 +397,13 @@ describe('AI accounts', () => {
   };
   const more = () => click($('[data-detail-head] button[aria-haspopup="menu"]'));
 
-  it('the head’s menu: Rename, Sign out, and Remove last, after a line', async () => {
+  it('the head’s menu: Rename, Open profile folder, Sign out, and Remove last, after a line', async () => {
     await open(ACCOUNT.P);
     await more();
     const rows = all('[data-overlay="menu"] [role="menuitem"], [data-overlay="menu"] [role="separator"]');
     expect(
       rows.map((el) => (el.getAttribute('role') === 'separator' ? '-' : el.textContent?.trim())),
-    ).toEqual(['Rename', 'Sign out', '-', 'Remove']);
+    ).toEqual(['Rename', 'Open profile folder', 'Sign out', '-', 'Remove']);
     await press('Escape');
   });
 
