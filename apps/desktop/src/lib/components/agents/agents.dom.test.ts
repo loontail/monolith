@@ -265,6 +265,10 @@ describe('the list', () => {
     expect(all('[data-agent-row]').map((r) => r.dataset.agentRow)).toEqual(['a1', 'a2', 'b1', 'cron:x']);
     expect(text('[data-agents-group="working"]')).toContain('Trace how a session starts');
     expect(text('[data-agent-row="a1"]')).toContain('Reading lifecycle.rs');
+    // No head over the agents' numbers; each says how long it has been working (30 s here).
+    expect(text('[data-agents-group="working"]')).not.toContain('tokens');
+    expect(text('[data-agent-row="a1"]')).toMatch(/\b0:(29|3\d)$/u);
+    expect(text('[data-agent-row="a2"]')).toMatch(/\b0:(29|3\d)$/u);
     expect(text('[data-agents-group="commands"]')).toContain('npm run dev');
     expect(text('[data-agents-group="scheduled"]')).toContain('Check the build');
     row('a1').focus();
@@ -300,6 +304,8 @@ describe('the list', () => {
     ];
     await panel(many);
     expect(all('[data-agent-row]')).toHaveLength(50);
+    // What ended says how long it took.
+    expect(text('[data-agent-row="t51"]')).toMatch(/0:00$/u);
     await click('[data-agents-all]');
     const rows = all('[data-agent-row]');
     expect(rows).toHaveLength(52);
