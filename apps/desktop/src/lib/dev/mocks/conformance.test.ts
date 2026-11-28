@@ -620,6 +620,16 @@ describe('the dev mocks send what the real CLI sends', () => {
     expect(Object.keys(RHYTHM).filter((g) => !gaps.has(g))).toEqual([]);
   });
 
+  it('names a capture scenario for what has no real sample yet', () => {
+    // The table of crates/scrub-fixtures/src/scenarios.rs, written for the UI's tests.
+    const file = fileURLToPath(new URL('../../../../../../fixtures/claude/scenarios.json', import.meta.url));
+    const names = new Set((JSON.parse(readFileSync(file, 'utf8')) as { name: string }[]).map((s) => s.name));
+    const unknown = Object.entries(MOCK_ONLY).flatMap(([k, why]) =>
+      'noSample' in why && !names.has(why.noSample) ? [`${k}: no scenario ${why.noSample}`] : [],
+    );
+    expect(unknown).toEqual([]);
+  });
+
   it('names the file that makes each kind or field of Monolith own', () => {
     const repo = fileURLToPath(new URL('../../../../../../', import.meta.url));
     const wrong = Object.entries(MOCK_ONLY).flatMap(([k, why]) => {
