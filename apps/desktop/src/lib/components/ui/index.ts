@@ -80,6 +80,7 @@ export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
 
 export { default as Bar } from './Bar.svelte';
+export { default as ColumnHeads } from './ColumnHeads.svelte';
 export { default as PageBody } from './PageBody.svelte';
 export { default as PanelBody } from './PanelBody.svelte';
 export { default as ResizeHandle } from './ResizeHandle.svelte';
@@ -100,6 +101,7 @@ export { default as CodeBlock } from './CodeBlock.svelte';
 export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
+export { ColumnWidths, type ColumnSpec } from './columns.svelte';
 export { copied, type Copied } from './copied.svelte';
 export { scrollStop } from './scroll';
 export { focusInstead } from './focus';

@@ -15,6 +15,7 @@ import type {
   HTMLTextareaAttributes,
 } from 'svelte/elements';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
+import type { ColumnWidths } from './columns.svelte';
 import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
@@ -1042,6 +1043,15 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   onchange?: (value: number) => void;
   /** After a drag, a key or a double click that changed it: the value to keep. */
   onend?: (value: number) => void;
+}
+
+export interface ColumnHeadsProps extends Root {
+  /** The table's columns (`ColumnWidths`). */
+  columns: ColumnWidths;
+  /** Each column's name, in the order they stand. */
+  heads: readonly { id: string; label: string; class?: string }[];
+  /** More in a column's head, after its name. */
+  cell?: Snippet<[id: string]>;
 }
 
 // ---- States and messages ----

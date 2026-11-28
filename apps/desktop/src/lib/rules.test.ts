@@ -272,8 +272,9 @@ describe('names from before the redesign', () => {
     );
     const unknown = read.filter((r) => {
       const name = r.split(': ')[1] as string;
-      // Tailwind's and bits-ui's own, and the numbered ones that are built from a number.
-      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-)/.test(name);
+      // Tailwind's and bits-ui's own, the numbered ones that are built from a number, and the widths
+      // of a table's columns, built from their ids (`ColumnWidths`).
+      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-|col-)/.test(name);
     });
     expect(unknown).toEqual([]);
   });

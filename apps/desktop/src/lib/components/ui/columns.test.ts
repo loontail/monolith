@@ -1,0 +1,89 @@
+// The columns a table's head resizes (ColumnWidths): their widths in the room the table has, what
+// gives way when it is too narrow, how far a column may be dragged, and that what was dragged is kept
+// per table, shared by two views of one and written once a moment after the last change.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { COLUMNS_KEY, ColumnStore, ColumnWidths, SAVE_MS, type ColumnSpec } from './columns.svelte';
+
+const SPECS: readonly ColumnSpec[] = [
+  { id: 'refs', min: 50, max: 300, initial: 120, give: 2 },
+  { id: 'graph', min: 40, max: 600, initial: 80, give: 0 },
+  { id: 'message', min: 200, max: 1e5, initial: 200, fill: true },
+  { id: 'when', min: 40, max: 120, initial: 60, give: 1, drop: true },
+];
+
+function memory(initial: string | null = null) {
+  const items = new Map<string, string>();
+  if (initial !== null) items.set(COLUMNS_KEY, initial);
+  const store = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: vi.fn((key: string, value: string) => void items.set(key, value)),
+  };
+  return { store, items };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the columns of a table', () => {
+  it('have their own widths, and the one that fills takes the rest', () => {
+    const columns = new ColumnWidths('t', SPECS, new ColumnStore(() => memory().store));
+    columns.room = 1000;
+    expect(columns.widths).toEqual({ refs: 120, graph: 80, when: 60, message: 740 });
+    expect(columns.style).toBe(
+      '--col-refs: 120px; --col-graph: 80px; --col-when: 60px; --col-message: 740px',
+    );
+    // What the content takes, until it is dragged, within its limits.
+    columns.prefer('graph', 2000);
+    expect(columns.width('graph')).toBe(600);
+  });
+
+  it('give way in their order when the table is too narrow, one that may go going', () => {
+    const columns = new ColumnWidths('t', SPECS, new ColumnStore(() => memory().store));
+    columns.room = 430;
+    // 430 - 120 - 80 - 60 = 170: the graph gives 30.
+    expect(columns.widths).toEqual({ refs: 120, graph: 50, when: 60, message: 200 });
+    columns.room = 380;
+    // The graph is at its least, so when goes before the names give.
+    expect(columns.widths).toEqual({ refs: 120, graph: 40, when: 0, message: 220 });
+    columns.room = 100;
+    expect(columns.widths).toEqual({ refs: 50, graph: 40, when: 0, message: 10 });
+  });
+
+  it('are dragged as far as the one that fills keeps its least, and the drag is kept', () => {
+    vi.useFakeTimers();
+    const { store, items } = memory();
+    const shared = new ColumnStore(() => store);
+    const columns = new ColumnWidths('git', SPECS, shared);
+    columns.room = 1000;
+    expect(columns.most('graph')).toBe(600);
+    columns.room = 600;
+    expect(columns.most('graph')).toBe(220);
+    columns.set('graph', 150);
+    columns.set('graph', 160);
+    columns.set('message', 10);
+    // Another view of the same table has it at once; nothing is written yet.
+    const other = new ColumnWidths('git', SPECS, shared);
+    other.room = 900;
+    expect(other.width('graph')).toBe(160);
+    expect(store.setItem).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SAVE_MS);
+    expect(store.setItem).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(items.get(COLUMNS_KEY) ?? '')).toEqual({ v: 1, tables: { git: { graph: 160 } } });
+    // The next start reads it.
+    const again = new ColumnWidths('git', SPECS, new ColumnStore(() => store));
+    expect(again.width('graph')).toBe(160);
+  });
+
+  it('read what cannot be read as nothing dragged', () => {
+    for (const raw of ['{', '{"v":2,"tables":{"t":{"refs":200}}}', '{"v":1,"tables":{"t":{"refs":"x"}}}']) {
+      const columns = new ColumnWidths('t', SPECS, new ColumnStore(() => memory(raw).store));
+      columns.room = 1000;
+      expect(columns.width('refs')).toBe(120);
+    }
+    const none = new ColumnWidths('t', SPECS, new ColumnStore(() => null));
+    none.set('refs', 200);
+    expect(none.width('refs')).toBe(200);
+  });
+});

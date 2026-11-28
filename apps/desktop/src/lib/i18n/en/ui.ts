@@ -21,6 +21,8 @@ export const ui = area(['ui.'], {
   'ui.undo': 'Undo',
   'ui.showMore': 'Show more',
   'ui.showAll': 'Show all',
+  // The line between two columns of a table's head, which resizes one (`ColumnHeads`).
+  'ui.columns.width': 'Width of {column}',
   'ui.lightbox.previous': 'Previous picture',
   'ui.lightbox.next': 'Next picture',
   'ui.lightbox.failed': 'The picture cannot be shown',
