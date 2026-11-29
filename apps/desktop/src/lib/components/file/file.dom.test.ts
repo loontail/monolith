@@ -397,6 +397,8 @@ describe('Diff, Blame and History of a file', () => {
     });
     expect($('[data-file-blame-strip]').textContent).toContain('Create repository');
     expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size');
+    // No answer is coming: no line waits for one.
+    expect(document.querySelectorAll('[data-git-blame-wait]')).toHaveLength(0);
   });
 
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
@@ -503,6 +505,65 @@ describe('Diff, Blame and History of a file', () => {
     await settle();
     expect(who()).toEqual([]);
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
+  });
+
+  it('Blame holds each line’s place until git answers, then gives each committed line a bar by its age', async () => {
+    const [minute, day] = [60_000, 86_400_000];
+    const commit = (id: string, name: string, ago: number) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.toLowerCase()}@example.invalid` },
+      time: Date.now() - ago,
+      summary: name,
+      uncommitted: false,
+    });
+    // Git answers when the test lets it.
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: async () => {
+          await answered;
+          const commits = [
+            commit('a', 'Sam', 10 * minute),
+            commit('b', 'Kim', 3 * day),
+            commit('c', 'Lee', 400 * day),
+          ];
+          return gitOk({ lines: [0, 0, 1, 1, 2], truncated: false, commits });
+        },
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    const marks = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+    // Every line of the text, the empty one after the last break too, holds a placeholder.
+    await vi.waitFor(() => expect(marks('[data-git-blame-wait]')).toHaveLength(6), { timeout: 10_000 });
+    expect(marks('[data-git-blame-who]')).toEqual([]);
+    answer();
+    await vi.waitFor(() => expect(marks('[data-git-blame-who]')).toHaveLength(5), { timeout: 10_000 });
+    expect(marks('[data-git-blame-wait]')).toEqual([]);
+    // [step, who, the run's first line under another's bar]: a bar on each line, words on a run's first.
+    expect(
+      marks('[data-git-blame-who]').map((m) => [
+        m.dataset.heat,
+        m.querySelector('.cm-blameName')?.textContent ?? null,
+        m.dataset.parted !== undefined,
+        m.querySelectorAll('.cm-blameBar').length,
+      ]),
+    ).toEqual([
+      ['0', 'Sam', false, 1],
+      ['0', null, false, 1],
+      ['2', 'Kim', true, 1],
+      ['2', null, false, 1],
+      ['4', 'Lee', true, 1],
+    ]);
   });
 
   it('History lists the commits without the names of branches, and opens one in the Git tab', async () => {

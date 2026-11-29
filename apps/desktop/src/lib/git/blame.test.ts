@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
+import { contrast, mix, parseHex, TOKENS, type Rgb } from '$lib/palette';
 import type { BlameCommit } from './api';
-import { commitsOf, gitLinesOf, keptLines, whoOf } from './blame';
-
-const DAY = 86_400_000;
+import { commitsOf, gitLinesOf, HEAT_SHARES, heatOf, keptLines, nameOf } from './blame';
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
   id: id.repeat(40),
   author: { name, email: `${name.toLowerCase().replace(/\s/gu, '')}@example.invalid` },
@@ -12,7 +12,7 @@ const commit = (id: string, name: string, days: number, uncommitted = false): Bl
 });
 
 describe('Blame of a text (2.7)', () => {
-  it('gives each line its commit, none to lines not committed, and says who briefly', () => {
+  it('gives each line its commit, none to lines not committed, and says who by a word', () => {
     const view = {
       commits: [commit('a', 'Sam Reed', 3), commit('b', 'Kim', 40), commit('0', '', 0, true)],
       lines: [0, 0, 1, 0, 2, 2],
@@ -26,8 +26,39 @@ describe('Blame of a text (2.7)', () => {
       null,
       null,
     ]);
-    expect(whoOf(view.commits[0] as BlameCommit, 1_000 * DAY)).toBe('Sam 3 d');
-    expect(whoOf(view.commits[1] as BlameCommit, 1_000 * DAY)).toBe('Kim 5 w');
+    expect(nameOf(view.commits[0] as BlameCommit)).toBe('Sam');
+    expect(nameOf(view.commits[1] as BlameCommit)).toBe('Kim');
+    // Git has an e-mail and no name.
+    expect(nameOf({ ...commit('c', ' ', 1), author: { name: ' ', email: 'ci@example.invalid' } })).toBe(
+      'ci@example.invalid',
+    );
+  });
+
+  it('makes a line’s bar as strong as its change is new: an hour, a day, a week, a month, older', () => {
+    const now = 1_000 * DAY;
+    const ages = [0, HOUR - 1, HOUR, DAY - 1, DAY, WEEK - 1, WEEK, MONTH - 1, MONTH, 3_000 * DAY];
+    expect(ages.map((age) => heatOf(now - age, now))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+    // A commit dated after the clock (another machine's) is new.
+    expect(heatOf(now + DAY, now)).toBe(0);
+    expect(HEAT_SHARES).toHaveLength(5);
+  });
+
+  it('draws the steps apart on the editor’s ground, the newest seen as a mark', () => {
+    const rgb = (color: string): Rgb => parseHex(color) ?? [0, 0, 0];
+    for (const theme of ['dark', 'light'] as const) {
+      const t = TOKENS[theme];
+      const ground = rgb(t.ground);
+      const steps = HEAT_SHARES.map((share) => mix(rgb(t.line), rgb(t['blame-heat']), share / 100));
+      const seen = steps.map((step) => contrast(step, ground));
+      // A bar the colour says something with has 3:1 at its newest; each older one fades more.
+      expect(seen[0], theme).toBeGreaterThanOrEqual(3);
+      for (let i = 1; i < steps.length; i++) {
+        expect(seen[i], `${theme} ${i}`).toBeLessThan(seen[i - 1] as number);
+        expect(contrast(steps[i] as Rgb, steps[i - 1] as Rgb), `${theme} ${i}`).toBeGreaterThanOrEqual(1.1);
+      }
+      // The oldest is still a bar, not the placeholder's grey.
+      expect(contrast(steps[4] as Rgb, rgb(t['selected-base'])), theme).toBeGreaterThanOrEqual(1.1);
+    }
   });
 
   it('counts lines as git does: the end of the last one starts none, an empty text has none', () => {

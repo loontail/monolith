@@ -1,8 +1,9 @@
 // Who wrote each line of a file last: git's blame of the saved text, laid on the text the editor
-// has now. The author's first word and the age stand on the first line of each run of one commit;
-// lines that are not committed, or that changed since the save, have none. Pure.
+// has now. Every committed line has a bar as strong as its change is new; the author's first word
+// and the age stand on the first line of each run of one commit. Lines that are not committed, or
+// that changed since the save, have neither. Pure.
 
-import { shortAge } from '$lib/age';
+import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
 import type { BlameCommit, BlameView } from './api';
 
 /** The commit each line of the blamed text came from; null: the line is not committed yet. */
@@ -13,10 +14,24 @@ export function commitsOf(blame: BlameView): (BlameCommit | null)[] {
   });
 }
 
-/** "Sam 3 d": the author's first word and how long ago. */
-export function whoOf(commit: BlameCommit, now: number): string {
-  const name = commit.author.name.trim().split(/\s+/u)[0] || commit.author.email;
-  return `${name} ${shortAge(commit.time, now)}`;
+/** "Sam": the author's first word, the e-mail where git has no name. */
+export function nameOf(commit: BlameCommit): string {
+  return commit.author.name.trim().split(/\s+/u)[0] || commit.author.email;
+}
+
+/** The ages that end each step of a line's bar but the last: an hour, a day, a week, a month. */
+const HEAT_UNTIL: readonly number[] = [HOUR, DAY, WEEK, MONTH];
+
+/**
+ * How much of `--blame-heat` each step's bar has over `--line`, in percent: from a change of the
+ * last hour to one older than a month.
+ */
+export const HEAT_SHARES: readonly number[] = [100, 82, 65, 45, 30];
+
+/** The step of a change made at `at`: 0 under an hour ago (or ahead of `now`), 4 over a month. */
+export function heatOf(at: number, now: number): number {
+  const step = HEAT_UNTIL.findIndex((until) => now - at < until);
+  return step === -1 ? HEAT_UNTIL.length : step;
 }
 
 /**

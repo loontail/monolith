@@ -444,11 +444,20 @@ export class MockFiles {
     return new TextEncoder().encode(text).buffer as ArrayBuffer;
   }
 
-  /** Who wrote the lines of a file: runs of the given commits, the changed lines not committed. */
+  /**
+   * Who wrote the lines of a file: runs of commits of its history from the first of `commits` (the
+   * newest ones and the one that made it), the changed lines not committed.
+   */
   blame(
     repo: string,
     path: string,
-    commits: readonly { id: string; author: { name: string; email: string }; at: number; subject: string }[],
+    commits: readonly {
+      id: string;
+      parents: readonly string[];
+      author: { name: string; email: string };
+      at: number;
+      subject: string;
+    }[],
   ): BlameView | null {
     if (repo !== 'atlas' || commits.length === 0) return null;
     const text = REFERENCE_TREES.atlas?.[path];
@@ -461,7 +470,14 @@ export class MockFiles {
     }
     if (typeof text !== 'string') return null;
     const count = text.replace(/\n$/u, '').split('\n').length;
-    const used = commits.slice(0, 4);
+    // The newest commit, the newest of another author, one of the middle and the one that made it.
+    const own = this.history(path, commits, commits[0]?.id ?? null, 0).rows.filter(
+      (r) => r.parents.length < 2,
+    );
+    const other = own.findIndex((r) => r.author.email !== own[0]?.author.email);
+    const picks = [...new Set([0, other, Math.floor(own.length / 2), own.length - 1])];
+    const used = picks.flatMap((i) => own[i] ?? []);
+    if (used.length === 0) return null;
     const runs = [12, 7, 23, 5, 31, 9, 4, 18];
     const lines: number[] = [];
     for (let i = 0, r = 0; lines.length < count; r++) {
