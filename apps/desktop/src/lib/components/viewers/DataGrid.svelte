@@ -99,8 +99,12 @@
     <!-- Over the heads scrolled under it, and their lines. -->
     <span class="sticky left-0 z-bar shrink-0 surface-card" style:width="{gutter}px"></span>
     {#each columns as column, c (c)}
+      <!-- The last column closes the table on the right: its rows end there. -->
       <span
-        class="relative flex min-w-0 shrink-0 items-center gap-1.5 border-l border-line px-2 font-sans font-medium text-fg"
+        class={[
+          'relative flex min-w-0 shrink-0 items-center gap-1.5 border-l border-line px-2 font-sans font-medium text-fg',
+          c === columns.length - 1 && 'border-r',
+        ]}
         style:width="{shownWidths[c] ?? 80}px"
         role="columnheader"
         data-grid-column={c}
@@ -146,6 +150,7 @@
               <span
                 class={[
                   'flex min-w-0 shrink-0 items-center border-l border-line px-2 text-nav select-text',
+                  c === shownWidths.length - 1 && 'border-r',
                   columns[c]?.numeric && 'justify-end tabular-nums',
                 ]}
                 style:width="{w}px"
