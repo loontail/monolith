@@ -594,7 +594,7 @@ export const scenes = {
       return box ? box.x + box.width / 2 : 0;
     };
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
-    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 20);
+    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 22);
     await shot('stash');
     // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
     await page.setViewportSize({ width: 1600, height: 900 });
@@ -603,7 +603,8 @@ export const scenes = {
     const lanes = () =>
       page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
     const fit = await width();
-    same('the column as wide as the lanes', Math.round(fit), 328);
+    // Sixteen lanes: 16 px to the first and after the last, 22 between.
+    same('the column as wide as the lanes', Math.round(fit), 362);
     const handle = page.locator('[data-column-resize="graph"]');
     const box = await handle.boundingBox();
     if (!box) throw new Error('no line to drag');
