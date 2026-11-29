@@ -345,6 +345,43 @@ export const scenes = {
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
+  // What runs is a card in the graph's corner (9 C): its phase as git prints it, its figure and bar,
+  // and Cancel at its corner. Nothing above the graph moves.
+  'git-push-running': tab('git-running', async (page) => {
+    const head = () => page.locator('[data-measure="git-graph-head"]').boundingBox();
+    const before = await head();
+    await tool(page, 'push').click();
+    const card = page.locator('[data-git-card] [data-git-strip="running"]');
+    await card.waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    same('the graph stays', (await head())?.y, before?.y);
+    same('what it says', (await card.innerText()).split('\n'), [
+      'Pushing to origin/main',
+      'Resolving deltas',
+      '87%',
+    ]);
+    same('its bar', await card.getByRole('progressbar').getAttribute('aria-valuenow'), '87');
+    same('its corner', await card.getByRole('button', { name: 'Cancel' }).count(), 1);
+    same('the strip is gone', await page.locator('[data-git-tab] > [data-git-strip]').count(), 0);
+  }),
+  // A failure stays with what can be done about it until it is closed.
+  'git-push-failed': tab('git-error:behind', async (page) => {
+    await tool(page, 'push').click();
+    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    await card.waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    same('it is told', await card.getAttribute('role'), 'alert');
+    same('its line', (await card.innerText()).split('\n')[0], 'Pushing to origin/main failed');
+    for (const name of ['Close', 'Pull', 'Show output'])
+      same(name, await card.getByRole('button', { name, exact: true }).count(), 1);
+  }),
+  // A push that took its time and went well says so for a moment.
+  'git-push-done': tab('git-slow', async (page) => {
+    await tool(page, 'push').click();
+    await page.locator('[data-git-card] [data-git-strip="running"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-git-card] [data-git-strip="done"]').waitFor({ timeout: 5000 });
+    await pause(page, 200);
+  }),
   'git-running-panel': panel('git-running,git-behind', async (page) => {
     await page.locator('[data-git-panel-tool="pull"]').click();
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });

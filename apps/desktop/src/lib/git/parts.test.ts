@@ -14,7 +14,7 @@ import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
 import { stripOf } from './strip';
-import { FAILURES, failureCode, failureText, runText } from './words';
+import { doneText, FAILURES, failureCode, failureText, runText } from './words';
 
 const t = i18n.t;
 const fail = (code: string, over: Partial<GitFailure> = {}): GitFailure => ({
@@ -191,6 +191,31 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
       label: 'v2.3.1',
     });
     expect(stripOf({ ...facts, detail: repoDetail() })).toBeNull();
+  });
+
+  it('the card also says, before a detached HEAD and after the rest, what went well', () => {
+    const done = { op, before: null };
+    const calm = { ...busy, op: null };
+    expect(stripOf({ ...facts, detail: calm, closed: 'proto', done })?.kind).toBe('detached');
+    expect(stripOf({ ...facts, detail: calm, closed: 'proto', done }, true)?.kind).toBe('done');
+    expect(stripOf({ ...facts, detail: calm, done }, true)?.kind).toBe('submodules');
+    expect(stripOf({ ...facts, detail: busy, done }, true)?.kind).toBe('unfinished');
+  });
+
+  it('says what went well of the state it began in', () => {
+    const before = (ahead: number, name = 'origin/main') =>
+      repoDetail({
+        push: { remote: 'origin', branch: 'main', name, ahead, rewritten: false } as RepoDetail['push'],
+      });
+    expect(doneText(op, before(2))).toBe('Pushed 2 commits to origin/main');
+    expect(doneText(op, before(1))).toBe('Pushed 1 commit to origin/main');
+    expect(doneText(op, before(3, 'fork/main'))).toBe('Pushed 3 commits to fork/main');
+    // A new branch, or nothing it did not have: no count.
+    expect(doneText(op, before(0))).toBe('Pushed to origin/main');
+    expect(doneText({ op: 'fetch', remote: 'origin' }, null)).toBe('Fetched origin');
+    expect(doneText({ op: 'squash', commits: ['a', 'b', 'c'], message: '' } as GitOp, null)).toBe(
+      'Squashed 3 commits',
+    );
   });
 });
 

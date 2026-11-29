@@ -42,7 +42,7 @@ import {
 } from './ops.svelte';
 import { tipsByCommit } from './refs';
 import type { GitStorage } from './storage';
-import { stripOf, type StripState } from './strip';
+import { DONE_MS, stripOf, type Done, type StripState } from './strip';
 
 /**
  * What the Git tab shows on its right. Several commits (`picks.ts`): `ids` in the graph's order, `id`
@@ -117,6 +117,8 @@ export class RepoState implements OpTarget {
   running = $state.raw<readonly RunningOp[]>([]);
   failure = $state.raw<{ readonly failure: GitFailure; readonly op: GitOp } | null>(null);
   note = $state.raw<OpNote | null>(null);
+  /** An operation that ran long enough to be shown went well: the card says so for a moment. */
+  done = $state.raw<Done | null>(null);
   /** The submodules whose line was closed. */
   closed = $state('');
   /** Counts up with every state that was read or that an operation gave: what shows of a file may be old. */
@@ -154,6 +156,7 @@ export class RepoState implements OpTarget {
   /** Stage and unstage, one after the other. */
   #staging: Promise<void> = Promise.resolve();
   #lost: ReturnType<typeof setInterval> | null = null;
+  #doneTimer: ReturnType<typeof setTimeout> | null = null;
   #watchLost = false;
   readonly #deps: RepoDeps;
   /* eslint-enable svelte/prefer-svelte-reactivity */
@@ -186,6 +189,8 @@ export class RepoState implements OpTarget {
   });
   /** What the strip says: one thing at a time. */
   readonly strip: StripState | null = $derived.by(() => stripOf(this));
+  /** What the Git tab's card says: the strip's, and for a moment how a long operation ended. */
+  readonly card: StripState | null = $derived.by(() => stripOf(this, true));
 
   /** An operation that holds what `what` needs runs. What only stages is waited for. */
   busy(what: OpClass): boolean {
@@ -463,11 +468,17 @@ export class RepoState implements OpTarget {
   begun(run: RunningOp): void {
     this.failure = null;
     this.note = null;
+    this.#told(null);
     this.running = [...this.running, run];
   }
 
   ended(run: RunningOp, result: OpResult): void {
     this.#ends++;
+    // What it says is of the state it began in ("Pushed 2 commits"); one that stopped on conflicts
+    // did not go well.
+    const before = this.detail;
+    if (result.kind === 'done' && run.slow && result.note?.kind !== 'stopped')
+      this.#told({ op: run.op, before });
     this.running = this.running.filter((r) => r !== run);
     const held = [...this.#held];
     const last = this.running.length === 0;
@@ -509,11 +520,19 @@ export class RepoState implements OpTarget {
     if (this.#tabs > 0) void this.#read('prs', true);
   }
 
-  /** The strip's close mark. */
+  /** The close mark of the strip or of the card. */
   dismiss(): void {
     if (this.failure) this.failure = null;
+    else if (this.card?.kind === 'done') this.#told(null);
     else if (this.strip?.kind === 'submodules') this.closed = this.strip.paths.join('\n');
     else this.note = null;
+  }
+
+  /** What the card says of an operation that went well, until it goes by itself. */
+  #told(done: Done | null): void {
+    if (this.#doneTimer !== null) clearTimeout(this.#doneTimer);
+    this.#doneTimer = done === null ? null : setTimeout(() => this.#told(null), DONE_MS);
+    this.done = done;
   }
 
   // ---- Staging: shown at once ----
@@ -732,6 +751,7 @@ export class RepoState implements OpTarget {
     this.graph.stop();
     if (this.#lost !== null) clearInterval(this.#lost);
     this.#lost = null;
+    this.#told(null);
   }
 
   /** The view of the same checkout as another list has it. */

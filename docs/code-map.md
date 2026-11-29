@@ -132,6 +132,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - App `app/git/` (header in `mod.rs`): `state`, `registry` (ids, never paths), `read`, `ops`, `folders`, `prompts`, `watch`, `fetcher`, `avatars` (the graph authors' pictures from the connected host), `launcher` (`JobLauncher`); tests `app/git/tests/` (`hostile.rs`, `guard.rs`, …).
 - Hosts and profiles: `crates/monolith-hosts` (`client`, `user`, `pulls`, `create`, `avatars`); `app/git_profiles/` (`GitIdentities`, assign, hosts, signin, keys, `stand_ins`).
 - UI: `ui/git/` (`index.ts` builds `git`, `gitOps`, `gitDialogs`), `ui/git-profiles/`, `ui/components/git/`.
+- What runs and how it ended: `ui/git/strip.ts` (`stripOf`; `RepoState.strip`, and `card` with `done` for `DONE_MS`), words `runText`/`doneText` (`ui/git/words.ts`), drawn by `OpStatus.svelte`: the Git tab's `StatusCard` in the graph's corner, the panel's `Notice`.
 
 ## Browser
 
