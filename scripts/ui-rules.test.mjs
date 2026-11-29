@@ -354,6 +354,7 @@ test("what primitives draw is theirs", () => {
   assert.deepEqual(classes("outline-none"), ["outline"]);
   assert.deepEqual(classes("[scrollbar-width:thin]"), ["scroll"]);
   assert.deepEqual(classes("[scrollbar-color:red_blue]"), ["scroll"]);
+  assert.deepEqual(classes("[scrollbar-gutter:stable]"), ["scroll"]);
   assert.deepEqual(broken(`<p class={['p-1', on && 'rounded-full']}>x</p>`), [
     "pill",
   ]);
@@ -371,6 +372,10 @@ test("what primitives draw is theirs", () => {
   );
   assert.deepEqual(
     broken("<p>x</p><style>p::-webkit-scrollbar { width: 4px; }</style>"),
+    ["scroll"],
+  );
+  assert.deepEqual(
+    broken("<p>x</p><style>p { scrollbar-gutter: stable both-edges; }</style>"),
     ["scroll"],
   );
   assert.deepEqual(withUi("Thing", "<Thing strokeWidth={2} />"), ["stroke"]);

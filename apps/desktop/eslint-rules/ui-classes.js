@@ -13,7 +13,7 @@ const FORBIDDEN = [
   ['type', /^(?:leading-\[|tracking-|-tracking-)/],
   ['type', new RegExp(`^font-(?:${WEIGHTS}|\\[)`)],
   ['surface', /^bg-(?:ground|side|card)$/],
-  ['scroll', /^\[scrollbar-(?:width|color):/],
+  ['scroll', /^\[scrollbar-(?:width|color|gutter):/],
 ];
 
 /** Colours and sizes, which a primitive has of its own; `class` places it and gives it width. */
@@ -97,7 +97,8 @@ export default {
       motion: '"{{name}}": use Spinner, StateMark or Skeleton.',
       type: '"{{name}}": line height, tracking and weight come with the named text sizes (400, 500 and 600).',
       surface: '"{{name}}": a ground is painted with surface-{{surface}}, which sets what is selected on it.',
-      scroll: '"{{name}}" switches the scroll bar’s own look off.',
+      scroll:
+        '"{{name}}": scroll bars are drawn over the content (lib/scrollbars.ts); a component neither styles one nor keeps room for one.',
       outline: '"{{name}}" hides the focus: use focus-inset, or leave the ring.',
       stroke: 'Icons have one stroke: no strokeWidth.',
       tooltip:
@@ -188,9 +189,9 @@ export default {
       },
       SvelteStyleElement(node) {
         const text = context.sourceCode.getText(node);
-        // One look for every scroll bar (styles/theme.css): Chromium drops it on a box that sets
-        // either standard property, and a part of its own would be another.
-        const own = /scrollbar-(?:width|color)(?=\s*:)|::-webkit-scrollbar/.exec(text);
+        // One scroll bar for every box (lib/scrollbars.ts, styles/scrollbars.css): drawn over the
+        // content, so no box styles one, keeps room for one or brings the native one back.
+        const own = /scrollbar-(?:width|color|gutter)(?=\s*:)|::-webkit-scrollbar/.exec(text);
         if (own) context.report({ node, messageId: 'scroll', data: { name: own[0] } });
       },
     };

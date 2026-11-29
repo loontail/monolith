@@ -168,8 +168,6 @@
   /** What is seen of the list, px: a split row stays in it while the list scrolls sideways. */
   let seen = $state(0);
   let left = $state(0);
-  /** The list's height with its scroll bar, px: the split's edge stands over it. */
-  let outer = $state(0);
   const px = (mille: number) => Math.round((seen * mille) / 1000);
   const mille = (at: number) => (seen > 0 ? Math.round((at / seen) * 1000) : SPLIT.default);
   function keep(at: number): void {
@@ -610,7 +608,6 @@
             bind:this={scroller}
             bind:clientHeight={height}
             bind:clientWidth={seen}
-            bind:offsetHeight={outer}
             class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
             style="--diff-gutter: {gutter(digits)}; --diff-x: {left}px"
             tabindex="0"
@@ -745,7 +742,7 @@
       <ResizeHandle
         axis="x"
         class="absolute bottom-0 -ml-[3px]"
-        style="left: {px(share)}px; height: {outer}px"
+        style="left: {px(share)}px; height: {height}px"
         label={t('git.diff.splitWidth')}
         value={px(share)}
         min={px(SPLIT.min)}

@@ -5,14 +5,14 @@
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { followModality } from '$lib/keys/modality';
-  import { followScrolling } from '$lib/scrolling';
+  import { followScrollbars } from '$lib/scrollbars';
 
   let { children }: { children: Snippet } = $props();
 
   // A focus shows its ring only where the keys moved it.
   $effect(() => followModality());
-  // A scroll bar shows while its box scrolls, and under the pointer.
-  $effect(() => followScrolling());
+  // The scroll bars: one layer over the page, a bar where the user scrolls or the pointer is at an edge.
+  $effect(() => followScrollbars());
 </script>
 
 {@render children()}

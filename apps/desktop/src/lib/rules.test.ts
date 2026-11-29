@@ -175,6 +175,29 @@ describe('a primary button', () => {
   });
 });
 
+describe('scroll bars', () => {
+  const frames = walk(viewers, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
+
+  it('are drawn over the content: the native ones are hidden in every document that loads the layer', () => {
+    expect(readFileSync(join(src, 'styles', 'scrollbars.css'), 'utf8')).toMatch(
+      /^\* {\s*scrollbar-width: none;\s*}/m,
+    );
+    expect(readFileSync(join(src, 'app.css'), 'utf8')).toContain("@import './styles/scrollbars.css';");
+    expect(readFileSync(join(src, 'routes', '+layout.svelte'), 'utf8')).toContain('followScrollbars()');
+    for (const page of ['pdf', 'model'])
+      expect(readFileSync(join(viewers, page, 'main.ts'), 'utf8')).toMatch(
+        /import '\.\.\/\.\.\/src\/styles\/scrollbars\.css';[\s\S]*\nfollowScrollbars\(\);/,
+      );
+  });
+
+  it('are the layer’s alone: nothing else styles one, keeps room for one or brings the native one back', () => {
+    const own =
+      /scrollbar-(?:width|color|gutter)\s*:|\[scrollbar-(?:width|color|gutter):|::-webkit-scrollbar|scrollbar(?:Width|Color|Gutter)\b/g;
+    const others = [...sources, ...frames].filter((f) => f.path !== 'styles/scrollbars.css');
+    expect(hits(others, own)).toEqual([]);
+  });
+});
+
 describe('the look', () => {
   it('is read with lookNow() outside components, so building a view does not depend on it', () => {
     const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');

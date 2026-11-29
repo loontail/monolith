@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The scroll bar of a graph's lanes, under their column, when they are wider than it; shift and the
-  // wheel, or a wheel that goes sideways, over the lanes of `rows` moves them too. The rows read where
-  // the lanes are from `--graph-x` (GraphCell).
+  // The scroll bar of a graph's lanes, under their column, when they are wider than it: a strip as
+  // high as a bar's (lib/scrollbars.ts draws it there); shift and the wheel, or a wheel that goes
+  // sideways, over the lanes of `rows` moves them too. The rows read where the lanes are from
+  // `--graph-x` (GraphCell).
   interface Props {
     /** Where the Graph column begins, and its width, px. */
     left: number;
@@ -43,7 +44,7 @@
 {#if over > 0}
   <div
     bind:this={strip}
-    class="shrink-0 overflow-x-auto overflow-y-hidden"
+    class="h-2.5 shrink-0 overflow-x-auto overflow-y-hidden"
     style:margin-left="{left}px"
     style:width="{width}px"
     onscroll={() => {

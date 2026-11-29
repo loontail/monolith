@@ -1,0 +1,246 @@
+// The scroll bars over the content (apps/desktop/src/lib/scrollbars.ts). No box keeps room for one,
+// whether its content overflows or not. A bar is not there at rest; it comes, wide, while the pointer
+// is in the strip along a box's edge, and thin while the wheel scrolls the box, and goes about a
+// second after; dragging its thumb scrolls the box, and a press beside the thumb pages it. In the
+// boxes that matter: a long chat, the side bar's chats, the Files tree, the editor, Settings, a menu.
+//
+//   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=scroll-bars:*
+
+import { checked, openPanel, openSettings, pause, same } from './lib.mjs';
+
+const SHOWN = '.scroll-layer > .scroll-bar[data-shown]';
+/** The band along the edge (BAND_PX), and how long a bar stays (QUIET_MS, LEAVE_MS, FADE_MS). */
+const BAND = 10;
+const GONE_MS = 1000 + 300 + 400;
+
+/** What a box is, for a message: its tag and its first data attribute or class. */
+const DESCRIBE = `(el) => {
+  const data = [...el.attributes].find((a) => a.name.startsWith('data-') || a.name === 'role');
+  return el.tagName.toLowerCase() + (data ? '[' + data.name + (data.value ? '=' + data.value : '') + ']' : '.' + el.className);
+}`;
+
+/** No box on the page keeps room for a bar: what it shows is as wide and as high as its padding box. */
+async function noRoom(page, where) {
+  const kept = await page.evaluate((describe) => {
+    const name = eval(describe);
+    return [...document.querySelectorAll('*')]
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        if (!/auto|scroll/.test(`${s.overflowX} ${s.overflowY}`) || el.offsetWidth === 0) return false;
+        const across =
+          el.offsetWidth - el.clientLeft - (parseFloat(s.borderRightWidth) || 0) - el.clientWidth;
+        const down =
+          el.offsetHeight - el.clientTop - (parseFloat(s.borderBottomWidth) || 0) - el.clientHeight;
+        return across > 0.5 || down > 0.5 || s.scrollbarWidth !== 'none';
+      })
+      .map(name);
+  }, DESCRIBE);
+  same(`${where}: boxes that keep room for a scroll bar`, kept, []);
+}
+
+/** The box that scrolls at `selector`: itself, or the first one inside it whose content is higher. */
+async function scroller(page, selector) {
+  const handle = await page.evaluateHandle((selector) => {
+    const at = document.querySelector(selector);
+    if (!at) return null;
+    const scrolls = (el) =>
+      /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight - el.clientHeight > 1;
+    return scrolls(at) ? at : ([...at.querySelectorAll('*')].find(scrolls) ?? null);
+  }, selector);
+  const box = handle.asElement();
+  if (!box) throw new Error(`nothing scrolls at ${selector}`);
+  return box;
+}
+
+/** The shown bars: their axis, where they are, whether wide, held; their thumb's place. */
+const bars = (page) =>
+  page.evaluate(
+    (shown) =>
+      [...document.querySelectorAll(shown)].map((bar) => {
+        const r = bar.getBoundingClientRect();
+        const t = bar.querySelector('.scroll-thumb').getBoundingClientRect();
+        return {
+          axis: bar.dataset.axis,
+          right: Math.round(r.right),
+          bottom: Math.round(r.bottom),
+          wide: bar.hasAttribute('data-wide'),
+          thumb: {
+            x: t.x + t.width / 2,
+            y: t.y + t.height / 2,
+            w: Math.round(t.width),
+            h: Math.round(t.height),
+          },
+          opacity: getComputedStyle(bar).opacity,
+        };
+      }),
+    SHOWN,
+  );
+
+/**
+ * The bar of the box at `selector` (`what`, in messages) behaves: none at rest, wide in the strip,
+ * thin while the wheel scrolls, gone after; its thumb dragged and a press beside it scroll the box.
+ */
+async function behaves(page, what, selector) {
+  const box = await scroller(page, selector);
+  const r = await box.boundingBox();
+  const top = () => box.evaluate((el) => el.scrollTop);
+  const right = Math.round(r.x + r.width);
+  const own = async () => (await bars(page)).filter((b) => b.axis === 'y' && Math.abs(b.right - right) <= 1);
+
+  // At rest, with the pointer over the box: nothing.
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await pause(page, GONE_MS);
+  same(`${what}: bars at rest`, (await bars(page)).length, 0);
+
+  // The wheel, toward the end it is not at: its bar, thin, along its right edge; gone a second after.
+  const down = (await box.evaluate((el) => el.scrollTop)) < 20;
+  await page.mouse.wheel(0, down ? 240 : -240);
+  await pause(page, 200);
+  const [rolled] = await own();
+  if (!rolled) throw new Error(`${what}: no bar while the wheel scrolls it`);
+  same(
+    `${what}: the bar while the wheel scrolls`,
+    { wide: rolled.wide, thumb: rolled.thumb.w },
+    { wide: false, thumb: 4 },
+  );
+  if (rolled.thumb.x < right - 8 || rolled.thumb.x > right - 2)
+    throw new Error(`${what}: the thumb is not at the edge`);
+  await pause(page, GONE_MS);
+  same(`${what}: bars after the wheel`, (await bars(page)).length, 0);
+
+  // The pointer in the strip: its bar, wide.
+  await page.mouse.move(r.x + r.width - BAND / 2, r.y + r.height / 2);
+  await pause(page, 200);
+  const [hot] = await own();
+  if (!hot) throw new Error(`${what}: no bar with the pointer in its strip`);
+  same(
+    `${what}: the bar under the pointer`,
+    { wide: hot.wide, thumb: hot.thumb.w },
+    { wide: true, thumb: 6 },
+  );
+
+  // Its thumb dragged toward the middle scrolls the box that way, and the box only.
+  const before = await top();
+  const way = hot.thumb.y < r.y + r.height / 2 ? 1 : -1;
+  await page.mouse.move(hot.thumb.x, hot.thumb.y);
+  await pause(page, 100);
+  await page.mouse.down();
+  await page.mouse.move(hot.thumb.x, hot.thumb.y + way * 40, { steps: 4 });
+  await pause(page, 100);
+  const dragged = await top();
+  await page.mouse.up();
+  if ((dragged - before) * way <= 20)
+    throw new Error(`${what}: dragging the thumb did not scroll it (${before} to ${dragged})`);
+
+  // A press beside the thumb, where there is room, pages that way.
+  await pause(page, 200);
+  const [after] = await own();
+  const at = await top();
+  if (!after) throw new Error(`${what}: the bar went while the pointer was in its strip`);
+  const room = {
+    up: after.thumb.y - after.thumb.h / 2 - r.y,
+    down: r.y + r.height - (after.thumb.y + after.thumb.h / 2),
+  };
+  const up = room.up > room.down;
+  await page.mouse.move(after.thumb.x, up ? r.y + 6 : r.y + r.height - 6);
+  await pause(page, 100);
+  await page.mouse.down();
+  await page.mouse.up();
+  await pause(page, 100);
+  const paged = await top();
+  if (up ? paged >= at : paged <= at)
+    throw new Error(`${what}: a press ${up ? 'above' : 'below'} the thumb did not page (${at} to ${paged})`);
+
+  // The pointer leaves: the bar goes.
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await pause(page, GONE_MS);
+  same(`${what}: bars once the pointer left`, (await bars(page)).length, 0);
+}
+
+const LONG_CHAT = 'ref,chat-long,open:done';
+const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
+const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
+const GIT = 'ref,open:working,tabs:git=atlas,git-refs-many';
+
+export const scenes = {
+  'scroll-bars:chat': checked('scroll-bars:chat', LONG_CHAT, async (page, { resize }) => {
+    await resize(1440, 700);
+    await pause(page, 900);
+    await noRoom(page, 'a long chat');
+    await behaves(page, 'the chat', '[role="log"]');
+  }),
+  'scroll-bars:chat-light': checked(
+    'scroll-bars:chat-light',
+    `${LONG_CHAT},theme:light`,
+    async (page, { resize }) => {
+      await resize(1440, 700);
+      await pause(page, 900);
+      await behaves(page, 'the chat in Fog', '[role="log"]');
+    },
+  ),
+  'scroll-bars:side': checked('scroll-bars:side', LONG_CHAT, async (page, { resize }) => {
+    await resize(1100, 420);
+    await pause(page, 900);
+    await behaves(page, 'the side bar', '[data-side-list]');
+  }),
+  'scroll-bars:files': checked('scroll-bars:files', FILES, async (page, { resize }) => {
+    await resize(1440, 420);
+    await openPanel(page, 'files');
+    // Folders open until the tree is higher than the panel.
+    for (let i = 0; i < 4; i++) {
+      const shut = page.locator('[data-files-panel] [data-file-row][aria-expanded="false"]');
+      if ((await shut.count()) === 0) break;
+      await shut.first().click();
+      await pause(page, 250);
+    }
+    await pause(page, 400);
+    await noRoom(page, 'the Files panel');
+    await behaves(page, 'the Files tree', '[data-files-panel] [role="tree"]');
+  }),
+  'scroll-bars:editor': checked('scroll-bars:editor', FILE, async (page, { resize }) => {
+    await resize(1440, 700);
+    await page.locator('[data-file-tab] .cm-scroller').waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await noRoom(page, 'the editor');
+    await behaves(page, 'the editor', '[data-file-tab] .cm-scroller');
+  }),
+  'scroll-bars:settings': checked('scroll-bars:settings', 'ref,open:done', async (page, { resize }) => {
+    await resize(1100, 560);
+    await openSettings(page);
+    await pause(page, 400);
+    await noRoom(page, 'Settings');
+    await behaves(page, 'Settings', '[data-settings-page]');
+  }),
+  // Over a menu, the bar is over the menu: the layer is above every layer, the box's own.
+  'scroll-bars:menu': checked('scroll-bars:menu', GIT, async (page, { resize }) => {
+    await resize(1440, 700);
+    await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 20_000 });
+    await pause(page, 500);
+    await page.locator('[data-git-tab] [data-git-branch]').click();
+    const list = '[data-overlay="popover"] [role="listbox"]';
+    await page.locator(`${list} [data-pick-row]`).nth(9).waitFor();
+    await pause(page, 400);
+    await noRoom(page, 'a menu');
+    await behaves(page, 'the branches', '[data-overlay="popover"]');
+    same('the menu is still open', await page.locator('[data-overlay="popover"]').count(), 1);
+  }),
+  // Under a dialog, a box's bar is not drawn: what covers its box covers its bar.
+  'scroll-bars:covered': checked('scroll-bars:covered', LONG_CHAT, async (page, { resize }) => {
+    await resize(1440, 700);
+    await pause(page, 900);
+    const box = await scroller(page, '[role="log"]');
+    const r = await box.boundingBox();
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.wheel(0, -200);
+    await pause(page, 150);
+    same('a bar while the chat scrolls', (await bars(page)).length, 1);
+    await page.keyboard.press('Control+Comma');
+    await page.locator('[data-settings]').waitFor();
+    await pause(page, 300);
+    const drawn = await page.evaluate(
+      (shown) => [...document.querySelectorAll(shown)].filter((b) => !b.hasAttribute('data-covered')).length,
+      SHOWN,
+    );
+    same('bars of the chat drawn over Settings', drawn, 0);
+  }),
+};

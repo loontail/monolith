@@ -7,9 +7,10 @@
 // The names of textures and files that were not used show here, as text; the parent gets
 // their number only.
 
+import '../../src/styles/scrollbars.css';
 import './style.css';
 import {
-  followScrolling,
+  followScrollbars,
   forwardShortcuts,
   listen,
   send,
@@ -260,7 +261,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 forwardShortcuts();
-followScrolling();
+followScrollbars();
 
 new ResizeObserver(() => {
   const now = box();

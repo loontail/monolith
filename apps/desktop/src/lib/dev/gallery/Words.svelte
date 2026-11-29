@@ -14,6 +14,8 @@
   import { LONG } from './long';
   import Row from './Row.svelte';
 
+  const LINES = Array.from({ length: 8 }, (_, i) => `Line ${i + 1} of eight`);
+
   const PATH = 'C:\\src\\atlas\\crates\\runtime\\src\\session\\lifecycle\\resize.rs';
 </script>
 
@@ -95,6 +97,18 @@
   <Divider label="Continued in Claude Personal, 19:42" />
   <span class="w-[258px]" data-narrow><Divider label={LONG} /></span>
   <span class="flex items-center">left<Divider vertical />right</span>
+</Row>
+<Row name="scroll bars">
+  <!-- The bar comes over the edge while the pointer is there or the box scrolls (lib/scrollbars.ts):
+       a box that scrolls keeps no room for it. -->
+  <div class="h-20 w-[240px] overflow-y-auto rounded-md border border-line text-label">
+    {#each LINES as line, i (line)}
+      <p class="px-2 py-0.5" data-measure={i === 0 ? 'scroll-row' : undefined}>{line}</p>
+    {/each}
+  </div>
+  <div class="h-20 w-[240px] overflow-y-auto rounded-md border border-line text-label">
+    <p class="px-2 py-0.5" data-measure="scroll-row-fits">All of it shows</p>
+  </div>
 </Row>
 <Row name="skeleton">
   <Skeleton lines={3} label="Loading the chat" class="max-w-[320px]" data-measure="skeleton" />

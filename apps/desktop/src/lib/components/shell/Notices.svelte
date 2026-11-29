@@ -116,8 +116,7 @@
   });
 
   // In the side bar their room changes with what stands above them (a project's head comes once the
-  // lists are read), and a card with it (its words wrap again beside a scroll bar): the newest stays
-  // in view.
+  // lists are read), and a card with it: the newest stays in view.
   $effect(() => {
     void notices.items;
     if (place !== 'side' || !here || !stack) return;

@@ -1,0 +1,99 @@
+/*
+ * Scroll bars over the content, as on a Mac (lib/scrollbars.ts draws them). Chromium's own take room
+ * of their own beside what scrolls, so none is drawn: the content runs to the edge of its box and
+ * nothing moves when a bar comes. The app and the viewer frames load this same file; each document
+ * has its `--thumb` and `--thumb-hover` (tokens.css, the frames' own), and a bar takes those of the
+ * box it is drawn on, which may be in the other theme.
+ *
+ * Nothing else styles a scroll bar or keeps room for one (eslint's `monolith/ui-classes`,
+ * lib/rules.test.ts).
+ */
+
+* {
+  scrollbar-width: none;
+}
+
+/* Over every layer of the page but the tooltips: where something else lies over a bar's box (a
+   menu, a dialog, a panel that floats), that part of the bar is cut away (`data-covered` when it all
+   is). It lets the pointer through but while a thumb is dragged. */
+.scroll-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+/* The strip along a box's edge: placed and cut by the script. */
+.scroll-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
+.scroll-bar[data-shown] {
+  opacity: 1;
+  transition-duration: 100ms;
+}
+@starting-style {
+  .scroll-bar[data-shown] {
+    opacity: 0;
+  }
+}
+.scroll-bar[data-covered] {
+  visibility: hidden;
+}
+.scroll-bar[data-live] {
+  pointer-events: auto;
+}
+
+/* 4 px, round, 2 px from the edge; 6 px while the pointer is in the strip or drags it, and stronger
+   while the pointer is over it. Its length and place along the strip are the script's. */
+.scroll-thumb {
+  position: absolute;
+  border-radius: 3px;
+  background-color: var(--thumb);
+  transition: background-color 100ms ease-out;
+}
+.scroll-bar[data-axis='y'] > .scroll-thumb {
+  top: 0;
+  right: 2px;
+  width: 4px;
+  transition-property: background-color, width;
+}
+.scroll-bar[data-axis='y'][data-wide] > .scroll-thumb {
+  width: 6px;
+}
+.scroll-bar[data-axis='x'] > .scroll-thumb {
+  bottom: 2px;
+  left: 0;
+  height: 4px;
+  transition-property: background-color, height;
+}
+.scroll-bar[data-axis='x'][data-wide] > .scroll-thumb {
+  height: 6px;
+}
+.scroll-bar[data-over] > .scroll-thumb,
+.scroll-bar[data-held] > .scroll-thumb {
+  background-color: var(--thumb-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-bar,
+  .scroll-thumb {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .scroll-thumb {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  .scroll-bar[data-over] > .scroll-thumb,
+  .scroll-bar[data-held] > .scroll-thumb {
+    background-color: Highlight;
+  }
+}

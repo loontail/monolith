@@ -414,8 +414,17 @@ export const scenes = {
     at = await moved('a wheel up', at);
     await page.mouse.wheel(0, 360);
     at = await moved('a wheel down', at);
-    await log.evaluate((el) => (el.scrollTop = 5000));
-    at = await moved('the scrollbar', at);
+    // The scroll bar's thumb, found with the pointer in the strip along the edge, dragged down.
+    await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2);
+    await pause(page, 200);
+    const thumb = await page.locator('.scroll-layer > .scroll-bar[data-shown] > .scroll-thumb').boundingBox();
+    if (!thumb) throw new Error('no scroll bar with the pointer at the edge of the conversation');
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2 + 120, { steps: 6 });
+    await page.mouse.up();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    at = await moved('the scroll bar', at);
     await log.focus();
     await page.keyboard.press('PageUp');
     at = await moved('PageUp', at);

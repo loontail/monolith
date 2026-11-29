@@ -250,10 +250,8 @@
 <div
   bind:this={scroller}
   class={cn(
-    // A scroll region: its focus draws no ring around the transcript. The scrollbar's room (8 px,
-    // theme.css) is kept on both edges, so the content stays centred whether the bar shows or not;
-    // callers take it off their side padding.
-    'min-h-0 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-region',
+    // A scroll region: its focus draws no ring around the transcript.
+    'min-h-0 overflow-y-auto [overflow-anchor:none] focus-region',
     className,
   )}
   role="log"
