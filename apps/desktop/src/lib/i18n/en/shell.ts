@@ -61,14 +61,7 @@ export const shell = area(['shell.'], {
   'shell.side.others': '{count} chats in other projects need you',
   'shell.side.needsOne': '1 needs you',
   'shell.side.needs': '{count} need you',
-  'shell.side.chatsOne': '1 chat',
-  'shell.side.chatsCount': '{count} chats',
   'shell.side.exitCode': 'Stopped: exit code {code}',
-  'shell.side.openInbox': 'Open the Inbox',
-  'shell.side.inProjectsOne': 'in 1 project',
-  'shell.side.inProjects': 'in {count} projects',
-  'shell.side.stopped': 'Stopped',
-  'shell.side.unread': 'Finished, not read',
   'shell.side.archived': 'Archived',
 
   // The right panel.

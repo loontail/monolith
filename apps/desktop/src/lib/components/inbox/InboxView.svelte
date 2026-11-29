@@ -6,10 +6,23 @@
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. Every chat's
   // row ends with its account. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
-  // groups always show. Rows are buttons: Up and Down move between them, Enter opens one.
+  // groups always show. Then, while they have chats, "Stopped" (failed, cut, stopped at a limit: what
+  // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
+  // the most recent first; a click opens the chat. The side bar's Inbox row opens this page. Rows are
+  // buttons: Up and Down move between them, Enter opens one.
   import { tick } from 'svelte';
   import { agentTitle, askText, type AskLine } from '$lib/agents/words';
-  import { needRows, runRows, stopTargets, type NeedRow, type StopTarget } from '$lib/attention/inbox';
+  import {
+    endedChats,
+    needRows,
+    runRows,
+    stopTargets,
+    type NeedRow,
+    type StopTarget,
+  } from '$lib/attention/inbox';
+  import { chatMark, markText } from '$lib/attention/marks';
+  import { minute } from '$lib/git/minute.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
   import { accountLetter } from '$lib/accounts/names';
   import { visibleText } from '$lib/cards/visibleText';
   import {
@@ -47,6 +60,17 @@
   let running = $derived(
     visible && read ? runRows(app.sessions, app.projects, (id) => sessions.get(id)) : [],
   );
+  let ended = $derived(
+    visible && read
+      ? endedChats(app.sessions, (c) => chatMark(c, sessions.get(c.session.id), ui.unseen.has(c.session.id)))
+      : { stopped: [], unread: [] },
+  );
+  $effect(() => {
+    if (ended.stopped.some((c) => c.limitStop)) return minute.follow();
+  });
+  /** Where a chat is: its project's name. */
+  const placeOf = (chat: SessionListItem) => plainTitle(app.project(chat.session.projectId)?.name ?? '');
+
   /** Its turn runs and no interrupt or Stop of it is on its way. */
   const turnRuns = (id: SessionId) => {
     const session = sessions.get(id);
@@ -116,7 +140,7 @@
 
   // ---- Keys and the focus ----
 
-  const ROWS = '[data-inbox-row], [data-inbox-run], [data-inbox-agent]';
+  const ROWS = '[data-inbox-row], [data-inbox-run], [data-inbox-agent], [data-inbox-chat]';
   let root: HTMLElement | undefined = $state();
 
   const rowsNow = (): HTMLElement[] => [...(root?.querySelectorAll<HTMLElement>(ROWS) ?? [])];
@@ -159,7 +183,7 @@
   // place. A row that only moves (its chat waits longer now) loses it too, and gets it back. Before
   // the DOM changes, while what goes still has it.
   $effect.pre(() => {
-    void [waiting, running, stoppable, phase];
+    void [waiting, running, stoppable, phase, ended];
     const had = document.activeElement;
     if (!(had instanceof HTMLElement) || !root?.contains(had)) return;
     const at = rowsNow().indexOf(had);
@@ -301,8 +325,45 @@
         {/each}
       {/if}
     </CardList>
+
+    {#if ended.stopped.length > 0}
+      <CardList density="page" label={t('inbox.stopped')} data-inbox-group="stopped">
+        {#each ended.stopped as chat (chat.session.id)}
+          {@render endedRow(chat, 'failed', [markText('failed', chat, t, minute.now), placeOf(chat)])}
+        {/each}
+      </CardList>
+    {/if}
+
+    {#if ended.unread.length > 0}
+      <CardList density="page" label={t('inbox.unread')} data-inbox-group="unread">
+        {#each ended.unread as chat (chat.session.id)}
+          {@render endedRow(chat, 'done', [placeOf(chat)])}
+        {/each}
+      </CardList>
+    {/if}
   </PageBody>
 </div>
+
+<!-- A chat that stopped or finished: its title, why it stopped and where it is; its account. -->
+{#snippet endedRow(chat: SessionListItem, mark: 'failed' | 'done', lines: readonly string[])}
+  <ItemRow
+    {mark}
+    title={chatTitle(chat)}
+    detail={lines.filter(Boolean).join(' · ')}
+    onclick={() => ui.openChat(chat.session.id, chat.session.projectId)}
+    data-inbox-chat={chat.session.id}
+  >
+    {#snippet trailing()}
+      <AccountAvatar
+        letter={accountLetter(chat.profileLabel)}
+        color={chat.profileColor}
+        glyph={accounts.view(chat.session.profileId)?.glyph}
+        size={20}
+        label={chat.profileLabel}
+      />
+    {/snippet}
+  </ItemRow>
+{/snippet}
 
 <StopAllDialog
   open={asking}

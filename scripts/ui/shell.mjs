@@ -374,26 +374,24 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
   }),
-  // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
-  // every project, each tile with its project's square and its account; the whole Inbox one click
-  // further.
+  // The side bar's Inbox row opens the Inbox's page in the centre: what needs the user, what runs,
+  // what stopped and what finished unread, over every project. The column keeps the project's chats.
   'side-inbox': checked('side-inbox', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
+    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
     await page.locator('[data-side-row="inbox"]').click();
+    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
     await pause(page, 500);
     same('its row', await page.locator('[data-side-row="inbox"]').getAttribute('aria-current'), 'page');
+    same('the Inbox tab', await page.locator('[data-tab-strip] [data-tab-id="inbox"]').count(), 1);
     same('the switcher stays', await page.locator('[data-project-head]').count(), 1);
+    same('the column keeps its chats', await page.locator('[data-side-list] [data-chat-row]').count(), tiles);
     const groups = await page
-      .locator('[data-side-list] [data-side-label]')
-      .evaluateAll((all) => all.map((el) => el.dataset.sideLabel));
-    same('its first group', groups[0], 'needsYou');
-    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
-    same('a square on each tile', await page.locator('[data-side-list] [data-chat-project]').count(), tiles);
-    same('an account on each tile', await page.locator('[data-side-list] [data-account-avatar]').count(), tiles);
-    await shot('side-inbox-list');
-    await page.locator('[data-side-inbox-open]').click();
-    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
-    same('it stays beside the whole Inbox', await page.locator('[data-inbox-head]').count(), 1);
+      .locator('[data-inbox] [data-inbox-group]')
+      .evaluateAll((all) => all.map((el) => el.dataset.inboxGroup));
+    same('its groups start', groups.slice(0, 2), ['needsYou', 'running']);
+    if (!groups.includes('stopped')) throw new Error(`no Stopped among ${groups.join(', ')}`);
+    await shot('side-inbox-page');
   }),
   // A project's archived chats, under "Archived N" at the end of its list.
   'side-archived': mock('archived,open:m1', async (page) => {
@@ -896,8 +894,7 @@ export const scenes = {
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
-    // A chat that is opened to write in has its composer: its project's tile brings its list back in
-    // place of the side bar's Inbox.
+    // A chat that is opened to write in has its composer.
     await pickProject(page, 'atlas');
     await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 700);
@@ -917,7 +914,6 @@ export const scenes = {
     await pause(page, 900);
     await shot('start-failed-home');
     await page.locator('[data-side-row="inbox"]').click();
-    await page.locator('[data-side-inbox-open]').click();
     await pause(page, 400);
     await shot('start-failed-inbox');
     await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();

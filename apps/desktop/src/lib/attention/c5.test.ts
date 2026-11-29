@@ -102,16 +102,14 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
     });
     app.sessions = [item];
     try {
-      for (const inbox of [false, true]) {
-        const row = tileOf(item, { mark: 'failed', inbox });
-        const markup = show(ChatRow, { row, stop: true });
-        expect(markup).toContain('data-chat-mark="failed"');
-        expect(textOf(markup)).toContain('Stopped at its limit until');
-        expect(markup).toContain('aria-label="Work"');
-        expect(markup).not.toContain('Personal');
-        expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
-        for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
-      }
+      const row = tileOf(item, { mark: 'failed' });
+      const markup = show(ChatRow, { row, stop: true });
+      expect(markup).toContain('data-chat-mark="failed"');
+      expect(textOf(markup)).toContain('Stopped at its limit until');
+      expect(markup).toContain('aria-label="Work"');
+      expect(markup).not.toContain('Personal');
+      expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
+      for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
     } finally {
       app.sessions = [];
     }

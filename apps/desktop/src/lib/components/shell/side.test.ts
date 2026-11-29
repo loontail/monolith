@@ -16,8 +16,6 @@ import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
 import SideBar from './SideBar.svelte';
 import {
-  inboxCount,
-  inboxRows,
   projectMarks,
   rowHeight,
   rowsInView,
@@ -26,7 +24,6 @@ import {
   sideRows,
   switchProjects,
   waitingByProject,
-  type SideRow,
 } from './side';
 import { side } from './sideState.svelte';
 
@@ -129,52 +126,6 @@ describe('the projects', () => {
     expect(shownProject(projects, null, null, ['e'])?.id).toBe('e');
     expect(shownProject(projects, null, null, [])?.id).toBe('a');
     expect(shownProject([], null, null, [])).toBeNull();
-  });
-});
-
-describe('the Inbox', () => {
-  const marks: Record<string, ChatMark> = {
-    f: 'failed',
-    r: 'result',
-    r2: 'result',
-    w: 'working',
-    n: 'needsYou',
-  };
-  const inbox = (chats: readonly SessionListItem[], waiting: readonly SessionListItem[]) =>
-    inboxRows({ chats, waiting, mark: (c) => marks[c.session.id] ?? null });
-
-  it('lists what needs the user, what stopped and what finished unread, over every project', () => {
-    const n = chat('n', 'p1', {}, 1);
-    const chats = [
-      chat('w', 'p1', {}, 9),
-      chat('r', 'p2', {}, 5),
-      chat('f', 'p1', {}, 3),
-      chat('r2', 'p1', {}, 7),
-      chat('old', 'p2', { archived: true }, 99),
-      n,
-    ];
-    const list = inbox(chats, [n]);
-    expect(ids(list)).toEqual([
-      'label:needsYou:inbox',
-      'chat:n',
-      'label:stopped:inbox',
-      'chat:f',
-      'label:unread:inbox',
-      'chat:r2',
-      'chat:r',
-    ]);
-    // Every tile has its second line and its project's square.
-    expect(list.filter((r) => r.kind === 'chat').every((r) => r.kind === 'chat' && r.inbox && r.reason)).toBe(
-      true,
-    );
-    expect(rowHeight(list[1] as SideRow)).toBe(46);
-    expect(inboxCount(list)).toEqual({ chats: 4, projects: 2 });
-  });
-
-  it('says that nothing needs the user, and leaves out the groups that have nothing', () => {
-    expect(ids(inbox([chat('w', 'p1')], []))).toEqual(['calm:inbox']);
-    expect(ids(inbox([chat('f', 'p1')], []))).toEqual(['label:stopped:inbox', 'chat:f']);
-    expect(inboxCount(inbox([], []))).toEqual({ chats: 0, projects: 0 });
   });
 });
 

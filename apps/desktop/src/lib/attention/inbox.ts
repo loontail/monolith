@@ -1,15 +1,16 @@
-// The Inbox's two lists. Which chats wait for the
+// The Inbox's lists. Which chats wait for the
 // user, and in which order: its rows, its number in the side bar and on the taskbar, and Ctrl+J
 // count and order the same list. Which chats work: one row each in the side bar's order, with the
-// agents that work for it, and what "Stop all" ends of them. Chats, not cards, and archived ones
-// never. Pure: nothing here writes anything.
+// agents that work for it, and what "Stop all" ends of them. Which stopped (failed, cut, stopped at
+// a limit) and which finished with an answer the user has not read, the most recent first. Chats,
+// not cards, and archived ones never. Pure: nothing here writes anything.
 
 import { agentsView, subtree, treeRows, type AgentNode, type AgentsSource } from '$lib/agents/model';
 import type { ChatItem } from '$lib/chat/timeline.svelte';
 import { chatsByProject, lastActivity } from '$lib/chats';
 import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
-import { chatMark, type LiveFacts } from './marks';
+import { chatMark, type ChatMark, type LiveFacts } from './marks';
 
 /** What is read of a chat's live state: its open cards and where they stand in the chat. */
 export interface WaitFacts extends LiveFacts {
@@ -73,6 +74,25 @@ export function needRows(
     chat,
     requestId: waitingCard(live(chat.session.id))?.id ?? null,
   }));
+}
+
+/** The chats that stopped, and those that finished with an answer not read; the most recent first. */
+export interface EndedChats {
+  readonly stopped: readonly SessionListItem[];
+  readonly unread: readonly SessionListItem[];
+}
+
+/** The Inbox's "Stopped" and "Finished, not read": by each chat's mark, archived ones aside. */
+export function endedChats(
+  chats: readonly SessionListItem[],
+  mark: (chat: SessionListItem) => ChatMark | null,
+): EndedChats {
+  const listed = chats
+    .filter((c) => !c.session.archived)
+    .map((chat) => ({ chat, mark: mark(chat) }))
+    .sort((a, b) => lastActivity(b.chat) - lastActivity(a.chat));
+  const of = (m: ChatMark) => listed.filter((x) => x.mark === m).map((x) => x.chat);
+  return { stopped: of('failed'), unread: of('result') };
 }
 
 /** What is read of a chat that works: its agents, and its tokens. */
