@@ -53,6 +53,32 @@ describe('a branch checked out in another worktree', () => {
     expect(repo.head?.branch).toBe('main');
   });
 
+  it('has the chats of its worktree in its row of the refs, as the worktree has; main counts its commits', async () => {
+    await repo.needRefs();
+    const path = repo.refs?.worktrees.find((w) => w.branch === 'task/git-hunks')?.path ?? '';
+    const before = app.sessions;
+    onTestFinished(() => (app.sessions = before));
+    app.sessions = [chat('c1', ATLAS, { status: { state: 'working' } }, 0, { projectPath: path })];
+    show(RefsColumn, { projectId: ATLAS, repo });
+    await settle();
+    const rings = (key: string) =>
+      all('[data-ref-row]')
+        .filter((r) => r.dataset.refRow === key)
+        .flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-git-chat]')].map((c) => c.dataset.ring));
+    expect([rings('local task/git-hunks'), rings(`worktree ${path}`)]).toEqual([['working'], ['working']]);
+    // Without a chat there, the folder says where it is checked out.
+    expect(all('[data-ref-row="local task/portability"] [data-git-chat]')).toHaveLength(0);
+    expect($('[data-ref-row="local task/portability"] [role="img"]').getAttribute('aria-label')).toBe(
+      'Worktree',
+    );
+    const main = repo.refs?.locals.find((b) => b.name === 'main');
+    const up = $('[data-ref-row="local main"] [role="img"]');
+    expect([up.textContent?.trim(), up.getAttribute('aria-label')]).toEqual([
+      `↑${main?.ahead}`,
+      `${main?.ahead} to push to ${main?.upstream}`,
+    ]);
+  });
+
   it('goes to that worktree on a double click of its pill; another branch is checked out', async () => {
     const stop = repo.look('tab');
     onTestFinished(stop);

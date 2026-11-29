@@ -1,17 +1,22 @@
 <script lang="ts">
-  // One row of the refs: its name, and at the right what there is to
-  // push or pull, where it is checked out, or how a pull request stands.
+  // One row of the refs: its name, and at the right how many commits there are to push or pull,
+  // where it is checked out (the chats that work there, as beside its pill in the graph), or how a
+  // pull request stands.
   import { fullText, Spinner, Tip } from '$lib/components/ui';
   import { Folder, Lock, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
   import { cn } from '$lib/utils';
+  import WorktreeChats from './WorktreeChats.svelte';
 
   interface Props {
     id: string | undefined;
     row: RefRow;
+    /** The chats in the worktree the row is, or its branch is checked out in. */
+    chats?: readonly SessionListItem[];
     selected: boolean;
     /** The keys are at it. */
     cursor: boolean;
@@ -21,7 +26,7 @@
     merges?: boolean;
   }
 
-  let { id, row, selected, cursor, onclick, ondblclick, merges = false }: Props = $props();
+  let { id, row, chats = [], selected, cursor, onclick, ondblclick, merges = false }: Props = $props();
   const t = i18n.t;
 
   let current = $derived((row.kind === 'local' && row.branch.current) || row.kind === 'unborn');
@@ -76,13 +81,22 @@
     <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(row.label)}</span>
   {/if}
   {#if row.kind === 'local'}
-    {#if row.branch.gone}
+    {@const b = row.branch}
+    {@const upstream = visibleText(b.upstream ?? '')}
+    {#if b.gone}
       {@render note('git.ref.goneTip', 'git.ref.gone')}
     {/if}
-    {#if row.push}{@render mark('↑', t('git.ref.ahead'), 'text-ok')}{/if}
-    {#if row.branch.behind}{@render mark('↓', t('git.ref.behind'), 'text-attention')}{/if}
-    {#if row.branch.worktree !== null}
-      <Tip text={t('git.ref.inWorktree', { path: visibleText(row.branch.worktree) })}>
+    {#if row.push}
+      {@const words = b.ahead ? t('git.refs.ahead', { n: b.ahead, upstream }) : t('git.ref.ahead')}
+      {@render mark(b.ahead ? `↑${b.ahead}` : '↑', words, 'text-ok')}
+    {/if}
+    {#if b.behind}
+      {@render mark(`↓${b.behind}`, t('git.refs.behind', { n: b.behind, upstream }), 'text-attention')}
+    {/if}
+    {#if b.worktree !== null && chats.length > 0}
+      <WorktreeChats {chats} />
+    {:else if b.worktree !== null}
+      <Tip text={t('git.ref.inWorktree', { path: visibleText(b.worktree) })}>
         {#snippet children({ props })}
           <span {...props} role="img" aria-label={t('git.worktree')} class="shrink-0 text-faint">
             <Folder size={14} />
@@ -105,13 +119,16 @@
         {/snippet}
       </Tip>
     {/if}
+    {#if chats.length > 0}<WorktreeChats {chats} />{/if}
   {/if}
 </div>
 
 {#snippet mark(sign: string, label: string, color: string)}
   <Tip text={label}>
     {#snippet children({ props })}
-      <span {...props} role="img" aria-label={label} class={cn('shrink-0 text-label', color)}>{sign}</span>
+      <span {...props} role="img" aria-label={label} class={cn('shrink-0 text-label tabular-nums', color)}>
+        {sign}
+      </span>
     {/snippet}
   </Tip>
 {/snippet}

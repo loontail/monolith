@@ -181,7 +181,6 @@ export const git = area(['git.'], {
   'git.column.width': 'Width of the commit column',
   'git.ref.gone': 'gone',
   'git.ref.ahead': 'Something to push',
-  'git.ref.behind': 'Something to pull',
   'git.ref.goneTip': 'Its upstream was deleted',
   'git.ref.inWorktree': 'Checked out in {path}',
   'git.ref.missing': 'missing',
