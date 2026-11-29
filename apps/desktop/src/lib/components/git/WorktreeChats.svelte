@@ -10,6 +10,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, sessions, ui } from '$lib/stores';
   import { chatTitle } from '../shell/registry';
+  import { TILE_STATUS } from '../shell/side';
 
   /** Avatars drawn; the others are counted. */
   const SHOWN = 2;
@@ -28,7 +29,8 @@
         title: visibleText(chatTitle(item)),
         account: visibleText(item.profileLabel),
         mark,
-        state: mark ?? ('none' as const),
+        // A new result is amber, as on the chat's tile (`TILE_STATUS`).
+        state: mark ? TILE_STATUS[mark] : ('none' as const),
         name: mark ? t(markName(mark, item)) : undefined,
       };
     }),
