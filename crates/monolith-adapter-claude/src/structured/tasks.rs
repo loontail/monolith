@@ -12,10 +12,12 @@
 //! A task's output comes from a passive tail of the CLI's output file where one exists
 //! (no stdin write, at most once a second), else from `get_task_output` (at most every 2 s
 //! per task). The file is the one the CLI named (a shell's launch result while it runs, the
-//! task's end), else the one found by the task's id ([`find_output`]). The file is read only as a plain file with one name whose open handle lies in
-//! the profile's `CLAUDE_CODE_TMPDIR` ([`tail`]): an agent can put a link or a hard link to
-//! another account's credentials at that name, and nothing makes Monolith read it. Output is
-//! untrusted text: terminal sequences and controls are removed, secret-shaped words masked.
+//! task's end), else the one found by the task's id ([`find_output`]). The file is read only
+//! as a plain file with one name whose open handle lies in the profile's `CLAUDE_CODE_TMPDIR`
+//! ([`tail`]): an agent can put a link or a hard link to another account's credentials at that
+//! name, and nothing makes Monolith read it. Output is untrusted text: its colours stay
+//! ([`terminal_text`]), every other terminal sequence and control is removed, secret-shaped
+//! words masked.
 
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -52,7 +54,8 @@ impl OutputTrigger<'_> {
 /// A task's latest output (`session_task_output`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskOutput {
-    /// The last [`MAX_OUTPUT_BYTES`] as plain text (terminal sequences removed).
+    /// The last [`MAX_OUTPUT_BYTES`] with its colours ([`terminal_text`]): from its first whole
+    /// line when it is cut.
     pub text: String,
     /// How large the whole output is, when known.
     pub total_bytes: u64,
@@ -65,9 +68,26 @@ pub struct TaskOutput {
 }
 
 /// Removes terminal sequences (CSI, OSC, other escapes) and the control characters
-/// [`stream::clean_text`] removes: output is shown as plain text.
+/// [`stream::clean_text`] removes: plain text.
 pub fn strip_terminal(text: &str) -> String {
+    terminal(text, false)
+}
+
+/// Output as a terminal colours it: its colour and weight sequences (SGR, `ESC [ … m` with
+/// numbers only) kept, every other terminal sequence removed (cursor moves, titles, links) and the
+/// control characters [`stream::clean_text`] removes. The UI draws the SGR as colours and never
+/// interprets anything else.
+pub fn terminal_text(text: &str) -> String {
+    terminal(text, true)
+}
+
+/// The longest SGR parameter list kept; a longer one is no colour a program asks for.
+const MAX_SGR: usize = 64;
+
+fn terminal(text: &str, keep_sgr: bool) -> String {
     let mut out = String::with_capacity(text.len());
+    // What lies between kept sequences, cleaned as a whole.
+    let mut plain = String::new();
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -75,10 +95,24 @@ pub fn strip_terminal(text: &str) -> String {
                 Some('[') => {
                     chars.next();
                     // Parameters and intermediates, then one final byte (0x40-0x7e).
+                    let mut params = String::new();
+                    let mut last = None;
                     for x in chars.by_ref() {
                         if ('\u{40}'..='\u{7e}').contains(&x) {
+                            last = Some(x);
                             break;
                         }
+                        params.push(x);
+                    }
+                    let sgr = last == Some('m')
+                        && params.len() <= MAX_SGR
+                        && params.chars().all(|x| x.is_ascii_digit() || matches!(x, ';' | ':'));
+                    if keep_sgr && sgr {
+                        out.push_str(&stream::clean_text(&plain));
+                        plain.clear();
+                        out.push_str("\u{1b}[");
+                        out.push_str(&params);
+                        out.push('m');
                     }
                 }
                 Some(']' | 'P' | '_' | '^') => {
@@ -112,10 +146,11 @@ pub fn strip_terminal(text: &str) -> String {
                 }
             }
             '\r' if chars.peek() == Some(&'\n') => {}
-            c => out.push(c),
+            c => plain.push(c),
         }
     }
-    stream::clean_text(&out)
+    out.push_str(&stream::clean_text(&plain));
+    out
 }
 
 /// The output file of `task_id` inside `tmp` (the profile's `CLAUDE_CODE_TMPDIR`): the one
@@ -193,15 +228,24 @@ pub(super) fn tail(tmp: &Path, path: &Path) -> std::io::Result<TaskOutput> {
     let mut buf = Vec::with_capacity(usize::try_from(len - start).unwrap_or(0));
     f.take(MAX_OUTPUT_BYTES).read_to_end(&mut buf)?;
     let text = String::from_utf8_lossy(&buf);
-    // A cut in the middle of a character starts at the next one.
-    let text = if start > 0 { text.trim_start_matches('\u{fffd}') } else { &text };
-    Ok(TaskOutput { text: plain(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
+    let text = if start > 0 { from_whole_line(&text) } else { &text };
+    Ok(TaskOutput { text: shown(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
 }
 
-/// Output as the user sees it: terminal sequences and controls removed, secret-shaped words
-/// masked.
-fn plain(text: &str) -> String {
-    monolith_core::redact::redact(&strip_terminal(text)).into_owned()
+/// The end of an output that was cut: from its first whole line, so no half character, line or
+/// colour sequence starts it; a cut inside one long line starts at the next whole character.
+fn from_whole_line(text: &str) -> &str {
+    let text = text.trim_start_matches('\u{fffd}');
+    match text.find('\n') {
+        Some(at) if at + 1 < text.len() => &text[at + 1..],
+        _ => text,
+    }
+}
+
+/// Output as the user sees it: its colours kept ([`terminal_text`]), every other terminal
+/// sequence and control removed, secret-shaped words masked.
+fn shown(text: &str) -> String {
+    monolith_core::redact::redact(&terminal_text(text)).into_owned()
 }
 
 fn not_available(message: impl std::fmt::Display) -> CoreError {
@@ -371,7 +415,7 @@ impl ChatSession {
                         let text = v.get("output").and_then(Value::as_str).unwrap_or("");
                         let (kept, cut) = stream::truncate(text, usize::try_from(MAX_OUTPUT_BYTES).unwrap_or(8192));
                         TaskOutput {
-                            text: plain(kept),
+                            text: shown(kept),
                             total_bytes: v.get("total_bytes").and_then(Value::as_u64).unwrap_or(text.len() as u64),
                             truncated: cut || v.get("truncated").and_then(Value::as_bool) == Some(true),
                             source: "cli",
@@ -427,6 +471,40 @@ mod tests {
         assert_eq!(strip_terminal(raw), "agreen b clink d\nefg");
     }
 
+    /// A terminal's colours stay for the view to draw (Vite on Windows colours its lines into the
+    /// file); cursor moves, titles, links and the rest go.
+    #[test]
+    fn output_keeps_its_colours_and_nothing_else() {
+        let raw = "a\u{1b}[32mgreen\u{1b}[0m b\u{1b}]0;title\u{7} c\u{1b}]8;;http://x\u{1b}\\link\u{1b}]8;;\u{1b}\\ d\r\ne\u{9b}1mf\u{202e}g\u{1b}(B";
+        assert_eq!(terminal_text(raw), "a\u{1b}[32mgreen\u{1b}[0m b clink d\nefg");
+        let vite =
+            "\u{1b}[32m\u{1b}[1mVITE\u{1b}[22m v8.3.8\u{1b}[39m  \u{1b}[2mready in \u{1b}[0m\u{1b}[1m412\u{1b}[22m";
+        assert_eq!(terminal_text(vite), vite);
+        let extended = "\u{1b}[38;5;208mo\u{1b}[38:2:1:2:3mk\u{1b}[m";
+        assert_eq!(terminal_text(extended), extended);
+        // Cursor and screen sequences, private modes, a parameter list no colour has: gone.
+        assert_eq!(terminal_text("\u{1b}[2K\u{1b}[1Gx\u{1b}[?25l\u{1b}[5Ay"), "xy");
+        assert_eq!(terminal_text(&format!("\u{1b}[{}mz", "1;".repeat(40))), "z");
+        // Controls between colours are removed as anywhere else.
+        assert_eq!(terminal_text("\u{1b}[31m\u{7}r\u{202e}\u{1b}[0m"), "\u{1b}[31mr\u{1b}[0m");
+    }
+
+    /// A tail that was cut starts at its first whole line: no half colour sequence shows.
+    #[test]
+    fn a_cut_output_starts_at_a_whole_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let tasks = root.join("claude").join("hash1").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        let line = "\u{1b}[2m19:02:11\u{1b}[22m \u{1b}[36m\u{1b}[1m[vite]\u{1b}[22m\u{1b}[39m hmr update\n";
+        std::fs::write(tasks.join("b1.output"), line.repeat(200)).unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "b1").unwrap();
+        let out = tail(&root, &found).unwrap();
+        assert!(out.truncated);
+        assert!(out.text.starts_with("\u{1b}[2m19:02:11"), "{:?}", &out.text[..40]);
+        assert!(out.text.ends_with(line));
+    }
+
     #[test]
     fn the_output_tail_stays_inside_the_tmp_folder() {
         let tmp = tempfile::tempdir().unwrap();
@@ -438,7 +516,7 @@ mod tests {
         let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
         let out = tail(&root, &found).unwrap();
         assert!(out.truncated && out.total_bytes > MAX_OUTPUT_BYTES);
-        assert!(out.text.ends_with("last line\n"), "{:?}", &out.text[out.text.len() - 20..]);
+        assert!(out.text.ends_with("\u{1b}[1mlast line\u{1b}[0m\n"), "{:?}", &out.text[out.text.len() - 20..]);
         assert!(out.text.len() <= MAX_OUTPUT_BYTES as usize);
         // Named by the CLI: only inside the profile's tmp folder.
         assert!(output_file(&root, Some(&file.display().to_string()), None, "bash_1").is_some());

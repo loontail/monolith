@@ -448,7 +448,9 @@ async fn task_output_tails_the_file_or_asks_the_cli_at_its_rate() {
     let out = chat.task_output(OutputTrigger::Click(&by), "bash_1").await.unwrap();
     assert_eq!(out.source, "file");
     assert!(out.text.contains("VITE ready in 312 ms"), "{:?}", out.text);
-    assert!(!out.text.contains('\u{1b}'), "plain text");
+    // Its colours stay for the view to draw; nothing else of the terminal does.
+    assert!(out.text.contains("\u{1b}[32m➜\u{1b}[0m"), "{:?}", out.text);
+    assert_eq!(out.text.matches('\u{1b}').count(), 2, "{:?}", out.text);
     assert_eq!(stdin_lines(&h).len(), stdin, "the tail writes nothing");
     let err = chat.task_output(OutputTrigger::Click(&by), "bash_9").await.unwrap_err();
     assert_eq!(error_code(&err), Some("unknownTask"));

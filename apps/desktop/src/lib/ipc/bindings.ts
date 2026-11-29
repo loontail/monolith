@@ -9308,7 +9308,10 @@ export type TagRef_Serialize = {
 
 /**  A task's latest output (`session_task_output`). */
 export type TaskOutputView = {
-	/**  The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup). */
+	/**
+	 *  The last 8 KiB, from its first whole line when cut: text with its colour sequences (SGR)
+	 *  and no other terminal sequence; untrusted, never markup.
+	 */
 	text: string,
 	totalBytes: number,
 	/**  `text` is only the end of the output. */
