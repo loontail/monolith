@@ -86,7 +86,8 @@ async function open(view = SHELLS, running = false): Promise<ShellPort> {
 describe('the head', () => {
   it('names a tab by its shell and the project it was asked to start in, while it starts', async () => {
     await open();
-    expect($('[data-terminal-panel] h2').textContent).toBe('Terminal');
+    // The panel is named by its place ("Terminal"); its head has the tabs only.
+    expect(document.querySelector('[data-terminal-panel] h2')).toBeNull();
     expect(tabs().map((tab) => tab.getAttribute('aria-label'))).toEqual(['PowerShell, atlas']);
     expect($('[data-terminal-view] [role="status"]').textContent?.trim()).toBe('Starting PowerShell…');
   });
