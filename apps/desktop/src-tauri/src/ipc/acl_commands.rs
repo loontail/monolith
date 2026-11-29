@@ -259,6 +259,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_graph",
     "git_find",
     "git_commit_view",
+    "git_range_view",
     "git_diff",
     "git_blob",
     "git_blame",

@@ -444,6 +444,7 @@ fn source(source: &DiffSource) -> Source<'_> {
         DiffSource::Staged { path, from } => Source::Staged { path, from: from.as_deref() },
         DiffSource::Untracked { path } => Source::Untracked { path },
         DiffSource::Commit { id, path, from } => Source::Commit { id, path, from: from.as_deref() },
+        DiffSource::Range { oldest, id, path, from } => Source::Range { oldest, id, path, from: from.as_deref() },
         DiffSource::Stash { oid, path, from } => Source::Stash { oid, path, from: from.as_deref() },
         DiffSource::Conflict { path } => Source::Conflict { path },
     }
@@ -1708,6 +1709,7 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         GitOp::TagCreate { message: Some(_), .. } => Act::Tag,
         GitOp::BranchRename { .. }
         | GitOp::BranchDelete { .. }
+        | GitOp::BranchUpstream { .. }
         | GitOp::TagCreate { .. }
         | GitOp::TagDelete { .. }
         | GitOp::RemoteAdd { .. }
@@ -1724,11 +1726,13 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::WorktreeRemove { .. }
         | GitOp::RemoveLock
         | GitOp::AllowLongPaths => return None,
-        GitOp::Fetch { .. } | GitOp::Prune { .. } => Act::Fetch,
+        // A branch that is not checked out moves as a fetch moves it.
+        GitOp::Fetch { .. } | GitOp::Prune { .. } | GitOp::BranchPull { .. } => Act::Fetch,
         GitOp::Pull => Act::Pull,
         GitOp::Push
         | GitOp::Publish
         | GitOp::ForcePush
+        | GitOp::BranchPush { .. }
         | GitOp::RemoteBranchDelete { .. }
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. } => Act::Push,
@@ -1764,6 +1768,11 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         GitOp::BranchRename { from, to } => branch_rename(ctx, from, to),
         GitOp::BranchDelete { name } => branch_delete(ctx, name, answer),
         GitOp::BranchForward { name } => branch_forward(ctx, name, answer),
+        GitOp::BranchUpstream { name, upstream } => {
+            let to = upstream.as_ref().map(|u| (u.remote.as_str(), u.branch.as_str()));
+            ctx.run(false, |r| ctx.git().set_upstream(ctx.dir(), name, to, r))?;
+            done()
+        }
         GitOp::TagCreate { name, commit, message } => tag_create(ctx, name, commit, message.as_deref()),
         GitOp::TagDelete { name } => tag_delete(ctx, name),
         GitOp::RemoteAdd { name, address } => {
@@ -1824,6 +1833,8 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         | GitOp::Push
         | GitOp::Publish
         | GitOp::ForcePush
+        | GitOp::BranchPush { .. }
+        | GitOp::BranchPull { .. }
         | GitOp::RemoteBranchDelete { .. }
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. }

@@ -234,14 +234,7 @@ impl Git {
         {
             list.extend(files(self.files_between(dir, None, &third.id)?, true));
         }
-        let files_truncated = list.len() > MAX_FILES;
-        list.truncate(MAX_FILES);
-        // Git has no lines of what Git LFS keeps.
-        let paths: Vec<&str> = list.iter().filter(|f| !f.submodule).map(|f| f.path.as_str()).collect();
-        let kept = self.kept_by_lfs(self.checkout(dir)?.as_ref(), &paths)?;
-        for f in list.iter_mut().filter(|f| kept.contains(&f.path)) {
-            (f.added, f.removed) = (None, None);
-        }
+        let (list, files_truncated) = self.listed(dir, list)?;
         let (subject, body) = split_message(&own[MESSAGE]);
         let time = |text: &str| text.trim().parse().unwrap_or(0);
         let in_head = self.run(dir, &["merge-base", "--is-ancestor", id, "HEAD"], Kind::Read)?.success();
@@ -262,6 +255,31 @@ impl Git {
             files_truncated,
             in_head,
         })
+    }
+
+    /// The files a run of commits changed together: `newest` against the first parent of
+    /// `oldest`, as [`crate::diff::Source::Range`] shows each of them (all added where `oldest`
+    /// has no parent here). Whether the list was cut.
+    pub fn range_read(&self, dir: &Path, oldest: &str, newest: &str) -> Result<(Vec<CommitFile>, bool), GitError> {
+        if !is_commit_id(oldest) || !is_commit_id(newest) {
+            return Err(GitError::Invalid("not commit ids".into()));
+        }
+        let base = self.base_of(dir, oldest)?;
+        let list = files(self.files_between(dir, Some(&base), newest)?, false).collect();
+        self.listed(dir, list)
+    }
+
+    /// A commit's files as they are handed on: [`MAX_FILES`] of them, and whether there were more.
+    fn listed(&self, dir: &Path, mut list: Vec<CommitFile>) -> Result<(Vec<CommitFile>, bool), GitError> {
+        let truncated = list.len() > MAX_FILES;
+        list.truncate(MAX_FILES);
+        // Git has no lines of what Git LFS keeps.
+        let paths: Vec<&str> = list.iter().filter(|f| !f.submodule).map(|f| f.path.as_str()).collect();
+        let kept = self.kept_by_lfs(self.checkout(dir)?.as_ref(), &paths)?;
+        for f in list.iter_mut().filter(|f| kept.contains(&f.path)) {
+            (f.added, f.removed) = (None, None);
+        }
+        Ok((list, truncated))
     }
 
     /// The commits that changed a file, newest first, through its renames, with the commits of

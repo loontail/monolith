@@ -27,6 +27,7 @@ import type {
   OpNote,
   OpResult,
   PrList,
+  RangeView,
   RefsView,
   RemovalCheck,
   RemoteView,
@@ -40,6 +41,7 @@ import type {
   WorktreeRef,
 } from '$lib/git/api';
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
+import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
 import { ATLAS, BILLING } from './reference';
@@ -669,9 +671,11 @@ function progressOf(op: GitOp): readonly Said[] {
     case 'forcePush':
     case 'publish':
     case 'tagPush':
+    case 'branchPush':
       return PUSHING;
     case 'fetch':
     case 'pull':
+    case 'branchPull':
     case 'prune':
     case 'download':
     case 'submoduleUpdate':
@@ -1040,7 +1044,8 @@ class MockGit {
         current: b.name === c.branch,
         upstream: b.upstream,
         ahead: up ? this.#count(c, b.oid, up.oid) : null,
-        behind: up ? (b.name === c.branch ? c.behind : 0) : null,
+        // HEAD's as its flag says; another's as git counts it.
+        behind: up ? (b.name === c.branch ? c.behind : this.#count(c, up.oid, b.oid)) : null,
         gone: b.upstream !== null && up === undefined,
         worktree: b.worktree ?? elsewhere.get(b.name) ?? null,
       };
@@ -1133,7 +1138,7 @@ class MockGit {
         image: false,
       };
     // A file git lists no change of has none.
-    const local = source.kind !== 'commit' && source.kind !== 'stash';
+    const local = source.kind !== 'commit' && source.kind !== 'range' && source.kind !== 'stash';
     if (local && !entry)
       return {
         path: source.path,
@@ -1337,6 +1342,31 @@ class MockGit {
         detail: this.detail(repo),
       };
     }
+    // A branch that is not checked out goes only forward, and never under another worktree.
+    if (op.op === 'branchPull') {
+      const c = repo.content;
+      const local = c.locals.find((b) => b.name === op.name);
+      const up = this.#upstream(c, local?.upstream);
+      const there = this.#elsewhere(repo).get(op.name);
+      if (local && there !== undefined) {
+        const line = `fatal: refusing to fetch into branch 'refs/heads/${op.name}' checked out at '${there}'`;
+        this.#outputs.set(id, `${line}\n`);
+        return {
+          kind: 'failed',
+          failure: { code: 'checkedOutElsewhere', subject: there, files: [], line, output: true, op: id },
+          detail: this.detail(repo),
+        };
+      }
+      if (local && up && !this.#reach(c, [up.oid]).has(local.oid)) {
+        const upstream = `${up.remote}/${up.name}`;
+        const line = `${op.name} has commits ${upstream} does not have`;
+        return {
+          kind: 'failed',
+          failure: { code: 'diverged', subject: upstream, files: [upstream], line, output: false, op: id },
+          detail: this.detail(repo),
+        };
+      }
+    }
     const before = structuredClone(repo.content);
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
@@ -1441,8 +1471,9 @@ class MockGit {
 
   /**
    * As the core squashes: commits next to each other on HEAD's first-parent line, no merge among
-   * them, become one on the parent of the oldest, with its author; every commit above them is made
-   * again on it. The work stays. The subject of what it made, or null when it is no such run.
+   * them, become one on the parent of the oldest, a new commit of whoever squashes, now; every
+   * commit above them is made again on it. The work stays. The subject of what it made, or null
+   * when it is no such run.
    */
   #squash(c: Content, ids: readonly string[], message: string): string | null {
     const byId = new Map(c.commits.map((x) => [x.id, x]));
@@ -1459,6 +1490,8 @@ class MockGit {
     const made: Commit = {
       ...oldest,
       id: oid(`squash ${ids.join()} ${message}`),
+      author: SAM,
+      at: Date.now(),
       parents: oldest.parents.slice(0, 1),
       subject: subject.trim(),
       body: rest.join('\n').trim(),
@@ -1629,6 +1662,35 @@ class MockGit {
       case 'branchDelete':
         c.locals = c.locals.filter((b) => b.name !== op.name);
         return step('branchDelete', op.name);
+      case 'branchUpstream':
+        c.locals = c.locals.map((b) =>
+          b.name === op.name
+            ? { ...b, upstream: op.upstream ? `${op.upstream.remote}/${op.upstream.branch}` : null }
+            : b,
+        );
+        return null;
+      case 'branchPush': {
+        // To what it follows, else published to the first remote and followed from then on.
+        const local = c.locals.find((b) => b.name === op.name);
+        const up = this.#upstream(c, local?.upstream);
+        const to = up ?? (c.remotes[0] ? { remote: c.remotes[0].name, name: op.name } : null);
+        if (!local || !to) return null;
+        local.upstream = `${to.remote}/${to.name}`;
+        c.remoteBranches = [
+          ...c.remoteBranches.filter((b) => b.name !== to.name || b.remote !== to.remote),
+          { remote: to.remote, name: to.name, oid: local.oid },
+        ];
+        return null;
+      }
+      case 'branchForward':
+      case 'branchPull': {
+        // Forward to what it follows (`gitOp` refused it otherwise); Undo moves it back.
+        const local = c.locals.find((b) => b.name === op.name);
+        const up = this.#upstream(c, local?.upstream);
+        if (!local || !up || local.oid === up.oid) return null;
+        local.oid = up.oid;
+        return step('forward', op.name);
+      }
       case 'remoteBranchDelete':
         c.remoteBranches = c.remoteBranches.filter((b) => b.remote !== op.remote || b.name !== op.name);
         return null;
@@ -1862,6 +1924,20 @@ class MockGit {
           refs: [],
         };
         return ok(view);
+      },
+      gitRangeView: async (id, oldest, newest) => {
+        await wait(25);
+        const c = this.find(id)?.content;
+        const byId = new Map((c?.commits ?? []).map((x) => [x.id, x]));
+        if (!c || !byId.has(oldest) || !byId.has(newest)) return refused('gone', 'this commit is not here');
+        // As git compares the newest with the parent of the oldest: what each did, oldest first.
+        const run: Commit[] = [];
+        for (let at = byId.get(newest); at; at = byId.get(at.parents[0] ?? '')) {
+          run.unshift(at);
+          if (at.id === oldest) break;
+        }
+        const files = filesOf(run).map((f) => f.entry);
+        return ok<RangeView>({ oldest, newest, files, filesTruncated: false });
       },
       gitDiff: async (id, source, context) => {
         await wait(20);

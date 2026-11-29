@@ -1049,6 +1049,8 @@ export const commands = {
 	gitFind: (repo: string, text: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_find", { repo, text }, options)),
 	/**  One commit (or stash): its message, people, parents and files. */
 	gitCommitView: (repo: string, id: string, options?: InvokeOptions) => typedError<CommitView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_view", { repo, id }, options)),
+	/**  The files a run of commits changed together: `newest` against the first parent of `oldest`. */
+	gitRangeView: (repo: string, oldest: string, newest: string, options?: InvokeOptions) => typedError<RangeView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_range_view", { repo, oldest, newest }, options)),
 	/**  One file's diff. */
 	gitDiff: (repo: string, source: DiffSource_Deserialize, context: number | null, options?: InvokeOptions) => typedError<FileDiff_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source, context }, options)),
 	/**  A file's bytes on one side (pictures), at most 16 MiB. */
@@ -2774,6 +2776,11 @@ export type DiffSource_Deserialize =
 { kind: "untracked"; path: string } | 
 /**  A commit against its first parent. */
 { kind: "commit"; id: string; path: string; from?: string | null } | 
+/**
+ *  A run of commits together, its oldest one to `id` along first parents: `id` against the
+ *  first parent of `oldest`.
+ */
+{ kind: "range"; oldest: string; id: string; path: string; from?: string | null } | 
 /**  A stash against what it was made on. */
 { kind: "stash"; oid: string; path: string; from?: string | null } | 
 /**  A file in conflict: the work tree against HEAD. */
@@ -2791,6 +2798,11 @@ export type DiffSource_Serialize =
 { kind: "untracked"; path: string } | 
 /**  A commit against its first parent. */
 { kind: "commit"; id: string; path: string; from: string | null } | 
+/**
+ *  A run of commits together, its oldest one to `id` along first parents: `id` against the
+ *  first parent of `oldest`.
+ */
+{ kind: "range"; oldest: string; id: string; path: string; from: string | null } | 
 /**  A stash against what it was made on. */
 { kind: "stash"; oid: string; path: string; from: string | null } | 
 /**  A file in conflict: the work tree against HEAD. */
@@ -4108,7 +4120,13 @@ export type GitHost_Serialize = {
 export type GitOp = GitOp_Serialize | GitOp_Deserialize;
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
+export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+/**  A branch follows a remote's branch from now on, or (`None`) nothing. */
+{ op: "branchUpstream"; name: string; upstream?: UpstreamTo | null } | 
+/**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
+{ op: "branchPush"; name: string } | 
+/**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
+{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
@@ -4119,7 +4137,13 @@ export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageA
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Deserialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message?: string | null; paths?: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Deserialize } | { op: "undo" } | { op: "redo" };
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
+export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+/**  A branch follows a remote's branch from now on, or (`None`) nothing. */
+{ op: "branchUpstream"; name: string; upstream: UpstreamTo | null } | 
+/**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
+{ op: "branchPush"; name: string } | 
+/**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
+{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
@@ -7189,6 +7213,27 @@ export type QuitRequested = {
 	sessions: BusySession[],
 };
 
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView = RangeView_Serialize | RangeView_Deserialize;
+
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView_Deserialize = {
+	oldest: string,
+	newest: string,
+	/**  The newest against the first parent of the oldest. */
+	files: ChangeEntry_Deserialize[],
+	filesTruncated: boolean,
+};
+
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView_Serialize = {
+	oldest: string,
+	newest: string,
+	/**  The newest against the first parent of the oldest. */
+	files: ChangeEntry_Serialize[],
+	filesTruncated: boolean,
+};
+
 export type RefsView = RefsView_Serialize | RefsView_Deserialize;
 
 export type RefsView_Deserialize = {
@@ -9801,6 +9846,13 @@ export type Upstream = {
 	branch: string,
 	/**  Its ref is gone. */
 	gone: boolean,
+};
+
+/**  A remote's branch a local branch follows. */
+export type UpstreamTo = {
+	remote: string,
+	/**  Its name there, without the remote's. */
+	branch: string,
 };
 
 /**  A read of a Usage view that Claude Code did not answer: refused, timed out, or not offered. */

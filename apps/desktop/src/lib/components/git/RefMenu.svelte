@@ -3,7 +3,9 @@
   // popovers hang at the graph's row, and the refs' keys are not said). Each row has its mark; its
   // groups go from going there, bringing it together with HEAD's branch and its remote, to starting
   // something at it, its name, and what deletes it last, in red. What does not apply is left out; a
-  // branch HEAD's branch can be fast-forwarded to offers that instead of Merge and Rebase.
+  // branch HEAD's branch can be fast-forwarded to offers that instead of Merge and Rebase. A local
+  // branch is pulled and pushed from here whether it is checked out or not (another one's pull goes
+  // only forward), and what it follows is set or taken away here.
   import type { Snippet } from 'svelte';
   import { ContextMenu } from '$lib/components/ui';
   import {
@@ -20,6 +22,7 @@
     GitCompare,
     GitMerge,
     GitPullRequest,
+    Link,
     Link2,
     Locate,
     Lock,
@@ -29,6 +32,7 @@
     Pencil,
     Pop,
     Trash2,
+    Unlink,
   } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
@@ -109,10 +113,17 @@
   {@const b = row.branch}
   {@const goes = !b.current}
   {@const joins = !b.current && current !== null && free}
+  {@const remoteUp =
+    b.upstream !== null && !b.gone && remotes.some((r) => b.upstream?.startsWith(`${r.name}/`))}
   {@const pulls = b.current && b.upstream !== null && !b.gone && free}
-  {@const forwards = !pulls && !b.current && Boolean(b.behind) && !b.ahead && b.worktree === null}
+  {@const pullsIt = !b.current && remoteUp && b.worktree === null}
+  {@const forwards = !pulls && !pullsIt && !b.current && Boolean(b.behind) && !b.ahead && b.worktree === null}
   {@const pushes = b.current && row.push}
+  {@const pushesIt = !b.current && b.upstream !== null && !b.gone && (b.ahead ?? 0) > 0}
+  {@const publishesIt = !b.current && b.upstream === null && remotes.length > 0}
   {@const publishes = !pushes && b.current && remotes.length === 0}
+  {@const follows = remotes.length > 0 || b.upstream !== null}
+  {@const syncs = pulls || pullsIt || forwards || pushes || pushesIt || publishesIt || publishes || follows}
   {#if goes}
     <ContextMenu.Item
       icon={LogIn}
@@ -130,10 +141,17 @@
     {#if goes}<ContextMenu.Divider />{/if}
     {@render together(b.name, b.oid)}
   {/if}
-  {#if pulls || forwards || pushes || publishes}
+  {#if syncs}
     {#if goes || joins}<ContextMenu.Divider />{/if}
     {#if pulls}
       <ContextMenu.Item icon={ArrowDownToLine} onselect={() => repo.pull()}>
+        {t('git.menu.pull')}
+      </ContextMenu.Item>
+    {:else if pullsIt}
+      <ContextMenu.Item
+        icon={ArrowDownToLine}
+        onselect={() => void repo.act({ op: 'branchPull', name: b.name })}
+      >
         {t('git.menu.pull')}
       </ContextMenu.Item>
     {:else if forwards}
@@ -148,13 +166,41 @@
       <ContextMenu.Item icon={ArrowUpFromLine} onselect={() => repo.push()}>
         {t(b.upstream === null ? 'git.menu.publish' : 'git.menu.push')}
       </ContextMenu.Item>
+    {:else if pushesIt || publishesIt}
+      {@const [only] = remotes.length === 1 ? remotes : []}
+      <ContextMenu.Item
+        icon={ArrowUpFromLine}
+        onselect={() => void repo.act({ op: 'branchPush', name: b.name })}
+      >
+        {pushesIt
+          ? t('git.menu.push')
+          : only
+            ? t('git.menu.publishTo', { remote: visibleText(only.name) })
+            : t('git.menu.publishSome')}
+      </ContextMenu.Item>
     {:else if publishes}
       <ContextMenu.Item icon={ArrowUpFromLine} onselect={() => repo.publish()}>
         {t('git.menu.publish')}
       </ContextMenu.Item>
     {/if}
+    {#if remotes.length > 0}
+      <ContextMenu.Item
+        icon={Link}
+        onselect={() => gitDialogs.open({ kind: 'upstream', repo, name: b.name, current: b.upstream })}
+      >
+        {t('git.menu.setUpstream')}
+      </ContextMenu.Item>
+    {/if}
+    {#if b.upstream !== null}
+      <ContextMenu.Item
+        icon={Unlink}
+        onselect={() => void repo.act({ op: 'branchUpstream', name: b.name, upstream: null })}
+      >
+        {t('git.menu.unsetUpstream')}
+      </ContextMenu.Item>
+    {/if}
   {/if}
-  {#if goes || joins || pulls || forwards || pushes || publishes}<ContextMenu.Divider />{/if}
+  {#if goes || joins || syncs}<ContextMenu.Divider />{/if}
   <ContextMenu.Item icon={GitBranchPlus} onselect={() => branchAt(b.oid, b.name)}>
     {t('git.menu.branchHere')}
   </ContextMenu.Item>

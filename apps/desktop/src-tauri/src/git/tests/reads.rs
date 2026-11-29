@@ -551,6 +551,45 @@ fn a_commit_is_shown_whole() {
 }
 
 #[test]
+fn a_run_of_commits_reads_as_one_change() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let first = f.git(&f.repo, &["rev-list", "--max-parents=0", "HEAD"]);
+    let mut run = Vec::new();
+    for (text, subject) in [("pub fn f() {}\npub fn g() {}\n", "g"), ("pub fn g() {}\n", "f goes")] {
+        f.write("src/lib.rs", text);
+        f.write(&format!("{subject}.txt"), "x\n");
+        f.git(&f.repo, &["add", "-A"]);
+        f.git(&f.repo, &["commit", "-q", "-m", subject]);
+        run.push(f.head());
+    }
+    let (oldest, newest) = (run[0].clone(), run[1].clone());
+    let v = read::range_view(&f.open(&id).unwrap(), &oldest, &newest).unwrap();
+    assert_eq!((v.oldest.as_str(), v.newest.as_str(), v.files_truncated), (oldest.as_str(), newest.as_str(), false));
+    let files: Vec<(&str, &str, Option<u32>, Option<u32>)> =
+        v.files.iter().map(|c| (c.path.as_str(), c.letter.as_str(), c.added, c.removed)).collect();
+    assert_eq!(
+        files,
+        [
+            ("f goes.txt", "A", Some(1), Some(0)),
+            ("g.txt", "A", Some(1), Some(0)),
+            ("src/lib.rs", "M", Some(1), Some(1))
+        ]
+    );
+    let source =
+        DiffSource::Range { oldest: oldest.clone(), id: newest.clone(), path: "src/lib.rs".into(), from: None };
+    let d = f.diff(&id, &source);
+    assert_eq!(
+        (texts(&d, DiffLineKind::Del), texts(&d, DiffLineKind::Add)),
+        (vec!["pub fn f() {}"], vec!["pub fn g() {}"])
+    );
+    // From the first commit: all of it is new.
+    let all = read::range_view(&f.open(&id).unwrap(), &first, &newest).unwrap();
+    let all: Vec<(&str, &str)> = all.files.iter().map(|c| (c.path.as_str(), c.letter.as_str())).collect();
+    assert!(all.iter().all(|(_, letter)| *letter == "A") && all.iter().any(|(p, _)| *p == "src/lib.rs"), "{all:?}");
+}
+
+#[test]
 fn diffs_of_every_source() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();

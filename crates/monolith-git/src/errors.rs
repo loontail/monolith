@@ -89,6 +89,9 @@ pub enum FailureCode {
     HostUnreachable,
     TlsFailed,
     Behind,
+    /// A branch that is not checked out has commits of its own its upstream has not: it cannot go
+    /// forward to it.
+    Diverged,
     RefusedByRemote,
     StaleLease,
     IndexLocked,
@@ -117,7 +120,7 @@ pub enum FailureCode {
 }
 
 impl FailureCode {
-    pub const ALL: [FailureCode; 35] = [
+    pub const ALL: [FailureCode; 36] = [
         FailureCode::AuthNeeded,
         FailureCode::AuthDenied,
         FailureCode::HostNotConnected,
@@ -128,6 +131,7 @@ impl FailureCode {
         FailureCode::HostUnreachable,
         FailureCode::TlsFailed,
         FailureCode::Behind,
+        FailureCode::Diverged,
         FailureCode::RefusedByRemote,
         FailureCode::StaleLease,
         FailureCode::IndexLocked,
@@ -167,6 +171,7 @@ impl FailureCode {
             FailureCode::HostUnreachable => "hostUnreachable",
             FailureCode::TlsFailed => "tlsFailed",
             FailureCode::Behind => "behind",
+            FailureCode::Diverged => "diverged",
             FailureCode::RefusedByRemote => "refusedByRemote",
             FailureCode::StaleLease => "staleLease",
             FailureCode::IndexLocked => "indexLocked",
@@ -202,9 +207,11 @@ impl FailureCode {
     pub fn signed_in(self) -> Option<bool> {
         match self {
             FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied => Some(false),
-            FailureCode::Behind | FailureCode::StaleLease | FailureCode::RefusedByRemote | FailureCode::HookFailed => {
-                Some(true)
-            }
+            FailureCode::Behind
+            | FailureCode::Diverged
+            | FailureCode::StaleLease
+            | FailureCode::RefusedByRemote
+            | FailureCode::HookFailed => Some(true),
             _ => None,
         }
     }
@@ -480,7 +487,8 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
         }
         return Verdict::Overwritten { files, untracked };
     }
-    for mark in ["is already checked out at '", "is already used by worktree at '"] {
+    // The last is a fetch's into a branch that is checked out.
+    for mark in ["is already checked out at '", "is already used by worktree at '", "' checked out at '"] {
         if let Some(at) = between(&text, mark, "'") {
             return fail(FailureCode::CheckedOutElsewhere, Some(at.to_string()));
         }
@@ -575,7 +583,7 @@ mod tests {
         use FailureCode as C;
         let of = |codes: &[C]| codes.iter().map(|c| c.signed_in()).collect::<Vec<_>>();
         assert_eq!(of(&[C::AuthNeeded, C::AuthDenied, C::SshDenied]), [Some(false); 3]);
-        assert_eq!(of(&[C::Behind, C::StaleLease, C::RefusedByRemote, C::HookFailed]), [Some(true); 4]);
+        assert_eq!(of(&[C::Behind, C::Diverged, C::StaleLease, C::RefusedByRemote, C::HookFailed]), [Some(true); 5]);
         let unknown = [C::RepoNotFound, C::HostUnreachable, C::TlsFailed, C::Timeout, C::HostKeyUnknown, C::Failed];
         assert_eq!(of(&unknown), [None; 6], "never got that far, or cannot tell");
     }
@@ -763,6 +771,11 @@ mod tests {
         for (text, code, subject) in [
             (
                 "fatal: 'side' is already used by worktree at 'C:/wt/side'",
+                FailureCode::CheckedOutElsewhere,
+                Some("C:/wt/side"),
+            ),
+            (
+                "fatal: refusing to fetch into branch 'refs/heads/side' checked out at 'C:/wt/side'",
                 FailureCode::CheckedOutElsewhere,
                 Some("C:/wt/side"),
             ),

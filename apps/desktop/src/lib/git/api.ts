@@ -29,6 +29,7 @@ import type {
   OpNeed_Serialize,
   OpResult_Serialize,
   PrList_Serialize,
+  RangeView_Serialize,
   RefsView_Serialize,
   RemoteGroup_Serialize,
   RemoteView_Serialize,
@@ -53,6 +54,7 @@ export type GitApi = Pick<
   | 'gitGraph'
   | 'gitFind'
   | 'gitCommitView'
+  | 'gitRangeView'
   | 'gitDiff'
   | 'gitBlob'
   | 'gitBlame'
@@ -123,6 +125,7 @@ export type StashRef = StashRef_Serialize;
 export type AvatarAsk = AvatarAskOf;
 export type AvatarFace = AvatarFace_Serialize;
 export type CommitView = CommitView_Serialize;
+export type RangeView = RangeView_Serialize;
 export type DiffSource = DiffSource_Deserialize;
 export type FileDiff = FileDiff_Serialize;
 export type Hunk = Hunk_Serialize;
@@ -185,6 +188,7 @@ export type {
   UndoOff,
   UndoView,
   Upstream,
+  UpstreamTo,
   WorktreeFacts,
   WorktreeOrigin,
 } from '$lib/ipc/bindings';

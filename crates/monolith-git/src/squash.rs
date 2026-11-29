@@ -2,10 +2,12 @@
 //!
 //! The run is commits next to each other on HEAD's first-parent line, none of them a merge. The
 //! new commit holds the tree of the run's newest commit, on the parent of its oldest, with the
-//! oldest one's author (as git's own squash keeps it) and the message the user gave. Every commit
-//! of the line above the run is made again on it from what it holds: its tree, author, message and
-//! other parents stay. The committer is the run's identity, and a branch whose commits are signed
-//! has them signed (`commit-tree` asks nobody's settings for that: `-S` says so).
+//! message the user gave; it is a new commit of whoever squashes: its author is the run's
+//! identity, as git takes it for any new commit there (the Git profile's, else the user's own
+//! settings), at the time it is made. Every commit of the line above the run is made again on it
+//! from what it holds: its tree, author, message and other parents stay. The committer is the
+//! run's identity, and a branch whose commits are signed has them signed (`commit-tree` asks
+//! nobody's settings for that: `-S` says so).
 //!
 //! Nothing of the work tree or the index is touched: HEAD's new commit has the tree its old one
 //! had, so what is staged and what is not stay as they are, and nothing can conflict. The branch
@@ -50,7 +52,8 @@ struct Person {
 struct Raw {
     tree: String,
     parents: Vec<String>,
-    author: Person,
+    /// `None`: a new commit, whose author is the run's own.
+    author: Option<Person>,
     /// The `encoding` header of a message that is not UTF-8.
     encoding: Option<String>,
     /// The message's bytes, as they are.
@@ -98,7 +101,7 @@ fn raw(object: &[u8]) -> Option<Raw> {
     if !parents.iter().all(|p| is_commit_id(p)) {
         return None;
     }
-    Some(Raw { tree, parents, author: author?, encoding, message })
+    Some(Raw { tree, parents, author: Some(author?), encoding, message })
 }
 
 /// What `cat-file --batch` printed: each object, in the order asked; `None` for one that is not a
@@ -213,14 +216,15 @@ impl Git {
             return Err(GitError::Parse { command: "cat-file".into(), detail: "a commit could not be read".into() });
         }
         let mut objects: Vec<Raw> = objects.into_iter().flatten().collect();
-        let oldest = objects.pop().ok_or_else(|| GitError::Invalid("no commits".into()))?;
+        objects.pop().ok_or_else(|| GitError::Invalid("no commits".into()))?;
         let newest = objects.pop().ok_or_else(|| GitError::Invalid("no commits".into()))?;
 
         let sign = self.signs(dir, run)?;
+        // A new commit: git names its author as for any other.
         let one = Raw {
             tree: newest.tree,
             parents: base.into_iter().collect(),
-            author: oldest.author,
+            author: None,
             encoding: None,
             message: message.clone().into_bytes(),
         };
@@ -246,7 +250,8 @@ impl Git {
         Ok(out.success() && out.text().trim() == "true")
     }
 
-    /// A commit object of what `c` holds, by its author and the run's committer; its id.
+    /// A commit object of what `c` holds, by its author (or the run's, for a new one) and the
+    /// run's committer; its id.
     fn remade(&self, dir: &Path, c: &Raw, sign: bool, run: &WriteRun<'_>) -> Result<String, GitError> {
         let encoding = c.encoding.as_deref().unwrap_or("UTF-8");
         if !plain_encoding(encoding) {
@@ -263,11 +268,13 @@ impl Git {
         args.extend(["-F", "-"]);
         // After the identity's own: these win.
         let mut identity: ProcessIdentity = run.identity.clone();
-        let date = format!("@{}", c.author.date);
-        for (name, value) in
-            [("GIT_AUTHOR_NAME", &c.author.name), ("GIT_AUTHOR_EMAIL", &c.author.email), ("GIT_AUTHOR_DATE", &date)]
-        {
-            identity.env.push((name.to_string(), value.clone()));
+        if let Some(author) = &c.author {
+            let date = format!("@{}", author.date);
+            for (name, value) in
+                [("GIT_AUTHOR_NAME", &author.name), ("GIT_AUTHOR_EMAIL", &author.email), ("GIT_AUTHOR_DATE", &date)]
+            {
+                identity.env.push((name.to_string(), value.clone()));
+            }
         }
         let as_author = WriteRun { identity: &identity, ..*run };
         let out = self.write(dir, &args, Some(&c.message), &as_author)?;
@@ -307,13 +314,29 @@ mod tests {
         (repo, ids)
     }
 
+    /// The run's own commits made again by others: `c` by Ann long ago, `d` by Bo; their ids.
+    fn by_others(git: &Git, repo: &Path, below: &str) -> (String, String) {
+        git_ok(git, repo, &["reset", "-q", "--hard", below]);
+        let mut made = Vec::new();
+        for (name, author) in [("c", "--author=Ann <ann@x.invalid>"), ("d", "--author=Bo <bo@x.invalid>")] {
+            write(repo, &format!("{name}.txt"), &format!("{name}\n"));
+            git_ok(git, repo, &["add", "-A"]);
+            git_ok(git, repo, &["commit", "-q", "-m", name, author, &format!("--date={OLD}")]);
+            made.push(head(git, repo));
+        }
+        (made[0].clone(), made[1].clone())
+    }
+
+    /// When the commits of [`by_others`] were written, as git keeps it.
+    const OLD: &str = "2001-02-03T04:05:06+07:00";
+    const OLD_RAW: &str = "981147906 +0700";
+
     #[test]
     fn a_run_at_head_becomes_one_commit_and_the_work_stays() {
         let Some(git) = git() else { return };
         let tmp = tempfile::tempdir().unwrap();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
-        git_ok(&git, &repo, &["commit", "-q", "--amend", "--no-edit", "--author=Ann <ann@x.invalid>"]);
-        let (c, d) = (ids[2].clone(), head(&git, &repo));
+        let (c, d) = by_others(&git, &repo, &ids[1]);
         let tree = git_ok(&git, &repo, &["rev-parse", "HEAD^{tree}"]);
         // Staged, changed, untracked: none of it is touched.
         write(&repo, "a.txt", "staged\n");
@@ -329,8 +352,9 @@ mod tests {
         assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD^{tree}"]), tree);
         assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD~1"]), ids[1]);
         assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%B"]), "c and d\n\nboth");
-        // The oldest one's author; the committer is whoever squashed.
+        // A new commit of whoever squashed, now: neither the oldest's author nor the newest's.
         assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%an <%ae> %cn"]), "Test <test@example.invalid> Test");
+        assert_ne!(git_ok(&git, &repo, &["log", "-1", "--format=%ad", "--date=raw"]), OLD_RAW);
         assert_eq!(status(&git, &repo), before);
         assert_eq!(git_ok(&git, &repo, &["diff", "--cached", "--name-only"]), "a.txt");
         for log in ["HEAD", "main"] {
@@ -390,6 +414,37 @@ mod tests {
         // The merge keeps its other parent.
         assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD~1^2"]), side);
         assert_eq!(status(&git, &repo), "");
+    }
+
+    #[test]
+    fn the_squashed_commit_is_by_the_git_profile_that_squashes() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, ids) = four(&git, &tmp.path().join("repo"));
+        let (c, d) = by_others(&git, &repo, &ids[1]);
+        // Above the run, Bo's commit stays Bo's.
+        write(&repo, "e.txt", "e\n");
+        git_ok(&git, &repo, &["add", "e.txt"]);
+        git_ok(&git, &repo, &["commit", "-q", "-m", "e", "--author=Bo <bo@x.invalid>", &format!("--date={OLD}")]);
+        // As a Git profile's identity sets it, over the user's own settings.
+        let pro = |name: &str, value: &str| (name.to_string(), value.to_string());
+        let identity = ProcessIdentity {
+            env: vec![
+                pro("GIT_AUTHOR_NAME", "Pro"),
+                pro("GIT_AUTHOR_EMAIL", "pro@x.invalid"),
+                pro("GIT_COMMITTER_NAME", "Pro"),
+                pro("GIT_COMMITTER_EMAIL", "pro@x.invalid"),
+            ],
+            ..ProcessIdentity::none()
+        };
+        let cancel = crate::CancelToken::new();
+        let done = git.squash(&repo, &[c, d], "c and d", &WriteRun::new(&identity, &cancel)).unwrap();
+        let said =
+            |rev: &str| git_ok(&git, &repo, &["log", "-1", "--format=%an <%ae>|%cn <%ce>|%ad", "--date=raw", rev]);
+        let made = said(&done.made);
+        assert!(made.starts_with("Pro <pro@x.invalid>|Pro <pro@x.invalid>|"), "{made}");
+        assert!(!made.ends_with(OLD_RAW), "{made}");
+        assert_eq!(said("HEAD"), format!("Bo <bo@x.invalid>|Pro <pro@x.invalid>|{OLD_RAW}"));
     }
 
     #[test]
@@ -459,7 +514,7 @@ mod tests {
             (r.tree.as_str(), r.parents.len(), r.encoding.as_deref()),
             (id('a').as_str(), 2, Some("ISO-8859-1"))
         );
-        assert_eq!(r.author, Person { name: "A B".into(), email: "a@x".into(), date: "1700000000 +0100".into() });
+        assert_eq!(r.author, Some(Person { name: "A B".into(), email: "a@x".into(), date: "1700000000 +0100".into() }));
         assert_eq!(r.message, b"subject\n\nbody\n");
         let out = format!("{} commit {}\n{object}\n{} missing\n", id('d'), object.len(), id('e'));
         let read = batch(out.as_bytes());

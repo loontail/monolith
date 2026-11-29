@@ -102,6 +102,41 @@ describe('a failure', () => {
     await settle();
     expect([repo.failure, card()]).toEqual([null, null]);
   });
+
+  it('of a branch that is not checked out pulls that branch, and one that cannot go forward offers nothing', async () => {
+    const act = vi.spyOn(repo, 'act').mockResolvedValue(null);
+    const pull = vi.spyOn(repo, 'pull');
+    repo.failure = {
+      failure: { code: 'behind', subject: null, files: [], line: '', output: true, op: 3 },
+      op: { op: 'branchPush', name: 'task/usage-ring' },
+    };
+    show(OpStatus, { projectId: ATLAS, repo, look: 'card' });
+    await settle();
+    expect(card()?.textContent?.trim()).toMatch(/^Pushing task\/usage-ring failed/u);
+    button('Pull')?.click();
+    expect(act).toHaveBeenCalledWith({ op: 'branchPull', name: 'task/usage-ring' });
+    expect(pull).not.toHaveBeenCalled();
+    repo.failure = {
+      failure: {
+        code: 'diverged',
+        subject: 'origin/task/usage-ring',
+        files: ['origin/task/usage-ring'],
+        line: '',
+        output: false,
+        op: 4,
+      },
+      op: { op: 'branchPull', name: 'task/usage-ring' },
+    };
+    await settle();
+    expect(card()?.textContent).toContain(
+      'task/usage-ring has commits origin/task/usage-ring does not have, so it cannot go forward.',
+    );
+    expect(
+      all('[data-git-card] button').map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
+    ).toEqual(['Close']);
+    act.mockRestore();
+    pull.mockRestore();
+  });
 });
 
 describe('what is unfinished', () => {

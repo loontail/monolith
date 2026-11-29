@@ -12,6 +12,9 @@
 //!   lease of the commit that was seen and only when that commit was in this branch once.
 //! - **Publish** makes the repository on a connected host or takes an address, adds `origin` and
 //!   pushes with an upstream. What was made stays when the push fails.
+//! - **A branch that is not checked out** is pushed as HEAD's is, with the same questions. Its pull
+//!   fetches what it follows into it only forward (`<src>:<dst>`); one with commits of its own
+//!   stays as it is (`diverged`), and nothing else is offered.
 //! - Nothing tries again and nothing asks anything but these questions.
 
 use std::path::{Path, PathBuf};
@@ -19,15 +22,17 @@ use std::sync::Arc;
 
 use monolith_core::{GitHostId, GitProfileId, HostKind, ProjectId, SignInMethod};
 use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
-use monolith_git::net::{PullMode, Push};
+use monolith_git::net::{HeadFetch, PullMode, Push};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::{GitError, ProcessUse, RepoRoots};
 use monolith_hosts::HostError;
 use monolith_hosts::create::{self, CreateError, NewRepo};
 
 use super::invalid;
-use super::journal::Kind;
-use super::local::{Answers, Ctx, Fail, Outcome, Res, autostashed, done, ended, in_progress, unfinished, untouchable};
+use super::journal::{Entry, Kind, RefMove};
+use super::local::{
+    Answers, Ctx, Fail, Outcome, Res, autostashed, done, ended, gone_fail, in_progress, unfinished, untouchable,
+};
 use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
@@ -53,8 +58,10 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answers: Answers<'_>) -> Res {
             done()
         }
         GitOp::Pull => pull(ctx, answers),
-        GitOp::Push => push(ctx, answers, false),
-        GitOp::ForcePush => push(ctx, answers, true),
+        GitOp::Push => push(ctx, &branch_of(ctx)?, answers, false),
+        GitOp::ForcePush => push(ctx, &branch_of(ctx)?, answers, true),
+        GitOp::BranchPush { name } => push(ctx, name, answers, false),
+        GitOp::BranchPull { name } => pull_branch(ctx, name),
         GitOp::Publish => publish(ctx, answers),
         GitOp::RemoteBranchDelete { remote, name } => delete_there(ctx, remote, name, "heads", answers),
         GitOp::RemoteTagDelete { remote, name } => delete_there(ctx, remote, name, "tags", answers),
@@ -145,6 +152,41 @@ fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
         let end = ctx.run(false, |r| ctx.git().pull_in(roots, how, &fetched, r))?;
         ended(ctx, Kind::Pull, &label, before.clone(), end)
     })
+}
+
+/// Pull of a branch that is not checked out: what it follows on its remote, fetched into it, as
+/// long as it only goes forward. One with commits of its own stays as it is, and the failure says
+/// so; nothing else is offered. Undo takes it back, as a fast-forward.
+fn pull_branch(ctx: &Ctx<'_>, name: &str) -> Res {
+    let head = ctx.head()?;
+    // HEAD's own brings the files along: that is Pull, which holds the index.
+    if head.branch.as_deref() == Some(name) {
+        return Err(invalid("the branch is checked out here: pull it").into());
+    }
+    let Some((remote, from)) = upstream_of(ctx, name) else {
+        return Err(invalid("the branch has no upstream").into());
+    };
+    // A branch that follows one of this repository goes forward without a remote.
+    known_remote(ctx, &remote)?;
+    let (git, dir) = (ctx.git(), ctx.dir());
+    let full = format!("refs/heads/{name}");
+    let before = git.ref_oid(dir, &full)?.ok_or_else(|| gone_fail(name))?;
+    let upstream = format!("{remote}/{}", short(&from));
+    match ctx.run(false, |r| git.fetch_forward(dir, &remote, &from, name, r))? {
+        HeadFetch::Kept => {
+            let line = format!("{name} has commits {upstream} does not have");
+            Err(Fail::Code { code: FailureCode::Diverged, files: vec![upstream], line })
+        }
+        HeadFetch::Moved => {
+            let after = git.ref_oid(dir, &full)?;
+            if after.as_deref() != Some(before.as_str()) {
+                let mut entry = Entry::moved(name, head.clone(), head);
+                entry.refs = vec![RefMove { name: full, before: Some(before), after }];
+                ctx.record(Kind::Forward, &entry);
+            }
+            done()
+        }
+    }
 }
 
 // ---- Push ----
@@ -250,19 +292,24 @@ fn host_check(ctx: &Ctx<'_>, remote: &str, answers: Answers<'_>) -> Result<Optio
     Ok(Some(OpNeed::PushHost { host, fetch_host: plan.fetch_host, address: plan.address, rewritten: plan.rewritten }))
 }
 
-fn push(ctx: &Ctx<'_>, answers: Answers<'_>, force: bool) -> Res {
-    let branch = branch_of(ctx)?;
-    if ctx.head()?.oid.is_none() {
+/// Pushes `branch`, HEAD's or one that is not checked out, the same way: where it goes is asked as
+/// for HEAD's, and one without an upstream is published with one.
+fn push(ctx: &Ctx<'_>, branch: &str, answers: Answers<'_>, force: bool) -> Res {
+    let (git, dir) = (ctx.git(), ctx.dir());
+    let tip = match ctx.head()? {
+        head if head.branch.as_deref() == Some(branch) => head.oid,
+        _ => Some(git.ref_oid(dir, &format!("refs/heads/{branch}"))?.ok_or_else(|| gone_fail(branch))?),
+    };
+    let Some(tip) = tip else {
         return Err(CommandError::refused("noCommits", "there is no commit yet").into());
-    }
-    let target = match target(ctx, &branch, answers)? {
+    };
+    let target = match target(ctx, branch, answers)? {
         Ok(t) => t,
         Err(need) => return Ok(Outcome::Need(need)),
     };
     if let Some(need) = host_check(ctx, &target.remote, answers)? {
         return Ok(Outcome::Need(need));
     }
-    let (git, dir) = (ctx.git(), ctx.dir());
     let lease = if force {
         let tracked = format!("refs/remotes/{}/{}", target.remote, target.to);
         let theirs = git.commit_of(dir, &tracked)?;
@@ -271,7 +318,7 @@ fn push(ctx: &Ctx<'_>, answers: Answers<'_>, force: bool) -> Res {
             None => None,
             Some(theirs) => {
                 // Only what this branch had once, else it is theirs to pull first.
-                if !git.rewritten(dir, &branch, &theirs)? {
+                if !git.rewritten(dir, branch, &theirs)? {
                     let line = format!("{}/{} has commits you do not have", target.remote, target.to);
                     let upstream = format!("{}/{}", target.remote, target.to);
                     return Err(Fail::Code { code: FailureCode::Behind, files: vec![upstream], line });
@@ -283,8 +330,7 @@ fn push(ctx: &Ctx<'_>, answers: Answers<'_>, force: bool) -> Res {
                 match leased {
                     Some(expected) => Some(expected),
                     None => {
-                        let head = ctx.head()?.oid.unwrap_or_default();
-                        let (theirs_only, more) = git.only_in(dir, &head, &theirs, LISTED)?;
+                        let (theirs_only, more) = git.only_in(dir, &tip, &theirs, LISTED)?;
                         let default = git.remote_head(dir, &target.remote)?;
                         return Ok(Outcome::Need(OpNeed::ForcePush {
                             upstream: format!("{}/{}", target.remote, target.to),
@@ -302,7 +348,7 @@ fn push(ctx: &Ctx<'_>, answers: Answers<'_>, force: bool) -> Res {
     };
     let push = Push {
         remote: &target.remote,
-        branch: &branch,
+        branch,
         to: &target.to,
         set_upstream: target.set_upstream,
         lease: lease.as_deref(),
@@ -493,6 +539,9 @@ fn objects_of(source: &DiffSource) -> Vec<String> {
         DiffSource::Untracked { .. } => Vec::new(),
         DiffSource::Commit { id, path, from } => {
             vec![at(id, path), format!("{id}^:{}", from.as_deref().unwrap_or(path))]
+        }
+        DiffSource::Range { oldest, id, path, from } => {
+            vec![at(id, path), format!("{oldest}^:{}", from.as_deref().unwrap_or(path))]
         }
         DiffSource::Stash { oid, path, from } => {
             vec![at(oid, path), format!("{oid}^:{}", from.as_deref().unwrap_or(path))]
@@ -700,6 +749,9 @@ mod tests {
         let id = "a".repeat(40);
         let commit = DiffSource::Commit { id: id.clone(), path: "b.txt".into(), from: Some("a.txt".into()) };
         assert_eq!(objects_of(&commit), [format!("{id}:b.txt"), format!("{id}^:a.txt")]);
+        let old = "b".repeat(40);
+        let range = DiffSource::Range { oldest: old.clone(), id: id.clone(), path: "b.txt".into(), from: None };
+        assert_eq!(objects_of(&range), [format!("{id}:b.txt"), format!("{old}^:b.txt")]);
         let staged = DiffSource::Staged { path: "x".into(), from: None };
         assert_eq!(objects_of(&staged), [":x", "HEAD:x"]);
         assert!(objects_of(&DiffSource::Untracked { path: "x".into() }).is_empty());

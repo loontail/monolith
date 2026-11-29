@@ -542,6 +542,17 @@ pub struct CommitView {
     pub refs: Vec<String>,
 }
 
+/// What a run of commits changed together (`DiffSource::Range` shows each file).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RangeView {
+    pub oldest: Oid,
+    pub newest: Oid,
+    /// The newest against the first parent of the oldest.
+    pub files: Vec<ChangeEntry>,
+    pub files_truncated: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
@@ -581,6 +592,9 @@ pub enum DiffSource {
     Untracked { path: String },
     /// A commit against its first parent.
     Commit { id: Oid, path: String, from: Option<String> },
+    /// A run of commits together, its oldest one to `id` along first parents: `id` against the
+    /// first parent of `oldest`.
+    Range { oldest: Oid, id: Oid, path: String, from: Option<String> },
     /// A stash against what it was made on.
     Stash { oid: Oid, path: String, from: Option<String> },
     /// A file in conflict: the work tree against HEAD.
@@ -897,6 +911,15 @@ pub enum ResolveSide {
     Incoming,
 }
 
+/// A remote's branch a local branch follows.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpstreamTo {
+    pub remote: String,
+    /// Its name there, without the remote's.
+    pub branch: String,
+}
+
 /// An operation, started by the user's click or key.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -965,6 +988,19 @@ pub enum GitOp {
         name: String,
     },
     BranchForward {
+        name: String,
+    },
+    /// A branch follows a remote's branch from now on, or (`None`) nothing.
+    BranchUpstream {
+        name: String,
+        upstream: Option<UpstreamTo>,
+    },
+    /// Push of a branch that is not checked out: to what it follows, else published to a remote.
+    BranchPush {
+        name: String,
+    },
+    /// Pull of a branch that is not checked out: what it follows fetched into it, only forward.
+    BranchPull {
         name: String,
     },
     RemoteBranchDelete {

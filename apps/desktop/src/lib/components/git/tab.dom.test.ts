@@ -9,7 +9,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
-import { git } from '$lib/git';
+import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
@@ -20,12 +20,14 @@ import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
+import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
 const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
+const UpstreamDialog = UpstreamOf as unknown as View;
 
 let repo: RepoState;
 
@@ -117,6 +119,87 @@ describe('a branch checked out in another worktree', () => {
     await vi.waitFor(() =>
       expect([repo.head?.branch, repo.failure?.failure.code]).toEqual(['task/usage-ring', undefined]),
     );
+  });
+});
+
+describe('a branch that is not checked out', () => {
+  /** Opens a ref row's menu; the names of its items. */
+  async function menuOf(key: string): Promise<string[]> {
+    const row = $(`[data-ref-row="${key}"]`);
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
+    );
+    await settle();
+    return all('[role="menuitem"]').map((i) => i.textContent?.replace(/\s+/gu, ' ').trim() ?? '');
+  }
+  const item = (name: string) =>
+    all('[role="menuitem"]').find((i) => i.textContent?.trim() === name) as HTMLElement;
+
+  it('is pulled, pushed or published, and given an upstream or none, from its menu', async () => {
+    onTestFinished(repo.look('tab'));
+    await repo.needRefs();
+    show(RefsColumn, { projectId: ATLAS, repo });
+    await settle();
+    // It follows origin and is at one with it: Pull, what it follows; nothing to push.
+    const ring = await menuOf('local task/usage-ring');
+    expect(ring).toEqual(expect.arrayContaining(['Pull', 'Set upstream…', 'Unset upstream']));
+    expect(ring).not.toContain('Push');
+    const act = vi.spyOn(repo, 'act');
+    item('Pull').click();
+    await settle();
+    expect(act).toHaveBeenLastCalledWith({ op: 'branchPull', name: 'task/usage-ring' });
+    await menuOf('local task/usage-ring');
+    item('Set upstream…').click();
+    expect(gitDialogs.shown).toMatchObject({
+      kind: 'upstream',
+      name: 'task/usage-ring',
+      current: 'origin/task/usage-ring',
+    });
+    gitDialogs.close();
+    // Checked out in another worktree and following nothing: published, never pulled under it.
+    const portability = await menuOf('local task/portability');
+    expect(portability).toEqual(expect.arrayContaining(['Publish to origin', 'Set upstream…']));
+    expect(portability).not.toContain('Pull');
+    expect(portability).not.toContain('Unset upstream');
+    item('Publish to origin').click();
+    await vi.waitFor(() =>
+      expect(repo.refs?.locals.find((b) => b.name === 'task/portability')?.upstream).toBe(
+        'origin/task/portability',
+      ),
+    );
+    expect(act).toHaveBeenCalledWith({ op: 'branchPush', name: 'task/portability' });
+    await menuOf('local task/usage-ring');
+    item('Unset upstream').click();
+    await vi.waitFor(() =>
+      expect(repo.refs?.locals.find((b) => b.name === 'task/usage-ring')?.upstream).toBeNull(),
+    );
+    act.mockRestore();
+  });
+
+  it('follows the remote branch picked in a list that finds it by what is typed', async () => {
+    onTestFinished(repo.look('tab'));
+    await repo.needRefs();
+    const closed = vi.fn();
+    show(UpstreamDialog, {
+      open: true,
+      repo,
+      name: 'task/usage-ring',
+      current: 'origin/task/usage-ring',
+      onclose: closed,
+    });
+    await settle();
+    const rows = () => all('[data-pick-row]').map((r) => r.dataset.value);
+    expect(rows()).toEqual(['origin/main', 'origin/task/usage-ring']);
+    const field = $('[role="dialog"] input') as HTMLInputElement;
+    field.value = 'main';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(rows()).toEqual(['origin/main']);
+    $('[data-pick-row][data-value="origin/main"]').click();
+    await vi.waitFor(() =>
+      expect(repo.refs?.locals.find((b) => b.name === 'task/usage-ring')?.upstream).toBe('origin/main'),
+    );
+    expect(closed).toHaveBeenCalled();
   });
 });
 

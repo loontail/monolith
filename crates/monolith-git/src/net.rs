@@ -326,6 +326,38 @@ impl Git {
         Ok(HeadFetch::Moved)
     }
 
+    /// Pull of a branch that is not checked out: fetches `src` of `remote` (what it follows) into
+    /// the local branch `branch`, which only goes forward (`<src>:<dst>`, never `+`); where it
+    /// moves, git moves the remote's branch here along with it. One that has commits of its own the
+    /// fetched one has not stays as it is (`Kept`: git refuses the fetch, and moves nothing of it),
+    /// and so does one that is checked out anywhere (git refuses that too).
+    pub fn fetch_forward(
+        &self,
+        dir: &Path,
+        remote: &str,
+        src: &str,
+        branch: &str,
+        run: &WriteRun<'_>,
+    ) -> Result<HeadFetch, GitError> {
+        name(remote)?;
+        name(branch)?;
+        if !src.starts_with("refs/") || !plain_ref_name(&src["refs/".len()..]) {
+            return Err(GitError::Invalid("not the whole name of a ref".into()));
+        }
+        let full = format!("refs/heads/{branch}");
+        let Some(before) = self.ref_oid(dir, &full)? else {
+            return Err(crate::branch::gone(&format!("there is no branch {branch}")));
+        };
+        let spec = format!("{src}:{full}");
+        let out = self.reach(dir, &["fetch", "--progress", "--no-recurse-submodules", remote, &spec], run)?;
+        if out.success() {
+            return Ok(HeadFetch::Moved);
+        }
+        let refusal = out.refusal();
+        let kept = not_forward(&refusal) && self.ref_oid(dir, &full)?.as_deref() == Some(before.as_str());
+        if kept { Ok(HeadFetch::Kept) } else { Err(refusal) }
+    }
+
     /// The newest entry of the reflog of `full` is a fetch that left it at `tip`: nothing was
     /// committed there or moved it since. Without a reflog nobody can tell.
     fn fetched_last(&self, dir: &Path, full: &str, tip: &str) -> Result<bool, GitError> {
@@ -725,6 +757,51 @@ mod tests {
         assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
         for (src, branch) in [("pull/57/head", "pr/57"), ("refs/pull/57/head", "-x"), ("refs/../x", "pr/1")] {
             assert_eq!(r.git.fetch_into(&r.repo, "origin", src, branch, &go().run()).unwrap_err().code(), "invalid");
+        }
+    }
+
+    #[test]
+    fn a_branch_that_is_not_checked_out_is_pulled_only_forward() {
+        let Some(r) = remote() else { return };
+        git_ok(&r.git, &r.repo, &["branch", "-q", "--track", "topic", "origin/main"]);
+        let forward = || r.git.fetch_forward(&r.repo, "origin", "refs/heads/main", "topic", &go().run());
+        let at = |rev: &str| git_ok(&r.git, &r.repo, &["rev-parse", rev]);
+        their_commit(&r, "t.txt", "t\n");
+        let (main, theirs) = (head(&r.git, &r.repo), head(&r.git, &r.other));
+        assert_eq!(forward().unwrap(), HeadFetch::Moved);
+        assert_eq!((at("topic"), at("origin/main"), at("main")), (theirs.clone(), theirs.clone(), main.clone()));
+        // There already: nothing to do.
+        assert_eq!(forward().unwrap(), HeadFetch::Moved);
+        // A commit of its own: it cannot go forward and stays where it is; nothing is replaced.
+        git_ok(&r.git, &r.repo, &["switch", "-q", "topic"]);
+        std::fs::write(r.repo.join("mine.txt"), "mine\n").unwrap();
+        commit_all(&r.git, &r.repo, "mine");
+        let mine = head(&r.git, &r.repo);
+        git_ok(&r.git, &r.repo, &["switch", "-q", "main"]);
+        their_commit(&r, "u.txt", "u\n");
+        assert_eq!(forward().unwrap(), HeadFetch::Kept);
+        assert_eq!(at("topic"), mine);
+        // A branch checked out (here or in another worktree) is never moved under it.
+        let checked_out = r.git.fetch_forward(&r.repo, "origin", "refs/heads/main", "main", &go().run()).unwrap_err();
+        eprintln!("checked out: {checked_out}");
+        assert!(matches!(checked_out, GitError::Failed { .. }), "{checked_out}");
+        assert_eq!(at("main"), main);
+        let elsewhere = r.repo.parent().unwrap().join("wt");
+        git_ok(&r.git, &r.repo, &["worktree", "add", "-q", elsewhere.to_str().unwrap(), "topic"]);
+        let there = r.git.fetch_forward(&r.repo, "origin", "refs/heads/main", "topic", &go().run()).unwrap_err();
+        eprintln!("elsewhere: {there}");
+        assert_eq!(there.cause(), Some(crate::FailureCode::CheckedOutElsewhere), "{there}");
+        assert_eq!(at("topic"), mine);
+        // What is not there, and names that are not names.
+        let gone = r.git.fetch_forward(&r.repo, "origin", "refs/heads/gone", "main", &go().run()).unwrap_err();
+        assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
+        let none = r.git.fetch_forward(&r.repo, "origin", "refs/heads/main", "nobody", &go().run()).unwrap_err();
+        assert!(matches!(none, GitError::Failed { .. }), "{none}");
+        for (remote, src, branch) in
+            [("-x", "refs/heads/main", "topic"), ("origin", "main", "topic"), ("origin", "refs/heads/main", "-x")]
+        {
+            let refused = r.git.fetch_forward(&r.repo, remote, src, branch, &go().run()).unwrap_err();
+            assert_eq!(refused.code(), "invalid", "{remote} {src} {branch}");
         }
     }
 

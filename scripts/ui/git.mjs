@@ -993,6 +993,45 @@ export const scenes = {
     await page.keyboard.press('Escape');
     await pause(page, 300);
   }),
+  // One run of a line (HEAD and the commit below it): its files and their diffs are the run's as a
+  // whole, and the pane says so; commits of two lines are each file's newest change, said too.
+  ...Object.fromEntries(
+    [
+      ['range', 'Add a resize test', 'range'],
+      ['apart', 'Stage by hunk in the Git panel', 'commit'],
+    ].map(([shape, other, kind]) => [
+      `git-several-${shape}`,
+      tab('', async (page) => {
+        const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
+        await pick('Clamp terminal resize to the runtime limits').click();
+        await pause(page, 200);
+        await pick(other).click({ modifiers: ['Control'] });
+        const pane = page.locator('[data-git-column] [data-git-several]');
+        await pane.locator(`[data-git-several-diff="${shape}"]`).waitFor();
+        await pane.locator('[data-git-files] [data-file-row] button').first().click();
+        await page.locator(`[data-git-file-source="${kind}"]`).waitFor();
+        await pause(page, 300);
+      }),
+    ]),
+  ),
+  // A branch that is not checked out and follows origin: Pull, what it follows, and that taken away.
+  'git-menu-local-other': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    for (const name of ['Pull', 'Set upstream…', 'Unset upstream'])
+      same(name, await page.getByRole('menuitem', { name, exact: true }).count(), 1);
+  }),
+  // What a branch follows: the remotes' branches, found by what is typed, the one it follows marked.
+  'git-dialog-upstream': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'Set upstream…');
+    const list = page.locator('[role="dialog"] [data-pick-row]');
+    await list.first().waitFor();
+    same('the branches', await list.evaluateAll((all) => all.map((r) => r.dataset.value)), [
+      'origin/main',
+      'origin/task/usage-ring',
+    ]);
+    await pause(page, 300);
+  }),
   // Squash: their messages, oldest first, to change.
   'git-dialog-squash': tab('', async (page) => {
     await row(page, 1).click();

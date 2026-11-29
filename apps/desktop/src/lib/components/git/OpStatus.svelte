@@ -154,7 +154,9 @@
         again(op);
         break;
       case 'pull':
-        repo.pull();
+        // A branch that is not checked out is pulled as itself, never HEAD's.
+        if (op.op === 'branchPush') void repo.act({ op: 'branchPull', name: op.name });
+        else repo.pull();
         break;
       case 'fetch':
         repo.fetch();

@@ -206,6 +206,10 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     },
     gitFind: () => ok([]),
     gitCommitView: (_repo, id) => (id === OID ? ok(commitView()) : refused('gone')),
+    gitRangeView: (_repo, oldest, newest) =>
+      oldest === OID && newest === OID
+        ? ok({ oldest, newest, files: [], filesTruncated: false })
+        : refused('gone'),
     gitDiff: (_repo, source) => ok(fileDiff({ path: source.path })),
     gitBlob: () => refused('gone'),
     gitBlame: () => refused('notTracked'),
