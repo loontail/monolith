@@ -889,6 +889,26 @@ export const scenes = {
     await pause(page, 300);
     same('the choices', await page.locator('[data-overlay="menu"]').count(), 2);
   }),
+  // Several commits, by Ctrl+click: the right column lists them, their menu has what applies.
+  'git-several': tab('', async (page) => {
+    await row(page, 1).click();
+    await pause(page, 200);
+    await row(page, 3).click({ modifiers: ['Control'] });
+    await page.locator('[data-git-column] [data-git-several]').waitFor();
+    await menuOf(page, row(page, 3));
+    same('what applies to both', await page.getByRole('menuitem', { name: 'Squash 2 commits…' }).count(), 1);
+  }),
+  // Squash: their messages, oldest first, to change.
+  'git-dialog-squash': tab('', async (page) => {
+    await row(page, 1).click();
+    await pause(page, 200);
+    await row(page, 3).click({ modifiers: ['Control'] });
+    await page.locator('[data-git-column] [data-git-several]').waitFor();
+    await menuOf(page, row(page, 3));
+    await choose(page, 'Squash 2 commits…');
+    await page.locator('[data-git-squash] textarea').waitFor();
+    await pause(page, 300);
+  }),
   // Discard changes asks first while there are changes it would write over, and says how many.
   'git-dialog-move': tab('', async (page) => {
     await menuOf(page, row(page, 3));
