@@ -1,7 +1,8 @@
 <script lang="ts">
   // The menu of a name at a commit of the graph: that of its row among the refs. A branch checked
-  // out in another worktree has that worktree's first, and its own as a submenu.
+  // out in another worktree has that worktree's, with its own as a submenu before what removes it.
   import { ContextMenu } from '$lib/components/ui';
+  import { Branch } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Tip } from '$lib/git/api';
   import { rowOfTip, worktreeName, worktreeOfTip, type RefRow } from '$lib/git/refs';
@@ -20,18 +21,21 @@
   });
 </script>
 
-{#if worktree}
-  <RefMenu {projectId} {repo} row={worktree} {at} />
+<!-- The worktree's branch as a submenu, before what removes the worktree. -->
+{#snippet branchRows()}
   {#if row}
     {@const name = t('git.refs.branch', { name: visibleText(row.label) })}
-    <ContextMenu.Divider />
     <ContextMenu.Sub>
-      <ContextMenu.SubTrigger>{name}</ContextMenu.SubTrigger>
+      <ContextMenu.SubTrigger icon={Branch}>{name}</ContextMenu.SubTrigger>
       <ContextMenu.SubContent label={name}>
         <RefMenu {projectId} {repo} {row} {at} />
       </ContextMenu.SubContent>
     </ContextMenu.Sub>
   {/if}
+{/snippet}
+
+{#if worktree}
+  <RefMenu {projectId} {repo} row={worktree} {at} branch={row ? branchRows : undefined} />
 {:else if row}
   <RefMenu {projectId} {repo} {row} {at} />
 {/if}
