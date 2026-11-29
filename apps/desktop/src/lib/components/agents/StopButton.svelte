@@ -1,21 +1,21 @@
 <script lang="ts">
-  // "Stop this agent", "Stop this workflow", "Stop this command":
-  // it stops at once on the click and reads "Stopping…" until the end comes, or
-  // for 10 s; then why it did not stop, and it works again. The focus it had while it stops goes to
-  // "All agents", so Esc still goes back.
+  // Stop at the right of "All agents", named for what it stops ("Stop this agent", "Stop this
+  // workflow", "Stop this command"): it stops at once on the click and reads "Stopping…" until the
+  // end comes, or for 10 s; then the view says why it did not stop (StopFailed), and it works again.
+  // The focus it had while it stops goes to "All agents", so Esc still goes back.
   import { Button } from '$lib/components/ui';
+  import { Stop } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { CommandError } from '$lib/runtime/types';
   import { focusBackWhenOff } from './focus.svelte';
 
   interface Props {
+    /** Its name: what it stops. */
     label: string;
     stopping: boolean;
-    error: CommandError | null;
     onstop: () => void;
   }
 
-  let { label, stopping, error, onstop }: Props = $props();
+  let { label, stopping, onstop }: Props = $props();
   const t = i18n.t;
 
   let box: HTMLElement | undefined = $state();
@@ -23,17 +23,10 @@
     () => !stopping,
     () => box,
   );
-
-  let reason = $derived(
-    error ? (error.code === 'stopUnconfirmed' ? t('agents.stop.unconfirmed') : error.message) : '',
-  );
 </script>
 
-<div bind:this={box} class="grid gap-1.5" data-agent-stop>
-  <Button variant="danger" full disabled={stopping} onclick={onstop}>
-    {stopping ? t('agents.stop.stopping') : label}
+<span bind:this={box} class="flex shrink-0" data-agent-stop>
+  <Button variant="ghostDanger" size="sm" icon={Stop} disabled={stopping} aria-label={label} onclick={onstop}>
+    {stopping ? t('agents.stop.stopping') : t('agents.stop')}
   </Button>
-  {#if error && !stopping}
-    <p class="text-label wrap-anywhere text-error" role="alert">{t('agents.stop.failed', { reason })}</p>
-  {/if}
-</div>
+</span>

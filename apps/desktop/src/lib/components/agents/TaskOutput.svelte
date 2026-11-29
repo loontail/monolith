@@ -1,22 +1,25 @@
 <script lang="ts">
-  // A command's output in its view: read first for the
-  // click that opened the view (`visible: false`, the passive tail where it can be), then every 2 s
-  // while the view shows, the window is seen and the command runs (`visible: true`, the
-  // view-open grant; the runtime keeps its rates), and once more after its end. Closed, nothing is
-  // read. It shows as a terminal shows it: monospace, in its colours (the SGR the runtime keeps),
-  // a line a carriage return wrote over as it was left, its links as the chat's. It follows the
-  // end as more comes, unless the user scrolled up from it; Copy takes the text without colours.
+  // A command in its view, as a terminal: its whole command line on top, to copy, then its output,
+  // read first for the click that opened the view (`visible: false`, the passive tail where it can
+  // be), then every 2 s while the view shows, the window is seen and the command runs (`visible:
+  // true`, the view-open grant; the runtime keeps its rates), and once more after its end. Closed,
+  // nothing is read. The output shows as a terminal shows it: monospace, in its colours (the SGR
+  // the runtime keeps), a line a carriage return wrote over as it was left, its links as the
+  // chat's. It follows the end as more comes, unless the user scrolled up from it; its Copy takes
+  // the text without colours. Under it how much of it shows ("The last 8 KB of 41 KB") and, while
+  // it runs, that it is live.
   import { onMount } from 'svelte';
   import type { CommandNode } from '$lib/agents/model';
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, CopyButton } from '$lib/components/ui';
+  import { Button, CopyButton, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { ansiLine, ansiStart } from '$lib/workspace/ansi';
+  import VisibleText from '../cards/VisibleText.svelte';
   import TerminalText from './TerminalText.svelte';
 
-  let { session, node }: { session: LiveSession; node: CommandNode } = $props();
+  let { session, node, command }: { session: LiveSession; node: CommandNode; command: string } = $props();
   const t = i18n.t;
 
   /** How often it is read again while it shows and runs. */
@@ -36,6 +39,8 @@
   });
   /** What it says, without its colours. */
   let plain = $derived(lines.map((line) => line.map((run) => run.text).join('')).join('\n'));
+  /** How much of it shows, where that is its end only. */
+  let shown = $derived(out?.view?.truncated ? new TextEncoder().encode(text).length : 0);
 
   /** Within this many pixels of its end the output counts as at its end, and follows what comes. */
   const AT_END_PX = 24;
@@ -71,9 +76,22 @@
   });
 </script>
 
-<div class="group relative" data-agent-output>
-  {#if out?.error}
-    <div class="grid justify-items-start gap-1 px-3.5 py-[11px]" role="alert">
+<div class="overflow-hidden rounded-md border border-line surface-ground" data-agent-output>
+  {#if command !== ''}
+    <div
+      class="flex items-start gap-2 border-b border-line py-[9px] pr-2 pl-[13px] font-mono text-label leading-5"
+      data-agent-command
+    >
+      <span class="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap select-text">
+        <span class="text-faint select-none" aria-hidden="true">$&nbsp;</span><VisibleText text={command} />
+      </span>
+      <CopyButton size="sm" text={command} label={t('work.copyCommand')} tip="left" />
+    </div>
+  {/if}
+  {#if !node.taskId}
+    <!-- The CLI names no task of it: there is no output to read. -->
+  {:else if out?.error}
+    <div class="grid justify-items-start gap-1 px-[13px] py-2.5" role="alert">
       <p class="text-label wrap-anywhere text-error">
         {t('agents.output.failed', { reason: out.error.message })}
       </p>
@@ -81,27 +99,39 @@
         {t('ui.tryAgain')}
       </Button>
     </div>
-  {:else if !out?.view}
-    <p class="px-3.5 py-[11px] text-label text-muted">
-      {out?.loading ? t('ui.loading') : t('agents.output.none')}
+  {:else if !out?.view || plain.trim() === ''}
+    <p class="px-[13px] py-2.5 text-label text-muted">
+      {out?.loading && !out.view ? t('ui.loading') : t('agents.output.none')}
     </p>
-  {:else if plain.trim() === ''}
-    <p class="px-3.5 py-[11px] text-label text-muted">{t('agents.output.none')}</p>
   {:else}
-    <pre
-      bind:this={box}
-      {onscroll}
-      class="max-h-[360px] overflow-auto px-3.5 py-[11px] font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
-      data-agent-output-text>{#await import('../chat/rows/cards/OutputText.svelte')}<TerminalText
-          {lines}
-        />{:then m}<TerminalText {lines} links={m.default} />{/await}</pre>
-    <span class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-      <CopyButton size="sm" text={plain} />
-    </span>
-    {#if out.view.truncated}
-      <p class="border-t border-line px-3.5 py-2 text-label text-muted" data-agent-output-cut>
-        {t('agents.output.cut', { size: formatBytes(out.view.totalBytes) })}
-      </p>
-    {/if}
+    <div class="group relative">
+      <pre
+        bind:this={box}
+        {onscroll}
+        class="max-h-[420px] overflow-auto px-[13px] py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap select-text"
+        data-agent-output-text>{#await import('../chat/rows/cards/OutputText.svelte')}<TerminalText
+            {lines}
+          />{:then m}<TerminalText {lines} links={m.default} />{/await}</pre>
+      <span class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+        <CopyButton size="sm" text={plain} label={t('agents.output.copy')} tip="left" />
+      </span>
+    </div>
+  {/if}
+  {#if node.taskId && (shown > 0 || running)}
+    <p
+      class="flex items-center gap-2 border-t border-line px-[13px] py-1.5 text-caption text-faint"
+      data-agent-output-foot
+    >
+      {#if shown > 0 && out?.view}
+        <span class="min-w-0 truncate" data-agent-output-cut>
+          {t('agents.output.cut', { shown: formatBytes(shown), size: formatBytes(out.view.totalBytes) })}
+        </span>
+      {/if}
+      <span class="min-w-2 flex-1"></span>
+      {#if running}
+        <Spinner size={9} />
+        <span>{t('agents.output.live')}</span>
+      {/if}
+    </p>
   {/if}
 </div>

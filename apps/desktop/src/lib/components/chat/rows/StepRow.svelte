@@ -48,9 +48,21 @@
     first?: boolean;
     last?: boolean;
     onToggle: () => void;
+    /** Where an agent's row goes, by its task id or call (the Agents panel opens its view); else the panel opens on it. */
+    onAgent?: (key: string) => void;
   }
 
-  let { step, at = null, cwd, open, level = 0, first = true, last = true, onToggle }: Props = $props();
+  let {
+    step,
+    at = null,
+    cwd,
+    open,
+    level = 0,
+    first = true,
+    last = true,
+    onToggle,
+    onAgent,
+  }: Props = $props();
   const t = i18n.t;
   const id = $props.id();
   const sources = rowSources();
@@ -153,7 +165,11 @@
 
   function press(): void {
     if (opens !== 'agent') onToggle();
-    else if (step.kind === 'agent' && paths) ui.openAgents(paths.chatId, [step.item.taskId ?? step.item.key]);
+    else if (step.kind === 'agent') {
+      const key = step.item.taskId ?? step.item.key;
+      if (onAgent) onAgent(key);
+      else if (paths) ui.openAgents(paths.chatId, [key]);
+    }
   }
 
   let denied = $derived(step.kind === 'denial' ? step.item.denial : call?.denial ? call.denial : null);

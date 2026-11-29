@@ -1,12 +1,13 @@
 <script lang="ts">
-  // What an agent or a schedule was asked, as plain text in its card: eight lines, then "Show all",
-  // which hands the focus to the text it opened.
-  import { tick } from 'svelte';
+  // What an agent or a schedule was asked, as plain text: eight lines, then "Show all", which hands
+  // the focus to the text it opened. In a card; or, with `from`, as the message an agent was given,
+  // who gave it over its text ("Task from this chat").
+  import { tick, type Snippet } from 'svelte';
   import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
-  let { text }: { text: string } = $props();
+  let { text, from }: { text: string; from?: Snippet } = $props();
   const t = i18n.t;
 
   let all = $state(false);
@@ -31,7 +32,18 @@
   });
 </script>
 
-<div class="grid gap-1 px-3.5 py-[11px]" data-agent-task>
+<div
+  class={cn(
+    'grid',
+    from ? 'gap-0.5 rounded-xl bg-selected px-3.5 py-[9px] text-row' : 'gap-1 px-3.5 py-[11px]',
+  )}
+  data-agent-task
+>
+  {#if from}
+    <p class="flex min-w-0 flex-wrap items-center gap-x-1 text-caption text-faint" data-agent-task-from>
+      {@render from()}
+    </p>
+  {/if}
   <p
     bind:this={box}
     tabindex="-1"

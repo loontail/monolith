@@ -144,11 +144,78 @@ export function workflowFacts(
 }
 
 /**
- * What an agent's row in the list says at its right: its tokens and how long it runs or ran,
- * "2.2M · 5:42"; either alone when the other is not known.
+ * What an agent's row in the list says at its right: how long it runs or ran, and its tokens as a
+ * faint note to that ("5:42", "2.2M"); its tokens alone when its time is not known.
  */
-export function agentValue(node: Pick<AgentNode, 'tokens'>, time: number | null): string {
-  return [kTokens(node.tokens), time === null ? '' : formatSpan(time)].filter((p) => p !== '').join(' · ');
+export function agentValue(
+  node: Pick<AgentNode, 'tokens'>,
+  time: number | null,
+): { value: string | undefined; note: string | undefined } {
+  const tokens = kTokens(node.tokens);
+  if (time === null) return { value: tokens || undefined, note: undefined };
+  return { value: formatSpan(time), note: tokens || undefined };
+}
+
+/** What a working agent does now, with the verb apart from what it acts on; `live`: the verb moves. */
+export interface NowWords {
+  word: string;
+  target: string;
+  live: boolean;
+}
+
+/** Where a call's target goes in its words, to find the verb before it. */
+const SLOT = '\u0000';
+
+/**
+ * A working agent's second line as its verb and its target ("Reading", "lifecycle.rs"): the verb
+ * of what it does shimmers as the chat's does; what waits, retries or stops is said plainly.
+ */
+export function nowWords(line: NowLine, t: T): NowWords {
+  if (line.kind === 'call' || line.kind === 'using') {
+    const words = line.kind === 'call' ? callWords(line.item) : { word: 'use' as const, target: line.tool };
+    if (words.target === '')
+      return { word: t(`agents.now.${words.word}`, { target: '' }).trim(), target: '', live: true };
+    const said = t(`agents.now.${words.word}`, { target: SLOT });
+    const at = said.indexOf(SLOT);
+    if (at > 0 && at + SLOT.length === said.length)
+      return { word: said.slice(0, at).trimEnd(), target: words.target, live: true };
+    return { word: said.replace(SLOT, words.target), target: '', live: false };
+  }
+  const live = line.kind === 'thinking' || line.kind === 'writing' || line.kind === 'starting';
+  return { word: nowText(line, t), target: '', live };
+}
+
+/** An agent's facts under its title: its type, model, tokens, time and, where it says, its calls. */
+export function agentFactsLine(
+  node: Pick<AgentNode, 'agentType' | 'model' | 'tokens' | 'toolUses'>,
+  time: number | null,
+  model: (id: string) => string,
+  t: T,
+): string {
+  const parts: string[] = [];
+  if (node.agentType) parts.push(node.agentType);
+  if (node.model) parts.push(model(node.model));
+  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: kTokens1(node.tokens) }));
+  if (time !== null) parts.push(formatSpan(time));
+  if (node.toolUses !== null && node.toolUses > 0)
+    parts.push(
+      node.toolUses === 1 ? t('agents.facts.calls.one') : t('agents.facts.calls', { count: node.toolUses }),
+    );
+  return parts.join(' · ');
+}
+
+/** A command's facts under its title, before who started it: "Running 1:19 · stops at 19:58". */
+export function commandFacts(
+  node: Pick<CommandNode, 'state'>,
+  time: number | null,
+  stopsAt: number | null,
+  moment: (ts: number) => string,
+  t: T,
+): string {
+  const state = commandText(node, t);
+  const parts = [time === null ? state : `${state} ${formatSpan(time)}`];
+  if (stopsAt !== null) parts.push(t('agents.facts.stopsAt', { time: moment(stopsAt) }));
+  return parts.join(' · ');
 }
 
 /**

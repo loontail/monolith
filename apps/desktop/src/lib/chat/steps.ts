@@ -1,7 +1,7 @@
 // The steps of a stretch of work: its calls and thinking in order,
 // with reads and searches in a row, and edits in a row, as one step. What each says (its word, what
-// it acted on, what came of it) is here; the rows draw it (components/chat/rows/StepRow.svelte). The
-// Agents panel's Steps are the same.
+// it acted on, what came of it) is here; the rows draw it (components/chat/rows/StepRow.svelte). An
+// agent's view in the Agents panel draws its own steps with the same rows (agents/feed.ts).
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { CardEntry } from '$lib/stores/cards.svelte';

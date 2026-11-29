@@ -1,19 +1,21 @@
 <script lang="ts">
   // Who started an agent, a command or a schedule, when that is another agent: a link that opens
   // it. Nothing when the chat did (the panel is the chat's). A row of a card, or a line under a
-  // workflow's facts.
+  // view's facts, in line with the words of how it stands where its view says that (`indent`).
   import type { AgentNode } from '$lib/agents/model';
   import { agentTitle } from '$lib/agents/words';
   import { Button, KeyValueRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
 
   interface Props {
     parent: AgentNode | null;
     as: 'row' | 'line';
+    indent?: boolean;
     onopen: (key: string) => void;
   }
 
-  let { parent, as, onopen }: Props = $props();
+  let { parent, as, indent = true, onopen }: Props = $props();
   const t = i18n.t;
 </script>
 
@@ -23,7 +25,10 @@
       {@render link(parent)}
     </KeyValueRow>
   {:else}
-    <p class="mt-px flex min-w-0 items-center gap-1.5 pl-5 text-label text-faint" data-agent-parent>
+    <p
+      class={cn('mt-px flex min-w-0 items-center gap-1.5 text-label text-faint', indent && 'pl-5')}
+      data-agent-parent
+    >
       <span class="shrink-0">{t('agents.row.startedBy')}</span>
       {@render link(parent)}
     </p>

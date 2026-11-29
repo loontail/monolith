@@ -51,6 +51,13 @@ function work(id: string): SessionEvent[] {
       description,
       background: true,
     }),
+    // Launched in the background, as the CLI's result says (b3-background): it runs on after the turn.
+    e('toolCallFinished', {
+      toolUseId: call,
+      result: { text: 'Async agent launched successfully.', truncated: false, bytes: 34 },
+      background: { status: 'async_launched', taskId },
+    }),
+    e('subagentBackgrounded', { toolUseId: call, taskId, via: 'launch' }),
   ];
   return [
     e('processStarted', { pid: 1, perTaskStopAffordance: true }),
@@ -269,11 +276,14 @@ describe('the list', () => {
     expect(all('[data-agent-row]').map((r) => r.dataset.agentRow)).toEqual(['a1', 'a2', 'b1', 'cron:x']);
     expect(text('[data-agents-group="working"]')).toContain('Trace how a session starts');
     expect(text('[data-agent-row="a1"]')).toContain('Reading lifecycle.rs');
+    // Its verb shimmers as the chat's live words do; what it reads does not.
+    expect(text('[data-agent-row="a1"] .shimmer')).toBe('Reading');
     // No head over the agents' numbers; each says how long it has been working (30 s here).
     expect(text('[data-agents-group="working"]')).not.toContain('tokens');
-    expect(text('[data-agent-row="a1"]')).toMatch(/\b0:(29|3\d)$/u);
+    expect(text('[data-agent-row="a1"] [data-value]')).toMatch(/^0:(29|3\d)$/u);
     expect(text('[data-agent-row="a2"]')).toMatch(/\b0:(29|3\d)$/u);
     expect(text('[data-agents-group="commands"]')).toContain('npm run dev');
+    expect(text('[data-agents-group="commands"]')).not.toContain('time');
     expect(text('[data-agents-group="scheduled"]')).toContain('Check the build');
     row('a1').focus();
     await press('ArrowDown');
@@ -283,7 +293,7 @@ describe('the list', () => {
     expect(document.activeElement).toBe(row('a2'));
     await click(row('a2'));
     expect(text('[data-agent-view="a2"] [data-agent-title]')).toBe('Read the manifests');
-    expect(text('[data-agent-facts]')).toContain('Started by Trace how a session starts');
+    expect(text('[data-agent-task-from]')).toBe('Task from Trace how a session starts');
     expect(document.activeElement).toBe($('[data-agents-back]'));
     // Esc goes back to the row it came from and goes no further.
     const esc = await press('Escape');
@@ -407,7 +417,7 @@ describe('a workflow', () => {
     expect(text('[data-agent-phase="pending"]')).toContain('Not run');
   });
 
-  it('without phases keeps its steps in its view, and has none with phases', async () => {
+  it('without phases keeps its feed in its view, and has none with phases', async () => {
     const read = (id: string) =>
       ev(id, 'toolCallStarted', {
         toolUseId: 'wf-read',
@@ -441,13 +451,16 @@ describe('a workflow', () => {
     ui.showAgent(id, 'w1');
     await settle();
     expect(document.querySelector('[data-agent-phases]')).toBeNull();
-    expect(text('[data-agent-steps]')).toContain('part-1.md');
+    expect(text('[data-agent-feed]')).toContain('part-1.md');
+    // A workflow says what it does where it stands; no live line, no word of steps not sent.
+    expect(document.querySelector('[data-agent-live]')).toBeNull();
+    expect(document.querySelector('[data-agent-unsent]')).toBeNull();
     await cleanup();
     const phased = await panel((id) => [...flow(id), read(id)]);
     ui.showAgent(phased.id, 'w1');
     await settle();
     expect(document.querySelector('[data-agent-phases]')).not.toBeNull();
-    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+    expect(document.querySelector('[data-agent-feed]')).toBeNull();
   });
 
   it('once it ended is folded in Finished; its chevron, Right and Left unfold and fold its phases', async () => {
@@ -474,35 +487,75 @@ describe('a workflow', () => {
 });
 
 describe('one agent', () => {
-  it('names the agent that started it as a link that opens it; the chat is not named', async () => {
+  it('says who gave it its task: this chat, or the agent that started it, a link that opens it', async () => {
     const { id } = await panel();
     ui.showAgent(id, 'a1');
     await settle();
+    expect(text('[data-agent-task-from]')).toBe('Task from this chat');
+    expect(text('[data-agent-task]')).toContain('Please trace how a session starts.');
     expect(document.querySelector('[data-agent-parent]')).toBeNull();
+    // Its type, model, tokens and time in one line; no "Running", no card of facts.
+    expect(text('[data-agent-numbers]')).toMatch(/^Explore · 0:\d\d$/u);
+    expect(document.querySelector('[data-agent-state]')).toBeNull();
     ui.showAgent(id, 'a2');
     await settle();
-    await click($('[data-agent-parent] button'));
+    await click($('[data-agent-parent]'));
     expect(document.querySelector('[data-agent-view="a1"]')).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('is its own transcript in the chat’s rows; an agent it started opens here', async () => {
+    const { id, emit } = await panel();
+    emit([
+      ev(id, 'agentThinking', {
+        messageId: 'm1',
+        blockIndex: 0,
+        text: '',
+        redacted: false,
+        parentToolUseId: 'c1',
+      }),
+      ev(id, 'agentText', {
+        messageId: 'm2',
+        blockIndex: 0,
+        text: 'Two session files.',
+        parentToolUseId: 'c1',
+      }),
+    ]);
+    await settle();
+    await click(row('a1'));
+    const feed = all('[data-agent-feed] [data-step], [data-agent-feed] [data-work-text]').map(
+      (el) => el.dataset.step ?? 'text',
+    );
+    // The agent it started, its read that runs, a thought without words, its text.
+    expect(feed).toEqual(['agent', 'read', 'thought', 'text']);
+    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Reading lifecycle.rs');
+    // A subagent's thought came whole: it says no time.
+    expect(text('[data-agent-feed] [data-step="thought"]')).toBe('Thought');
+    // Its read runs: that is what it does now, no live line besides.
+    expect(document.querySelector('[data-agent-live]')).toBeNull();
+    await click($('[data-agent-feed] [data-step="agent"] button'));
+    expect(document.querySelector('[data-agent-view="a2"]')).not.toBeNull();
     expect(calls).toEqual([]);
   });
 
   it('Stop writes stop_task only on the click, the child first, and reads "Stopping…" until the end', async () => {
     const { id, emit } = await panel();
     await click(row('a1'));
-    expect(text('[data-agent-steps]')).toContain('Read crates/lifecycle.rs');
     expect(calls).toEqual([]);
-    await click('[data-agent-stop] button');
-    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1']);
     const stop = $('[data-agent-stop] button') as HTMLButtonElement;
+    // "Stop" beside "All agents", named for what it stops.
+    expect([stop.textContent?.trim(), stop.getAttribute('aria-label')]).toEqual(['Stop', 'Stop this agent']);
+    await click(stop);
+    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1']);
     // It cannot be used while it stops: the focus it had is on "All agents".
     expect([stop.textContent?.trim(), stop.disabled]).toEqual(['Stopping…', true]);
     expect(document.activeElement).toBe($('[data-agents-back]'));
-    expect(text('[data-agent-state]')).toBe('Stopping…');
     const end = (taskId: string, call: string) =>
       ev(id, 'taskEnded', { taskId, toolUseId: call, status: 'stopped', summary: 'stopped' });
     emit([end('a2', 'c2'), end('a1', 'c1')]);
     await settle();
-    expect(text('[data-agent-state]')).toBe('Stopped');
+    // Its transcript ends as a stopped turn of the chat does.
+    expect(text('[data-agent-view="a1"] [data-turn-line="stopped"]')).toBe('Stopped');
     expect(document.querySelector('[data-agent-stop]')).toBeNull();
     // Esc goes back to the list, to the row it came from.
     await press('Escape');
@@ -510,20 +563,63 @@ describe('one agent', () => {
     expect(document.activeElement).toBe(row('a1'));
   });
 
-  it('shows its steps while it works, "No steps yet" before the first, none once it ended without', async () => {
+  it('says it starts before its first step, ends with its report, or says why it failed', async () => {
     const { id, emit } = await panel();
     ui.showAgent(id, 'a2');
     await settle();
-    expect(text('[data-agent-steps]')).toContain('No steps yet');
-    emit([ev(id, 'taskEnded', { taskId: 'a2', toolUseId: 'c2', status: 'completed', summary: '' })]);
+    expect(text('[data-agent-live]')).toBe('Starting');
+    emit([
+      ev(id, 'agentText', { messageId: 'm9', blockIndex: 0, text: 'Two crates.', parentToolUseId: 'c2' }),
+      ev(id, 'taskEnded', {
+        taskId: 'a2',
+        toolUseId: 'c2',
+        status: 'completed',
+        summary: 'Two crates.',
+        report: true,
+      }),
+    ]);
     await settle();
-    expect(text('[data-agent-state]')).toBe('Finished');
-    expect(document.querySelector('[data-agent-steps]')).toBeNull();
+    expect(document.querySelector('[data-agent-live]')).toBeNull();
+    // Its own last text is its report: said once, as its answer.
+    expect(text('[data-agent-report]')).toBe('Two crates.');
+    expect(document.querySelector('[data-agent-feed] [data-work-text]')).toBeNull();
+    emit([
+      ev(id, 'taskUpdated', { taskId: 'a1', status: 'failed', error: 'Rate limited' }),
+      ev(id, 'taskEnded', { taskId: 'a1', toolUseId: 'c1', status: 'failed', summary: '' }),
+    ]);
+    ui.showAgent(id, 'a1');
+    await settle();
+    expect(text('[data-agent-failed]')).toBe('Rate limited');
   });
 
-  it('shows the newest 100 steps; "Show all" hands the focus to the first it shows', async () => {
+  it('an agent the chat has no call of says what it uses and that its steps are not sent', async () => {
+    const { id, emit } = await panel();
+    // A workflow's agent: the CLI sends its task and its progress, never its calls.
+    emit([
+      ev(id, 'taskStarted', {
+        taskId: 'wa',
+        kind: 'agent',
+        subagentType: 'Explore',
+        description: 'Clean docs',
+        background: true,
+      }),
+      ev(id, 'taskProgress', {
+        taskId: 'wa',
+        usage: { tokens: 9_600, toolUses: 3, durationMs: 2_000 },
+        lastTool: 'Grep',
+      }),
+    ]);
+    await settle();
+    ui.showAgent(id, 'wa');
+    await settle();
+    expect(text('[data-agent-numbers]')).toContain('3 tool calls');
+    expect(text('[data-agent-live]')).toBe('Using Grep');
+    expect(text('[data-agent-unsent]')).toBe('Claude Code does not send the steps of this agent.');
+  });
+
+  it('shows its newest 100 rows; "Show earlier" hands the focus to the first it shows', async () => {
     const reads = (id: string) =>
-      Array.from({ length: 101 }, (_, i) =>
+      Array.from({ length: 101 }, (_, i) => [
         ev(id, 'toolCallStarted', {
           toolUseId: `s${i}`,
           name: 'Read',
@@ -531,16 +627,23 @@ describe('one agent', () => {
           input: { file_path: `C:\\src\\p1\\f${i}.rs` },
           parentToolUseId: 'c1',
         }),
-      );
+        ev(id, 'toolCallFinished', {
+          toolUseId: `s${i}`,
+          result: { text: '1\tx', truncated: false, bytes: 3 },
+        }),
+      ]).flat();
     const { id } = await panel((chatId) => [...work(chatId), ...reads(chatId)]);
     ui.showAgent(id, 'a1');
     await settle();
-    expect(all('[data-agent-step]')).toHaveLength(100);
-    await click($('[data-agent-steps] [data-card] > :last-child'));
-    const steps = all('[data-agent-step]');
-    // Its own 101 reads, the read of the chat's world and the agent it started.
-    expect(steps).toHaveLength(103);
-    expect(document.activeElement).toBe(steps[100]);
+    const steps = () => all('[data-agent-feed] [data-step]');
+    expect(steps()).toHaveLength(100);
+    // The oldest it shows is the fourth of its 103: its agent and two reads are earlier.
+    expect(text('[data-agent-feed] [data-step]')).toContain('f1.rs');
+    await click('[data-agent-earlier]');
+    // The agent it started, the read of the chat's world and its own 101 reads.
+    expect(steps()).toHaveLength(103);
+    expect(document.querySelector('[data-agent-earlier]')).toBeNull();
+    expect(steps()[0]?.contains(document.activeElement)).toBe(true);
   });
 
   it('a command reads its output for the click, says where it is cut, and stops on the click', async () => {
@@ -548,10 +651,14 @@ describe('one agent', () => {
     ui.showAgent(id, 'b1');
     await settle();
     expect(calls).toEqual(['taskOutput:b1:click']);
-    // What it is for, and what it ran, to copy.
-    expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('Start the dev server');
-    expect(text('[data-agent-command] pre')).toBe('npm run dev');
+    // What it ran, as the list names it (what it is for in its tooltip); on top of its terminal,
+    // to copy; how it stands in one line with when it stops and who started it.
+    expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('npm run dev');
+    expect(text('[data-agent-command]')).toBe('$ npm run dev');
     expect(document.querySelector('[data-agent-command] button')).not.toBeNull();
+    expect(text('[data-agent-numbers]')).toMatch(
+      /^Running 0:\d\d · stops at \d\d:\d\d · started by this chat$/u,
+    );
     expect(text('[data-agent-output-text]')).toContain('VITE v8.3.8 ready in 312 ms');
     // In its colours, as a terminal draws them; no escape of them shows.
     expect($('[data-agent-output-text]').textContent).not.toContain('\u001b');
@@ -563,8 +670,9 @@ describe('one agent', () => {
     expect(all('[data-agent-output-text] [data-output-url]').map((a) => a.textContent)).toEqual([
       'http://localhost:5173/',
     ]);
-    expect(text('[data-agent-output-cut]')).toBe('The end of 40 KB');
-    expect(text('[data-agent-facts]')).toContain('Stops at');
+    // Its tail, under it how much of it that is, and that it is live.
+    expect(text('[data-agent-output-cut]')).toMatch(/^The last \d+ B of 40 KB$/u);
+    expect(text('[data-agent-output-foot]')).toMatch(/live$/u);
     await click('[data-agent-stop] button');
     expect(calls).toEqual(['taskOutput:b1:click', 'stopTask:b1']);
   });
@@ -644,7 +752,7 @@ describe('a picture in an agent’s steps', () => {
       }),
     ]);
     await click(row('a1'));
-    await click('[data-agent-step="r1"]');
+    await click('[data-agent-feed] [data-step="read"] button[aria-expanded]');
     // The strip and the viewer load as they are first shown.
     await shown('[data-tool-images] button');
     await click('[data-tool-images] button');

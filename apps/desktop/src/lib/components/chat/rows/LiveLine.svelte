@@ -27,17 +27,34 @@
     tokens?: number;
     /** The call that can go to the background. */
     movable: ToolItem | SubagentItem | null;
+    /** What it says in place of the state's own words (an agent's line in the Agents panel). */
+    word?: string;
     onToggle: () => void;
   }
 
-  let { session, live, cwd, open, opens, since = null, tokens = 0, movable, onToggle }: Props = $props();
+  let {
+    session,
+    live,
+    cwd,
+    open,
+    opens,
+    since = null,
+    tokens = 0,
+    movable,
+    word,
+    onToggle,
+  }: Props = $props();
   const t = i18n.t;
 
   const clock = ticking(() => since !== null || live.kind === 'retrying');
   /** What the opened steps say themselves: a call, a page, a thought, work. */
   let shown = $derived(open && ['call', 'page', 'thinking', 'working'].includes(live.kind));
   let words = $derived(
-    shown ? { word: t('live.working'), target: '', title: '' } : liveWords(live, clock.now, t, cwd),
+    word !== undefined
+      ? { word, target: '', title: '' }
+      : shown
+        ? { word: t('live.working'), target: '', title: '' }
+        : liveWords(live, clock.now, t, cwd),
   );
   let time = $derived(since === null || live.kind === 'retrying' ? '' : formatSpan(clock.now - since));
   let wrote = $derived(
