@@ -214,7 +214,26 @@ impl Git {
         }
         let mut args = command.to_vec();
         args.extend(oids.iter().map(String::as_str));
-        self.sequence(roots, &args, run)
+        let (head, began) = (self.commit_of(&roots.top_level, "HEAD")?, self.in_progress(roots)?);
+        let refused = match self.sequence(roots, &args, run) {
+            Err(e) => e,
+            ended => return ended,
+        };
+        // Git writes down the list of several commits before it applies the first: refused at once
+        // (changes in the way), it stopped at none of them, and nothing is to be in progress.
+        let git_dir = &roots.git_dir;
+        let stopped = ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|f| git_dir.join(f).exists());
+        if began.is_none()
+            && !stopped
+            && git_dir.join("sequencer").is_dir()
+            && self.commit_of(&roots.top_level, "HEAD")? == head
+        {
+            let quit = [command[0], "--quit"];
+            if let Err(e) = self.write(&roots.top_level, &quit, None, run) {
+                tracing::warn!(code = e.code(), "the list of commits git kept stays");
+            }
+        }
+        Err(refused)
     }
 
     fn apply_commit(
@@ -708,6 +727,13 @@ mod tests {
         git_ok(&git, &repo, &["switch", "-q", "main"]);
         let r = roots(&git, &repo);
         let at = head(&git, &repo);
+        // A staged change refuses them before the first: nothing is left in progress.
+        write(&repo, "README.md", "# staged\n");
+        git_ok(&git, &repo, &["add", "README.md"]);
+        assert!(git.cherry_pick_all(&r, &side, &go().run()).is_err());
+        assert!(git.revert_all(&r, std::slice::from_ref(&at), &go().run()).is_err());
+        assert_eq!((state(&git, &repo), head(&git, &repo)), (None, at.clone()));
+        git_ok(&git, &repo, &["reset", "-q", "--hard"]);
         assert_eq!(git.cherry_pick_all(&r, &side, &go().run()).unwrap(), Ended::default());
         assert_eq!(git_ok(&git, &repo, &["log", "--format=%s", "-n", "3"]), "three\ntwo\none");
         assert_eq!(read(&repo, "n.txt"), "one\ntwo\nthree\n");
