@@ -14,6 +14,9 @@ use crate::run::{Git, GitError, LONG_READ_TIMEOUT, RunOut, WriteRun};
 use crate::state::InProgress;
 use crate::{RepoRoots, native_path};
 
+/// Commits one pick or revert of several takes at most.
+pub const MOST_APPLIED: usize = 100;
+
 /// How a run of these ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ended {
@@ -184,6 +187,53 @@ impl Git {
         run: &WriteRun<'_>,
     ) -> Result<Ended, GitError> {
         self.apply_commit(roots, &["revert", "--no-edit"], oid, mainline, run)
+    }
+
+    /// Applies commits here, one after the other in the order given (oldest first, as they were
+    /// made). None of them is a merge (the caller looked). A conflict stops it; Continue goes on
+    /// with the rest.
+    pub fn cherry_pick_all(&self, roots: &RepoRoots, oids: &[String], run: &WriteRun<'_>) -> Result<Ended, GitError> {
+        self.apply_commits(roots, &["cherry-pick"], oids, run)
+    }
+
+    /// Takes commits back, one new commit each, in the order given (newest first, so that each
+    /// is taken back from what came after it).
+    pub fn revert_all(&self, roots: &RepoRoots, oids: &[String], run: &WriteRun<'_>) -> Result<Ended, GitError> {
+        self.apply_commits(roots, &["revert", "--no-edit"], oids, run)
+    }
+
+    fn apply_commits(
+        &self,
+        roots: &RepoRoots,
+        command: &[&str],
+        oids: &[String],
+        run: &WriteRun<'_>,
+    ) -> Result<Ended, GitError> {
+        if oids.is_empty() || oids.len() > MOST_APPLIED || !oids.iter().all(|o| is_commit_id(o)) {
+            return Err(GitError::Invalid("not commit ids".into()));
+        }
+        let mut args = command.to_vec();
+        args.extend(oids.iter().map(String::as_str));
+        let (head, began) = (self.commit_of(&roots.top_level, "HEAD")?, self.in_progress(roots)?);
+        let refused = match self.sequence(roots, &args, run) {
+            Err(e) => e,
+            ended => return ended,
+        };
+        // Git writes down the list of several commits before it applies the first: refused at once
+        // (changes in the way), it stopped at none of them, and nothing is to be in progress.
+        let git_dir = &roots.git_dir;
+        let stopped = ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|f| git_dir.join(f).exists());
+        if began.is_none()
+            && !stopped
+            && git_dir.join("sequencer").is_dir()
+            && self.commit_of(&roots.top_level, "HEAD")? == head
+        {
+            let quit = [command[0], "--quit"];
+            if let Err(e) = self.write(&roots.top_level, &quit, None, run) {
+                tracing::warn!(code = e.code(), "the list of commits git kept stays");
+            }
+        }
+        Err(refused)
     }
 
     fn apply_commit(
@@ -660,6 +710,54 @@ mod tests {
         git.stage(&repo, &["f.txt".into()], &go().run()).unwrap();
         git.proceed(&r, &state(&git, &repo).unwrap(), &go().run()).unwrap();
         assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%s"]), "side change");
+    }
+
+    #[test]
+    fn several_commits_are_picked_and_taken_back_in_their_order() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
+        let mut side = Vec::new();
+        for text in ["one\n", "one\ntwo\n", "one\ntwo\nthree\n"] {
+            write(&repo, "n.txt", text);
+            commit_all(&git, &repo, text.lines().last().unwrap());
+            side.push(head(&git, &repo));
+        }
+        git_ok(&git, &repo, &["switch", "-q", "main"]);
+        let r = roots(&git, &repo);
+        let at = head(&git, &repo);
+        // A staged change refuses them before the first: nothing is left in progress.
+        write(&repo, "README.md", "# staged\n");
+        git_ok(&git, &repo, &["add", "README.md"]);
+        assert!(git.cherry_pick_all(&r, &side, &go().run()).is_err());
+        assert!(git.revert_all(&r, std::slice::from_ref(&at), &go().run()).is_err());
+        assert_eq!((state(&git, &repo), head(&git, &repo)), (None, at.clone()));
+        git_ok(&git, &repo, &["reset", "-q", "--hard"]);
+        assert_eq!(git.cherry_pick_all(&r, &side, &go().run()).unwrap(), Ended::default());
+        assert_eq!(git_ok(&git, &repo, &["log", "--format=%s", "-n", "3"]), "three\ntwo\none");
+        assert_eq!(read(&repo, "n.txt"), "one\ntwo\nthree\n");
+        // Newest first: each is taken back from what came after it.
+        let picked: Vec<String> =
+            git_ok(&git, &repo, &["rev-list", "-n", "2", "HEAD"]).lines().map(str::to_string).collect();
+        assert_eq!(git.revert_all(&r, &picked, &go().run()).unwrap(), Ended::default());
+        assert_eq!(read(&repo, "n.txt"), "one\n");
+        assert_eq!(git_ok(&git, &repo, &["log", "--format=%s", "-n", "1"]), "Revert \"two\"");
+        assert!(git.cherry_pick_all(&r, &[], &go().run()).is_err());
+        assert!(git.cherry_pick_all(&r, &["HEAD".to_string()], &go().run()).is_err(), "ids only");
+
+        // A conflict stops it; Continue goes on with the rest.
+        git_ok(&git, &repo, &["reset", "-q", "--hard", &at]);
+        write(&repo, "n.txt", "mine\n");
+        commit_all(&git, &repo, "mine");
+        let stopped = git.cherry_pick_all(&r, &side, &go().run()).unwrap();
+        assert!(stopped.stopped);
+        write(&repo, "n.txt", "one\n");
+        git.stage(&repo, &["n.txt".into()], &go().run()).unwrap();
+        let picking = state(&git, &repo).unwrap();
+        assert!(matches!(picking, InProgress::CherryPick { .. }));
+        assert_eq!(git.proceed(&r, &picking, &go().run()).unwrap(), Ended::default());
+        assert_eq!((state(&git, &repo), read(&repo, "n.txt")), (None, "one\ntwo\nthree\n".into()));
     }
 
     #[test]

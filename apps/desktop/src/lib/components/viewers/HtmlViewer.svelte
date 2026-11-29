@@ -22,7 +22,7 @@
     TRANSFER_MAX,
     type FromFrame,
   } from '$lib/viewers/protocol';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { openFile } from '$lib/workspace/open';
   import type { ViewerProps } from './types';
   import ViewerFrame from './ViewerFrame.svelte';
@@ -112,9 +112,7 @@
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[
-        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
-      ]}
+      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   {:else}

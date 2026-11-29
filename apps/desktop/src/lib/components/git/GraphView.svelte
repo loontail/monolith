@@ -20,13 +20,17 @@
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
-  import { keyOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
+  import { openRef } from '$lib/git/open';
+  import { extend, pickedOf, toggle } from '$lib/git/picks';
+  import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
+  import CommitsMenu from './CommitsMenu.svelte';
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
   import RefMenu from './RefMenu.svelte';
+  import TipMenu from './TipMenu.svelte';
   import WorkMenu from './WorkMenu.svelte';
 
   let { projectId, repo, visible }: { projectId: string; repo: RepoState; visible: boolean } = $props();
@@ -85,11 +89,13 @@
   let at = $derived.by(() => {
     const { selection } = repo;
     if (selection.kind === 'work') return 0;
-    const id = selection.kind === 'commit' ? selection.id : selection.oid;
+    const id = selection.kind === 'stash' ? selection.oid : selection.id;
     const index = graph.indexOf(id);
     return index < 0 ? -1 : index + lead;
   });
   let onRow = $derived(at >= 0 && (repo.selection.kind !== 'work' || lead > 0));
+  /** Several commits that are selected; the keys are at one of them (`at`). */
+  let several = $derived(new Set(repo.selection.kind === 'commits' ? repo.selection.ids : []));
   const idOf = (row: number) => `${uid}-${row}`;
   const cellAt = (row: number) => (row < lead ? first : graph.cells[row - lead]);
 
@@ -185,9 +191,28 @@
     if (index >= 0 && still) see(index + lead, true);
   }
 
-  function select(row: number) {
+  /** The graph's commits from one to the other, both in, without stashes. */
+  function between(a: string, b: string): string[] {
+    const [i, j] = [graph.indexOf(a), graph.indexOf(b)];
+    if (i < 0 || j < 0) return [b];
+    return graph.commits
+      .slice(Math.min(i, j), Math.max(i, j) + 1)
+      .filter((c) => !c.stash)
+      .map((c) => c.id);
+  }
+
+  /** Ctrl+click takes a commit in or out of several, Shift+click the commits from where they began. */
+  function select(row: number, event?: MouseEvent) {
     seeLane(row);
     const commit = commitAt(row);
+    const toggles = event !== undefined && (event.ctrlKey || event.metaKey);
+    if (commit && !commit.stash && (toggles || event?.shiftKey)) {
+      const order = (id: string) => graph.indexOf(id);
+      repo.select(
+        toggles ? toggle(repo.selection, commit.id, order) : extend(repo.selection, commit.id, between),
+      );
+      return;
+    }
     if (commit?.stash) {
       picked = commit.stash.oid;
       repo.select({ kind: 'stash', oid: commit.stash.oid }, stashKey(commit.stash.oid));
@@ -204,6 +229,12 @@
       ?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** A pill's double click: a branch is checked out, a worktree's branch goes to its worktree. */
+  function open(tip: Tip) {
+    const row = rowOfTip(tip, repo.refs);
+    if (row) openRef(projectId, repo, row);
+  }
+
   function go(row: number) {
     if (total === 0) return;
     const next = Math.max(0, Math.min(total - 1, row));
@@ -211,10 +242,25 @@
     see(next);
   }
 
+  /** Shift+arrow: the commits from where the selection began to the next one that way. */
+  function widen(step: 1 | -1) {
+    let next = (onRow ? at : lead - 1) + step;
+    while (next >= lead && next < total && commitAt(next)?.stash) next += step;
+    const commit = next >= lead ? commitAt(next) : undefined;
+    if (!commit || commit.stash) return;
+    repo.select(extend(repo.selection, commit.id, between));
+    see(next);
+  }
+
   function onkeydown(event: KeyboardEvent) {
     const page = Math.max(1, Math.floor(height / ROW) - 1);
     const here = onRow ? at : -1;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      widen(event.key === 'ArrowDown' ? 1 : -1);
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'ArrowDown') go(here + 1);
     else if (event.key === 'ArrowUp') go(Math.max(0, here - 1));
     else if (event.key === 'PageDown') go(here + page);
@@ -224,6 +270,13 @@
     else if (event.key === 'Enter') focusColumn();
     else return;
     event.preventDefault();
+  }
+
+  /** Shift+click and Ctrl+click select rows, not the words on them; the keys stay with the list. */
+  function onmousedown(event: MouseEvent) {
+    if (event.button !== 0 || !(event.shiftKey || event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    box?.focus({ preventScroll: true });
   }
 
   function focusColumn() {
@@ -299,7 +352,14 @@
 
   // ---- The menus ----
 
-  let menu = $state.raw<{ id: string } | { stash: StashRef } | 'work' | null>(null);
+  let menu = $state.raw<
+    | { id: string }
+    | { ids: readonly string[] }
+    | { stash: StashRef }
+    | { tip: Tip; at: string }
+    | 'work'
+    | null
+  >(null);
   function oncontextmenucapture(event: MouseEvent) {
     const on = event.target instanceof Element ? event.target : null;
     const key =
@@ -312,8 +372,18 @@
       event.stopPropagation();
       return;
     }
+    // A pill: the menu of its name.
+    const full = on?.closest<HTMLElement>('[data-git-ref]')?.dataset.gitRef;
+    const tip = full === undefined ? undefined : tips.get(key)?.find((t) => t.full === full);
+    const named = tip && rowOfTip(tip, repo.refs) ? { tip, at: key } : null;
+    // One of several that are selected: the menu is of all of them (a pill's of its name), and they
+    // stay selected.
+    if (several.has(key)) {
+      menu = named ?? { ids: pickedOf(repo.selection) };
+      return;
+    }
     const stash = key === 'work' ? undefined : graph.commits[graph.indexOf(key)]?.stash;
-    menu = key === 'work' ? 'work' : stash ? { stash } : { id: key };
+    menu = key === 'work' ? 'work' : stash ? { stash } : (named ?? { id: key });
     select(key === 'work' ? 0 : graph.indexOf(key) + lead);
   }
 </script>
@@ -371,11 +441,14 @@
           role="listbox"
           tabindex="0"
           aria-label={t('git.graph.list')}
+          aria-multiselectable="true"
           aria-activedescendant={onRow && at >= from && at < to ? idOf(at) : undefined}
           {onscroll}
           {onkeydown}
+          {onmousedown}
           {oncontextmenucapture}
           data-git-rows
+          data-git-several={several.size || undefined}
         >
           <div class="relative" style:height="{total * ROW}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
@@ -391,11 +464,13 @@
                     lanes={graph.lanes}
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
-                    selected={onRow && row === at}
+                    selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
                     hit={row >= lead && tinted.has(row - lead)}
                     {dirty}
-                    onclick={() => select(row)}
+                    onclick={(event) => select(row, event)}
                     onpill={pill}
+                    onopen={open}
+                    worktrees={repo.refs?.worktrees}
                   />
                 {/if}
               {/each}
@@ -413,6 +488,10 @@
           {repo}
           row={{ kind: 'stash', key: stashKey(menu.stash.oid), label: menu.stash.message, stash: menu.stash }}
         />
+      {:else if menu && 'tip' in menu}
+        <TipMenu {projectId} {repo} tip={menu.tip} at={menu.at} />
+      {:else if menu && 'ids' in menu}
+        <CommitsMenu {repo} ids={menu.ids} />
       {:else if menu}
         <CommitMenu {projectId} {repo} id={menu.id} />
       {/if}

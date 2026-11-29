@@ -36,4 +36,4 @@ Left out on purpose:
 | `build/*.map`, `legacy/`, `image_decoders/`, `types/`       | not needed at run time                                                                           |
 | `@napi-rs/canvas` (pdfjs-dist's optional dependency)        | a native Node module; ignored in `pnpm-workspace.yaml`                                           |
 | `DRACOLoader`, `KTX2Loader`, `3MFLoader` (three)            | they make workers from blobs or need a DOM; `model/draco.ts`, `ktx2.ts`, `formats/threemf.ts` do |
-| OCCT (STEP, IGES, BREP)                                     | LGPL-2.1: the user's own FreeCAD, only detected                                                  |
+| OCCT (STEP, IGES, BREP)                                     | LGPL-2.1: not drawn; the file shows in Explorer or as bytes                                      |

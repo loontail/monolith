@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The Git tab's right column: the uncommitted changes, a commit or a
-  // stash, as the graph and the refs select it.
+  // The Git tab's right column: the uncommitted changes, a commit, several
+  // or a stash, as the graph and the refs select it.
   import type { RepoState } from '$lib/git/repo.svelte';
   import CommitDetails from './CommitDetails.svelte';
+  import CommitsSummary from './CommitsSummary.svelte';
   import StashDetails from './StashDetails.svelte';
   import WorkingPane from './WorkingPane.svelte';
 
@@ -18,6 +19,8 @@
 >
   {#if selection.kind === 'commit'}
     {#key selection.id}<CommitDetails {projectId} {repo} id={selection.id} />{/key}
+  {:else if selection.kind === 'commits'}
+    <CommitsSummary {repo} ids={selection.ids} />
   {:else if selection.kind === 'stash'}
     {#key selection.oid}<StashDetails {projectId} {repo} oid={selection.oid} />{/key}
   {:else}

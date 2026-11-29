@@ -37,8 +37,6 @@ export interface StripState {
   readOnlyRoot: boolean;
   /** Its root is the file itself (the app's licences). */
   fileRoot: boolean;
-  /** The default app may open it (the core's answer: never programs and scripts). */
-  defaultApp: boolean;
   /** What the tab shows; Blame is Edit with who wrote each line. */
   mode: FileMode;
   /** The language server's want, where it has one. */
@@ -57,7 +55,6 @@ export type StripAction =
   | 'retry'
   | 'reopen'
   | 'reveal'
-  | 'openDefault'
   | 'discard'
   | 'save'
   | 'output'
@@ -136,13 +133,7 @@ export function fileStrip(s: StripState): FileStripModel | null {
     return { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] };
   if (!editorMode(s.mode))
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
-  if (s.status === 'tooLarge')
-    return {
-      id: 'large',
-      tone: null,
-      text: 'file.strip.large',
-      actions: s.defaultApp ? ['openDefault'] : [],
-    };
+  if (s.status === 'tooLarge') return { id: 'large', tone: null, text: 'file.strip.large', actions: [] };
   if (s.status !== 'ready') return null;
   if (s.lossy)
     return {

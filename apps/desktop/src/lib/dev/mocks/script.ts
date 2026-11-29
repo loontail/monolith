@@ -21,6 +21,41 @@ const ROOT = 'C:\\src\\monolith';
 /** A file of the mock project, by its path relative to the project. */
 export const p = (rel: string) => `${ROOT}\\${rel.replace(/\//g, '\\')}`;
 
+/**
+ * What a Bash call in the background returns, as the CLI words it (b3-background:26): its task
+ * id and the file its output goes to, under the account's temporary folder.
+ */
+export const backgroundLaunch = (taskId: string) =>
+  `Command running in background with ID: ${taskId}. Output is being written to: ` +
+  `C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\work\\tmp\\claude\\5f0c1e2d3a4b6978\\` +
+  `00000000-0000-4000-8000-000000000001\\tasks\\${taskId}.output. You will be notified when it ` +
+  `completes. To check interim output, use Read on that file path.`;
+
+/** Colours as picocolors writes them (Vite's; on in a file too, on Windows): on, the text, its own off. */
+const ink = {
+  bold: (s: string) => `\u001b[1m${s}\u001b[22m`,
+  dim: (s: string) => `\u001b[2m${s}\u001b[22m`,
+  green: (s: string) => `\u001b[32m${s}\u001b[39m`,
+  cyan: (s: string) => `\u001b[36m${s}\u001b[39m`,
+  reset: (s: string) => `\u001b[0m${s}\u001b[0m`,
+};
+
+/** What a Vite dev server writes into its output file, in its colours: its banner and its news. */
+export const vite = {
+  banner: (version: string, ms: number, port: number, network = false): string[] => [
+    `  ${ink.green(`${ink.bold('VITE')} v${version}`)}  ${ink.dim('ready in')} ${ink.reset(ink.bold(String(ms)))} ${ink.dim('ms')}`,
+    '',
+    `  ${ink.green('➜')}  ${ink.bold('Local')}:   ${ink.cyan(`http://localhost:${ink.bold(String(port))}/`)}`,
+    ...(network
+      ? [
+          `  ${ink.green('➜')}  ${ink.bold('Network')}: ${ink.dim('use ')}${ink.bold('--host')}${ink.dim(' to expose')}`,
+        ]
+      : []),
+  ],
+  news: (time: string, what: string, files: string) =>
+    `${ink.dim(time)} ${ink.cyan(ink.bold('[vite]'))} ${ink.green(what)} ${ink.dim(files)}`,
+};
+
 /** The subagent a block or call belongs to: the field is there only inside one (as the mapper sends it). */
 const parentOf = (parent: string | null | undefined): Record<string, Value> =>
   parent ? { parentToolUseId: parent } : {};

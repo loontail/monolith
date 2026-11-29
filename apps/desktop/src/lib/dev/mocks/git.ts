@@ -69,6 +69,33 @@ const oid = (seed: string): string => {
 };
 const starting = (prefix: string, seed: string): string => prefix + oid(seed).slice(prefix.length);
 
+/**
+ * As the core reads a message's `Co-authored-by` trailers (git's own trailers of its last
+ * paragraph, the key in any case): each once by e-mail, the author not.
+ */
+function coAuthorsOf(body: string, author: { email: string }): { name: string; email: string }[] {
+  const last =
+    body
+      .trim()
+      .split(/\n\s*\n/)
+      .at(-1) ?? '';
+  const out: { name: string; email: string }[] = [];
+  for (const line of last.split('\n')) {
+    const value = /^co-authored-by:\s*(.+)$/i.exec(line.trim())?.[1]?.trim();
+    if (!value) continue;
+    const named = /^(.*?)\s*<([^>]*)>$/.exec(value);
+    const [name, email] = named ? [named[1] || named[2] || '', named[2] ?? ''] : [value, ''];
+    const lower = email.toLowerCase();
+    if (
+      lower !== '' &&
+      (lower === author.email.toLowerCase() || out.some((a) => a.email.toLowerCase() === lower))
+    )
+      continue;
+    out.push({ name, email });
+  }
+  return out;
+}
+
 interface Commit {
   id: string;
   parents: string[];
@@ -316,7 +343,7 @@ function atlas(now: number): Repo {
   const at = (n: number) => commits[n - 1]?.id ?? '';
   const [first] = commits;
   if (first) {
-    first.body = 'Sizes go through one clamp, the last one is kept for a replay.';
+    first.body = `Sizes go through one clamp, the last one is kept for a replay.\n\nCo-authored-by: ${KIM.name} <${KIM.email}>`;
     first.files = CLAMP_FILES().map((f) => ({ ...f, group: 'staged', untracked: false }));
   }
   const local = (
@@ -1281,6 +1308,11 @@ class MockGit {
         snapshotMissing: [],
       };
     }
+    // As the core does before every hard reset: what it writes over, maybe nothing.
+    if (op.op === 'reset' && op.mode === 'hard') {
+      const files = [...new Set(repo.content.files.filter((f) => !f.untracked).map((f) => f.path))];
+      return { kind: 'resetHard', files };
+    }
     if (op.op === 'publish') return { kind: 'publish' };
     if (op.op === 'forcePush') return this.#need('forcePush', repo);
     if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };
@@ -1318,6 +1350,43 @@ class MockGit {
     if (local) local.oid = id;
     else if (c.branch !== null) c.locals.push({ name: c.branch, oid: id, upstream: null, worktree: null });
     return id;
+  }
+
+  /**
+   * As the core squashes: commits next to each other on HEAD's first-parent line, no merge among
+   * them, become one on the parent of the oldest, with its author; every commit above them is made
+   * again on it. The work stays. The subject of what it made, or null when it is no such run.
+   */
+  #squash(c: Content, ids: readonly string[], message: string): string | null {
+    const byId = new Map(c.commits.map((x) => [x.id, x]));
+    const line: Commit[] = [];
+    for (let at = byId.get(c.head ?? ''); at; at = byId.get(at.parents[0] ?? '')) line.push(at);
+    const places = ids.map((id) => line.findIndex((x) => x.id === id)).sort((a, b) => a - b);
+    const [top, bottom] = [places[0] ?? -1, places.at(-1) ?? -1];
+    if (c.branch === null || ids.length < 2 || top < 0 || bottom - top + 1 !== ids.length) return null;
+    const run = line.slice(top, bottom + 1);
+    const oldest = run.at(-1);
+    if (!oldest || run.some((x) => x.parents.length > 1)) return null;
+    const [subject = '', ...rest] = message.trim().split('\n');
+    const files = [...new Map(run.flatMap((x) => x.files).map((f) => [f.path, f])).values()];
+    const made: Commit = {
+      ...oldest,
+      id: oid(`squash ${ids.join()} ${message}`),
+      parents: oldest.parents.slice(0, 1),
+      subject: subject.trim(),
+      body: rest.join('\n').trim(),
+      files,
+    };
+    const again: Commit[] = [made];
+    for (const x of line.slice(0, top).reverse()) {
+      const below = again[0]?.id ?? '';
+      again.unshift({ ...x, id: oid(`again ${x.id} ${below}`), parents: [below, ...x.parents.slice(1)] });
+    }
+    c.commits = [...again, ...c.commits];
+    c.head = again[0]?.id ?? c.head;
+    const local = this.#local(c);
+    if (local && c.head) local.oid = c.head;
+    return made.subject;
   }
 
   /** Changes the repository; returns what Undo would take back. */
@@ -1520,6 +1589,29 @@ class MockGit {
         this.#commit(c, `Revert "${reverted?.subject ?? ''}"`, '', [c.head ?? ''], reverted?.files ?? []);
         return step('revert', reverted?.subject ?? '');
       }
+      // In the order given, as git's sequencer takes them.
+      case 'cherryPickMany': {
+        let last = '';
+        for (const id of op.commits) {
+          const picked = c.commits.find((x) => x.id === id);
+          if (picked) this.#commit(c, picked.subject, picked.body, [c.head ?? ''], picked.files);
+          last = picked?.subject ?? last;
+        }
+        return step('cherryPick', last);
+      }
+      case 'revertMany': {
+        let last = '';
+        for (const id of op.commits) {
+          const reverted = c.commits.find((x) => x.id === id);
+          this.#commit(c, `Revert "${reverted?.subject ?? ''}"`, '', [c.head ?? ''], reverted?.files ?? []);
+          last = reverted?.subject ?? last;
+        }
+        return step('revert', last);
+      }
+      case 'squash': {
+        const made = this.#squash(c, op.commits, op.message);
+        return made ? step('squash', made) : null;
+      }
       case 'reset': {
         c.head = op.commit;
         const local = this.#local(c);
@@ -1669,6 +1761,7 @@ class MockGit {
           subject: found?.subject ?? stash?.ref.message ?? '',
           body: found?.body ?? '',
           author: found?.author ?? SAM,
+          coAuthors: coAuthorsOf(found?.body ?? '', found?.author ?? SAM),
           at: found?.at ?? stash?.ref.at ?? 0,
           committer: null,
           committedAt: found?.at ?? 0,
@@ -1697,7 +1790,7 @@ class MockGit {
         return ok<ConflictView>(this.files.conflict(path, current, incoming));
       },
       gitBlame: async (id, path, rev) => {
-        await wait(40);
+        await wait(this.#world.flags.has('git-blame-slow') ? 3_000 : 40);
         const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         const c = repo.content;
@@ -1894,6 +1987,7 @@ export const git: MockArea = {
     'git-running': 'operations go on until they are cancelled',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
+    'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
     'git-big': '20 000 commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',

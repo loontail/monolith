@@ -66,7 +66,7 @@
     clearTimeout(left);
     clearTimeout(flashed);
     leaving = null;
-    shown = { el, tip: { text, keys: [], side, lines: false }, by: 'flash' };
+    shown = { el, tip: { text, note: '', keys: [], side, lines: false }, by: 'flash' };
     flashed = setTimeout(hide, ms);
   }
 
@@ -143,7 +143,7 @@
     });
     words.observe(el, {
       attributes: true,
-      attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side', 'data-tip-lines'],
+      attributeFilter: ['data-tip', 'data-tip-note', 'data-tip-keys', 'data-tip-side', 'data-tip-lines'],
     });
     const sight = new IntersectionObserver((entries) => {
       if (entries.at(-1)?.isIntersecting === false) hide();
@@ -200,6 +200,7 @@
     {@attach overlay('tooltip', RADIUS)}
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
+    {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}
     {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
   </div>
 {/if}

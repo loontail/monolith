@@ -65,8 +65,6 @@ function disk(text = TEXT): void {
       ),
     watchRoot: async () => 1,
     wsUnwatch: async () => ok(null),
-    externalApps: async () => ok([]),
-    defaultAppAllowed: async (names) => ok(names.map((n) => !n.endsWith('.py'))),
   };
   useWorkspace({ ...workspaceBindings, ...api } as WorkspaceApi);
 }
@@ -233,19 +231,14 @@ describe('the popover of a file', () => {
     expect([doc.isDirty, (doc.buffer as Buffer).state.doc.toString()]).toEqual([false, TEXT]);
   });
 
-  it('offers the default app only where the core lets it open the file', async () => {
-    for (const [path, offered] of [
-      ['notes.md', true],
-      ['build.py', false],
-    ] as const) {
-      const { tab, doc } = await tabOf(path, false);
-      doc.root = ROOT;
-      mountOf(FilePopover, { tab, doc, mode: 'preview', name: path });
-      await click('[data-file-name]');
-      await settle();
-      expect(document.querySelector('[data-do="default"]') !== null, path).toBe(offered);
-      await cleanup();
-    }
+  it('copies its paths, shows it in Explorer and reloads it, and hands it to no other app', async () => {
+    const { tab, doc } = await tabOf('notes.md', false);
+    doc.root = ROOT;
+    mountOf(FilePopover, { tab, doc, mode: 'preview', name: 'notes.md' });
+    await click('[data-file-name]');
+    await settle();
+    const actions = [...document.querySelectorAll<HTMLElement>('[data-do]')].map((el) => el.dataset.do);
+    expect(actions).toEqual(['path', 'relative', 'explorer', 'reload']);
   });
 });
 
@@ -397,6 +390,8 @@ describe('Diff, Blame and History of a file', () => {
     });
     expect($('[data-file-blame-strip]').textContent).toContain('Create repository');
     expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size');
+    // No answer is coming: no line waits for one.
+    expect(document.querySelectorAll('[data-git-blame-wait]')).toHaveLength(0);
   });
 
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
@@ -503,6 +498,105 @@ describe('Diff, Blame and History of a file', () => {
     await settle();
     expect(who()).toEqual([]);
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
+  });
+
+  it('Blame holds each line’s place until git answers, then gives each committed line a bar by its age', async () => {
+    const [minute, day] = [60_000, 86_400_000];
+    const commit = (id: string, name: string, ago: number) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.toLowerCase()}@example.invalid` },
+      time: Date.now() - ago,
+      summary: name,
+      uncommitted: false,
+    });
+    // Git answers when the test lets it.
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: async () => {
+          await answered;
+          const commits = [
+            commit('a', 'Sam', 10 * minute),
+            commit('b', 'Kim', 3 * day),
+            commit('c', 'Lee', 400 * day),
+          ];
+          return gitOk({ lines: [0, 0, 1, 1, 2], truncated: false, commits });
+        },
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    const marks = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+    // Every line of the text, the empty one after the last break too, holds a placeholder.
+    await vi.waitFor(() => expect(marks('[data-git-blame-wait]')).toHaveLength(6), { timeout: 10_000 });
+    expect(marks('[data-git-blame-who]')).toEqual([]);
+    answer();
+    await vi.waitFor(() => expect(marks('[data-git-blame-who]')).toHaveLength(5), { timeout: 10_000 });
+    expect(marks('[data-git-blame-wait]')).toEqual([]);
+    // [step, who, the run's first line under another's bar]: a bar on each line, words on a run's first.
+    expect(
+      marks('[data-git-blame-who]').map((m) => [
+        m.dataset.heat,
+        m.querySelector('.cm-blameName')?.textContent ?? null,
+        m.dataset.parted !== undefined,
+        m.querySelectorAll('.cm-blameBar').length,
+      ]),
+    ).toEqual([
+      ['0', 'Sam', false, 1],
+      ['0', null, false, 1],
+      ['2', 'Kim', true, 1],
+      ['2', null, false, 1],
+      ['4', 'Lee', true, 1],
+    ]);
+  });
+
+  it('History lists the commits without the names of branches, and opens one in the Git tab', async () => {
+    const row = (id: string, parents: string[], subject: string) => ({
+      id: id.repeat(40),
+      parents: parents.map((p) => p.repeat(40)),
+      author: { name: 'Kim', email: 'kim@example.invalid' },
+      at: Date.now() - 86_400_000,
+      subject,
+      path: 'src/a.rs',
+      from: null,
+      letter: parents.length === 0 ? 'A' : 'M',
+    });
+    const rows = [row('b', ['a'], 'Size the third'), row('a', [], 'Add the five lines')];
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitFileHistory: () => gitOk({ rows, more: false }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab, doc } = await tabOf('src/a.rs');
+    mountOf(FileLog, { tab, doc, visible: true, mode: 'history' });
+    await vi.waitFor(() => expect(all('[data-git-history-row]')).toHaveLength(2));
+    expect(all('[data-column]').map((c) => c.dataset.column)).toEqual(['graph', 'message', 'when']);
+    expect(document.querySelector('[data-ref], [data-ref-more]')).toBeNull();
+    // A click opens the commit selected in the graph, with its details beside it.
+    await click(all('[data-git-history-row]')[0] as HTMLElement);
+    await settle();
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'b'.repeat(40) });
+    expect(git.repo(REPO_ID)?.reveal).toEqual({ id: 'b'.repeat(40) });
+    // The keys: Enter on the row the arrows went to.
+    layout.activate(tab.id);
+    $('[data-git-history] [role="listbox"]').focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(layout.active.kind).toBe('git');
+    expect(git.repo(REPO_ID)?.selection).toEqual({ kind: 'commit', id: 'a'.repeat(40) });
   });
 
   it('Blame lays git’s lines on a text with a lone \\r, which git counts as no break', async () => {

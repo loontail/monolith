@@ -53,6 +53,9 @@
   --lane-4: #f2776c;
   --lane-5: #3fb5ac;
 
+  /* Blame's bar of a line changed within the hour; older changes fade into --line. */
+  --blame-heat: #5b9dff;
+
   /* The terminal and the log viewer: black, red, green, yellow, blue, magenta, cyan, white. */
   --ansi-0: #3a3a3a;
   --ansi-1: #f2776c;
@@ -117,6 +120,8 @@
   --lane-3: #8441c7;
   --lane-4: #bc2e27;
   --lane-5: #01716b;
+
+  --blame-heat: #0c5fd1;
 
   --ansi-0: #14181c;
   --ansi-1: #b02a19;

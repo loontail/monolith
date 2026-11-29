@@ -36,7 +36,14 @@ body {
   color: var(--text);
 }
 
-/* The app's scroll bars (src/styles/theme.css). */
+/* The app's scroll bars (src/styles/theme.css): the thumb shows under the pointer and while its box
+   scrolls (`data-scrolling`, src/lib/scrolling.ts), in the 8 px the box always keeps. */
+@property --scroll-hover {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -48,15 +55,38 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--thumb);
-  border-radius: 8px;
   border: 2px solid transparent;
+  border-radius: 8px;
   background-clip: padding-box;
+  background-color: transparent;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--thumb-hover);
-  background-clip: padding-box;
+[data-scrolling]::-webkit-scrollbar-thumb {
+  background-color: var(--thumb);
+}
+[data-scrolling='3']::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--thumb) 75%, transparent);
+}
+[data-scrolling='2']::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--thumb) 50%, transparent);
+}
+[data-scrolling='1']::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--thumb) 25%, transparent);
+}
+
+/* Chromium restyles a box's scroll bar parts only when the box's own style changes. */
+:hover {
+  --scroll-hover: 1;
+}
+
+:hover::-webkit-scrollbar-thumb {
+  background-color: var(--thumb);
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  border-width: 1px;
+  background-color: var(--thumb-hover);
 }
 
 #stage,

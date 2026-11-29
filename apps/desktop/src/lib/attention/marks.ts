@@ -1,7 +1,8 @@
 // The mark of a chat: one function for the side bar,
 // the project row, the tab and the Inbox, so they always agree. Marks mean one thing: the
 // spinner works, amber needs the user, green is a new result, red failed. A chat's tile in the side
-// bar and in Search has two colours only: a new result is amber there too (`TILE_STATUS`).
+// bar and in Search, and the ring of the tab strip's head, have two colours only: a new result is
+// amber there too (`TILE_STATUS`).
 
 import { isAgentWork, type LiveTask } from '$lib/chat/events';
 import { rowState } from '$lib/chats';

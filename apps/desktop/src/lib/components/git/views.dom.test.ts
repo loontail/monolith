@@ -522,7 +522,7 @@ describe('a file in the centre (2.7)', () => {
       letter: 'M',
     }));
 
-  it('keeps the history while a commit of it shows, and says when a later page failed', async () => {
+  it('shows here the history of a file without a tab, says when a later page failed, opens a commit in the graph', async () => {
     let reads = 0;
     await withApi({
       gitDiff: () => ok(drawn()),
@@ -532,27 +532,39 @@ describe('a file in the centre (2.7)', () => {
         return ok({ rows: rowsOf(0, 200), more: true });
       },
     });
+    const projectId = `views-${project}`;
     const repo = git.repo(REPO_ID);
     if (!repo) throw new Error('no repository');
+    // No project has the folder: the file has no tab of its own.
     repo.open({ kind: 'unstaged', path: 'session.rs', from: null }, 'history');
-    show(CentreFile, { projectId: `views-${project}`, repo, centre: repo.centre, onclose: () => {} });
+    show(CentreHarness, { projectId });
     await settle();
     expect(all('[data-git-history-row]')).toHaveLength(200);
+    // The names of branches and tags are the graph's.
+    expect(all('[data-column]').map((c) => c.dataset.column)).toEqual(['graph', 'message', 'when']);
     await click(all('button').find((b) => b.textContent?.trim() === 'Show more') as HTMLElement);
     await settle();
     // The rows stay, and the failure says so under them.
     expect(all('[data-git-history-row]')).toHaveLength(200);
     expect(document.body.textContent).toContain('history broke');
-    await click(all('[data-git-history-row]')[150] as HTMLElement);
-    await settle();
-    expect($('[data-git-history]').classList.contains('hidden')).toBe(true);
-    expect(all('[data-diff]').length).toBeGreaterThan(0);
+    expect(reads).toBe(2);
+    // History again: the diff; and again, the history.
     await click($('[data-git-centre="history"]'));
     await settle();
-    // Back without reading it again, the row of the diff selected.
-    expect(reads).toBe(2);
-    expect($('[data-git-history]').classList.contains('hidden')).toBe(false);
-    expect(all('[data-git-history-row][aria-selected="true"]')).toHaveLength(1);
+    expect(repo.centre?.mode).toBe('diff');
+    await click($('[data-git-centre="history"]'));
+    await settle();
+    expect(repo.centre?.mode).toBe('history');
+    // A commit: the graph again, at that commit, selected (its details show beside it).
+    const picked = rowsOf(150, 1)[0]?.id;
+    await click(all('[data-git-history-row]')[150] as HTMLElement);
+    await settle();
+    expect(repo.centre).toBeNull();
+    expect(all('[data-git-file]')).toHaveLength(0);
+    expect(repo.selection).toEqual({ kind: 'commit', id: picked });
+    expect(repo.reveal).toEqual({ id: picked });
+    expect(layout.active.kind).toBe('git');
+    layout.forceClose(layout.tabs.map((t) => t.id));
   });
 
   it('leaves out what does not apply: the layout and Blame of a picture, the pills of a submodule', async () => {
@@ -689,7 +701,7 @@ describe('a file in the centre (2.7)', () => {
     expect(await pills(true)).toEqual(['edit', 'blame', 'history']);
   });
 
-  it('opens Edit and Blame in the file’s own tab, and History in its place without the layout', async () => {
+  it('opens Edit, Blame and History in the file’s own tab, and the Git tab stays as it was', async () => {
     await withApi({
       gitDiff: () => ok(drawn()),
       gitFileHistory: () => ok({ rows: rowsOf(0, 3), more: false }),
@@ -713,14 +725,13 @@ describe('a file in the centre (2.7)', () => {
     expect(layout.active.target?.path).toBe('session.rs');
     await click($('[data-git-centre="edit"]'));
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
-    // History shows here, without Unified or Split; again, and the diff is back.
+    // History too; the file's diff stays where it was.
     await click($('[data-git-centre="history"]'));
     await settle();
-    expect(repo.centre?.mode).toBe('history');
-    expect(all('[data-git-layout]')).toHaveLength(0);
-    await click($('[data-git-centre="history"]'));
-    await settle();
-    expect(repo.centre?.mode).toBe('diff');
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'history', preview: false });
+    expect(layout.active.target?.path).toBe('session.rs');
+    expect(repo.centre).toMatchObject({ mode: 'diff', source: { kind: 'unstaged', path: 'session.rs' } });
+    expect(all('[data-git-history]')).toHaveLength(0);
     expect(all('[data-git-layout]')).toHaveLength(1);
     layout.forceClose(layout.tabs.map((t) => t.id));
     app.projects = [];

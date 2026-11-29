@@ -70,6 +70,19 @@ fn oid(id: &str) -> Result<(), CommandError> {
     if is_commit_id(id) { Ok(()) } else { Err(invalid("not a commit id")) }
 }
 
+/// Commits one operation takes at most.
+const MAX_COMMITS: usize = 100;
+
+/// At least `least` commits and at most [`MAX_COMMITS`], each once.
+fn commits(ids: &[String], least: usize) -> Result<(), CommandError> {
+    if ids.len() < least || ids.len() > MAX_COMMITS {
+        return Err(invalid("too few or too many commits"));
+    }
+    ids.iter().try_for_each(|id| oid(id))?;
+    let once: BTreeSet<&String> = ids.iter().collect();
+    if once.len() == ids.len() { Ok(()) } else { Err(invalid("a commit is named twice")) }
+}
+
 fn message(text: &str, empty: bool) -> Result<(), CommandError> {
     if text.len() > MAX_MESSAGE || text.contains('\0') {
         return Err(invalid("the message is too long or not text"));
@@ -192,6 +205,11 @@ impl GitOp {
                 onto.as_deref().map_or(Ok(()), name)
             }
             GitOp::Revert { commit } | GitOp::Reset { commit, .. } => oid(commit),
+            GitOp::CherryPickMany { commits: ids } | GitOp::RevertMany { commits: ids } => commits(ids, 1),
+            GitOp::Squash { commits: ids, message: text } => {
+                commits(ids, 2)?;
+                message(text, false)
+            }
             GitOp::Resolve { path: p, how } => {
                 path(p)?;
                 own(std::slice::from_ref(p))?;
@@ -293,6 +311,9 @@ impl GitOp {
             | GitOp::Rebase { .. }
             | GitOp::CherryPick { .. }
             | GitOp::Revert { .. }
+            | GitOp::CherryPickMany { .. }
+            | GitOp::RevertMany { .. }
+            | GitOp::Squash { .. }
             | GitOp::Reset { .. }
             | GitOp::Proceed
             | GitOp::Skip
@@ -366,6 +387,8 @@ impl GitOp {
                 | GitOp::Rebase { .. }
                 | GitOp::CherryPick { .. }
                 | GitOp::Revert { .. }
+                | GitOp::CherryPickMany { .. }
+                | GitOp::RevertMany { .. }
                 | GitOp::StashPop { .. }
                 | GitOp::StashApply { .. }
                 | GitOp::Undo
@@ -384,6 +407,9 @@ impl GitOp {
             | GitOp::Rebase { .. }
             | GitOp::CherryPick { .. }
             | GitOp::Revert { .. }
+            | GitOp::CherryPickMany { .. }
+            | GitOp::RevertMany { .. }
+            | GitOp::Squash { .. }
             | GitOp::Proceed
             | GitOp::Skip
             | GitOp::StashPush { .. }
@@ -457,6 +483,9 @@ impl GitOp {
             GitOp::Rebase { .. } => "rebase",
             GitOp::CherryPick { .. } => "cherryPick",
             GitOp::Revert { .. } => "revert",
+            GitOp::CherryPickMany { .. } => "cherryPickMany",
+            GitOp::RevertMany { .. } => "revertMany",
+            GitOp::Squash { .. } => "squash",
             GitOp::Reset { .. } => "reset",
             GitOp::Proceed => "continue",
             GitOp::Skip => "skip",
@@ -874,6 +903,9 @@ mod tests {
             GitOp::BranchCreate { name: "feature/x".into(), start: Some(id()) },
             GitOp::RemoteAdd { name: "origin".into(), address: "git@h:o/r.git".into() },
             GitOp::Reset { commit: id(), mode: ResetMode::Hard },
+            GitOp::CherryPickMany { commits: vec![id()] },
+            GitOp::RevertMany { commits: vec![id(), "b".repeat(40)] },
+            GitOp::Squash { commits: vec![id(), "b".repeat(40)], message: "both".into() },
             GitOp::ResolveAll { how: ResolveSide::Current, paths: vec!["a".into()] },
             GitOp::StashPush { message: None, paths: None, staged: false },
             GitOp::WorktreeLock { path: r"D:\wt\x".into() },
@@ -909,6 +941,12 @@ mod tests {
             GitOp::Merge { name: "--no-verify".into() },
             GitOp::Rebase { onto: "-i".into() },
             GitOp::CherryPick { commit: "HEAD~1".into(), onto: None },
+            GitOp::CherryPickMany { commits: vec![] },
+            GitOp::CherryPickMany { commits: vec!["HEAD".into()] },
+            GitOp::RevertMany { commits: vec![id(), id()] },
+            GitOp::RevertMany { commits: vec![id(); 101] },
+            GitOp::Squash { commits: vec![id()], message: "one".into() },
+            GitOp::Squash { commits: vec![id(), "b".repeat(40)], message: " \n".into() },
             GitOp::StashDrop { oid: "stash@{0}".into() },
             GitOp::StashRename { oid: id(), message: String::new() },
             GitOp::WorktreeRemove { path: "-f".into(), confirmed: vec![] },

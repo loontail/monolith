@@ -8,7 +8,7 @@
   import { Menu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, browser, sessions } from '$lib/stores';
-  import { copyText, openWith } from '$lib/workspace/external';
+  import { copyText, reveal } from '$lib/workspace/external';
   import { openResolved } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { PathMenuState } from './pathMenuState.svelte';
@@ -49,7 +49,7 @@
         {/if}
         <Menu.Divider />
       {/if}
-      <Menu.Item onselect={() => void openWith(r.root, r.target.path, 'explorer')}>
+      <Menu.Item onselect={() => void reveal(r.root, r.target.path)}>
         {t('paths.menu.explorer')}
       </Menu.Item>
       <Menu.Item onselect={() => void copyText(absolute)}>{t('paths.menu.copyPath')}</Menu.Item>

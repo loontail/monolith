@@ -30,7 +30,6 @@
     Branch,
     Copy,
     Ellipsis,
-    ExternalLink,
     EyeOff,
     File,
     Folder,
@@ -39,6 +38,7 @@
     Globe,
     Menu as List,
     Plug,
+    RotateCw,
     Settings,
     Shield,
     Sliders,
@@ -419,7 +419,7 @@
       <div class="grid" role="group" aria-label="Actions">
         <Popover.Action icon={Copy} label="Copy path" onclick={nothing} />
         <Popover.Action icon={FolderOpen} label="Show in Explorer" onclick={nothing} />
-        <Popover.Action icon={ExternalLink} label="Open in VS Code" onclick={nothing} />
+        <Popover.Action icon={RotateCw} label="Reload from disk" onclick={nothing} />
       </div>
     </Popover.Content>
   </Popover.Root>

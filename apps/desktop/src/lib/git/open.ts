@@ -5,13 +5,14 @@ import type { ProjectId } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
 import { workspace } from '$lib/workspace';
-import { openWith } from '$lib/workspace/external';
+import { reveal } from '$lib/workspace/external';
 import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
 import { liveSource, sameSource, sourceOf } from './changes';
 import type { DiffSourceKind, TabSource } from './projects.svelte';
+import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 import { gitUi } from './ui.svelte';
@@ -137,7 +138,16 @@ export function diffShown(projectId: ProjectId, repo: RepoState, entry: ChangeEn
   return shown.kind === 'work' ? entry.group === 'unstaged' : sameSource(shown, sourceOf(entry));
 }
 
-/** A commit in the graph. */
+/**
+ * A file's History in its own tab, kept, from where Git shows the file: the Git tab stays as it was.
+ * What the work tree does not have (deleted, beside the project's folder) has its History in place of
+ * the graph instead.
+ */
+export function openHistory(target: TabTarget): void {
+  openTab(target, null, { mode: 'history', keep: true, focus: 'editor' });
+}
+
+/** A commit in the graph, selected, with its details. */
 export function openCommit(projectId: ProjectId, repoId: string, id: string): void {
   const repo = git.repo(repoId);
   if (!repo) return;
@@ -150,6 +160,23 @@ export function openCommit(projectId: ProjectId, repoId: string, id: string): vo
 export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
   git.showWorktree(projectId, ref);
   layout.openGit(projectId);
+}
+
+/**
+ * What a double click on a branch or a worktree does, among the refs and in the graph: a branch is
+ * checked out (a remote one as the local branch that follows it), one checked out in another
+ * worktree goes to that worktree, as a worktree does. HEAD's branch and the rest: nothing.
+ */
+export function openRef(projectId: ProjectId, repo: RepoState, row: RefRow): void {
+  if (row.kind === 'local') {
+    const b = row.branch;
+    if (b.current) return;
+    if (b.worktree === null) return repo.switchTo({ kind: 'local', name: b.name });
+    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === b.name);
+    if (elsewhere) openWorktree(projectId, elsewhere);
+  } else if (row.kind === 'remote')
+    repo.switchTo({ kind: 'remote', remote: row.remote, name: row.branch.name });
+  else if (row.kind === 'worktree') openWorktree(projectId, row.worktree);
 }
 
 /**
@@ -260,7 +287,7 @@ export function openFile(target: TabTarget, preview = false, mode?: FileMode): v
 /** A file or a folder in Explorer. */
 export async function showInExplorer(target: TabTarget): Promise<void> {
   const root = await rootOf(target);
-  if (root) await openWith(root, target.path, 'explorer');
+  if (root) await reveal(root, target.path);
 }
 
 /** The whole path of a file of a checkout, as Windows spells it. */

@@ -13,6 +13,7 @@ import type {
   Tip,
   WorktreeRef,
 } from './api';
+import { pathKey } from './marks';
 
 export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'local'; branch: LocalRef; /** Something to push. */ push: boolean }
@@ -54,6 +55,10 @@ export const worktreeName = (w: WorktreeRef): string => w.branch?.split('/').at(
 export const localKey = (name: string): string => `local ${name}`;
 export const stashKey = (oid: string): string => `stash ${oid}`;
 
+/** The branch has something to push: commits ahead, or it is HEAD's and has no upstream yet. */
+const toPush = (branch: LocalRef, refs: RefsView): boolean =>
+  (branch.ahead ?? 0) > 0 || (branch.current && branch.upstream === null && refs.remotes.length > 0);
+
 function locals(refs: RefsView, unborn: string | null): RefRow[] {
   const rank = (b: LocalRef) => (b.current ? 0 : b.name === refs.defaultBranch ? 1 : 2);
   const head: RefRow[] =
@@ -69,8 +74,7 @@ function locals(refs: RefsView, unborn: string | null): RefRow[] {
         key: localKey(branch.name),
         label: branch.name,
         branch,
-        push:
-          (branch.ahead ?? 0) > 0 || (branch.current && branch.upstream === null && refs.remotes.length > 0),
+        push: toPush(branch, refs),
       })),
   ];
 }
@@ -284,4 +288,66 @@ export function keyOfTip(tip: Tip): string | null {
   if (tip.kind === 'remote') return `remote ${tip.name}`;
   if (tip.kind === 'tag') return `tag ${tip.name}`;
   return localKey(tip.name);
+}
+
+/**
+ * The row of the refs a name of the graph stands for, which its menu and its double click act on;
+ * null: a detached HEAD, or a name the refs do not have (any more).
+ */
+export function rowOfTip(tip: Tip, refs: RefsView | null): RefRow | null {
+  const key = keyOfTip(tip);
+  if (!refs || key === null) return null;
+  if (tip.kind === 'tag') {
+    const tag = refs.tags.find((t) => t.name === tip.name);
+    return tag ? { kind: 'tag', key, label: tag.name, tag } : null;
+  }
+  if (tip.kind === 'remote') {
+    for (const group of refs.remotes) {
+      const branch = group.branches.find((b) => b.full === tip.full);
+      if (branch) return { kind: 'remote', key, label: tip.name, remote: group.name, branch };
+    }
+    return null;
+  }
+  const branch = refs.locals.find((b) => b.name === tip.name);
+  return branch ? { kind: 'local', key, label: branch.name, branch, push: toPush(branch, refs) } : null;
+}
+
+/** The worktree a branch of another worktree is checked out in. */
+export function worktreeOfTip(tip: Tip, worktrees: readonly WorktreeRef[]): WorktreeRef | null {
+  if (tip.kind !== 'worktree') return null;
+  return worktrees.find((w) => w.branch === tip.name && !w.shown) ?? null;
+}
+
+/** A name of the graph as a pill of its own, with its whole name (a remote's with the remote's). */
+export function pillOfTip(tip: Tip): {
+  kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
+  name: string;
+} {
+  return { kind: tip.kind, name: tip.full === 'HEAD' ? 'HEAD' : tip.name };
+}
+
+/** What a chat in a worktree needs to be found there. */
+export interface ChatIn {
+  readonly session: {
+    readonly id: string;
+    readonly archived: boolean;
+    readonly worktreeId?: string | null;
+  };
+  readonly projectPath: string;
+}
+
+/**
+ * The chats that work in a worktree: those Monolith made it for, and those of a project that is
+ * that folder. Archived ones are left out.
+ */
+export function chatsIn<C extends ChatIn>(worktree: WorktreeRef, chats: readonly C[]): C[] {
+  const own = new Set(worktree.chats.map((c) => c.id));
+  const folder = pathKey(worktree.path);
+  return chats.filter(
+    (c) =>
+      !c.session.archived &&
+      (own.has(c.session.id) ||
+        (worktree.worktreeId !== null && c.session.worktreeId === worktree.worktreeId) ||
+        (!c.session.worktreeId && pathKey(c.projectPath) === folder)),
+  );
 }

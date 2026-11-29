@@ -126,8 +126,16 @@ export interface CommandNode {
   taskId: string | null;
   callId: string | null;
   kind: 'command' | 'watcher';
-  /** All of it; its first line is its title. */
-  command: string;
+  /**
+   * The command line its call ran, all of it; null when its call is not in the chat (the CLI
+   * streams no call of a workflow's agents, only their tasks).
+   */
+  command: string | null;
+  /**
+   * What it is for: its call's description, else the CLI's name of its task where that is not
+   * the command itself (the CLI names a task by its call's description, else by its command).
+   */
+  description: string;
   state: CommandState;
   stopping: boolean;
   startedAt: number | null;
@@ -188,6 +196,11 @@ const str = (v: Value | undefined): string | null => (typeof v === 'string' && v
 /** The first line with something on it. */
 export function firstLine(text: string): string {
   return (text.split(/\r?\n/u).find((l) => l.trim() !== '') ?? '').trim();
+}
+
+/** A command's row in the list: its command line's first line, else what it is for. */
+export function commandTitle(node: Pick<CommandNode, 'command' | 'description'>): string {
+  return firstLine(node.command ?? '') || firstLine(node.description);
 }
 
 const AGENT_KINDS: Readonly<Record<TaskKind, AgentNode['kind'] | null>> = {
@@ -305,13 +318,16 @@ export function agentsView(source: AgentsSource): AgentsView {
       const input = inputOf(call);
       const running = task.status === 'running';
       const timeout = call?.kind === 'tool' ? callTimeout(call) : null;
+      const command = str(input?.command);
+      const named = task.title.trim() !== '' && task.title.trim() !== command?.trim() ? task.title : '';
       const node: CommandNode = {
         type: 'command',
         key: task.taskId,
         taskId: task.taskId,
         callId: task.toolUseId,
         kind: task.kind === 'monitor' ? 'watcher' : 'command',
-        command: str(input?.command) ?? (task.title || str(input?.description) || ''),
+        command,
+        description: str(input?.description) ?? named,
         state: running ? 'working' : (ended(task.status) as CommandState),
         stopping: running && stopping.has(task.taskId),
         startedAt: task.startedAt,
@@ -399,7 +415,8 @@ export function agentsView(source: AgentsSource): AgentsView {
         taskId: live.taskId,
         callId: null,
         kind: live.kind === 'monitor' ? 'watcher' : 'command',
-        command: live.description,
+        command: null,
+        description: live.description,
         state: 'working',
         stopping: stopping.has(live.taskId),
         startedAt: null,

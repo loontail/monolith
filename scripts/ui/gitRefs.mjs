@@ -1,0 +1,130 @@
+// Scenes of the names at a commit of the Git graph: all of them whole under the pointer, over the
+// lanes, the row as it was; the menu of a branch's pill; a worktree's pill with the chat in it and
+// its menu, the branch's own as a submenu.
+
+import { checked, pause } from "./lib.mjs";
+
+const TABS = "ref,open:working,tabs:git=atlas,git-worktree";
+
+const ready = async (page) => {
+  await page.locator("[data-git-tab]").waitFor({ timeout: 10_000 });
+  await page
+    .locator("[data-git-rows] [data-git-row]")
+    .nth(3)
+    .waitFor({ timeout: 10_000 });
+  await pause(page, 500);
+};
+/** The pill of a name in the rows (its whole name in `data-git-ref`). */
+const pill = (page, full) =>
+  page
+    .locator(`[data-git-rows] [data-git-row] [data-git-ref="${full}"]`)
+    .first();
+/** The row a name stands in. */
+const rowOf = (page, full) =>
+  page
+    .locator("[data-git-rows] [data-git-row]")
+    .filter({ has: page.locator(`[data-git-ref="${full}"]`) });
+/**
+ * A right click on a name's pill: under the pointer the pill of several names, or of one that is cut,
+ * is the list's, which stands over it.
+ */
+async function menuOn(page, full) {
+  await pill(page, full).hover({ force: true });
+  await pause(page, 200);
+  const listed = page.locator(`[data-git-refs-all] [data-git-ref="${full}"]`);
+  await ((await listed.count()) > 0 ? listed : pill(page, full)).click({
+    button: "right",
+  });
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 300);
+}
+const items = (page) =>
+  page
+    .locator('[role="menu"] [role^="menuitem"]')
+    .evaluateAll((all) => all.map((m) => m.textContent?.trim()));
+
+export const scenes = {
+  "git-refs-names": checked("git-refs-names", TABS, async (page) => {
+    await ready(page);
+    // A branch here and on origin at one commit: one pill, two names.
+    const row = rowOf(page, "refs/heads/task/usage-ring");
+    const before = await row.locator("[data-git-subject]").boundingBox();
+    await pill(page, "refs/heads/task/usage-ring").hover({ force: true });
+    await pause(page, 300);
+    const names = await page
+      .locator("[data-git-refs-all] [data-git-ref]")
+      .evaluateAll((all) =>
+        all.map((p) => `${p.dataset.ref} ${p.textContent?.trim()}`),
+      );
+    console.log(`ui-snapshot: git-refs-names: ${JSON.stringify(names)}`);
+    if (!names.includes("remote origin/task/usage-ring"))
+      throw new Error(`no origin's among ${names}`);
+    const after = await row.locator("[data-git-subject]").boundingBox();
+    if (JSON.stringify(before) !== JSON.stringify(after))
+      throw new Error("the row moved under the pointer");
+    // The pointer leaves: they go.
+    await page.mouse.move(5, 5);
+    await pause(page, 200);
+    if ((await page.locator("[data-git-refs-all]").count()) > 0)
+      throw new Error("the names stay");
+    await pill(page, "refs/heads/task/usage-ring").hover({ force: true });
+    await pause(page, 300);
+  }),
+  // Fifty names at a commit near the foot of the rows: the list goes up, as high as the rows at most,
+  // and scrolls in itself.
+  "git-refs-names-many": checked(
+    "git-refs-names-many",
+    `${TABS},git-refs-many`,
+    async (page) => {
+      await ready(page);
+      const rows = page.locator("[data-git-rows] [data-git-row]");
+      const last = rows.nth((await rows.count()) - 9);
+      await last.locator("[data-ref]").first().hover({ force: true });
+      await pause(page, 300);
+      const list = await page.locator("[data-git-refs-all]").boundingBox();
+      const box = await page.locator("[data-git-rows]").boundingBox();
+      console.log(
+        `ui-snapshot: git-refs-names-many: ${JSON.stringify({ list, box })}`,
+      );
+      if (
+        !list ||
+        !box ||
+        list.y < box.y ||
+        list.y + list.height > box.y + box.height + 1
+      )
+        throw new Error("the list is not within the rows");
+    },
+  ),
+  "git-refs-menu": checked("git-refs-menu", TABS, async (page) => {
+    await ready(page);
+    await menuOn(page, "refs/heads/task/usage-ring");
+    const local = await items(page);
+    console.log(`ui-snapshot: git-refs-menu: ${JSON.stringify(local)}`);
+    for (const want of [
+      "Check out",
+      "Merge into main",
+      "Rebase main onto this",
+      "Delete",
+    ])
+      if (!local.includes(want)) throw new Error(`no ${want} in ${local}`);
+  }),
+  "git-refs-worktree": checked("git-refs-worktree", TABS, async (page) => {
+    await ready(page);
+    const row = rowOf(page, "refs/heads/task/git-hunks");
+    const chats = await row
+      .locator("[data-git-chat]")
+      .evaluateAll((all) => all.map((c) => c.dataset.gitChat));
+    console.log(
+      `ui-snapshot: git-refs-worktree chats: ${JSON.stringify(chats)}`,
+    );
+    if (!chats.includes("done"))
+      throw new Error(`no chat beside the worktree: ${chats}`);
+    await menuOn(page, "refs/heads/task/git-hunks");
+    const menu = await items(page);
+    console.log(`ui-snapshot: git-refs-worktree menu: ${JSON.stringify(menu)}`);
+    for (const want of ["Open", "Copy path", "Branch task/git-hunks"])
+      if (!menu.includes(want)) throw new Error(`no ${want} in ${menu}`);
+    await page.getByRole("menuitem", { name: "Branch task/git-hunks" }).hover();
+    await pause(page, 500);
+  }),
+};

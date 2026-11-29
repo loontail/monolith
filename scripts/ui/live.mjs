@@ -699,7 +699,7 @@ export const scenes = {
   'live-git-tab': async (page) => {
     await openGitTab(page);
     await page.locator('[data-git-tab]:visible [data-git-rows] [data-git-row]').nth(2).click();
-    await page.locator('[data-git-commit-actions]').waitFor({ timeout: 20_000 });
+    await page.locator('[data-git-details] [data-file-row]').first().waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
   },
@@ -814,15 +814,16 @@ export const scenes = {
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-lines-1-staged');
+    // History opens the file's own tab in History; the Git tab stays as it was.
     await tab.locator('[data-git-centre="history"]').click();
-    await tab.locator('[data-git-history-row]').first().waitFor({ timeout: 20_000 });
+    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
+    await body.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-lines-2-history');
-    // Blame opens the file's own tab: its editor with who wrote each run.
-    await tab.locator('[data-git-centre="history"]').click();
+    // Back in the Git tab, Blame opens the file's tab too: its editor with who wrote each run.
+    await page.keyboard.press('Control+Shift+KeyG');
     await tab.locator('[data-git-centre="blame"]').click();
-    const body = page.locator('[data-center-view="file"]:not([inert]) [data-file-tab]');
     await body.locator('[data-git-blame-who]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);

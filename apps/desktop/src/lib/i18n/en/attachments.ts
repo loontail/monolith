@@ -17,5 +17,4 @@ export const attachments = area(['attachment.'], {
   'attachment.saved': 'Saved',
   'attachment.saveFailed': 'The image could not be saved',
   'attachment.showInFiles': 'Show in the Files panel',
-  'attachment.openDefault': 'Open in the default app',
 });

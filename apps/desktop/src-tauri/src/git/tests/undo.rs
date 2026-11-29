@@ -114,6 +114,25 @@ fn stash_top(f: &Fixture) -> String {
     oid(f, "refs/stash")
 }
 
+/// Commits on `main` that add `names`, each only its own file: the work stays as it is.
+fn own_commits(f: &Fixture, names: &[&str]) {
+    for name in names {
+        f.write(&format!("{name}.txt"), &format!("{name}\n"));
+        f.git(&f.repo, &["add", &format!("{name}.txt")]);
+        f.git(&f.repo, &["commit", "-q", "-m", name, "--", &format!("{name}.txt")]);
+    }
+}
+
+/// One more commit on `side`, made in a worktree of its own.
+fn more_on_side(f: &Fixture) {
+    let wt = f.tmp.path().join("side-wt");
+    let at = wt.to_string_lossy().into_owned();
+    f.git(&f.repo, &["worktree", "add", "-q", &at, "side"]);
+    std::fs::write(wt.join("t.txt"), "t\n").unwrap();
+    f.commit(&wt, "side again");
+    f.git(&f.repo, &["worktree", "remove", &at]);
+}
+
 /// Every operation that can be taken back, the kind it is kept as, and how it is made.
 const CASES: &[Case] = &[
     ("commit", "commit", |_, _| GitOp::Commit { message: "with w".into(), amend: false, skip_hooks: false }),
@@ -148,6 +167,22 @@ const CASES: &[Case] = &[
     ("merge", "merge", |_, _| GitOp::Merge { name: "side".into() }),
     ("cherry-pick", "cherryPick", |f, _| GitOp::CherryPick { commit: oid(f, "side"), onto: None }),
     ("revert", "revert", |f, _| GitOp::Revert { commit: oid(f, "HEAD") }),
+    ("cherry-pick of several", "cherryPick", |f, _| {
+        more_on_side(f);
+        GitOp::CherryPickMany { commits: vec![oid(f, "side~1"), oid(f, "side")] }
+    }),
+    ("revert of several", "revert", |f, _| {
+        own_commits(f, &["r1", "r2"]);
+        GitOp::RevertMany { commits: vec![oid(f, "HEAD"), oid(f, "HEAD~1")] }
+    }),
+    ("squash at HEAD", "squash", |f, _| {
+        own_commits(f, &["r1", "r2"]);
+        GitOp::Squash { commits: vec![oid(f, "HEAD"), oid(f, "HEAD~1")], message: "r1 and r2".into() }
+    }),
+    ("squash below HEAD", "squash", |f, _| {
+        own_commits(f, &["r1", "r2"]);
+        GitOp::Squash { commits: vec![oid(f, "HEAD~2"), oid(f, "HEAD~1")], message: "second and r1".into() }
+    }),
     ("soft reset", "reset", |f, _| GitOp::Reset { commit: oid(f, "HEAD~1"), mode: ResetMode::Soft }),
     ("mixed reset", "reset", |f, _| GitOp::Reset { commit: oid(f, "HEAD~1"), mode: ResetMode::Mixed }),
     ("hard reset", "hardReset", |f, _| GitOp::Reset { commit: oid(f, "HEAD~1"), mode: ResetMode::Hard }),

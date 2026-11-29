@@ -7,7 +7,7 @@
 
 import type { Value } from '$lib/ipc/client';
 import { later, type MockArea } from './registry';
-import { Script } from './script';
+import { backgroundLaunch, Script } from './script';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 
@@ -117,14 +117,15 @@ function seed(world: MockWorld): void {
     'Bash',
     'bash',
     { command: 'pnpm dev', description: 'Start the dev server', run_in_background: true },
-    `Command running in background with ID: ${SHELL}`,
+    backgroundLaunch(SHELL),
   );
   const shell: Row = {
     taskId: SHELL,
     runId: 'run_bashr1',
     kind: 'shell',
     taskType: 'local_bash',
-    description: 'pnpm dev',
+    // The CLI names the task by its call's description.
+    description: 'Start the dev server',
     subagentType: null,
     parentTaskId: null,
     call: dev,

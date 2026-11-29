@@ -1,10 +1,10 @@
-// "Open with" and Copy path: what did not happen is an error notice, which stays until it
-// is closed; what did is an info that goes by itself.
+// Show in Explorer and Copy path: what did not happen is an error notice, which stays until it
+// is closed; what did is an info that goes by itself, or nothing.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { notices } from '$lib/stores';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
-import { copyText, openWith } from './external';
+import { copyText, reveal } from './external';
 
 const said = () => notices.items.map((n) => [n.kind, n.text]);
 
@@ -28,33 +28,29 @@ describe('copyText', () => {
   });
 });
 
-describe('openWith', () => {
-  const refuse = (code: string | null) =>
+describe('reveal', () => {
+  it('shows the root and path it was given, and says nothing when Explorer opened', async () => {
+    const asked: [string, string][] = [];
     useWorkspace({
-      openExternal: async () => ({ status: 'error', error: { kind: 'refused', code, message: 'x' } }),
+      fsReveal: async (root: string, path: string) => {
+        asked.push([root, path]);
+        return { status: 'ok', data: null };
+      },
     } as unknown as WorkspaceApi);
-
-  it('says why a file did not open, as an error', async () => {
-    for (const [code, text] of [
-      ['executable', 'Windows would run this file. Use Show in Explorer instead.'],
-      ['notInstalled', 'Zed is not installed.'],
-      ['folder', 'A folder opens in Explorer.'],
-      [null, 'The file could not be opened.'],
-    ] as const) {
-      refuse(code);
-      expect(await openWith({ id: 'r1' }, 'src/a.ps1', 'zed')).toBe(false);
-      expect(said().at(-1)).toEqual(['error', text]);
-    }
-    useWorkspace({
-      openExternal: () => Promise.reject(new Error('gone')),
-    } as unknown as WorkspaceApi);
-    expect(await openWith({ id: 'r1' }, 'src/a.ts', 'vscode')).toBe(false);
-    expect(said().at(-1)).toEqual(['error', 'The file could not be opened.']);
+    expect(await reveal({ id: 'r1' }, 'src/a.ts')).toBe(true);
+    expect([asked, said()]).toEqual([[['r1', 'src/a.ts']], []]);
   });
 
-  it('says nothing when it opened', async () => {
-    useWorkspace({ openExternal: async () => ({ status: 'ok', data: null }) } as unknown as WorkspaceApi);
-    expect(await openWith({ id: 'r1' }, 'src/a.ts', 'vscode', 12)).toBe(true);
-    expect(said()).toEqual([]);
+  it('says it could not, as an error, when it is refused or fails', async () => {
+    useWorkspace({
+      fsReveal: async () => ({ status: 'error', error: { kind: 'platform', code: null, message: 'x' } }),
+    } as unknown as WorkspaceApi);
+    const failed = [['error', 'The file could not be shown in Explorer.']];
+    expect(await reveal({ id: 'r1' }, 'src/a.ts')).toBe(false);
+    expect(said()).toEqual(failed);
+    for (const n of notices.items) notices.dismiss(n.id);
+    useWorkspace({ fsReveal: () => Promise.reject(new Error('gone')) } as unknown as WorkspaceApi);
+    expect(await reveal({ id: 'r1' }, 'src/a.ts')).toBe(false);
+    expect(said()).toEqual(failed);
   });
 });

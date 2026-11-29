@@ -2,7 +2,7 @@
 // its header and its folders, popover, strips, find bar, menu, modes (Blame, History) and states, over
 // the dev mocks' world `ref`.
 
-import { mock, pause, ref } from './lib.mjs';
+import { mock, pause, ref, same } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
 const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 46, pad: '0px 18px' } };
@@ -154,15 +154,46 @@ export const scenes = {
     await page.locator('[data-git-blame-card] button:focus').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
-  // History: the commits that changed the file, and what one of them changed in it.
+  // Blame before git answers (git-blame-slow: 3 s): the column is there at once, a placeholder on
+  // each line, and the code stands where it stands with the answer.
+  'file-blame-wait': mock(`${FLAGS},git-blame-slow`, async (page, { shot }) => {
+    await editor(page);
+    const box = (selector) => page.locator(`[data-file-tab] ${selector}`).first().boundingBox();
+    await page.getByRole('tab', { name: 'Blame' }).click();
+    await page.locator('[data-file-tab] [data-git-blame-wait]').first().waitFor({ timeout: 2_000 });
+    const [code, column] = [await box('.cm-content'), await box('.cm-blameGutter')];
+    same('the column before git answers', column?.width, 120);
+    await pause(page, 300);
+    await shot('wait');
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+    if (await page.locator('[data-file-tab] [data-git-blame-wait]').count()) throw new Error('a placeholder stayed');
+    same('where the code starts once git answers', (await box('.cm-content'))?.x, code?.x);
+    same('the column once git answers', (await box('.cm-blameGutter'))?.width, 120);
+    await pause(page, 300);
+  }),
+  // The bars in Fog.
+  'file-blame-fog': mock(`${FLAGS},theme:light`, async (page) => {
+    await editor(page);
+    await page.getByRole('tab', { name: 'Blame' }).click();
+    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+  }),
+  // History: the commits that changed the file, without the names of branches and tags; one of them
+  // opens in the Git tab, selected in the graph, with its details.
   'file-history': mock(FLAGS, async (page, { shot }) => {
     await editor(page);
     await page.getByRole('tab', { name: 'History' }).click();
-    await page.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 10_000 });
+    const rows = page.locator('[data-file-history] [data-git-history-row]');
+    await rows.first().waitFor({ timeout: 10_000 });
+    if (await page.locator('[data-file-history] [data-column="refs"], [data-file-history] [data-ref]').count())
+      throw new Error('the history has the names of branches');
     await pause(page, 300);
     await shot('list');
-    await page.locator('[data-file-history] [data-git-history-row]').nth(1).click();
-    await page.locator('[data-file-history] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
+    const id = await rows.nth(1).getAttribute('data-git-history-row');
+    await rows.nth(1).click();
+    const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+    await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
+    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // The folders of the header: one opens in the Files panel, open and in view.
