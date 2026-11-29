@@ -46,7 +46,6 @@
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
-  import UltracodeToggle from './composer/UltracodeToggle.svelte';
   import FirstSteps from './shell/FirstSteps.svelte';
   import HeaderBar from './shell/HeaderBar.svelte';
   import { addProject } from './shell/actions';
@@ -395,6 +394,10 @@
             home.pickEffort(effort, options.ultracode === true);
             remember();
           }}
+          onpickUltracode={(ultracode) => {
+            home.pickEffort(options.effort, ultracode);
+            remember();
+          }}
           onretry={() => profile && void sessions.loadProfileModels(profile.id)}
         />
         <PermissionMenu
@@ -404,16 +407,6 @@
           off={modeOff}
           disabled={starting}
           onpick={(permissionMode) => home.setOptions({ permissionMode })}
-        />
-        <UltracodeToggle
-          model={info}
-          effort={options.effort}
-          ultracode={options.ultracode === true}
-          disabled={starting}
-          onpick={(s) => {
-            home.pickEffort(s.effort, s.ultracode);
-            remember();
-          }}
         />
       {/snippet}
       {#snippet end()}

@@ -142,7 +142,7 @@
     {#snippet child({ props })}{@render chip(props)}{/snippet}
   </Menu.Trigger>
   <Menu.Content
-    width={mode === 'chat' ? 320 : 344}
+    width={mode === 'chat' ? 340 : 344}
     {align}
     {offset}
     {alignOffset}
@@ -176,7 +176,8 @@
         {#if mode === 'new' || view.profile.id !== current.profile.id}
           {@const condition = conditionOf(view)}
           {@const step = stepOf(view, condition, away(view))}
-          <!-- A word at the end: what is left, or that it cannot answer; what a row leads to under it. -->
+          <!-- A word at the end: what is left and of which window ("Week: 9% left"), or that it cannot
+               answer; what a row leads to under it. -->
           {@const word =
             condition.kind === 'low' ||
             condition.kind === 'reached' ||
@@ -210,7 +211,7 @@
                   ]}
                   data-account-word={word.kind}
                 >
-                  {word.text}
+                  {word.kind === 'low' ? word.named : word.text}
                 </span>
               {/if}
             </span>

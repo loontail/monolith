@@ -1,13 +1,14 @@
 <script lang="ts">
-  // What a row of a menu holds: a mark, the name over a second line, and at
-  // the right the dot of unsaved edits, a state mark, the check of what is picked, keys, or the way
-  // to a next step.
+  // What a row of a menu holds: a mark, the name over a second line (or beside it, on the row's one
+  // line), and at the right the dot of unsaved edits, a state mark, the check of what is picked (or a
+  // switch), keys, or the way to a next step. An `attention` row is the calm amber, its mark too.
   import type { Snippet } from 'svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Check, ChevronRight, FileTypeIcon } from '../icons';
   import Spinner from '../Spinner.svelte';
   import StateMark from '../StateMark.svelte';
+  import SwitchMark from '../SwitchMark.svelte';
   import { fullText } from '../text';
   import type { IconComponent, MarkState, Tone } from '../types';
   import { menuDetail, menuLines, menuSecond } from './look';
@@ -19,10 +20,18 @@
     leading?: Snippet;
     children: Snippet;
     detail?: string | Snippet;
+    /** The second line stands beside the name, on one line: it is cut first. */
+    beside?: boolean;
     tone?: Tone | 'faint';
+    /** The row's words and mark in the calm amber (a setting that never asks). */
+    attention?: boolean;
     mark?: MarkState;
     markLabel?: string;
     checked?: boolean;
+    /** What says it is checked: a check while it is, or a switch, on or off. */
+    look?: 'check' | 'switch';
+    /** A switch picked on that cannot be on here: off, with a dot. */
+    held?: boolean;
     keys?: string;
     more?: boolean;
     unsaved?: boolean;
@@ -37,10 +46,14 @@
     leading,
     children,
     detail,
+    beside = false,
     tone = 'muted',
+    attention = false,
     mark,
     markLabel,
     checked = false,
+    look = 'check',
+    held = false,
     keys,
     more = false,
     unsaved = false,
@@ -59,27 +72,38 @@
 {:else if file}
   <FileTypeIcon name={file.name} folder={file.folder} />
 {:else if Icon}
-  <Icon size={iconSize} class="shrink-0 text-muted" />
+  <Icon size={iconSize} class={cn('shrink-0', !attention && 'text-muted')} />
 {/if}
 {#snippet line()}{#if typeof detail === 'string'}{detail}{:else if detail}{@render detail()}{/if}{/snippet}
 
-<span class={menuLines}>
-  <span class="truncate" use:fullText>{@render children()}</span>
-  {#if detail && working}
-    <span class={cn('flex min-w-0 items-center gap-1.5', menuSecond, menuDetail[tone])}>
-      <Spinner />
-      <span class="truncate" use:fullText>{@render line()}</span>
-    </span>
-  {:else if detail}
-    <span class={cn('truncate', menuSecond, menuDetail[tone])} use:fullText>{@render line()}</span>
-  {/if}
-</span>
+{#if beside}
+  <!-- The name keeps its width; the line beside it takes what is left and is cut. -->
+  <span class="min-w-0 truncate" use:fullText>{@render children()}</span>
+  <span class={cn('min-w-0 flex-1 truncate', menuSecond, menuDetail[tone])} use:fullText>
+    {@render line()}
+  </span>
+{:else}
+  <span class={menuLines}>
+    <span class="truncate" use:fullText>{@render children()}</span>
+    {#if detail && working}
+      <span class={cn('flex min-w-0 items-center gap-1.5', menuSecond, menuDetail[tone])}>
+        <Spinner />
+        <span class="truncate" use:fullText>{@render line()}</span>
+      </span>
+    {:else if detail}
+      <span class={cn('truncate', menuSecond, menuDetail[tone])} use:fullText>{@render line()}</span>
+    {/if}
+  </span>
+{/if}
 {#if busy && leading}<Spinner />{/if}
 {#if unsaved}
   <span class="mx-1 size-2 shrink-0 rounded-full bg-current" role="img" aria-label={i18n.t('ui.unsaved')}
   ></span>
 {/if}
 {#if mark && mark !== 'none'}<StateMark state={mark} label={markLabel} />{/if}
-{#if checked}<Check size={16} class="shrink-0" />{/if}
+{#if look === 'switch'}<SwitchMark on={checked} {held} />{:else if checked}<Check
+    size={16}
+    class="shrink-0"
+  />{/if}
 {#if keys}<span class="shrink-0 text-label text-faint" aria-hidden="true">{keys}</span>{/if}
 {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}

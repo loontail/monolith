@@ -1,4 +1,5 @@
-// English UI strings for the composer and its model and effort, permission and Ultracode plates.
+// English UI strings for the composer: its plate of the model with its effort and Ultracode, its
+// permission plate, and its context figure.
 
 import { area } from './area';
 
@@ -39,11 +40,15 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.context.of': '/ {window}',
   'composer.context.label': 'Context: {figure}',
   'composer.context.percent': '{percent}%',
-  'composer.context.tip': 'Context: {percent}% used, {title}',
-  'composer.context.tipPlain': 'Context: {title}',
-  'composer.context.tokens': 'This chat: {total} tokens',
-  'composer.context.io': 'Input {input}, output {output}',
-  'composer.context.cache': 'Cache read {cacheRead}, cache write {cacheWrite}',
+  'composer.context.title': 'Context',
+  'composer.context.used': '{percent}% used',
+  'composer.context.ofWindow': '{used} of {window}',
+  'composer.context.compactsAt': 'compacts at {at}',
+  'composer.context.chat': 'This chat',
+  'composer.context.chatTokens': '{total} tokens',
+  'composer.context.io': 'Input · output',
+  'composer.context.cache': 'Cache read · write',
+  'composer.context.open': 'Open Usage',
   'composer.failed.model': 'The model was not changed: {message}',
   'composer.failed.mode': 'The permission mode was not changed: {message}',
   'composer.failed.effort': 'The effort was not changed: {message}',
@@ -55,7 +60,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'model.chip': 'Model: {model}',
   'model.default': 'Default model',
   'model.isDefault': 'Default',
-  'model.effortUpTo': 'effort up to {level}',
+  'model.effortUpTo': 'up to {level}',
   'model.credits': 'Uses credits',
   'model.credits.title': 'Use {model}?',
   'model.credits.text': 'It is billed to usage credits.',
@@ -101,7 +106,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'effort.ultracode': 'Ultracode',
   'effort.ultracode.short': 'Ultra',
   'effort.ultracode.hint': 'Plans big tasks as workflows',
-  'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',
+  'effort.ultracode.needs': 'needs {level}',
   'effort.ultracode.off': 'Not available for this model',
   'effort.ultracode.unknown': 'Known once the models are read',
   'effort.ultracode.held': 'Picked, but not available for this model. Click to take the pick back',

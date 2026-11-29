@@ -1,8 +1,8 @@
 <script lang="ts">
   // The message box of New chat and of a chat: on top the field, with Attach, the draft's files over
   // its text, which grows to ten lines, and the caller's end (Stop, Send); under it, apart, the row of
-  // the caller's plates (model and effort, mode, Ultracode) and at its right the caller's aside (the
-  // context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
+  // the caller's plates (the model with its effort and Ultracode, the mode) and at its right the
+  // caller's aside (the context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
   // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
   // click.

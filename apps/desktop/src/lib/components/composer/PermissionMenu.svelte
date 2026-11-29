@@ -1,16 +1,23 @@
 <script lang="ts">
-  // The permission plate and its menu: the modes in their words with what each does, and in a chat
-  // Bypass in a group of its own, "This chat only". A mode that cannot be had stays in the menu with
-  // the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is not opted in
-  // opens the dialog with it; New chat never offers it. While it is on, the plate is a calm amber, as
-  // are its row's name and line in the menu.
-  import { Menu, Plate, Tip } from '$lib/components/ui';
+  // The permission plate and its menu: the modes, each with its sign, in their words with what each
+  // does, and in a chat Bypass in a group of its own, "This chat only". A mode that cannot be had
+  // stays in the menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a
+  // chat that is not opted in opens the dialog with it; New chat never offers it. While it is on, the
+  // plate is a calm amber, as its row is in the menu (its sign, name, line and check).
+  import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
+  import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
   import { autoAvailable, modelTitle } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modeOff } from '$lib/policy/model';
-  import { BYPASS_MODE, PERMISSION_MODES, type ChatMode, type ModelInfo } from '$lib/runtime/types';
+  import {
+    BYPASS_MODE,
+    PERMISSION_MODES,
+    type ChatMode,
+    type ModelInfo,
+    type PermissionMode,
+  } from '$lib/runtime/types';
   import { besideField } from './width';
 
   let {
@@ -44,6 +51,13 @@
   } = $props();
 
   const t = i18n.t;
+  /** The sign of each mode: what it asks before, or that it plans first or checks itself. */
+  const SIGN: Readonly<Record<PermissionMode, IconComponent>> = {
+    default: ShieldQuestion,
+    acceptEdits: FilePen,
+    plan: MapIcon,
+    auto: WandSparkles,
+  };
   /**
    * The menu opens over the composer's field or under the plate, at the plate's left: whichever side
    * it takes where the other has no room, it leaves the field clear.
@@ -107,6 +121,7 @@
       {#each PERMISSION_MODES as m (m)}
         <Menu.Pick
           value={m}
+          icon={SIGN[m]}
           why={why(m)}
           detail={t(m === 'plan' ? planHint(bypass?.kind === 'on') : MODE_HINT[m])}
         >
@@ -116,14 +131,16 @@
       {#if bypass}
         <Menu.Divider />
         <Menu.Label>{t('mode.thisChat')}</Menu.Label>
+        <!-- Amber, its sign and name as its line: the mode that never asks. -->
         <Menu.Pick
           value={BYPASS_MODE}
+          icon={ShieldOff}
+          attention
           why={bypass.kind === 'off' ? t(BLOCK_TEXT[bypass.reason]) : undefined}
           detail={t(bypass.kind === 'setup' ? 'mode.bypass.setup' : 'mode.bypass.hint')}
           tone="attention"
         >
-          <!-- Its name is amber as its line is: the mode that never asks. -->
-          <span class="text-attention">{t('mode.bypass')}</span>
+          {t('mode.bypass')}
         </Menu.Pick>
       {/if}
     </Menu.Picks>

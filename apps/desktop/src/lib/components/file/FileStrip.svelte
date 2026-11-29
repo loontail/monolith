@@ -13,7 +13,7 @@
   import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import { fileStrip, type ServerStrip, type StripAction } from '$lib/workspace/strips';
-  import { filePopover } from './popover.svelte';
+  import { fileStatus } from './status.svelte';
 
   let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
   const t = i18n.t;
@@ -23,7 +23,8 @@
   let server = $derived.by((): ServerStrip | null => {
     const state = activeLsp.clients?.stateOf(doc.key);
     switch (state?.kind) {
-      // The stopped strip is for a server that ran and stopped; one that never started has the popover's row.
+      // The stopped strip is for a server that ran and stopped; one that never started has its mark
+      // in the status line.
       case 'server':
         return state.server.status === 'crashed' || state.server.status === 'failed'
           ? { kind: 'stopped', name: state.server.name }
@@ -117,7 +118,7 @@
     },
     overwrite: () => void overwrite(),
     retry: () => void buffer?.retrySave(BY_USER),
-    reopen: () => filePopover.ask(tab.id, 'reopen'),
+    reopen: () => fileStatus.ask(tab.id, 'reopen'),
     reveal: showInExplorer,
     discard: () => void buffer?.discardRestored(),
     save: () => void buffer?.save(BY_USER),
