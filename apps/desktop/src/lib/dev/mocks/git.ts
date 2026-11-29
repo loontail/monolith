@@ -1441,8 +1441,9 @@ class MockGit {
 
   /**
    * As the core squashes: commits next to each other on HEAD's first-parent line, no merge among
-   * them, become one on the parent of the oldest, with its author; every commit above them is made
-   * again on it. The work stays. The subject of what it made, or null when it is no such run.
+   * them, become one on the parent of the oldest, a new commit of whoever squashes, now; every
+   * commit above them is made again on it. The work stays. The subject of what it made, or null
+   * when it is no such run.
    */
   #squash(c: Content, ids: readonly string[], message: string): string | null {
     const byId = new Map(c.commits.map((x) => [x.id, x]));
@@ -1459,6 +1460,8 @@ class MockGit {
     const made: Commit = {
       ...oldest,
       id: oid(`squash ${ids.join()} ${message}`),
+      author: SAM,
+      at: Date.now(),
       parents: oldest.parents.slice(0, 1),
       subject: subject.trim(),
       body: rest.join('\n').trim(),
