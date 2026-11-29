@@ -493,7 +493,7 @@ export const git = area(['git.'], {
   'git.menu.moveMixed': 'Keep changes',
   'git.menu.moveMixedHint': 'Changes stay, unstaged (mixed)',
   'git.menu.moveHard': 'Discard changes',
-  'git.menu.moveHardHint': 'Uncommitted changes are lost (hard)',
+  'git.menu.moveHardHint': 'Changes are lost (hard)',
   'git.menu.stageAll': 'Stage all',
   'git.menu.unstageAll': 'Unstage all',
   'git.menu.stashMessage': 'Stash with a message',
