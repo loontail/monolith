@@ -6,9 +6,10 @@
   // page runs nothing and loads nothing from the network. Its relative images, style sheets and fonts
   // come from the same root: the frame names them, and this side reads them through the guard. What
   // was removed and not loaded goes to the file popover; that scripts and remote content are off is
-  // the note. A new version on disk is shown again.
+  // the note. A new version on disk is shown again. A page that cannot be shown offers Show in
+  // Explorer (and its text, where it is too large).
   import { onDestroy } from 'svelte';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '$lib/components/ui';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -22,8 +23,8 @@
     TRANSFER_MAX,
     type FromFrame,
   } from '$lib/viewers/protocol';
-  import { reveal } from '$lib/workspace/external';
   import { openFile } from '$lib/workspace/open';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerFrame from './ViewerFrame.svelte';
   import ViewerNote from './ViewerNote.svelte';
@@ -107,12 +108,12 @@
 
 <div class="flex h-full min-h-0 flex-col" data-html-viewer={status}>
   {#if available && !available.available}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   {:else}
@@ -131,17 +132,17 @@
         </div>
       {:else if status === 'failed'}
         <div class="absolute inset-0 z-sticky flex surface-card">
-          <ErrorState
-            scale="page"
+          <CannotShow
+            {root}
+            path={target.path}
             text={error === 'tooLarge' ? t('frame.html.tooLarge') : t(`frame.error.${error ?? 'render'}`)}
-            actions={error === 'tooLarge'
-              ? [
-                  {
-                    label: t('viewer.do.asText'),
-                    onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
-                  },
-                ]
-              : []}
+            failed
+            instead={error === 'tooLarge'
+              ? {
+                  label: t('viewer.do.asText'),
+                  onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+                }
+              : null}
           />
         </div>
       {/if}

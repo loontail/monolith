@@ -2,7 +2,9 @@
 // the name, with the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
 // PDF, static HTML and 3D models open in viewer frames (a second origin without IPC);
 // office files, books, notebooks, archives, data and fonts are parsed in Rust
-// and shown as plain text, tables and pictures; the rest shows its facts and, on a click, its bytes.
+// and shown as plain text, tables and pictures; programs show their bytes; the rest (CAD models,
+// formats no viewer reads, bytes of no known kind) says so and offers Show in Explorer, and its
+// bytes on a click.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
 
@@ -37,9 +39,9 @@ export type ViewerKind =
   | 'tree'
   /** A 3D model in a viewer frame. */
   | 'model'
-  /** STEP, IGES, BREP: not drawn; Explorer or the bytes on a click. */
+  /** CAD models (STEP, IGES, BREP, FreeCAD, …): not drawn; Explorer, or the bytes on a click. */
   | 'cad'
-  /** Known but not shown here (other images and archives): facts, Explorer and the bytes. */
+  /** Not shown here (other images and archives, bytes of no known kind): Explorer, or the bytes. */
   | 'external';
 
 /** Images Chromium shows itself through `<img>`. */
@@ -165,7 +167,29 @@ const HTML = new Set(['html', 'htm', 'xhtml']);
 const MODEL = new Set(['glb', 'gltf', 'vrm', 'obj', 'stl', 'ply', 'fbx', '3mf']);
 /** Those that are text whatever they hold (the others may be). */
 const MODEL_TEXT = new Set(['gltf', 'obj']);
-const CAD = new Set(['step', 'stp', 'iges', 'igs', 'brep', 'brp']);
+/**
+ * CAD models, which need a CAD kernel to draw: the exchange formats and the native files of CAD
+ * programs (a FreeCAD file is a ZIP, which would otherwise list as an archive).
+ */
+const CAD = new Set([
+  'step',
+  'stp',
+  'iges',
+  'igs',
+  'brep',
+  'brp',
+  'fcstd',
+  'fcstd1',
+  'fcbak',
+  'dwg',
+  'sldprt',
+  'sldasm',
+  'slddrw',
+  'ipt',
+  'iam',
+  'f3d',
+  '3dm',
+]);
 /** Executables and installers: bytes only, never their app (the core's `BLOCKED_EXTENSIONS`). */
 const EXECUTABLE = new Set([
   'exe',
@@ -239,7 +263,7 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
   if (PICTURES.has(ext)) return 'picture';
   if (DATA.has(ext)) return 'data';
   // A .db is usually SQLite: the core looked at its first bytes when the kind is known.
-  if (ext === 'db') return stat?.kind === 'binary' ? 'hex' : 'data';
+  if (ext === 'db') return stat?.kind === 'binary' ? 'external' : 'data';
   if (ARCHIVES.has(ext)) return 'archive';
   if (DOCUMENTS.has(ext)) return 'document';
   if (OLD_OFFICE.has(ext)) return 'office';
@@ -256,8 +280,9 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
 
 function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
   switch (kind) {
+    // Bytes of no format a viewer reads.
     case 'binary':
-      return 'hex';
+      return 'external';
     case 'pdf':
       return 'pdf';
     case 'table':

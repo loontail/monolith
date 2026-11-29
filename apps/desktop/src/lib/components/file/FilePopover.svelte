@@ -8,7 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainPlace } from '$lib/layout/title';
-  import { copyText, reveal } from '$lib/workspace/external';
+  import { copyText, reveal, revealLabel } from '$lib/workspace/external';
   import { chosenEncoding, kindText, relativeOf } from '$lib/workspace/fileFacts';
   import { reopenDoc } from '$lib/workspace/files';
   import { editorMode } from '$lib/workspace/modes';
@@ -113,7 +113,7 @@
         {#if doc.root}
           <Popover.Action
             icon={FolderOpen}
-            label={t('file.pop.reveal')}
+            label={revealLabel()}
             onclick={showInExplorer}
             data-do="explorer"
           />

@@ -132,12 +132,14 @@ export const viewers = area(['frame.', 'model3d.', 'viewer.'], {
   'model3d.showAnyway': 'Show anyway',
   'model3d.refused': 'This model is {size}; models above 1 GB are not shown.',
   'model3d.error.invalid': 'This file could not be read as a 3D model. It may be damaged or of another kind.',
-  'model3d.limit.triangles': 'This model has {count} triangles or more; up to {cap} are shown here.',
-  'model3d.limit.points': 'This model has {count} points or more; up to {cap} are shown here.',
-  'model3d.limit.vertices': 'This model has {count} vertices or more; up to {cap} are shown here.',
-  'model3d.limit.objects': 'This model has {count} parts or more; up to {cap} are shown here.',
-  'model3d.limit.materials': 'This model has {count} materials or more; up to {cap} are shown here.',
-  'model3d.limit.bytes': 'This model unpacks to {count} or more; up to {cap} is read here.',
-  'model3d.limit.depth': 'This model nests {count} levels or more; up to {cap} are shown here.',
-  'model3d.cad.note': 'Drawing STEP, IGES and BREP needs a CAD kernel, which Monolith does not include yet.',
+  'model3d.limit.triangles':
+    'This model has {count} triangles or more; Monolith shows models of up to {cap}.',
+  'model3d.limit.points': 'This model has {count} points or more; Monolith shows models of up to {cap}.',
+  'model3d.limit.vertices': 'This model has {count} vertices or more; Monolith shows models of up to {cap}.',
+  'model3d.limit.objects': 'This model has {count} parts or more; Monolith shows models of up to {cap}.',
+  'model3d.limit.materials':
+    'This model has {count} materials or more; Monolith shows models of up to {cap}.',
+  'model3d.limit.bytes': 'This model unpacks to {count} or more; Monolith reads models of up to {cap}.',
+  'model3d.limit.depth': 'This model nests {count} levels or more; Monolith shows models of up to {cap}.',
+  'model3d.cad.note': 'Monolith cannot draw CAD models such as STEP, IGES, BREP and FreeCAD files.',
 });

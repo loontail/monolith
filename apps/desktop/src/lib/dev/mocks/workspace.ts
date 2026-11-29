@@ -160,6 +160,8 @@ const TREES: Record<string, Record<string, string | null>> = {
 const IGNORED = new Set(['target']);
 /** Files that are no text by their name. */
 const BINARY_NAME = /\.(png|jpe?g|gif|webp|avif|bmp|ico|bin|exe|dll)$/iu;
+/** The size of every file under `file-large`: over the editor's limit. */
+const LARGE_BYTES = 48 * 1024 * 1024;
 
 /** A project's root, as the mocks' workspace lists it. */
 export function rootOf(world: MockWorld, projectId: string): RootInfo | null {
@@ -352,14 +354,18 @@ function entriesOf(rootId: string, folder: string): FsEntry[] {
     });
 }
 
-/** The core's file kind of a mock file, by its name. */
+/** The core's file kind of a mock file, by its name (and, where the core looks, its first bytes). */
 function kindOf(path: string): string {
+  const ext = extensionOf(path);
+  // A FreeCAD file is a ZIP; a capture is bytes of no kind the core knows.
+  if (ext === 'fcstd') return 'archive';
+  if (ext === 'dat') return 'binary';
   const viewer = viewerOf(path);
   if (viewer === 'image' || viewer === 'svg') return 'image';
   if (viewer === 'hex') return 'binary';
   if (viewer === 'markdown') return 'markdown';
   if (viewer === 'table') return 'table';
-  return extensionOf(path) === 'log' ? 'text' : 'code';
+  return ext === 'log' ? 'text' : 'code';
 }
 
 const MIME: Readonly<Record<string, string>> = {
@@ -520,6 +526,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
             ? {
                 stat: {
                   ...statOf(p, treeOf(root)[p] ?? null),
+                  ...(world.flags.has('file-large') && treeOf(root)[p] !== null ? { size: LARGE_BYTES } : {}),
                   version: versionOf(root, p, treeOf(root)[p] ?? ''),
                 } as never,
                 error: null,
@@ -586,6 +593,8 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       // The pictures and builds the Git mocks list are no text, as the core reads them.
       if (typeof text !== 'string' && BINARY_NAME.test(path)) return fail('binary');
       if (typeof text !== 'string') return fail('notFound');
+      if (world.flags.has('file-unreadable')) return fail('unavailable');
+      if (world.flags.has('file-large')) return fail('tooLarge');
       later(world, root, path);
       return okData(
         openedTextBody({
@@ -724,6 +733,8 @@ export const workspace: MockArea = {
     'file-readonly': 'files have the read-only attribute: a save asks first',
     'file-lossy': 'files read with decode errors, so they are read-only',
     'file-linked': 'files are reached through a link, so they are read-only',
+    'file-large': 'files are over the 20 MB the editor takes: they are read line by line',
+    'file-unreadable': 'files cannot be read as text (the system call fails)',
     'file-changes': 'another program changes a file 1.5 s after it was read',
     'file-deleted': 'another program deletes a file 1.5 s after it was read',
     'save-as-outside': 'the save dialog of an unsaved new file names a place outside the project',

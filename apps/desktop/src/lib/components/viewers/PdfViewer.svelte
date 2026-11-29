@@ -4,11 +4,11 @@
   // the frame gets a capability URL for this one file and reads it in parts. The bar is ours (pages
   // list, page, zoom, rotate, find); it sends commands, and shows only the numbers and states the
   // frame reports, never its strings. The page count goes to the file popover. A new version on disk
-  // opens again at the page the tab was on.
+  // opens again at the page the tab was on. One that cannot be shown offers Show in Explorer.
   import { onDestroy } from 'svelte';
-  import { Button, EmptyState, ErrorState, IconButton, Input, LoadingState, Menu } from '$lib/components/ui';
+  import { Button, IconButton, Input, LoadingState, Menu } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, Minus, PanelLeft, Plus, RotateCw, Search } from '$lib/components/ui/icons';
-  import type { ViewerStatus } from '$lib/ipc/bindings';
+  import type { RootInfo, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
   import { readWhole, viewerStatus } from '$lib/viewers/files';
@@ -22,10 +22,10 @@
     type FromFrame,
   } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
-  import { reveal } from '$lib/workspace/external';
   import { targetId } from '$lib/layout/strip';
   import BarGap from './BarGap.svelte';
   import BarValue from './BarValue.svelte';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
   import ViewerFrame from './ViewerFrame.svelte';
@@ -37,13 +37,17 @@
     stat,
     onfacts,
     owner: tab,
+    original = null,
   }: ViewerProps & {
     /** The tab, when the PDF is not the tab's own file (a converted office file). */
     owner?: string;
+    /** The tab's own file, which Show in Explorer shows, when this PDF is a copy of it. */
+    original?: { root: Pick<RootInfo, 'id'>; path: string } | null;
   } = $props();
   const t = i18n.t;
 
   let owner = $derived(tab ?? targetId('file', target));
+  let shownIn = $derived(original ?? { root, path: target.path });
   let key = $derived(`${root.id}|${target.path}|${stat.version.tag}`);
   let available = $state<ViewerStatus | null>(null);
   let view = $state({ page: 0, pages: 0, percent: 100, scale: 'auto', thumbs: false });
@@ -203,12 +207,12 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex h-full min-h-0 flex-col" data-pdf-viewer={status} {onkeydown}>
   {#if available && !available.available}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      root={shownIn.root}
+      path={shownIn.path}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   {:else}
@@ -243,7 +247,12 @@
         </div>
       {:else if status === 'failed'}
         <div class="absolute inset-0 z-sticky flex surface-card">
-          <ErrorState scale="page" text={t(`frame.error.${error ?? 'render'}`)} />
+          <CannotShow
+            root={shownIn.root}
+            path={shownIn.path}
+            text={t(`frame.error.${error ?? 'render'}`)}
+            failed
+          />
         </div>
       {/if}
       {#if available && shown}

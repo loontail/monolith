@@ -11,7 +11,7 @@
   // units; the model's size, triangles, points and units go to the file popover. A new version on
   // disk is drawn again.
   import { onDestroy } from 'svelte';
-  import { Button, EmptyState, ErrorState, IconButton, LoadingState, Menu } from '$lib/components/ui';
+  import { Button, IconButton, LoadingState, Menu } from '$lib/components/ui';
   import { Axis3d, Box, Grid3x3, Minus, PaintBucket, Plus, Ruler, Scan } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';
@@ -35,8 +35,8 @@
   import { modelLoadLimit } from '$lib/viewers/model';
   import { formatLength, formatSize, shortNumber, UNITS, type Unit } from '$lib/viewers/units';
   import { workspace } from '$lib/workspace';
-  import { reveal } from '$lib/workspace/external';
   import BarGap from './BarGap.svelte';
+  import CannotShow from './CannotShow.svelte';
   import { allowLarge, isAllowed, keepUnit, keptUnit } from './modelState';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -209,9 +209,6 @@
     dark: 'model3d.backgroundDark',
   } as const;
 
-  /** The one thing to do where the model is not drawn: Explorer. */
-  let away = $derived({ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) });
-
   let notes = $derived.by(() => {
     const out: { id: string; text: string }[] = [];
     if (!facts) return out;
@@ -233,26 +230,27 @@
 
 <div class="flex h-full min-h-0 flex-col" data-model-viewer={allowed ? status : refused ? 'refused' : 'ask'}>
   {#if available && !available.available}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[away]}
       data-viewer-unavailable={available.reason}
     />
   {:else if refused}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={t('model3d.refused', { size: `${(stat.size / 2 ** 30).toFixed(2)} GB` })}
-      actions={[away]}
       data-model-message
     />
   {:else if !allowed}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={t('model3d.large', { size: formatBytes(stat.size) })}
-      actions={[{ label: t('model3d.showAnyway'), onclick: showAnyway }, away]}
+      instead={{ label: t('model3d.showAnyway'), onclick: showAnyway }}
       data-model-message
     />
   {:else}
@@ -266,7 +264,7 @@
         </div>
       {:else if status === 'failed'}
         <div class="absolute inset-0 z-sticky flex surface-card" data-model-error={error ?? 'render'}>
-          <ErrorState scale="page" text={errorText(error)} actions={[away]} />
+          <CannotShow {root} path={target.path} text={errorText(error)} failed />
         </div>
       {/if}
       {#if available && status === 'shown'}

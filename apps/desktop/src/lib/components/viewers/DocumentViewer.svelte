@@ -179,6 +179,7 @@
         viewer="pdf"
         visible={props.visible}
         owner={targetId('file', props.target)}
+        original={{ root: props.root, path: props.target.path }}
         {onfacts}
       />
     </div>

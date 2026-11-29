@@ -2,9 +2,10 @@
   // A file's text, in the lazily loaded editor chunk: the editor with its find bar, its menu and the
   // status line under it (in Blame with who wrote each line beside it), or the two sides of Compare,
   // or a long text line by line. The buffer lives in the open-files store, so hiding the tab keeps
-  // the text, the undo history and the scroll position.
+  // the text, the undo history and the scroll position. A text that cannot be read says so and
+  // offers Show in Explorer.
   import { untrack } from 'svelte';
-  import { Button, EmptyState, ErrorState, LoadingState, Strip } from '$lib/components/ui';
+  import { Button, EmptyState, LoadingState, Strip } from '$lib/components/ui';
   import { CircleX } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsStat } from '$lib/ipc/bindings';
@@ -14,6 +15,7 @@
   import { files } from '$lib/workspace/files';
   import { lspClients } from '$lib/workspace/lsp/clients.svelte';
   import CodeActionMenu from '../workspace/lsp/CodeActionMenu.svelte';
+  import CannotShow from '../viewers/CannotShow.svelte';
   import EditPreviewDialog from '../workspace/lsp/EditPreviewDialog.svelte';
   import OutputDialog from '../workspace/lsp/OutputDialog.svelte';
   import ServerReview from '../workspace/lsp/ServerReview.svelte';
@@ -148,10 +150,12 @@
 >
   {#if doc.status === 'tooLarge'}
     {#if long.kind === 'failed'}
-      <ErrorState
-        scale="page"
+      <CannotShow
+        root={doc.root}
+        path={doc.target.path}
         text={t('file.state.failed')}
-        actions={[{ label: t('file.do.retry'), onclick: () => void readLong() }]}
+        failed
+        more={[{ label: t('file.do.retry'), onclick: () => void readLong() }]}
       />
     {:else if long.kind === 'ok' && doc.root && tab.target}
       {@const stat = long.stat}
@@ -173,10 +177,13 @@
             />
           </div>
         {:catch}
-          <ErrorState
-            scale="page"
+          <!-- The view's own code did not load: Try again is what helps. -->
+          <CannotShow
+            {root}
+            path={target.path}
             text={t('file.state.viewFailed')}
-            actions={[{ label: t('file.do.retry'), onclick: () => (linesAttempt += 1) }]}
+            failed
+            instead={{ label: t('file.do.retry'), onclick: () => (linesAttempt += 1) }}
           />
         {/await}
       {/key}
@@ -184,10 +191,11 @@
       <LoadingState scale="page" text={t('file.state.opening')} />
     {/if}
   {:else if doc.status === 'failed'}
-    <ErrorState scale="page" text={t('file.state.failed')} actions={again} />
+    <CannotShow root={doc.root} path={doc.target.path} text={t('file.state.failed')} failed more={again} />
   {:else if doc.status === 'gone'}
     <EmptyState scale="page" text={t('file.state.gone')} actions={away} />
   {:else if doc.status === 'refused'}
+    <!-- The guard keeps it out, and Show in Explorer goes through the guard too. -->
     <EmptyState scale="page" text={t('file.state.refused')} actions={away} />
   {:else if !buffer}
     {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}

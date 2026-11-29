@@ -8,7 +8,7 @@
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { reveal } from '$lib/workspace/external';
+  import { reveal, revealLabel } from '$lib/workspace/external';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';
@@ -152,7 +152,7 @@
           onclick={DO[action]}
           data-strip-do={action}
         >
-          {t(`file.do.${action}`)}
+          {action === 'reveal' ? revealLabel() : t(`file.do.${action}`)}
         </Button>
       {/each}
     {/snippet}

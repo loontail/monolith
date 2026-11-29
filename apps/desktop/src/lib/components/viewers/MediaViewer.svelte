@@ -2,13 +2,12 @@
   // Video and audio: Chromium's player over `monolith-fs`, which
   // answers Range requests in parts of at most 1 MiB, so seeking a large file reads only what it
   // shows. The player's own controls are its bar. Containers the player may not take (MKV, AVI, WMV)
-  // are tried, with a note; nothing plays until the user presses play. Duration and dimensions go
-  // to the file popover.
-  import { ErrorState } from '$lib/components/ui';
+  // are tried, with a note; nothing plays until the user presses play; one that does not play
+  // offers Show in Explorer. Duration and dimensions go to the file popover.
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl } from '$lib/workspace';
-  import { reveal } from '$lib/workspace/external';
   import { mayNotPlay } from '$lib/workspace/preview';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerNote from './ViewerNote.svelte';
 
@@ -59,10 +58,11 @@
 
 <div class="flex h-full min-h-0 flex-col" data-media-viewer={viewer}>
   {#if !src || failed}
-    <ErrorState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={unsure ? t('preview.media.unsupported') : t('preview.media.failed')}
-      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
+      failed
     />
   {:else}
     <div class="grid min-h-0 flex-1 place-items-center overflow-auto surface-card p-6">

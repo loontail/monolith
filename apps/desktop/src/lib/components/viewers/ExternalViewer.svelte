@@ -1,9 +1,10 @@
 <script lang="ts">
-  // A file Monolith does not show yet: a centred block that says what it is, with [Show in Explorer]
-  // and its bytes. Type and size are the file popover's.
-  import { EmptyState } from '$lib/components/ui';
+  // A format Monolith does not show: CAD models (STEP, IGES, BREP, FreeCAD and the like: drawing them
+  // needs a CAD kernel, and the free one is LGPL), and the images, archives and other files no viewer
+  // reads. It says so, offers Show in Explorer, and the file's bytes on a click. Type and size are
+  // the file popover's.
   import { i18n } from '$lib/i18n/index.svelte';
-  import { reveal } from '$lib/workspace/external';
+  import CannotShow from './CannotShow.svelte';
   import HexViewer from './HexViewer.svelte';
   import type { ViewerProps } from './types';
 
@@ -11,16 +12,23 @@
   const t = i18n.t;
   let bytes = $state(false);
   let name = $derived(props.target.path.split('/').pop() || props.target.base);
-  let actions = $derived([
-    { label: t('file.do.reveal'), onclick: () => void reveal(props.root, props.target.path) },
-    { label: t('preview.external.bytes'), onclick: () => (bytes = true) },
-  ]);
+  let cad = $derived(props.viewer === 'cad');
 </script>
 
 {#if bytes}
   <HexViewer {...props} />
 {:else}
-  <div class="flex h-full min-h-0 flex-col" data-external-viewer={props.stat.kind}>
-    <EmptyState scale="page" title={name} text={t('preview.external.note')} {actions} />
+  <div
+    class="flex h-full min-h-0 flex-col"
+    data-external-viewer={cad ? 'cad' : props.stat.kind}
+    data-cad-viewer={cad ? '' : undefined}
+  >
+    <CannotShow
+      root={props.root}
+      path={props.target.path}
+      title={name}
+      text={cad ? t('model3d.cad.note') : t('preview.external.note')}
+      more={[{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }]}
+    />
   </div>
 {/if}

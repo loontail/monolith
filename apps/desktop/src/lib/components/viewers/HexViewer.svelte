@@ -5,7 +5,7 @@
   // byte. View only; executables and unknown binaries open here, never with their app. A new version
   // on disk is read again at the same place.
   import { untrack } from 'svelte';
-  import { Button, ErrorState, IconButton, Input } from '$lib/components/ui';
+  import { Button, IconButton, Input } from '$lib/components/ui';
   import { PanelRight } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -13,6 +13,7 @@
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import BarGap from './BarGap.svelte';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
 
@@ -158,7 +159,7 @@
 
 <div class="flex h-full min-h-0" bind:clientWidth={across} data-hex-viewer>
   {#if failed}
-    <ErrorState scale="page" text={t('layout.viewer.failed')} />
+    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
   {:else}
     <div class="relative min-h-0 min-w-0 flex-1">
       <div

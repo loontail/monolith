@@ -406,6 +406,24 @@ export const scenes = {
     await editor(page);
     await strip('linked')(page);
   }),
+  // Over the editor's 20 MB: read line by line, and the strip's one action is Show in Explorer.
+  'file-large': mock(`${FLAGS},file-large`, async (page) => {
+    await page.locator('[data-file-tab] [data-lines-viewer] [data-line]').first().waitFor({ timeout: 15_000 });
+    await strip('large')(page);
+    const actions = await page
+      .locator('[data-file-strip="large"] [data-strip-do]')
+      .evaluateAll((all) => all.map((el) => `${el.dataset.stripDo}:${el.innerText.trim()}`));
+    if (actions.join() !== 'reveal:Show in Explorer') throw new Error(`the strip offers ${actions.join()}`);
+    await pause(page, 300);
+  }),
+  // A text that cannot be read: why, then Show in Explorer, then Try again.
+  'file-unreadable': mock(`${FLAGS},file-unreadable`, async (page) => {
+    const block = page.locator('[data-file-edit="failed"] [data-cannot-show]');
+    await block.waitFor({ timeout: 15_000 });
+    const labels = await block.locator('button').evaluateAll((all) => all.map((el) => el.innerText.trim()));
+    if (labels.join() !== 'Show in Explorer,Try again') throw new Error(`it offers ${labels.join()}`);
+    await pause(page, 300);
+  }),
   // Unsaved files, saving and drafts.
   "file-untitled": mock(UNTITLED, async (page) => {
     await editor(page);
