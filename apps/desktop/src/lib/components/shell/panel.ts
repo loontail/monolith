@@ -1,6 +1,7 @@
 // What the right panel and its buttons share.
 
 import { tick } from 'svelte';
+import { git } from '$lib/git';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import type { ProjectId } from '$lib/ipc/client';
 import { NEW_TAB } from '$lib/layout/strip';
@@ -22,6 +23,14 @@ export function panelContext(): PanelContext {
     checkout: layout.chatId === null && projectId ? draftChat(projectId) : chat,
   };
 }
+
+/** Changes has nothing to be about outside a repository: neither its button nor the panel shows. */
+export function panelOff(id: PanelId): boolean {
+  if (id !== 'changes') return false;
+  const { projectId, checkout } = panelContext();
+  return projectId !== null && git.outside(projectId, checkout);
+}
+layout.panelOff = panelOff;
 
 /** The chat New chat would start in the project, as the Changes panel and the + menu see it. */
 export function draftChat(projectId: ProjectId): PanelChat {

@@ -360,6 +360,16 @@ export class GitProjects {
     return this.project(id).repos.find((r) => r.worktree?.worktreeId === worktree) ?? null;
   }
 
+  /**
+   * The project's folder is no work tree (outside any repository, or holding only nested ones) and
+   * the panel's chat runs in none of its worktrees: the Changes panel has nothing to be about. Not
+   * while the folder is still looked through: its own repository may be found yet.
+   */
+  outside(id: string, chat: PanelChat | null | undefined): boolean {
+    const p = this.project(id);
+    return p.folder?.state === 'none' && !p.scanning && this.worktreeOf(id, chat) === null;
+  }
+
   /** The checkout a view shows, also one that cannot be opened; null: there is none. */
   view(id: string, where: 'tab' | 'panel', chat?: PanelChat | null): RepoView | null {
     const p = this.project(id);

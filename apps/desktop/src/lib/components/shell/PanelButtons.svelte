@@ -3,6 +3,7 @@
   // open, else in the panel's own, always 8 px from the same corner. Four while a chat is the head of
   // the set of tabs; while its project's New chat is, which has no chat yet, the project's two.
   import { PanelButton } from '$lib/components/ui';
+  import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import type { PanelId } from '$lib/stores/layout.svelte';
@@ -12,6 +13,11 @@
   const t = i18n.t;
 
   let context = $derived(panelContext());
+  // Whether the project's folder is a repository decides whether Changes has a button.
+  $effect(() => {
+    const id = context.projectId;
+    if (id) return git.attach(id);
+  });
   let shown = $derived(PANELS.filter((panel) => layout.fits(panel.id)));
 
   function toggle(id: PanelId): void {

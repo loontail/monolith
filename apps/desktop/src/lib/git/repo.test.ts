@@ -285,6 +285,33 @@ describe('a project whose folder is not watched any more', () => {
   });
 });
 
+describe('a project folder that is no work tree', () => {
+  it('leaves the Changes panel nothing to be about, but for a chat in a worktree of a nested one', async () => {
+    const nested = repoView({ kind: 'nested', rel: 'b', name: 'b', path: 'C:\\src\\p\\b' });
+    const tree = repoView({
+      id: 'wt',
+      key: 'c:\\src\\b-wt\\.git',
+      kind: 'worktree',
+      worktree: { origin: 'monolith', worktreeId: 'w1', chats: [], locked: false },
+    });
+    let list = repoList({ folder: { state: 'none' }, repos: [nested, tree] });
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({ gitRepos: () => ok(list) }),
+    });
+    // Not known yet: it is not said to be outside.
+    expect(projects.outside('p1', null)).toBe(false);
+    await projects.ensure('p1');
+    expect(projects.outside('p1', null)).toBe(true);
+    const chat = { session: { id: 's1', projectId: 'p1', worktreeId: 'w1' } };
+    expect(projects.outside('p1', chat)).toBe(false);
+    list = repoList();
+    await projects.rescan('p1');
+    expect(projects.outside('p1', null)).toBe(false);
+  });
+});
+
 describe('a chat in a worktree', () => {
   it('shows its worktree in the panel, and the project its own repository', async () => {
     const tree = repoView({

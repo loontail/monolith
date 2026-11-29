@@ -616,6 +616,27 @@ describe('the right panel', () => {
     expect(store.panel).toBeNull();
   });
 
+  it('is off where it has nothing to be about, and comes back with it', () => {
+    const { store } = make();
+    let off = true;
+    store.panelOff = (id) => off && id === 'changes';
+    store.showChat('m1', 'p1');
+    store.togglePanel('changes');
+    expect([store.available('changes'), store.panelShown]).toEqual([false, null]);
+    store.openPanel('changes');
+    expect(store.panelShown).toBeNull();
+    off = false;
+    store.togglePanel('changes');
+    expect(store.panelShown).toBe('changes');
+    // Off again: it does not show, Ctrl+Alt+B opens nothing in its place, and it is back with it.
+    off = true;
+    expect(store.panelShown).toBeNull();
+    store.toggleLastPanel();
+    expect(store.panelShown).toBeNull();
+    off = false;
+    expect(store.panelShown).toBe('changes');
+  });
+
   it('never shows beside a page, Git or the Inbox, and is there again after them', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
