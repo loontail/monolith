@@ -112,7 +112,7 @@ describe('the live line (2.6)', () => {
     expect(html).not.toContain('data-tip');
   });
 
-  it('says what the model wrote in the turn so far, as the CLI does: “Thinking 0:12 · ↓ 1.2k tokens”', () => {
+  it('says what the model wrote in the turn so far, the number and the word: “Thinking 0:12 · 1.2k tokens”', () => {
     const line = (tokens: number, since: number | null) =>
       render(LiveLine, {
         props: {
@@ -128,11 +128,11 @@ describe('the live line (2.6)', () => {
         },
       }).body;
     const html = line(1_234, NOW - 12_000);
-    expect(textOf(html)).toBe('Thinking 0:12 · ↓ 1.2k tokens');
+    expect(textOf(html)).toBe('Thinking 0:12 · 1.2k tokens');
     expect(html).toContain('data-live-tokens');
-    expect(textOf(line(246, NOW - 3_000))).toBe('Thinking 0:03 · ↓ 246 tokens');
+    expect(textOf(line(246, NOW - 3_000))).toBe('Thinking 0:03 · 246 tokens');
     // A turn the CLI went on with by itself has no clock: the count alone.
-    expect(textOf(line(80, null))).toBe('Thinking ↓ 80 tokens');
+    expect(textOf(line(80, null))).toBe('Thinking 80 tokens');
     expect(line(0, null)).not.toContain('data-live-tokens');
   });
 

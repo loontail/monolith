@@ -1,7 +1,6 @@
 <script lang="ts">
   // What the running turn does now, where its last stretch of work stands, then the turn's clock and
-  // what the model wrote in it so far, as the CLI's own spinner says it ("Thinking 0:12 · ↓ 1.2k
-  // tokens"); a retry says its own seconds instead ("Retrying in 4s"). Opened, its steps say what runs
+  // what the model wrote in it so far ("Thinking 0:12 · 1.2k tokens"); a retry says its own seconds instead ("Retrying in 4s"). Opened, its steps say what runs
   // and the line says "Working". The clock only redraws the seconds; it writes nothing anywhere.
   import { fullText, Pressable, Spinner, Tip } from '$lib/components/ui';
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
