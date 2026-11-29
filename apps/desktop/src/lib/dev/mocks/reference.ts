@@ -21,7 +21,7 @@ import { mockProfile, mockView, PLAN } from './accounts';
 import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import { later, type MockArea } from './registry';
-import { backgroundLaunch, Script } from './script';
+import { backgroundLaunch, Script, vite } from './script';
 import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
@@ -619,13 +619,10 @@ export function refOutput(world: MockWorld, taskId: string): TaskOutputView | nu
     '> atlas@0.1.0 dev',
     '> vite --port 5173',
     '',
-    '  VITE v8.3.8  ready in 412 ms',
-    '',
-    '  ➜  Local:   http://localhost:5173/',
-    '  ➜  Network: use --host to expose',
-    '19:02:11 [vite] page reload src/lib/session.ts',
-    '19:14:40 [vite] hmr update /src/lib/terminal.ts',
-    '19:28:05 [vite] hmr update /src/lib/terminal.ts, /src/app.css',
+    ...vite.banner('8.3.8', 412, 5173, true),
+    vite.news('19:02:11', 'page reload', 'src/lib/session.ts'),
+    vite.news('19:14:40', 'hmr update', '/src/lib/terminal.ts'),
+    vite.news('19:28:05', 'hmr update', '/src/lib/terminal.ts, /src/app.css'),
   ];
   return {
     text: `${lines.join('\n')}\n`,

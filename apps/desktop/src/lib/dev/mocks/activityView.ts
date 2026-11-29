@@ -10,7 +10,7 @@
 import type { Value } from '$lib/ipc/client';
 import type { TaskOutputView } from '$lib/runtime/types';
 import { later } from './registry';
-import { backgroundLaunch, Script } from './script';
+import { backgroundLaunch, Script, vite } from './script';
 import type { MockSession, MockWorld } from './world';
 
 const AGENT = 'a7d03c9e5f21b8640';
@@ -390,10 +390,10 @@ export function shellOutput(world: MockWorld, taskId: string): TaskOutputView | 
           '> monolith-desktop@0.1.0 dev',
           '> vite --port 5173',
           '',
-          '  VITE v8.0.16  ready in 312 ms',
-          '',
-          '  ➜  Local:   http://localhost:5173/',
-          ...Array.from({ length: l.output }, (_, i) => `  hmr update /src/lib/chat/view.ts (x${i + 1})`),
+          ...vite.banner('8.0.16', 312, 5173),
+          ...Array.from({ length: l.output }, (_, i) =>
+            vite.news('19:02:11', 'hmr update', `/src/lib/chat/view.ts (x${i + 1})`),
+          ),
         ]
       : ['running 214 tests', ...Array.from({ length: l.output * 7 }, (_, i) => `test t${i} ... ok`)];
   const text = `${lines.join('\n')}\n`;

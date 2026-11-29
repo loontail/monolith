@@ -191,8 +191,11 @@ const calls: string[] = [];
 const handlers = new Map<string, EventsHandler>();
 let attach: (id: string) => Promise<Result<boolean>> = async () => ({ status: 'ok', data: true });
 
+/** Vite's banner as it writes it into the file on Windows: in colour. */
 const OUTPUT: TaskOutputView = {
-  text: '> vite\n  ready in 312 ms\n',
+  text:
+    '> vite\n\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m312\u001b[22m\u001b[2m ms\u001b[22m\n\n' +
+    '  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m\n',
   totalBytes: 40_960,
   truncated: true,
   source: 'file',
@@ -549,7 +552,17 @@ describe('one agent', () => {
     expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('Start the dev server');
     expect(text('[data-agent-command] pre')).toBe('npm run dev');
     expect(document.querySelector('[data-agent-command] button')).not.toBeNull();
-    expect(text('[data-agent-output-text]')).toContain('ready in 312 ms');
+    expect(text('[data-agent-output-text]')).toContain('VITE v8.3.8 ready in 312 ms');
+    // In its colours, as a terminal draws them; no escape of them shows.
+    expect($('[data-agent-output-text]').textContent).not.toContain('\u001b');
+    const green = all('[data-agent-output-text] span').filter((s) => s.style.color === 'var(--ansi-2)');
+    expect(green.map((s) => s.textContent)).toEqual(['VITE', ' v8.3.8', '➜']);
+    expect(green[0]?.classList.contains('font-semibold')).toBe(true);
+    // The address is one link, though its port is in bold.
+    await shown('[data-agent-output-text] [data-output-url]');
+    expect(all('[data-agent-output-text] [data-output-url]').map((a) => a.textContent)).toEqual([
+      'http://localhost:5173/',
+    ]);
     expect(text('[data-agent-output-cut]')).toBe('The end of 40 KB');
     expect(text('[data-agent-facts]')).toContain('Stops at');
     await click('[data-agent-stop] button');
