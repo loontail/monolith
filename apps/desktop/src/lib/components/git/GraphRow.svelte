@@ -47,6 +47,8 @@
     worktrees?: readonly WorktreeRef[];
     /** The local branches: a branch's pill says how it stands with its upstream. */
     locals?: readonly LocalRef[];
+    /** The names' column's width, px: what does not fit beside a pill gives way. */
+    refsWidth?: number;
   }
 
   let {
@@ -68,6 +70,7 @@
     onopen,
     worktrees,
     locals,
+    refsWidth,
     ...rest
   }: Props = $props();
   const t = i18n.t;
@@ -111,7 +114,7 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} {locals} {worktrees} onrow={onclick} {onpill} {onopen} />
+  <GraphRefs {tips} {remotes} {locals} {worktrees} room={refsWidth} onrow={onclick} {onpill} {onopen} />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
     <GraphCell
       pieces={cells.pieces}

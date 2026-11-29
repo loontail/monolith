@@ -851,6 +851,10 @@ class MockGit {
       main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
     }
     if (on('git-worktree')) this.#worktree(main);
+    if (on('git-worktree') && on('git-worktree-crowd')) {
+      const oid = main.content.locals.find((b) => b.name === GIT_HUNKS.branch)?.oid;
+      if (oid) main.content.tags.push({ name: 'hunks-review', oid, annotated: false, at: null });
+    }
     if (on('git-none') || on('git-load')) this.#folder = { state: 'none' };
     if (on('git-foreign')) this.#folder = { state: 'notTrusted', path: 'C:\\src\\atlas' };
     if (on('git-trusted-folder')) this.#trusted = ['C:\\src\\atlas\\vendor\\billing-sdk'];
@@ -2156,6 +2160,7 @@ export const git: MockArea = {
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
+    'git-worktree-crowd': 'with git-worktree: every chat runs in it, and a tag stands at its branch’s commit',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
@@ -2196,7 +2201,9 @@ export const git: MockArea = {
     });
   },
   reference: (world) => {
-    if (world.flags.has('git-worktree'))
-      world.chats = world.chats.map((c) => (c.id === 'done' ? { ...c, worktreeId: GIT_HUNKS.id } : c));
+    if (world.flags.has('git-worktree')) {
+      const all = world.flags.has('git-worktree-crowd');
+      world.chats = world.chats.map((c) => (all || c.id === 'done' ? { ...c, worktreeId: GIT_HUNKS.id } : c));
+    }
   },
 };
