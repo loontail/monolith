@@ -214,6 +214,7 @@ export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
 export { default as Users } from '@lucide/svelte/icons/users';
 export { default as Variable } from '@lucide/svelte/icons/variable';
 export { default as Video } from '@lucide/svelte/icons/video';
+export { default as WandSparkles } from '@lucide/svelte/icons/wand-sparkles';
 export { default as Webhook } from '@lucide/svelte/icons/webhook';
 export { default as WholeWord } from '@lucide/svelte/icons/whole-word';
 export { default as Wifi } from '@lucide/svelte/icons/wifi';

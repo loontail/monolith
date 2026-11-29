@@ -20,6 +20,7 @@
     label,
     initialFocus = 'first',
     anchor = null,
+    over,
     boundary = null,
     keep: kept,
     ref = $bindable(null),
@@ -38,6 +39,8 @@
    * opens it. Where the focus goes into it, what it hangs from only places it.
    */
   let keep = $derived(kept !== undefined ? kept : stay ? anchor : null);
+  /** What places it: what it hangs from, else the box it opens beside, else its trigger. */
+  let place = $derived(anchor ?? (over ? { getBoundingClientRect: over } : null));
   let box = $derived(
     width === 'anchor' ? 'width: var(--bits-popover-anchor-width)' : width ? `width: ${width}px` : undefined,
   );
@@ -77,7 +80,7 @@
     collisionPadding={WINDOW_GAP}
     collisionBoundary={boundary}
     strategy="fixed"
-    customAnchor={anchor}
+    customAnchor={place}
     trapFocus={!stay}
     onOpenAutoFocus={enter}
     onCloseAutoFocus={leave}

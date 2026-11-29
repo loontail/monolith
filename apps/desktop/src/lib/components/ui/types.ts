@@ -672,11 +672,19 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   onselect?: () => void;
   /** The pick leaves the menu open: what stands under the picks changes with it. */
   stay?: boolean;
+  /** The second line stands beside the name, on the row's one line (32 high): it is cut first. */
+  beside?: boolean;
+  /** A setting that never asks (Bypass): its words, icon and check in the calm amber. */
+  attention?: boolean;
 }
 
 export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {
   checked?: boolean;
   onchange?: (on: boolean) => void;
+  /** A check while it is on, or a switch at the row's end, on or off ("Ultracode"). */
+  look?: 'check' | 'switch';
+  /** A switch picked on that cannot be on here: off, with a dot in its thumb; it still acts. */
+  held?: boolean;
 }
 
 export interface MenuStepperProps {
@@ -759,6 +767,8 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   initialFocus?: 'first' | 'none';
   /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /** The box it opens beside instead of its trigger's (the context figure's card over the field). */
+  over?: () => DOMRect;
   /** What it stays inside (a tab's view, under the tab strip); null: the window. */
   boundary?: Element | null;
   /**
