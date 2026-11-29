@@ -7,4 +7,9 @@
   let props: IconProps = $props();
 </script>
 
-<CaptionIcon {...props} crisp box={16} d="M4 3.5h8a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 11V5A1.5 1.5 0 0 1 4 3.5ZM6.5 3.5v9" />
+<CaptionIcon
+  {...props}
+  crisp
+  box={16}
+  d="M4 3.5h8a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 11V5A1.5 1.5 0 0 1 4 3.5ZM6.5 3.5v9"
+/>
