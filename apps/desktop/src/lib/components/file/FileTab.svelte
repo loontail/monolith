@@ -109,7 +109,14 @@
     if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };
     return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, held, merge });
   });
-  let modes = $derived(view?.modes ?? []);
+  /**
+   * An HTML file the browser can show: the header opens its page there, and its Preview, the
+   * static page in the tab, is left for where the browser shows none.
+   */
+  let page = $derived(placed && doc !== null && isPage(doc.name) && browser.available);
+  let modes = $derived(
+    (view?.modes ?? []).filter((m) => !(page && m === 'preview' && view?.mode !== 'preview')),
+  );
   let mode = $derived(view?.mode ?? 'edit');
   let kind = $derived(kindOf(mode));
   let attempt = $state(0);
@@ -132,17 +139,18 @@
   /** The user picks what the tab shows. */
   function show(next: FileMode): void {
     if (!doc || !tab.target || !modes.includes(next)) return;
-    if (next === 'preview' && isPage(doc.name) && browser.available) {
-      browser.openFile(tab.target, doc.name);
-      return;
-    }
     rememberMode(doc.name, next);
     // Merge is the diff of the conflict; a row of the Changes panel asks for its own side.
     if (next === 'diff') git.setDiffSource(tab.id, null);
     layout.patch(tab.id, { mode: next });
   }
 
-  // An HTML file's preview is a page: whether the browser can show one (nothing starts).
+  /** The page of an HTML file in a browser tab. */
+  function openPage(): void {
+    if (doc && tab.target) browser.openFile(tab.target, doc.name);
+  }
+
+  // An HTML file's page: whether the browser can show one (nothing starts).
   $effect(() => {
     if (visible && doc && isPage(doc.name)) void browser.ensure();
   });
@@ -211,7 +219,17 @@
     data-file-mode={mode}
     data-untitled={doc.untitled ?? undefined}
   >
-    <FileHeader {tab} {doc} {modes} {mode} {labels} {layouts} controls="{id}-body" onmode={show} />
+    <FileHeader
+      {tab}
+      {doc}
+      {modes}
+      {mode}
+      {labels}
+      {layouts}
+      controls="{id}-body"
+      onmode={show}
+      onpage={page ? openPage : undefined}
+    />
     <FileStrip {tab} {doc} {mode} />
     <div
       bind:this={frame}

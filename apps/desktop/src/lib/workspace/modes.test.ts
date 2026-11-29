@@ -84,24 +84,24 @@ describe('a file opens', () => {
       expect(defaultMode(name, null, true), name).toBe('edit');
   });
 
-  it('in its preview otherwise, and a page in the browser', () => {
+  it('in its preview otherwise, and a page as its source', () => {
     for (const name of ['README.md', 'files.csv', 'logo.svg', 'app.log', 'shot.png', 'part.stl'])
       expect(defaultMode(name, null, false), name).toBe('preview');
     // An image has no lines.
     expect(defaultMode('shot.png', null, true)).toBe('preview');
-    expect(defaultMode('index.html', null, false)).toBe('browser');
+    expect(defaultMode('index.html', null, false)).toBe('edit');
     expect(defaultMode('huge.md', stat('markdown', LARGE_TEXT + 1), false)).toBe('edit');
   });
 
-  it('in what the user last picked for its extension, but a page stays a page', () => {
+  it('in what the user last picked for its extension, but a page stays its source', () => {
     rememberMode('README.md', 'edit');
     rememberMode('package.json', 'preview');
     expect(defaultMode('docs/OTHER.MD', null, false)).toBe('edit');
     expect(defaultMode('data.json', null, false)).toBe('preview');
     // A line still opens the text.
     expect(defaultMode('data.json', null, true)).toBe('edit');
-    rememberMode('index.html', 'edit');
-    expect(defaultMode('index.html', null, false)).toBe('browser');
+    rememberMode('index.html', 'preview');
+    expect(defaultMode('index.html', null, false)).toBe('edit');
     // Diff and Blame are looked at, not where a file opens; code has no choice to remember.
     rememberMode('notes.csv', 'diff');
     rememberMode('main.rs', 'edit');

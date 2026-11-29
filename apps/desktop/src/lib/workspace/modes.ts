@@ -3,7 +3,7 @@
 // Blame is Edit with who wrote each line beside it. Diff is no chip: a row of the Git area or of a
 // chat's changes opens it, and a file in conflict has it as Merge. The mode the user last picked by a
 // chip for an extension wins over the table (a per-window convenience); an HTML file always opens as
-// a page.
+// its source, and its tab's header offers the page in the browser.
 
 import type { FsStat } from '$lib/ipc/bindings';
 import type { FileMode } from '$lib/layout/strip';
@@ -44,10 +44,10 @@ export function modesOf(name: string, stat: Stat, held = false): readonly FileMo
 }
 
 /** What a file opens in; `hasLine`: at a place in its text. */
-export function defaultMode(name: string, stat: Stat, hasLine: boolean): FileMode | 'browser' {
+export function defaultMode(name: string, stat: Stat, hasLine: boolean): FileMode {
   const modes = modesOf(name, stat);
   if (hasLine && modes.includes('edit')) return 'edit';
-  if (isPage(name)) return 'browser';
+  if (isPage(name) && modes.includes('edit')) return 'edit';
   const picked = pickedMode(name);
   if (picked && modes.includes(picked)) return picked;
   // Data is written more often than looked at: its tree is a chip away.
@@ -82,8 +82,7 @@ export function fileView(of: {
   // before its size was known (a pick of Search or the + menu) gives way.
   const large = modes.length === 1 && modes[0] === 'edit';
   const asked = large && of.asked === 'preview' ? undefined : of.asked;
-  const kind = defaultMode(of.name, of.stat, false);
-  const mode = asked ?? (kind === 'browser' ? 'edit' : kind);
+  const mode = asked ?? defaultMode(of.name, of.stat, false);
   const merge = of.merge === true && modes.includes('edit');
   // Text that is asked for where only a preview is offered ("Open as text"); a Diff is no chip.
   const chip = (m: FileMode) => (m === 'diff' ? merge : m === mode || modes.includes(m));

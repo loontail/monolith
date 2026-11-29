@@ -2,9 +2,10 @@
   // The header of a file's tab: the name, which opens what there is to know of
   // the file, the folders it is in (each one shows itself in the Files panel), what its saving waits
   // for, its problems, Unified or Split while a diff shows, and the pills of what the tab shows. A
-  // narrow header leaves out the folders and the layout, then all pills but the one that is on.
-  import { Chips, Pressable, Segmented, Tip } from '$lib/components/ui';
-  import { ChevronRight, CircleX, TriangleAlert } from '$lib/components/ui/icons';
+  // narrow header leaves out the folders and the layout, then all pills but the one that is on. An
+  // HTML file has a button that opens its page in the browser.
+  import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
+  import { ChevronRight, CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -32,9 +33,11 @@
     /** The id of what they switch. */
     controls: string;
     onmode: (mode: FileMode) => void;
+    /** An HTML file: opens its page in the browser. */
+    onpage?: () => void;
   }
 
-  let { tab, doc, modes, mode, labels, layouts = false, controls, onmode }: Props = $props();
+  let { tab, doc, modes, mode, labels, layouts = false, controls, onmode, onpage }: Props = $props();
   const t = i18n.t;
 
   /** Px of the header under which the folders go, and the pills become one. */
@@ -151,6 +154,9 @@
           onchange={(value) => setSplit(value === 'split')}
           data-file-layout
         />
+      {/if}
+      {#if onpage}
+        <IconButton size="sm" icon={Globe} label={t('browser.openFile')} onclick={onpage} data-file-page />
       {/if}
       {#if shown.length > (one ? 1 : 0)}
         <Chips
