@@ -95,6 +95,42 @@ export const scenes = {
         throw new Error("the list is not within the rows");
     },
   ),
+  // A worktree whose branch has a tag at its commit and in which every chat works: in the column's
+  // default width its pill keeps a few letters, its chats give way, and all of it stays in the cell.
+  "git-refs-crowd": checked(
+    "git-refs-crowd",
+    `${TABS},git-worktree-crowd`,
+    async (page) => {
+      await ready(page);
+      const row = rowOf(page, "refs/heads/task/git-hunks");
+      const cell = await row.locator("[data-git-refs-cell]").boundingBox();
+      const parts = await row
+        .locator("[data-git-refs-cell] [data-ref], [data-ref-more], [data-git-chats]")
+        .evaluateAll((all) =>
+          all.map((el) => {
+            const box = el.getBoundingClientRect();
+            const what =
+              el.dataset.ref ??
+              (el.dataset.refMore !== undefined ? "chip" : "chats");
+            return {
+              what,
+              left: box.left,
+              right: box.right,
+              width: box.width,
+            };
+          }),
+        );
+      console.log(`ui-snapshot: git-refs-crowd: ${JSON.stringify(parts)}`);
+      const pill = parts.find((p) => p.what === "worktree");
+      if (!cell || !pill || pill.width < 64) throw new Error(`the pill is ${pill?.width} px wide`);
+      if (parts.some((p) => p.left < cell.x || p.right > cell.x + cell.width))
+        throw new Error("the names do not stay in their cell");
+      await row.locator("[data-ref]").first().hover({ force: true });
+      await pause(page, 300);
+      const listed = await page.locator("[data-git-refs-all] [data-git-chat]").count();
+      if (listed < 2) throw new Error(`the list has ${listed} chats`);
+    },
+  ),
   "git-refs-menu": checked("git-refs-menu", TABS, async (page) => {
     await ready(page);
     await menuOn(page, "refs/heads/task/usage-ring");

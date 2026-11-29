@@ -554,6 +554,67 @@ describe('a pill of several names', () => {
     expect(all('[data-git-refs-all]')).toHaveLength(0);
   });
 
+  it('keeps a worktree’s pill readable in a narrow column: its chats give way, the list has them', async () => {
+    const at = 'a'.repeat(40);
+    const before = app.sessions;
+    onTestFinished(() => {
+      app.sessions = before;
+    });
+    app.sessions = Array.from({ length: 6 }, (_, i) =>
+      chat(`c${i}`, ATLAS, { worktreeId: 'w1', status: { state: i === 3 ? 'working' : 'idle' } }),
+    );
+    const props = (refsWidth: number, tags = true) => ({
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [
+        { oid: at, kind: 'worktree', name: 'worktree-agent-a1', full: 'refs/heads/worktree-agent-a1' },
+        ...(tags ? [{ oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' }] : []),
+      ],
+      worktrees: [
+        {
+          path: 'C:\\src\\atlas\\.monolith\\worktrees\\w1',
+          name: 'w1',
+          branch: 'worktree-agent-a1',
+          oid: at,
+          main: false,
+          shown: false,
+          locked: false,
+          missing: false,
+          origin: 'monolith',
+          repo: null,
+          worktreeId: 'w1',
+          chats: [],
+        },
+      ],
+      refsWidth,
+      selected: false,
+      onclick: () => {},
+    });
+    const row = () => ({
+      chip: all('[data-git-row] [data-ref-more]').length,
+      chats: all('[data-git-row] [data-git-chats] [data-git-chat]').map((c) => c.dataset.ring),
+      count: all('[data-git-row] [data-git-chats-more]').map((c) => c.textContent?.trim()),
+    });
+    // Wide: two avatars and how many more.
+    show(GraphRow, props(260));
+    expect(row()).toEqual({ chip: 1, chats: ['working', 'none'], count: ['+4'] });
+    // The column's default: the chip and the chat that works.
+    await cleanup();
+    show(GraphRow, props(140));
+    expect(row()).toEqual({ chip: 1, chats: ['working'], count: [] });
+    // Narrower: the pill alone; under the pointer every name with all its chats.
+    await cleanup();
+    show(GraphRow, props(90, false));
+    expect(row()).toEqual({ chip: 0, chats: [], count: [] });
+    await point();
+    expect(all('[data-git-refs-all] [data-git-chat]')).toHaveLength(2);
+    expect(all('[data-git-refs-all] [data-git-chats-more]').map((c) => c.textContent?.trim())).toEqual([
+      '+4',
+    ]);
+  });
+
   it('has the chats of a worktree beside its pill; a click opens the chat', async () => {
     const at = 'a'.repeat(40);
     const path = 'C:\\src\\atlas\\.monolith\\worktrees\\w1';
