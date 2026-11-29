@@ -611,6 +611,61 @@ export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish
 
 /** The operations that reach a remote, where SSH may ask something. */
 const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish'];
+/** What the index takes at once (`git-slow` leaves them quick). */
+const STAGING: readonly GitOp['op'][] = [
+  'stage',
+  'stageAll',
+  'stageLines',
+  'unstage',
+  'unstageAll',
+  'unstageLines',
+];
+
+type Said = Extract<OpEvent, { kind: 'progress' }>;
+const at = (phase: string, percent: number): Said => ({ kind: 'progress', phase, percent, line: null });
+const said = (line: string): Said => ({ kind: 'progress', phase: null, percent: null, line });
+/** What git prints on stderr while it pushes, as the core reads it (`progress.rs`). */
+const PUSHING: readonly Said[] = [
+  said('Enumerating objects: 31, done.'),
+  at('Counting objects', 100),
+  said('Delta compression using up to 16 threads'),
+  at('Compressing objects', 100),
+  at('Writing objects', 100),
+  said('Total 18 (delta 11), reused 0 (delta 0), pack-reused 0'),
+  at('Resolving deltas', 87),
+];
+/** … while it fetches. */
+const FETCHING: readonly Said[] = [
+  said('remote: Enumerating objects: 52, done.'),
+  at('Counting objects', 100),
+  at('Compressing objects', 100),
+  at('Receiving objects', 45),
+];
+/** What an operation that goes on until it is cancelled (`git-running`) has said by then. */
+function progressOf(op: GitOp): readonly Said[] {
+  switch (op.op) {
+    case 'push':
+    case 'forcePush':
+    case 'publish':
+    case 'tagPush':
+      return PUSHING;
+    case 'fetch':
+    case 'pull':
+    case 'prune':
+    case 'download':
+    case 'submoduleUpdate':
+      return FETCHING;
+    case 'rebase':
+    case 'squash':
+      // `Rebasing (2/3)`.
+      return [at('Rebasing', 66)];
+    case 'switch':
+    case 'reset':
+      return [at('Updating files', 30)];
+    default:
+      return [];
+  }
+}
 
 /** A picture, by its name. */
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/iu;
@@ -1232,9 +1287,20 @@ class MockGit {
       };
     }
     if (this.#world.flags.has('git-running')) {
-      send({ kind: 'progress', phase: 'Receiving objects', percent: 45, line: null });
+      // As the core reports it: at most ten times a second.
+      for (const event of progressOf(op)) {
+        send(event);
+        await wait(100);
+      }
       const ended = await new Promise<'cancelled'>((resolve) => this.#running.set(id, resolve));
       if (ended) return { kind: 'cancelled', detail: this.detail(repo) };
+    }
+    if (this.#world.flags.has('git-slow') && !STAGING.includes(op.op)) {
+      for (const event of progressOf(op)) {
+        send(event);
+        await wait(100);
+      }
+      await wait(1400);
     }
     await wait(op.op === 'stage' || op.op === 'unstage' ? 40 : 90);
     // A branch checked out in another worktree: git refuses to switch to it here.
@@ -1985,6 +2051,7 @@ export const git: MockArea = {
     'git-undo-pushed': 'the commit Undo would take back is pushed',
     'git-undo-changed': 'the files changed since the step Undo and Redo would take back',
     'git-running': 'operations go on until they are cancelled',
+    'git-slow': 'operations take a second and a half, as over a slow network, and go well',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
     'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
