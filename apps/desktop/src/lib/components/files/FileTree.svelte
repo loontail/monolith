@@ -3,8 +3,9 @@
   // tree with Git's marks. Folders fold, a click opens a file as a preview tab and leaves the focus
   // here, a double click or Enter keeps it and goes to its text. The file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;
-  // protected files are never listed (the core leaves them out); deleted files git still tracks stand
-  // as ghosts that open their Diff.
+  // protected files are never listed (the core leaves them out). The rows are what the disk lists:
+  // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
+  // deleted has its folder read again.
   //
   // File operations run on the user's click or key only, each through the core's guard: New file,
   // New folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, after a question), drag to move
@@ -84,8 +85,7 @@
   let nameValue = $state('');
   let nameError = $state<string | null>(null);
 
-  let ghosts = $derived((folder: string) => (marks.empty ? [] : marks.ghosts(markOf(root.path, folder))));
-  let rows = $derived(flatten(tree.folders, tree.open, editing, ghosts));
+  let rows = $derived(flatten(tree.folders, tree.open, editing));
   let top = $derived(tree.folders.get(''));
   let entries = $derived(rows.filter((r): r is Extract<Row, { kind: 'entry' }> => r.kind === 'entry'));
 
@@ -220,15 +220,32 @@
     return tree.folders.get(parentOf(path))?.entries.find((e) => e.name === nameOf(path)) ?? null;
   }
 
-  /** The letter a row's name is coloured by: of git's changes, or of a file gone from the disk. */
+  /**
+   * The letter a row's name is coloured by, of git's changes. A row is on the disk, so git's "deleted"
+   * is not one (its folder is read again, below).
+   */
   function statusOf(entry: TreeEntry, path: string): TreeRowProps['status'] {
+    if (marks.empty) return null;
     const at = markOf(root.path, path);
     if (entry.isDir) {
-      const mark = marks.empty ? null : marks.folder(at);
+      const mark = marks.folder(at);
       return mark === 'added' ? 'A' : mark ? 'M' : null;
     }
-    return entry.ghost ? 'D' : marks.empty ? null : marks.letter(at);
+    const letter = marks.letter(at);
+    return letter === 'D' ? null : letter;
   }
+
+  // A listed file git calls deleted: a change the watcher did not bring, or git is behind. Its folder
+  // is read again (once while git says so), so that the row is the disk's.
+  $effect(() => {
+    const m = marks;
+    const gone = m.empty
+      ? []
+      : entries
+          .filter((r) => !r.entry.isDir && m.letter(markOf(root.path, r.path)) === 'D')
+          .map((r) => r.path);
+    untrack(() => tree.doubt(gone));
+  });
 
   function statOf(path: string) {
     const entry = entryAt(path);
@@ -236,15 +253,6 @@
   }
 
   function open(path: string, how: 'preview' | 'keep' | 'background'): void {
-    const row = entries.find((r) => r.path === path);
-    if (row?.entry.ghost) {
-      openFile(targetOf(path), null, {
-        mode: 'diff',
-        keep: how !== 'preview',
-        background: how === 'background',
-      });
-      return;
-    }
     openFile(targetOf(path), statOf(path), {
       keep: how !== 'preview',
       background: how === 'background',
@@ -331,7 +339,7 @@
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
       else open(row.path, 'preview');
-    } else if (event.key === 'F2' && row && !row.entry.ghost) {
+    } else if (event.key === 'F2' && row) {
       if (!isViewOnly(row.path)) void startRename(row.path);
     } else if (event.key === 'Delete') askDelete();
     else if (event.key === 'F5') tree.refresh();
@@ -548,12 +556,12 @@
     notices.push('info', t('file.added', { text: visibleText(what) }));
   }
 
-  // Delete: a question, then one Recycle Bin operation for all of them. Ghosts are gone already, and
-  // what agents read as they start, or what is managed, is not deleted from here.
+  // Delete: a question, then one Recycle Bin operation for all of them. What agents read as they
+  // start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
 
   function askDelete(paths = targets()): void {
-    const real = paths.filter((p) => !entryAt(p)?.ghost && !isViewOnly(p));
+    const real = paths.filter((p) => !isViewOnly(p));
     if (real.length > 0) deleting = real;
   }
 
@@ -629,11 +637,11 @@
   let moving = $state.raw<{ paths: string[]; folder: string } | null>(null);
 
   function onpointerdown(event: PointerEvent, row: Extract<Row, { kind: 'entry' }>): void {
-    if (event.button !== 0 || editing || row.entry.ghost || isViewOnly(row.path)) return;
+    if (event.button !== 0 || editing || isViewOnly(row.path)) return;
     dragMoved = false;
     // What agents read as they start, or what is managed, does not move from here.
     const paths = (tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path]).filter(
-      (p) => !entryAt(p)?.ghost && !isViewOnly(p),
+      (p) => !isViewOnly(p),
     );
     drag = { paths, x: event.clientX, y: event.clientY, over: null, active: false };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -704,7 +712,6 @@
     const paths = targets();
     const entry = entryAt(path);
     if (paths.length > 1) menuFor = { kind: 'several', paths };
-    else if (entry?.ghost) menuFor = { kind: 'ghost', path };
     else if (entry?.isDir) menuFor = { kind: 'folder', path };
     else menuFor = { kind: 'file', path, asText: opensElse(path) };
   }

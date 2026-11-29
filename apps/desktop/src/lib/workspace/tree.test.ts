@@ -9,7 +9,6 @@ import {
   flatten,
   type Folder,
   isViewOnly,
-  mergeGhosts,
   movedPath,
   nameProblem,
   rangeBetween,
@@ -78,15 +77,6 @@ describe('the Files tree', () => {
       entry('A1.rs'),
     ]);
     expect(sorted.map((e) => e.name)).toEqual(['z', 'A1.rs', 'a2.rs', 'a10.rs', 'B.rs']);
-  });
-
-  it('shows the deleted files git tracks in their sorted place, once', () => {
-    const entries = sortEntries([entry('a.rs'), entry('c.rs'), entry('src', true)]);
-    const merged = mergeGhosts(entries, ['b.rs', 'C.RS']);
-    expect(merged.map((e) => `${e.name}${e.ghost ? '*' : ''}`)).toEqual(['src', 'a.rs', 'b.rs*', 'c.rs']);
-    expect(mergeGhosts(entries, [])).toBe(entries);
-    const rows = flatten(folders, new Set(['src']), null, (f) => (f === 'src' ? ['gone.rs'] : []));
-    expect(rows.map((r) => r.path)).toEqual(['src', 'src/gone.rs', 'src/lib.rs', 'src/main.rs', 'README.md']);
   });
 
   it('walks by typing, and picks siblings and ancestors', () => {

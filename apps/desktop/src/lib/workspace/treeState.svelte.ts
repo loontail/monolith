@@ -57,6 +57,9 @@ export class TreeState {
   #api: Pick<WorkspaceApi, 'fsList'>;
   #store: Store | null;
   #saving: ReturnType<typeof setTimeout> | undefined;
+  /** The rows `doubt` was told of last, case aside. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  #doubted = new Set<string>();
 
   constructor(path: string, api: Pick<WorkspaceApi, 'fsList'>, store: Store | null = storage()) {
     this.path = path;
@@ -172,6 +175,21 @@ export class TreeState {
       for (const path of this.folders.keys())
         if (top === '' || path === '' || path === top || path.startsWith(`${top}/`)) again.add(path);
     for (const path of again) void this.list(path, true);
+  }
+
+  /**
+   * Rows another source calls gone from the disk (git's deleted files): their folders are read
+   * again, once per row for as long as it says so, so that the rows are the disk's and not a change
+   * the watcher missed.
+   */
+  doubt(paths: readonly string[]): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+    const now = new Set(paths.map((p) => p.toLowerCase()));
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+    const again = new Set<string>();
+    for (const path of paths) if (!this.#doubted.has(path.toLowerCase())) again.add(parentOf(path));
+    this.#doubted = now;
+    for (const folder of again) if (this.folders.get(folder)?.status === 'ok') void this.list(folder, true);
   }
 
   /**

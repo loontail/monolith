@@ -1,4 +1,4 @@
-// The Files tree's state across a rename or move of an open folder.
+// The Files tree's state: a rename or move of an open folder, and rows git calls deleted.
 
 import { describe, expect, it } from 'vitest';
 import type { FsEntry, RootInfo } from '$lib/ipc/bindings';
@@ -78,5 +78,38 @@ describe('a rename or move of an open folder', () => {
     tree.moved('a.rs', 'z.rs');
     await settle();
     expect(asked).toEqual([]);
+  });
+});
+
+describe('rows git calls deleted', () => {
+  it('read their folder again once while git says so, and go when the disk has them gone', async () => {
+    const disk: Record<string, FsEntry[]> = {
+      '': [entry('a', true)],
+      a: [entry('gone.rs'), entry('kept.rs')],
+    };
+    const { tree, asked } = treeOver(disk);
+    tree.show(ROOT);
+    await settle();
+    tree.expand('a');
+    await settle();
+    // Deleted while the watcher did not say so.
+    disk.a = [entry('kept.rs')];
+    asked.length = 0;
+    tree.doubt(['a/gone.rs']);
+    tree.doubt(['a/GONE.rs']);
+    await settle();
+    expect(asked).toEqual(['a']);
+    expect(flatten(tree.folders, tree.open).map((r) => r.path)).toEqual(['a', 'a/kept.rs']);
+    // On disk and still deleted for git: read once, not at each of git's reads.
+    tree.doubt(['a/kept.rs']);
+    tree.doubt(['a/kept.rs']);
+    await settle();
+    expect(asked).toEqual(['a', 'a']);
+    expect(flatten(tree.folders, tree.open).map((r) => r.path)).toEqual(['a', 'a/kept.rs']);
+    // Said again after git stopped saying it: read again.
+    tree.doubt([]);
+    tree.doubt(['a/kept.rs']);
+    await settle();
+    expect(asked).toEqual(['a', 'a', 'a']);
   });
 });

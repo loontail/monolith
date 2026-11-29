@@ -23,16 +23,7 @@ import {
   type WorktreeRef,
 } from './api';
 import { errorOf } from './errors';
-import {
-  folderAt,
-  ghostsAt,
-  letterAt,
-  marksOf,
-  pathKey,
-  type FolderMark,
-  type Marks,
-  type TreeLetter,
-} from './marks';
+import { folderAt, letterAt, marksOf, pathKey, type FolderMark, type Marks, type TreeLetter } from './marks';
 import type { GitOps } from './ops.svelte';
 import { RepoState, type LookWhere } from './repo.svelte';
 import type { GitStorage } from './storage';
@@ -588,7 +579,7 @@ export class GitProjects {
 
   // ---- Marks of the tree ----
 
-  /** The letters, folder marks and ghosts of a project's checkouts; none while none was read. */
+  /** The letters and folder marks of a project's checkouts; none while none was read. */
   marks(id: string): Marks {
     let marks = this.#marks.get(id);
     if (!marks) {
@@ -616,15 +607,6 @@ export class GitProjects {
       if (mark) return mark;
     }
     return null;
-  }
-
-  /** The deleted files of a folder that git still tracks. */
-  ghosts(folder: string): readonly string[] {
-    for (const id of this.#marks.keys()) {
-      const found = ghostsAt(this.marks(id), folder);
-      if (found.length > 0) return found;
-    }
-    return [];
   }
 
   // ---- A file of a tab ----

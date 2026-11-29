@@ -1,9 +1,10 @@
-// Git's marks in the Files tree: a letter per changed file, a dot on the folders
-// above it, and the deleted files git still tracks as ghosts of their folder. Built from the changed
-// files of the checkouts that meet the tree's folder (`ChangeEntry`). Inside a nested
-// checkout only that checkout speaks: what the one around it says of its folder (an untracked folder,
-// mostly) is not shown. A folder git lists as untracked (`dir/`) marks itself and everything below
-// it as added.
+// Git's marks in the Files tree: a letter per changed file and a dot on the folders
+// above it. Built from the changed files of the checkouts that meet the tree's folder
+// (`ChangeEntry`). The marks colour the rows the disk lists and never add one: a deleted file is the
+// Changes panel's. Inside a nested checkout only that checkout speaks: what the one around it says
+// of its folder (an untracked folder, mostly) is not shown. A folder git lists as untracked (`dir/`)
+// marks itself and everything below it as added; a file deleted from git and untracked again (`git
+// rm --cached`) is added too.
 
 /** The tree's letters: added, modified, renamed or copied, deleted, in conflict. */
 export type Letter = 'A' | 'M' | 'R' | 'D' | '!';
@@ -63,12 +64,10 @@ export interface Marks {
   letter(path: string): Letter | null;
   /** The dot of a folder with marks below it. */
   folder(path: string): FolderMark | null;
-  /** The names of the deleted files git tracks in a folder. */
-  ghosts(path: string): string[];
   readonly empty: boolean;
 }
 
-export const NO_MARKS: Marks = { letter: () => null, folder: () => null, ghosts: () => [], empty: true };
+export const NO_MARKS: Marks = { letter: () => null, folder: () => null, empty: true };
 
 export function buildMarks(repos: readonly MarkedRepo[]): Marks {
   const tops = repos.map((r) => markKey(r.path)).sort((a, b) => a.length - b.length);
@@ -76,8 +75,8 @@ export function buildMarks(repos: readonly MarkedRepo[]): Marks {
   const holder = (key: string): string | null =>
     tops.findLast((top) => key === top || key.startsWith(`${top}/`)) ?? null;
   const letters = new Map<string, Letter>();
-  /** The names of the files by their keys, as git spells them. */
-  const names = new Map<string, string>();
+  /** Files git lists as untracked: one it also calls deleted is there again. */
+  const back = new Set<string>();
   /** Each checkout's untracked folders: everything below them is added. */
   const added = new Map<string, string[]>();
   for (const repo of repos) {
@@ -97,11 +96,11 @@ export function buildMarks(repos: readonly MarkedRepo[]): Marks {
       }
       const was = letters.get(key);
       if (!was || RANK[letter] > RANK[was]) letters.set(key, letter);
-      names.set(key, rel.split('/').pop() ?? rel);
+      if (f.untracked) back.add(key);
     }
   }
+  for (const key of back) if (letters.get(key) === 'D') letters.set(key, 'A');
   const folders = new Map<string, FolderMark>();
-  const ghosts = new Map<string, string[]>();
   // Every folder above a mark gets its dot, a nested checkout's too.
   const up = (key: string, mark: FolderMark) => {
     for (let at = key.lastIndexOf('/'); at > 0; at = key.lastIndexOf('/', at - 1)) {
@@ -109,12 +108,7 @@ export function buildMarks(repos: readonly MarkedRepo[]): Marks {
       if (folders.get(folder) !== 'changed') folders.set(folder, mark);
     }
   };
-  for (const [key, letter] of letters) {
-    up(key, letter === 'A' ? 'added' : 'changed');
-    if (letter !== 'D') continue;
-    const folder = key.slice(0, key.lastIndexOf('/'));
-    ghosts.set(folder, [...(ghosts.get(folder) ?? []), names.get(key) ?? '']);
-  }
+  for (const [key, letter] of letters) up(key, letter === 'A' ? 'added' : 'changed');
   for (const list of added.values())
     for (const key of list) {
       if (folders.get(key) !== 'changed') folders.set(key, 'added');
@@ -135,6 +129,5 @@ export function buildMarks(repos: readonly MarkedRepo[]): Marks {
       const key = markKey(path);
       return folders.get(key) ?? (inAdded(key) ? 'added' : null);
     },
-    ghosts: (path) => ghosts.get(markKey(path)) ?? [],
   };
 }

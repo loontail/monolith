@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { change } from './fake';
-import { folderAt, ghostsAt, letterAt, marksOf, pathKey } from './marks';
+import { folderAt, letterAt, marksOf, pathKey } from './marks';
 
 const TOP = 'C:\\src\\atlas';
 
@@ -73,20 +73,19 @@ describe('marks of the tree', () => {
     expect(folderAt(marks, `${TOP}\\libs`)).toBe('changed');
   });
 
-  it('keeps deleted files as ghosts of their folder, unless they are there again', () => {
+  it('reads a file deleted from git and untracked again as a new file', () => {
     const marks = marksOf([
       {
         top: TOP,
         files: [
           change('src/gone.rs', { letter: 'D' }),
-          change('src/staged-gone.rs', { group: 'staged', letter: 'D' }),
           change('src/back.rs', { group: 'staged', letter: 'D' }),
           change('src/back.rs', { untracked: true, letter: 'A' }),
         ],
       },
     ]);
-    expect(ghostsAt(marks, `${TOP}\\src`)).toEqual(['gone.rs', 'staged-gone.rs']);
-    expect(ghostsAt(marks, TOP)).toEqual([]);
+    expect(letterAt(marks, `${TOP}\\src\\gone.rs`)).toBe('D');
+    expect(letterAt(marks, `${TOP}\\src\\back.rs`)).toBe('A');
   });
 
   it('looks paths up whatever their separators and case', () => {

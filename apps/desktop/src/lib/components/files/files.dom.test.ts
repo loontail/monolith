@@ -205,6 +205,39 @@ describe('a file the panel is asked to show', () => {
   });
 });
 
+describe('git’s marks in the tree', () => {
+  it('colour the rows the disk lists and add none, and a row git calls deleted is read again', async () => {
+    let there = ['a.rs', 'b.rs', 'stale.rs'];
+    let lists = 0;
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => {
+          lists++;
+          return { status: 'ok', data: { entries: there.map((n) => entry(n)), truncated: false } };
+        },
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    await settle();
+    // Gone from the disk without a word from the watcher; git says so of it and of a file never listed.
+    there = ['a.rs', 'b.rs'];
+    const marks = {
+      ...NO_MARKS,
+      empty: false,
+      letter: (p: string) =>
+        p.endsWith('a.rs') ? ('M' as const) : /(gone|stale)\.rs$/u.test(p) ? ('D' as const) : null,
+    };
+    const before = lists;
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks, onfind: () => {} });
+    await settle();
+    expect(lists).toBe(before + 1);
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['a.rs', 'b.rs']);
+    expect(all('[data-file-row] [data-status]').map((el) => el.dataset.status)).toEqual(['M']);
+  });
+});
+
 describe('the tree’s Delete', () => {
   /** A folder of these files, and the core's Recycle Bin. */
   function folderOf(names: string[]) {
