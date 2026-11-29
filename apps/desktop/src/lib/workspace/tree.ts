@@ -1,7 +1,8 @@
 // The Files tree's model: the visible rows of a lazily listed folder tree (only what
 // the disk lists: git adds no row), the names a file operation accepts before asking the core,
-// Duplicate's name, where tabs go after a rename or move, and the keys' moves. Pure functions, so
-// the tree is tested without a window. The core's guard has the last word on every name and path.
+// Duplicate's name, where a drag may drop and what its question asks (the names taken there, Keep
+// both's name), where tabs go after a rename or move, and the keys' moves. Pure functions, so the
+// tree is tested without a window. The core's guard has the last word on every name and path.
 
 import type { FsEntry } from '$lib/ipc/bindings';
 
@@ -148,6 +149,49 @@ export function canMoveInto(paths: readonly string[], folder: string): boolean {
       return lf !== lp && !lf.startsWith(`${lp}/`) && parentOf(p).toLowerCase() !== lf;
     })
   );
+}
+
+/**
+ * Keep both: the name a moved entry takes where its own is taken, "name (2).ext", then "name (3).ext"
+ * … the first that is free (a folder's name keeps its dots).
+ */
+export function keptName(name: string, taken: ReadonlySet<string>, isDir = false): string {
+  const dot = isDir ? -1 : name.lastIndexOf('.');
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  const lower = new Set([...taken].map((n) => n.toLowerCase()));
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!lower.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} (${Date.now()})${ext}`;
+}
+
+/** A drop's question: what moves into which folder, and which of them find their name taken there. */
+export interface MoveAsk {
+  paths: string[];
+  folder: string;
+  /** The names in the folder as the disk listed them; null: it could not be read. */
+  names: string[] | null;
+  /** The paths whose names the folder has already. */
+  clashes: string[];
+  /** Replace may be offered: no taken name is view-only, holds what moves, or is held by unsaved edits. */
+  replace: boolean;
+}
+
+/** The question of a drop of `paths` into `folder`, whose entries are `names`. */
+export function askMove(
+  paths: readonly string[],
+  folder: string,
+  names: readonly string[] | null,
+  held: (path: string) => boolean = () => false,
+): MoveAsk {
+  const taken = new Set((names ?? []).map((n) => n.toLowerCase()));
+  const clashes = paths.filter((p) => taken.has(nameOf(p).toLowerCase()));
+  const replace = clashes.every((p) => {
+    const there = join(folder, nameOf(p));
+    return movedPath(p, there, there) === null && !isViewOnly(there) && !held(there);
+  });
+  return { paths: [...paths], folder, names: names ? [...names] : null, clashes, replace };
 }
 
 /** Shift+click: the rows between the anchor and `path`, in screen order. */

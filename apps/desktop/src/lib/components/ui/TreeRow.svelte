@@ -15,7 +15,9 @@
 
 <script lang="ts">
   // A folder or a file of a tree. The tree has the keys; a row is pressed with the mouse. Its icon
-  // is the one of its name's type (a folder's open one while open), unless it is given one.
+  // is the one of its name's type (a folder's open one while open), unless it is given one. While
+  // something is dragged over the tree, the folder it would drop into is ringed, what is inside that
+  // folder tinted, and what is dragged dimmed.
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -36,6 +38,7 @@
     ignored = false,
     dirty = false,
     busy = false,
+    drop = null,
     icon,
     edit,
     trailing,
@@ -61,9 +64,12 @@
   aria-expanded={folder ? open : undefined}
   aria-selected={selected}
   data-kind={kind}
+  data-drop={drop ?? undefined}
   class={cn(
     'focus-inset flex h-7 min-w-0 items-center gap-[9px] rounded-sm pr-2 text-row select-none',
-    selected ? 'bg-selected' : 'hover:bg-hover',
+    selected ? 'bg-selected' : drop === 'inside' ? 'bg-hover' : 'hover:bg-hover',
+    drop === 'target' && 'ring-1 ring-edge ring-inset',
+    drop === 'moving' && 'opacity-50',
     focused && 'focus-cursor',
     color,
     className,

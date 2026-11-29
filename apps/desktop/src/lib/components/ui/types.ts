@@ -1231,6 +1231,11 @@ export interface TreeRowProps extends Plain {
   icon?: IconComponent;
   /** Its children are read. */
   busy?: boolean;
+  /**
+   * A drag over the tree: `target` is the folder a drop goes into (ringed), `inside` a row in it
+   * (tinted), `moving` a row that is dragged (dimmed).
+   */
+  drop?: 'target' | 'inside' | 'moving' | null;
   /** The name box, in place of the name. */
   edit?: Snippet;
   trailing?: Snippet;
