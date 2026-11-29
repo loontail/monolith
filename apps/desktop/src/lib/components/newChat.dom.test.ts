@@ -181,6 +181,28 @@ describe('New chat’s header', () => {
       expect(all('[data-new-chat-hint] code').map((c) => c.textContent)).toEqual(['@', '/']);
     });
 
+    it('offers Bypass for the chat its Send starts, behind its own dialog', async () => {
+      const mode = () => document.querySelector<HTMLElement>('[data-new-chat] [data-chip="mode"]');
+      const bypassRow = () =>
+        all('[role="menuitemradio"]').find((el) => el.textContent?.includes(t('mode.bypass.setup')));
+      show(NewChat, {});
+      await until(() => mode() !== null);
+      await click(mode() ?? $('[data-new-chat]'));
+      await until(() => bypassRow() !== undefined);
+      await click(bypassRow() ?? $('[data-new-chat]'));
+      await until(() => document.querySelector('[data-bypass-dialog]') !== null);
+      expect($('[data-bypass-dialog]').textContent).toContain(t('bypass.dialog.start'));
+      expect(sessions.home.bypass).toBeNull();
+      // "Turn on" (its gate takes only the user's own click: the store's call stands for it).
+      expect(await sessions.bypass.confirm()).toBe(true);
+      await until(() => mode()?.dataset.modeChip === 'bypass');
+      expect(sessions.home.bypassIn(ATLAS, sessions.home.bypass?.profileId ?? null)).toBe(true);
+      // Another mode ends it.
+      sessions.home.pickMode('default');
+      await until(() => mode()?.dataset.modeChip === undefined);
+      expect(sessions.home.bypass).toBeNull();
+    });
+
     it('has no place to start in a folder without a repository or worktrees', async () => {
       ui.composerProjectId = LOONTAIL;
       show(NewChat, {});

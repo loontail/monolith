@@ -263,7 +263,8 @@ export class MockSession {
 
   boot(): void {
     this.running = true;
-    this.bypassFlag = this.bypassOptIn && !!this.chat.worktreeId;
+    // Any folder takes the opt-in's flag (the user's decision of 2026-11-24).
+    this.bypassFlag = this.bypassOptIn;
     // Its facts are the session's (`#complete`).
     this.emit('processStarted', {});
     this.emit('statusChanged', { state: 'starting' });

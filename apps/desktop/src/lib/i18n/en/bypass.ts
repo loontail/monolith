@@ -7,7 +7,6 @@ import { area } from './area';
 export const bypass = area(['bypass.'], {
   'bypass.off.worktreeRemoved': 'The worktree was removed',
   'bypass.off.policy': 'Set by your organization',
-  'bypass.off.newChat': 'Turn it on in the chat, once it has started',
 
   'bypass.planHint': 'Plans first; with Bypass on, edits go through',
 
@@ -16,6 +15,7 @@ export const bypass = area(['bypass.'], {
   'bypass.dialog.asks': 'Ask rules you set still ask.',
   'bypass.dialog.scope': 'This chat only.',
   'bypass.dialog.restart': 'The chat restarts with your next message.',
+  'bypass.dialog.start': 'The chat starts in Bypass.',
   'bypass.dialog.confirm': 'Turn on',
   'bypass.dialog.error': 'Not turned on: {message}',
 });

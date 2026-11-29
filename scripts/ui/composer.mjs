@@ -353,7 +353,22 @@ export const scenes = {
     await pause(page, 400);
   }),
 
-  // Bypass: only in a chat, behind its dialog.
+  // Bypass: per chat, behind its dialog; New chat's for the chat its Send starts.
+  'new-bypass-dialog': mock(NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 600);
+  }),
+  'new-bypass-on': checked('new-bypass-on', NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    // "Turn on" takes a click once the dialog was on screen for its settle time.
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 400);
+    const plate = page.locator(`${IN_NEW} [data-chip="mode"]`);
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+  }),
   'composer-bypass-dialog': mock('demo,open:m1', async (page) => {
     await openModeMenu(page);
     await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();

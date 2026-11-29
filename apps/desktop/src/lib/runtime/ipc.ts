@@ -376,7 +376,7 @@ export const ipcRuntime: Runtime = {
       follow(() => events.accountChanged.listen((event) => handler(event.payload.profileId))),
   },
   sessions: {
-    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom) =>
+    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom, bypass) =>
       map(
         () =>
           commands.sessionStart(
@@ -385,6 +385,7 @@ export const ipcRuntime: Runtime = {
             options,
             worktreeId ?? null,
             handoffFrom ?? null,
+            bypass === true,
             eventsChannel(onEvents),
           ),
         (started) => ({ sessionId: started.sessionId, setup: started.setup }),

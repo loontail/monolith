@@ -208,12 +208,14 @@ export interface ProfilePort {
 
 export interface SessionPort {
   /**
-   * -> `session_start(projectId, profileId, options, worktreeId, handoffFrom, onEvents)`.
+   * -> `session_start(projectId, profileId, options, worktreeId, handoffFrom, bypass, onEvents)`.
    * Refused with code `trustRequired` while the folder is not trusted (TrustPort); with
    * `worktreeId` the chat runs in that Monolith worktree, whose folder asks for its own trust.
    * `handoffFrom`: the chat whose summary this one starts with (the hand-off dialog only; its
-   * own project and worktree, `continueNotAllowed` under the organization gate). `setup`: it is
-   * the worktree's first chat and its project's command for new worktrees is due there.
+   * own project and worktree, `continueNotAllowed` under the organization gate). `bypass`: the
+   * user turned Bypass on for this new chat in its dialog: it starts with the opt-in
+   * (`bypassUnavailable` where policy turns it off). `setup`: it is the worktree's first chat and
+   * its project's command for new worktrees is due there.
    */
   start(
     projectId: ProjectId,
@@ -222,6 +224,7 @@ export interface SessionPort {
     onEvents: EventsHandler,
     worktreeId?: WorktreeId | null,
     handoffFrom?: SessionId | null,
+    bypass?: boolean,
   ): Promise<Result<{ sessionId: SessionId; setup: WorktreeId | null }>>;
   /**
    * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the

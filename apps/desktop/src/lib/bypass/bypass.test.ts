@@ -21,9 +21,12 @@ import {
 } from '$lib/runtime/types';
 import { liveBypass } from '$lib/stores/bypass.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
+import { HomeStore } from '$lib/stores/home.svelte';
+import type { SessionsContext } from '$lib/stores/sessionParts';
 import {
   BLOCK_TEXT,
   DIALOG_POINTS,
+  dialogWhen,
   bypassBlock,
   bypassRow,
   isBypassChat,
@@ -113,12 +116,14 @@ describe('the Bypass row', () => {
 
 describe('the opt-in dialog', () => {
   it('says what changes in four short lines', () => {
-    expect(DIALOG_POINTS.map((k) => en[k])).toEqual([
+    expect([...DIALOG_POINTS, dialogWhen(false)].map((k) => en[k])).toEqual([
       'Commands run and files change without asking.',
       'Ask rules you set still ask.',
       'This chat only.',
       'The chat restarts with your next message.',
     ]);
+    // New chat's: the chat its Send starts starts in Bypass.
+    expect(en[dialogWhen(true)]).toBe('The chat starts in Bypass.');
     expect(en['bypass.dialog.title']).toBe('Bypass permissions?');
     expect(en['bypass.dialog.confirm']).toBe('Turn on');
   });
@@ -126,6 +131,7 @@ describe('the opt-in dialog', () => {
   it('is built from those lines, settles, and starts on Cancel', () => {
     const src = dialogSource;
     expect(src).toContain('DIALOG_POINTS');
+    expect(src).toContain('dialogWhen(sessionId === null)');
     expect(src).toContain('initialFocus="safe"');
     expect(src).toMatch(/<Button variant="ghost" data-safe/);
     expect(src).toMatch(/settleMs=\{700\}/);
@@ -134,18 +140,22 @@ describe('the opt-in dialog', () => {
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
   });
 
-  it('New chat never offers Bypass: a new chat has no opt-in', () => {
+  it('New chat offers Bypass behind its own dialog, for the chat its Send starts', () => {
     const home = homeSource;
     const block = home.slice(
       home.indexOf('<PermissionMenu'),
       home.indexOf('/>', home.indexOf('<PermissionMenu')),
     );
-    expect(block).toContain('onpick=');
-    expect(block).not.toMatch(/bypass|onbypass/iu);
+    expect(block).toContain('{bypass}');
+    expect(block).toMatch(/sessions\.bypass\.askDraft\(\(\) => home\.pickBypass\(project, account\)\)/u);
+    expect(home).toContain('<BypassDialog sessionId={null} />');
+    // The row follows the policy of the account and the project, as a chat's does.
+    expect(home).toMatch(/bypassBlock\(\{ removed: false, views: \[policy\.view\(profileId, projectId\)/u);
     // Without a row the menu has no Bypass, and a pick of it opens the dialog unless opted in.
     expect(menuSource).toContain('bypass = null');
     expect(menuSource).toMatch(/\{#if bypass\}/u);
     expect(menuSource).toMatch(/else if \(bypass\?\.kind === 'setup'\) onbypass\?\.\(\)/u);
+    expect(Object.keys(en)).not.toContain('bypass.off.newChat');
   });
 });
 
@@ -215,6 +225,70 @@ function setup(
   );
   return { store, setBypassOptIn, setPermissionMode, emit: (...batch: SessionEvent[]) => handler(batch) };
 }
+
+describe('New chat’s Bypass', () => {
+  const ctx = (start = vi.fn(async () => ok({ sessionId: 'n1', setup: null }))) => {
+    const session = new LiveSession('n1');
+    const rt: Runtime = { ...notConnected, available: true, sessions: { ...notConnected.sessions, start } };
+    const context = {
+      rt: () => rt,
+      ensure: () => session,
+      setState: vi.fn(),
+      send: vi.fn(async () => true),
+      onEvents: vi.fn(),
+      hooks: { reloadSessions: vi.fn(async () => {}) },
+    } as unknown as SessionsContext;
+    return { home: new HomeStore(context), start, session };
+  };
+
+  it('is the draft’s alone: turned on in its dialog, it ends with another mode, project or account', () => {
+    const { home } = ctx();
+    const { store } = setup();
+    store.bypass.askDraft(() => home.pickBypass('p1', 'a1'));
+    expect(store.bypass.prompt).toMatchObject({ sessionId: null, busy: false });
+    // Cancel changes nothing.
+    store.bypass.cancel();
+    expect(home.bypassIn('p1', 'a1')).toBe(false);
+    store.bypass.askDraft(() => home.pickBypass('p1', 'a1'));
+    void store.bypass.confirm();
+    expect(store.bypass.prompt).toBeNull();
+    expect(home.bypassIn('p1', 'a1')).toBe(true);
+    expect(home.options.permissionMode).toBe(BYPASS_MODE);
+    // Not for another place or account.
+    expect(home.bypassIn('p2', 'a1')).toBe(false);
+    expect(home.bypassIn('p1', 'a2')).toBe(false);
+    // Picked back, it holds; another mode ends it.
+    home.pickMode(BYPASS_MODE);
+    expect(home.bypassIn('p1', 'a1')).toBe(true);
+    home.pickMode('plan');
+    expect(home.bypassIn('p1', 'a1')).toBe(false);
+    home.pickBypass('p1', 'a1');
+    home.inProject('p2');
+    expect(home.bypass).toBeNull();
+    home.inProject('p1');
+    home.pickBypass('p1', 'a1');
+    home.pickAccount('a2', 'p1');
+    expect(home.bypass).toBeNull();
+  });
+
+  it('starts the chat with its opt-in, once, and the next draft asks again', async () => {
+    const { home, start, session } = ctx();
+    home.pickBypass('p1', 'a1');
+    home.editDraft('hello');
+    const request = home.draftRequest('p1', 'a1', BYPASS_MODE);
+    expect(request).toMatchObject({ bypass: true, options: { permissionMode: BYPASS_MODE } });
+    await home.start(request);
+    expect(start).toHaveBeenCalledWith('p1', 'a1', expect.anything(), expect.any(Function), null, null, true);
+    expect(session.parts.bypass).toMatchObject({ known: true, optIn: true, restartPending: false });
+    expect(home.bypass).toBeNull();
+    expect(home.options.permissionMode).toBeNull();
+    // Without the draft's opt-in there, Bypass is no start mode, and nothing asks for the flag.
+    home.editDraft('again');
+    const plain = home.draftRequest('p1', 'a1', BYPASS_MODE);
+    expect(plain.bypass).toBeUndefined();
+    expect(plain.options.permissionMode).toBe('default');
+  });
+});
 
 describe('the bypass sub-store', () => {
   it('opens the dialog without reaching the runtime; Cancel changes nothing', () => {

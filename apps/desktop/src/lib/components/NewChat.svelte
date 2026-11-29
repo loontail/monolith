@@ -13,8 +13,14 @@
   // project was used with, else the latest chats'. A pick ends with its project, so another project
   // shows its own account. A signed-out account stays chosen and Sign in stands in Send's place (never
   // a fall-over to another account, hard constraint 5).
+  //
+  // Bypass (hard constraint 7): the mode menu offers it where the account's policy for the project
+  // allows it; its pick opens Monolith's own dialog, whose "Turn on" makes this draft's chat start in
+  // Bypass with its opt-in. It is the draft's alone: never remembered, never a default (the home
+  // store).
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
+  import { bypassBlock, bypassRow } from '$lib/bypass/model';
   import { chatMark, strongest, type ChatMark } from '$lib/attention/marks';
   import { composerProject, lastActivity } from '$lib/chats';
   import { projectMentions, worktreeMentions } from '$lib/chat/mentionSource';
@@ -25,6 +31,7 @@
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
+  import { BYPASS_MODE, type ChatMode } from '$lib/runtime/types';
   import {
     accounts,
     app,
@@ -39,6 +46,7 @@
   } from '$lib/stores';
   import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
   import DraftAccountChip from './accounts/DraftAccountChip.svelte';
+  import BypassDialog from './bypass/BypassDialog.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
@@ -133,10 +141,22 @@
   });
   let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, projectId));
   let info = $derived(findModel(catalog, options.model, null));
+  // Bypass where the account's policy for the project allows it; on once its dialog said so here.
+  let bypass = $derived(
+    bypassRow(
+      bypassBlock({ removed: false, views: [policy.view(profileId, projectId), policy.view(profileId)] }),
+      home.bypassIn(projectId, profileId),
+    ),
+  );
+  let bypassed = $derived(bypass.kind === 'on' && options.permissionMode === BYPASS_MODE);
   // The draft's pick, else the mode of Settings, General; Ask first where Auto is not to be had.
   let auto = $derived({ policyOff: autoPolicy, model: info });
-  let mode = $derived(startMode(options.permissionMode, settings.get('chat.defaultPermission'), auto));
-  let modeOff = $derived(startModeOff(options.permissionMode, settings.get('chat.defaultPermission'), auto));
+  let mode = $derived<ChatMode>(
+    bypassed ? BYPASS_MODE : startMode(options.permissionMode, settings.get('chat.defaultPermission'), auto),
+  );
+  let modeOff = $derived(
+    bypassed ? null : startModeOff(options.permissionMode, settings.get('chat.defaultPermission'), auto),
+  );
 
   /** The model and effort a new chat starts with next time: this draft's. */
   function remember(): void {
@@ -406,9 +426,14 @@
           {mode}
           model={info}
           {autoPolicy}
+          {bypass}
           off={modeOff}
           disabled={starting}
-          onpick={(permissionMode) => home.setOptions({ permissionMode })}
+          onpick={(permissionMode) => home.pickMode(permissionMode)}
+          onbypass={() => {
+            const [project, account] = [projectId, profileId];
+            if (project && account) sessions.bypass.askDraft(() => home.pickBypass(project, account));
+          }}
         />
       {/snippet}
       {#snippet end()}
@@ -454,3 +479,4 @@
   }}
   oncancel={() => home.cancelFable()}
 />
+<BypassDialog sessionId={null} />

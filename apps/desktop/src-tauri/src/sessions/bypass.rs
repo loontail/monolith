@@ -1,8 +1,9 @@
 //! A chat's bypass opt-in (in any folder since the user's
 //! decision of 2026-11-24): stored per chat
 //! (`chat.bypass.<sessionId>`), set only by `session_set_bypass_opt_in`, the click on
-//! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"). It is never part of
-//! `ChatOptions`, so no new chat, project or default can carry it; a chat keeps it across
+//! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"), and by `session_start`
+//! for a new chat whose dialog the user confirmed before its first message. It is never part of
+//! `ChatOptions`, so no project or default can carry it; a chat keeps it across
 //! transparent restarts until the user turns it off. The adapter decides at each launch
 //! whether the opt-in may pass its flag (the policy; never for a removed worktree's chat).
 
@@ -19,7 +20,7 @@ pub(crate) fn load_bypass(store: &crate::store::StoreHandle, id: &SessionId) -> 
     store.setting_get(&bypass_key(id)).ok().flatten().is_some_and(|v| v["optIn"] == true)
 }
 
-fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandError> {
+pub(super) fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandError> {
     rt.store.setting_set(&bypass_key(id), &serde_json::json!({ "optIn": on, "at": now() }))?;
     Ok(())
 }

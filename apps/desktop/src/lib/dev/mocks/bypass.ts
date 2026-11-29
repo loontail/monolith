@@ -15,8 +15,12 @@ const CLI_REFUSAL =
   'Cannot set permission mode to bypassPermissions: bypass permissions mode is disabled by settings (permissions.disableBypassPermissionsMode)';
 
 /** The policy mock turns bypass off for the Work account (mocks/policy.ts). */
-const policyOff = (world: MockWorld, s: MockSession) =>
-  world.flags.has('policy') && s.chat.profileId === 'mockwork';
+export const bypassPolicyOff = (world: MockWorld, profileId: string) =>
+  world.flags.has('policy') && profileId === 'mockwork';
+const policyOff = (world: MockWorld, s: MockSession) => bypassPolicyOff(world, s.chat.profileId);
+
+/** A new chat's Bypass (its dialog's opt-in) where the policy turns it off, as the core refuses it. */
+export const bypassStartRefusal = () => fail('bypassUnavailable', POLICY);
 
 /** Why the runtime refuses the opt-in (`optIn`) or the pick of Bypass (`pick`); null passes. */
 export function bypassRefusal(world: MockWorld, s: MockSession, what: 'optIn' | 'pick') {
