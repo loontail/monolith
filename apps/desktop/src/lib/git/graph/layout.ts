@@ -3,9 +3,10 @@
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
 // or to the first free one; a lane that ends in the commit is not free before the next row (its
 // line bends into the node in this one). Lane 0 belongs to the uncommitted changes and HEAD, so it
-// is HEAD's line from the first row on. A stash stands beside the lane of the commit it was made
-// on: in a free lane next to it, or in one opened there for its rows, the lanes right of it
-// stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
+// is HEAD's line from the first row on: the changes' dashed line, solid from where a commit's line
+// to HEAD joins it (a merge of HEAD's branch above it). A stash stands beside the lane of the
+// commit it was made on: in a free lane next to it, or in one opened there for its rows, the lanes
+// right of it stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
 // than the one it leaves (a merge's line to what it took in) and than the line that ended last in
 // its lane. The state survives between pages: a page goes on where the last one ended.
 
@@ -169,13 +170,17 @@ export function createLayout(head: string | null): Layout {
         to = waiting.indexOf(parent);
         if (to < 0) to = free(bentIn);
       }
-      // A line that joins one on its way to the same parent looks like that one; one of the
-      // node's own colour goes on in another.
+      // A line that joins one on its way to the same parent has its colour (one of the node's own
+      // goes on in another) and its look, but a commit's line makes a dashed one solid from here:
+      // the line of the changes to HEAD, which is not drawn without changes, or a stash's.
       const joins = i > 0 && waiting[to] === parent;
       if (!joins) {
         looks[to] = own;
         hues[to] = i === 0 ? hue : hueFor(to, hue);
-      } else if (hues[to] === hue) hues[to] = hueFor(to, hue);
+      } else {
+        if (looks[to]?.dashed && !own.dashed) looks[to] = own;
+        if (hues[to] === hue) hues[to] = hueFor(to, hue);
+      }
       kept ||= i === 0;
       waiting[to] = parent;
       pieces.push({ kind: 'out', from: lane, to, hue: hues[to] ?? 0, ...own });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { brokenLines, looseEnds } from './continuity';
 import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
 import {
   drawOrder,
@@ -232,6 +233,93 @@ describe('the lanes of the graph (5.4)', () => {
     expect(performance.now() - start).toBeLessThan(500);
     expect(rows).toHaveLength(20_000);
     expect(layout.lanes).toBe(2);
+  });
+});
+
+describe('every line, whole', () => {
+  // A worktree's checkout: main, newer than its HEAD, merged the worktree's branch. The merge's
+  // line to HEAD joins the lane of the changes' line, which is not drawn without changes.
+  const WORKTREE: CommitLike[] = [
+    ['main', 'merge'],
+    ['merge', 'm1', 'head'],
+    ['m1', 'm2'],
+    ['m2', 'base'],
+    ['head', 'base'],
+    ['base'],
+  ].map(([id = '', ...parents]) => ({ id, parents }));
+
+  it("goes on solid where a commit's line joins the line of the changes to HEAD", () => {
+    const rows = createLayout('head').push(WORKTREE);
+    expect(rows.map((r) => r.lane)).toEqual([1, 1, 1, 1, 0, 0]);
+    // Under the merge lane 0 is the merge's line to HEAD: drawn with changes or without.
+    for (const row of rows.slice(2, 4))
+      expect(row.pieces.find((p) => p.from === 0)).toEqual({ kind: 'through', from: 0, to: 0, hue: 0 });
+    expect(rows[4]?.pieces.find((p) => p.kind === 'into' && p.from === 0)?.work).toBeUndefined();
+    // Over it, it is still the changes' line, dashed.
+    expect(rows[0]?.pieces.find((p) => p.from === 0)).toMatchObject({ dashed: true, work: true });
+    for (const work of [false, true]) {
+      expect(brokenLines(WORKTREE, rows, work)).toEqual([]);
+      expect(looseEnds(rows, work)).toEqual([]);
+    }
+  });
+
+  it('goes from each commit to its parents in every history here, with changes or without', () => {
+    const histories: [string, string | null, CommitLike[]][] = [
+      ['the reference', '1', PICTURE],
+      ['the agents', 'main', AGENTS],
+      ['a worktree', 'head', WORKTREE],
+      [
+        'a stash beside its commit, the lanes right of it stepping aside',
+        'a',
+        [
+          { id: 'x', parents: ['y'] },
+          { id: 'z', parents: ['w'] },
+          { id: 'a', parents: ['b'] },
+          { id: 's', parents: ['b'], dashed: true },
+          { id: 'b', parents: ['c'] },
+          { id: 'y', parents: ['c'] },
+          { id: 'w', parents: ['c'] },
+          { id: 'c', parents: [] },
+        ],
+      ],
+      [
+        'a merge before a stash that steps its line aside',
+        'm',
+        [
+          { id: 'm', parents: ['p', 'q'] },
+          { id: 's', parents: ['p'], dashed: true },
+          { id: 'q', parents: ['p'] },
+          { id: 'p', parents: [] },
+        ],
+      ],
+      [
+        'a merge over a fork, their turns on one edge',
+        'M',
+        [
+          { id: 'b', parents: ['F'] },
+          { id: 'M', parents: ['F', 'X'] },
+          { id: 'F', parents: ['Y'] },
+          { id: 'X', parents: ['Y'] },
+          { id: 'Y', parents: [] },
+        ],
+      ],
+      [
+        'fourteen branches merged at once',
+        'm',
+        [
+          { id: 'm', parents: ['p', ...Array.from({ length: 14 }, (_, i) => `b${i}`)] },
+          ...Array.from({ length: 14 }, (_, i) => ({ id: `b${i}`, parents: ['p'] })),
+          { id: 'p', parents: [] },
+        ],
+      ],
+    ];
+    for (const [name, head, commits] of histories) {
+      const rows = createLayout(head).push(commits);
+      for (const work of [false, true]) {
+        expect(brokenLines(commits, rows, work), `${name}, changes ${work}`).toEqual([]);
+        expect(looseEnds(rows, work), `${name}, changes ${work}`).toEqual([]);
+      }
+    }
   });
 });
 
