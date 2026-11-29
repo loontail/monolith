@@ -37,8 +37,8 @@ use super::views::{
     Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
     ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
     HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PushInfo,
-    RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel, StashRef, SubState, TagRef, Tip,
-    TipKind, Upstream, WorktreeRef,
+    RangeView, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel, StashRef, SubState,
+    TagRef, Tip, TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -772,27 +772,40 @@ pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandErr
         at: secs(c.at),
         committer: other.then_some(Author { name: c.committer, email: c.committer_email }),
         committed_at: secs(c.committed_at),
-        files: c
-            .files
-            .into_iter()
-            .map(|f| ChangeEntry {
-                binary: f.added.is_none() && !f.submodule,
-                submodule: f.submodule.then_some(SubState { from: None, to: None, dirty: false }),
-                path: f.path,
-                from: f.from,
-                group: ChangeGroup::Staged,
-                letter: f.letter.to_string(),
-                untracked: f.untracked,
-                folder: false,
-                added: f.added,
-                removed: f.removed,
-                conflict: None,
-            })
-            .collect(),
+        files: c.files.into_iter().map(commit_file).collect(),
         files_truncated: c.files_truncated,
         in_head: c.in_head,
         pushed,
         refs: c.refs,
+    })
+}
+
+/// A file of a commit, as the lists of changes show it.
+fn commit_file(f: monolith_git::history::CommitFile) -> ChangeEntry {
+    ChangeEntry {
+        binary: f.added.is_none() && !f.submodule,
+        submodule: f.submodule.then_some(SubState { from: None, to: None, dirty: false }),
+        path: f.path,
+        from: f.from,
+        group: ChangeGroup::Staged,
+        letter: f.letter.to_string(),
+        untracked: f.untracked,
+        folder: false,
+        added: f.added,
+        removed: f.removed,
+        conflict: None,
+    }
+}
+
+pub(super) fn range_view(o: &Opened, oldest: &str, newest: &str) -> Result<RangeView, CommandError> {
+    check_id(oldest)?;
+    check_id(newest)?;
+    let (files, files_truncated) = o.git.range_read(o.dir(), oldest, newest).map_err(git_error)?;
+    Ok(RangeView {
+        oldest: oldest.to_string(),
+        newest: newest.to_string(),
+        files: files.into_iter().map(commit_file).collect(),
+        files_truncated,
     })
 }
 
@@ -806,6 +819,7 @@ impl DiffSource {
             DiffSource::Staged { path, from } => Source::Staged { path, from: from.as_deref() },
             DiffSource::Untracked { path } => Source::Untracked { path },
             DiffSource::Commit { id, path, from } => Source::Commit { id, path, from: from.as_deref() },
+            DiffSource::Range { oldest, id, path, from } => Source::Range { oldest, id, path, from: from.as_deref() },
             DiffSource::Stash { oid, path, from } => Source::Stash { oid, path, from: from.as_deref() },
             DiffSource::Conflict { path } => Source::Conflict { path },
         }
@@ -818,6 +832,10 @@ impl DiffSource {
         source.from().map_or(Ok(()), check_path)?;
         match self {
             DiffSource::Commit { id, .. } => check_id(id),
+            DiffSource::Range { oldest, id, .. } => {
+                check_id(oldest)?;
+                check_id(id)
+            }
             DiffSource::Stash { oid, .. } => check_id(oid),
             _ => Ok(()),
         }
@@ -1216,6 +1234,19 @@ pub async fn git_commit_view(
     id: Oid,
 ) -> Result<CommitView, CommandError> {
     opened(rt, view, repo, move |_, _, o| commit_view(o, &id)).await
+}
+
+/// The files a run of commits changed together: `newest` against the first parent of `oldest`.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_range_view(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    oldest: Oid,
+    newest: Oid,
+) -> Result<RangeView, CommandError> {
+    opened(rt, view, repo, move |_, _, o| range_view(o, &oldest, &newest)).await
 }
 
 /// One file's diff.

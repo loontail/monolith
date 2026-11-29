@@ -149,6 +149,7 @@ export function liveSource(source: DiffSource, files: readonly ChangeEntry[] | n
 export function sameSource(a: DiffSource, b: DiffSource): boolean {
   if (a.kind !== b.kind || a.path !== b.path) return false;
   if (a.kind === 'commit') return b.kind === 'commit' && a.id === b.id;
+  if (a.kind === 'range') return b.kind === 'range' && a.id === b.id && a.oldest === b.oldest;
   if (a.kind === 'stash') return b.kind === 'stash' && a.oid === b.oid;
   return true;
 }

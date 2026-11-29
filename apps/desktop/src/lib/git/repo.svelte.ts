@@ -24,6 +24,7 @@ import {
   type RefsView,
   type RepoChange,
   type Picks,
+  type RangeView,
   type RepoDetail,
   type RepoLevel,
   type RepoView,
@@ -72,6 +73,12 @@ export interface CommitRead {
   readonly error: GitError | null;
 }
 
+/** A run of commits as it was read. */
+export interface RangeRead {
+  readonly view: RangeView | null;
+  readonly error: GitError | null;
+}
+
 type Read = 'detail' | 'refs' | 'prs';
 
 /** A view's state older than this is read again when the window gets the focus, ms. */
@@ -80,6 +87,8 @@ export const FRESH_MS = 5000;
 export const PRS_MS = 120_000;
 /** Commits whose details are kept. */
 const MOST_COMMITS = 50;
+/** Runs of commits whose files are kept. */
+const MOST_RANGES = 10;
 /** A checkout that is not watched is read this often while it shows, ms. */
 export const LOST_MS = 5000;
 
@@ -150,6 +159,9 @@ export class RepoState implements OpTarget {
   /** Commits that are asked for, or were not asked for since a name moved. */
   readonly #asking = new Map<string, Promise<CommitView | null>>();
   readonly #oldCommits = new Set<string>();
+  /** Runs of commits as they were read, by `oldest..newest`: what commits hold never changes. */
+  readonly #ranges = new SvelteMap<string, RangeRead>();
+  readonly #askingRanges = new Set<string>();
   readonly #reads = new Map<Read, { again: boolean; done: Promise<void> }>();
   /** What a watch said while an operation ran. */
   readonly #held = new Set<RepoChange>();
@@ -450,6 +462,30 @@ export class RepoState implements OpTarget {
     }
     if (r.error.code !== 'cancelled') this.#commits.set(id, { view: null, error: r.error });
     return null;
+  }
+
+  /** What a run of commits changed together, as it was read; null: not yet. */
+  rangeOf(oldest: string, newest: string): RangeRead | null {
+    return this.#ranges.get(`${oldest}..${newest}`) ?? null;
+  }
+
+  /** Reads what a run of commits changed together, unless it is known. Call it in an effect. */
+  readRange(oldest: string, newest: string): void {
+    const key = `${oldest}..${newest}`;
+    untrack(() => {
+      if (this.#ranges.get(key)?.view || this.#askingRanges.has(key)) return;
+      this.#askingRanges.add(key);
+      void this.#ask(() => this.#deps.api.gitRangeView(this.id, oldest, newest))
+        .then((r) => {
+          if (r.status === 'ok') this.#ranges.set(key, { view: r.data, error: null });
+          else if (r.error.code !== 'cancelled') this.#ranges.set(key, { view: null, error: r.error });
+          for (const first of this.#ranges.keys()) {
+            if (this.#ranges.size <= MOST_RANGES) break;
+            this.#ranges.delete(first);
+          }
+        })
+        .finally(() => this.#askingRanges.delete(key));
+    });
   }
 
   // ---- The operations ----

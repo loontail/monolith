@@ -151,4 +151,42 @@ describe('several commits', () => {
       'Right-click a selected row: Cherry-pick 2 commits, Copy hashes.',
     );
   });
+
+  it('that are one run of a line are one diff from before the oldest; others say which diff shows', async () => {
+    const byId = new Map(repo.graph.commits.map((c) => [c.id, c]));
+    const below = (id: string) => byId.get(byId.get(id)?.parents[0] ?? '');
+    // Three on one line, each of one parent and with files of its own.
+    const views = await Promise.all(repo.graph.commits.map((c) => repo.needCommit(c.id)));
+    const files = new Map(views.flatMap((v) => (v ? [[v.id, v.files.length]] : [])));
+    const top = repo.graph.commits.find((c) => {
+      const [p, g] = [below(c.id), below(below(c.id)?.id ?? '')];
+      return [c, p, g].every((x) => x && x.parents.length === 1 && (files.get(x.id) ?? 0) > 0);
+    });
+    const parent = top && below(top.id);
+    const grand = parent && below(parent.id);
+    if (!top || !parent || !grand) throw new Error('no line of three');
+    const short = (id: string) => id.slice(0, 7);
+    const diffShows = () => $('[data-git-several-diff]').dataset.gitSeveralDiff;
+
+    show(CommitsSummary, { projectId: ATLAS, repo, ids: [top.id, parent.id] });
+    await vi.waitFor(() => expect(diffShows()).toBe('range'));
+    expect(words('[data-git-several-diff]')).toBe(
+      `One run of commits: a file shows what they changed together, from before ${short(parent.id)} to ${short(top.id)}.`,
+    );
+    $('[data-git-several] [data-file-row] button').click();
+    await settle();
+    expect(repo.centre?.source).toMatchObject({ kind: 'range', oldest: parent.id, id: top.id });
+    repo.centre = null;
+    await cleanup();
+
+    // A commit between them left out: not one run.
+    show(CommitsSummary, { projectId: ATLAS, repo, ids: [top.id, grand.id] });
+    await vi.waitFor(() => expect(diffShows()).toBe('apart'));
+    expect(words('[data-git-several-diff]')).toBe(
+      'Not one run of commits: a file shows its change in the newest of them that changed it.',
+    );
+    $('[data-git-several] [data-file-row] button').click();
+    await settle();
+    expect(repo.centre?.source.kind).toBe('commit');
+  });
 });

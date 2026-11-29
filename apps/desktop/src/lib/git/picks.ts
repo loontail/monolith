@@ -91,6 +91,36 @@ export function severalOf(commits: readonly Commit[], head: string | null, ids: 
   return { run, merges, noneInHead: held === 0, allInHead: held === ids.length };
 }
 
+/** Several commits that are one run of a line: their changes together are one diff. */
+export interface Run {
+  readonly oldest: string;
+  readonly newest: string;
+}
+
+/**
+ * The commits as one run of a line: from the newest of them down its first parents, every one of
+ * them and nothing else, to the oldest (a merge among them brings its own line's changes along, as
+ * its diff does). Null: they are no such run, or the graph has not read them all. Squash's run is
+ * one of these, on HEAD's own line.
+ */
+export function runOf(commits: readonly Commit[], ids: readonly string[]): Run | null {
+  const wanted = new Set(ids);
+  if (wanted.size < 2) return null;
+  const byId = new Map(commits.map((c) => [c.id, c]));
+  // The newest is the one that is no other one's first parent.
+  const below = new Set(ids.map((id) => byId.get(id)?.parents[0]));
+  const tops = ids.filter((id) => !below.has(id));
+  const [newest] = tops;
+  if (newest === undefined || tops.length > 1) return null;
+  let oldest = newest;
+  let found = 0;
+  for (let at = byId.get(newest); at && wanted.has(at.id); at = byId.get(at.parents[0] ?? '')) {
+    oldest = at.id;
+    found++;
+  }
+  return found === wanted.size ? { oldest, newest } : null;
+}
+
 /**
  * The branch whose own line (its first parents from its tip, `most` of them at most) has all of
  * them, the one whose tip is nearest the newest of them; null: none.

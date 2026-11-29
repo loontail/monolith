@@ -16,6 +16,7 @@ const COMMANDS: &[GitCommand] = &[
     ("graph", |f, id| read::graph(&f.rt, &f.open(id)?, &["0".repeat(40)], 0, 10, &mut |_| true).map(drop)),
     ("find", |f, id| read::find(&f.open(id)?, "x").map(drop).map_err(crate::git::git_error)),
     ("commit view", |f, id| read::commit_view(&f.open(id)?, &"0".repeat(40)).map(drop)),
+    ("range view", |f, id| read::range_view(&f.open(id)?, &"0".repeat(40), &"0".repeat(40)).map(drop)),
     ("diff", |f, id| diff(f, id, &DiffSource::Unstaged { path: "src/lib.rs".into(), from: None }).map(drop)),
     ("untracked", |f, id| diff(f, id, &DiffSource::Untracked { path: "src/lib.rs".into() }).map(drop)),
     ("blob", |f, id| read::blob_bytes(&f.rt, &f.view, id, &BlobSide::Head { path: "src/lib.rs".into() }).map(drop)),
@@ -239,6 +240,7 @@ fn credential_files_are_never_staged_shown_or_committed_from_here() {
             DiffSource::Work { path: path.into(), from: None },
             DiffSource::Conflict { path: path.into() },
             DiffSource::Commit { id: f.head(), path: path.into(), from: None },
+            DiffSource::Range { oldest: f.head(), id: f.head(), path: path.into(), from: None },
             DiffSource::Stash { oid: f.head(), path: path.into(), from: None },
         ] {
             let d = diff(&f, &id, &source).unwrap();
@@ -338,6 +340,12 @@ fn paths_and_ids_from_the_webview_are_checked() {
         assert!(read::graph(&f.rt, &o, &[bad.into()], 0, 10, &mut |_| true).is_err(), "{bad:?}");
         let source = DiffSource::Commit { id: bad.into(), path: "src/lib.rs".into(), from: None };
         assert!(diff(&f, &id, &source).is_err(), "{bad:?}");
+        let head = f.head();
+        assert!(read::range_view(&o, bad, &head).is_err() && read::range_view(&o, &head, bad).is_err(), "{bad:?}");
+        for (oldest, newest) in [(bad.to_string(), head.clone()), (head.clone(), bad.to_string())] {
+            let source = DiffSource::Range { oldest, id: newest, path: "src/lib.rs".into(), from: None };
+            assert!(diff(&f, &id, &source).is_err(), "{bad:?}");
+        }
         assert!(read::blame(&f.rt, &f.view, &id, "src/lib.rs", Some(bad)).is_err(), "{bad:?}");
         assert!(read::history(&f.rt, &f.view, &id, "src/lib.rs", Some(bad), 0).is_err(), "{bad:?}");
     }

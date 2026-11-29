@@ -241,6 +241,10 @@ export const git = area(['git.'], {
   'git.several.span': '{newest} – {oldest}',
   'git.several.tooMany': 'The files of more than {n} commits are not shown together',
   'git.several.unread': 'The files of these commits could not be read',
+  'git.several.range':
+    'One run of commits: a file shows what they changed together, from before {oldest} to {newest}.',
+  'git.several.apart':
+    'Not one run of commits: a file shows its change in the newest of them that changed it.',
   'git.several.menu': 'Right-click a selected row: {items}.',
   'git.details.gone': 'This commit is no longer here',
   'git.details.failed': 'The commit could not be read: {reason}',

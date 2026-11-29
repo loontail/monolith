@@ -61,11 +61,14 @@
           { kind: 'blob', side: { kind: 'index', path } },
         ];
       case 'commit':
+      case 'range':
       case 'stash': {
-        const id = source.kind === 'commit' ? source.id : source.oid;
-        const parent = (await git.repo(repoId)?.needCommit(id))?.parents[0]?.id ?? null;
+        const id = source.kind === 'stash' ? source.oid : source.id;
+        // A run's is its oldest commit's parent.
+        const below = source.kind === 'range' ? source.oldest : id;
+        const parent = (await git.repo(repoId)?.needCommit(below))?.parents[0]?.id ?? null;
         const now: BlobSide =
-          source.kind === 'commit' ? { kind: 'commit', id, path } : { kind: 'stash', oid: id, path };
+          source.kind === 'stash' ? { kind: 'stash', oid: id, path } : { kind: 'commit', id, path };
         return [
           parent ? { kind: 'blob', side: { kind: 'commit', id: parent, path: was } } : null,
           { kind: 'blob', side: now },

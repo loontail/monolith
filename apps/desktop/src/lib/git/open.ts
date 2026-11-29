@@ -40,7 +40,8 @@ export function openCentre(
   source: DiffSource,
   mode: CentreMode = 'diff',
 ): void {
-  if (source.kind !== 'commit' && source.kind !== 'stash') repo.select({ kind: 'work' });
+  if (source.kind !== 'commit' && source.kind !== 'range' && source.kind !== 'stash')
+    repo.select({ kind: 'work' });
   repo.open(source, mode);
   openRepo(projectId, repo, true);
 }

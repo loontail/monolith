@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { change } from './fake';
-import { branchOf, extend, filesOf, pickedOf, severalOf, toggle } from './picks';
+import { branchOf, extend, filesOf, pickedOf, runOf, severalOf, toggle } from './picks';
 import type { Selection } from './repo.svelte';
 
 // The graph's order: newest first.
@@ -71,6 +71,18 @@ describe('what several commits are to HEAD', () => {
     expect(of(['x'])).toMatchObject({ allInHead: false, noneInHead: true });
     expect(of(['x', 'd'])).toMatchObject({ allInHead: false, noneInHead: false });
     expect(severalOf(graph, null, ['d'])).toMatchObject({ run: false, noneInHead: true });
+  });
+
+  it('are one run of a line from the newest down its first parents, any line, merges and all', () => {
+    const run = (ids: string[]) => runOf(graph, ids);
+    expect(run(['h', 'g'])).toEqual({ oldest: 'g', newest: 'h' });
+    expect(run(['d', 'e', 'f'])).toEqual({ oldest: 'd', newest: 'f' });
+    expect(run(['h', 'g', 'f', 'e', 'd', 'c'])).toEqual({ oldest: 'c', newest: 'h' });
+    // Not HEAD's line: a side branch down to where it began.
+    expect(run(['s', 'c'])).toEqual({ oldest: 'c', newest: 's' });
+    // A commit left out, a second parent, two lines, one commit, one the graph has not read.
+    for (const apart of [['h', 'f'], ['f', 's'], ['s', 'd'], ['x', 'd', 'c'], ['h'], ['h', 'unknown']])
+      expect(run(apart)).toBeNull();
   });
 
   it('are on the branch whose own line has all of them, its tip nearest', () => {

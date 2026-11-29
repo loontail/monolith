@@ -62,8 +62,14 @@
   let mode = $derived(centre.mode);
   let place = $derived(split(source.path));
   let target = $derived(fileTarget(projectId, repo.view, source.path));
-  /** History of a commit's file starts at that commit. */
-  let rev = $derived(source.kind === 'commit' ? source.id : source.kind === 'stash' ? source.oid : null);
+  /** History of a commit's file starts at that commit; of a run's, at its newest. */
+  let rev = $derived(
+    source.kind === 'commit' || source.kind === 'range'
+      ? source.id
+      : source.kind === 'stash'
+        ? source.oid
+        : null,
+  );
 
   /** The column's width, px; 0 until it was laid out. */
   let width = $state(0);
@@ -93,7 +99,8 @@
   $effect(() => {
     const key = targetKey;
     const at = untrack(() => target);
-    if (!key || !at || (source.kind !== 'commit' && source.kind !== 'stash')) return;
+    if (!key || !at || (source.kind !== 'commit' && source.kind !== 'range' && source.kind !== 'stash'))
+      return;
     let live = true;
     void notInWorkTree([at]).then((gone) => {
       if (live && gone.has(key)) missing = key;
@@ -184,7 +191,12 @@
   </div>
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width} data-git-file={source.path}>
+<div
+  class="flex min-h-0 min-w-0 flex-1 flex-col"
+  bind:clientWidth={width}
+  data-git-file={source.path}
+  data-git-file-source={source.kind}
+>
   {#if source.kind === 'conflict'}
     {#key attempt}
       {#await conflictView()}

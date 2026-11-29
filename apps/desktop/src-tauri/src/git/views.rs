@@ -542,6 +542,17 @@ pub struct CommitView {
     pub refs: Vec<String>,
 }
 
+/// What a run of commits changed together (`DiffSource::Range` shows each file).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RangeView {
+    pub oldest: Oid,
+    pub newest: Oid,
+    /// The newest against the first parent of the oldest.
+    pub files: Vec<ChangeEntry>,
+    pub files_truncated: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
@@ -581,6 +592,9 @@ pub enum DiffSource {
     Untracked { path: String },
     /// A commit against its first parent.
     Commit { id: Oid, path: String, from: Option<String> },
+    /// A run of commits together, its oldest one to `id` along first parents: `id` against the
+    /// first parent of `oldest`.
+    Range { oldest: Oid, id: Oid, path: String, from: Option<String> },
     /// A stash against what it was made on.
     Stash { oid: Oid, path: String, from: Option<String> },
     /// A file in conflict: the work tree against HEAD.

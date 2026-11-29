@@ -27,6 +27,7 @@ import type {
   OpNote,
   OpResult,
   PrList,
+  RangeView,
   RefsView,
   RemovalCheck,
   RemoteView,
@@ -40,6 +41,7 @@ import type {
   WorktreeRef,
 } from '$lib/git/api';
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
+import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
 import { ATLAS, BILLING } from './reference';
@@ -1133,7 +1135,7 @@ class MockGit {
         image: false,
       };
     // A file git lists no change of has none.
-    const local = source.kind !== 'commit' && source.kind !== 'stash';
+    const local = source.kind !== 'commit' && source.kind !== 'range' && source.kind !== 'stash';
     if (local && !entry)
       return {
         path: source.path,
@@ -1865,6 +1867,20 @@ class MockGit {
           refs: [],
         };
         return ok(view);
+      },
+      gitRangeView: async (id, oldest, newest) => {
+        await wait(25);
+        const c = this.find(id)?.content;
+        const byId = new Map((c?.commits ?? []).map((x) => [x.id, x]));
+        if (!c || !byId.has(oldest) || !byId.has(newest)) return refused('gone', 'this commit is not here');
+        // As git compares the newest with the parent of the oldest: what each did, oldest first.
+        const run: Commit[] = [];
+        for (let at = byId.get(newest); at; at = byId.get(at.parents[0] ?? '')) {
+          run.unshift(at);
+          if (at.id === oldest) break;
+        }
+        const files = filesOf(run).map((f) => f.entry);
+        return ok<RangeView>({ oldest, newest, files, filesTruncated: false });
       },
       gitDiff: async (id, source, context) => {
         await wait(20);

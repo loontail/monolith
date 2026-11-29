@@ -993,6 +993,27 @@ export const scenes = {
     await page.keyboard.press('Escape');
     await pause(page, 300);
   }),
+  // One run of a line (HEAD and the commit below it): its files and their diffs are the run's as a
+  // whole, and the pane says so; commits of two lines are each file's newest change, said too.
+  ...Object.fromEntries(
+    [
+      ['range', 'Add a resize test', 'range'],
+      ['apart', 'Stage by hunk in the Git panel', 'commit'],
+    ].map(([shape, other, kind]) => [
+      `git-several-${shape}`,
+      tab('', async (page) => {
+        const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
+        await pick('Clamp terminal resize to the runtime limits').click();
+        await pause(page, 200);
+        await pick(other).click({ modifiers: ['Control'] });
+        const pane = page.locator('[data-git-column] [data-git-several]');
+        await pane.locator(`[data-git-several-diff="${shape}"]`).waitFor();
+        await pane.locator('[data-git-files] [data-file-row] button').first().click();
+        await page.locator(`[data-git-file-source="${kind}"]`).waitFor();
+        await pause(page, 300);
+      }),
+    ]),
+  ),
   // Squash: their messages, oldest first, to change.
   'git-dialog-squash': tab('', async (page) => {
     await row(page, 1).click();

@@ -1049,6 +1049,8 @@ export const commands = {
 	gitFind: (repo: string, text: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_find", { repo, text }, options)),
 	/**  One commit (or stash): its message, people, parents and files. */
 	gitCommitView: (repo: string, id: string, options?: InvokeOptions) => typedError<CommitView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_view", { repo, id }, options)),
+	/**  The files a run of commits changed together: `newest` against the first parent of `oldest`. */
+	gitRangeView: (repo: string, oldest: string, newest: string, options?: InvokeOptions) => typedError<RangeView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_range_view", { repo, oldest, newest }, options)),
 	/**  One file's diff. */
 	gitDiff: (repo: string, source: DiffSource_Deserialize, context: number | null, options?: InvokeOptions) => typedError<FileDiff_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source, context }, options)),
 	/**  A file's bytes on one side (pictures), at most 16 MiB. */
@@ -2774,6 +2776,11 @@ export type DiffSource_Deserialize =
 { kind: "untracked"; path: string } | 
 /**  A commit against its first parent. */
 { kind: "commit"; id: string; path: string; from?: string | null } | 
+/**
+ *  A run of commits together, its oldest one to `id` along first parents: `id` against the
+ *  first parent of `oldest`.
+ */
+{ kind: "range"; oldest: string; id: string; path: string; from?: string | null } | 
 /**  A stash against what it was made on. */
 { kind: "stash"; oid: string; path: string; from?: string | null } | 
 /**  A file in conflict: the work tree against HEAD. */
@@ -2791,6 +2798,11 @@ export type DiffSource_Serialize =
 { kind: "untracked"; path: string } | 
 /**  A commit against its first parent. */
 { kind: "commit"; id: string; path: string; from: string | null } | 
+/**
+ *  A run of commits together, its oldest one to `id` along first parents: `id` against the
+ *  first parent of `oldest`.
+ */
+{ kind: "range"; oldest: string; id: string; path: string; from: string | null } | 
 /**  A stash against what it was made on. */
 { kind: "stash"; oid: string; path: string; from: string | null } | 
 /**  A file in conflict: the work tree against HEAD. */
@@ -7156,6 +7168,27 @@ export type QuitRequested = {
 	/**  Which quit this is (the latest has the highest number). */
 	request: number,
 	sessions: BusySession[],
+};
+
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView = RangeView_Serialize | RangeView_Deserialize;
+
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView_Deserialize = {
+	oldest: string,
+	newest: string,
+	/**  The newest against the first parent of the oldest. */
+	files: ChangeEntry_Deserialize[],
+	filesTruncated: boolean,
+};
+
+/**  What a run of commits changed together (`DiffSource::Range` shows each file). */
+export type RangeView_Serialize = {
+	oldest: string,
+	newest: string,
+	/**  The newest against the first parent of the oldest. */
+	files: ChangeEntry_Serialize[],
+	filesTruncated: boolean,
 };
 
 export type RefsView = RefsView_Serialize | RefsView_Deserialize;

@@ -133,7 +133,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - Hosts and profiles: `crates/monolith-hosts` (`client`, `user`, `pulls`, `create`, `avatars`); `app/git_profiles/` (`GitIdentities`, assign, hosts, signin, keys, `stand_ins`).
 - UI: `ui/git/` (`index.ts` builds `git`, `gitOps`, `gitDialogs`), `ui/git-profiles/`, `ui/components/git/`.
 - What runs and how it ended: `ui/git/strip.ts` (`stripOf`; `RepoState.strip`, and `card` with `done` for `DONE_MS`), words `runText`/`doneText` (`ui/git/words.ts`), drawn by `OpStatus.svelte`: the Git tab's `StatusCard` in the graph's corner, the panel's `Notice`.
-- The commit column (`CommitColumn.svelte`): `CommitDetails` (the names at it as the graph's pills, Co-author(s), trailers left out of the body by `ui/git/trailers.ts`), `CommitsSummary` (`branchOf`, `filesOf` in `ui/git/picks.ts`), their files `CommitFiles` as `FileList` or `ChangeTree` (`treeLines`, `ui/git/fileTree.ts`), List or Tree kept as `tree` in `GitStorage` (`setFilesTree`).
+- The commit column (`CommitColumn.svelte`): `CommitDetails` (the names at it as the graph's pills, Co-author(s), trailers left out of the body by `ui/git/trailers.ts`), `CommitsSummary` (`branchOf`, `filesOf`, `runOf` in `ui/git/picks.ts`; one run of a line is read whole by `git_range_view` and diffed as `DiffSource::Range`), their files `CommitFiles` as `FileList` or `ChangeTree` (`treeLines`, `ui/git/fileTree.ts`), List or Tree kept as `tree` in `GitStorage` (`setFilesTree`).
 
 ## Browser
 

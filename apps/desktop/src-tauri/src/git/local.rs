@@ -444,6 +444,7 @@ fn source(source: &DiffSource) -> Source<'_> {
         DiffSource::Staged { path, from } => Source::Staged { path, from: from.as_deref() },
         DiffSource::Untracked { path } => Source::Untracked { path },
         DiffSource::Commit { id, path, from } => Source::Commit { id, path, from: from.as_deref() },
+        DiffSource::Range { oldest, id, path, from } => Source::Range { oldest, id, path, from: from.as_deref() },
         DiffSource::Stash { oid, path, from } => Source::Stash { oid, path, from: from.as_deref() },
         DiffSource::Conflict { path } => Source::Conflict { path },
     }

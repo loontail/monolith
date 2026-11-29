@@ -42,6 +42,9 @@ pub enum Source<'a> {
     Untracked { path: &'a str },
     /// A commit against its first parent.
     Commit { id: &'a str, path: &'a str, from: Option<&'a str> },
+    /// A run of commits together: `id` against the first parent of `oldest` (nothing, where
+    /// `oldest` has no parent here).
+    Range { oldest: &'a str, id: &'a str, path: &'a str, from: Option<&'a str> },
     /// A stash against what it was made on.
     Stash { oid: &'a str, path: &'a str, from: Option<&'a str> },
     /// A file in conflict: the work tree against HEAD.
@@ -56,6 +59,7 @@ impl<'a> Source<'a> {
             | Source::Staged { path, .. }
             | Source::Untracked { path }
             | Source::Commit { path, .. }
+            | Source::Range { path, .. }
             | Source::Stash { path, .. }
             | Source::Conflict { path } => path,
         }
@@ -67,6 +71,7 @@ impl<'a> Source<'a> {
             | Source::Unstaged { from, .. }
             | Source::Staged { from, .. }
             | Source::Commit { from, .. }
+            | Source::Range { from, .. }
             | Source::Stash { from, .. } => *from,
             Source::Untracked { .. } | Source::Conflict { .. } => None,
         }
@@ -612,6 +617,13 @@ impl Git {
                     None => run(&["diff-tree", "-r", "-p", "--no-commit-id", "--root"], &[id]),
                 }
             }
+            Source::Range { oldest, id, .. } => {
+                if !is_commit_id(oldest) || !is_commit_id(id) {
+                    return Err(GitError::Invalid("not a commit id".into()));
+                }
+                let base = self.base_of(top, oldest)?;
+                run(&["diff-tree", "-r", "-p", "--no-commit-id"], &[&base, id])
+            }
             Source::Stash { oid, .. } => {
                 if !is_commit_id(oid) {
                     return Err(GitError::Invalid("not a stash".into()));
@@ -676,6 +688,26 @@ impl Git {
         let spec = format!("{id}^{n}^{{commit}}");
         let out = self.run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", &spec], Kind::Read)?;
         Ok(out.success().then(|| out.text()).filter(|p| is_commit_id(p)))
+    }
+
+    /// What a run of commits from `oldest` is compared with: its first parent, or the empty tree
+    /// where it has none here (the first commit, or a shallow clone's last).
+    pub(crate) fn base_of(&self, dir: &Path, oldest: &str) -> Result<String, GitError> {
+        match self.parent(dir, oldest, 1)? {
+            Some(parent) => Ok(parent),
+            None => self.empty_tree(dir),
+        }
+    }
+
+    /// The id of the tree with nothing in it, in the repository's own hash.
+    fn empty_tree(&self, dir: &Path) -> Result<String, GitError> {
+        let spec = self.read_spec(dir, &["hash-object", "-t", "tree", "--stdin"]).stdin(Vec::new());
+        let id = self.execute(spec)?.ok()?.text();
+        if is_commit_id(&id) {
+            Ok(id)
+        } else {
+            Err(GitError::Parse { command: "hash-object".into(), detail: "not an object id".into() })
+        }
     }
 
     /// The sizes of a binary file's sides.
@@ -981,6 +1013,64 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
         assert!(r.git.diff(&c, &Source::Commit { id: "HEAD", path: "f.txt", from: None }, 3).is_err());
         assert!(r.git.diff(&c, &Source::Stash { oid: "stash@{0}", path: "f.txt", from: None }, 3).is_err());
         assert_eq!(r.diff(Source::Untracked { path: "gone.txt" }).what, What::Empty);
+    }
+
+    #[test]
+    fn a_run_of_commits_is_one_diff_from_the_parent_of_its_oldest() {
+        let Some(r) = repo() else { return };
+        let root = head(&r.git, &r.dir);
+        r.write("f.txt", b"a\nb\nc\n");
+        commit_all(&r.git, &r.dir, "f");
+        let base = head(&r.git, &r.dir);
+        let mut run = Vec::new();
+        // Changed, changed back and changed again; a file added then taken away; one renamed.
+        for (text, step) in [(&b"a\nB\nc\n"[..], "one"), (b"a\nb\nc\n", "two"), (b"A\nb\nc\n", "three")] {
+            r.write("f.txt", text);
+            if step == "one" {
+                r.write("gone.txt", b"for a while\n");
+                std::fs::rename(r.dir.join("README.md"), r.dir.join("READ.md")).unwrap();
+            }
+            if step == "two" {
+                std::fs::remove_file(r.dir.join("gone.txt")).unwrap();
+            }
+            commit_all(&r.git, &r.dir, step);
+            run.push(head(&r.git, &r.dir));
+        }
+        let (oldest, newest) = (run[0].as_str(), run[2].as_str());
+        let range = |path, from| r.diff(Source::Range { oldest, id: newest, path, from });
+        assert_eq!(shown(&range("f.txt", None)), ["-1:_ a", "+_:1 A", " 2:2 b", " 3:3 c"]);
+        let all = r.git.diff(
+            &r.git.checkout(&r.dir).unwrap(),
+            &Source::Range { oldest, id: newest, path: "f.txt", from: None },
+            3,
+        );
+        assert_eq!(all.unwrap().rev, range("f.txt", None).rev);
+        assert_eq!(range("gone.txt", None).what, What::Empty);
+        let moved = range("READ.md", Some("README.md"));
+        assert_eq!((moved.what, moved.from.as_deref()), (What::Empty, Some("README.md")));
+        // The files of the run together, as git counts them.
+        let (files, cut) = r.git.range_read(&r.dir, oldest, newest).unwrap();
+        let listed: Vec<(String, char, Option<u32>)> =
+            files.iter().map(|f| (f.path.clone(), f.letter, f.added)).collect();
+        assert_eq!(listed, [("READ.md".to_string(), 'R', Some(0)), ("f.txt".to_string(), 'M', Some(1))]);
+        assert_eq!((files[0].from.as_deref(), cut), (Some("README.md"), false));
+        // One commit is a run of one: its own diff.
+        let one = Source::Range { oldest: &run[1], id: &run[1], path: "f.txt", from: None };
+        let own = Source::Commit { id: &run[1], path: "f.txt", from: None };
+        assert_eq!(r.diff(one), r.diff(own));
+        assert_eq!(r.git.range_read(&r.dir, &base, &base).unwrap().0.len(), 1);
+        // From the first commit everything is added.
+        let whole = r.diff(Source::Range { oldest: &root, id: newest, path: "f.txt", from: None });
+        assert_eq!(shown(&whole), ["+_:1 A", "+_:2 b", "+_:3 c"]);
+        let (files, _) = r.git.range_read(&r.dir, &root, newest).unwrap();
+        assert!(files.iter().all(|f| f.letter == 'A') && files.iter().any(|f| f.path == "src/lib.rs"));
+        // Ids only, never a name or a range git would read.
+        let c = r.git.checkout(&r.dir).unwrap();
+        for (oldest, id) in [("HEAD~2", newest), (oldest, "HEAD"), ("--all", newest)] {
+            let refused = r.git.diff(&c, &Source::Range { oldest, id, path: "f.txt", from: None }, 3).unwrap_err();
+            assert!(matches!(refused, GitError::Invalid(_)), "{oldest} {id}: {refused}");
+            assert!(matches!(r.git.range_read(&r.dir, oldest, id), Err(GitError::Invalid(_))));
+        }
     }
 
     #[test]

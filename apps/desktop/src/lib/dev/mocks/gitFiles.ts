@@ -338,7 +338,8 @@ export class MockFiles {
     if (path.endsWith('.bin'))
       return plainDiff(path, { what: 'binary', rev: 'bin', oldSize: 4096, newSize: 4100 });
     if (path.endsWith('.credentials.json')) return plainDiff(path, { what: 'protected' });
-    if (source.kind === 'commit' || source.kind === 'stash') return this.#small(path, `${source.kind}`);
+    if (source.kind === 'commit' || source.kind === 'range' || source.kind === 'stash')
+      return this.#small(path, `${source.kind}`);
     const model = this.#model(repo, path);
     if (!model) return this.#small(path, 'work');
     const [from, to] = sidesOf(source);

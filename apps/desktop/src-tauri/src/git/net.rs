@@ -494,6 +494,9 @@ fn objects_of(source: &DiffSource) -> Vec<String> {
         DiffSource::Commit { id, path, from } => {
             vec![at(id, path), format!("{id}^:{}", from.as_deref().unwrap_or(path))]
         }
+        DiffSource::Range { oldest, id, path, from } => {
+            vec![at(id, path), format!("{oldest}^:{}", from.as_deref().unwrap_or(path))]
+        }
         DiffSource::Stash { oid, path, from } => {
             vec![at(oid, path), format!("{oid}^:{}", from.as_deref().unwrap_or(path))]
         }
@@ -700,6 +703,9 @@ mod tests {
         let id = "a".repeat(40);
         let commit = DiffSource::Commit { id: id.clone(), path: "b.txt".into(), from: Some("a.txt".into()) };
         assert_eq!(objects_of(&commit), [format!("{id}:b.txt"), format!("{id}^:a.txt")]);
+        let old = "b".repeat(40);
+        let range = DiffSource::Range { oldest: old.clone(), id: id.clone(), path: "b.txt".into(), from: None };
+        assert_eq!(objects_of(&range), [format!("{id}:b.txt"), format!("{old}^:b.txt")]);
         let staged = DiffSource::Staged { path: "x".into(), from: None };
         assert_eq!(objects_of(&staged), [":x", "HEAD:x"]);
         assert!(objects_of(&DiffSource::Untracked { path: "x".into() }).is_empty());

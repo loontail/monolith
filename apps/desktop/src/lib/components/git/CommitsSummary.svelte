@@ -1,14 +1,16 @@
 <script lang="ts">
   // Several commits selected: how many, the branch they are on, who wrote them and when; each of them
   // as the graph has it, newest first, a row showing that commit alone; their files together, as a
-  // list or a tree, a file's diff the newest of them that changed it; and what their menu offers.
+  // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
+  // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
+  // in the newest of them that changed it, and the pane says so.
   import { CardList, EmptyState, fullText, PanelBody, Pressable, Skeleton, Tip } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
   import { entryKey } from '$lib/git/changes';
   import { minute } from '$lib/git/minute.svelte';
-  import { branchOf, filesOf, severalOf } from '$lib/git/picks';
+  import { branchOf, filesOf, runOf, severalOf } from '$lib/git/picks';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
@@ -54,19 +56,27 @@
 
   // ---- Their files ----
 
+  /** One run of a line: its files are git's diff of it as a whole. */
+  let run = $derived(runOf(repo.graph.commits, ids));
+  let range = $derived(run ? repo.rangeOf(run.oldest, run.newest) : null);
   $effect(() => {
-    if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
+    if (run) repo.readRange(run.oldest, run.newest);
+    else if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
   });
-  let views = $derived(ids.length > MOST ? null : ids.map((id) => repo.commitOf(id)?.view ?? null));
+  let views = $derived(
+    run !== null || ids.length > MOST ? null : ids.map((id) => repo.commitOf(id)?.view ?? null),
+  );
   let read = $derived(
     views !== null && views.every((v): v is CommitView => v !== null) ? (views as CommitView[]) : null,
   );
-  let failed = $derived(ids.some((id) => repo.commitOf(id)?.error));
+  let failed = $derived(run ? Boolean(range?.error) : ids.some((id) => repo.commitOf(id)?.error));
   let touched = $derived(read ? filesOf([...read].reverse()) : []);
   let byKey = $derived(new Map(touched.map((f) => [entryKey(f.entry), f])));
-  let files = $derived(touched.map((f) => f.entry));
-  let truncated = $derived(read?.some((v) => v.filesTruncated) ?? false);
+  let files = $derived(range?.view?.files ?? touched.map((f) => f.entry));
+  let truncated = $derived(range?.view?.filesTruncated ?? read?.some((v) => v.filesTruncated) ?? false);
+  let shown = $derived(run ? Boolean(range?.view) : read !== null);
   const source = (e: ChangeEntry): DiffSource => {
+    if (run) return { kind: 'range', oldest: run.oldest, id: run.newest, path: e.path, from: e.from };
     const f = byKey.get(entryKey(e));
     return {
       kind: 'commit',
@@ -75,6 +85,12 @@
       from: f?.own.from ?? e.from,
     };
   };
+  /** Which diff a file shows, in words. */
+  let diffWords = $derived(
+    run
+      ? t('git.several.range', { oldest: run.oldest.slice(0, 7), newest: run.newest.slice(0, 7) })
+      : t('git.several.apart'),
+  );
 
   /** After a moment what is still on its way has its place. */
   let late = $state(false);
@@ -145,9 +161,10 @@
       </Pressable>
     {/each}
   </CardList>
-  {#if read}
-    <CommitFiles {projectId} {repo} {files} {truncated} {source} commit={null} />
-  {:else if views === null}
+  {#if shown}
+    <CommitFiles {projectId} {repo} {files} {truncated} {source} commit={run?.newest ?? null} />
+    <p class="text-label text-faint" data-git-several-diff={run ? 'range' : 'apart'}>{diffWords}</p>
+  {:else if run === null && views === null}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.tooMany', { n: MOST })} />
     </CardList>
