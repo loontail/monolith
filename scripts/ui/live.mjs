@@ -493,8 +493,8 @@ export const scenes = {
   'live-chips-stored': async (page) => {
     await openLatestChat(page);
     const chips = await page
-      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [data-chip="ultracode"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? `Ultracode: ${e.ariaPressed}`));
+      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
     console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
 

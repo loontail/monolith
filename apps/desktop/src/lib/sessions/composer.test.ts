@@ -25,7 +25,6 @@ import ComposerNotice from '$lib/components/chat/dock/ComposerNotice.svelte';
 import ModelMenu from '$lib/components/composer/ModelMenu.svelte';
 import PermissionMenu from '$lib/components/composer/PermissionMenu.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
-import UltracodeToggle from '$lib/components/composer/UltracodeToggle.svelte';
 import { sessions as appSessions } from '$lib/stores';
 import { chipView, effortMarks } from '$lib/stores/options.svelte';
 import { chatCommands, LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
@@ -253,48 +252,63 @@ describe('Ultracode where the running model does not have it', () => {
     await store.applySettings('s1', { effort: null, ultracode: true });
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: true });
     const xhigh = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'high', 'xhigh'] });
-    /** The Ultracode switch's button as the view draws it. */
-    const toggle = (view = chipView(s)) => {
-      const markup = show(UltracodeToggle, {
-        model: xhigh,
+    /** The model plate's name as the view draws it, Ultracode's row under its menu. */
+    const plate = (view = chipView(s)) => {
+      const markup = show(ModelMenu, {
+        catalog: [xhigh],
+        model: 'opus',
         effort: view.effort,
         ultracode: view.ultracode,
         effective: s.effective,
         onpick: () => {},
+        onpickEffort: () => {},
+        onpickUltracode: () => {},
+        onretry: () => {},
       });
-      return /<button[^>]*data-chip="ultracode"[^>]*>/u.exec(markup)?.[0] ?? '';
+      return /<button[^>]*data-chip="model"[^>]*>/u.exec(markup)?.[0] ?? '';
     };
-    // Picked, and the running model does not have it: off, and why; a click takes the pick back.
-    expect(toggle()).toContain('aria-pressed="false"');
-    expect(toggle()).toContain(`aria-description="${en['effort.ultracode.held']}"`);
-    expect(toggle()).not.toContain('data-why=""');
+    // Picked, and the running model does not have it: the plate does not name it (its row in the
+    // menu says why, and a click there takes the pick back).
+    expect(plate()).toContain('aria-label="Model: Opus 5.5"');
     // Another model: not known until the CLI says it; then it is on.
     emit([ev('modelChanged', { model: 'opus', applied: 'now' })]);
     expect(chipView(s).ultracodeOff).toBe(false);
     emit([ev('settingsReported', { effort: 'high', ultracode: true, ultracodeAvailable: true })]);
     expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: false });
-    expect(toggle()).toContain('aria-pressed="true"');
-    expect(toggle()).not.toContain('data-why=""');
+    expect(plate()).toContain('aria-label="Model: Opus 5.5 · Ultracode"');
     // A stopped chat shows the pick only.
     s.running = false;
     emit([ev('settingsReported', { effort: null, ultracode: false, ultracodeAvailable: false })]);
     expect(chipView(s).ultracodeOff).toBe(false);
   });
 
-  it('is a switch of its own; a model without Extra high, or not known yet, has none', () => {
+  it('is named on the model plate only where the model has it', () => {
     const xhigh = row('opus', { displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'high', 'xhigh'] });
-    const markup = show(UltracodeToggle, { model: xhigh, effort: 'low', ultracode: false, onpick: () => {} });
-    expect(text(markup)).toBe('Ultracode');
-    expect(markup).toContain(`aria-description="${en['effort.ultracode.hint']}"`);
     const haiku = row('haiku', {
       displayName: 'Haiku 5.5',
       supportedEffortLevels: ['low', 'medium', 'high'],
     });
-    const off = show(UltracodeToggle, { model: haiku, effort: 'low', ultracode: false, onpick: () => {} });
-    expect(off).toContain(`aria-description="${en['effort.ultracode.off']}"`);
-    // Before the catalog is read it waits for it.
-    const unknown = show(UltracodeToggle, { model: null, effort: null, ultracode: false, onpick: () => {} });
-    expect(unknown).toContain(`aria-description="${en['effort.ultracode.unknown']}"`);
+    const named = (catalog: ModelInfo[], model: string | null, ultracode = true, takes = true) => {
+      const markup = show(ModelMenu, {
+        catalog,
+        model,
+        effort: 'low',
+        ultracode,
+        onpick: () => {},
+        onpickEffort: () => {},
+        onpickUltracode: takes ? () => {} : undefined,
+        onretry: () => {},
+      });
+      const button = /<button[^>]*data-chip="model"[^>]*>/u.exec(markup)?.[0] ?? '';
+      return /aria-label="([^"]*)"/u.exec(button)?.[1] ?? '';
+    };
+    expect(named([xhigh], 'opus')).toBe('Model: Opus 5.5 · Low · Ultracode');
+    expect(named([xhigh], 'opus', false)).toBe('Model: Opus 5.5 · Low');
+    expect(named([haiku], 'haiku')).toBe('Model: Haiku 5.5 · Low');
+    // Before the catalog is read it is not known: not named either.
+    expect(named([], null)).toBe('Model: Default model');
+    // A plate whose menu has no Ultracode never names it.
+    expect(named([xhigh], 'opus', true, false)).toBe('Model: Opus 5.5 · Low');
   });
 });
 

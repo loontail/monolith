@@ -1,4 +1,5 @@
-// English UI strings for the composer and its model and effort, permission and Ultracode plates.
+// English UI strings for the composer: its plate of the model with its effort and Ultracode, its
+// permission plate, and its context figure.
 
 import { area } from './area';
 
@@ -59,7 +60,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'model.chip': 'Model: {model}',
   'model.default': 'Default model',
   'model.isDefault': 'Default',
-  'model.effortUpTo': 'effort up to {level}',
+  'model.effortUpTo': 'up to {level}',
   'model.credits': 'Uses credits',
   'model.credits.title': 'Use {model}?',
   'model.credits.text': 'It is billed to usage credits.',
@@ -105,7 +106,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'effort.ultracode': 'Ultracode',
   'effort.ultracode.short': 'Ultra',
   'effort.ultracode.hint': 'Plans big tasks as workflows',
-  'effort.ultracode.tip': 'Ultracode: plans big tasks as workflows',
+  'effort.ultracode.needs': 'needs {level}',
   'effort.ultracode.off': 'Not available for this model',
   'effort.ultracode.unknown': 'Known once the models are read',
   'effort.ultracode.held': 'Picked, but not available for this model. Click to take the pick back',

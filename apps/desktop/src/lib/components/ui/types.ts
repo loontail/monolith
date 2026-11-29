@@ -224,17 +224,18 @@ export interface ChipToggleProps extends RootButton {
   onchange?: (pressed: boolean) => void;
 }
 
-export interface PlateProps extends Omit<PressableProps, 'inset' | 'title'> {
-  /** After the name and a dot, quieter: the model's effort level ("Opus 5.5 · Medium"). */
-  detail?: string;
+export interface PlateProps extends Omit<PressableProps, 'inset' | 'title' | 'pressed'> {
+  /**
+   * After the name, each after a dot, quieter: the model's effort level and Ultracode
+   * ("Opus 5.5 · Extra high · Ultracode").
+   */
+  detail?: string | readonly string[];
   /** A dot after the words: the change applies with the next message (the caller's tooltip says so). */
   later?: boolean;
   /** `attention`: a setting that never asks (Bypass). */
   tone?: 'attention';
   /** It opens a menu. */
   chevron?: boolean;
-  /** A switch (with `pressed`) that is picked on but cannot be on here: its ring holds a dot. */
-  held?: boolean;
   /** Bound: its words show less than they hold (the caller's tooltip says them). */
   cut?: boolean;
 }

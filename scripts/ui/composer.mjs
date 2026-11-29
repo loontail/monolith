@@ -1,8 +1,8 @@
 // Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
 // the composer of its chats, the field and the row of plates under it, each picker and its states
-// (the effort under the models, Ultracode), the `/` and `@` lists with and without matches, files,
-// the queue, the checklist, the context figure, Stop and "Stop now", the notices and the bars, narrow
-// places.
+// (the effort and Ultracode under the models, in the one menu of the model plate), the `/` and `@`
+// lists with and without matches, files, the queue, the checklist, the context figure and its card,
+// Stop and "Stop now", the notices and the bars, narrow places.
 
 import {
   attachImage,
@@ -16,6 +16,7 @@ import {
   ref,
   same,
   startFromHome,
+  toggleUltracode,
   typeInComposer,
 } from './lib.mjs';
 import { checkComposer } from './sizes.mjs';
@@ -38,7 +39,6 @@ const NEW = {
   'start-plate': { h: 26, text: true },
   'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
   'the mode plate': { at: `${IN_NEW} [data-chip="mode"]`, w: 84.8, h: 28, radius: 8, text: true },
-  'the Ultracode switch': { at: `${IN_NEW} [data-chip="ultracode"]`, w: 90.4, h: 28, radius: 8, text: true },
 };
 /** A chat's composer of 700: its field of one line, 48 high, and the row of plates 6 under it. */
 const CHAT = { ...SEND, 'composer-field': { w: 700, h: 48.25, radius: 14 }, composer: { w: 700, h: 82.25 } };
@@ -90,21 +90,19 @@ const litLevel = (page, resting = null) =>
 /** A chat beside a page: its composer is narrower than the window's half. */
 const SPLIT = 'ref,open:done,tabs:git=atlas+browser=localhost:5173,split';
 
+/** A plate's words; its dots stand apart by the plate's gap. */
+const plateWords = (text) => text?.replace(/\s*·\s*/gu, ' · ').replace(/\s+/gu, ' ').trim() ?? null;
+
 /** The composer on screen: its width, and what its plates show and their tooltips say. */
 const narrowRow = (page) =>
   page.evaluate(() => {
     const seen = (at) => [...document.querySelectorAll(at)].find((el) => el.offsetParent !== null);
-    const words = (el) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const words = (el) => el?.textContent?.replace(/\s*·\s*/gu, ' · ').replace(/\s+/gu, ' ').trim() ?? null;
     const model = seen('[data-chip="model"]');
-    const ultracode = seen('[data-chip="ultracode"]');
-    const name = [...(ultracode?.querySelectorAll('span') ?? [])].find((el) => el.textContent?.trim());
     return {
       width: Math.round(seen('[data-measure="composer"]')?.getBoundingClientRect().width ?? 0),
       model: words(model),
       modelTip: model?.getAttribute('data-tip') ?? null,
-      ultracode: name && getComputedStyle(name).position !== 'absolute' ? words(name) : null,
-      ring: name ? getComputedStyle(name).position === 'absolute' : null,
-      ultracodeTip: ultracode?.getAttribute('data-tip') ?? null,
       context: words(seen('[data-context-meter]')),
     };
   });
@@ -122,6 +120,7 @@ const menuBoxes = (page, within) =>
     return {
       menu: box(document.querySelector('[role="menu"][data-state="open"]')),
       hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
+      ultracode: box(document.querySelector('[role="menu"][data-state="open"] [role="menuitemcheckbox"]')),
       plate: box(plate),
       field: box(field),
     };
@@ -177,6 +176,10 @@ export const scenes = {
     const rest = await restingLevel(page);
     await page.keyboard.press('End');
     await page.keyboard.press('Home');
+    // Up from the first model wraps to the last row, Ultracode; Up again comes into the switch.
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 200);
+    same('the last row', await page.evaluate(() => document.activeElement?.getAttribute('role')), 'menuitemcheckbox');
     await page.keyboard.press('ArrowUp');
     await pause(page, 300);
     same('Up comes in on', await litLevel(page, rest), { name: 'Medium', lit: true, ring: false });
@@ -203,32 +206,42 @@ export const scenes = {
     await pause(page, 600);
     await openChip(page, 'Model');
     await pause(page, 300);
-    const { menu, hint, field } = await menuBoxes(page, '');
+    const { menu, hint, ultracode, field } = await menuBoxes(page, '');
     same('the line under the switch is in the menu', hint.bottom <= menu.bottom + 0.5, true);
+    same('Ultracode is in the menu', ultracode.bottom <= menu.bottom + 0.5, true);
     same('the menu is over the field', menu.bottom <= field.top, true);
   }),
-  // Picked on, then a model without it: the switch holds a dot in its ring and says why.
+  // Picked on, then a model without it: the plate does not name it, and in the menu its switch holds
+  // a dot and says why; a click there takes the pick back.
   'composer-ultracode-held': checked('composer-ultracode-held', 'demo,open:m1', async (page) => {
     await pause(page, 700);
-    await page.locator('[data-chip="ultracode"]').click();
+    await toggleUltracode(page);
     await pause(page, 500);
     await pickChip(page, 'Model', /^Haiku/);
     await pause(page, 500);
-    const plate = page.locator('[data-chip="ultracode"]');
-    same('Ultracode', await plate.getAttribute('aria-pressed'), 'false');
-    same('its ring', await plate.locator('.held').count(), 1);
-    await plate.hover();
+    const plate = page.locator('[data-chip="model"]');
+    same('the plate', (await plate.getAttribute('aria-label'))?.includes('Ultracode'), false);
+    await openChip(page, 'Model');
+    const row = page.getByRole('menuitemcheckbox', { name: /^Ultracode/u });
+    same('Ultracode', await row.getAttribute('aria-checked'), 'false');
+    same('its switch', await row.locator('[data-switch-mark]').getAttribute('data-switch-mark'), 'held');
+    await row.hover();
     await pause(page, 900);
   }),
-  // While the chat waits, Ultracode and then a level: each plate whose value changed has its dot.
+  // While the chat waits, Ultracode and then a level: the plate has the dot of the next message.
   'composer-ultracode-later': checked('composer-ultracode-later', 'demo,open:m3', async (page) => {
     await pause(page, 700);
-    const dot = (chip) => page.locator(`[data-chip="${chip}"] .later`).count();
-    await page.locator('[data-chip="ultracode"]').click();
+    const dot = () => page.locator('[data-chip="model"] .later').count();
+    await toggleUltracode(page);
     await pause(page, 500);
-    same('the dots after Ultracode', [await dot('model'), await dot('ultracode')], [0, 1]);
+    same('the dot after Ultracode', await dot(), 1);
+    same(
+      'the plate',
+      plateWords(await page.locator('[data-chip="model"]').textContent())?.endsWith('· Ultracode'),
+      true,
+    );
     await pickChip(page, 'Model', /^High$/u);
-    same('the dots after a level', [await dot('model'), await dot('ultracode')], [1, 1]);
+    same('the dot after a level', await dot(), 1);
     await page.mouse.move(0, 0);
     await pause(page, 300);
   }),
@@ -237,19 +250,28 @@ export const scenes = {
     await pause(page, 700);
     await pickChip(page, 'Model', /^High$/u);
     const plate = page.locator('[data-chip="model"]');
-    same('the plate', (await plate.textContent())?.replace(/\s+/gu, ' ').trim(), 'Opus 5.5 · High');
+    same('the plate', plateWords(await plate.textContent()), 'Opus 5.5 · High');
     await plate.hover();
     await pause(page, 900);
   }),
-  // Ultracode, a switch of its own: on, its ring is filled; the level stays.
+  // Ultracode, switched on in the model plate's menu: the plate names it after the level, which stays.
   'composer-ultracode-on': checked('composer-ultracode-on', 'demo,open:m1', async (page) => {
     await pause(page, 700);
-    const plate = page.locator('[data-chip="ultracode"]');
-    await plate.click();
+    await toggleUltracode(page);
     await pause(page, 500);
-    same('Ultracode', await plate.getAttribute('aria-pressed'), 'true');
+    same('the plate', plateWords(await page.locator('[data-chip="model"]').textContent()), 'Opus 5.5 · Ultracode');
     await page.mouse.move(0, 0);
     await pause(page, 300);
+  }),
+  // And its menu: the switch on, under the effort.
+  'composer-ultracode-menu': checked('composer-ultracode-menu', 'demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await toggleUltracode(page);
+    await pause(page, 500);
+    await openChip(page, 'Model');
+    const row = page.getByRole('menuitemcheckbox', { name: /^Ultracode/u });
+    same('Ultracode', await row.getAttribute('aria-checked'), 'true');
+    same('its switch', await row.locator('[data-switch-mark]').getAttribute('data-switch-mark'), 'on');
   }),
   'composer-model-loading': mock('demo,no-catalog,open:m1', (page) => openChip(page, 'Model')),
   'composer-mode-policy': mock('policy,open:m1', (page) => openChip(page, 'Permission mode')),
@@ -302,9 +324,14 @@ export const scenes = {
     same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
   }),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
-  'new-ultracode': mock(NEW_CHAT, async (page) => {
-    await page.locator(`${IN_NEW} [data-chip="ultracode"]`).click();
+  'new-ultracode': checked('new-ultracode', NEW_CHAT, async (page) => {
+    await toggleUltracode(page, IN_NEW);
     await pause(page, 400);
+    same(
+      'the plate',
+      (await page.locator(`${IN_NEW} [data-chip="model"]`).getAttribute('aria-label'))?.endsWith('· Ultracode'),
+      true,
+    );
   }),
   'new-account-menu': mock(NEW_CHAT, async (page) => {
     await page.locator('[data-draft-account]').click();
@@ -406,7 +433,7 @@ export const scenes = {
     await pause(page, 900);
     await chatBox(page).click();
     await page.keyboard.type('And keep the last size when the host restarts');
-    await page.locator('[data-chip="ultracode"]').click();
+    await toggleUltracode(page);
     await pause(page, 500);
     const meter = page.locator('[data-context-meter]');
     same('the context figure', await meter.getAttribute('data-context-meter'), 'low');
@@ -669,24 +696,30 @@ export const scenes = {
     same('the composer is wider than the first step', row.width >= 480, true);
     same('the model plate', row.model, 'Opus 5.5 · Medium');
   }),
-  // The row gives way in steps as the composer narrows: under 480 the model plate drops "· Medium"
-  // (its tooltip has it), under 420 Ultracode says its short name (its tooltip the whole), under 380
-  // the context figure its share. Beside a page, in windows of 1440 and 1360.
+  // The row gives way in steps as the composer narrows: under 480 the model plate drops "· Medium",
+  // under 420 it says Ultracode short ("Ultra"; its tooltip has the whole), under 380 the context
+  // figure its share. Beside a page, in windows of 1440 and 1360, with Ultracode on.
   'composer-narrow-level': checked('composer-narrow-level', SPLIT, async (page, tools) => {
     await tools.resize(1440, 900);
     await pause(page, 1200);
-    const row = await narrowRow(page);
+    let row = await narrowRow(page);
     same('the composer is between the steps', row.width > 420 && row.width < 480, true);
     same('the model plate', [row.model, row.modelTip], ['Opus 5.5', 'Opus 5.5 · Medium']);
-    same('Ultracode', [row.ultracode, row.ring], ['Ultracode', false]);
+    await toggleUltracode(page);
+    await page.mouse.move(0, 0);
+    await pause(page, 500);
+    row = await narrowRow(page);
+    same('with Ultracode', [row.model, row.modelTip], ['Opus 5.5 · Ultracode', 'Opus 5.5 · Medium · Ultracode']);
   }),
-  'composer-narrow-ring': checked('composer-narrow-ring', SPLIT, async (page, tools) => {
+  'composer-narrow-ultra': checked('composer-narrow-ultra', SPLIT, async (page, tools) => {
     await tools.resize(1360, 900);
     await pause(page, 1200);
+    await toggleUltracode(page);
+    await page.mouse.move(0, 0);
+    await pause(page, 500);
     const row = await narrowRow(page);
     same('the composer is between the steps', row.width > 380 && row.width < 420, true);
-    same('the model plate', [row.model, row.modelTip], ['Opus 5.5', 'Opus 5.5 · Medium']);
-    same('Ultracode', [row.ultracode, row.ring, row.ultracodeTip], ['Ultra', false, 'Ultracode: plans big tasks as workflows']);
+    same('the model plate', [row.model, row.modelTip], ['Opus 5.5 · Ultra', 'Opus 5.5 · Medium · Ultracode']);
     same('the context figure', row.context, '42k / 200k');
     same('what leaves the composer', await checkComposer(page), []);
   }),
