@@ -1646,7 +1646,7 @@ export type ArchiveEvent =
 /**  The id that stops it. */
 { kind: "started"; op: number } | { kind: "progress"; 
 /**  Files done of all; bytes done of all (unpacked, as declared). */
-done: number; total: number; bytes: number; total_bytes: number; 
+done: number; total: number; bytes: number; totalBytes: number; 
 /**  The file being written now, as shown. */
 name: string };
 

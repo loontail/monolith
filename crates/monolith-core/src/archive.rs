@@ -144,7 +144,7 @@ pub enum ArchiveRun {
 /// An operation's progress, streamed while it runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ArchiveEvent {
     /// The id that stops it.
     Started { op: u32 },
@@ -206,6 +206,8 @@ mod tests {
         assert_eq!((v["kind"].as_str(), v["plan"]["clashCount"].as_u64()), (Some("ask"), Some(2)));
         let e = serde_json::to_value(ArchiveEvent::Started { op: 3 }).unwrap();
         assert_eq!(e, serde_json::json!({ "kind": "started", "op": 3 }));
+        let p = ArchiveEvent::Progress { done: 1, total: 2, bytes: 3, total_bytes: 4, name: "a".into() };
+        assert_eq!(serde_json::to_value(p).unwrap()["totalBytes"], serde_json::json!(4));
         assert_eq!(CreateFormat::TarZst.extension(), "tar.zst");
     }
 
