@@ -1,6 +1,8 @@
 //! `agent`: an Explore subagent (with `FAKE_CLAUDE_EXTENSIONS=rich` the plugin's
 //! `issue-kit:triager` while the chat lists it) that reads the README; its messages carry
-//! `parent_tool_use_id` (its text only with `--forward-subagent-text`). The call is
+//! `parent_tool_use_id` (its text only with `--forward-subagent-text`), and its responses, as the
+//! real forwarded frame does (b3-background), its `agent_id`, `subagent_type` and
+//! `task_description`. The call is
 //! `Agent` in `tool_use` (init lists the tool as `Task`). An ask rule of `--settings` for
 //! Read makes the subagent's Read ask, with its `agent_id`. Its two responses, the Read and the
 //! answer (also when its text is not forwarded), are in the process totals.
@@ -18,6 +20,7 @@ impl Chat {
         let triager = self.rich && self.init_agents().contains(&"issue-kit:triager");
         let agent_type = if triager { "issue-kit:triager" } else { "Explore" };
         let input = json!({ "subagent_type": agent_type, "description": "Look around", "prompt": "Find the README" });
+        let agent = Agent { id: &agent_id, kind: agent_type, description: "Look around" };
         self.model_call(
             acc,
             vec![json!({ "type": "tool_use", "id": task, "name": "Agent", "input": input })],
@@ -26,7 +29,7 @@ impl Chat {
         )?;
         // A foreground Agent call has heartbeats too since 2.1.257 (TS:5744).
         self.tool_started(&task, "Agent");
-        self.sub(&task, json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "Find the README" }] }, "parent_tool_use_id": task }));
+        self.sub(&agent, json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "Find the README" }] }, "parent_tool_use_id": task }));
         let read = self.tool_id();
         let path = self.s.cwd.join("README.md").to_string_lossy().into_owned();
         let rinput = json!({ "file_path": path });
@@ -36,7 +39,7 @@ impl Chat {
             "tool_use",
             &responses[0],
         );
-        self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
+        self.sub(&agent, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
         let found = match self.read_ask(&rinput, &path, &read, Some(&agent_id))? {
             Decision::Allow { .. } => {
                 self.pause(self.delay)?;
@@ -51,7 +54,7 @@ impl Chat {
         };
         let msg = self.agent_message(json!([{ "type": "text", "text": found }]), "end_turn", &responses[1]);
         if self.forward_text {
-            self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
+            self.sub(&agent, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
         }
         self.pause(self.delay)?;
         self.tool_result(
@@ -73,9 +76,22 @@ impl Chat {
         Ok(())
     }
 
-    fn sub(&mut self, _task: &str, mut v: Value) {
+    /// A frame of the subagent's own: its responses name the agent as the real one does.
+    fn sub(&mut self, agent: &Agent<'_>, mut v: Value) {
+        if v["type"] == "assistant" {
+            v["agent_id"] = json!(agent.id);
+            v["subagent_type"] = json!(agent.kind);
+            v["task_description"] = json!(agent.description);
+        }
         v["session_id"] = json!(self.s.session_id);
         v["uuid"] = json!(self.s.uuid());
         emit(&v);
     }
+}
+
+/// The subagent its frames come from.
+struct Agent<'a> {
+    id: &'a str,
+    kind: &'a str,
+    description: &'a str,
 }
