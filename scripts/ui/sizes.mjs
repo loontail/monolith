@@ -11,105 +11,105 @@
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
-  "button-md": { h: 32, radius: 8 },
-  "button-sm": { h: 26, radius: 8 },
-  "button-strip": { h: 30, radius: 8 },
-  "button-chip": { h: 30, radius: 8 },
+  'button-md': { h: 32, radius: 8 },
+  'button-sm': { h: 26, radius: 8 },
+  'button-strip': { h: 30, radius: 8 },
+  'button-chip': { h: 30, radius: 8 },
   // A pill that starts with a round mark, 3 px from its edge.
-  "button-pill": { h: 26, radius: 13, pad: "0px 10px 0px 3px" },
-  "icon-xs": { w: 20, h: 20, radius: 6 },
-  "icon-sm": { w: 26, h: 26, radius: 6 },
-  "icon-md": { w: 30, h: 30, radius: 6 },
-  "icon-lg": { w: 32, h: 32, radius: 8 },
-  "tab-close": { w: 20, h: 20, radius: 6 },
-  "panel-button": { w: 34, h: 30, radius: 6 },
-  "spinner-9": { w: 9, h: 9, inner: "span" },
-  "spinner-12": { w: 12, h: 12, inner: "span" },
-  "spinner-16": { w: 16, h: 16, inner: "span" },
-  "spinner-22": { w: 22, h: 22, inner: "span" },
+  'button-pill': { h: 26, radius: 13, pad: '0px 10px 0px 3px' },
+  'icon-xs': { w: 20, h: 20, radius: 6 },
+  'icon-sm': { w: 26, h: 26, radius: 6 },
+  'icon-md': { w: 30, h: 30, radius: 6 },
+  'icon-lg': { w: 32, h: 32, radius: 8 },
+  'tab-close': { w: 20, h: 20, radius: 6 },
+  'panel-button': { w: 34, h: 30, radius: 6 },
+  'spinner-9': { w: 9, h: 9, inner: 'span' },
+  'spinner-12': { w: 12, h: 12, inner: 'span' },
+  'spinner-16': { w: 16, h: 16, inner: 'span' },
+  'spinner-22': { w: 22, h: 22, inner: 'span' },
   switch: { w: 34, h: 20 },
-  "checkbox-md": { w: 17, h: 17, inner: "[data-box]", radius: 4 },
-  "checkbox-sm": { w: 15, h: 15, inner: "[data-box]", radius: 3 },
-  radio: { w: 16, h: 16, inner: "[data-box]" },
+  'checkbox-md': { w: 17, h: 17, inner: '[data-box]', radius: 4 },
+  'checkbox-sm': { w: 15, h: 15, inner: '[data-box]', radius: 3 },
+  radio: { w: 16, h: 16, inner: '[data-box]' },
   segmented: { h: 30, radius: 6 },
   chips: { h: 22 },
-  "chip-toggle": { h: 22 },
-  "chip-button": { h: 22 },
-  "segmented-sm": { h: 22 },
+  'chip-toggle': { h: 22 },
+  'chip-button': { h: 22 },
+  'segmented-sm': { h: 22 },
   tag: { h: 22, radius: 4 },
   select: { h: 26, radius: 8 },
-  "input-md": { h: 32, radius: 8 },
-  "input-sm": { h: 30, radius: 8 },
-  "input-xs": { h: 26, radius: 6 },
-  "search-md": { h: 30, radius: 8 },
-  "search-pop": { h: 34, radius: 8 },
+  'input-md': { h: 32, radius: 8 },
+  'input-sm': { h: 30, radius: 8 },
+  'input-xs': { h: 26, radius: 6 },
+  'search-md': { h: 30, radius: 8 },
+  'search-pop': { h: 34, radius: 8 },
   toggle: { w: 24, h: 22, radius: 6 },
   textarea: { h: 84, radius: 8 },
-  "textarea-rows": { radius: 8 },
-  "mark-working": { w: 12, h: 12, inner: "span" },
-  "mark-needsYou": { w: 8, h: 8, inner: "span" },
-  "mark-result": { w: 8, h: 8, inner: "span" },
-  "mark-done": { w: 8, h: 8, inner: "span" },
-  "mark-failed": { w: 8, h: 8, inner: "span" },
-  "mark-stopped": { w: 8, h: 8, inner: "span" },
-  "mark-available": { w: 8, h: 8, inner: "span" },
-  "mark-off": { w: 8, h: 8, inner: "span" },
-  "mark-none": { w: 8, h: 8, inner: "span" },
-  "mark-badge-working": { w: 9, h: 9 },
-  "mark-badge-dot": { w: 7, h: 7 },
-  "mark-lg": { w: 22, h: 22 },
+  'textarea-rows': { radius: 8 },
+  'mark-working': { w: 12, h: 12, inner: 'span' },
+  'mark-needsYou': { w: 8, h: 8, inner: 'span' },
+  'mark-result': { w: 8, h: 8, inner: 'span' },
+  'mark-done': { w: 8, h: 8, inner: 'span' },
+  'mark-failed': { w: 8, h: 8, inner: 'span' },
+  'mark-stopped': { w: 8, h: 8, inner: 'span' },
+  'mark-available': { w: 8, h: 8, inner: 'span' },
+  'mark-off': { w: 8, h: 8, inner: 'span' },
+  'mark-none': { w: 8, h: 8, inner: 'span' },
+  'mark-badge-working': { w: 9, h: 9 },
+  'mark-badge-dot': { w: 7, h: 7 },
+  'mark-lg': { w: 22, h: 22 },
   // Circles.
-  "avatar-16": { w: 16, h: 16, radius: 8 },
-  "avatar-18": { w: 18, h: 18, radius: 9 },
-  "avatar-20": { w: 20, h: 20, radius: 10 },
-  "avatar-22": { w: 22, h: 22, radius: 11 },
-  "avatar-26": { w: 26, h: 26, radius: 13 },
-  "avatar-28": { w: 28, h: 28, radius: 14 },
-  "avatar-34": { w: 34, h: 34, radius: 17 },
-  "avatar-44": { w: 44, h: 44, radius: 22 },
+  'avatar-16': { w: 16, h: 16, radius: 8 },
+  'avatar-18': { w: 18, h: 18, radius: 9 },
+  'avatar-20': { w: 20, h: 20, radius: 10 },
+  'avatar-22': { w: 22, h: 22, radius: 11 },
+  'avatar-26': { w: 26, h: 26, radius: 13 },
+  'avatar-28': { w: 28, h: 28, radius: 14 },
+  'avatar-34': { w: 34, h: 34, radius: 17 },
+  'avatar-44': { w: 44, h: 44, radius: 22 },
   // An icon in a round frame, between two things.
-  "icon-badge": { w: 28, h: 28, radius: 14 },
-  "color-dots": { w: 222, h: 26 },
+  'icon-badge': { w: 28, h: 28, radius: 14 },
+  'color-dots': { w: 222, h: 26 },
   // An account's signs: a circle around each, as the account's mark is one.
-  "glyph-tiles": { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },
+  'glyph-tiles': { inner: '[role="radio"]', w: 34, h: 34, radius: 17 },
   // A project is a rounded square, by 28 % of its side; an account in its ring is 24 for 16.
-  "project-16": { w: 16, h: 16, radius: 4 },
-  "project-20": { w: 20, h: 20, radius: 6 },
-  "project-24": { w: 24, h: 24, radius: 7 },
-  "project-28": { w: 28, h: 28, radius: 8 },
-  "project-32": { w: 32, h: 32, radius: 9 },
-  "project-40": { w: 40, h: 40, radius: 11 },
-  "project-badge-needsYou": { w: 32, h: 32, radius: 9 },
-  "project-badge-failed": { w: 32, h: 32, radius: 9 },
-  "project-badge-working": { w: 32, h: 32, radius: 9 },
-  "project-badge-result": { w: 32, h: 32, radius: 9 },
-  "avatar-ring-none": { w: 24, h: 24 },
-  "avatar-ring-working": { w: 24, h: 24 },
-  "avatar-ring-needsYou": { w: 24, h: 24 },
-  "avatar-ring-failed": { w: 24, h: 24 },
+  'project-16': { w: 16, h: 16, radius: 4 },
+  'project-20': { w: 20, h: 20, radius: 6 },
+  'project-24': { w: 24, h: 24, radius: 7 },
+  'project-28': { w: 28, h: 28, radius: 8 },
+  'project-32': { w: 32, h: 32, radius: 9 },
+  'project-40': { w: 40, h: 40, radius: 11 },
+  'project-badge-needsYou': { w: 32, h: 32, radius: 9 },
+  'project-badge-failed': { w: 32, h: 32, radius: 9 },
+  'project-badge-working': { w: 32, h: 32, radius: 9 },
+  'project-badge-result': { w: 32, h: 32, radius: 9 },
+  'avatar-ring-none': { w: 24, h: 24 },
+  'avatar-ring-working': { w: 24, h: 24 },
+  'avatar-ring-needsYou': { w: 24, h: 24 },
+  'avatar-ring-failed': { w: 24, h: 24 },
   // A tab: a half circle at the top (15 % of the side at the foot).
-  "browser-mark-18": { w: 18, h: 18, radius: 9 },
-  "browser-mark-20": { w: 20, h: 20, radius: 10 },
-  "browser-mark-24": { w: 24, h: 24, radius: 12 },
-  "ring-18": { w: 18, h: 18 },
-  "ring-20": { w: 20, h: 20 },
-  "ring-22": { w: 22, h: 22 },
-  "ring-24": { w: 24, h: 24 },
-  "ring-28": { w: 28, h: 28 },
-  "ring-44": { w: 44, h: 44 },
-  "host-26": { w: 26, h: 26, radius: 7 },
-  "host-32": { w: 32, h: 32, radius: 8 },
+  'browser-mark-18': { w: 18, h: 18, radius: 9 },
+  'browser-mark-20': { w: 20, h: 20, radius: 10 },
+  'browser-mark-24': { w: 24, h: 24, radius: 12 },
+  'ring-18': { w: 18, h: 18 },
+  'ring-20': { w: 20, h: 20 },
+  'ring-22': { w: 22, h: 22 },
+  'ring-24': { w: 24, h: 24 },
+  'ring-28': { w: 28, h: 28 },
+  'ring-44': { w: 44, h: 44 },
+  'host-26': { w: 26, h: 26, radius: 7 },
+  'host-32': { w: 32, h: 32, radius: 8 },
   count: { w: 20, h: 18, radius: 9 },
   ref: { h: 20 },
-  "ref-cut": { w: 124, h: 20, radius: 4 },
+  'ref-cut': { w: 124, h: 20, radius: 4 },
   status: { w: 14 },
-  keys: { h: 20, inner: "kbd", radius: 4 },
+  keys: { h: 20, inner: 'kbd', radius: 4 },
   bar: { w: 110, h: 5, radius: 3 },
   // On a selected ground, thinner, the width of its column.
-  "bar-selected": { w: 216, h: 4, radius: 3 },
+  'bar-selected': { w: 216, h: 4, radius: 3 },
   divider: { h: 1 },
-  "divider-vertical": { w: 1, h: 20 },
-  skeleton: { h: 12, inner: "span", radius: 4 },
+  'divider-vertical': { w: 1, h: 20 },
+  skeleton: { h: 12, inner: 'span', radius: 4 },
 };
 
 /**
@@ -117,408 +117,197 @@ export const PRIMITIVE_SIZES = {
  * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron).
  */
 export const DRAWN_SIZES = {
-  "drawn-account-chip": { w: 205, h: 26, text: true },
-  "drawn-chat-menu": { w: 30, h: 30 },
-  "drawn-panel-button": { w: 34, h: 30 },
-  "drawn-stop-all": { w: 62.5, h: 26, text: true },
-  "drawn-project": { w: 84, h: 30, text: true },
-  "drawn-new-account": { w: 159.6, h: 30, text: true },
+  'drawn-account-chip': { w: 205, h: 26, text: true },
+  'drawn-chat-menu': { w: 30, h: 30 },
+  'drawn-panel-button': { w: 34, h: 30 },
+  'drawn-stop-all': { w: 62.5, h: 26, text: true },
+  'drawn-project': { w: 84, h: 30, text: true },
+  'drawn-new-account': { w: 159.6, h: 30, text: true },
   // The composer's row of plates (round two, 11 C): the model with its level, the mode, Ultracode.
-  "drawn-model": { w: 146.8, h: 28, radius: 8, text: true },
-  "drawn-mode": { w: 84.8, h: 28, radius: 8, text: true },
-  "drawn-ultracode": { w: 90.4, h: 28, radius: 8, text: true },
+  'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
+  'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
+  'drawn-ultracode': { w: 90.4, h: 28, radius: 8, text: true },
   // Round: the radius is capped at half the height and the pixel of tolerance.
-  "drawn-stop": { w: 32, h: 32, radius: 17 },
-  "drawn-send": { w: 32, h: 32, radius: 17 },
-  "drawn-allow": { w: 154.6, h: 32, text: true },
-  "drawn-always": { w: 113.3, h: 32, text: true },
-  "drawn-deny": { w: 56.3, h: 32, text: true },
-  "drawn-branch": { w: 86.6, h: 26, text: true },
-  "drawn-pull": { w: 40.1, h: 26, text: true },
-  "drawn-push": { w: 47, h: 26, text: true },
-  "drawn-profile": { w: 114.9, h: 26, text: true },
-  "drawn-amend": { w: 15, h: 15, inner: "[data-box]" },
-  "drawn-commit": { w: 335, h: 32 },
-  "drawn-remember": { w: 15, h: 15, inner: "[data-box]" },
-  "drawn-block": { w: 51.6, h: 30, text: true },
-  "drawn-allow-strip": { w: 50.6, h: 30, text: true },
-  "drawn-switch-off": { w: 34, h: 20 },
-  "drawn-switch-on": { w: 34, h: 20 },
-  "drawn-select": { w: 85.8, h: 26, text: true },
-  "drawn-select-font": { w: 103, h: 26, text: true },
-  "drawn-segmented": { w: 176.2, h: 30, text: true },
-  "drawn-segmented-two": { w: 127.1, h: 30, text: true },
+  'drawn-stop': { w: 32, h: 32, radius: 17 },
+  'drawn-send': { w: 32, h: 32, radius: 17 },
+  'drawn-allow': { w: 154.6, h: 32, text: true },
+  'drawn-always': { w: 113.3, h: 32, text: true },
+  'drawn-deny': { w: 56.3, h: 32, text: true },
+  'drawn-branch': { w: 86.6, h: 26, text: true },
+  'drawn-pull': { w: 40.1, h: 26, text: true },
+  'drawn-push': { w: 47, h: 26, text: true },
+  'drawn-profile': { w: 114.9, h: 26, text: true },
+  'drawn-amend': { w: 15, h: 15, inner: '[data-box]' },
+  'drawn-commit': { w: 335, h: 32 },
+  'drawn-remember': { w: 15, h: 15, inner: '[data-box]' },
+  'drawn-block': { w: 51.6, h: 30, text: true },
+  'drawn-allow-strip': { w: 50.6, h: 30, text: true },
+  'drawn-switch-off': { w: 34, h: 20 },
+  'drawn-switch-on': { w: 34, h: 20 },
+  'drawn-select': { w: 85.8, h: 26, text: true },
+  'drawn-select-font': { w: 103, h: 26, text: true },
+  'drawn-segmented': { w: 176.2, h: 30, text: true },
+  'drawn-segmented-two': { w: 127.1, h: 30, text: true },
   // 10 px in the reference's markup, 8 in its text.
-  "drawn-themes": { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
-  "drawn-tiles": {
-    w: 193,
-    h: 42.25,
-    inner: '[role="radio"]',
-    radius: 8,
-    text: true,
-  },
-  "drawn-name": { w: 200, h: 32 },
-  "drawn-hosts": { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
-  "drawn-chips": { w: 141, h: 22, text: true, edges: 6 },
-  "drawn-ref-head": { w: 56.9, h: 20, text: true },
-  "drawn-ref-local": { w: 111.7, h: 20, text: true },
-  "drawn-ref-remote": { w: 93, h: 20, text: true },
-  "drawn-ref-tag": { w: 64.6, h: 20, radius: 10, text: true },
-  "drawn-filter": { w: 207, h: 30 },
-  "drawn-keys": { w: 37, h: 20, inner: "kbd", text: true },
-  "drawn-bar": { w: 120, h: 5 },
-  "drawn-mark": { w: 12, h: 12, inner: "span" },
-  "drawn-avatar": { w: 44, h: 44 },
-  "drawn-ring": { w: 44, h: 44 },
+  'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
+  'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
+  'drawn-name': { w: 200, h: 32 },
+  'drawn-hosts': { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
+  'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
+  'drawn-ref-head': { w: 56.9, h: 20, text: true },
+  'drawn-ref-local': { w: 111.7, h: 20, text: true },
+  'drawn-ref-remote': { w: 93, h: 20, text: true },
+  'drawn-ref-tag': { w: 64.6, h: 20, radius: 10, text: true },
+  'drawn-filter': { w: 207, h: 30 },
+  'drawn-keys': { w: 37, h: 20, inner: 'kbd', text: true },
+  'drawn-bar': { w: 120, h: 5 },
+  'drawn-mark': { w: 12, h: 12, inner: 'span' },
+  'drawn-avatar': { w: 44, h: 44 },
+  'drawn-ring': { w: 44, h: 44 },
 };
 
 /** Cards, rows, bars, states and messages: 28 to 62 high, a setting's line between them counted. */
 export const ROW_SIZES = {
-  "a card": { at: '[data-measure="card"] [data-card]', w: 335, radius: 8 },
-  "a panel card’s label": { at: '[data-measure="card"] > :first-child', h: 26 },
-  "a page card’s label": {
-    at: '[data-measure="card-page"] > :first-child',
-    h: 30,
-  },
-  "a settings card’s label": {
-    at: '[data-measure="card-settings"] > :first-child',
-    h: 20,
-    lines: true,
-  },
-  "a folding card’s label": {
-    at: '[data-measure="fold"] > :first-child',
-    h: 26,
-  },
-  "row-two": { h: 56, lines: true, pad: "9px 13px" },
-  "row-one": { h: 38, pad: "9px 13px" },
-  "row-compact": { h: 38, pad: "0px 13px" },
-  kid: { h: 34, pad: "0px 13px 0px 46px" },
-  "kid-2": { h: 34, pad: "0px 13px 0px 79px" },
+  'a card': { at: '[data-measure="card"] [data-card]', w: 335, radius: 8 },
+  'a panel card’s label': { at: '[data-measure="card"] > :first-child', h: 26 },
+  'a page card’s label': { at: '[data-measure="card-page"] > :first-child', h: 30 },
+  'a settings card’s label': { at: '[data-measure="card-settings"] > :first-child', h: 20, lines: true },
+  'a folding card’s label': { at: '[data-measure="fold"] > :first-child', h: 26 },
+  'row-two': { h: 56, lines: true, pad: '9px 13px' },
+  'row-one': { h: 38, pad: '9px 13px' },
+  'row-compact': { h: 38, pad: '0px 13px' },
+  kid: { h: 34, pad: '0px 13px 0px 46px' },
+  'kid-2': { h: 34, pad: '0px 13px 0px 79px' },
   // The middle of a mark stands 54 px in, and 33 more for every level; the line of the next level
   // hangs under it.
-  "a kid’s mark": {
-    at: '[data-measure="kid"] [data-mark]',
-    w: 16,
-    of: '[data-measure="kid"]',
-    x: 46,
-  },
-  "a kid’s name": {
-    at: '[data-measure="kid"] .truncate.flex-1',
-    of: '[data-measure="kid"]',
-    x: 73,
-  },
-  "a mark of the second level": {
-    at: '[data-measure="kid-2"] [data-mark]',
-    w: 16,
-    of: '[data-measure="kid-2"]',
-    x: 79,
-  },
-  "a line of the second level": {
-    at: '[data-measure="kid-2"] .corner',
-    of: '[data-measure="kid-2"]',
-    w: 17,
-    x: 53,
-  },
-  detail: { pad: "11px 13px 12px 40px" },
-  "file-row": { h: 38, pad: "0px 4px 0px 0px" },
-  "a file’s letter": {
-    at: '[data-measure="file-row"] [role="img"]',
-    of: '[data-measure="file-row"]',
-    x: 13,
-  },
-  "a file’s action": {
-    at: '[data-measure="file-row"] > :last-child',
-    of: '[data-measure="file-row"]',
-    w: 30,
-    right: 4,
-  },
-  "file-row-plain": { h: 38, pad: "0px" },
-  "a file’s counts": {
+  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 46 },
+  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
+  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
+  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 17, x: 53 },
+  detail: { pad: '11px 13px 12px 40px' },
+  'file-row': { h: 38, pad: '0px 4px 0px 0px' },
+  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },
+  'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
+  'file-row-plain': { h: 38, pad: '0px' },
+  'a file’s counts': {
     at: '[data-measure="file-row-plain"] .whitespace-nowrap',
     of: '[data-measure="file-row-plain"]',
     right: 14,
   },
-  "kv-row": { h: 36, pad: "0px 13px" },
-  "kv-row-settings": { h: 40, pad: "0px 14px" },
-  "bar-row": { h: 36, pad: "0px 13px" },
-  "log-row": { pad: "7px 13px" },
-  "state-row": { h: 38, pad: "0px 13px" },
-  setting: { h: 42, lines: true, pad: "11px 14px" },
-  "setting-select": { h: 49, pad: "11px 14px" },
-  "setting-two": { h: 62, lines: true, pad: "11px 14px" },
-  "setting-icon": { h: 53, pad: "11px 14px" },
-  "add-row": { h: 43, lines: true, pad: "11px 14px" },
-  nav: { h: 30, radius: 6, pad: "0px 10px" },
+  'kv-row': { h: 36, pad: '0px 13px' },
+  'kv-row-settings': { h: 40, pad: '0px 14px' },
+  'bar-row': { h: 36, pad: '0px 13px' },
+  'log-row': { pad: '7px 13px' },
+  'state-row': { h: 38, pad: '0px 13px' },
+  setting: { h: 42, lines: true, pad: '11px 14px' },
+  'setting-select': { h: 49, pad: '11px 14px' },
+  'setting-two': { h: 62, lines: true, pad: '11px 14px' },
+  'setting-icon': { h: 53, pad: '11px 14px' },
+  'add-row': { h: 43, lines: true, pad: '11px 14px' },
+  nav: { h: 30, radius: 6, pad: '0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
-  "master-add": { w: 224, h: 40, radius: 6 },
+  'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.
-  "master-menu": { w: 246, h: 32, radius: 6, pad: "6px 8px" },
-  "master-menu-add": { w: 246, h: 32, radius: 6, pad: "6px 8px" },
-  tree: { h: 28, pad: "0px 8px" },
-  header: { h: 46, pad: "0px 12px 0px 22px" },
-  tabs: { h: 41, pad: "0px 8px" },
+  'master-menu': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
+  'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
+  tree: { h: 28, pad: '0px 8px' },
+  header: { h: 46, pad: '0px 12px 0px 22px' },
+  tabs: { h: 41, pad: '0px 8px' },
   resize: { w: 6 },
-  strip: { h: 48, pad: "8px 12px 8px 18px" },
+  strip: { h: 48, pad: '8px 12px 8px 18px' },
   // Its words have room where it is narrow.
-  "strip-narrow": { w: 358, pad: "8px 12px 8px 18px" },
-  "the words of a narrow strip": {
-    at: '[data-measure="strip-narrow"] [id$="-text"]',
-    min: 200,
-  },
-  notice: { radius: 8, pad: "10px 10px 10px 14px" },
-  "notice-narrow": { radius: 8, pad: "10px 10px 10px 14px" },
-  "the words of a narrow notice": {
-    at: '[data-measure="notice-narrow"] .wrap-anywhere',
-    min: 150,
-  },
-  "notice-card": { radius: 8, pad: "9px 6px 9px 12px" },
-  "status-card": { radius: 12, pad: "12px 10px 12px 14px" },
-  "a status card’s bar": {
-    at: '[data-measure="status-card"] [role="progressbar"]',
-    h: 4,
-  },
-  decision: { radius: 14, pad: "16px" },
-  "state-page": { pad: "0px 24px 60px" },
-  "state-panel": { pad: "16px" },
+  'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
+  'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
+  notice: { radius: 8, pad: '10px 10px 10px 14px' },
+  'notice-narrow': { radius: 8, pad: '10px 10px 10px 14px' },
+  'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
+  'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
+  'status-card': { radius: 12, pad: '12px 10px 12px 14px' },
+  'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
+  decision: { radius: 14, pad: '16px' },
+  'state-page': { pad: '0px 24px 60px' },
+  'state-panel': { pad: '16px' },
   code: { radius: 8 },
-  "the code in a block": { at: '[data-measure="code"] pre', pad: "10px 13px" },
-  "a row of a diff": {
-    at: '[data-measure="diff"] [data-diff]',
-    h: 21,
-    lines: true,
-    pad: "0px 18px",
-  },
+  'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
+  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
 };
 
 /** Everything the gallery names before a layer is open. */
-export const GALLERY_SIZES = {
-  ...PRIMITIVE_SIZES,
-  ...DRAWN_SIZES,
-  ...ROW_SIZES,
-};
+export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES };
 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
   card: {
-    "the account menu of a chat": {
-      at: '[data-overlay="menu"]',
-      w: 320,
-      radius: 12,
-      pad: "6px",
-    },
-    "the card at its head": {
-      at: '[data-overlay="menu"] [aria-description]',
-      w: 306,
-      radius: 8,
-      pad: "12px 10px 12px 12px",
-    },
-    "a bar on it": { at: '[data-overlay="menu"] [role="meter"]', h: 4 },
-    "a row of another account": {
-      at: '[data-overlay="menu"] [role="menuitemradio"]',
-      w: 306,
-      h: 38,
-      radius: 6,
-    },
+    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
+    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
+    'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 4 },
+    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
   },
   acc: {
-    "the account menu": {
-      at: '[data-overlay="menu"]',
-      w: 344,
-      h: 277.3,
-      radius: 12,
-      pad: "6px",
-    },
-    "a row of two lines": {
-      at: '[role="menuitemradio"]:has(.text-label)',
-      h: 50.1,
-      radius: 6,
-    },
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 277.3, radius: 12, pad: '6px' },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
     // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
-    "a mark": { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
-    "a row of one line": {
-      at: '[role="menuitemradio"]:not(:has(.text-label))',
-      h: 36,
-      radius: 6,
-    },
-    "the row that adds": { at: '[role="menuitem"]', h: 32 },
+    'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
+    'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
+    'the row that adds': { at: '[role="menuitem"]', h: 32 },
   },
   // A popover's own rows, each of which does something: a menu's rows.
   pact: {
-    "the popover of actions": {
-      at: '[data-overlay="popover"]',
-      w: 260,
-      radius: 12,
-      pad: "6px",
-    },
-    "an action": {
-      at: '[data-overlay="popover"] [role="group"] button',
-      h: 32,
-      radius: 6,
-      pad: "6px 8px",
-    },
+    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 12, pad: '6px' },
+    'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
   },
   webm: {
-    "the menu of a page": {
-      at: '[data-overlay="menu"]',
-      w: 250,
-      h: 195,
-      radius: 12,
-      pad: "6px",
-    },
-    "a row": { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
-    "the zoom": {
-      at: '[role="menuitem"][aria-label^="Zoom"]',
-      h: 36,
-      radius: 6,
-    },
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 12, pad: '6px' },
+    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
   },
   // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
   effort: {
-    "the model menu": {
-      at: '[data-overlay="menu"]',
-      w: 360,
-      radius: 12,
-      pad: "6px",
-    },
-    "the effort switch": {
-      at: "[data-menu-segments]",
-      h: 32,
-      radius: 8,
-      pad: "2px",
-    },
-    "a level": {
-      at: '[data-menu-segments] [role="menuitemradio"]',
-      h: 28,
-      radius: 6,
-    },
+    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 12, pad: '6px' },
+    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
+    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
   },
   action: {
-    "a menu": { at: '[data-overlay="menu"]', radius: 12, pad: "6px" },
-    "a row of two lines": {
-      at: '[role="menuitem"]:has(.text-label.text-error)',
-      h: 50.1,
-    },
+    'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },
+    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
   },
   plusf: {
-    "the popover": {
-      at: '[data-overlay="popover"]',
-      w: 330,
-      h: 335,
-      radius: 12,
-      pad: "6px",
-    },
-    "its field": { at: '[data-overlay="popover"] [role="combobox"]', h: 32 },
-    "a row": { at: "[data-pick-row]:not(:last-child)", h: 32, radius: 6 },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 335, radius: 12, pad: '6px' },
+    'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 32 },
+    'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
   },
   context: {
-    "the context menu": {
-      at: '[data-overlay="menu"]',
-      w: 230,
-      radius: 12,
-      pad: "6px",
-    },
-    "a row": { at: '[role="menuitem"]', h: 32, radius: 6, pad: "6px 8px" },
+    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 12, pad: '6px' },
+    'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '6px 8px' },
   },
   cont: {
-    dialog: { w: 520, h: 258.7, radius: 14, pad: "22px" },
-    move: { w: 474, h: 64.4, radius: 8, pad: "13px 16px" },
+    dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' },
+    move: { w: 474, h: 64.4, radius: 8, pad: '13px 16px' },
   },
-  confirm: {
-    "a question": {
-      at: '[data-overlay="dialog"] [role="alertdialog"]',
-      w: 440,
-      radius: 14,
-      pad: "22px",
-    },
-  },
-  "names-ask": {
-    "a question about a long name": {
-      at: '[data-overlay="dialog"] [role="alertdialog"]',
-      w: 440,
-    },
-  },
-  long: {
-    "a long dialog": {
-      at: '[data-overlay="dialog"] [role="dialog"]',
-      w: 440,
-      h: 852,
-      radius: 14,
-    },
-  },
-  words: {
-    "a dialog of long words": {
-      at: '[data-overlay="dialog"] [role="alertdialog"]',
-      w: 440,
-      radius: 14,
-    },
-  },
-  names: {
-    "a menu of long names": { at: '[data-overlay="menu"]', w: 230, radius: 12 },
-  },
-  info: {
-    "a popover of long words": {
-      at: '[data-overlay="popover"]',
-      w: 330,
-      radius: 12,
-      pad: "14px",
-    },
-  },
-  search: {
-    "the search": {
-      at: '[data-overlay="dialog"] [role="dialog"]',
-      w: 640,
-      radius: 14,
-    },
-  },
+  confirm: { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14, pad: '22px' } },
+  'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440 } },
+  long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 440, h: 852, radius: 14 } },
+  words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14 } },
+  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 12 } },
+  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
+  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
   media: {
-    "a picture as large as it is": {
-      at: '[data-overlay="dialog"] img[data-media-image]',
-      w: 480,
-      h: 300,
-      radius: 6,
-    },
-    "what can be done with it": {
-      at: "[data-media-actions]",
-      h: 36,
-      radius: 8,
-      pad: "4px",
-    },
-    "the zoom": {
-      at: '[data-overlay="dialog"] [role="toolbar"]',
-      h: 36,
-      radius: 8,
-      pad: "4px",
-    },
-    "the strip of all of them": {
-      at: "[data-media-strip]",
-      h: 70,
-      radius: 8,
-      pad: "6px",
-    },
+    'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
+    'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 8, pad: '4px' },
+    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 8, pad: '4px' },
+    'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 8, pad: '6px' },
   },
 };
 
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
-  "the menu": { at: '[data-overlay="menu"]', radius: 12 },
-  "a row of two lines": {
-    at: '[role="menuitemradio"]:has(.text-label)',
-    h: 50.1,
-    radius: 6,
-  },
+  'the menu': { at: '[data-overlay="menu"]', radius: 12 },
+  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
   // The marks of accounts and Git profiles beside their two lines.
-  "its mark": {
-    at: '[role="menuitemradio"]:has(.text-label) [data-identity]',
-    w: 24,
-    h: 24,
-  },
-  "a row of one line": {
-    at: '[role="menuitemradio"]:not(:has(.text-label))',
-    h: 32,
-    radius: 6,
-  },
-  "the row that adds": { at: '[role="menuitem"]', h: 32 },
+  'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
+  'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },
+  'the row that adds': { at: '[role="menuitem"]', h: 32 },
 };
 
 /**
@@ -527,33 +316,25 @@ export const MENU_SIZES = {
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}
  */
-export function checkSizes(
-  page,
-  sizes,
-  { tolerance = 1, words = true, complete = false } = {},
-) {
+export function checkSizes(page, sizes, { tolerance = 1, words = true, complete = false } = {}) {
   return page.evaluate(
     ([table, slack, withWords, all]) => {
       const problems = [];
       if (all) {
         const named = new Set(Object.keys(table));
         for (const { at } of Object.values(table))
-          for (const [, name] of (at ?? "").matchAll(/data-measure="([^"]+)"/g))
-            named.add(name);
-        for (const el of document.querySelectorAll("[data-measure]"))
-          if (!named.has(el.dataset.measure))
-            problems.push(`${el.dataset.measure}: not in the table`);
+          for (const [, name] of (at ?? '').matchAll(/data-measure="([^"]+)"/g)) named.add(name);
+        for (const el of document.querySelectorAll('[data-measure]'))
+          if (!named.has(el.dataset.measure)) problems.push(`${el.dataset.measure}: not in the table`);
       }
       // A line is a whole number of the display's pixels: at 150 % it is one, two thirds of a CSS px.
-      const line = document.createElement("div");
-      line.style.borderLeft = "1px solid";
+      const line = document.createElement('div');
+      line.style.borderLeft = '1px solid';
       document.body.append(line);
       const lost = 1 - parseFloat(getComputedStyle(line).borderLeftWidth);
       line.remove();
       for (const [name, want] of Object.entries(table)) {
-        const found = [
-          ...document.querySelectorAll(want.at ?? `[data-measure="${name}"]`),
-        ]
+        const found = [...document.querySelectorAll(want.at ?? `[data-measure="${name}"]`)]
           .map((el) => (want.inner ? el.querySelector(want.inner) : el))
           .filter((el) => el && el.getClientRects().length > 0);
         if (found.length === 0) {
@@ -563,7 +344,7 @@ export function checkSizes(
         for (const el of found) {
           // Not the bounding box: a spinner turns, and menus grow in.
           const style = getComputedStyle(el);
-          const inline = style.display === "inline";
+          const inline = style.display === 'inline';
           const box = el.getBoundingClientRect();
           const size = {
             w: inline ? box.width : parseFloat(style.width),
@@ -574,32 +355,18 @@ export function checkSizes(
               problems.push(`${name}: ${what} ${is.toFixed(2)}, not ${should}`);
           };
           if (!want.text || withWords)
-            off(
-              "width",
-              size.w,
-              want.edges === undefined ? want.w : want.w - want.edges * lost,
-            );
-          if (!(want.lines || (want.text && want.inner)) || withWords)
-            off("height", size.h, want.h);
+            off('width', size.w, want.edges === undefined ? want.w : want.w - want.edges * lost);
+          if (!(want.lines || (want.text && want.inner)) || withWords) off('height', size.h, want.h);
           if (want.pad !== undefined && style.padding !== want.pad)
             problems.push(`${name}: padding ${style.padding}, not ${want.pad}`);
-          off(
-            "radius",
-            Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack),
-            want.radius,
-          );
-          const of =
-            want.of === undefined
-              ? undefined
-              : el.closest(want.of)?.getBoundingClientRect();
+          off('radius', Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack), want.radius);
+          const of = want.of === undefined ? undefined : el.closest(want.of)?.getBoundingClientRect();
           if (of) {
-            off("from the left", box.left - of.left, want.x);
-            off("from the right", of.right - box.right, want.right);
+            off('from the left', box.left - of.left, want.x);
+            off('from the right', of.right - box.right, want.right);
           }
           if (want.min !== undefined && size.w < want.min - slack)
-            problems.push(
-              `${name}: width ${size.w.toFixed(2)}, less than ${want.min}`,
-            );
+            problems.push(`${name}: width ${size.w.toFixed(2)}, less than ${want.min}`);
         }
       }
       return [...new Set(problems)];
@@ -620,17 +387,10 @@ export function checkComposer(page) {
     for (const card of document.querySelectorAll('[data-measure="composer"]')) {
       if (card.getClientRects().length === 0) continue;
       const box = card.getBoundingClientRect();
-      for (const el of card.querySelectorAll(
-        "[data-send], [data-stop], [data-context-meter], [data-chip]",
-      )) {
+      for (const el of card.querySelectorAll('[data-send], [data-stop], [data-context-meter], [data-chip]')) {
         const at = el.getBoundingClientRect();
-        if (
-          at.width > 0 &&
-          (at.left < box.left - 0.5 || at.right > box.right + 0.5)
-        )
-          out.push(
-            `${el.getAttribute("aria-label") ?? el.textContent.trim()} runs out of the composer`,
-          );
+        if (at.width > 0 && (at.left < box.left - 0.5 || at.right > box.right + 0.5))
+          out.push(`${el.getAttribute('aria-label') ?? el.textContent.trim()} runs out of the composer`);
       }
     }
     return out;
@@ -647,61 +407,44 @@ export function checkComposer(page) {
 export function checkFit(page) {
   return page.evaluate(() => {
     const problems = [];
-    const groups = Map.groupBy(
-      document.querySelectorAll("[data-same]"),
-      (el) => el.dataset.same,
-    );
+    const groups = Map.groupBy(document.querySelectorAll('[data-same]'), (el) => el.dataset.same);
     for (const [name, all] of groups) {
       const widths = all.map((el) => el.getBoundingClientRect().width);
       if (all.length < 2) problems.push(`${name}: only once on the page`);
       if (Math.max(...widths) - Math.min(...widths) > 0.5)
-        problems.push(
-          `${name}: ${widths.map((w) => w.toFixed(1)).join(", ")} wide`,
-        );
+        problems.push(`${name}: ${widths.map((w) => w.toFixed(1)).join(', ')} wide`);
     }
-    for (const box of document.querySelectorAll("[data-narrow]")) {
+    for (const box of document.querySelectorAll('[data-narrow]')) {
       const { left, right } = box.getBoundingClientRect();
       const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       const lines = [];
       for (let n = texts.nextNode(); n; n = texts.nextNode()) {
-        if (n.parentElement.closest(".truncate")) continue;
+        if (n.parentElement.closest('.truncate')) continue;
         const range = document.createRange();
         range.selectNodeContents(n);
         lines.push(...range.getClientRects());
       }
       // Not the boxes of words in a sentence: the ground of code stands a little over its line.
-      const boxes = [...box.querySelectorAll("*")].filter(
-        (el) => getComputedStyle(el).display !== "inline",
-      );
-      const out = [
-        ...lines,
-        ...boxes.map((el) => el.getBoundingClientRect()),
-      ].some(
+      const boxes = [...box.querySelectorAll('*')].filter((el) => getComputedStyle(el).display !== 'inline');
+      const out = [...lines, ...boxes.map((el) => el.getBoundingClientRect())].some(
         (at) => at.width > 0 && (at.right > right + 1 || at.left < left - 1),
       );
-      if (out)
-        problems.push(
-          `"${box.textContent.trim().slice(0, 40)}" runs out of its box`,
-        );
+      if (out) problems.push(`"${box.textContent.trim().slice(0, 40)}" runs out of its box`);
     }
-    for (const state of document.querySelectorAll("[data-state-view]")) {
+    for (const state of document.querySelectorAll('[data-state-view]')) {
       const top = state.firstElementChild?.getBoundingClientRect().top;
       // A spinner turns: its box is a few pixels larger than it is.
       if (top < state.getBoundingClientRect().top - 6)
-        problems.push(
-          `"${state.textContent.trim().slice(0, 40)}" starts above its box`,
-        );
+        problems.push(`"${state.textContent.trim().slice(0, 40)}" starts above its box`);
     }
-    for (const mark of document.querySelectorAll("[data-letters]")) {
-      const drawn = getComputedStyle(mark, "::before");
-      const fit =
-        parseFloat(getComputedStyle(mark).getPropertyValue("--fit")) || 1;
+    for (const mark of document.querySelectorAll('[data-letters]')) {
+      const drawn = getComputedStyle(mark, '::before');
+      const fit = parseFloat(getComputedStyle(mark).getPropertyValue('--fit')) || 1;
       const size = parseFloat(getComputedStyle(mark).width);
       const ring = parseFloat(getComputedStyle(mark).borderTopWidth) > 1;
       const wide = parseFloat(drawn.width) * fit;
       // They may touch a ring, not leave it.
-      if (!(wide <= (ring ? size - 2 : size) + 0.5))
-        problems.push(`${mark.dataset.letters}: ${wide} px in ${size}`);
+      if (!(wide <= (ring ? size - 2 : size) + 0.5)) problems.push(`${mark.dataset.letters}: ${wide} px in ${size}`);
       if (!(parseFloat(drawn.height) < 2 * parseFloat(drawn.fontSize)))
         problems.push(`${mark.dataset.letters}: more than one line`);
     }
