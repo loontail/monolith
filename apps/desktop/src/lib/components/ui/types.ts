@@ -518,7 +518,7 @@ export interface ProgressBarProps extends Root {
   /** When not given: `muted`, and `attention` from 80. */
   tone?: 'muted' | 'attention';
   width?: 46 | 110 | 120 | 'full';
-  /** What it stands on: on a selected ground (the card at a menu's head) it is thinner, its track the window's ground. */
+  /** What it stands on: on a selected ground (the card at a menu's head) its track is the window's ground. */
   on?: 'card' | 'selected';
   label: string;
 }
