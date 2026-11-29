@@ -28,6 +28,8 @@
         select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         danger:
           'border-line-strong text-error over:bg-error/10 down:veil-pressed aria-expanded:bg-error/10 [--spinner-head:var(--error-text)]',
+        /** A ghost in red: a quiet Stop beside a view's title (the Agents panel). */
+        ghostDanger: 'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)]',
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',
       },
       full: { true: 'w-full' },
