@@ -193,6 +193,8 @@ export interface SegmentedProps<V extends string> extends Root {
   disabled?: boolean;
   /** `sm`: as high as a row of pills beside it. */
   size?: 'md' | 'sm';
+  /** Only the choices' icons, at the head of a card (List or Tree); each label is its name and tooltip. */
+  icons?: boolean;
   onchange?: (value: V) => void;
 }
 
@@ -1006,6 +1008,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Beside the label, quieter: what it holds in figures ("6 · +114 −10"). */
+  beside?: Snippet;
   /** Under the label: a line about all of it. */
   note?: Snippet;
   /** The label folds the card away. */
@@ -1200,7 +1204,9 @@ export interface TreeRowProps extends Plain {
   kind: 'folder' | 'file';
   open?: boolean;
   name: string;
-  status?: 'M' | 'A' | 'D' | 'R' | '!' | null;
+  status?: FileStatus | null;
+  /** The name in the row's own colour: in a list of changes the letter alone says what changed. */
+  plain?: boolean;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;
