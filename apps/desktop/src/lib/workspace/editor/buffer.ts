@@ -333,7 +333,9 @@ export class Buffer implements BufferHandle {
   /** The language its name and its first line say. */
   async #detectLanguage(start: string): Promise<void> {
     const firstLine = start.slice(0, 200).split(/\r\n?|\n/u)[0] ?? '';
-    await this.#useLanguage(languageFor(this.doc.name, firstLine));
+    const desc = languageFor(this.doc.name, firstLine);
+    this.doc.autoLanguage = desc?.name ?? null;
+    await this.#useLanguage(desc);
   }
 
   async #useLanguage(desc: LanguageDescription | null): Promise<void> {

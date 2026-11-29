@@ -1,5 +1,5 @@
-// The editor's language: from the file name (extension or whole name, as
-// `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
+// The editor's language, the grammar that colours a text: from the file name (extension or whole
+// name, as `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
 // its own chunk. Files with no match open as plain text with indentation.
 
 import { LanguageDescription, LanguageSupport } from '@codemirror/language';
@@ -44,11 +44,28 @@ const EXTRA: Readonly<Record<string, string>> = {
   cts: 'TypeScript',
   mjs: 'JavaScript',
   cjs: 'JavaScript',
-  svelte: 'HTML',
   ps1: 'PowerShell',
   psm1: 'PowerShell',
   psd1: 'PowerShell',
 };
+
+/**
+ * Languages language-data has no grammar of, coloured by one that is close: the language the file is
+ * in, and the grammar that stands in for it. Svelte's `<script lang="ts">` is TypeScript in HTML's;
+ * its `{#each}` blocks are nothing to it.
+ */
+const STAND_INS: Readonly<Record<string, { language: string; grammar: string }>> = {
+  svelte: { language: 'Svelte', grammar: 'HTML' },
+};
+
+const extensionOf = (lower: string): string => lower.slice(lower.lastIndexOf('.') + 1);
+
+/** The language a file is in where another one's grammar colours it ("Svelte"); null: its own does. */
+export function standInOf(fileName: string): string | null {
+  const lower = (fileName.split('/').pop() ?? fileName).toLowerCase();
+  if (EXTRA[lower]) return null;
+  return STAND_INS[extensionOf(lower)]?.language ?? null;
+}
 
 function byName(name: string): LanguageDescription | null {
   const lower = name.toLowerCase();
@@ -72,7 +89,8 @@ export function shebangOf(firstLine: string): string | null {
 export function languageFor(fileName: string, firstLine = ''): LanguageDescription | null {
   const name = fileName.split('/').pop() ?? fileName;
   const lower = name.toLowerCase();
-  const extra = EXTRA[lower] ?? EXTRA[lower.slice(lower.lastIndexOf('.') + 1)];
+  const extension = extensionOf(lower);
+  const extra = EXTRA[lower] ?? EXTRA[extension] ?? STAND_INS[extension]?.grammar;
   if (extra) return byName(extra);
   const matched =
     LanguageDescription.matchFilename(languages, name) ??

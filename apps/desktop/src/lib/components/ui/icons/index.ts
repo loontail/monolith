@@ -167,6 +167,7 @@ export { default as Paperclip } from '@lucide/svelte/icons/paperclip';
 export { default as Pen } from '@lucide/svelte/icons/pen';
 export { default as PenLine } from '@lucide/svelte/icons/pen-line';
 export { default as Pencil } from '@lucide/svelte/icons/pencil';
+export { default as Pilcrow } from '@lucide/svelte/icons/pilcrow';
 export { default as Plug } from '@lucide/svelte/icons/plug';
 export { default as Plus } from '@lucide/svelte/icons/plus';
 export { default as Power } from '@lucide/svelte/icons/power';

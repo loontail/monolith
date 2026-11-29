@@ -123,7 +123,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 - `crates/monolith-workspace`: every file op for previews and the IDE; `guard.rs` `resolve`, `deny.rs`, `write.rs`, `ops.rs` (Recycle Bin), `held.rs`, `watch.rs`, `index.rs` (quick open), `walk.rs`/`search.rs`, `preview.rs` → `crates/monolith-preview` (bytes in, models out); errors are `FsErrorCode`, no paths logged.
 - `app/workspace/`: `mod.rs` (roots `ws_roots`, `ws_refused_roots`; `deny_spec` with `ACCOUNT_FILES`, adapter `CREDENTIAL_NAMES`/`is_protected_entry`, `policy::MANAGED_DIR` view-only), `fs.rs`, `ops.rs`, `drafts.rs`, `preview.rs`, `search.rs`; Show in Explorer `fs_reveal` → `app/external.rs`. No file is handed to another editor or app.
-- UI: `ui/workspace/` (port `index.ts`, `store.svelte.ts`, `editor/`, `find/`, `lsp/`), `ui/components/file/` (FileTab, CodeEditor, CompareView), `ui/components/files/` (FilesPanel, FileTree, find and replace), `ui/components/viewers/`.
+- UI: `ui/workspace/` (port `index.ts`, `store.svelte.ts`, `editor/`, `find/`, `lsp/`), `ui/components/file/` (FileTab, CodeEditor, CompareView; the name's `FilePopover`: path and actions, a preview's facts; `FileStatus` under a text: position, indent, encoding, line breaks, language and its server, wrap and spaces, words in `ui/workspace/fileFacts.ts`), `ui/components/files/` (FilesPanel, FileTree, find and replace), `ui/components/viewers/`.
 
 ## Git
 

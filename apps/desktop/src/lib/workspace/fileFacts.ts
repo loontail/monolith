@@ -1,6 +1,7 @@
-// What the header and the file popover say of a file: its folder, and the
-// facts of a text or of what a preview shows. Pure over plain data.
+// What the header, the file popover and the status line under a text say of a file: its folder,
+// the facts of a text, and what a preview shows. Pure over plain data.
 
+import type { MarkState } from '$lib/components/ui';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { FileKind, RootInfo, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
@@ -50,28 +51,44 @@ export function relativeOf(target: TabTarget): string | null {
 
 /** "Ln 91, Col 9, 24 selected". */
 export function positionText(cursor: CursorInfo): string {
-  if (cursor.ranges > 1) return i18n.t('file.pop.selections', { count: cursor.ranges });
+  if (cursor.ranges > 1) return i18n.t('file.status.selections', { count: cursor.ranges });
   const at = { line: cursor.line, col: cursor.col };
   return cursor.selected > 0
-    ? i18n.t('file.pop.atSelected', { ...at, count: cursor.selected })
-    : i18n.t('file.pop.at', at);
+    ? i18n.t('file.status.atSelected', { ...at, count: cursor.selected })
+    : i18n.t('file.status.at', at);
 }
 
-/** "Rust", "Plain text", "Rust, no highlighting" (a text too large for it). */
-export function languageText(language: string | null, plain: boolean): string {
-  if (language === null) return i18n.t('file.pop.plain');
-  return plain ? i18n.t('file.pop.noColours', { language }) : language;
+/** What colours a text: the grammar the editor has for it, the one its name chose, and its band. */
+export interface Highlighting {
+  language: string | null;
+  autoLanguage: string | null;
+  band: 'full' | 'plain';
 }
 
-/** "4 spaces", "Tabs, 4". */
+/**
+ * The status line's language: the file's own while the grammar its name chose colours it, also where
+ * another language's stands in ("Svelte", coloured as HTML); the grammar the user picked for the tab
+ * otherwise. "Plain text"; "Rust, no highlighting" for a text too large to be coloured.
+ */
+export function languageText(text: Highlighting, standIn: string | null): string {
+  const name = (text.language === text.autoLanguage ? standIn : null) ?? text.language;
+  if (name === null) return i18n.t('file.status.plain');
+  return text.band === 'plain' ? i18n.t('file.status.noColours', { language: name }) : name;
+}
+
+/** The line under the grammar its name chose, in Highlight as: why it is that one. */
+export const autoText = (standIn: string | null): string =>
+  standIn ? i18n.t('file.status.autoStandIn', { language: standIn }) : i18n.t('file.status.auto');
+
+/** "Spaces: 4", "Tabs: 4". */
 export function indentText(indent: Indentation): string {
-  return i18n.t(indent.tabs ? 'file.pop.tabs' : 'file.pop.spaces', { size: indent.size });
+  return i18n.t(indent.tabs ? 'file.status.tabs' : 'file.status.spaces', { size: indent.size });
 }
 
 /** "UTF-8 with BOM", "windows-1251, guessed". */
 export function encodingText(meta: Pick<TextMeta, 'encoding' | 'bom' | 'source'>): string {
-  if (meta.bom) return i18n.t('file.pop.bom', { encoding: meta.encoding });
-  if (meta.source === 'guess') return i18n.t('file.pop.guessed', { encoding: meta.encoding });
+  if (meta.bom) return i18n.t('file.status.bom', { encoding: meta.encoding });
+  if (meta.source === 'guess') return i18n.t('file.status.guessed', { encoding: meta.encoding });
   return meta.encoding;
 }
 
@@ -84,7 +101,7 @@ export const chosenEncoding = (meta: Pick<TextMeta, 'encoding' | 'source'> | nul
 
 /** "LF", "CRLF", "Mixed". */
 export function breaksText(kind: EolKind | 'mixed'): string {
-  return kind === 'mixed' ? i18n.t('file.pop.mixed') : kind.toUpperCase();
+  return kind === 'mixed' ? i18n.t('file.status.mixed') : kind.toUpperCase();
 }
 
 const KINDS: Readonly<Record<FileKind, MessageKey>> = {
@@ -109,42 +126,54 @@ export const kindText = (kind: FileKind): string => i18n.t(KINDS[kind]);
 
 type ServerStatus = Extract<FolderState, { kind: 'server' }>['server']['status'];
 
-const SERVER: Readonly<Record<ServerStatus, MessageKey | null>> = {
-  starting: 'file.pop.server.starting',
-  restarting: 'file.pop.server.starting',
-  running: null,
-  crashed: 'file.pop.server.stopped',
-  failed: 'file.pop.server.stopped',
-  stopped: 'file.pop.server.stopped',
+/** What the status line shows of a text's language server, beside its name. */
+export interface ServerFact {
+  /** A spinner while it starts, green while it runs, red where it stopped by itself. */
+  mark: MarkState;
+  /** "Running", "Starting", "Stopped", "Off", "Not installed", "Folder is not trusted". */
+  state: string;
+}
+
+const SERVER: Readonly<Record<ServerStatus, readonly [MarkState, MessageKey]>> = {
+  starting: ['working', 'file.status.server.starting'],
+  restarting: ['working', 'file.status.server.starting'],
+  running: ['done', 'file.status.server.running'],
+  crashed: ['failed', 'file.status.server.stopped'],
+  failed: ['failed', 'file.status.server.stopped'],
+  stopped: ['stopped', 'file.status.server.stopped'],
 };
 
+const fact = (mark: MarkState, key: MessageKey): ServerFact => ({ mark, state: i18n.t(key) });
+
 /**
- * The popover's Language server row: the server's name only while it runs, else Starting,
- * Stopped, Off, Not installed or Folder is not trusted. `language` is what Settings says of the file's
- * language; no row without it.
+ * The state of the file's language server. `language` is what Settings says of the file's language;
+ * nothing without it, nor before the server of the file's folder was looked at.
  */
-export function serverRowText(
+export function serverFact(
   language: { state: string; on: boolean } | null,
   served: FolderState | null,
-): string | null {
+): ServerFact | null {
   if (!language) return null;
   if (language.state === 'notInstalled' || served?.kind === 'notConfigured')
-    return i18n.t('file.pop.server.missing');
-  if (!language.on || served?.kind === 'off') return i18n.t('file.pop.server.off');
+    return fact('available', 'file.status.server.missing');
+  if (!language.on || served?.kind === 'off') return fact('off', 'file.status.server.off');
   switch (served?.kind) {
     case undefined:
       return null;
     case 'server': {
-      const key = SERVER[served.server.status];
-      return key ? i18n.t(key) : served.server.name;
+      const [mark, key] = SERVER[served.server.status];
+      return fact(mark, key);
     }
     case 'checking':
-      return i18n.t('file.pop.server.starting');
+      return fact('working', 'file.status.server.starting');
     case 'untrusted':
-      return i18n.t('file.pop.server.untrusted');
-    // Waiting for the Review (the row's action), or a Start that failed: it is not running.
+      return fact('needsYou', 'file.status.server.untrusted');
+    // It waits for the Review its strip asks for: it never ran.
+    case 'needsReview':
+      return fact('needsYou', 'file.status.server.stopped');
+    // A Start that failed.
     default:
-      return i18n.t('file.pop.server.stopped');
+      return fact('failed', 'file.status.server.stopped');
   }
 }
 

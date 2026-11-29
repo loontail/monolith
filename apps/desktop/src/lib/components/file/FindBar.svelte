@@ -122,7 +122,7 @@
     else replaceOne(buffer.view, findWords);
   }
 
-  let why = $derived(buffer.doc.writable ? undefined : t('file.pop.readOnly'));
+  let why = $derived(buffer.doc.writable ? undefined : t('file.readOnly'));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
