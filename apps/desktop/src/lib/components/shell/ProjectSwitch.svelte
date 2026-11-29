@@ -1,7 +1,6 @@
 <script lang="ts">
   // The project the side bar lists, as the switcher to another one: its square, its name, the branch
-  // of its folder's checkout and how many files changed there (its folder until the checkout is read;
-  // the folder in the tooltip), how many chats of the other projects need the user, and the sign that
+  // of its folder's checkout (its folder until the checkout is read; the folder in the tooltip), how many chats of the other projects need the user, and the sign that
   // it opens a list. A click, Enter or Space opens the list of projects under it (SwitchList); while
   // the Inbox stands in place of the project's chats it brings them back instead. The right click,
   // Shift+F10 and the menu key open the project's menu. The checkout is the Changes panel's: watched
@@ -68,7 +67,6 @@
   let repo = $derived(project.missing ? null : git.shown(project.id, 'panel'));
   $effect(() => repo?.look('panel'));
   let branch = $derived(repo?.head?.label ?? view?.brief?.head.label ?? null);
-  let changed = $derived(repo?.detail ? repo.files.length : 0);
 
   type Handler<E extends Event> = ((event: E) => void) | undefined;
 
@@ -183,10 +181,6 @@
     <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
       <Branch size={12} class="shrink-0" />
       <span class="truncate">{branch}</span>
-      {#if changed > 0}
-        <span aria-hidden="true">·</span>
-        <span class="shrink-0">{t('shell.side.changed', { count: changed })}</span>
-      {/if}
     </span>
   {:else}
     <span class="truncate text-caption text-faint">{project.path}</span>

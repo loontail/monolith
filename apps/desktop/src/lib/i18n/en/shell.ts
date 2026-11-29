@@ -70,7 +70,6 @@ export const shell = area(['shell.'], {
   'shell.side.stopped': 'Stopped',
   'shell.side.unread': 'Finished, not read',
   'shell.side.archived': 'Archived',
-  'shell.side.changed': '{count} changed',
 
   // The right panel.
   'shell.panel.agents': 'Agents',
