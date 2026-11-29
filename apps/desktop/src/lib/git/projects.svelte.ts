@@ -12,6 +12,7 @@ import {
   gitApi,
   gitChannel,
   type ChangeEntry,
+  type DiffSource,
   type FolderState,
   type GitApi,
   type GitError,
@@ -99,13 +100,18 @@ interface Book {
   readonly waiting: (() => void)[];
 }
 
-/** Which diff a file's tab shows: against the last commit unless a row said else. */
-export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict';
+/**
+ * Which diff a file's tab shows: against the last commit unless a row said else; `past`: what a
+ * commit, a run of them or a stash did to it.
+ */
+export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict' | 'past';
 
 export interface TabSource {
   readonly kind: DiffSourceKind;
   /** Where a renamed file came from. */
   readonly from: string | null;
+  /** The diff of a commit, a run of them or a stash, for `past`. */
+  readonly past?: DiffSource;
 }
 
 export const HEAD_SOURCE: TabSource = { kind: 'head', from: null };

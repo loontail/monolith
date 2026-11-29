@@ -20,7 +20,7 @@ import {
   type WorktreeRef,
 } from './api';
 import { liveSource, sameSource, sourceOf } from './changes';
-import type { DiffSourceKind, TabSource } from './projects.svelte';
+import { HEAD_SOURCE, type DiffSourceKind, type TabSource } from './projects.svelte';
 import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
@@ -131,6 +131,26 @@ export function tabDiff(path: string, asked: TabSource): DiffSource {
       return { kind: 'conflict', path };
     case 'head':
       return { kind: 'work', path, from: null };
+    case 'past':
+      return asked.past ?? { kind: 'work', path, from: null };
+  }
+}
+
+/** What a file's tab asks for to show `source`, a diff of its file. */
+export function tabSource(source: DiffSource): TabSource {
+  switch (source.kind) {
+    case 'work':
+      return HEAD_SOURCE;
+    case 'unstaged':
+    case 'staged':
+      return { kind: source.kind, from: source.from ?? null };
+    case 'untracked':
+    case 'conflict':
+      return { kind: source.kind, from: null };
+    case 'commit':
+    case 'range':
+    case 'stash':
+      return { kind: 'past', from: source.from ?? null, past: source };
   }
 }
 
@@ -309,8 +329,9 @@ export function firstChange(diff: Pick<FileDiff, 'hunks'>): number | null {
 }
 
 /**
- * A changed file's tab, as a double click on its row opens it: at its first change, in Edit; where
- * its diff cannot be read or changes no line, as its kind opens it.
+ * A changed file's tab, as a double click on its row opens it: kept, in Diff, the diff of the row
+ * (a commit's for a commit's file), from its first change, where Edit opens too; at the top where
+ * the diff cannot be read or changes no line.
  */
 export async function openAtChange(target: TabTarget, repoId: string, source: DiffSource): Promise<void> {
   let line: number | null = null;
@@ -320,7 +341,12 @@ export async function openAtChange(target: TabTarget, repoId: string, source: Di
   } catch {
     // Opened at its top.
   }
-  openTab(target, null, { keep: true, ...(line === null ? {} : { line }) });
+  const id = targetId('file', target);
+  const open = layout.tabs.find((tab) => tab.id === id);
+  if (!open) before.delete(id);
+  else if (open.mode && open.mode !== 'diff') before.set(id, open.mode);
+  git.setDiffSource(id, tabSource(source));
+  openTab(target, null, { keep: true, mode: 'diff', focus: 'editor', ...(line === null ? {} : { line }) });
 }
 
 /** A file or a folder in Explorer. */

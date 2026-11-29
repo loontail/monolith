@@ -368,7 +368,8 @@ describe('the files of a commit', () => {
       await click(edit('src/a.rs') as HTMLElement);
       expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
       expect(layout.active.target?.path).toBe('src/a.rs');
-      // A double click on a file the work tree has: in Edit at its first change.
+      // A double click on a file the work tree has: its tab, kept, in the Diff of this commit from its
+      // first change, where Edit opens too.
       const added = (n: number, text: string) => ({
         kind: 'add' as const,
         old: null,
@@ -391,7 +392,11 @@ describe('the files of a commit', () => {
       layout.forceClose(layout.tabs.map((t) => t.id));
       rowButton('src/a.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
       await vi.waitFor(() => expect(layout.active.reveal?.line).toBe(4));
-      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff', preview: false });
+      expect(git.diffSource(layout.active.id)).toMatchObject({
+        kind: 'past',
+        past: { kind: 'commit', id: 'c1', path: 'src/a.rs' },
+      });
     } finally {
       layout.forceClose(layout.tabs.map((t) => t.id));
       useWorkspace(workspaceBindings);

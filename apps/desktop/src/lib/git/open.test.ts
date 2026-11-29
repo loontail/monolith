@@ -1,8 +1,9 @@
-// Where a double click on a changed file's row opens it: the line of its first change.
+// Where a double click on a changed file's row opens it: the diff of the row in the file's tab, from
+// the line of its first change.
 
 import { describe, expect, it } from 'vitest';
-import type { FileDiff } from './api';
-import { firstChange } from './open';
+import type { DiffSource, FileDiff } from './api';
+import { firstChange, tabDiff, tabSource } from './open';
 
 type Kind = 'context' | 'add' | 'del';
 const line = (kind: Kind, old: number | null, now: number | null) => ({
@@ -46,5 +47,21 @@ describe('the first change of a diff', () => {
 
   it('is none where no line changed', () => {
     expect(firstChange({ hunks: [] })).toBeNull();
+  });
+});
+
+describe('the diff a file’s tab shows for a row', () => {
+  it('is the row’s own: of the work tree, the index, or of a commit', () => {
+    const sources: DiffSource[] = [
+      { kind: 'work', path: 'a.rs', from: null },
+      { kind: 'unstaged', path: 'a.rs', from: 'old.rs' },
+      { kind: 'staged', path: 'a.rs', from: null },
+      { kind: 'untracked', path: 'a.rs' },
+      { kind: 'conflict', path: 'a.rs' },
+      { kind: 'commit', id: 'c1', path: 'a.rs', from: 'old.rs' },
+      { kind: 'range', oldest: 'c0', id: 'c1', path: 'a.rs', from: null },
+      { kind: 'stash', oid: 's1', path: 'a.rs', from: null },
+    ];
+    for (const source of sources) expect(tabDiff('a.rs', tabSource(source))).toEqual(source);
   });
 });
