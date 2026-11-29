@@ -20,6 +20,7 @@ import TurnFoot from './TurnFoot.svelte';
 import TurnLineRow from './TurnLineRow.svelte';
 import WithdrawnLine from './WithdrawnLine.svelte';
 import WorkLine from './WorkLine.svelte';
+import WorkText from './WorkText.svelte';
 
 let seq = 0;
 function ev(
@@ -386,6 +387,22 @@ describe('the steps on their line', () => {
     expect(row(true, false)).toContain('data-rail="below"');
     expect(row(true, false)).not.toContain('data-rail="above"');
     expect(row(false, true)).toContain('data-rail="above"');
+    expect(row(false, true)).not.toContain('data-rail="below"');
+  });
+
+  it('a text between the steps stands on their line with a sign of its own, as a step does', () => {
+    const item = new TextItem('t:m1:0', null, 1);
+    item.text = 'Looking for the sources.';
+    item.streaming = false;
+    const row = (first: boolean, last: boolean) =>
+      render(WorkText, { props: { item, first, last } }).body;
+    const html = row(false, false);
+    expect(sign(html)).toContain('lucide-message-square-text');
+    expect(textOf(html)).toBe('Looking for the sources.');
+    expect(html).toContain('data-rail="above"');
+    expect(html).toContain('data-rail="below"');
+    expect(row(true, true)).not.toContain('data-rail');
+    expect(row(true, false)).not.toContain('data-rail="above"');
     expect(row(false, true)).not.toContain('data-rail="below"');
   });
 

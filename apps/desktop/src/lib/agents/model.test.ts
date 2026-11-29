@@ -660,10 +660,10 @@ describe('the feed', () => {
       ['text', 't1'],
       ['call', 'r'],
     ]);
-    // A text before every step stands off the line.
+    // A text before every step begins the line, with its own sign.
     expect(onRail(feed.entries).map((r) => [r.first, r.last])).toEqual([
       [true, false],
-      [true, true],
+      [false, true],
     ]);
     // Another report is its own: the last text stays.
     expect(agentFeed([read, said('t3', 'Done.')], 'Something else').answer).toBeNull();

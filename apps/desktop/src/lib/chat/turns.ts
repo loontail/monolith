@@ -115,7 +115,7 @@ export type ViewRow = RowBase &
         first: boolean;
         last: boolean;
       }
-    /** A text between the steps: the line runs past it unless it stands before or after them all. */
+    /** A text between the steps: on their line, with a sign of its own. */
     | { kind: 'workText'; item: TextItem; first: boolean; last: boolean }
     | { kind: 'agents'; agents: readonly SubagentItem[] }
     /** `end`: the key of its turn's end. */
@@ -353,14 +353,12 @@ class Rows {
       });
     }
     flush();
-    // The line runs from the first step to the last; a text before or after them stands off it.
-    const from = rows.findIndex((r) => r.kind === 'step');
-    const to = rows.findLastIndex((r) => r.kind === 'step');
+    // The line runs from the first row to the last: a text has its sign on it as a step does.
     rows.forEach((row, i) => {
       if (!('first' in row)) return;
       if (i === 0) row.space = 'list';
-      row.first = from < 0 || i <= from;
-      row.last = to < 0 || i >= to;
+      row.first = i === 0;
+      row.last = i === rows.length - 1;
       this.push(row);
     });
   }
