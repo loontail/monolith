@@ -1,5 +1,6 @@
-// The drawing of each sign an AI account or a browser profile can have instead of its letter
-// (`MARK_GLYPHS`, lib/identity.ts), and the size it is drawn at in a mark.
+// The drawing of each sign an AI account, a browser profile or a project can have instead of its
+// letters (`MARK_GLYPHS`, lib/identity.ts; `PROJECT_GLYPHS`, lib/projects/look.ts), and how it is
+// drawn in a mark of each size: its box, its line and where it stands.
 
 import { glyphOf, type MarkGlyph } from '$lib/identity';
 import { projectGlyphOf, type ProjectGlyph } from '$lib/projects/look';
@@ -97,5 +98,78 @@ export function glyphIcon(stored: string | null | undefined): IconComponent | nu
   return glyph === 'initial' ? null : GLYPH_ICONS[glyph];
 }
 
-/** A sign in a mark of `size` px: a little over half of it, never under 10. */
-export const glyphSize = (size: number): number => Math.max(10, Math.round(size * 0.58));
+/**
+ * A mark's steps: its size, its sign's box and line, and its one letter, px. The box is even, so in
+ * a mark of an even size the sign stands on whole pixels; the line grows with the mark, thinner than
+ * the box's share of it, so a small sign keeps its gaps open. The line is measured on the screen,
+ * as every icon's is (`.lucide-icon` in theme.css). No letter is under 12 px, the least text of the
+ * app.
+ */
+const STEPS: readonly (readonly [mark: number, box: number, line: number, letter: number])[] = [
+  [14, 10, 1.15, 12],
+  [16, 12, 1.25, 12],
+  [18, 12, 1.35, 12],
+  [20, 14, 1.4, 12],
+  [22, 14, 1.5, 12],
+  [24, 16, 1.5, 13],
+  [26, 18, 1.5, 14],
+  [28, 18, 1.6, 15],
+  [34, 22, 1.75, 17],
+  [44, 28, 2, 21],
+];
+
+/** How a sign is drawn in a mark. */
+export interface GlyphWeight {
+  /** Its box, px: even. */
+  readonly box: number;
+  /** Its line on the screen, px. */
+  readonly line: number;
+  /** One letter in its place, px. */
+  readonly letter: number;
+}
+
+const even = (n: number) => Math.max(10, 2 * Math.round(n / 2));
+
+/**
+ * How a sign is drawn in a mark of `size` px: by the steps, between two of them on the line from one
+ * to the next, past the last as the last scaled.
+ */
+export function glyphWeight(size: number): GlyphWeight {
+  const first = STEPS[0] as (typeof STEPS)[number];
+  const last = STEPS[STEPS.length - 1] as (typeof STEPS)[number];
+  if (size <= first[0]) return { box: first[1], line: first[2], letter: first[3] };
+  if (size >= last[0]) {
+    const scale = size / last[0];
+    return { box: even(last[1] * scale), line: last[2], letter: Math.round(last[3] * scale) };
+  }
+  const at = STEPS.findIndex(([mark]) => mark >= size);
+  const [m1, b1, l1, t1] = STEPS[at - 1] as (typeof STEPS)[number];
+  const [m2, b2, l2, t2] = STEPS[at] as (typeof STEPS)[number];
+  const share = (size - m1) / (m2 - m1);
+  return {
+    box: even(b1 + (b2 - b1) * share),
+    line: Math.round((l1 + (l2 - l1) * share) * 20) / 20,
+    letter: Math.round(t1 + (t2 - t1) * share),
+  };
+}
+
+/**
+ * Signs whose weight is not at the middle of their 24-unit square, moved towards it: by how much,
+ * in units of the square, across and down.
+ */
+const NUDGES: Readonly<Record<string, readonly [number, number]>> = {
+  briefcase: [0, 0.9],
+  heart: [0, -0.3],
+  rocket: [-0.4, 0.4],
+  mountain: [0, -0.4],
+  coffee: [-0.6, 0],
+  moon: [0.3, -0.3],
+};
+
+/** Where a sign of a `box` px stands off the middle of its mark: a CSS `translate`, or none. */
+export function glyphNudge(glyph: string | null | undefined, box: number): string | undefined {
+  const nudge = NUDGES[glyph ?? ''];
+  if (!nudge) return undefined;
+  const px = (units: number) => `${Math.round(((units * box) / 24) * 100) / 100}px`;
+  return `translate: ${px(nudge[0])} ${px(nudge[1])}`;
+}

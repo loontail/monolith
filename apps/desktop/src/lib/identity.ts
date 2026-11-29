@@ -18,7 +18,7 @@ export const AVATAR_COLORS: readonly string[] = [
   '#9c3f6f', // plum
 ];
 
-/** Git profiles, as rings, and browser profiles, as tabs. */
+/** Git profiles, as rings, and browser profiles, as rounded squares. */
 export const RING_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue

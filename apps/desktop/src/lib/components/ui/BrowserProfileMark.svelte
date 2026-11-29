@@ -1,11 +1,12 @@
 <script lang="ts">
-  // A browser profile: a tab, a half circle at the top on a nearly square foot, filled as an AI
-  // account is, with the first letter of its name or the sign the user chose for it. An AI account is
-  // a circle, a Git profile a ring and a project a rounded square: the kinds differ by shape. Drawn,
-  // not text, as in `AccountAvatar`, with the same fill.
+  // A browser profile: a place, as a project is, so the same rounded square (its corners 28 % of its
+  // side), filled as an AI account is, with the first letter of its name or the sign the user chose
+  // for it, weighed by its size as the account's (`glyphWeight`). An AI account is a circle and a Git
+  // profile a ring: who and where differ by shape; a browser profile and a project never stand in one
+  // list. Drawn, not text, as in `AccountAvatar`, with the same fill.
   import { identityMark, initials } from '$lib/identity';
   import { cn } from '$lib/utils';
-  import { glyphIcon, glyphSize } from './glyphs';
+  import { glyphIcon, glyphNudge, glyphWeight } from './glyphs';
   import { named } from './tip';
   import type { BrowserProfileMarkProps } from './types';
 
@@ -20,11 +21,8 @@
   }: BrowserProfileMarkProps = $props();
 
   let fill = $derived(identityMark(color).fill);
-  /** The tab: its top corners make a half circle, its foot's are nearly square, px. */
-  let corners = $derived(
-    `${size / 2}px ${size / 2}px ${Math.round(size * 0.15)}px ${Math.round(size * 0.15)}px`,
-  );
   let Icon = $derived(glyphIcon(glyph));
+  let weight = $derived(glyphWeight(size));
 </script>
 
 <span
@@ -37,8 +35,9 @@
   )}
   style:width="{size}px"
   style:height="{size}px"
-  style:border-radius={corners}
-  style:font-size="12px"
+  style:border-radius="{Math.round(size * 0.28)}px"
+  style:font-size="{weight.letter}px"
+  style:--glyph-line="{weight.line}px"
   style:--fill-from={fill[0]}
   style:--fill-mid={fill[1]}
   style:--fill-to={fill[2]}
@@ -46,5 +45,5 @@
   data-letters={Icon ? undefined : [...initials(label)][0]}
   data-glyph={Icon ? glyph : undefined}
 >
-  {#if Icon}<Icon size={glyphSize(size)} />{/if}
+  {#if Icon}<Icon size={weight.box} style={glyphNudge(glyph, weight.box)} />{/if}
 </span>
