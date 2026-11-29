@@ -3,7 +3,7 @@
   // the checkout the panel shows (a chat's worktree too). Without one the tab says why, as the panel
   // does.
   import { IconButton } from '$lib/components/ui';
-  import { Git } from '$lib/components/ui/icons';
+  import { SquareArrowOutUpRight } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import { openRepo } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -24,5 +24,11 @@
 </script>
 
 {#if projectId}
-  <IconButton size="sm" icon={Git} label={t('git.panel.openTab')} onclick={open} data-git-panel-open />
+  <IconButton
+    size="sm"
+    icon={SquareArrowOutUpRight}
+    label={t('git.panel.openTab')}
+    onclick={open}
+    data-git-panel-open
+  />
 {/if}

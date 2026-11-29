@@ -44,6 +44,8 @@ describe('the Changes panel’s header', () => {
     await settle();
     const button = $('[data-git-panel-open]');
     expect(button.getAttribute('aria-label')).toBe('Open in the Git tab');
+    // A square with an arrow out of it: it opens somewhere else.
+    expect(button.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull();
     await click(button);
     await settle();
     expect([layout.active.kind, layout.active.projectId]).toEqual(['git', ATLAS]);
