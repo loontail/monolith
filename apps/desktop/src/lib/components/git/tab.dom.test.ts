@@ -1,8 +1,8 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
-// block scroll with the files; the pill of several names lists them one a line, a branch here and on
-// a remote is one pill, an author stands on the lane, as their picture from the connected host or
-// their letters.
+// block scroll with the files; a branch here and on a remote is one pill, which under the pointer
+// shows the names at its commit whole, each a pill that acts on its name; an author stands on the
+// lane, as their picture from the connected host or their letters.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -268,15 +268,59 @@ describe('a pill of several names', () => {
     });
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
-    expect($('[data-git-row] [data-tip]').dataset.tip).toBe('origin/task/x');
+    // Under the pointer it names its remote too.
+    await point();
+    expect(all('[data-git-refs-all] [data-ref]').map((p) => p.textContent?.trim())).toEqual([
+      'origin/task/x',
+    ]);
   });
 
-  it('lists them one a line, and the first twelve of many', async () => {
-    const two = row([tip('main'), tip('origin/main')]);
-    expect([two.dataset.tip, two.hasAttribute('data-tip-lines')]).toEqual(['main\norigin/main', true]);
+  /** The pointer comes over the row's pill. */
+  async function point() {
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+  }
+
+  it('shows them all whole under the pointer, each a pill of its own that acts on its name', async () => {
+    const at = 'a'.repeat(40);
+    const done: string[] = [];
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [
+        { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
+        { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+      ],
+      remotes: ['origin'],
+      selected: false,
+      onclick: () => done.push('row'),
+      onpill: (t: Tip) => done.push(`pill ${t.full}`),
+    });
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
+    await point();
+    const whole = all('[data-git-refs-all] [data-ref]');
+    expect(whole.map((p) => [p.dataset.ref, p.textContent?.trim(), p.dataset.gitRef])).toEqual([
+      ['head', 'main', 'refs/heads/main'],
+      ['remote', 'origin/main', 'refs/remotes/origin/main'],
+      ['tag', 'v1', 'refs/tags/v1'],
+    ]);
+    // The row's own pill and its count stay as they were: the list stands over them.
+    expect([
+      $('[data-git-row] [data-ref]').textContent?.trim(),
+      $('[data-ref-more]').textContent?.trim(),
+    ]).toEqual(['main', '+1']);
+    whole[1]?.click();
+    expect(done).toEqual(['row', 'pill refs/remotes/origin/main']);
+    $('[data-git-refs-all]').dispatchEvent(new PointerEvent('pointerleave'));
+    await settle();
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
+    // One name that is whole already has nothing more to show.
     await cleanup();
-    const many = row(Array.from({ length: 45 }, (_, i) => tip(`feature/${i}`)));
-    const lines = many.dataset.tip?.split('\n') ?? [];
-    expect([lines.length, lines[0], lines.at(-1)]).toEqual([13, 'feature/0', 'and 33 more']);
+    row([tip('main')]);
+    await point();
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
   });
 });

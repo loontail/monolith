@@ -285,3 +285,11 @@ export function keyOfTip(tip: Tip): string | null {
   if (tip.kind === 'tag') return `tag ${tip.name}`;
   return localKey(tip.name);
 }
+
+/** A name of the graph as a pill of its own, with its whole name (a remote's with the remote's). */
+export function pillOfTip(tip: Tip): {
+  kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
+  name: string;
+} {
+  return { kind: tip.kind, name: tip.full === 'HEAD' ? 'HEAD' : tip.name };
+}

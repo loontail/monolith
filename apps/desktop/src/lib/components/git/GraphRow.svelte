@@ -2,7 +2,7 @@
   // One row of the graph: the names at the commit, its lanes, its message and when. Without `commit`
   // it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
   import type { HTMLAttributes } from 'svelte/elements';
-  import { fullText, RefPill, Tip } from '$lib/components/ui';
+  import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Tip as RefTip } from '$lib/git/api';
@@ -11,13 +11,10 @@
   import type { GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
-  import { refLabels, type RefLabel } from '$lib/git/refs';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import GraphCell from './GraphCell.svelte';
-
-  /** Names a pill's tooltip lists at most. */
-  const LISTED = 12;
+  import GraphRefs from './GraphRefs.svelte';
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'onclick'> {
     id: string;
@@ -57,17 +54,6 @@
   }: Props = $props();
   const t = i18n.t;
 
-  let labels = $derived(refLabels(tips, remotes));
-  let first = $derived(labels[0]);
-  /**
-   * The tooltip of a pill of several names, or of a remote branch (its pill leaves out the remote's
-   * name): the names one a line, the first of them when there are many.
-   */
-  let names = $derived.by(() => {
-    const listed = tips.slice(0, LISTED).map((tip) => visibleText(tip.name));
-    if (tips.length > LISTED) listed.push(t('git.ref.more', { count: tips.length - LISTED }));
-    return listed.join('\n');
-  });
   /** The author the row stands for: not of a merge (a dot) or a stash. */
   let author = $derived(commit && !commit.stash && commit.parents.length <= 1 ? commit.author : null);
   // A row that is drawn asks for its author's picture.
@@ -88,17 +74,6 @@
               face: repo ? avatars.of(repo, author.email) : null,
             },
   );
-
-  const pillKind = (label: RefLabel) =>
-    label.kind === 'branch'
-      ? label.current
-        ? 'head'
-        : label.worktree
-          ? 'worktree'
-          : label.local
-            ? 'local'
-            : 'remote'
-      : label.kind;
 </script>
 
 <div
@@ -117,40 +92,7 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <span
-    class="flex h-full shrink-0 items-center justify-end gap-1 overflow-hidden pr-2 pl-1.5"
-    style:width="var(--col-refs)"
-  >
-    {#if first}
-      <Tip text={tips.length > 1 || first.remotes.length > 0 ? names : ''} lines>
-        {#snippet children({ props })}
-          <span {...props} class="flex min-w-0 items-center gap-1">
-            <RefPill
-              class="max-w-full"
-              kind={pillKind(first)}
-              name={first.kind === 'head' ? 'HEAD' : visibleText(first.name)}
-              places={first.kind === 'branch'
-                ? { local: first.local, remotes: first.remotes.length }
-                : undefined}
-              onclick={onpill
-                ? (e: MouseEvent) => {
-                    e.stopPropagation();
-                    onclick();
-                    const tip = first.tips[0];
-                    if (tip) onpill(tip);
-                  }
-                : undefined}
-            />
-            {#if labels.length > 1}
-              <span class="shrink-0 text-caption text-faint tabular-nums" data-ref-more>
-                +{labels.length - 1}
-              </span>
-            {/if}
-          </span>
-        {/snippet}
-      </Tip>
-    {/if}
-  </span>
+  <GraphRefs {tips} {remotes} onrow={onclick} {onpill} />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
     <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={dirty} />
   </span>
