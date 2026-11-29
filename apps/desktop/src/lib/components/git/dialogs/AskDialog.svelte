@@ -237,9 +237,15 @@
     {#if need.files.length > 1}<NameList names={need.files} most={8} />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'resetHard'}
+  <!-- Move the branch here, Discard changes: the files it writes over. -->
+  {@const count = need.files.length}
+  {@const to = ask.op.op === 'reset' ? ask.op.commit.slice(0, 7) : ''}
   <ConfirmDialog
     {open}
-    title={t('git.dialog.discardMany')}
+    title={count === 1
+      ? t('git.dialog.discardOne', { file: fileName(need.files[0] ?? '') })
+      : t('git.dialog.discardCount', { count })}
+    text={t('git.dialog.moveLost', { branch: visibleText(repo.head?.label ?? ''), hash: to })}
     confirm={{ label: t('git.dialog.discard'), danger: true }}
     onconfirm={yes}
     oncancel={dismiss}

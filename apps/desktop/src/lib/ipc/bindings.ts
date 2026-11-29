@@ -2362,6 +2362,8 @@ export type CommitView_Deserialize = {
 	subject: string,
 	body: string,
 	author: Author,
+	/**  Who its message's `Co-authored-by` trailers name (an e-mail may be empty). */
+	coAuthors: Author[],
 	at: Timestamp,
 	/**  When somebody else committed it. */
 	committer?: Author | null,
@@ -2383,6 +2385,8 @@ export type CommitView_Serialize = {
 	subject: string,
 	body: string,
 	author: Author,
+	/**  Who its message's `Co-authored-by` trailers name (an e-mail may be empty). */
+	coAuthors: Author[],
 	at: Timestamp,
 	/**  When somebody else committed it. */
 	committer: Author | null,
@@ -4143,12 +4147,24 @@ export type GitHost_Serialize = {
 export type GitOp = GitOp_Serialize | GitOp_Deserialize;
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | { op: "reset"; commit: string; mode: ResetMode } | 
+export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
+/**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
+{ op: "cherryPickMany"; commits: string[] } | 
+/**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
+{ op: "revertMany"; commits: string[] } | 
+/**  Commits next to each other on HEAD's own line made one with `message`. */
+{ op: "squash"; commits: string[]; message: string } | { op: "reset"; commit: string; mode: ResetMode } | 
 /**  Continue, Skip and Abort (Stop) of what is in progress. */
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Deserialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message?: string | null; paths?: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Deserialize } | { op: "undo" } | { op: "redo" };
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | { op: "reset"; commit: string; mode: ResetMode } | 
+export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
+/**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
+{ op: "cherryPickMany"; commits: string[] } | 
+/**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
+{ op: "revertMany"; commits: string[] } | 
+/**  Commits next to each other on HEAD's own line made one with `message`. */
+{ op: "squash"; commits: string[]; message: string } | { op: "reset"; commit: string; mode: ResetMode } | 
 /**  Continue, Skip and Abort (Stop) of what is in progress. */
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Serialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message: string | null; paths: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Serialize } | { op: "undo" } | { op: "redo" };
 
@@ -9308,7 +9324,10 @@ export type TagRef_Serialize = {
 
 /**  A task's latest output (`session_task_output`). */
 export type TaskOutputView = {
-	/**  The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup). */
+	/**
+	 *  The last 8 KiB, from its first whole line when cut: text with its colour sequences (SGR)
+	 *  and no other terminal sequence; untrusted, never markup.
+	 */
 	text: string,
 	totalBytes: number,
 	/**  `text` is only the end of the output. */

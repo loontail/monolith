@@ -11,10 +11,13 @@
 //!
 //! A task's output comes from a passive tail of the CLI's output file where one exists
 //! (no stdin write, at most once a second), else from `get_task_output` (at most every 2 s
-//! per task). The file is read only as a plain file with one name whose open handle lies in
-//! the profile's `CLAUDE_CODE_TMPDIR` ([`tail`]): an agent can put a link or a hard link to
-//! another account's credentials at that name, and nothing makes Monolith read it. Output is
-//! untrusted text: terminal sequences and controls are removed, secret-shaped words masked.
+//! per task). The file is the one the CLI named (a shell's launch result while it runs, the
+//! task's end), else the one found by the task's id ([`find_output`]). The file is read only
+//! as a plain file with one name whose open handle lies in the profile's `CLAUDE_CODE_TMPDIR`
+//! ([`tail`]): an agent can put a link or a hard link to another account's credentials at that
+//! name, and nothing makes Monolith read it. Output is untrusted text: its colours stay
+//! ([`terminal_text`]), every other terminal sequence and control is removed, secret-shaped
+//! words masked.
 
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -26,8 +29,10 @@ use crate::platform::{self, OpenedFile};
 pub const MAX_OUTPUT_BYTES: u64 = 8 << 10;
 /// The output file is read at most this often per task.
 const TAIL_EVERY_MS: i64 = 1000;
-/// Folders under `<tmp>\claude\` looked through for an output file at most.
-const MAX_PROJECT_DIRS: usize = 64;
+/// Folders under `<tmp>\claude\` (one per folder a chat of the account ran in, kept for as long
+/// as the CLI keeps its sessions) and under those (one per conversation) looked into for an
+/// output file the CLI did not name, at most.
+const MAX_LOOKS: usize = 4096;
 
 /// What asked for a task's output: the user's click, or the expander the user opened
 /// while it shows.
@@ -49,7 +54,8 @@ impl OutputTrigger<'_> {
 /// A task's latest output (`session_task_output`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskOutput {
-    /// The last [`MAX_OUTPUT_BYTES`] as plain text (terminal sequences removed).
+    /// The last [`MAX_OUTPUT_BYTES`] with its colours ([`terminal_text`]): from its first whole
+    /// line when it is cut.
     pub text: String,
     /// How large the whole output is, when known.
     pub total_bytes: u64,
@@ -62,9 +68,26 @@ pub struct TaskOutput {
 }
 
 /// Removes terminal sequences (CSI, OSC, other escapes) and the control characters
-/// [`stream::clean_text`] removes: output is shown as plain text.
+/// [`stream::clean_text`] removes: plain text.
 pub fn strip_terminal(text: &str) -> String {
+    terminal(text, false)
+}
+
+/// Output as a terminal colours it: its colour and weight sequences (SGR, `ESC [ … m` with
+/// numbers only) kept, every other terminal sequence removed (cursor moves, titles, links) and the
+/// control characters [`stream::clean_text`] removes. The UI draws the SGR as colours and never
+/// interprets anything else.
+pub fn terminal_text(text: &str) -> String {
+    terminal(text, true)
+}
+
+/// The longest SGR parameter list kept; a longer one is no colour a program asks for.
+const MAX_SGR: usize = 64;
+
+fn terminal(text: &str, keep_sgr: bool) -> String {
     let mut out = String::with_capacity(text.len());
+    // What lies between kept sequences, cleaned as a whole.
+    let mut plain = String::new();
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -72,10 +95,24 @@ pub fn strip_terminal(text: &str) -> String {
                 Some('[') => {
                     chars.next();
                     // Parameters and intermediates, then one final byte (0x40-0x7e).
+                    let mut params = String::new();
+                    let mut last = None;
                     for x in chars.by_ref() {
                         if ('\u{40}'..='\u{7e}').contains(&x) {
+                            last = Some(x);
                             break;
                         }
+                        params.push(x);
+                    }
+                    let sgr = last == Some('m')
+                        && params.len() <= MAX_SGR
+                        && params.chars().all(|x| x.is_ascii_digit() || matches!(x, ';' | ':'));
+                    if keep_sgr && sgr {
+                        out.push_str(&stream::clean_text(&plain));
+                        plain.clear();
+                        out.push_str("\u{1b}[");
+                        out.push_str(&params);
+                        out.push('m');
                     }
                 }
                 Some(']' | 'P' | '_' | '^') => {
@@ -109,16 +146,17 @@ pub fn strip_terminal(text: &str) -> String {
                 }
             }
             '\r' if chars.peek() == Some(&'\n') => {}
-            c => out.push(c),
+            c => plain.push(c),
         }
     }
-    stream::clean_text(&out)
+    out.push_str(&stream::clean_text(&plain));
+    out
 }
 
 /// The output file of `task_id` inside `tmp` (the profile's `CLAUDE_CODE_TMPDIR`): the one
-/// the CLI named (`output_file`), else `<tmp>\claude\<project>\<conversation>\tasks\<id>.output`.
-/// None when there is none or it lies outside `tmp` (links resolved). What is there when it is
-/// read is [`tail`]'s to check.
+/// the CLI named (`output_file`), else the one [`find_output`] finds. None when there is none
+/// or it lies outside `tmp` (links resolved). What is there when it is read is [`tail`]'s to
+/// check.
 pub(super) fn output_file(
     tmp: &Path,
     named: Option<&str>,
@@ -130,23 +168,44 @@ pub(super) fn output_file(
     }
     let root = std::fs::canonicalize(tmp).ok()?;
     let candidate = match named.map(PathBuf::from).filter(|p| p.is_absolute()) {
-        Some(p) => Some(p),
-        None => {
-            let conversation = conversation.filter(|c| control::safe_id(c))?;
-            let base = root.join("claude");
-            std::fs::read_dir(&base)
-                .ok()?
-                .flatten()
-                .take(MAX_PROJECT_DIRS)
-                .map(|d| d.path().join(conversation).join("tasks").join(format!("{task_id}.output")))
-                .find(|p| p.is_file())
-        }
-    }?;
+        Some(p) => p,
+        None => find_output(&root.join("claude"), conversation.filter(|c| control::safe_id(c)), task_id)?,
+    };
     let real = std::fs::canonicalize(&candidate).ok()?;
     if !real.starts_with(&root) || !real.is_file() {
         return None;
     }
     Some(real)
+}
+
+/// `<base>\<project>\<conversation>\tasks\<id>.output` for a task whose file the CLI did not
+/// name: the chat's conversation in every project folder first, then every other conversation
+/// (a task id is the CLI's random name, so it is this task's wherever it lies), at most
+/// [`MAX_LOOKS`] folders. The project folder is the CLI's hash of the folder the chat runs in;
+/// an account that ran chats in many folders has many, in no order that helps.
+fn find_output(base: &Path, conversation: Option<&str>, task_id: &str) -> Option<PathBuf> {
+    let name = format!("{task_id}.output");
+    let projects: Vec<PathBuf> = std::fs::read_dir(base).ok()?.flatten().take(MAX_LOOKS).map(|d| d.path()).collect();
+    if let Some(c) = conversation
+        && let Some(p) = projects.iter().map(|d| d.join(c).join("tasks").join(&name)).find(|p| p.is_file())
+    {
+        return Some(p);
+    }
+    let mut looks = projects.len();
+    for project in &projects {
+        let Ok(conversations) = std::fs::read_dir(project) else { continue };
+        for c in conversations.flatten() {
+            looks += 1;
+            if looks > MAX_LOOKS {
+                return None;
+            }
+            let p = c.path().join("tasks").join(&name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
 }
 
 /// The last [`MAX_OUTPUT_BYTES`] of the output file at `path`, read only as a plain file with
@@ -169,15 +228,24 @@ pub(super) fn tail(tmp: &Path, path: &Path) -> std::io::Result<TaskOutput> {
     let mut buf = Vec::with_capacity(usize::try_from(len - start).unwrap_or(0));
     f.take(MAX_OUTPUT_BYTES).read_to_end(&mut buf)?;
     let text = String::from_utf8_lossy(&buf);
-    // A cut in the middle of a character starts at the next one.
-    let text = if start > 0 { text.trim_start_matches('\u{fffd}') } else { &text };
-    Ok(TaskOutput { text: plain(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
+    let text = if start > 0 { from_whole_line(&text) } else { &text };
+    Ok(TaskOutput { text: shown(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
 }
 
-/// Output as the user sees it: terminal sequences and controls removed, secret-shaped words
-/// masked.
-fn plain(text: &str) -> String {
-    monolith_core::redact::redact(&strip_terminal(text)).into_owned()
+/// The end of an output that was cut: from its first whole line, so no half character, line or
+/// colour sequence starts it; a cut inside one long line starts at the next whole character.
+fn from_whole_line(text: &str) -> &str {
+    let text = text.trim_start_matches('\u{fffd}');
+    match text.find('\n') {
+        Some(at) if at + 1 < text.len() => &text[at + 1..],
+        _ => text,
+    }
+}
+
+/// Output as the user sees it: its colours kept ([`terminal_text`]), every other terminal
+/// sequence and control removed, secret-shaped words masked.
+fn shown(text: &str) -> String {
+    monolith_core::redact::redact(&terminal_text(text)).into_owned()
 }
 
 fn not_available(message: impl std::fmt::Display) -> CoreError {
@@ -318,15 +386,22 @@ impl ChatSession {
         };
         let tmp = self.shared.adapter.config.paths.profile_tmp_dir(&profile);
         let named = entry.as_ref().and_then(|e| e.output_file.clone());
+        let looked = named.is_none();
         let id = task_id.to_string();
         let file = tokio::task::spawn_blocking(move || {
-            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| tail(&tmp, &p))
+            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| (tail(&tmp, &p), p))
         })
         .await
         .map_err(|e| CoreError::Io(e.to_string()))?;
         let out = match file {
-            Some(Ok(out)) => out,
-            Some(Err(e)) => return Err(not_available(format!("the output file cannot be read: {e}"))),
+            Some((Ok(out), path)) => {
+                // Found without a name: the next read goes straight to it.
+                if looked {
+                    lock(&self.shared.mapper).note_output_file(task_id, path.display().to_string());
+                }
+                out
+            }
+            Some((Err(e), _)) => return Err(not_available(format!("the output file cannot be read: {e}"))),
             None => {
                 let proc = self.shared.live_proc()?;
                 let request = ReadRequest::GetTaskOutput { task_id: task_id.to_string() };
@@ -340,7 +415,7 @@ impl ChatSession {
                         let text = v.get("output").and_then(Value::as_str).unwrap_or("");
                         let (kept, cut) = stream::truncate(text, usize::try_from(MAX_OUTPUT_BYTES).unwrap_or(8192));
                         TaskOutput {
-                            text: plain(kept),
+                            text: shown(kept),
                             total_bytes: v.get("total_bytes").and_then(Value::as_u64).unwrap_or(text.len() as u64),
                             truncated: cut || v.get("truncated").and_then(Value::as_bool) == Some(true),
                             source: "cli",
@@ -396,6 +471,40 @@ mod tests {
         assert_eq!(strip_terminal(raw), "agreen b clink d\nefg");
     }
 
+    /// A terminal's colours stay for the view to draw (Vite on Windows colours its lines into the
+    /// file); cursor moves, titles, links and the rest go.
+    #[test]
+    fn output_keeps_its_colours_and_nothing_else() {
+        let raw = "a\u{1b}[32mgreen\u{1b}[0m b\u{1b}]0;title\u{7} c\u{1b}]8;;http://x\u{1b}\\link\u{1b}]8;;\u{1b}\\ d\r\ne\u{9b}1mf\u{202e}g\u{1b}(B";
+        assert_eq!(terminal_text(raw), "a\u{1b}[32mgreen\u{1b}[0m b clink d\nefg");
+        let vite =
+            "\u{1b}[32m\u{1b}[1mVITE\u{1b}[22m v8.3.8\u{1b}[39m  \u{1b}[2mready in \u{1b}[0m\u{1b}[1m412\u{1b}[22m";
+        assert_eq!(terminal_text(vite), vite);
+        let extended = "\u{1b}[38;5;208mo\u{1b}[38:2:1:2:3mk\u{1b}[m";
+        assert_eq!(terminal_text(extended), extended);
+        // Cursor and screen sequences, private modes, a parameter list no colour has: gone.
+        assert_eq!(terminal_text("\u{1b}[2K\u{1b}[1Gx\u{1b}[?25l\u{1b}[5Ay"), "xy");
+        assert_eq!(terminal_text(&format!("\u{1b}[{}mz", "1;".repeat(40))), "z");
+        // Controls between colours are removed as anywhere else.
+        assert_eq!(terminal_text("\u{1b}[31m\u{7}r\u{202e}\u{1b}[0m"), "\u{1b}[31mr\u{1b}[0m");
+    }
+
+    /// A tail that was cut starts at its first whole line: no half colour sequence shows.
+    #[test]
+    fn a_cut_output_starts_at_a_whole_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let tasks = root.join("claude").join("hash1").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        let line = "\u{1b}[2m19:02:11\u{1b}[22m \u{1b}[36m\u{1b}[1m[vite]\u{1b}[22m\u{1b}[39m hmr update\n";
+        std::fs::write(tasks.join("b1.output"), line.repeat(200)).unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "b1").unwrap();
+        let out = tail(&root, &found).unwrap();
+        assert!(out.truncated);
+        assert!(out.text.starts_with("\u{1b}[2m19:02:11"), "{:?}", &out.text[..40]);
+        assert!(out.text.ends_with(line));
+    }
+
     #[test]
     fn the_output_tail_stays_inside_the_tmp_folder() {
         let tmp = tempfile::tempdir().unwrap();
@@ -407,7 +516,7 @@ mod tests {
         let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
         let out = tail(&root, &found).unwrap();
         assert!(out.truncated && out.total_bytes > MAX_OUTPUT_BYTES);
-        assert!(out.text.ends_with("last line\n"), "{:?}", &out.text[out.text.len() - 20..]);
+        assert!(out.text.ends_with("\u{1b}[1mlast line\u{1b}[0m\n"), "{:?}", &out.text[out.text.len() - 20..]);
         assert!(out.text.len() <= MAX_OUTPUT_BYTES as usize);
         // Named by the CLI: only inside the profile's tmp folder.
         assert!(output_file(&root, Some(&file.display().to_string()), None, "bash_1").is_some());
@@ -416,10 +525,37 @@ mod tests {
         assert!(output_file(&root, Some(&outside.display().to_string()), None, "bash_1").is_none());
         let up = root.join("claude").join("..").join("..").join("elsewhere.output");
         assert!(output_file(&root, Some(&up.display().to_string()), None, "bash_1").is_none());
-        // Ids with path characters, unknown conversations and tasks find nothing.
+        // Ids with path characters and unknown tasks find nothing; a task's file is found by its
+        // id in another conversation of the account too, or without one.
         assert!(output_file(&root, None, Some("conv-1"), "..\\bash_1").is_none());
-        assert!(output_file(&root, None, Some("conv-2"), "bash_1").is_none());
         assert!(output_file(&root, None, Some("conv-1"), "bash_2").is_none());
+        assert_eq!(output_file(&root, None, Some("conv-2"), "bash_1").as_deref(), Some(found.as_path()));
+        assert_eq!(output_file(&root, None, None, "bash_1").as_deref(), Some(found.as_path()));
+    }
+
+    /// The cause of "No output yet" while a command printed for minutes: the CLI makes one
+    /// folder under `<tmp>\claude\` per folder a chat of the account ran in (b3, d1 and d3 each
+    /// have their own) and keeps them, and the file of a running command was looked for in
+    /// the first 64 only. Past them it is found, and so is one in another conversation.
+    #[test]
+    fn a_running_commands_file_is_found_past_many_project_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        for i in 0..100 {
+            std::fs::create_dir_all(root.join("claude").join(format!("{i:016x}")).join("conv-old").join("tasks"))
+                .unwrap();
+        }
+        let ours = root.join("claude").join("ffffffffffffffff");
+        let tasks = ours.join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        std::fs::write(tasks.join("bnqpy9t09.output"), "  VITE v8.3.8  ready in 412 ms\n").unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bnqpy9t09").expect("past the first 64 folders");
+        assert_eq!(tail(&root, &found).unwrap().text, "  VITE v8.3.8  ready in 412 ms\n");
+        // Written under another conversation than the chat's.
+        let other = ours.join("conv-agent").join("tasks");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("b2.output"), "ok\n").unwrap();
+        assert!(output_file(&root, None, Some("conv-1"), "b2").is_some());
     }
 
     /// `mklink /J`; false where the machine does not allow it (the test then has nothing to check).
