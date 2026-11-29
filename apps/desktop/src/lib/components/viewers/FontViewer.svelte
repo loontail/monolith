@@ -1,19 +1,16 @@
 <script lang="ts">
   // Fonts: the facts come from Rust (names, licence, axes, character
   // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes come
-  // through `monolith-fs`. The font is used inside this view only. The bar: the sample text, its size
-  // and the characters. Family, style, version and glyphs go to the file popover. A new version on
-  // disk is loaded again.
-  import { Button, ErrorState, IconButton, Input, LoadingState, Menu, Slider, Tip } from '$lib/components/ui';
-  import { Grid2x2 } from '$lib/components/ui/icons';
+  // through `monolith-fs`. The font is used inside this view only. The sample shows at every size
+  // and is typed over in place; no bar. Family, style, version and glyphs go to the file popover. A
+  // new version on disk is loaded again.
+  import { Button, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
   import { characters, covers, noteKey } from '$lib/workspace/previewData';
-  import BarGap from './BarGap.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
-  import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
@@ -27,9 +24,6 @@
   let loaded = $state<'loading' | 'ok' | 'refused'>('loading');
   let face = $derived(font?.faces[0] ?? null);
   let sample = $state('');
-  /** One size, or every one of SIZES ('all'). */
-  let size = $state('all');
-  let showChars = $state(true);
   let limit = $state(STEP);
   let values = $state<Record<string, number>>({});
   /** A family name of this view's own: nothing else in the page uses it. */
@@ -42,7 +36,6 @@
       .map(([tag, v]) => `"${tag}" ${v}`)
       .join(', ') || undefined,
   );
-  let sizes = $derived(size === 'all' ? SIZES : [Number(size)]);
 
   interface Axis {
     tag: string;
@@ -167,13 +160,24 @@
     {:else}
       <div class="relative min-h-0 flex-1">
         <div class="absolute inset-0 overflow-auto">
-          <div class="mx-auto max-w-[920px] px-8 pt-6 pb-[72px]">
+          <div class="mx-auto max-w-[920px] px-8 pt-6 pb-8">
             <h2 class="text-page text-fg">{face.fullName ?? face.family ?? target.path.split('/').pop()}</h2>
             {#if loaded === 'refused'}
               <ErrorState text={t('preview.font.refused')} />
             {:else if loaded === 'loading'}
               <LoadingState text={t('preview.font.loading')} />
             {:else}
+              <!-- The sample's words: a line under the title, quiet until it is typed in. -->
+              <Input
+                size="sm"
+                bare="line"
+                class="mt-2"
+                maxlength={200}
+                aria-label={t('preview.font.sampleLabel')}
+                placeholder={t('preview.font.sampleLabel')}
+                bind:value={sample}
+                data-font-sample-text
+              />
               {#each axes.filter((a) => a.tag in values) as axis (axis.tag)}
                 <div class="mt-3 flex items-center gap-3 text-label text-muted">
                   <span class="w-12 font-mono">{axis.tag}</span>
@@ -188,8 +192,8 @@
                   <span class="w-12 text-right tabular-nums">{Math.round(values[axis.tag] ?? 0)}</span>
                 </div>
               {/each}
-              <div class="mt-5 space-y-3 overflow-hidden" data-font-sample>
-                {#each sizes as px (px)}
+              <div class="mt-4 space-y-3 overflow-hidden" data-font-sample>
+                {#each SIZES as px (px)}
                   <div class="flex items-baseline gap-4">
                     <span class="w-8 shrink-0 text-right text-label text-faint tabular-nums">{px}</span>
                     <span
@@ -205,7 +209,7 @@
                   </div>
                 {/each}
               </div>
-              {#if showChars && chars.length > 0}
+              {#if chars.length > 0}
                 <h3 class="mt-7 mb-2 text-base font-semibold text-muted">{t('preview.font.characterMap')}</h3>
                 <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-px" data-font-characters>
                   {#each chars as ch (ch)}
@@ -243,48 +247,6 @@
             {/if}
           </div>
         </div>
-        {#if loaded === 'ok'}
-          <ViewerBar label={t('viewer.bar.font')}>
-            <Input
-              size="xs"
-              class="w-64"
-              maxlength={200}
-              aria-label={t('preview.font.sampleLabel')}
-              bind:value={sample}
-            />
-            <Menu.Root kind="pick">
-              <Menu.Trigger>
-                {#snippet child({ props: trigger })}
-                  <Button
-                    {...trigger}
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t('viewer.bar.size')}
-                    data-font-size
-                  >
-                    {size === 'all' ? t('viewer.bar.allSizes') : `${size} px`}
-                  </Button>
-                {/snippet}
-              </Menu.Trigger>
-              <Menu.Content side="top" label={t('viewer.bar.size')}>
-                <Menu.Picks value={size} onchange={(v) => (size = v)}>
-                  <Menu.Pick value="all">{t('viewer.bar.allSizes')}</Menu.Pick>
-                  {#each SIZES as px (px)}
-                    <Menu.Pick value={String(px)}>{px} px</Menu.Pick>
-                  {/each}
-                </Menu.Picks>
-              </Menu.Content>
-            </Menu.Root>
-            <BarGap />
-            <IconButton
-              size="sm"
-              icon={Grid2x2}
-              label={t('preview.font.characterMap')}
-              active={showChars}
-              onclick={() => (showChars = !showChars)}
-            />
-          </ViewerBar>
-        {/if}
       </div>
     {/if}
     <ViewerNote
