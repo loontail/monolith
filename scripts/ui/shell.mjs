@@ -328,11 +328,25 @@ export const scenes = {
     await pause(page, 500);
     same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
     await shot('side-rename-chat');
-    await page.keyboard.type(' 2');
+    // Typed past the tile's width, the caret at the end stays in view, and so it is when the long
+    // title is renamed again (F2 on the tile).
+    const more = ' 2, with words enough to run past the tile';
+    const atEnd = () =>
+      page
+        .locator('[data-chat-title-field]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    await page.keyboard.type(more);
+    same('the caret in view while typed', await atEnd(), true);
     await press(page, 'Enter');
     await pause(page, 500);
-    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title} 2`);
+    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title}${more}`);
     same('Enter gives the keys back', await focus(page), `row chat:${id}`);
+    await press(page, 'F2');
+    await pause(page, 400);
+    same('F2 on the tile', await caret('[data-chat-title-field]'), end(`${title}${more}`));
+    same('the caret at the end of a long title in view', await atEnd(), true);
+    await shot('side-rename-long');
+    await press(page, 'Escape');
     // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
@@ -360,26 +374,24 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
   }),
-  // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
-  // every project, each tile with its project's square and its account; the whole Inbox one click
-  // further.
+  // The side bar's Inbox row opens the Inbox's page in the centre: what needs the user, what runs,
+  // what stopped and what finished unread, over every project. The column keeps the project's chats.
   'side-inbox': checked('side-inbox', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
+    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
     await page.locator('[data-side-row="inbox"]').click();
+    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
     await pause(page, 500);
     same('its row', await page.locator('[data-side-row="inbox"]').getAttribute('aria-current'), 'page');
+    same('the Inbox tab', await page.locator('[data-tab-strip] [data-tab-id="inbox"]').count(), 1);
     same('the switcher stays', await page.locator('[data-project-head]').count(), 1);
+    same('the column keeps its chats', await page.locator('[data-side-list] [data-chat-row]').count(), tiles);
     const groups = await page
-      .locator('[data-side-list] [data-side-label]')
-      .evaluateAll((all) => all.map((el) => el.dataset.sideLabel));
-    same('its first group', groups[0], 'needsYou');
-    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
-    same('a square on each tile', await page.locator('[data-side-list] [data-chat-project]').count(), tiles);
-    same('an account on each tile', await page.locator('[data-side-list] [data-account-avatar]').count(), tiles);
-    await shot('side-inbox-list');
-    await page.locator('[data-side-inbox-open]').click();
-    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
-    same('it stays beside the whole Inbox', await page.locator('[data-inbox-head]').count(), 1);
+      .locator('[data-inbox] [data-inbox-group]')
+      .evaluateAll((all) => all.map((el) => el.dataset.inboxGroup));
+    same('its groups start', groups.slice(0, 2), ['needsYou', 'running']);
+    if (!groups.includes('stopped')) throw new Error(`no Stopped among ${groups.join(', ')}`);
+    await shot('side-inbox-page');
   }),
   // A project's archived chats, under "Archived N" at the end of its list.
   'side-archived': mock('archived,open:m1', async (page) => {
@@ -474,18 +486,35 @@ export const scenes = {
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
-      // Another project: picked in the switcher it shows its chats, and keeps the tabs.
+      // Another project: picked in the switcher it shows its chats and its tabs, with its New chat
+      // while none of its chats was open.
       await pickProject(page, 'billing-api');
       await pause(page, 400);
-      same('a tile keeps the tabs', await kinds(), ['new', 'git', 'file']);
+      same('a project never open', await kinds(), ['new']);
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
+      // Picked again, a project comes as it was left.
       await pickProject(page, 'atlas');
       await pause(page, 400);
+      same('the first project’s as left', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
+      await pickProject(page, 'billing-api');
+      await pause(page, 400);
+      same('the chat it showed last', await shownChat(page), 'Invoice rounding');
+      // A chat of another project opened from Search brings that project in the switcher.
+      await page.keyboard.press('Control+KeyK');
+      await page.keyboard.type('Clamp terminal');
+      await pause(page, 400);
+      await page.keyboard.press('Enter');
+      await pause(page, 600);
+      same(
+        'its project in the switcher',
+        await page.locator('[data-project-head]').getAttribute('data-project-head'),
+        'atlas',
+      );
     },
   ),
   // Git of another project, from its row's menu in the switcher's list and from + › Git, opens
@@ -882,8 +911,7 @@ export const scenes = {
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
-    // A chat that is opened to write in has its composer: its project's tile brings its list back in
-    // place of the side bar's Inbox.
+    // A chat that is opened to write in has its composer.
     await pickProject(page, 'atlas');
     await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 700);
@@ -903,7 +931,6 @@ export const scenes = {
     await pause(page, 900);
     await shot('start-failed-home');
     await page.locator('[data-side-row="inbox"]').click();
-    await page.locator('[data-side-inbox-open]').click();
     await pause(page, 400);
     await shot('start-failed-inbox');
     await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();

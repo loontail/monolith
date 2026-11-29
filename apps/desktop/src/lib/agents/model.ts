@@ -3,8 +3,8 @@
 // fetches), the rows of its live set the registry does not know (`stop_task` takes those too), and
 // the chat's subagents of any depth that have no task, into a tree by parent: Working (agents,
 // workflows, MCP tasks, cloud sessions and tasks of an unknown kind that run), Commands (background
-// commands and watchers: those that run, then those that ended, newest first), Scheduled (pending
-// schedules) and Finished (agents and workflows that ended, newest first). A command of the turn
+// commands and watchers that run), Scheduled (pending schedules) and Finished (agents, workflows,
+// commands and watchers that ended, newest first): what runs stands apart from what ended. A command of the turn
 // itself is never listed. A workflow brings its phases, the ones it is in and where it ended
 // (`phases.ts`). Pure functions over what the stores hold; the views tick the clock. Nothing here
 // writes anything.
@@ -30,7 +30,7 @@ import {
   type PhaseRow,
 } from './phases';
 
-/** Finished, and the commands that ended, show the last 50, then "Show all". */
+/** Finished shows the last 50, then "Show all". */
 export const FINISHED_MAX = 50;
 
 /**
@@ -152,15 +152,21 @@ export interface ScheduleNode {
 
 export type AnyNode = AgentNode | CommandNode | ScheduleNode;
 
+/** What ended: an agent, a workflow, a command or a watcher. */
+export type EndedNode = AgentNode | CommandNode;
+
 export interface AgentsView {
   /** The roots of the tree that works, oldest first; their working children hang off them. */
   working: AgentNode[];
-  /** Background commands and watchers: those that run, oldest first, then those that ended, newest first. */
+  /** Background commands and watchers that run, oldest first. */
   commands: CommandNode[];
   /** Pending schedules, the next first. */
   scheduled: ScheduleNode[];
-  /** Agents and workflows that ended, newest first (all of them; the list shows FINISHED_MAX). */
-  finished: AgentNode[];
+  /**
+   * Agents, workflows, commands and watchers that ended, newest first (all of them; the list shows
+   * FINISHED_MAX).
+   */
+  finished: EndedNode[];
   /** Every node by its key, by its task id and by its call id. */
   find(key: string): AnyNode | undefined;
 }
@@ -563,12 +569,11 @@ export function agentsView(source: AgentsSource): AgentsView {
   const newest = (a: AgentNode | CommandNode, b: AgentNode | CommandNode) => end(b) - end(a);
   return {
     working: roots,
-    commands: [
-      ...commands.filter((c) => c.state === 'working').sort(byStart),
-      ...commands.filter((c) => c.state !== 'working').sort(newest),
-    ],
+    commands: commands.filter((c) => c.state === 'working').sort(byStart),
     scheduled: schedules,
-    finished: agents.filter((a) => !works(a)).sort(newest),
+    finished: [...agents.filter((a) => !works(a)), ...commands.filter((c) => c.state !== 'working')].sort(
+      newest,
+    ),
     find: (key) => index.get(key),
   };
 }
@@ -637,8 +642,7 @@ export function subtree(node: AgentNode): AgentNode[] {
  */
 export function stoppables(view: AgentsView): (AgentNode | CommandNode)[] {
   const agents = treeRows(view.working).map((row) => row.node);
-  const commands = view.commands.filter((n) => n.state === 'working');
-  return [...agents, ...commands].filter((n) => n.taskId !== null && !n.stopping);
+  return [...agents, ...view.commands].filter((n) => n.taskId !== null && !n.stopping);
 }
 
 /** The order the Stops of `nodes` go in: what an agent started before the agent, then the commands. */

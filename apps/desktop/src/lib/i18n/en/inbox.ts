@@ -7,6 +7,8 @@ import { area } from './area';
 export const inbox = area(['inbox.'], {
   'inbox.needsYou': 'Needs you',
   'inbox.running': 'Running',
+  'inbox.stopped': 'Stopped',
+  'inbox.unread': 'Finished, not read',
   'inbox.empty': 'No chat needs you',
   'inbox.nothingRuns': 'Nothing is running',
   'inbox.failed': 'The chats did not load',

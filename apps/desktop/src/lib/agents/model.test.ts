@@ -319,6 +319,33 @@ describe('the lists', () => {
     expect(html).toContain('data-agents-all');
   });
 
+  it('keep what runs apart from what ended: Commands run, Finished is agents and commands, newest first', () => {
+    const shell = (taskId: string, over: Partial<BackgroundTask> = {}) =>
+      task({ taskId, kind: 'shell', title: `make ${taskId}`, ...over });
+    const view = agentsView(
+      source([
+        shell('ok', { status: 'completed', startedAt: 1, endedAt: 10 }),
+        shell('run2', { startedAt: 5 }),
+        shell('bad', { status: 'failed', startedAt: 2, endedAt: 30 }),
+        task({ taskId: 'agent', status: 'completed', startedAt: 3, endedAt: 20 }),
+        shell('cut', { status: 'stopped', startedAt: 4, endedAt: 40 }),
+        shell('run1', { startedAt: 4 }),
+      ]),
+    );
+    expect(keys(view.commands)).toEqual(['run1', 'run2']);
+    expect(keys(view.finished)).toEqual(['cut', 'bad', 'agent', 'ok']);
+    const html = render(AgentList, { props: listProps(view) }).body;
+    expect(html.indexOf('data-agents-group="commands"')).toBeLessThan(
+      html.indexOf('data-agents-group="finished"'),
+    );
+    expect(html.match(/data-agent-row="[^"]+"/gu)).toEqual(
+      ['run1', 'run2', 'cut', 'bad', 'agent', 'ok'].map((k) => `data-agent-row="${k}"`),
+    );
+    // A failed command says so under its title, a stopped one too; a finished one has no word.
+    const finished = textOf(html.slice(html.indexOf('data-agents-group="finished"')));
+    expect(finished).toMatch(/make cut Stopped .*make bad Failed .*make ok/u);
+  });
+
   it('say how a row stands: needs you, failed with its reason, stopped, ended without a word', () => {
     const view = agentsView(
       source(
@@ -882,8 +909,9 @@ describe('the Agents button spins', () => {
     emit([ev('backgroundTasksChanged', { tasks: [], ambient: 0 })]);
     const view = agentsView(session);
     expect(view.working).toEqual([]);
-    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped']);
-    expect(view.commands.map((n) => `${n.key}:${n.state}`)).toEqual(['bash_1:stopped']);
+    // What ended is Finished, agents and commands alike; nothing of it stands with what runs.
+    expect(view.finished.map((n) => `${n.key}:${n.state}`)).toEqual(['a5c2:stopped', 'bash_1:stopped']);
+    expect(view.commands).toEqual([]);
     expect(session.timeline.agents.map((a) => `${a.key}:${a.phase}`)).toEqual(['task1:running']);
     expect(agentsBusy(session)).toBe(false);
     // An agent of the turn itself, which no task stands for, works while its call runs.

@@ -498,7 +498,7 @@ export class LayoutStore {
     const own = scope === undefined ? null : this.projectOfScope(scope);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
     const away = this.#elsewhere(ref.projectId);
-    if (away !== null && !options.background) this.#showProject(away);
+    if (away !== null && !options.background) this.showProject(away);
     const into = away !== null && options.background ? away : this.#strip.projectId;
     const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
     this.#updateSets((sets) =>
@@ -517,8 +517,12 @@ export class LayoutStore {
     return this.#deps.hasProject(projectId) ? projectId : null;
   }
 
-  /** The project's set comes on screen as it was left: with its head chat, else with its New chat. */
-  #showProject(id: ProjectId): void {
+  /**
+   * The project's set comes on screen as it was left: with its head chat (the one of its chats the
+   * user looked at last), else with its New chat. Its own set on screen already stays as it is.
+   */
+  showProject(id: ProjectId): void {
+    if (this.#strip.projectId === id) return;
     const head = setOf(this.#sets, id)?.chatId ?? null;
     if (head === null) this.showNew(id);
     else this.#updateSets((sets) => showChatSet(sets, head, id));

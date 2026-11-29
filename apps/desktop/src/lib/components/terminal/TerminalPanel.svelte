@@ -164,7 +164,6 @@
 
 <div bind:this={root} data-terminal-panel class="flex h-full min-h-0 flex-col surface-side">
   <div class="flex h-[42px] shrink-0 items-center gap-2 px-4" data-measure="terminal-head">
-    <h2 class="shrink-0 text-row font-semibold">{t('shell.window.terminal')}</h2>
     {#if panel.tabs.length > 0}
       <div
         bind:this={list}
