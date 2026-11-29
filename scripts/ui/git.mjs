@@ -45,7 +45,7 @@ const COLUMNS = {
 // Each column pads its own content: the rows and the head have none of their own.
 const GRAPH = {
   'git-graph-head': { w: 588, h: 32, pad: '0px' },
-  'git-row': { w: 588, h: 30, pad: '0px' },
+  'git-row': { w: 588, h: 32, pad: '0px' },
 };
 const PANE = {
   'git-pane': { w: 363, pad: '14px 14px 0px' },
@@ -1245,7 +1245,7 @@ export const scenes = {
       box.scrollTop = box.scrollHeight / 2;
       await frame();
       await frame();
-      return { p95: times[Math.floor(times.length * 0.95)], most, last, rows: box.scrollHeight / 30 };
+      return { p95: times[Math.floor(times.length * 0.95)], most, last, rows: box.scrollHeight / 32 };
     });
     writeFileSync(out('git-perf.json'), JSON.stringify(result, null, 2));
     console.log(

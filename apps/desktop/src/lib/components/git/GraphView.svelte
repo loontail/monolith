@@ -461,6 +461,9 @@
                     repo={repo.id}
                     {commit}
                     cells={cell}
+                    above={row > 0 ? cellAt(row - 1)?.pieces : undefined}
+                    below={cellAt(row + 1)?.pieces}
+                    top={row * ROW}
                     lanes={graph.lanes}
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
