@@ -13,9 +13,19 @@
     Notice,
     NoticeCard,
     QuestionStrip,
+    StatusCard,
     Strip,
   } from '$lib/components/ui';
-  import { Ban, Check, Clock, Download, GitBranch, Shield, Video } from '$lib/components/ui/icons';
+  import {
+    Ban,
+    Check,
+    CircleCheck,
+    Clock,
+    Download,
+    GitBranch,
+    Shield,
+    Video,
+  } from '$lib/components/ui/icons';
   import { LONG } from './long';
 
   let remember = $state(false);
@@ -92,6 +102,34 @@
   <NoticeCard icon={Ban} tone="error" onclose={nothing}>
     The branch could not be created: there is already a branch with this name
   </NoticeCard>
+</div>
+<div class="grid grid-cols-2 items-start gap-3">
+  <StatusCard
+    title="Pushing to origin/main"
+    figure="87%"
+    progress={87}
+    closeLabel="Cancel"
+    onclose={nothing}
+    data-measure="status-card"
+  >
+    Resolving deltas
+  </StatusCard>
+  <StatusCard icon={Ban} tone="error" role="alert" title="Pushing to origin/main failed" onclose={nothing}>
+    origin/main has commits you do not have.
+    {#snippet actions()}
+      <Button variant="quiet" size="sm" onclick={nothing}>Pull</Button>
+      <Button variant="ghost" size="sm" onclick={nothing}>Show output</Button>
+    {/snippet}
+  </StatusCard>
+  <StatusCard icon={GitBranch} tone="attention" title="Rebasing task/git-hunks onto main">
+    Stopped at “Commit box keeps the draft” · 2 conflicts
+    {#snippet actions()}
+      <Button variant="quiet" size="sm" onclick={nothing}>Continue</Button>
+      <Button variant="ghost" size="sm" onclick={nothing}>Skip</Button>
+      <Button variant="ghost" size="sm" onclick={nothing}>Abort</Button>
+    {/snippet}
+  </StatusCard>
+  <StatusCard icon={CircleCheck} tone="ok" title="Pushed 2 commits to origin/main" onclose={nothing} />
 </div>
 
 <div class="border border-line">

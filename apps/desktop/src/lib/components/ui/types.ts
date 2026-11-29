@@ -1327,6 +1327,31 @@ export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'>
   actions: Snippet<[Gate]>;
 }
 
+export interface StatusCardProps extends Plain {
+  /** Its mark; without one it runs, and a spinner stands there. */
+  icon?: IconComponent;
+  tone?: Tone;
+  role?: 'status' | 'alert';
+  /** What it is about, in one line. */
+  title: string;
+  /** Quieter words under the title. */
+  children?: Snippet;
+  /** At the end of the quieter line: how far it is ("87%"). */
+  figure?: string;
+  /** 0 to 100: a bar under the words; null: none. */
+  progress?: number | null;
+  /** The bar's name for a screen reader. */
+  progressLabel?: string;
+  /** Small buttons under the words. */
+  actions?: Snippet;
+  /** The mark at its corner: it closes the card, or stops what runs (`closeLabel`). */
+  onclose?: () => void;
+  /** Its name and tooltip; "Close" when not given. */
+  closeLabel?: string;
+  /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
+  closeOff?: boolean;
+}
+
 export interface DecisionFrameProps extends Plain {
   title: string;
   /** A word over the title (a question's header). */
