@@ -73,10 +73,13 @@
     return viewerOf(name, stat) ?? (hasTree(name, stat.size) ? 'tree' : 'external');
   });
 
-  // Another viewer knows other things.
+  // Another viewer knows other things, and has no control in the header yet.
   $effect(() => {
     void viewer;
-    untrack(() => (doc.facts = []));
+    untrack(() => {
+      doc.facts = [];
+      doc.header = null;
+    });
   });
 
   let module = $state.raw<{ kind: ViewerKind; module: ViewerModule } | null>(null);
@@ -135,6 +138,7 @@
           {visible}
           line={tab.reveal?.line ?? null}
           onfacts={(facts) => (doc.facts = facts)}
+          onheader={(part) => (doc.header = part)}
         />
       </div>
     {/key}

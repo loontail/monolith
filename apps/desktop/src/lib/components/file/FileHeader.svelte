@@ -2,8 +2,9 @@
   // The header of a file's tab: the name, which opens what there is to know of
   // the file, the folders it is in (each one shows itself in the Files panel), what its saving waits
   // for, its problems, Unified or Split while a diff shows, and the pills of what the tab shows. A
-  // narrow header leaves out the folders and the layout, then all pills but the one that is on. An
-  // HTML file has a button that opens its page in the browser.
+  // preview may add a control of its own after the folders (a database's table). A narrow header
+  // leaves out the folders and the layout, then all pills but the one that is on. An HTML file has a
+  // button that opens its page in the browser.
   import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
   import { ChevronRight, CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
@@ -117,6 +118,10 @@
           {/if}
         </bdi>
       </span>
+    {/if}
+    {#if doc.header && mode === 'preview'}
+      <span class="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
+      {@render doc.header()}
     {/if}
     {#if waiting}
       <span class="shrink-0 text-label text-faint" role="status" data-file-waiting>{t('file.waiting')}</span>

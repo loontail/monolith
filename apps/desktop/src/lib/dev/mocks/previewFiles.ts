@@ -101,6 +101,7 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   // The core's answers for these are in previewDocs.ts; the text is never shown.
   'docs/previews/budget.xlsx': 'PK budget',
   'docs/previews/people.sqlite': 'SQLite format 3 people',
+  'docs/previews/billing.sqlite': 'SQLite format 3 billing',
   'docs/previews/events.parquet': 'PAR1 events',
   'docs/previews/source.zip': 'PK source',
   'docs/previews/plan.docx': 'PK plan',

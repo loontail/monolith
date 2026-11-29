@@ -83,6 +83,7 @@ const VIEWERS = [
   ['pdf', 'spec.pdf', '[data-pdf-viewer] [data-viewer-unavailable]'],
   ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['sqlite', 'people.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
+  ['billing', 'billing.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['parquet', 'events.parquet', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['archive', 'source.zip', '[data-archive-entry]', BAR],
   ['document', 'plan.docx', '[data-document-viewer="ok"]', BAR],
@@ -212,14 +213,32 @@ export const scenes = {
     }),
     BAR,
   ),
+  // The sheet or table on screen is picked in the file's header, after its folders: a short list
+  // is grouped, a long one has a field that filters it.
   ...both(
     'viewer-sheet-picker',
     open('budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', async (page) => {
-      const picker = page.locator('[data-data-table]');
-      if ((await picker.count()) > 0) {
-        await picker.click();
-        await pause(page, 300);
-      }
+      await page.locator('[data-header] [data-data-table]').click();
+      await page.locator('[data-data-tables] [data-pick-row]').first().waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-table-picker',
+    open('people.sqlite', '[data-data-viewer="ok"] [role="gridcell"]', async (page) => {
+      await page.locator('[data-header] [data-data-table]').click();
+      await page.locator('[data-data-tables] [data-pick-row]').first().waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-table-filter',
+    open('billing.sqlite', '[data-data-viewer="ok"] [role="gridcell"]', async (page) => {
+      await page.locator('[data-header] [data-data-table]').click();
+      await page.locator('[data-data-tables] input').fill('inv');
+      await pause(page, 400);
+      const rows = await page.locator('[data-data-tables] [data-pick-row]').count();
+      same('the rows that match', rows, 3);
     }),
   ),
   // A column of a grid is dragged wider from the line of its head, and the grid scrolls sideways.
