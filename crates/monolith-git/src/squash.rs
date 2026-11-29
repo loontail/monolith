@@ -439,7 +439,8 @@ mod tests {
         };
         let cancel = crate::CancelToken::new();
         let done = git.squash(&repo, &[c, d], "c and d", &WriteRun::new(&identity, &cancel)).unwrap();
-        let said = |rev: &str| git_ok(&git, &repo, &["log", "-1", "--format=%an <%ae>|%cn <%ce>|%ad", "--date=raw", rev]);
+        let said =
+            |rev: &str| git_ok(&git, &repo, &["log", "-1", "--format=%an <%ae>|%cn <%ce>|%ad", "--date=raw", rev]);
         let made = said(&done.made);
         assert!(made.starts_with("Pro <pro@x.invalid>|Pro <pro@x.invalid>|"), "{made}");
         assert!(!made.ends_with(OLD_RAW), "{made}");
