@@ -19,7 +19,7 @@
   import { app, layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
-  import { TABS, tabTip, tabTitle } from './registry';
+  import { TABS, tabLabel, tabTip, tabTitle } from './registry';
   import TabAvatar from './TabAvatar.svelte';
 
   interface Props {
@@ -52,7 +52,9 @@
   });
   /** The name with what its marks say. */
   let name = $derived(
-    [hint ? `${title} ${hint}` : title, said, dirty ? t('ui.unsaved') : ''].filter(Boolean).join(', '),
+    [hint ? `${tabLabel(tab)} ${hint}` : tabLabel(tab), said, dirty ? t('ui.unsaved') : '']
+      .filter(Boolean)
+      .join(', '),
   );
 </script>
 

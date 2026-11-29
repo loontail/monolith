@@ -13,7 +13,7 @@ import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
 import { COMMANDS, shownCommands } from './commands';
 import { APP_DIALOGS } from './dialogs';
-import { PANELS, TABS, tabTip, tabTitle } from './registry';
+import { PANELS, TABS, tabLabel, tabTip, tabTitle } from './registry';
 
 const tab = (kind: TabKind, extra: Partial<TabRef> = {}): TabRef => ({
   id: `${kind}:x`,
@@ -65,7 +65,10 @@ describe('tabs', () => {
     expect(tabTip(tab('new'))).toBe('New chat');
     expect(tabTitle(tab('inbox'))).toBe('Inbox');
     expect(tabTip(tab('inbox'))).toBeNull();
-    expect(tabTitle(tab('git', { projectId: 'p2' }))).toBe('Git: billing');
+    // Git's icon says what it is: its title is the project's, its name to the keys says Git.
+    expect(tabTitle(tab('git', { projectId: 'p2' }))).toBe('billing');
+    expect(tabLabel(tab('git', { projectId: 'p2' }))).toBe('Git: billing');
+    expect(tabTitle(tab('git', { projectId: 'gone' }))).toBe('Git');
     expect(tabTip(tab('git', { projectId: 'p2' }))).toBe('C:\\src\\p2');
     expect(tabTitle(tab('browser'))).toBe('New tab');
     expect(tabTitle(tab('file', { untitled: 1 }))).toBe('Untitled');

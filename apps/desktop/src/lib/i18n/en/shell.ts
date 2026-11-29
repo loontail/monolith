@@ -9,6 +9,7 @@ export const shell = area(['shell.'], {
   'shell.tab.new': 'New chat',
   'shell.tab.inbox': 'Inbox',
   'shell.tab.git': 'Git: {project}',
+  'shell.tab.gitAlone': 'Git',
   'shell.tab.newPage': 'New tab',
   'shell.tab.untitled': 'Untitled',
   'shell.tab.untitledMore': 'Untitled {n}',

@@ -562,13 +562,17 @@ export const scenes = {
       page
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) =>
-          // The name shown (a hidden copy beside it keeps the tab as wide).
-          all.map((tab) => tab.querySelector('[data-tab-name]')?.textContent?.replace(/\s+/gu, ' ').trim()),
+          // The name shown (a hidden copy beside it keeps the tab as wide); the head, a square, by its label.
+          all.map(
+            (tab) =>
+              tab.querySelector('[data-tab-name]')?.textContent?.replace(/\s+/gu, ' ').trim() ??
+              tab.getAttribute('aria-label'),
+          ),
         );
     await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
     await pause(page, 900);
     // The project's set: New chat at its head, then the project's documents, the file last.
-    same('the tabs', await names(), ['New chat', 'Git: atlas', 'README.md']);
+    same('the tabs', await names(), ['New chat', 'atlas', 'README.md']);
     same('the chats', await page.locator('[data-side-row^="chat:"]').count(), chats);
   }),
   // A chat had Agents open: New chat has its own panel, Files, which stays as a file opens from it;

@@ -66,6 +66,8 @@ export interface TabEntry {
   /** What it shows in place of its icon. */
   mark?(tab: TabRef): ChatMark | null;
   title?(tab: TabRef): string;
+  /** Its name to the keys and a screen reader, where its icon says what its title does not; else its title. */
+  label?(tab: TabRef): string;
   /** Its tooltip; null: none. */
   tip?(tab: TabRef): string | null;
 }
@@ -131,7 +133,9 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     icon: () => Git,
     panels: hasPanels('git'),
     keep: 'recent',
-    title: (tab) => i18n.t('shell.tab.git', { project: app.project(tab.projectId ?? '')?.name ?? '' }),
+    // The project's name: the icon says it is Git, and its name to the keys does.
+    title: (tab) => app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),
+    label: (tab) => i18n.t('shell.tab.git', { project: app.project(tab.projectId ?? '')?.name ?? '' }),
     tip: (tab) => app.project(tab.projectId ?? '')?.path ?? null,
   },
   browser: {
@@ -156,6 +160,12 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
 /** A tab's title as it may be shown: text only, whatever a page or a file calls itself. */
 export function tabTitle(tab: TabRef): string {
   return plainTitle(TABS[tab.kind].title?.(tab) ?? tab.title);
+}
+
+/** Its name to the keys and a screen reader, as plain as its title. */
+export function tabLabel(tab: TabRef): string {
+  const label = TABS[tab.kind].label;
+  return label ? plainTitle(label(tab)) : tabTitle(tab);
 }
 
 /** Its tooltip, as free of what turns text around as its title; null: none. */
