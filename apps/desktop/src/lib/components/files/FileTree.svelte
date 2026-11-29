@@ -3,13 +3,16 @@
   // tree with Git's marks. Folders fold, a click opens a file as a preview tab and leaves the focus
   // here, a double click or Enter keeps it and goes to its text. The file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;
-  // protected files are never listed (the core leaves them out); deleted files git still tracks stand
-  // as ghosts that open their Diff.
+  // protected files are never listed (the core leaves them out). The rows are what the disk lists:
+  // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
+  // deleted has its folder read again.
   //
   // File operations run on the user's click or key only, each through the core's guard: New file,
   // New folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, after a question), drag to move
-  // (after a question), the paths, Show in Explorer, Add to message (the open chat's draft; nothing is
-  // sent). Open tabs follow a rename or a move; clean tabs of deleted files close.
+  // (after a question, which also asks how to go on where a name is taken: Replace sends what is
+  // there to the Recycle Bin, Keep both, Skip), the paths, Show in Explorer, Add to message (the open
+  // chat's draft; nothing is sent). Open tabs follow a rename or a move; clean tabs of deleted or
+  // replaced files close. There is no undo of a move: dragging it back is one.
   import { tick, untrack } from 'svelte';
   import { visibleText } from '$lib/cards/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
@@ -37,12 +40,15 @@
   import { filesPanel } from '$lib/workspace/filesPanel.svelte';
   import { defaultMode, modesOf, openFile } from '$lib/workspace/open';
   import {
+    askMove,
     canMoveInto,
     duplicateName,
     type Editing,
     flatten,
     isViewOnly,
     join,
+    keptName,
+    type MoveAsk,
     movedPath,
     nameOf,
     nameProblem,
@@ -56,6 +62,7 @@
   } from '$lib/workspace/tree';
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
   import type { TreeState } from '$lib/workspace/treeState.svelte';
+  import MoveDialog, { type MoveAnswer } from './MoveDialog.svelte';
   import NameBox from './NameBox.svelte';
   import TreeMenu, { type TreeMenuActions, type TreeMenuTarget } from './TreeMenu.svelte';
 
@@ -84,9 +91,14 @@
   let nameValue = $state('');
   let nameError = $state<string | null>(null);
 
-  let ghosts = $derived((folder: string) => (marks.empty ? [] : marks.ghosts(markOf(root.path, folder))));
-  let rows = $derived(flatten(tree.folders, tree.open, editing, ghosts));
+  let rows = $derived(flatten(tree.folders, tree.open, editing));
   let top = $derived(tree.folders.get(''));
+
+  // An open folder that shows with no listing asked for it is listed: no row turns for good.
+  $effect(() => {
+    if (rows.some((r) => r.kind === 'note' && r.note === 'loading' && !tree.folders.has(r.folder)))
+      untrack(() => tree.fill());
+  });
   let entries = $derived(rows.filter((r): r is Extract<Row, { kind: 'entry' }> => r.kind === 'entry'));
 
   let dirty = $derived.by(() => {
@@ -220,15 +232,32 @@
     return tree.folders.get(parentOf(path))?.entries.find((e) => e.name === nameOf(path)) ?? null;
   }
 
-  /** The letter a row's name is coloured by: of git's changes, or of a file gone from the disk. */
+  /**
+   * The letter a row's name is coloured by, of git's changes. A row is on the disk, so git's "deleted"
+   * is not one (its folder is read again, below).
+   */
   function statusOf(entry: TreeEntry, path: string): TreeRowProps['status'] {
+    if (marks.empty) return null;
     const at = markOf(root.path, path);
     if (entry.isDir) {
-      const mark = marks.empty ? null : marks.folder(at);
+      const mark = marks.folder(at);
       return mark === 'added' ? 'A' : mark ? 'M' : null;
     }
-    return entry.ghost ? 'D' : marks.empty ? null : marks.letter(at);
+    const letter = marks.letter(at);
+    return letter === 'D' ? null : letter;
   }
+
+  // A listed file git calls deleted: a change the watcher did not bring, or git is behind. Its folder
+  // is read again (once while git says so), so that the row is the disk's.
+  $effect(() => {
+    const m = marks;
+    const gone = m.empty
+      ? []
+      : entries
+          .filter((r) => !r.entry.isDir && m.letter(markOf(root.path, r.path)) === 'D')
+          .map((r) => r.path);
+    untrack(() => tree.doubt(gone));
+  });
 
   function statOf(path: string) {
     const entry = entryAt(path);
@@ -236,15 +265,6 @@
   }
 
   function open(path: string, how: 'preview' | 'keep' | 'background'): void {
-    const row = entries.find((r) => r.path === path);
-    if (row?.entry.ghost) {
-      openFile(targetOf(path), null, {
-        mode: 'diff',
-        keep: how !== 'preview',
-        background: how === 'background',
-      });
-      return;
-    }
     openFile(targetOf(path), statOf(path), {
       keep: how !== 'preview',
       background: how === 'background',
@@ -331,7 +351,7 @@
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
       else open(row.path, 'preview');
-    } else if (event.key === 'F2' && row && !row.entry.ghost) {
+    } else if (event.key === 'F2' && row) {
       if (!isViewOnly(row.path)) void startRename(row.path);
     } else if (event.key === 'Delete') askDelete();
     else if (event.key === 'F5') tree.refresh();
@@ -548,12 +568,12 @@
     notices.push('info', t('file.added', { text: visibleText(what) }));
   }
 
-  // Delete: a question, then one Recycle Bin operation for all of them. Ghosts are gone already, and
-  // what agents read as they start, or what is managed, is not deleted from here.
+  // Delete: a question, then one Recycle Bin operation for all of them. What agents read as they
+  // start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
 
   function askDelete(paths = targets()): void {
-    const real = paths.filter((p) => !entryAt(p)?.ghost && !isViewOnly(p));
+    const real = paths.filter((p) => !isViewOnly(p));
     if (real.length > 0) deleting = real;
   }
 
@@ -582,6 +602,31 @@
     if (back !== undefined) layout.activate(back);
   }
 
+  /** The file tabs of what is at `paths` (or inside it), in every project's tabs. */
+  function tabsOf(paths: readonly string[]): TabRef[] {
+    return layout.allTabs.filter(
+      (tab) =>
+        tab.kind === 'file' &&
+        !!tab.target &&
+        tab.target.base.toLowerCase() === root.path.toLowerCase() &&
+        paths.some((p) => movedPath(tab.target?.path ?? '', p, p) !== null),
+    );
+  }
+
+  /**
+   * Clean tabs of what went close, in every project's tabs; a tab with unsaved edits stays (its strip
+   * says the file is gone, and a save writes it again).
+   */
+  function closeTabsOf(paths: readonly string[]): void {
+    const close = tabsOf(paths)
+      .filter((tab) => !files.isDirty(tab.id))
+      .map((tab) => tab.id);
+    if (close.length) {
+      keepPanel(close);
+      layout.forceClose(close);
+    }
+  }
+
   async function confirmDelete(): Promise<void> {
     const paths = deleting;
     deleting = null;
@@ -592,22 +637,7 @@
       notices.push('error', errorText(r.error.code));
       return;
     }
-    // Clean tabs of what went close, in every project's tabs; a tab with unsaved edits stays (its strip
-    // says the file is gone, and a save writes it again).
-    const close = layout.allTabs
-      .filter(
-        (tab) =>
-          tab.kind === 'file' &&
-          tab.target &&
-          tab.target.base.toLowerCase() === root.path.toLowerCase() &&
-          paths.some((p) => movedPath(tab.target?.path ?? '', p, p) !== null) &&
-          !files.isDirty(tab.id),
-      )
-      .map((tab) => tab.id);
-    if (close.length) {
-      keepPanel(close);
-      layout.forceClose(close);
-    }
+    closeTabsOf(paths);
     tree.selected.clear();
     await Promise.all([...new Set(paths.map(parentOf))].map((parent) => tree.list(parent, true)));
     // The dialog gave the focus back to a row that went: it goes on to the row that took its place,
@@ -621,70 +651,299 @@
     } else (scroller ?? frame?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
   }
 
-  // Drag to move: a press that travels 6 px starts it; dropping on a folder asks first.
-  let drag = $state<{ paths: string[]; x: number; y: number; over: string | null; active: boolean } | null>(
-    null,
-  );
+  // ---- Drag to move ----
+  //
+  // A press that travels 6 px starts it. From there the pointer is the tree's, also past its edges
+  // (near the top or the bottom the rows scroll): the folder under it ('' the top, a file's row its
+  // folder) is marked with what it holds, a closed folder opens after a moment, and what moves is
+  // dimmed beside a label of it. Esc, a drop outside the tree or on a folder it may not go into
+  // (itself, inside itself, where it is) ends it with nothing moved. A drop asks first, and asks how
+  // to go on where a name is taken there.
+
+  const DRAG_PX = 6;
+  /** A closed folder the drag rests on opens after this long. */
+  const OPEN_MS = 700;
+  /** Within this far of the tree's top or bottom edge the rows scroll, faster nearer it. */
+  const EDGE_PX = 28;
+
+  interface Drag {
+    paths: string[];
+    x: number;
+    y: number;
+    active: boolean;
+    /** The folder under the pointer ('' the top), or null outside the tree. */
+    over: string | null;
+    /** It may move there. */
+    can: boolean;
+    /** The pointer, in the window and over the tree's frame (the label's place). */
+    px: number;
+    py: number;
+    lx: number;
+    ly: number;
+  }
+
+  let drag = $state<Drag | null>(null);
   let dragMoved = false;
-  let moving = $state.raw<{ paths: string[]; folder: string } | null>(null);
+  let pointer: number | null = null;
+  let resting: { folder: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let frameId = 0;
+  let asking = $state.raw<MoveAsk | null>(null);
+
+  /** Where a drop would go now: a folder it may go into ('' the top), else null. */
+  let dropAt = $derived(drag?.active && drag.can ? drag.over : null);
+  const insideDrop = (path: string): boolean =>
+    !!dropAt && path.toLowerCase().startsWith(`${dropAt.toLowerCase()}/`);
+  const isDragged = (path: string): boolean =>
+    !!drag?.active && drag.paths.some((p) => movedPath(path, p, p) !== null);
+  let dragLabel = $derived(
+    !drag
+      ? ''
+      : drag.paths.length === 1
+        ? visibleText(nameOf(drag.paths[0] ?? ''))
+        : t('files.dragMany', { count: drag.paths.length }),
+  );
 
   function onpointerdown(event: PointerEvent, row: Extract<Row, { kind: 'entry' }>): void {
-    if (event.button !== 0 || editing || row.entry.ghost || isViewOnly(row.path)) return;
+    if (event.button !== 0 || editing || isViewOnly(row.path)) return;
     dragMoved = false;
     // What agents read as they start, or what is managed, does not move from here.
     const paths = (tree.selected.has(row.path) ? topmost([...tree.selected]) : [row.path]).filter(
-      (p) => !entryAt(p)?.ghost && !isViewOnly(p),
+      (p) => !isViewOnly(p),
     );
-    drag = { paths, x: event.clientX, y: event.clientY, over: null, active: false };
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    if (paths.length === 0) return;
+    stopDrag();
+    unlisten();
+    pointer = event.pointerId;
+    drag = {
+      paths,
+      x: event.clientX,
+      y: event.clientY,
+      active: false,
+      over: null,
+      can: false,
+      px: event.clientX,
+      py: event.clientY,
+      lx: 0,
+      ly: 0,
+    };
+    window.addEventListener('pointermove', ondragmove, true);
+    window.addEventListener('pointerup', ondragup, true);
+    window.addEventListener('pointercancel', ondragcancel, true);
+    window.addEventListener('keydown', ondragkey, true);
+    window.addEventListener('blur', ondragblur);
   }
 
-  function onpointermove(event: PointerEvent): void {
-    if (!drag) return;
-    if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-    drag.active = true;
-    dragMoved = true;
-    const el = document
-      .elementsFromPoint(event.clientX, event.clientY)
+  function unlisten(): void {
+    window.removeEventListener('pointermove', ondragmove, true);
+    window.removeEventListener('pointerup', ondragup, true);
+    window.removeEventListener('pointercancel', ondragcancel, true);
+    window.removeEventListener('keydown', ondragkey, true);
+    window.removeEventListener('blur', ondragblur);
+  }
+
+  /** The drag ends with nothing moved (its pointer may still be down: its release is not a click). */
+  function stopDrag(): void {
+    const d = drag;
+    drag = null;
+    if (resting) clearTimeout(resting.timer);
+    resting = null;
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    if (d?.active && pointer !== null) {
+      try {
+        scroller?.releasePointerCapture(pointer);
+      } catch {
+        // The pointer is gone already.
+      }
+    }
+  }
+
+  $effect(() => () => {
+    stopDrag();
+    unlisten();
+  });
+
+  function ondragmove(event: PointerEvent): void {
+    const d = drag;
+    if (!d || event.pointerId !== pointer) return;
+    if (!d.active) {
+      if (Math.hypot(event.clientX - d.x, event.clientY - d.y) < DRAG_PX) return;
+      d.active = true;
+      dragMoved = true;
+      try {
+        scroller?.setPointerCapture(event.pointerId);
+      } catch {
+        // Not a live pointer: the window's listeners still follow it.
+      }
+    }
+    d.px = event.clientX;
+    d.py = event.clientY;
+    aim();
+    edgeScroll();
+  }
+
+  /** What is under the pointer: the folder it would drop into, and whether it may. */
+  function aim(): void {
+    const d = drag;
+    if (!d?.active) return;
+    const box = frame?.getBoundingClientRect();
+    d.lx = d.px - (box?.left ?? 0);
+    d.ly = d.py - (box?.top ?? 0);
+    const hit = document
+      .elementsFromPoint(d.px, d.py)
       .map((e) => (e as HTMLElement).closest<HTMLElement>('[data-file-row],[data-tree-top]'))
       .find(Boolean);
     let over: string | null = null;
-    if (el?.dataset.treeTop !== undefined) over = '';
-    else if (el?.dataset.fileRow !== undefined) {
-      const path = el.dataset.fileRow;
-      over = entryAt(path)?.isDir ? path : parentOf(path);
+    let onFolder: string | null = null;
+    if (hit?.dataset.fileRow !== undefined) {
+      const path = hit.dataset.fileRow;
+      const isDir = !!entryAt(path)?.isDir;
+      over = isDir ? path : parentOf(path);
+      onFolder = isDir ? path : null;
+    } else if (hit?.dataset.treeTop !== undefined) over = '';
+    d.over = over;
+    d.can = over !== null && canMoveInto(d.paths, over);
+    // A closed folder it rests on opens.
+    if (resting?.folder !== onFolder) {
+      if (resting) clearTimeout(resting.timer);
+      resting = null;
+      if (onFolder !== null && d.can && !tree.open.has(onFolder)) {
+        const folder = onFolder;
+        resting = {
+          folder,
+          timer: setTimeout(() => {
+            if (drag?.active && resting?.folder === folder) tree.expand(folder);
+          }, OPEN_MS),
+        };
+      }
     }
-    drag.over = over !== null && canMoveInto(drag.paths, over) ? over : null;
   }
 
-  function onpointerup(): void {
+  /** How far the rows scroll a frame: near the tree's top or bottom edge (or past it), faster nearer. */
+  function edgeSpeed(el: HTMLElement, d: Drag): number {
+    const box = el.getBoundingClientRect();
+    if (d.px < box.left || d.px > box.right) return 0;
+    const up = d.py - box.top;
+    const down = box.bottom - d.py;
+    if (up < EDGE_PX) return -Math.min(12, Math.ceil((EDGE_PX - up) / 3));
+    if (down < EDGE_PX) return Math.min(12, Math.ceil((EDGE_PX - down) / 3));
+    return 0;
+  }
+
+  /** The rows scroll a frame at a time while the pointer is near an edge, and the aim follows them. */
+  function edgeScroll(): void {
+    if (frameId) return;
+    const step = () => {
+      frameId = 0;
+      const el = scroller;
+      const d = drag;
+      if (!el || !d?.active) return;
+      const speed = edgeSpeed(el, d);
+      const before = el.scrollTop;
+      if (speed !== 0) el.scrollTop += speed;
+      if (el.scrollTop === before) return;
+      aim();
+      frameId = requestAnimationFrame(step);
+    };
+    frameId = requestAnimationFrame(step);
+  }
+
+  function ondragup(event: PointerEvent): void {
+    if (event.pointerId !== pointer) return;
     const d = drag;
-    drag = null;
-    if (d?.active && d.over !== null) moving = { paths: d.paths, folder: d.over };
+    stopDrag();
+    unlisten();
+    pointer = null;
+    if (d?.active && d.can && d.over !== null) void askToMove(d.paths, d.over);
     // A click right after a drag is not a click.
     setTimeout(() => (dragMoved = false), 0);
   }
 
-  async function confirmMove(): Promise<void> {
-    const m = moving;
-    moving = null;
-    if (!m) return;
-    for (const from of m.paths) {
-      const to = join(m.folder, nameOf(from));
+  function ondragcancel(event: PointerEvent): void {
+    if (event.pointerId !== pointer) return;
+    stopDrag();
+    unlisten();
+    pointer = null;
+    dragMoved = false;
+  }
+
+  function ondragkey(event: KeyboardEvent): void {
+    // A press that has not travelled yet is no drag: its Esc is the window's.
+    if (event.key !== 'Escape' || !drag?.active) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopDrag();
+  }
+
+  function ondragblur(): void {
+    stopDrag();
+    unlisten();
+    pointer = null;
+    dragMoved = false;
+  }
+
+  /** The drop's question: the folder is read first, for the names taken there. */
+  async function askToMove(paths: string[], folder: string): Promise<void> {
+    await tree.list(folder, true);
+    const listed = tree.folders.get(folder);
+    const names = listed?.status === 'ok' ? listed.entries.map((e) => e.name) : null;
+    const held = (path: string) => tabsOf([path]).some((tab) => files.isDirty(tab.id));
+    asking = askMove(paths, folder, names, held);
+  }
+
+  /** Moves what was dropped as the question was answered, one by one; what fails says so once. */
+  async function move(ask: MoveAsk, how: MoveAnswer): Promise<void> {
+    asking = null;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+    const taken = new Set((ask.names ?? []).map((n) => n.toLowerCase()));
+    const moved: string[] = [];
+    const failed: { name: string; code: string | null | undefined }[] = [];
+    for (const from of ask.paths) {
+      const name = nameOf(from);
+      const clash = ask.clashes.includes(from);
+      if (clash && how === 'skip') continue;
+      let to = join(ask.folder, name);
+      if (clash && how === 'keep') to = join(ask.folder, keptName(name, taken, !!entryAt(from)?.isDir));
+      if (clash && how === 'replace') {
+        // What is there, as the disk spells it, goes to the Recycle Bin.
+        const lower = name.toLowerCase();
+        const there = join(ask.folder, ask.names?.find((n) => n.toLowerCase() === lower) ?? name);
+        const gone = await workspace.fsTrash(root.id, [there]);
+        if (gone.status !== 'ok') {
+          failed.push({ name, code: gone.error.code });
+          continue;
+        }
+        closeTabsOf([there]);
+      }
       const r = await workspace.fsRename(root.id, from, to);
       if (r.status !== 'ok') {
-        notices.push('error', errorText(r.error.code));
-        break;
+        failed.push({ name, code: r.error.code });
+        continue;
       }
+      taken.add(nameOf(to).toLowerCase());
       followMove(from, to);
+      moved.push(to);
     }
-    if (m.folder) tree.expand(m.folder);
-    await Promise.all([...new Set([...m.paths.map(parentOf), m.folder])].map((p) => tree.list(p, true)));
-    // The focused row went with the move: the focus follows it to its new place.
+    if (failed.length > 0) {
+      const why = errorText(failed[0]?.code);
+      notices.push(
+        'error',
+        failed.length === 1
+          ? t('files.moveFailedOne', { name: visibleText(failed[0]?.name ?? ''), why })
+          : t('files.moveFailedMany', { count: failed.length, why }),
+      );
+    }
+    if (ask.folder) tree.expand(ask.folder);
+    await Promise.all([...new Set([...ask.paths.map(parentOf), ask.folder])].map((p) => tree.list(p, true)));
+    // What moved is selected where it went, and the focus goes with it unless the user put it elsewhere.
+    if (moved.length === 0) return;
+    tree.selected.clear();
+    for (const path of moved) tree.selected.add(path);
+    tree.anchor = moved[0] ?? null;
     await tick();
     const now = document.activeElement;
-    const path = tree.focused;
-    if ((!now || now === document.body || now === scroller) && path && entries.some((r) => r.path === path))
+    const path = moved[0];
+    if ((!now || now === document.body || now === scroller || frame?.contains(now)) && path)
       void focusRow(path);
   }
 
@@ -704,7 +963,6 @@
     const paths = targets();
     const entry = entryAt(path);
     if (paths.length > 1) menuFor = { kind: 'several', paths };
-    else if (entry?.ghost) menuFor = { kind: 'ghost', path };
     else if (entry?.isDir) menuFor = { kind: 'folder', path };
     else menuFor = { kind: 'file', path, asText: opensElse(path) };
   }
@@ -733,13 +991,6 @@
       ? visibleText(nameOf(deleting[0] ?? ''))
       : t('files.deleteMany', { count: deleting?.length ?? 0 }),
   );
-  let moveText = $derived.by(() => {
-    if (!moving) return '';
-    const folder = moving.folder ? visibleText(nameOf(moving.folder)) : t('files.rootFolder');
-    return moving.paths.length === 1
-      ? t('files.moveOne', { name: visibleText(nameOf(moving.paths[0] ?? '')), folder })
-      : t('files.moveMany', { count: moving.paths.length, folder });
-  });
 </script>
 
 {#snippet rowView(row: Row)}
@@ -750,7 +1001,7 @@
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
-        <span class="grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
+        <span class="late grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
       {:else if row.note === 'failed'}
         <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
@@ -796,7 +1047,14 @@
           open={tree.open.has(row.path)}
           name={entry.name}
           {status}
-          selected={tree.selected.has(row.path) || (!!drag?.active && drag.over === row.path)}
+          selected={tree.selected.has(row.path) || dropAt === row.path}
+          drop={dropAt === row.path
+            ? 'target'
+            : isDragged(row.path)
+              ? 'moving'
+              : insideDrop(row.path)
+                ? 'inside'
+                : null}
           ignored={entry.ignored || entry.hidden}
           dirty={dirty.has(row.path.toLowerCase())}
           tabindex={tree.focused === row.path ? 0 : -1}
@@ -812,9 +1070,6 @@
           }}
           onfocus={() => (tree.focused = row.path)}
           onpointerdown={(e: PointerEvent) => onpointerdown(e, row)}
-          {onpointermove}
-          {onpointerup}
-          onpointercancel={onpointerup}
           data-file-row={row.path}
           data-measure="tree-row"
         >
@@ -835,7 +1090,7 @@
   {/if}
 {/snippet}
 
-<div bind:this={frame} class="flex min-h-0 flex-1 flex-col" data-file-tree>
+<div bind:this={frame} class="relative flex min-h-0 flex-1 flex-col" data-file-tree>
   {#if tree.failed}
     <ErrorState
       text={t('files.rootFailed')}
@@ -861,6 +1116,7 @@
             bind:this={scroller}
             bind:clientHeight={viewHeight}
             class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region"
+            style:cursor={drag?.active ? (drag.can ? 'grabbing' : 'no-drop') : undefined}
             role="tree"
             tabindex={tree.focused && entries.some((r) => r.path === tree.focused) ? -1 : 0}
             aria-label={t('files.label', { folder: root.name })}
@@ -870,7 +1126,9 @@
             {onfocusin}
             {onfocusout}
             onclick={(e) => {
-              // A click beside the rows selects nothing; one in the row being named is the name's.
+              // A click beside the rows selects nothing; one in the row being named is the name's. The
+              // release of a drag is no click.
+              if (dragMoved) return;
               if (!(e.target as Element | null)?.closest('[data-file-row], [data-tree-edit]'))
                 tree.selected.clear();
             }}
@@ -889,6 +1147,24 @@
       </ContextMenu.Trigger>
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
+    {#if dropAt === ''}
+      <div
+        class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-edge ring-inset"
+        aria-hidden="true"
+        data-drop-top
+      ></div>
+    {/if}
+    {#if drag?.active}
+      <div
+        class="pointer-events-none absolute z-tip max-w-60 truncate rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
+        style:left="{drag.lx + 14}px"
+        style:top="{drag.ly + 10}px"
+        aria-hidden="true"
+        data-drag-label
+      >
+        {dragLabel}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -901,11 +1177,25 @@
   oncancel={() => (deleting = null)}
 />
 
-<ConfirmDialog
-  open={moving !== null}
-  title={t('files.moveTitle')}
-  text={moveText}
-  confirm={{ label: t('files.moveConfirm') }}
-  onconfirm={() => void confirmMove()}
-  oncancel={() => (moving = null)}
+<MoveDialog
+  ask={asking}
+  onanswer={(how) => {
+    if (asking) void move(asking, how);
+  }}
+  oncancel={() => (asking = null)}
 />
+
+<style>
+  /* A folder that is read at once shows no spinner: it comes only after a moment. */
+  .late {
+    animation: late-in 0s linear 150ms both;
+  }
+  @keyframes late-in {
+    from {
+      visibility: hidden;
+    }
+    to {
+      visibility: visible;
+    }
+  }
+</style>

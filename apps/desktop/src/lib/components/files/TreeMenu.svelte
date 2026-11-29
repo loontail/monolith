@@ -3,7 +3,6 @@
   export type TreeMenuTarget =
     | { kind: 'file'; path: string; asText: boolean }
     | { kind: 'folder'; path: string }
-    | { kind: 'ghost'; path: string }
     | { kind: 'several'; paths: readonly string[] }
     | { kind: 'empty' };
 
@@ -26,7 +25,7 @@
 
 <script lang="ts">
   // The menu of a right click in the Files tree: on a file, a folder, several
-  // rows, a deleted file, or the empty area. Every item works on the user's click only; Delete asks
+  // rows, or the empty area. Every item works on the user's click only; Delete asks
   // first. A file agents read as they start, or a managed one, has no Rename and no Delete.
   import { ContextMenu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -91,9 +90,6 @@
         {t('files.delete')}
       </ContextMenu.Item>
     {/if}
-  {:else if target?.kind === 'ghost'}
-    {@const path = target.path}
-    <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
   {:else if target?.kind === 'several'}
     {@const paths = target.paths}
     {#if a.addToMessage}

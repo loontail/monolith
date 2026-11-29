@@ -46,11 +46,23 @@ describe('git’s marks in the tree', () => {
     expect(marks.letter('C:\\p\\gone.rs')).toBe('D');
     expect(marks.letter('C:\\p\\moved.rs')).toBe('R');
     expect(marks.letter('C:\\p\\both.rs')).toBe('!');
-    // One ghost, however many entries say so.
-    expect(marks.ghosts('C:\\p')).toEqual(['gone.rs']);
   });
 
-  it('marks files, the folders above them, untracked folders and ghosts', () => {
+  it('reads a file deleted from git and untracked again as added, and names no row of its own', () => {
+    const marks = buildMarks([
+      {
+        path: 'C:\\p',
+        files: [entry('src/back.rs', 'D'), untracked('src/back.rs'), entry('src/gone.rs', 'D')],
+      },
+    ]);
+    expect(marks.letter('C:\\p\\src\\back.rs')).toBe('A');
+    expect(marks.letter('C:\\p\\src\\gone.rs')).toBe('D');
+    expect(marks.folder('C:\\p\\src')).toBe('changed');
+    // Letters and dots only: the rows are the disk's.
+    expect(Object.keys(marks).sort()).toEqual(['empty', 'folder', 'letter']);
+  });
+
+  it('marks files, the folders above them and untracked folders', () => {
     const marks = buildMarks([
       {
         path: 'C:\\src\\atlas',
@@ -76,9 +88,7 @@ describe('git’s marks in the tree', () => {
     expect(marks.folder(at('docs/new'))).toBe('added');
     expect(marks.folder(at('docs/new/deep'))).toBe('added');
     expect(marks.folder(at('apps'))).toBeNull();
-    // The ghost keeps git's spelling of its name.
-    expect(marks.ghosts(at('CRATES'))).toEqual(['Old.rs']);
-    expect(marks.ghosts(at(''))).toEqual([]);
+    expect(marks.letter(at('crates/Old.rs'))).toBe('D');
     expect(marks.empty).toBe(false);
     expect(NO_MARKS.letter('x')).toBeNull();
     expect(buildMarks([{ path: 'C:\\src\\atlas', files: [] }]).empty).toBe(true);

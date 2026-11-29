@@ -1,7 +1,7 @@
 // Git's marks in the tree of files: a letter per
-// changed file, a dot per folder that has changes below it, and the deleted files git still tracks as
-// rows of their folders. A path belongs to the deepest repository that holds it. Pure: the projects'
-// store feeds it the changes of their repositories.
+// changed file and a dot per folder that has changes below it; they colour what the disk lists and
+// add no row. A path belongs to the deepest repository that holds it. Pure: the projects' store feeds
+// it the changes of their repositories.
 
 import type { ChangeEntry } from './api';
 
@@ -24,8 +24,6 @@ export interface Marks {
   readonly folders: ReadonlyMap<string, FolderMark>;
   /** Folders git lists as one untracked entry: everything below them is added. */
   readonly untracked: readonly string[];
-  /** The names of deleted files by the key of their folder. */
-  readonly ghosts: ReadonlyMap<string, readonly string[]>;
 }
 
 /** A path as marks are looked up: `/` between its parts, no `/` at its end, in lower case. */
@@ -66,7 +64,7 @@ export function marksOf(repos: readonly RepoFiles[]): Marks {
   const tops = repos.map((r) => pathKey(r.top));
   const letters = new Map<string, TreeLetter>();
   const untracked: string[] = [];
-  const deleted = new Map<string, Set<string>>();
+  /** Files git lists as untracked: one it also calls deleted is there again, a new file. */
   const back = new Set<string>();
   repos.forEach((repo, i) => {
     const top = tops[i] ?? '';
@@ -83,15 +81,9 @@ export function marksOf(repos: readonly RepoFiles[]): Marks {
       const known = letters.get(key);
       letters.set(key, known ? joined(known, letter) : letter);
       if (e.untracked) back.add(key);
-      else if (e.letter === 'D') {
-        const folder = parentOf(key);
-        const name = e.path.slice(e.path.lastIndexOf('/') + 1);
-        let names = deleted.get(folder);
-        if (!names) deleted.set(folder, (names = new Set()));
-        names.add(name);
-      }
     }
   });
+  for (const key of back) if (letters.get(key) === 'D') letters.set(key, 'A');
   const folders = new Map<string, FolderMark>();
   // A folder's folders have at least its mark: going up ends where one has it already.
   const mark = (key: string, how: FolderMark) => {
@@ -106,13 +98,7 @@ export function marksOf(repos: readonly RepoFiles[]): Marks {
     if (!folders.has(key)) folders.set(key, 'added');
     mark(key, 'added');
   }
-  const ghosts = new Map<string, readonly string[]>();
-  for (const [folder, names] of deleted) {
-    // A file that was deleted and is there again is a new file, not a ghost.
-    const gone = [...names].filter((name) => !back.has(`${folder}/${name.toLowerCase()}`));
-    if (gone.length > 0) ghosts.set(folder, gone.sort());
-  }
-  return { letters, folders, untracked, ghosts };
+  return { letters, folders, untracked };
 }
 
 /** The letter of a file; one inside a folder git lists as untracked is added. */
@@ -125,9 +111,4 @@ export function letterAt(marks: Marks, path: string): TreeLetter | null {
 export function folderAt(marks: Marks, path: string): FolderMark | null {
   const key = pathKey(path);
   return marks.folders.get(key) ?? (marks.untracked.some((u) => within(key, u)) ? 'added' : null);
-}
-
-/** The deleted files of a folder that git still tracks: rows the tree adds. */
-export function ghostsAt(marks: Marks, folder: string): readonly string[] {
-  return marks.ghosts.get(pathKey(folder)) ?? [];
 }

@@ -50,6 +50,17 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.moveMany': '{count} items move into {folder}.',
   'files.moveConfirm': 'Move',
   'files.rootFolder': 'the top folder',
+  'files.dragMany': '{count} items',
+  'files.clashTitle': 'Replace or keep both?',
+  'files.clashOne': 'There is already {name} in {folder}.',
+  'files.clashMany': '{count} of these names are already in {folder}.',
+  'files.clashOthers': 'The others move into it.',
+  'files.clashBin': 'Replace moves what is there to the Recycle Bin.',
+  'files.replace': 'Replace',
+  'files.keepBoth': 'Keep both',
+  'files.skip': 'Skip',
+  'files.moveFailedOne': '{name} was not moved. {why}',
+  'files.moveFailedMany': '{count} items were not moved. {why}',
 
   // ---- Find in files ----
   'find.placeholder': 'Find in files',
