@@ -87,6 +87,12 @@
 
   let rows = $derived(flatten(tree.folders, tree.open, editing));
   let top = $derived(tree.folders.get(''));
+
+  // An open folder that shows with no listing asked for it is listed: no row turns for good.
+  $effect(() => {
+    if (rows.some((r) => r.kind === 'note' && r.note === 'loading' && !tree.folders.has(r.folder)))
+      untrack(() => tree.fill());
+  });
   let entries = $derived(rows.filter((r): r is Extract<Row, { kind: 'entry' }> => r.kind === 'entry'));
 
   let dirty = $derived.by(() => {

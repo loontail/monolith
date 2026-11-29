@@ -2,7 +2,10 @@
 // is selected and focused, and where it was scrolled. One state per folder path for the run, so a
 // panel switch or another tab's folder never folds it; the open folders (500 at most) and the scroll
 // are also kept in `localStorage` for the next start. Listings outlive the view: showing it again
-// lists the open folders anew, quietly, over the rows it had.
+// lists the open folders anew, quietly, over the rows it had. Every folder that shows open is
+// listed, also one that was open inside a closed folder when it opens; a listing ends in its entries
+// or in an error with Try again, also when the core does not answer, and only the newest answer of a
+// folder is taken.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { FsChangeBatch, RootInfo } from '$lib/ipc/bindings';
@@ -11,6 +14,8 @@ import { ancestorsOf, type Folder, movedPath, parentOf, sortEntries } from './tr
 
 /** Open folders kept for the next start at most. */
 export const KEPT_OPEN = 500;
+/** A listing without an answer this long says it failed (an answer that comes later still counts). */
+export const LIST_MS = 10_000;
 const KEY = 'monolith.files.tree.';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -60,6 +65,10 @@ export class TreeState {
   /** The rows `doubt` was told of last, case aside. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
   #doubted = new Set<string>();
+  /** The newest listing asked of each folder that has not answered: an older answer is dropped. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  #asked = new Map<string, number>();
+  #asks = 0;
 
   constructor(path: string, api: Pick<WorkspaceApi, 'fsList'>, store: Store | null = storage()) {
     this.path = path;
@@ -80,8 +89,7 @@ export class TreeState {
     this.#root = root;
     if (changed && this.folders.size > 0)
       for (const key of [...this.folders.keys()]) this.folders.delete(key);
-    void this.list('', true);
-    for (const path of this.open) if (this.#reachable(path)) void this.list(path, true);
+    this.#listFrom('');
   }
 
   /** Open folders whose parents are open too (the rest wait until they are). */
@@ -89,15 +97,34 @@ export class TreeState {
     return ancestorsOf(path).every((a) => this.open.has(a));
   }
 
+  /** `path` and the open folders below it that show are listed, quietly over their rows. */
+  #listFrom(path: string): void {
+    void this.list(path, true);
+    for (const p of [...this.open])
+      if ((path === '' || p.startsWith(`${path}/`)) && this.#reachable(p)) void this.list(p, true);
+  }
+
+  /** Every open folder that shows and has no listing is listed. */
+  fill(): void {
+    for (const p of [...this.open]) if (this.#reachable(p) && !this.folders.has(p)) void this.list(p);
+  }
+
   /** Reads one folder; `quiet` keeps its rows while it reads. */
   async list(path: string, quiet = false): Promise<void> {
     const root = this.#root;
     if (!root) return;
+    const asked = ++this.#asks;
+    this.#asked.set(path, asked);
+    const newest = () => this.#asked.get(path) === asked;
     if (!quiet || !this.folders.has(path))
       this.folders.set(path, { status: 'loading', entries: [], truncated: false });
+    // No answer: the folder says so, with Try again, instead of turning for good.
+    const late = setTimeout(() => {
+      if (newest() && this.folders.get(path)?.status === 'loading') this.#failed(path, null);
+    }, LIST_MS);
     try {
       const listed = await this.#api.fsList(root.id, path);
-      if (this.#root?.id !== root.id) return;
+      if (!newest()) return;
       if (listed.status === 'ok') {
         this.folders.set(path, {
           status: 'ok',
@@ -107,7 +134,10 @@ export class TreeState {
         if (path === '') this.failed = false;
       } else this.#failed(path, listed.error.code);
     } catch {
-      if (this.#root?.id === root.id) this.#failed(path, null);
+      if (newest()) this.#failed(path, null);
+    } finally {
+      clearTimeout(late);
+      if (newest()) this.#asked.delete(path);
     }
   }
 
@@ -130,10 +160,13 @@ export class TreeState {
     this.#save();
   }
 
-  /** Opens a folder (listing it the first time). */
+  /**
+   * Opens a folder: it and the open folders inside it that show with it are listed (quietly over
+   * what they had, which the disk may have changed since).
+   */
   expand(path: string): void {
     if (!this.open.has(path)) this.open.add(path);
-    if (!this.folders.has(path)) void this.list(path);
+    this.#listFrom(path);
     this.#save();
   }
 
@@ -150,6 +183,8 @@ export class TreeState {
       if (!this.open.has(folder)) this.open.add(folder);
       if (this.folders.get(folder)?.status !== 'ok') await this.list(folder, true);
     }
+    // What was open inside the folders that opened shows with them.
+    this.fill();
     if (need.length > 0) this.#save();
   }
 
@@ -215,7 +250,7 @@ export class TreeState {
     const follow = (path: string | null) => (path === null ? null : (movedPath(path, from, to) ?? path));
     this.focused = follow(this.focused);
     this.anchor = follow(this.anchor);
-    for (const path of opened) if (this.#reachable(path)) void this.list(path);
+    if (opened.length > 0) this.fill();
     this.#save();
   }
 
