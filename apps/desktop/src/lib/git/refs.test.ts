@@ -2,10 +2,58 @@
 // one pill, at two commits a pill at each; HEAD's branch first, tags last.
 
 import { describe, expect, it } from 'vitest';
-import type { Tip } from './api';
-import { refLabels, splitRemote, tipsByCommit } from './refs';
+import type { LocalRef, RefsView, Tip, WorktreeRef } from './api';
+import { chatsIn, pillOfTip, refLabels, rowOfTip, splitRemote, tipsByCommit, worktreeOfTip } from './refs';
 
 const at = 'a'.repeat(40);
+const branch = (name: string, more: Partial<LocalRef> = {}): LocalRef => ({
+  name,
+  oid: at,
+  current: false,
+  upstream: null,
+  ahead: null,
+  behind: null,
+  gone: false,
+  worktree: null,
+  ...more,
+});
+const worktree = (path: string, name: string | null): WorktreeRef => ({
+  path,
+  name: path.split('\\').at(-1) ?? '',
+  branch: name,
+  oid: at,
+  main: false,
+  shown: false,
+  locked: false,
+  missing: false,
+  origin: 'cli',
+  repo: null,
+  worktreeId: null,
+  chats: [],
+});
+const REFS = (): RefsView => ({
+  locals: [
+    branch('main', { current: true }),
+    branch('side', { worktree: 'C:\\r\\.claude\\worktrees\\agent-a1' }),
+  ],
+  remotes: [
+    { name: 'origin', head: 'main', branches: [{ name: 'main', full: 'refs/remotes/origin/main', oid: at }] },
+    {
+      name: 'team/fork',
+      head: null,
+      branches: [{ name: 'x/y', full: 'refs/remotes/team/fork/x/y', oid: at }],
+    },
+  ],
+  tags: [{ name: 'v1', oid: at, annotated: false, at: null }],
+  tagsMore: false,
+  worktrees: [
+    { ...worktree('C:\\r', 'main'), main: true, shown: true, origin: 'external' },
+    worktree('C:\\r\\.claude\\worktrees\\agent-a1', 'side'),
+  ],
+  stashes: [],
+  defaultBranch: 'main',
+  tips: [],
+});
 const local = (name: string, kind: Tip['kind'] = 'local'): Tip => ({
   oid: at,
   kind,
@@ -69,6 +117,61 @@ describe('the pills of a commit', () => {
       ['head', 'HEAD', false],
       ['branch', 'side', true],
     ]);
+  });
+
+  it('stand each for its row of the refs, which their menus and double clicks act on', () => {
+    const refs = REFS();
+    expect(rowOfTip(local('main', 'head'), refs)).toMatchObject({
+      kind: 'local',
+      key: 'local main',
+      push: true,
+    });
+    expect(rowOfTip(local('side', 'worktree'), refs)).toMatchObject({ kind: 'local', label: 'side' });
+    expect(rowOfTip(remote('team/fork/x/y'), refs)).toMatchObject({
+      kind: 'remote',
+      key: 'remote team/fork/x/y',
+      remote: 'team/fork',
+      branch: { name: 'x/y' },
+    });
+    expect(rowOfTip(tag('v1'), refs)).toMatchObject({ kind: 'tag', key: 'tag v1' });
+    // Gone meanwhile, a detached HEAD, or no refs read yet: nothing to act on.
+    expect(rowOfTip(local('gone'), refs)).toBeNull();
+    expect(rowOfTip({ oid: at, kind: 'head', name: 'HEAD', full: 'HEAD' }, refs)).toBeNull();
+    expect(rowOfTip(tag('v1'), null)).toBeNull();
+    // A branch of another worktree is in that worktree; one of this checkout is in none.
+    expect(worktreeOfTip(local('side', 'worktree'), refs.worktrees)?.path).toBe(
+      'C:\\r\\.claude\\worktrees\\agent-a1',
+    );
+    expect(worktreeOfTip(local('main', 'head'), refs.worktrees)).toBeNull();
+    expect([
+      pillOfTip(remote('origin/main')),
+      pillOfTip({ oid: at, kind: 'head', name: 'x', full: 'HEAD' }),
+    ]).toEqual([
+      { kind: 'remote', name: 'origin/main' },
+      { kind: 'head', name: 'HEAD' },
+    ]);
+  });
+
+  it('find the chats in a worktree: made for it, or of a project that is its folder', () => {
+    const chat = (id: string, projectPath: string, worktreeId: string | null = null, archived = false) => ({
+      session: { id, archived, worktreeId },
+      projectPath,
+    });
+    const own: WorktreeRef = {
+      ...worktree('C:\\r\\.monolith\\worktrees\\w1', 'monolith/w1'),
+      worktreeId: 'w1',
+      chats: [{ id: 'c1', title: 'One' }],
+    };
+    const chats = [
+      chat('c1', 'C:\\r', 'w1'),
+      chat('c2', 'C:\\r', 'w1'),
+      chat('c3', 'C:\\r', 'w1', true),
+      chat('c4', 'c:/r/.claude/worktrees/agent-a1/'),
+      chat('c5', 'C:\\r'),
+    ];
+    expect(chatsIn(own, chats).map((c) => c.session.id)).toEqual(['c1', 'c2']);
+    const cli = REFS().worktrees[1] as WorktreeRef;
+    expect(chatsIn(cli, chats).map((c) => c.session.id)).toEqual(['c4']);
   });
 
   it('tell a remote branch from its remote by the remotes there are', () => {

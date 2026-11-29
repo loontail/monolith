@@ -1,8 +1,11 @@
 <script lang="ts">
-  // The menu of a row of the refs. What does not apply is left out.
+  // The menu of a row of the refs, or of a name at a commit of the graph (`at`: that commit; its
+  // popovers hang at the graph's row, and the refs' keys are not said). What does not apply is left
+  // out; a branch HEAD's branch can be fast-forwarded to offers that instead of Merge and Rebase.
   import { ContextMenu } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
+  import { reaches } from '$lib/git/graph/reach';
   import { folderTarget, openPr, openWorktree, showInExplorer } from '$lib/git/open';
   import type { RefRow } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -11,7 +14,8 @@
   import { links, sessions, ui } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
 
-  let { projectId, repo, row }: { projectId: string; repo: RepoState; row: RefRow } = $props();
+  let { projectId, repo, row, at }: { projectId: string; repo: RepoState; row: RefRow; at?: string } =
+    $props();
   const t = i18n.t;
 
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -20,10 +24,19 @@
   let free = $derived(repo.detail?.op === null);
   let remotes = $derived(repo.detail?.remotes ?? []);
   let pushTo = $derived(repo.detail?.push?.remote ?? remotes[0]?.name);
+  /** The keys the refs' list has for a row; the graph has none of them. */
+  const key = (keys: string) => (at === undefined ? keys : undefined);
+
+  /** HEAD's branch is behind `oid` and can move there: a merge of it is a fast-forward. */
+  function ahead(oid: string): boolean {
+    const from = head?.oid;
+    return from !== undefined && from !== null && from !== oid && reaches(repo.graph, oid, from) === true;
+  }
 
   function branchAt(start: string, from: string) {
-    const anchor = rowAnchor('refRow', row.key);
-    if (anchor) gitUi.toggleNewBranch({ repo, start, from, anchor, align: 'start' });
+    const anchor = at === undefined ? rowAnchor('refRow', row.key) : rowAnchor('gitRow', at);
+    if (anchor)
+      gitUi.toggleNewBranch({ repo, start, from, anchor, align: at === undefined ? 'start' : 'center' });
   }
 
   function worktreeAt(start: string) {
@@ -42,11 +55,26 @@
   }
 </script>
 
+<!-- What brings a branch and HEAD's branch together: a fast-forward where HEAD's is behind it. -->
+{#snippet together(name: string, oid: string)}
+  {#if ahead(oid)}
+    <ContextMenu.Item onselect={() => void repo.act({ op: 'merge', name })}>
+      {t('git.refs.forwardTo', { branch })}
+    </ContextMenu.Item>
+  {:else}
+    <ContextMenu.Item onselect={() => void repo.act({ op: 'merge', name })}>
+      {t('git.menu.merge', { branch })}
+    </ContextMenu.Item>
+    <ContextMenu.Item onselect={() => void repo.act({ op: 'rebase', onto: name })}>
+      {t('git.menu.rebase', { branch })}
+    </ContextMenu.Item>
+  {/if}
+{/snippet}
 {#if row.kind === 'local'}
   {@const b = row.branch}
   {#if !b.current}
     <ContextMenu.Item
-      keys="Enter"
+      keys={key('Enter')}
       onselect={() => {
         const elsewhere = repo.refs?.worktrees.find((w) => w.branch === b.name);
         if (b.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
@@ -72,25 +100,27 @@
   {/if}
   {#if !b.current && current !== null && free}
     <ContextMenu.Divider />
-    <ContextMenu.Item onselect={() => void repo.act({ op: 'merge', name: b.name })}>
-      {t('git.menu.merge', { branch })}
-    </ContextMenu.Item>
-    <ContextMenu.Item onselect={() => void repo.act({ op: 'rebase', onto: b.name })}>
-      {t('git.menu.rebase', { branch })}
-    </ContextMenu.Item>
+    {@render together(b.name, b.oid)}
   {/if}
   <ContextMenu.Divider />
   <ContextMenu.Item onselect={() => branchAt(b.oid, b.name)}>
     {t('git.menu.branchHere')}
   </ContextMenu.Item>
   <ContextMenu.Item onselect={() => worktreeAt(b.name)}>{t('git.menu.worktree')}</ContextMenu.Item>
-  <ContextMenu.Item keys="F2" onselect={() => gitDialogs.open({ kind: 'renameBranch', repo, name: b.name })}>
+  <ContextMenu.Item
+    keys={key('F2')}
+    onselect={() => gitDialogs.open({ kind: 'renameBranch', repo, name: b.name })}
+  >
     {t('git.menu.rename')}
   </ContextMenu.Item>
   <ContextMenu.Item onselect={() => void copyText(b.name)}>{t('git.menu.copyName')}</ContextMenu.Item>
   {#if !b.current && b.worktree === null}
     <ContextMenu.Divider />
-    <ContextMenu.Item danger keys="Del" onselect={() => void repo.act({ op: 'branchDelete', name: b.name })}>
+    <ContextMenu.Item
+      danger
+      keys={key('Del')}
+      onselect={() => void repo.act({ op: 'branchDelete', name: b.name })}
+    >
       {t('git.menu.delete')}
     </ContextMenu.Item>
   {/if}
@@ -99,30 +129,25 @@
   {@const name = row.branch.name}
   {@const remote = row.remote}
   {@const oid = row.branch.oid}
-  <ContextMenu.Item keys="Enter" onselect={() => repo.switchTo({ kind: 'remote', remote, name })}>
+  <ContextMenu.Item keys={key('Enter')} onselect={() => repo.switchTo({ kind: 'remote', remote, name })}>
     {t('git.menu.checkOut')}
   </ContextMenu.Item>
   {#if current !== null && free}
-    <ContextMenu.Item onselect={() => void repo.act({ op: 'merge', name: full })}>
-      {t('git.menu.merge', { branch })}
-    </ContextMenu.Item>
-    <ContextMenu.Item onselect={() => void repo.act({ op: 'rebase', onto: full })}>
-      {t('git.menu.rebase', { branch })}
-    </ContextMenu.Item>
+    {@render together(full, oid)}
   {/if}
   <ContextMenu.Item onselect={() => branchAt(oid, full)}>{t('git.menu.branchHere')}</ContextMenu.Item>
   <ContextMenu.Item onselect={() => void copyText(full)}>{t('git.menu.copyName')}</ContextMenu.Item>
   <ContextMenu.Divider />
   <ContextMenu.Item
     danger
-    keys="Del"
+    keys={key('Del')}
     onselect={() => void repo.act({ op: 'remoteBranchDelete', remote, name })}
   >
     {t('git.menu.deleteFrom', { remote: visibleText(remote) })}
   </ContextMenu.Item>
 {:else if row.kind === 'pr'}
   {@const pr = row.pr}
-  <ContextMenu.Item keys="Enter" onselect={() => openPr(projectId, remotes, pr)}>
+  <ContextMenu.Item keys={key('Enter')} onselect={() => openPr(projectId, remotes, pr)}>
     {t('git.menu.open')}
   </ContextMenu.Item>
   {#if pr.canCheckOut}
@@ -137,7 +162,7 @@
 {:else if row.kind === 'worktree'}
   {@const w = row.worktree}
   {#if w.repo !== null}
-    <ContextMenu.Item keys="Enter" onselect={() => openWorktree(projectId, w)}>
+    <ContextMenu.Item keys={key('Enter')} onselect={() => openWorktree(projectId, w)}>
       {t('git.menu.open')}
     </ContextMenu.Item>
   {/if}
@@ -189,17 +214,24 @@
     {t('git.menu.rename')}
   </ContextMenu.Item>
   <ContextMenu.Divider />
-  <ContextMenu.Item danger keys="Del" onselect={() => gitDialogs.open({ kind: 'dropStash', repo, stash })}>
+  <ContextMenu.Item
+    danger
+    keys={key('Del')}
+    onselect={() => gitDialogs.open({ kind: 'dropStash', repo, stash })}
+  >
     {t('git.menu.drop')}
   </ContextMenu.Item>
 {:else if row.kind === 'tag'}
   {@const tag = row.tag}
-  <ContextMenu.Item keys="Enter" onselect={() => repo.show(tag.oid, row.key)}>
-    {t('git.menu.showCommit')}
-  </ContextMenu.Item>
+  {#if at === undefined}
+    <ContextMenu.Item keys="Enter" onselect={() => repo.show(tag.oid, row.key)}>
+      {t('git.menu.showCommit')}
+    </ContextMenu.Item>
+  {/if}
   <ContextMenu.Item onselect={() => repo.switchTo({ kind: 'tag', name: tag.name })}>
     {t('git.menu.checkOut')}
   </ContextMenu.Item>
+  <ContextMenu.Item onselect={() => branchAt(tag.oid, tag.name)}>{t('git.menu.branchHere')}</ContextMenu.Item>
   {#if pushTo !== undefined}
     <ContextMenu.Item onselect={() => void repo.act({ op: 'tagPush', remote: pushTo, name: tag.name })}>
       {t('git.menu.pushTo', { remote: visibleText(pushTo) })}
@@ -209,7 +241,7 @@
   <ContextMenu.Divider />
   <ContextMenu.Item
     danger
-    keys="Del"
+    keys={key('Del')}
     onselect={() => gitDialogs.open({ kind: 'deleteTag', repo, name: tag.name })}
   >
     {t('git.menu.delete')}
