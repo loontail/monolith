@@ -315,6 +315,8 @@ const MOCK_ONLY: Readonly<Record<string, Why>> = {
   subagentStopped: need('e8-workflow'),
   taskProgress: need('e8-workflow'),
   'toolCallStarted parentToolUseId': need('e8-workflow'),
+  // A subagent's thinking, whole and untimed as the CLI forwards it (forwardSubagentText).
+  'agentThinking parentToolUseId': need('e8-workflow'),
   'backgroundTasksChanged tasks[].kind=workflow': need('e8-workflow'),
   'backgroundTasksChanged tasks[].parentTaskId:string': need('e8-workflow'),
   'backgroundTasksChanged tasks[].taskType=local_workflow': need('e8-workflow'),
@@ -350,7 +352,6 @@ const REAL_ONLY: Readonly<Record<string, string>> = {
   'permissionDenied hiddenCharacters': 'no mock denial has hidden characters',
   'processExited appExit': 'only a process Monolith itself left running when it ended has it',
   'processExited refused': 'only a process Monolith stopped for its sign-in or settings has it',
-  'taskEnded report': 'no mock agent ends with a report of its own',
   'taskProgress workflow.phases[].listed[].error': 'no mock workflow agent fails',
   'taskStarted prompt': 'the mocks start tasks without the agent’s prompt',
   'toolCallFinished structured.agentId':

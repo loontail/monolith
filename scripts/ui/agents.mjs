@@ -56,37 +56,25 @@ const LIST = {
     x: 20,
   },
 };
+// One agent as its own transcript (variant A of items 2 and 6): Stop beside "All agents", the
+// title and its facts, the task as a message, the chat's rows on their line.
 const ONE = {
   "All agents": { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
+  Stop: { at: `${PANEL} [data-agent-stop] button`, h: 26, radius: 8 },
   "the title": { at: `${PANEL} [data-agent-title]`, h: 22.1 },
-  // The ring stands at the title's edge, the words 8 px after it.
-  "the words of how it stands": {
-    at: `${PANEL} [data-agent-state] > :last-child`,
-    of: PANEL,
-    x: 35,
-  },
-  "a fact": {
-    at: `${PANEL} [data-agent-facts] [data-card] > :first-child`,
-    h: 36,
-    pad: "0px 13px",
-  },
-  // The second, whose divider is part of its 36 px (the first has none).
-  "a step": {
-    at: `${PANEL} [data-agent-step] + [data-agent-step]`,
-    h: 36,
-    pad: "0px 13px",
-  },
-  "Stop this agent": {
-    at: `${PANEL} [data-agent-stop] button`,
-    h: 32,
-    radius: 8,
-  },
+  // Its facts stand at the title's edge.
+  "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 15 },
+  "the task": { at: `${PANEL} [data-agent-task]`, pad: "9px 14px", radius: 14 },
+  // A call on the line, and a thought, which is quieter and lower.
+  "a step": { at: `${PANEL} [data-agent-feed] [data-step="read"]`, h: 30 },
+  "a thought": { at: `${PANEL} [data-agent-feed] [data-step="thought"]`, h: 26 },
 };
 
 const FLAGS = "ref,open:working,tabs:git=atlas+chat";
 const AT = {
   list: `${FLAGS},panel:agents`,
   one: `${FLAGS},agent:working-trace`,
+  done: `${FLAGS},agent:ref_fix`,
   command: `${FLAGS},agent:ref_dev`,
   schedule: `${FLAGS},agent:cron:check-the-build`,
   workflow: "ref,ref-workflow,open:audit,agent:ref_audit",
@@ -151,6 +139,27 @@ export const scenes = {
 
   ...both("agents-list", AT.list),
   ...both("agents-one", AT.one),
+  // Its thought and its search opened, as the chat opens them: the thought's words, the output.
+  ...both("agents-one-open", AT.one, async (page) => {
+    const feed = page.locator(`${PANEL} [data-agent-feed]`);
+    await feed.waitFor();
+    for (const kind of ["thought", "search"]) {
+      const step = feed.locator(`[data-step="${kind}"]`).last();
+      await step.locator('button[aria-expanded="false"]').first().click();
+    }
+    if ((await feed.locator("[data-step-details]").count()) !== 2)
+      fail("the thought and the search did not open under their rows");
+    await pause(page, 500);
+  }),
+  // Ended: its calls, then its report as its answer; its own last text is not said twice.
+  ...both("agents-done", AT.done, async (page) => {
+    await page.locator(`${PANEL} [data-agent-report]`).waitFor();
+    if ((await page.locator(`${PANEL} [data-agent-feed] [data-work-text]`).count()) !== 0)
+      fail("the report stands in the feed as well");
+    if ((await page.locator(`${PANEL} [data-agent-stop]`).count()) !== 0)
+      fail("an agent that ended can be stopped");
+    await pause(page, 400);
+  }),
   // The dev server's view: its time, when it stops on its own, the end of its output.
   ...both("agents-command", AT.command, async (page) => {
     await page.locator(`${PANEL} [data-agent-output-text]`).waitFor();

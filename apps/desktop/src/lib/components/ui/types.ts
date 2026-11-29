@@ -64,7 +64,7 @@ export interface SpinnerProps {
 
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /** `select`: the button of a select (`Select`, and the selects built on `Menu`). */
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'link';
+  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'ghostDanger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
@@ -1073,6 +1073,8 @@ export interface ItemRowProps extends Plain {
   /** The lines the second line may take before it is cut (a result's description: 2). */
   detailLines?: 1 | 2;
   value?: string;
+  /** A faint word about the value (an agent's tokens beside its time): under it in a row of two lines, after it in one. */
+  valueNote?: string;
   status?: { text: string; tone: Tone };
   /** Marks at the right; controls only in a row without `onclick`. */
   trailing?: Snippet;

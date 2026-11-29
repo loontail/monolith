@@ -310,6 +310,20 @@ interface Task {
   progress?: { tokens: number; uses: number; ms: number; tool: string; now: string };
 }
 
+/** A file as the CLI's Read returns it: each line after its number and a tab. */
+const numbered = (...lines: string[]) => lines.map((line, i) => `${i + 1}\t${line}`).join('\n');
+const CARGO = numbered('[workspace]', 'members = ["crates/*"]', 'resolver = "3"');
+const SESSION_RS = numbered(
+  'use crate::lifecycle::launch;',
+  '',
+  'pub struct Session {',
+  '    cfg: Config,',
+  '}',
+);
+
+const FIX_REPORT =
+  'Clamp the size in `size_for` before it reaches the console: `cols.min(1000)`, `rows.min(500)`. One change in `crates/runtime/src/lifecycle.rs`; its two callers stay as they are.';
+
 const TRACE = 'ref_trace';
 const CRON_CALL = 'working-cron';
 const CRON_ID = 'cron:check-the-build';
@@ -443,7 +457,10 @@ function agent(s: Script, lead: number, task: Task, input: { prompt: string; mod
   );
 }
 
-/** A call of an agent, `lead` milliseconds after the event before it; it is done at once. */
+/**
+ * A call of an agent, `lead` milliseconds after the event before it; done at once with `result`
+ * after `ms` (its own time), unless `done` is false.
+ */
 function step(
   s: Script,
   lead: number,
@@ -451,7 +468,7 @@ function step(
   name: string,
   kind: string,
   input: Record<string, Value>,
-  done = true,
+  { done = true, result = 'ok', ms = 0 }: { done?: boolean; result?: string; ms?: number } = {},
 ): void {
   const toolUseId = `${task.call}-${s.events.length}`;
   s.add(
@@ -460,8 +477,31 @@ function step(
     lead,
   );
   if (!done) return;
-  const result = { text: 'ok', truncated: false, bytes: 2 };
-  s.add('toolCallFinished', { toolUseId, result, durationMs: 0 }, 0);
+  s.add(
+    'toolCallFinished',
+    { toolUseId, result: { text: result, truncated: false, bytes: result.length }, durationMs: ms },
+    0,
+  );
+}
+
+/**
+ * What an agent thought, `lead` milliseconds after the event before it: the CLI sends a
+ * subagent's messages whole, never streamed, so its thinking comes as one block without its
+ * start or its length.
+ */
+function thought(s: Script, lead: number, task: Task, text: string): void {
+  const messageId = `${task.call}-m${s.events.length}`;
+  s.add(
+    'agentThinking',
+    { messageId, blockIndex: 0, text, redacted: false, parentToolUseId: task.call },
+    lead,
+  );
+}
+
+/** What an agent wrote between its calls, whole as the CLI sends it. */
+function said(s: Script, lead: number, task: Task, text: string): void {
+  const messageId = `${task.call}-m${s.events.length}`;
+  s.add('agentText', { messageId, blockIndex: 0, text, parentToolUseId: task.call }, lead);
 }
 
 /** "Map the session runtime": the dev server, the planned check, and its agents. */
@@ -535,6 +575,36 @@ function workingTurn(s: Script, now: number): void {
     progress: { tokens: 33_000, uses: 9, ms: 31_000, tool: 'Read', now: '' },
   };
   agent(s, 120, plan, { prompt: 'Draft the smallest fix for the resize.', model: 'opus' });
+  step(
+    s,
+    4_000,
+    plan,
+    'Read',
+    'read',
+    { file_path: file('crates/runtime/src/lifecycle.rs') },
+    {
+      result: numbered(
+        'pub fn resize(&mut self, cols: u16, rows: u16) {',
+        '    self.pty.resize(cols, rows);',
+        '}',
+      ),
+      ms: 700,
+    },
+  );
+  step(
+    s,
+    6_000,
+    plan,
+    'Grep',
+    'search',
+    { pattern: 'size_for', output_mode: 'files_with_matches' },
+    {
+      result: [file('crates/runtime/src/lifecycle.rs'), file('crates/pty/src/session.rs')].join('\n'),
+      ms: 500,
+    },
+  );
+  // Its last text is its report: the CLI forwards it and its end says so (`summary_is_report`).
+  said(s, 19_000, plan, FIX_REPORT);
   s.add(
     'taskEnded',
     {
@@ -542,10 +612,11 @@ function workingTurn(s: Script, now: number): void {
       toolUseId: plan.call,
       runId: `run_${plan.id}`,
       status: 'completed',
-      summary: 'Agent "Draft the fix" completed',
+      summary: FIX_REPORT,
+      report: true,
       usage: { tokens: plan.progress?.tokens ?? 0, toolUses: 9, durationMs: 31_000 },
     },
-    31_000,
+    2_000,
   );
   // The trace has run for 48 seconds, and what started meanwhile for as long as it says.
   const after = (seconds: number) => seconds * 1000;
@@ -553,15 +624,74 @@ function workingTurn(s: Script, now: number): void {
     prompt: 'Map how a session starts, resizes and ends. List every caller with its file and line.',
     model: 'sonnet',
   });
-  step(s, after(6), trace, 'Read', 'read', { file_path: file('Cargo.toml') });
+  // Its thinking in words (Thinking summaries on), its calls with their results, and what it wrote
+  // between them: what its view draws as the chat's rows.
+  thought(s, after(3), trace, 'Start from the manifest, then follow the session type to where it launches.');
+  step(s, after(3), trace, 'Read', 'read', { file_path: file('Cargo.toml') }, { result: CARGO, ms: 900 });
   agent(s, after(1), callers, { prompt: 'List the callers of resize.', model: 'sonnet' });
-  step(s, after(13), trace, 'Glob', 'search', { pattern: 'crates/**/session*.rs' });
-  agent(s, after(6), manifests, { prompt: 'Read every Cargo.toml.', model: 'haiku' });
-  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/session.rs') });
+  step(
+    s,
+    after(13),
+    trace,
+    'Glob',
+    'search',
+    { pattern: 'crates/**/session*.rs' },
+    {
+      result: [file('crates/runtime/src/session.rs'), file('crates/pty/src/session.rs')].join('\n'),
+      ms: 300,
+    },
+  );
+  said(
+    s,
+    after(2),
+    trace,
+    'Two session files. The manifests and the tests go to two agents; I read the runtime myself.',
+  );
+  agent(s, after(4), manifests, { prompt: 'Read every Cargo.toml.', model: 'haiku' });
+  step(
+    s,
+    after(7),
+    trace,
+    'Read',
+    'read',
+    { file_path: file('crates/runtime/src/session.rs') },
+    { result: SESSION_RS, ms: 1_100 },
+  );
   agent(s, after(3), tests, { prompt: 'Find the tests that resize.', model: 'haiku' });
-  step(s, after(5), trace, 'Grep', 'search', { pattern: 'fn launch' });
-  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/lifecycle.rs') }, false);
-  step(s, 0, callers, 'Grep', 'search', { pattern: 'size_for', path: file('crates') }, false);
+  step(
+    s,
+    after(5),
+    trace,
+    'Grep',
+    'search',
+    { pattern: 'fn launch', output_mode: 'content', '-n': true },
+    {
+      result: [
+        'src/lifecycle.rs:41:pub fn launch(',
+        'src/session.rs:88:  launch(&cfg)?;',
+        'tests/start.rs:12:  let s = launch(',
+      ].join('\n'),
+      ms: 800,
+    },
+  );
+  step(
+    s,
+    after(5),
+    trace,
+    'Read',
+    'read',
+    { file_path: file('crates/runtime/src/lifecycle.rs') },
+    { done: false },
+  );
+  step(
+    s,
+    after(2),
+    callers,
+    'Grep',
+    'search',
+    { pattern: 'size_for', path: file('crates') },
+    { done: false },
+  );
   s.add('backgroundTasksChanged', liveSet(TASKS), 0);
 }
 

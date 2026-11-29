@@ -15,15 +15,7 @@ import type { LiveTask, ScheduledJob, TaskKind, WorkflowAgents, WorkflowProgress
 import { MOVABLE_TOOLS } from '$lib/chat/live';
 import { isPage } from '$lib/chat/steps';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
-import {
-  baseName,
-  fetchTarget,
-  hostOf,
-  mcpServerName,
-  mcpToolName,
-  relativePath,
-  toolView,
-} from '$lib/chat/tools';
+import { baseName, hostOf, mcpToolName } from '$lib/chat/tools';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
@@ -40,8 +32,6 @@ import {
 
 /** Finished, and the commands that ended, show the last 50, then "Show all". */
 export const FINISHED_MAX = 50;
-/** Steps shows the newest 100, then "Show all". */
-export const STEPS_MAX = 100;
 
 /**
  * Background commands stop after 30 minutes in `-p`, which counts as unattended, or at their
@@ -85,6 +75,11 @@ export interface AgentNode {
   /** It waits out an API error. */
   retrying: boolean;
   tokens: number | null;
+  /**
+   * How many tools it called, as its task's progress counts them; only where the chat has none of
+   * its calls (a workflow's agents, whose calls the CLI does not send), else null.
+   */
+  toolUses: number | null;
   /** The model's id, when known. */
   model: string | null;
   /** When it started; null for a task only the live set names. */
@@ -375,6 +370,7 @@ export function agentsView(source: AgentsSource): AgentsView {
         progress: task.usage?.tokens,
         usage,
       }),
+      toolUses: item === null ? (task.usage?.toolUses ?? null) : null,
       model: task.model ?? usage?.model ?? launch?.model ?? facts?.model ?? null,
       startedAt: task.startedAt,
       endedAt: running ? null : task.endedAt,
@@ -440,6 +436,7 @@ export function agentsView(source: AgentsSource): AgentsView {
       stopping: stopping.has(live.taskId),
       retrying: false,
       tokens: null,
+      toolUses: null,
       model: null,
       startedAt: null,
       endedAt: null,
@@ -487,6 +484,7 @@ export function agentsView(source: AgentsSource): AgentsView {
       stopping: false,
       retrying: false,
       tokens: agentTokens({ total: facts?.tokens, usage }),
+      toolUses: null,
       model: usage?.model ?? agentFacts(item.launch)?.model ?? facts?.model ?? null,
       startedAt: item.startedAt,
       endedAt: null,
@@ -774,69 +772,4 @@ export function callWords(item: Pick<ToolItem, 'name' | 'toolKind' | 'input'>): 
     default:
       return { word: 'use', target: item.name };
   }
-}
-
-const asTool = (item: Pick<ToolItem, 'name' | 'toolKind' | 'input'>) => ({
-  name: item.name,
-  kind: item.toolKind,
-  input: item.input,
-  phase: 'running' as const,
-  result: null,
-  mcpServer: null,
-});
-
-// ---- Steps ----
-
-export interface AgentStep {
-  key: string;
-  item: ToolItem | SubagentItem;
-  /** Since the agent started, ms; null when its start is not known. */
-  at: number | null;
-  /** The tool's name ("Read", "Agent"). */
-  name: string;
-  /** What it acted on: a path from the chat's folder, a pattern, a command's first line. */
-  target: string;
-  failed: boolean;
-}
-
-/** An agent's calls, newest first. */
-export function stepsOf(node: AgentNode, cwd: string | null): AgentStep[] {
-  const out: AgentStep[] = [];
-  for (const child of node.item?.children ?? []) {
-    if (child.kind !== 'tool' && child.kind !== 'subagent') continue;
-    if (child.kind === 'tool' && child.provisional) continue;
-    out.push({
-      key: child.key,
-      item: child,
-      at: node.startedAt === null ? null : Math.max(0, child.startedAt - node.startedAt),
-      name: child.kind === 'subagent' ? (isPage(child) ? 'WebFetch' : 'Agent') : stepName(child),
-      target: child.kind === 'subagent' ? subagentTarget(child) : stepTarget(child, cwd),
-      failed: child.phase === 'failed',
-    });
-  }
-  return out.reverse();
-}
-
-/** A call's own name: an MCP tool's without its server. */
-export function stepName(item: Pick<ToolItem, 'name' | 'toolKind'>): string {
-  return item.toolKind === 'mcp' ? mcpToolName(item.name) : item.name;
-}
-
-function subagentTarget(item: SubagentItem): string {
-  if (isPage(item)) return fetchTarget(item.input)?.host ?? item.description;
-  return item.description || item.agentType;
-}
-
-/** What a step acted on: a file's path from the chat's folder, a pattern, a command's first line. */
-export function stepTarget(
-  item: Pick<ToolItem, 'name' | 'toolKind' | 'input' | 'mcpServer'>,
-  cwd: string | null,
-): string {
-  const f = obj(item.input) ?? {};
-  const path = str(f.file_path) ?? str(f.notebook_path) ?? str(f.path);
-  if (['read', 'edit', 'write'].includes(item.toolKind)) return path ? relativePath(path, cwd) : '';
-  if (item.toolKind === 'search' && item.name === 'LS') return path ? relativePath(path, cwd) : '';
-  // An MCP tool acts on its server's things: the server says where.
-  if (item.toolKind === 'mcp') return mcpServerName(item.name, item.mcpServer);
-  return toolView(asTool(item), cwd).target;
 }

@@ -39,6 +39,7 @@
     'ghost',
     'outline',
     'danger',
+    'ghostDanger',
     'link',
   ];
   const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['md', 'sm', 'strip', 'chip'];

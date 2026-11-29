@@ -1,9 +1,10 @@
 // Every string of the accounts', Settings', the Files panel's and the browser's dictionaries is shown
 // somewhere, and so is every string of the chat's menu and dialogs, of the path menu and the viewers,
-// and of Tools, Permissions and the source words of what a chat loaded: a string nothing uses is a
-// feature that went, or one that never came.
+// of Tools, Permissions and the source words of what a chat loaded, and of the Agents panel: a string
+// nothing uses is a feature that went, or one that never came.
 import { describe, expect, it } from 'vitest';
 import { accounts } from './en/accounts';
+import { agents } from './en/agents';
 import { browser } from './en/browser';
 import { documents } from './en/documents';
 import { extensions } from './en/extensions';
@@ -43,6 +44,7 @@ describe('the dictionaries of accounts, Settings, the Files panel, the browser, 
     ['tools', tools.strings],
     ['permissions', permissions.strings],
     ['extensions', extensions.strings],
+    ['agents', agents.strings],
   ] as const)('%s: every key is used', (_area, strings) => {
     const unused = Object.keys(strings).filter((key) => !SOURCES.includes(`'${key}'`) && !built(key));
     expect(unused).toEqual([]);

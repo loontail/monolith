@@ -51,6 +51,7 @@
     detail,
     detailTone = 'muted',
     value,
+    valueNote,
     status,
     trailing,
     detailLines = 1,
@@ -63,6 +64,8 @@
   }: ItemRowProps = $props();
 
   let s = $derived(look({ size: size ?? (detail ? 'two' : 'one') }));
+  /** The note stands under the value where the row has two lines. */
+  let stacked = $derived((size ?? (detail ? 'two' : 'one')) === 'two');
   let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
   /** Where the second line is cut: at its end, or at the end of its second line. */
   let cut = $derived(detailLines === 2 ? 'line-clamp-2' : 'truncate');
@@ -112,7 +115,20 @@
       </span>
     {/if}
   </span>
-  {#if value !== undefined}<span class={s.value()} use:fullText>{value}</span>{/if}
+  {#if value !== undefined}
+    {#if valueNote && stacked}
+      <span class={cn(s.value(), 'grid justify-items-end leading-[1.45]')} data-value>
+        <span class="max-w-full truncate" use:fullText>{value}</span>
+        <span class="max-w-full truncate text-label text-faint" use:fullText data-value-note>
+          {valueNote}
+        </span>
+      </span>
+    {:else}
+      <span class={s.value()} use:fullText data-value>
+        {value}{#if valueNote}<span class="text-faint" data-value-note>{` · ${valueNote}`}</span>{/if}
+      </span>
+    {/if}
+  {/if}
   {#if status}
     <span class={cn('max-w-[50%] shrink-0 truncate text-label', toneText[status.tone])} use:fullText>
       {status.text}

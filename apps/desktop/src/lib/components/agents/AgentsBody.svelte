@@ -133,7 +133,10 @@
   {:else if loading || !view || !session}
     <LoadingState data-agents-state="loading" />
   {:else if open?.type === 'agent'}
-    <AgentView node={open} {view} {session} {cwd} onback={back} onopen={show} />
+    <!-- Another agent's view is its own: what it shows of its feed, what is open in it. -->
+    {#key open.key}
+      <AgentView node={open} {view} {session} {cwd} onback={back} onopen={show} />
+    {/key}
   {:else if open?.type === 'command'}
     <CommandView node={open} {session} onback={back} onopen={show} />
   {:else if open?.type === 'schedule'}
