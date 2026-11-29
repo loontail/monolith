@@ -754,7 +754,8 @@ export const scenes = {
     await pause(page, 900);
     const meter = page.locator('[data-context-meter]');
     same('the context figure', (await meter.textContent())?.trim(), '42k / 200k');
-    same('its tooltip', (await meter.getAttribute('data-tip'))?.split('\n')[1], '42k of 200k · compacts at 167k');
+    const tip = (await meter.getAttribute('data-tip'))?.split('\n');
+    same('its tooltip', tip?.[1], '42k of 200k · compacts at 167k');
     await meter.hover();
     await pause(page, 900);
   }),
