@@ -13,12 +13,11 @@
   // card in its place (in the Inbox the card it waits with), takes the keys. An archived chat's tile
   // is quieter.
   import { tick, untrack } from 'svelte';
-  import { longAge } from '$lib/age';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
   import { markText } from '$lib/attention/marks';
   import { accountLetter } from '$lib/accounts/names';
-  import { lastActivity, rowState } from '$lib/chats';
+  import { rowState } from '$lib/chats';
   import {
     AccountAvatar,
     IconButton,
@@ -76,7 +75,10 @@
   let look = $derived(project ? projectMeta.look(project) : null);
   let projectName = $derived(project ? plainTitle(project.name) : '');
 
-  $effect(minute.follow);
+  // A limit's name says until when, by the clock.
+  $effect(() => {
+    if (item.limitStop) return minute.follow();
+  });
 
   /** Why it needs the user (what its oldest card asks), or why it stopped; else (Inbox) its project. */
   let reason = $derived.by((): string => {
@@ -94,14 +96,9 @@
       : (name ?? '');
   });
 
-  /** The whole title, its project (in the Inbox), its account and when it was used, in full. */
+  /** The whole title, then its project (in the Inbox) and its account. */
   let tip = $derived(
-    [
-      title,
-      [projectName, item.profileLabel, longAge(lastActivity(item), minute.now)].filter(Boolean).join(' · '),
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    [title, [projectName, item.profileLabel].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
   );
 
   /** The tile's room and lines, as a button and while it is renamed. */

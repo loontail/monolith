@@ -571,6 +571,18 @@ describe('the Inbox', () => {
     expect(rows.some((row) => /fork|account|continue/iu.test(row))).toBe(false);
     await press('Escape');
   });
+
+  it('names a tile’s chat in its tooltip, with its project in the Inbox and its account, never when', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    app.sessions = [chat('f', 'p2', { status: { state: 'failed' } }, Date.now() - 5 * 60_000)];
+    show(SideBar, {});
+    await settle();
+    side.picked = 'p2';
+    await settle();
+    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nWork');
+    await click('[data-side-row="inbox"]');
+    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nbilling · Work');
+  });
 });
 
 /**
