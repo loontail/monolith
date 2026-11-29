@@ -51,13 +51,13 @@ async function wheelScroll(page, scroller, by, steps) {
   await pause(page, 300);
   return frames;
 }
-/** What the live line says, and the count in it ("↓ 1.2k tokens" is 1200). */
+/** What the live line says, and the count in it ("1.2k tokens" is 1200). */
 const liveCount = (page) =>
   page.locator(`${LOG} [data-live]`).last().evaluate((el) => {
     // The line itself, without Run in background beside it.
     const line = (el.firstElementChild?.textContent ?? '').replace(/\s+/gu, ' ').trim();
     const said = el.querySelector('[data-live-tokens]')?.textContent ?? '';
-    const n = /↓ ([\d.]+)(k?)/u.exec(said);
+    const n = /([\d.]+)(k?) tokens/u.exec(said);
     return { line, tokens: n ? Number(n[1]) * (n[2] ? 1000 : 1) : 0 };
   });
 const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${max.toFixed(1)} ms (${frames} frames)`;
@@ -210,7 +210,7 @@ export const scenes = {
     const before = await liveCount(page);
     await pause(page, 1_800);
     const after = await liveCount(page);
-    if (!/^Thinking \d+:\d\d · ↓ [\d.]+k? tokens$/u.test(after.line))
+    if (!/^Thinking \d+:\d\d · [\d.]+k? tokens$/u.test(after.line))
       throw new Error(`the live line says "${after.line}"`);
     if (!(after.tokens > before.tokens)) throw new Error(`the count did not grow: ${before.tokens}, ${after.tokens}`);
   }),
@@ -220,7 +220,7 @@ export const scenes = {
     const before = await liveCount(page);
     await pause(page, 1_500);
     const after = await liveCount(page);
-    same('the live line', after.line.replace(/\d+:\d\d/u, '0:00'), 'Running cargo test -p monolith-pty 0:00 · ↓ 2k tokens');
+    same('the live line', after.line.replace(/\d+:\d\d/u, '0:00'), 'Running cargo test -p monolith-pty 0:00 · 2k tokens');
     same('the count while the command runs', after.tokens, before.tokens);
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.

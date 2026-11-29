@@ -9,11 +9,11 @@ import { hasEffect } from '$lib/policy/model';
 import { BYPASS_MODE, type PolicyView } from '$lib/runtime/types';
 
 /**
- * Why the Bypass row is disabled: the chat's worktree was removed, policy turns it off
- * (`permissions.disableBypassPermissionsMode`, any scope), or a new chat (the home composer:
- * the opt-in belongs to a chat that exists). Any folder may use it otherwise.
+ * Why the Bypass row is disabled: the chat's worktree was removed, or policy turns it off
+ * (`permissions.disableBypassPermissionsMode`, any scope). Any folder may use it otherwise, a new
+ * chat too: its dialog is the draft's, for the chat its Send starts.
  */
-export type BypassBlock = 'worktreeRemoved' | 'policy' | 'newChat';
+export type BypassBlock = 'worktreeRemoved' | 'policy';
 
 export interface BypassFacts {
   /** The chat's worktree was removed (the chat can only be read). */
@@ -63,7 +63,6 @@ export function shownMode(chosen: string, row: BypassRow, autoPolicy: boolean): 
 export const BLOCK_TEXT: Readonly<Record<BypassBlock, MessageKey>> = {
   worktreeRemoved: 'bypass.off.worktreeRemoved',
   policy: 'bypass.off.policy',
-  newChat: 'bypass.off.newChat',
 };
 
 /** The chat's mode as the chips show it: the pick, else what the CLI reported. */
@@ -93,16 +92,29 @@ export function isBypassChat(
 }
 
 /**
- * What the opt-in dialog says, four short lines: commands run and
- * files change without asking, the user's own ask rules still ask, this chat only, and the chat
- * restarts with the next message.
+ * What the opt-in dialog says, in short lines: commands run and files change without asking, the
+ * user's own ask rules still ask, this chat only; then when it applies (`dialogWhen`).
  */
 export const DIALOG_POINTS: readonly MessageKey[] = [
   'bypass.dialog.runs',
   'bypass.dialog.asks',
   'bypass.dialog.scope',
-  'bypass.dialog.restart',
 ];
+
+/**
+ * The dialog's last line, when Bypass applies, by where the chat stands (null: New chat's draft,
+ * which starts in it): a chat without a process takes it from its next message; a quiet one
+ * restarts on "Turn on"; one at work (a turn, a card) after its answer, at the restart of the next
+ * message; one that is starting at that restart too. The runtime decides for real: the plate says
+ * what it did.
+ */
+export function dialogWhen(chat: { running: boolean; state: string | null } | null): MessageKey {
+  if (chat === null) return 'bypass.dialog.start';
+  if (!chat.running) return 'bypass.dialog.next';
+  if (chat.state === 'idle') return 'bypass.dialog.restart';
+  if (chat.state === 'working' || chat.state === 'needsYou') return 'bypass.dialog.later';
+  return 'bypass.dialog.restartNext';
+}
 
 /**
  * Plan mode's hint. With the opt-in on, the CLI runs with bypass available, and then plan

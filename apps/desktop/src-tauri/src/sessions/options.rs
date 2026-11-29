@@ -4,7 +4,7 @@
 
 use super::*;
 use monolith_adapter_claude::reports::CliReport;
-use monolith_adapter_claude::structured::Applied;
+use monolith_adapter_claude::structured::{Applied, UserAction};
 use serde_json::Value;
 
 pub(super) fn options_key(id: &SessionId) -> String {
@@ -297,7 +297,52 @@ pub async fn session_remove_folder(
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_models(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<ModelCatalog, CommandError> {
-    Ok(rt.store.setting_get(&models_key(&profile_id))?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+    kept_catalog(&rt, &profile_id)
+}
+
+fn kept_catalog(rt: &Runtime, profile: &ProfileId) -> Result<ModelCatalog, CommandError> {
+    Ok(rt.store.setting_get(&models_key(profile))?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+}
+
+/// What a models probe named, as the catalog a chat's start keeps (`persist`): the entries a
+/// catalog reads, none when none does.
+fn probed_catalog(models: Vec<Value>, at: Timestamp) -> ModelCatalog {
+    let models: Vec<ModelInfo> = models.into_iter().filter_map(|m| serde_json::from_value(m).ok()).collect();
+    ModelCatalog { models, updated_at: Some(at) }
+}
+
+/// The model menu opened for an account whose catalog is not kept yet (no chat of it has run: an
+/// account just linked, or the one a chat moved to): its catalog from a process of its own that
+/// answers `initialize` and ends (`ClaudeAdapter::models_probe`), kept as a chat's start keeps it.
+/// A kept catalog is returned as it is; nothing starts then. The user's click (the menu's open, or
+/// its Try again); refused as a launch is: `notSignedIn`, `signInRunning`, `profileRemoved`,
+/// `profileBusy`, `profileCap`, `trustRequired`, `policyVersionBlocked`.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_models_check(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+) -> Result<ModelCatalog, CommandError> {
+    let rt = Arc::clone(&rt);
+    let by = UserAction::clicked("profile_models_check");
+    let kept = kept_catalog(&rt, &profile_id)?;
+    if !kept.models.is_empty() {
+        return Ok(kept);
+    }
+    rt.check_cdp()?;
+    super::lifecycle::check_launchable_profile(&rt, &profile_id)?;
+    let profile = get_profile(&rt, &profile_id)?;
+    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
+    let models = rt.adapter.models_probe(&by, &profile).await;
+    let models = models.map_err(|e| super::lifecycle::launch_refusal(&rt, &profile_id, CommandError::from_core(e)))?;
+    let catalog = probed_catalog(models, now());
+    if !catalog.models.is_empty()
+        && let Ok(v) = serde_json::to_value(&catalog)
+        && let Err(err) = rt.store.setting_set(&models_key(&profile_id), &v)
+    {
+        tracing::warn!(error = %err, "cannot keep the model catalog");
+    }
+    Ok(catalog)
 }
 
 #[cfg(test)]
@@ -339,6 +384,14 @@ mod tests {
         assert_eq!(models[0].supported_effort_levels, vec!["low", "xhigh"]);
         assert!(models[0].supports_auto_mode);
         assert_eq!(models[1].display_name, None);
+        // A probe's catalog reads the same way, and keeps when it was read.
+        let probed = probed_catalog(
+            vec![serde_json::json!({ "value": "opus", "supportsAutoMode": true }), serde_json::json!("x")],
+            Timestamp(7),
+        );
+        assert_eq!(probed.models.len(), 1);
+        assert!(probed.models[0].supports_auto_mode);
+        assert_eq!(probed.updated_at, Some(Timestamp(7)));
         let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default(), true);
         assert_eq!(marker.payload["bypassOptIn"], true);
         assert_eq!(marker.payload["running"], true);

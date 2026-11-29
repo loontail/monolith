@@ -12,7 +12,7 @@ import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextMeter from '$lib/components/chat/dock/ContextMeter.svelte';
 import contextMeterSource from '$lib/components/chat/dock/ContextMeter.svelte?raw';
-import { contextUse, meterCard, meterWords, usageOf, type ContextUse } from '$lib/context/usage';
+import { contextUse, meterCard, meterTip, meterWords, usageOf, type ContextUse } from '$lib/context/usage';
 import { i18n } from '$lib/i18n/index.svelte';
 import { settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
@@ -104,9 +104,10 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(plain).toContain('data-context-meter=""');
     expect(plain).toContain('150k / 200k');
     expect(plain).toContain('aria-label="Context: 150k / 200k"');
-    // A click opens its card (meterCard below); the figure has no tooltip of its own.
-    expect(plain).toContain('aria-haspopup="dialog"');
-    expect(plain).not.toContain('data-tip');
+    // A click opens the Context panel's Usage; its tooltip says the figures (meterCard below).
+    expect(plain).not.toContain('aria-haspopup');
+    expect(plain).toContain('aria-pressed="false"');
+    expect(plain).toContain('data-tip');
     session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
     const low = render(ContextMeter, { props: { session } }).body;
     expect(low).toContain('data-context-meter="low"');
@@ -145,7 +146,7 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(meter()).toContain('3k / 200k');
   });
 
-  it('says the figure, short in a narrow composer, and what is left and the tokens in its card', () => {
+  it('says the figure, short in a narrow composer, and what is left and the tokens in its tooltip', () => {
     const t = i18n.t;
     const use = (contextTokens: number, contextWindow: number | null = 200_000): ContextUse => {
       const u = contextUse({ contextTokens, contextWindow, contextAt: 1 }, null);
@@ -167,7 +168,6 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     const nothing = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     expect(meterCard(reported, false, { total: 0, usage: nothing }, t)).toEqual({
       share: '21% used',
-      bar: { percent: 21, compactsAt: 83.5 },
       figure: '42k of 200k',
       compacts: 'compacts at 167k',
       tokens: [],
@@ -179,7 +179,6 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     // Without a report there is no point where it compacts; low, what is left leads.
     expect(meterCard(use(170_000), true, { total: 15_500, usage }, t)).toEqual({
       share: '15% context left',
-      bar: { percent: 85, compactsAt: null },
       figure: '170k of 200k',
       compacts: null,
       tokens: [
@@ -188,12 +187,21 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
         { name: 'Cache read · write', value: '50k · 10k' },
       ],
     });
-    // Without a window: the figure alone, no bar and no share.
+    // Without a window: the figure alone, no share.
     expect(meterCard(use(42_000, null), false, { total: 0, usage: nothing }, t)).toMatchObject({
       share: null,
-      bar: null,
       figure: '42k',
     });
+    // The tooltip says it a line each.
+    expect(meterTip(meterCard(reported, false, { total: 0, usage: nothing }, t), t)).toBe(
+      'Context · 21% used\n42k of 200k · compacts at 167k',
+    );
+    expect(meterTip(meterCard(use(170_000), true, { total: 15_500, usage }, t), t)).toBe(
+      'Context · 15% context left\n170k of 200k\nThis chat: 15.5k tokens\nInput · output: 1.5k · 4k\nCache read · write: 50k · 10k',
+    );
+    expect(meterTip(meterCard(use(42_000, null), false, { total: 0, usage: nothing }, t), t)).toBe(
+      'Context\n42k',
+    );
   });
 });
 
@@ -228,7 +236,7 @@ describe('the time and tokens of a finished turn', () => {
       usage: { ...none, output: 6_000, input: 4_000, cacheWrite: 38_000 },
     });
     expect(html).toContain('data-work-spent');
-    expect(html).toContain('1m 34s · ↓ 6k tokens');
+    expect(html).toContain('1m 34s · 6k tokens');
     expect(html).not.toContain('$');
     expect('showCostEstimate' in settings).toBe(false);
     expect(line({ durationMs: null, usage: none })).not.toContain('data-work-spent');
@@ -242,7 +250,7 @@ describe('the time and tokens of a finished turn', () => {
       durationMs: 2_300,
       usage: { input: 4, output: 246, cacheRead: 49_009, cacheWrite: 13_942, thinking: 151 },
     });
-    expect(html).toContain('2s · ↓ 246 tokens');
+    expect(html).toContain('2s · 246 tokens');
     expect(html).not.toContain('14k');
     expect(html).toContain(
       'data-tip="Output 246 tokens, 151 of them thinking\nInput 4, cache write 13.9k, cache read 49k"',

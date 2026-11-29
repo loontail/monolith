@@ -1,8 +1,9 @@
 //! A chat's bypass opt-in (in any folder since the user's
 //! decision of 2026-11-24): stored per chat
 //! (`chat.bypass.<sessionId>`), set only by `session_set_bypass_opt_in`, the click on
-//! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"). It is never part of
-//! `ChatOptions`, so no new chat, project or default can carry it; a chat keeps it across
+//! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"), and by `session_start`
+//! for a new chat whose dialog the user confirmed before its first message. It is never part of
+//! `ChatOptions`, so no project or default can carry it; a chat keeps it across
 //! transparent restarts until the user turns it off. The adapter decides at each launch
 //! whether the opt-in may pass its flag (the policy; never for a removed worktree's chat).
 
@@ -19,7 +20,7 @@ pub(crate) fn load_bypass(store: &crate::store::StoreHandle, id: &SessionId) -> 
     store.setting_get(&bypass_key(id)).ok().flatten().is_some_and(|v| v["optIn"] == true)
 }
 
-fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandError> {
+pub(super) fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandError> {
     rt.store.setting_set(&bypass_key(id), &serde_json::json!({ "optIn": on, "at": now() }))?;
     Ok(())
 }
@@ -57,7 +58,8 @@ pub struct BypassResult {
     /// The chat's opt-in now.
     pub opt_in: bool,
     /// A process runs that was launched with the other setting: it restarts at the next
-    /// message sent while it is idle (approvals given in it will be asked again).
+    /// message sent while it is idle (approvals given in it will be asked again). Turning the
+    /// opt-in on restarts a quiet one on the click instead: then this is false.
     pub restart_at_next_message: bool,
     /// The chat's permission mode now (turning the opt-in off leaves Bypass for Manual).
     pub permission_mode: String,
@@ -68,8 +70,9 @@ pub struct BypassResult {
 /// decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
 /// policy read now turns bypass off; a chat of a removed worktree is refused with
 /// `worktreeRemoved` like any option change. Nothing is written to the CLI for
-/// "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
-/// the other setting restarts at the next message.
+/// "on": a quiet process launched without the opt-in restarts on this click with its flag, one at
+/// work at the next message; "off" leaves Bypass for Manual on the same click, and a process
+/// launched with the opt-in restarts at the next message.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_bypass_opt_in(

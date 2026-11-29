@@ -165,7 +165,8 @@
       onpick={(model) => sessions.options.pickModel(session.id, model, catalog)}
       onpickEffort={(effort) => pickEffort({ effort, ultracode: view.ultracode })}
       onpickUltracode={(ultracode) => pickEffort({ effort: view.effort, ultracode })}
-      onretry={() => profileId && void sessions.loadProfileModels(profileId)}
+      onretry={() => profileId && void sessions.checkProfileModels(profileId)}
+      onload={() => profileId && void sessions.checkProfileModels(profileId)}
     />
     <PermissionMenu
       {mode}
@@ -174,6 +175,7 @@
       {bypass}
       pending={view.pending === 'mode'}
       later={'mode' in later || session.parts.bypass.restartPending}
+      afterTurn={session.working}
       disabled={picking}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}

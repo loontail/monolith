@@ -1,5 +1,5 @@
 // What the model of the main conversation wrote in the turn that runs, as the CLI's own spinner counts
-// it ("↓ 1.2k tokens"). A response the CLI finished counts with its exact output (its `message_delta`,
+// it ("1.2k tokens"). A response the CLI finished counts with its exact output (its `message_delta`,
 // as `outputProgress` live and `usageUpdated` stored); the one that streams now is estimated: its
 // thinking blocks by the CLI's last `thinking_tokens` estimate (or their characters / 4, if more),
 // its text and its calls' input by characters / 4. The exact number replaces the estimate the

@@ -143,9 +143,13 @@ pub(super) fn start_request(
 /// each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
 /// with (its own project and worktree, under the organization gate
 /// `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
-/// `handedOff` divider.
+/// `handedOff` divider. `bypass`: the user turned Bypass permissions on for this new chat in
+/// Monolith's own dialog (hard constraint 7: per chat, never a default): the chat starts with its
+/// opt-in, in Bypass, where the policy read now for its folder allows it (`bypassUnavailable`
+/// otherwise); never for a hand-off. Bypass without it is refused.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn session_start(
     rt: State<'_, Arc<Runtime>>,
     project_id: ProjectId,
@@ -153,14 +157,12 @@ pub async fn session_start(
     options: ChatOptions,
     worktree_id: Option<WorktreeId>,
     handoff_from: Option<SessionId>,
+    bypass: bool,
     on_events: Channel<Vec<Event>>,
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
-    // Bypass needs the chat's own opt-in, which only an open chat can get.
-    if options.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
-        return Err(CommandError::invalid("a new chat cannot start in Bypass permissions; turn it on in the chat"));
-    }
+    check_start_bypass(&options, bypass, handoff_from.is_some())?;
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
@@ -181,6 +183,14 @@ pub async fn session_start(
             // The trust gate before anything is stored (the launch checks it again); a
             // worktree asks for its own.
             let trusted = crate::trust::require_trusted_in(&rt, &project, worktree.as_ref())?;
+            // Bypass where the policy of the chat's folder allows it (every launch checks again).
+            if bypass {
+                let folder = worktree.as_ref().map_or_else(|| project.path.clone(), Worktree::chat_dir);
+                let view = rt.adapter.policy_view_blocking(&profile, Some((&project.id, &folder)), None);
+                if let Some(b) = monolith_adapter_claude::bypass::policy_block(&view) {
+                    return Err(CommandError::refused("bypassUnavailable", b.message()));
+                }
+            }
             let ts = now();
             let session = Session {
                 id: new_session_id()?,
@@ -215,9 +225,11 @@ pub async fn session_start(
     };
     let id = session.id.clone();
     let target = profile.clone();
-    // A new chat never starts with the bypass opt-in (never a default).
-    let opened =
-        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
+    // A new chat starts with the bypass opt-in only when its own dialog gave it (never a default).
+    let opened = rt.adapter.open_chat(ChatRequest {
+        bypass_opt_in: bypass,
+        ..chat_request(session, profile, project, worktree, &options, Some(trusted), false)
+    });
     let chat = match opened {
         Ok(c) => c,
         Err(e) => {
@@ -250,6 +262,9 @@ pub async fn session_start(
         return Err(launch_refusal(&rt, &profile_id, CommandError::from_core(e)));
     }
     save_options(&rt, &id, &options);
+    if bypass && let Err(e) = super::bypass::save_bypass(&rt, &id, true) {
+        tracing::warn!(error = %e.message, "cannot keep the new chat's bypass opt-in");
+    }
     // The project remembers the account its last chat started under.
     crate::accounts::remember_project(&rt, &project_id, &profile_id);
     if let Some(source) = &handoff_from {
@@ -257,6 +272,21 @@ pub async fn session_start(
     }
     let setup = crate::worktree_setup::setup_due(&rt.store, &project_id, in_worktree.as_ref());
     Ok(SessionStarted { session_id: id, setup })
+}
+
+/// A new chat's Bypass: only with the opt-in its own dialog gave (`bypass`), and never for a
+/// hand-off, whose chat is another chat's continuation.
+fn check_start_bypass(options: &ChatOptions, bypass: bool, handoff: bool) -> Result<(), CommandError> {
+    let wants = options.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE);
+    if wants && !bypass {
+        return Err(CommandError::invalid(
+            "a new chat starts in Bypass permissions only after its own confirmation dialog",
+        ));
+    }
+    if bypass && handoff {
+        return Err(CommandError::invalid("a hand-off's chat does not start in Bypass permissions"));
+    }
+    Ok(())
 }
 
 /// The open chat of `session_id`, or the stored one opened again (after an app restart):
@@ -580,6 +610,21 @@ pub async fn session_stop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_chat_starts_in_bypass_only_with_its_own_opt_in() {
+        let mode = |m: &str| ChatOptions { permission_mode: Some(m.into()), ..ChatOptions::default() };
+        let bypass = mode(monolith_adapter_claude::bypass::BYPASS_MODE);
+        let refused = check_start_bypass(&bypass, false, false).unwrap_err();
+        assert!(matches!(refused.kind, crate::runtime::CommandErrorKind::InvalidValue), "{refused:?}");
+        assert!(check_start_bypass(&bypass, true, false).is_ok());
+        // The opt-in with another mode: the chat may switch to Bypass without asking again.
+        assert!(check_start_bypass(&mode("plan"), true, false).is_ok());
+        assert!(check_start_bypass(&mode("plan"), false, false).is_ok());
+        // Never for a hand-off.
+        assert!(check_start_bypass(&bypass, true, true).is_err());
+        assert!(check_start_bypass(&mode("default"), true, true).is_err());
+    }
 
     #[test]
     fn send_outcomes_map_to_results() {

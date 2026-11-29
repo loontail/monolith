@@ -365,13 +365,18 @@ export const ipcRuntime: Runtime = {
         () => commands.profileModels(profileId),
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
+    checkModels: (profileId) =>
+      map(
+        () => commands.profileModelsCheck(profileId),
+        (catalog) => modelsOf(catalog.models as unknown as Value),
+      ),
     projectAccounts: () => run(() => commands.projectAccounts()),
     continueSet: (profileId, targetId, on) => run(() => commands.accountContinueSet(profileId, targetId, on)),
     onChanged: (handler) =>
       follow(() => events.accountChanged.listen((event) => handler(event.payload.profileId))),
   },
   sessions: {
-    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom) =>
+    start: (projectId, profileId, options, onEvents, worktreeId, handoffFrom, bypass) =>
       map(
         () =>
           commands.sessionStart(
@@ -380,6 +385,7 @@ export const ipcRuntime: Runtime = {
             options,
             worktreeId ?? null,
             handoffFrom ?? null,
+            bypass === true,
             eventsChannel(onEvents),
           ),
         (started) => ({ sessionId: started.sessionId, setup: started.setup }),

@@ -1,8 +1,10 @@
 // Bypass permissions in a chat, in any folder (hard constraint 7), a sub-store of the
 // session store: each chat's opt-in as the runtime reports it, the opt-in dialog,
 // and the two clicks that change it. The dialog opens each time the user turns the opt-in
-// on; only its "Turn on" click reaches the runtime, and "Turn off" in the mode menu. Events
-// only update what the UI shows (constraint 11); nothing here turns bypass on by itself.
+// on; only its "Turn on" click reaches the runtime, and "Turn off" in the mode menu. New chat's
+// dialog is the draft's: its "Turn on" picks Bypass for the chat the draft starts, which starts
+// with the opt-in (stores/home.svelte.ts). Events only update what the UI shows (constraint 11);
+// nothing here turns bypass on by itself.
 
 import { chosenMode, type LiveBypass } from '$lib/bypass/model';
 import type { ChatEvent } from '$lib/chat/events';
@@ -28,11 +30,13 @@ export class SessionBypass {
   flag = $state<boolean | null>(null);
 }
 
-/** The opt-in dialog of one chat. */
+/** The opt-in dialog of one chat, or of New chat's draft (`sessionId` null). */
 export interface BypassPrompt {
-  sessionId: SessionId;
+  sessionId: SessionId | null;
   busy: boolean;
   error: CommandError | null;
+  /** The draft's "Turn on": the chat it starts starts in Bypass. */
+  draft?: () => void;
 }
 
 export class BypassStore implements SessionPart {
@@ -53,6 +57,14 @@ export class BypassStore implements SessionPart {
     this.prompt = { sessionId: id, busy: false, error: null };
   }
 
+  /**
+   * Bypass in New chat's mode menu: the dialog for the chat the draft starts; its "Turn on" runs
+   * `pick`. Nothing reaches the runtime until that chat starts.
+   */
+  askDraft(pick: () => void): void {
+    this.prompt = { sessionId: null, busy: false, error: null, draft: pick };
+  }
+
   /** Cancel, Esc or a click outside: nothing changes. */
   cancel(): void {
     if (this.prompt?.busy) return;
@@ -68,6 +80,11 @@ export class BypassStore implements SessionPart {
     const prompt = this.prompt;
     if (!prompt || prompt.busy) return false;
     const id = prompt.sessionId;
+    if (id === null) {
+      this.prompt = null;
+      prompt.draft?.();
+      return prompt.draft !== undefined;
+    }
     const session = this.#ctx.ensure(id);
     this.prompt = { ...prompt, busy: true, error: null };
     let result: BypassResult | null = null;

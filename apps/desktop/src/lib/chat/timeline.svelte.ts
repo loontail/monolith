@@ -486,7 +486,7 @@ export class ChatTimeline {
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
   /** What the conversation used, by model, the running turn and its agents included. */
   readonly tokens = new ChatTokens();
-  /** What the model wrote in the turn that runs (the live line's `↓ tokens`). */
+  /** What the model wrote in the turn that runs (the live line's tokens). */
   readonly output = new TurnOutput();
   /** The latest context breakdown an open Usage view asked for, with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);

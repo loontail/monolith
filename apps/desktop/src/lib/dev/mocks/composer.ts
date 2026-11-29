@@ -2,7 +2,7 @@
 // and effort changes.
 
 import { BYPASS_MODE, type ApplyOutcome, type ModelInfo, type SettingsApplied } from '$lib/runtime/types';
-import { bypassRefusal } from './bypass';
+import { bypassRefusal, quiet, restartForBypass } from './bypass';
 import { fail, later, ok, wait, type MockArea } from './registry';
 
 const ALL_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -79,6 +79,11 @@ export const composer: MockArea = {
     'stored-options': 'chats store Fable, Plan and effort High (the chips after an app restart)',
     'runtime-files': 'the running chat reports that its runtime files changed (the BT-05 banner)',
     'internal-error': 'the running chat reports an internal error (the BT-05 banner)',
+    unlisted:
+      'with ref: Claude Client has no chat, as an account just linked: no catalog is kept, its model menu asks its CLI',
+  },
+  reference: (world) => {
+    if (world.flags.has('unlisted')) world.chats = world.chats.filter((c) => c.profileId !== 'refclient');
   },
   afterAttach: (world, s) => {
     if (!s.running) return;
@@ -110,14 +115,34 @@ export const composer: MockArea = {
       };
   },
   runtime: (world) => {
+    /** Accounts whose catalog a models probe named in this run. */
+    const checked = new Set<string>();
+    const signedIn = (profileId: string) => world.viewOf(profileId)?.signIn === 'signedIn';
+    // As the runtime keeps it: from the start of a chat of the account, or a probe; none before
+    // (an account just linked, one no chat ran in).
     const catalogFor = (profileId: string): ModelInfo[] =>
-      world.flags.has('no-catalog') || world.viewOf(profileId)?.signIn !== 'signedIn' ? [] : MOCK_MODELS;
+      world.flags.has('no-catalog') ||
+      !signedIn(profileId) ||
+      !(checked.has(profileId) || world.chats.some((c) => c.profileId === profileId))
+        ? []
+        : MOCK_MODELS;
     const pace = () => wait(world.flags.has('slow-options') ? 6000 : 150);
     return {
       profiles: {
         models: async (profileId) => {
           await wait(80);
           return ok(catalogFor(profileId));
+        },
+        // A kept catalog as it is; else a process of the account's own names it (a launch's
+        // refusals, or none named).
+        checkModels: async (profileId) => {
+          const kept = catalogFor(profileId);
+          if (kept.length > 0) return ok(kept);
+          await wait(world.flags.has('slow-options') ? 6000 : 1200);
+          if (!signedIn(profileId)) return fail('notSignedIn', 'the profile is not signed in; sign in first');
+          if (world.flags.has('no-catalog')) return fail('refused', 'Claude Code did not name its models');
+          checked.add(profileId);
+          return ok(MOCK_MODELS);
         },
       },
       sessions: {
@@ -153,10 +178,12 @@ export const composer: MockArea = {
             const refused = bypassRefusal(world, s, 'pick');
             if (refused) return refused;
             s.chat.bypass = true;
-            // A process started before the opt-in takes it at the restart of the next message.
+            // A process started before the opt-in restarts on this click while it is quiet; one at
+            // work takes it at the restart of the next message.
             if (s.running && !s.bypassFlag) {
               s.options = { ...s.options, permissionMode: mode };
-              return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              if (!quiet(s)) return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              restartForBypass(s);
             }
           } else if (s) s.chat.bypass = false;
           if (s) s.options = { ...s.options, permissionMode: mode };
