@@ -14,7 +14,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use crate::catalog::Format;
 use crate::verify::HashingWriter;
@@ -78,52 +78,10 @@ fn io_err(e: io::Error) -> ExtractError {
     ExtractError::Io(e.to_string())
 }
 
-const RESERVED: &[&str] = &["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
-
-fn reserved(component: &str) -> bool {
-    let stem = component.split('.').next().unwrap_or(component).trim_end().to_ascii_uppercase();
-    if RESERVED.contains(&stem.as_str()) {
-        return true;
-    }
-    let b = stem.as_bytes();
-    b.len() == 4
-        && (stem.starts_with("COM") || stem.starts_with("LPT"))
-        && (b[3].is_ascii_digit() || matches!(stem.chars().nth(3), Some('¹' | '²' | '³')))
-}
-
-/// A relative path that stays inside the folder it is joined to, with `/` separators.
+/// A relative path that stays inside the folder it is joined to, with `/` separators
+/// ([`monolith_archive::safe_relative`], the rule the project's extraction shares).
 pub fn safe_relative(name: &str) -> Result<String, ExtractError> {
-    let unsafe_ = || ExtractError::Unsafe(name.chars().take(200).collect());
-    let normalized = name.replace('\\', "/");
-    if normalized.is_empty() || normalized.starts_with('/') || normalized.contains('\0') {
-        return Err(unsafe_());
-    }
-    let mut parts = Vec::new();
-    for part in normalized.split('/') {
-        match part {
-            "" | "." => continue,
-            ".." => return Err(unsafe_()),
-            p => {
-                if p.chars().any(|c| c.is_control() || matches!(c, ':' | '<' | '>' | '"' | '|' | '?' | '*'))
-                    || p.ends_with('.')
-                    || p.ends_with(' ')
-                    || reserved(p)
-                {
-                    return Err(unsafe_());
-                }
-                parts.push(p);
-            }
-        }
-    }
-    if parts.is_empty() {
-        return Err(unsafe_());
-    }
-    let joined = parts.join("/");
-    // Belt and braces: what std makes of it must be plain normal components.
-    if !Path::new(&joined).components().all(|c| matches!(c, Component::Normal(_))) {
-        return Err(unsafe_());
-    }
-    Ok(joined)
+    monolith_archive::safe_relative(name).ok_or_else(|| ExtractError::Unsafe(name.chars().take(200).collect()))
 }
 
 /// Writes one file under `dest` (create_new, capped), returning its entry.
@@ -353,33 +311,10 @@ mod tests {
 
     #[test]
     fn unsafe_names_are_refused() {
-        for bad in [
-            "../evil.exe",
-            "a/../../evil.exe",
-            "/abs/path",
-            "\\abs\\path",
-            "C:\\Windows\\evil.exe",
-            "C:evil.exe",
-            "a/b:stream",
-            "nul",
-            "NUL.txt",
-            "bin/COM1.exe",
-            "lpt9",
-            "trailing./x",
-            "space /x",
-            "a\0b",
-            "",
-            ".",
-            "./",
-            "a/<b>",
-        ] {
+        for bad in ["../evil.exe", r"C:\Windows\evil.exe", "a/b:stream", "bin/COM1.exe", ""] {
             assert!(safe_relative(bad).is_err(), "{bad:?} passed");
         }
-        assert_eq!(safe_relative("bin/clangd.exe").unwrap(), "bin/clangd.exe");
-        assert_eq!(safe_relative("bin\\clangd.exe").unwrap(), "bin/clangd.exe");
-        assert_eq!(safe_relative("./a//b/").unwrap(), "a/b");
-        assert_eq!(safe_relative("console.log.js").unwrap(), "console.log.js");
-        assert_eq!(safe_relative("company.txt").unwrap(), "company.txt");
+        assert_eq!(safe_relative(r"bin\clangd.exe").unwrap(), "bin/clangd.exe");
     }
 
     #[test]

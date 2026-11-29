@@ -2693,6 +2693,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "monolith-archive"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "ruzstd",
+ "tar",
+ "zip",
+]
+
+[[package]]
 name = "monolith-bridge"
 version = "0.1.0"
 dependencies = [
@@ -2818,6 +2828,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "minisign-verify",
+ "monolith-archive",
  "monolith-core",
  "monolith-pty",
  "rcgen",

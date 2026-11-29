@@ -21,6 +21,7 @@ monolith-git = { path = "crates/monolith-git" }
 monolith-workspace = { path = "crates/monolith-workspace" }
 monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
 monolith-preview = { path = "crates/monolith-preview" }
+monolith-archive = { path = "crates/monolith-archive" }
 monolith-browser = { path = "crates/monolith-browser" }
 monolith-hosts = { path = "crates/monolith-hosts" }
 # SSH's askpass for an operation the user started: the Prompt dialog's program.
