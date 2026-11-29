@@ -1,8 +1,7 @@
 <script lang="ts">
-  // A commit: its message, who and when, its files, and what can be done
-  // with it. The subject is there at once, from the graph.
+  // A commit: its message, who and when, its files. What can be done with it is in its menu. The
+  // subject is there at once, from the graph.
   import {
-    Button,
     CardList,
     CopyButton,
     EmptyState,
@@ -16,9 +15,7 @@
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import { minute } from '$lib/git/minute.svelte';
-  import { cherryPick } from '$lib/git/pick';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import CommitBody from './CommitBody.svelte';
@@ -42,8 +39,6 @@
     return () => clearTimeout(timer);
   });
 
-  let branch = $derived(visibleText(repo.head?.label ?? ''));
-  let free = $derived(repo.detail?.op === null);
   let gone = $derived(read?.error?.code === 'gone' || read?.error?.code === 'invalid');
   let who = $derived.by(() => {
     if (!author) return '';
@@ -79,6 +74,23 @@
             {/snippet}
           </Tip>
         </KeyValueRow>
+        {#if view && view.coAuthors.length > 0}
+          <!-- Who the message's Co-authored-by lines name, drawn as the author is. -->
+          <KeyValueRow name={t('git.details.coAuthors')} data-git-co-authors>
+            <span class="flex min-w-0 flex-col items-end gap-1.5 py-2">
+              {#each view.coAuthors as person, i (i)}
+                <Tip text={visibleText(person.email)}>
+                  {#snippet children({ props })}
+                    <span {...props} class="flex max-w-full min-w-0 items-center gap-2">
+                      <AuthorMark name={person.name} email={person.email} bare />
+                      <span class="truncate">{visibleText(person.name)}</span>
+                    </span>
+                  {/snippet}
+                </Tip>
+              {/each}
+            </span>
+          </KeyValueRow>
+        {/if}
         <KeyValueRow name={t('git.details.when')}>
           <Tip text={fullTime(at)}>
             {#snippet children({ props })}
@@ -121,39 +133,6 @@
         source={(e) => ({ kind: 'commit', id, path: e.path, from: e.from })}
         commit={id}
       />
-      <div class="flex flex-wrap items-center gap-2" data-git-commit-actions>
-        <Button
-          size="sm"
-          onclick={(e: MouseEvent & { currentTarget: HTMLButtonElement }) =>
-            gitUi.toggleNewBranch({
-              repo,
-              start: id,
-              from: id.slice(0, 7),
-              anchor: e.currentTarget,
-              align: 'start',
-            })}
-        >
-          {t('git.details.branchHere')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          why={view.inHead ? undefined : t('git.why.notHere', { branch })}
-          disabled={!free || repo.busy('index')}
-          onclick={() => void repo.act({ op: 'revert', commit: id })}
-        >
-          {t('git.details.revert')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!free || repo.busy('index')}
-          onclick={(e: MouseEvent & { currentTarget: HTMLButtonElement }) =>
-            void cherryPick(repo, id, e.currentTarget)}
-        >
-          {t('git.details.pick')}
-        </Button>
-      </div>
     {:else if read?.error}
       <ErrorState
         scale="row"

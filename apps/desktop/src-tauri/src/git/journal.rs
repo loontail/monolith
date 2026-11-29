@@ -54,6 +54,8 @@ pub enum Kind {
     Rebase,
     CherryPick,
     Revert,
+    /// Commits of the branch made one; its label is the id of the commit it made.
+    Squash,
     /// Soft or mixed.
     Reset,
     HardReset,
@@ -68,7 +70,7 @@ pub enum Kind {
     Ignore,
 }
 
-const KINDS: [Kind; 25] = [
+const KINDS: [Kind; 26] = [
     Kind::Commit,
     Kind::Amend,
     Kind::Switch,
@@ -83,6 +85,7 @@ const KINDS: [Kind; 25] = [
     Kind::Rebase,
     Kind::CherryPick,
     Kind::Revert,
+    Kind::Squash,
     Kind::Reset,
     Kind::HardReset,
     Kind::StashPush,
@@ -113,6 +116,7 @@ impl Kind {
             Kind::Rebase => "rebase",
             Kind::CherryPick => "cherryPick",
             Kind::Revert => "revert",
+            Kind::Squash => "squash",
             Kind::Reset => "reset",
             Kind::HardReset => "hardReset",
             Kind::StashPush => "stashPush",
@@ -278,6 +282,9 @@ impl Candidate {
             (label, Some(oid)) if label.is_empty() && (self.kind.named_by_commit() || self.kind == Kind::Merge) => {
                 git.subject(&c.roots.top_level, oid).ok().flatten().unwrap_or_default()
             }
+            (made, _) if self.kind == Kind::Squash && is_commit_id(made) => {
+                git.subject(&c.roots.top_level, made).ok().flatten().unwrap_or_else(|| short(made))
+            }
             (label, _) => label.clone(),
         };
         UndoView { kind: self.kind.as_str().to_string(), label }
@@ -406,7 +413,7 @@ pub fn redo_candidate(rt: &Runtime, git: &Git, c: &Checkout, head: &Head) -> Opt
 /// nothing of their own; taking them back rewrites nothing that was published.
 fn takes_back_made(git: &Git, dir: &std::path::Path, cand: &Candidate) -> Result<bool, GitError> {
     Ok(match cand.kind {
-        Kind::Commit | Kind::Amend | Kind::Rebase | Kind::CherryPick | Kind::Revert => true,
+        Kind::Commit | Kind::Amend | Kind::Rebase | Kind::CherryPick | Kind::Revert | Kind::Squash => true,
         // A merge commit of its own: two parents, the first where HEAD was.
         Kind::Merge => match (&cand.entry.after.oid, &cand.entry.before.oid) {
             (Some(after), Some(before)) => {
@@ -714,7 +721,7 @@ pub fn step(
                 })?;
             }
         }
-        Kind::Merge | Kind::Pull | Kind::Rebase | Kind::CherryPick | Kind::Revert => {
+        Kind::Merge | Kind::Pull | Kind::Rebase | Kind::CherryPick | Kind::Revert | Kind::Squash => {
             let oid = to.oid.clone().ok_or_else(|| GitError::Invalid("no commit".into()))?;
             let mut blocked = Vec::new();
             run(&mut |r| {
