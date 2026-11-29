@@ -27,7 +27,7 @@
   aria-valuenow={Math.round(percent)}
   class={cn(
     'bar block shrink-0 overflow-hidden',
-    on === 'selected' ? 'h-1 surface-ground' : 'h-[5px] bg-selected',
+    on === 'selected' ? 'h-[5px] surface-ground' : 'h-[5px] bg-selected',
     width === 'full' && 'w-full',
     className,
   )}

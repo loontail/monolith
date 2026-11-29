@@ -146,7 +146,7 @@ pub const SCENARIOS: &[Scenario] = &[
     ),
     s(
         "e8-workflow",
-        "Run a Workflow with two phases whose agents run in the background, a foreground Agent that calls tools, Stop one agent, and a recurring durable cron.",
+        "With Thinking summaries on, run a Workflow with two phases whose agents run in the background, a foreground Agent that thinks, calls Read and Grep and writes between them, Stop one agent, and a recurring durable cron.",
         &[
             "tool_use:Workflow",
             "tool_use:Agent",

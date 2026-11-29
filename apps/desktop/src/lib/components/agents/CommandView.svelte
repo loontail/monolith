@@ -1,21 +1,21 @@
 <script lang="ts">
-  // One background command or watcher: what it is for (its description, else its command line's
-  // first line) and how it stands; its card (time, when it stops on its own, the agent that started
-  // it); what it ran, its whole command line, to copy; its output, read while the view shows; and
-  // Stop while it runs. Esc goes back to the list and never reaches the chat.
+  // One background command or watcher: its command line's first line as its title, as the list
+  // names it (what it is for in its tooltip), else what it is for; a faint line of how it stands
+  // and its time, when it stops on its own and who started it ("Running 1:19 · stops at 19:58 ·
+  // started by this chat", an agent as a link to it); Stop at the right of "All agents" while it
+  // runs; then a terminal: its whole command line on top, to copy, its output under it, read while
+  // the view shows (TaskOutput). Esc goes back to the list and never reaches the chat.
   import { ticking } from '$lib/agents/clock.svelte';
   import { commandTime, commandTitle, firstLine, type CommandNode } from '$lib/agents/model';
-  import { commandText } from '$lib/agents/words';
-  import { formatMoment, formatSpan } from '$lib/chat/format';
-  import { CardList, CopyButton, KeyValueRow, PanelBody, StateMark } from '$lib/components/ui';
+  import { agentTitle, commandFacts } from '$lib/agents/words';
+  import { formatMoment } from '$lib/chat/format';
+  import { Button, PanelBody } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import VisibleText from '../cards/VisibleText.svelte';
   import { focusBackWhenOff } from './focus.svelte';
-  import { AGENT_MARK } from './marks';
-  import StartedBy from './StartedBy.svelte';
   import StopButton from './StopButton.svelte';
+  import StopFailed from './StopFailed.svelte';
   import TaskOutput from './TaskOutput.svelte';
   import ViewHead from './ViewHead.svelte';
 
@@ -33,8 +33,13 @@
   let running = $derived(node.state === 'working');
   const clock = ticking(() => running && node.startedAt !== null);
 
-  let title = $derived(firstLine(node.description) || commandTitle(node));
+  let title = $derived(commandTitle(node));
   let command = $derived(node.command?.trim() ?? '');
+  /** What it is for, where the title does not say it. */
+  let tip = $derived.by(() => {
+    const what = firstLine(node.description);
+    return command !== '' && what !== '' && what !== title ? what : null;
+  });
   let time = $derived(commandTime(node, clock.now));
   let stopsAt = $derived(running ? node.stopsAt : null);
   let stopError = $derived(node.taskId ? (session.parts.activity.stopErrors.get(node.taskId) ?? null) : null);
@@ -58,41 +63,37 @@
 </script>
 
 <PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
-  <ViewHead {title} standing={commandText(node, t)} {onback}>
-    {#snippet mark()}<StateMark state={AGENT_MARK[node.state]} />{/snippet}
-  </ViewHead>
+  <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
+    <ViewHead {title} mono={command !== ''} {tip} {onback}>
+      {#snippet facts()}
+        {commandFacts(node, time, stopsAt, (ts) => formatMoment(ts), t)}
+        <span aria-hidden="true">·</span>
+        {#if node.parent}
+          {@const parent = node.parent}
+          {t('agents.facts.byAgent')}
+          <Button
+            variant="link"
+            size="sm"
+            class="min-w-0"
+            onclick={() => onopen(parent.key)}
+            data-agent-parent
+          >
+            <span class="truncate">{agentTitle(parent, t)}</span>
+          </Button>
+        {:else}
+          {t('agents.facts.byChat')}
+        {/if}
+      {/snippet}
+      {#snippet action()}
+        {#if stops}
+          <StopButton label={t('agents.stop.command')} stopping={node.stopping} onstop={stop} />
+        {/if}
+      {/snippet}
+      {#snippet more()}<StopFailed error={stopError} stopping={node.stopping} />{/snippet}
+    </ViewHead>
 
-  {#if time !== null || stopsAt !== null || node.parent}
-    <CardList label={t('agents.card.command')} data-agent-facts>
-      {#if time !== null}<KeyValueRow name={t('agents.row.time')} value={formatSpan(time)} />{/if}
-      {#if stopsAt !== null}
-        <KeyValueRow name={t('agents.row.stopsAt')} value={formatMoment(stopsAt)} />
-      {/if}
-      <StartedBy parent={node.parent} as="row" {onopen} />
-    </CardList>
-  {/if}
-
-  {#if command !== ''}
-    <CardList label={t('agents.card.commandLine')} data-agent-command>
-      <div class="group relative">
-        <pre
-          class="py-[11px] pr-10 pl-3.5 font-mono text-label wrap-anywhere whitespace-pre-wrap select-text"><VisibleText
-            text={command}
-          /></pre>
-        <span class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-          <CopyButton size="sm" text={command} />
-        </span>
-      </div>
-    </CardList>
-  {/if}
-
-  {#if node.taskId}
-    <CardList label={t('agents.card.output')}>
-      {#key node.taskId}<TaskOutput {session} {node} />{/key}
-    </CardList>
-  {/if}
-
-  {#if stops}
-    <StopButton label={t('agents.stop.command')} stopping={node.stopping} error={stopError} onstop={stop} />
-  {/if}
+    {#if node.taskId || command !== ''}
+      {#key node.taskId}<TaskOutput {session} {node} {command} />{/key}
+    {/if}
+  </div>
 </PanelBody>

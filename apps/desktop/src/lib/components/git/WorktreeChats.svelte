@@ -29,7 +29,6 @@
         title: visibleText(chatTitle(item)),
         account: visibleText(item.profileLabel),
         mark,
-        // A new result is amber, as on the chat's tile (`TILE_STATUS`).
         state: mark ? TILE_STATUS[mark] : ('none' as const),
         name: mark ? t(markName(mark, item)) : undefined,
       };

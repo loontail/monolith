@@ -140,8 +140,10 @@ export class FileDoc implements AutosaveTarget {
   deleted = $state(false);
   meta = $state.raw<TextMeta | null>(null);
   eolKind = $state<EolKind | 'mixed'>('crlf');
-  /** As the editor names it; null: plain text. */
+  /** The grammar that colours the text, as the editor names it; null: plain text. */
   language = $state<string | null>(null);
+  /** The one its name and first line choose: `language` while the user picked none for the tab. */
+  autoLanguage = $state<string | null>(null);
   indentation = $state.raw<Indentation>(DEFAULT_INDENT);
   band = $state<'full' | 'plain'>('full');
   bytes = $state(0);

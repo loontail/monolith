@@ -106,7 +106,7 @@ export const PRIMITIVE_SIZES = {
   keys: { h: 20, inner: 'kbd', radius: 4 },
   bar: { w: 110, h: 5, radius: 3 },
   // On a selected ground, thinner, the width of its column.
-  'bar-selected': { w: 216, h: 4, radius: 3 },
+  'bar-selected': { w: 216, h: 5, radius: 3 },
   divider: { h: 1 },
   'divider-vertical': { w: 1, h: 20 },
   skeleton: { h: 12, inner: 'span', radius: 4 },
@@ -123,10 +123,12 @@ export const DRAWN_SIZES = {
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
-  // The composer's row of plates (round two, 11 C): the model with its level, the mode, Ultracode.
+  // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
+  // Ultracode, the mode, Bypass.
   'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
+  'drawn-model-ultracode': { w: 226.5, h: 28, radius: 8, text: true },
   'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
-  'drawn-ultracode': { w: 90.4, h: 28, radius: 8, text: true },
+  'drawn-bypass': { w: 78.7, h: 28, radius: 8, text: true },
   // Round: the radius is capped at half the height and the pixel of tolerance.
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },
@@ -238,10 +240,10 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
   card: {
-    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
-    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
-    'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 4 },
-    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 38, radius: 6 },
+    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 326, radius: 8, pad: '12px 10px 12px 12px' },
+    'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 5 },
+    'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 326, h: 34, radius: 6 },
   },
   acc: {
     'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 277.3, radius: 12, pad: '6px' },

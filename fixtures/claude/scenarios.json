@@ -235,7 +235,7 @@
     "name": "e7-plan-limit"
   },
   {
-    "does": "Run a Workflow with two phases whose agents run in the background, a foreground Agent that calls tools, Stop one agent, and a recurring durable cron.",
+    "does": "With Thinking summaries on, run a Workflow with two phases whose agents run in the background, a foreground Agent that thinks, calls Read and Grep and writes between them, Stop one agent, and a recurring durable cron.",
     "frames": [
       "tool_use:Workflow",
       "tool_use:Agent",

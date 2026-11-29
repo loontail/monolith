@@ -1,48 +1,72 @@
 <script lang="ts">
-  // The top of one agent's, command's or schedule's view:
-  // "All agents", then its title, which wraps, and how it stands; a workflow's facts and who started
-  // it on lines of their own under that, in line with the words. As drawn, the mark's ring stands at
-  // the title's left edge and the words 8 px after it: its 16 px box sits 2 px further left, 6 px
-  // before them.
+  // The top of one agent's, command's or schedule's view: "All agents", and at its right what the
+  // view does to it (Stop); then its title, which wraps, and a faint line of its facts ("Explore ·
+  // Sonnet 5.5 · 48.1k tokens · 0:48"). A workflow and a schedule also say how they stand, with
+  // their mark, and their facts and more lines stand in line with the words: as drawn, the mark's
+  // ring stands at the title's left edge and the words 8 px after it, its 16 px box 2 px further
+  // left, 6 px before them.
   import type { Snippet } from 'svelte';
   import { Button, Tip } from '$lib/components/ui';
   import { ChevronLeft } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
 
   interface Props {
     title: string;
-    /** The title's tooltip (an agent's type). */
+    /** A command line: in the terminal's letters. */
+    mono?: boolean;
+    /** The title's tooltip (what a command is for). */
     tip?: string | null;
     /** Its mark or icon, before the words of how it stands. */
-    mark: Snippet;
-    standing: string;
-    /** A line of numbers under how it stands ("5.02M tokens · 21:48 · 34 agents"). */
-    facts?: string;
-    /** More lines under it, in line with the words. */
+    mark?: Snippet;
+    standing?: string;
+    /** A faint line of facts under the title ("Explore · Sonnet 5.5 · 48.1k tokens · 0:48"). */
+    facts?: string | Snippet;
+    /** At the right of "All agents": Stop. */
+    action?: Snippet;
+    /** More lines under it. */
     more?: Snippet;
     onback: () => void;
   }
 
-  let { title, tip = null, mark, standing, facts = '', more, onback }: Props = $props();
+  let { title, mono = false, tip = null, mark, standing, facts, action, more, onback }: Props = $props();
   const t = i18n.t;
+  let marked = $derived(mark !== undefined && standing !== undefined);
 </script>
 
-<Button variant="ghost" size="sm" class="-ml-2 self-start" onclick={onback} data-agents-back>
-  {#snippet leading()}<ChevronLeft size={14} class="shrink-0" />{/snippet}
-  {t('agents.back')}
-</Button>
+<div class="-mb-2 flex min-w-0 items-center gap-2" data-agent-head>
+  <Button variant="ghost" size="sm" class="-ml-2" onclick={onback} data-agents-back>
+    {#snippet leading()}<ChevronLeft size={14} class="shrink-0" />{/snippet}
+    {t('agents.back')}
+  </Button>
+  <span class="min-w-2 flex-1"></span>
+  {@render action?.()}
+</div>
 <div class="grid min-w-0">
   <Tip text={tip ?? ''} off={!tip}>
     {#snippet children({ props })}
-      <h3 {...props} class="mb-1 text-title wrap-anywhere select-text" data-agent-title>{title}</h3>
+      <h3
+        {...props}
+        class={cn('mb-[3px] text-title wrap-anywhere select-text', mono && 'font-mono')}
+        data-agent-title
+      >
+        {title}
+      </h3>
     {/snippet}
   </Tip>
-  <p class="flex min-w-0 items-center gap-1.5 text-muted" data-agent-state>
-    <span class="-ml-0.5 flex shrink-0">{@render mark()}</span>
-    <span class="min-w-0 wrap-anywhere">{standing}</span>
-  </p>
+  {#if marked}
+    <p class="flex min-w-0 items-center gap-1.5 text-muted" data-agent-state>
+      <span class="-ml-0.5 flex shrink-0">{@render mark?.()}</span>
+      <span class="min-w-0 wrap-anywhere">{standing}</span>
+    </p>
+  {/if}
   {#if facts}
-    <p class="mt-[3px] pl-5 text-label text-faint tabular-nums" data-agent-numbers>{facts}</p>
+    <p
+      class={cn('min-w-0 text-label wrap-anywhere text-faint tabular-nums', marked && 'mt-[3px] pl-5')}
+      data-agent-numbers
+    >
+      {#if typeof facts === 'string'}{facts}{:else}{@render facts()}{/if}
+    </p>
   {/if}
   {@render more?.()}
 </div>

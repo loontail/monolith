@@ -464,7 +464,8 @@ describe('the tokens of an agent', () => {
       ev('taskEnded', { taskId: 'a2', toolUseId: 'call2', status: 'completed', usage: null }),
     );
     expect(count()).toBe(21_400);
-    expect(shown(session)).toContain('Look 21k');
+    // Its time, then its tokens, faint after it.
+    expect(shown(session)).toMatch(/Look \d+:\d\d · 21k/u);
     // Resumed in the background it goes on: that count was its first run's.
     emit(
       ev('taskStarted', { taskId: 'a2', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }),

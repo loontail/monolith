@@ -493,8 +493,8 @@ export const scenes = {
   'live-chips-stored': async (page) => {
     await openLatestChat(page);
     const chips = await page
-      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [data-chip="ultracode"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? `Ultracode: ${e.ariaPressed}`));
+      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
     console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
 
@@ -628,10 +628,10 @@ export const scenes = {
     await shot('live-agents-1-list');
     const parent = await working.locator('[data-agent-row]').first().getAttribute('data-agent-row');
     await working.locator('[data-agent-row]').first().click();
-    await page.locator('[data-agent-step]').first().waitFor({ timeout: 10_000 });
+    await page.locator('[data-agent-feed] [data-step]').first().waitFor({ timeout: 10_000 });
     await shot('live-agents-2-one');
     await page.locator('[data-agent-stop] button').click();
-    await page.locator('[data-agent-state]', { hasText: 'Stopped' }).waitFor({ timeout: 12_000 });
+    await page.locator('[data-agent-view] [data-turn-line="stopped"]').waitFor({ timeout: 12_000 });
     await page.locator('[data-agents-back]').click();
     await pause(page, 600);
     await shot('live-agents-3-stopped');

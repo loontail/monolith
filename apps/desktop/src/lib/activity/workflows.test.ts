@@ -380,7 +380,8 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
     // A workflow has no model, and its phases stand for its steps.
     expect(text).not.toContain('Model');
     expect(text).not.toContain('Steps');
-    expect(text).toContain('Stop this workflow');
+    // Stop beside "All agents", named for what it stops.
+    expect(one).toContain('aria-label="Stop this workflow"');
   });
 
   it('the Workflow row follows its run; the cron row says when it fires next', async () => {

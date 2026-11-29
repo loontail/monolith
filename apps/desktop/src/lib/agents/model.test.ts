@@ -24,7 +24,6 @@ import {
   BACKGROUND_LIMIT_MS,
   FINISHED_MAX,
   nowLine,
-  stepsOf,
   stopOrder,
   stoppables,
   subtree,
@@ -34,7 +33,8 @@ import {
   type AgentsView,
   type CommandNode,
 } from './model';
-import { endedText, nowText, scheduleTitle } from './words';
+import { agentFeed, feedRuns, onRail } from './feed';
+import { agentValue, endedText, nowText, nowWords, scheduleTitle } from './words';
 
 const t = i18n.t;
 let seq = 0;
@@ -481,6 +481,7 @@ describe('what an agent does now', () => {
     stopping: false,
     retrying: false,
     tokens: null,
+    toolUses: null,
     model: null,
     startedAt: 0,
     endedAt: null,
@@ -567,35 +568,135 @@ describe('what an agent does now', () => {
   });
 });
 
-describe('steps', () => {
-  it('are its calls newest first: since its start, the tool, what it acted on', async () => {
+describe('the feed', () => {
+  /** What an agent's thinking, text and calls make of its feed, as `[kind, key]`. */
+  const kinds = (feed: ReturnType<typeof agentFeed>) =>
+    feed.entries.map((e) => [e.kind === 'step' ? e.step.kind : 'text', e.key]);
+
+  it('is its thoughts, calls, agents and texts oldest first, one row a call', async () => {
     const { session, emit } = await opened();
-    const at = Date.now();
     emit([
-      ev('taskStarted', { taskId: 'a5c2', toolUseId: 'task1', kind: 'agent', background: true }, { ts: at }),
-      inside('task1', 's1', 'Read', 'read', { file_path: 'C:\\src\\atlas\\Cargo.toml' }),
-      inside('task1', 's2', 'Grep', 'search', { pattern: 'fn launch' }),
-      ev('toolCallStarted', {
-        toolUseId: 's3',
-        name: 'mcp__tracker__search',
-        kind: 'mcp',
-        input: { query: 'resize' },
+      ev('taskStarted', { taskId: 'a5c2', toolUseId: 'task1', kind: 'agent', background: true }),
+      ev('agentThinking', {
+        messageId: 'm1',
+        blockIndex: 0,
+        text: 'Start from the manifest.',
+        redacted: false,
         parentToolUseId: 'task1',
-        mcpServer: 'tracker',
+      }),
+      inside('task1', 's1', 'Read', 'read', { file_path: 'C:\\src\\atlas\\Cargo.toml' }),
+      inside('task1', 's2', 'Glob', 'search', { pattern: 'crates/**/session*.rs' }),
+      ev('agentText', {
+        messageId: 'm2',
+        blockIndex: 0,
+        text: 'Two session files.',
+        parentToolUseId: 'task1',
       }),
       inside('task1', 's4', 'Agent', 'task', { description: 'Find the tests' }),
       ev('subagentStarted', { toolUseId: 's4', agentType: 'Explore', description: 'Find the tests' }),
+      inside('task1', 's5', 'Grep', 'search', { pattern: 'fn launch' }),
     ]);
-    emit([ev('toolCallFailed', { toolUseId: 's2', error: 'no match' })]);
     const node = agentsView(session).find('a5c2') as AgentNode;
-    const steps = stepsOf(node, 'C:\\src\\atlas');
-    expect(steps.map((s) => [s.name, s.target, s.failed])).toEqual([
-      ['Agent', 'Find the tests', false],
-      ['search', 'tracker', false],
-      ['Grep', 'fn launch', true],
-      ['Read', 'Cargo.toml', false],
+    const feed = agentFeed(node.item?.children ?? [], node.report);
+    // The chat would fold the read and the search into "Explored": here each is its own row.
+    expect(kinds(feed)).toEqual([
+      ['thought', 'th:m1:0'],
+      ['call', 's1'],
+      ['call', 's2'],
+      ['text', 't:m2:0'],
+      ['agent', 's4'],
+      ['call', 's5'],
     ]);
-    expect(steps.every((s) => s.at !== null && s.at >= 0)).toBe(true);
+    // The line runs from the thought to the last call; the text between them stands on it.
+    expect(onRail(feed.entries).map((r) => [r.first, r.last])).toEqual([
+      [true, false],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, true],
+    ]);
+    expect(feedRuns(feed.entries)).toBe(true);
+    // A subagent's thinking comes whole: "Thought", never a time the stream did not give.
+    const thought = feed.entries[0];
+    expect(thought?.kind === 'step' && thought.step.kind === 'thought' && thought.step.item.endedAt).toBe(
+      thought?.kind === 'step' && thought.step.kind === 'thought' ? thought.step.item.startedAt : -1,
+    );
+  });
+
+  it('says once that it thought where thoughts without text follow, and keeps the one with text', () => {
+    const think = (key: string, text: string) => {
+      const item = new ThinkingItem(key, 'call', 1);
+      item.text = text;
+      item.streaming = false;
+      return item;
+    };
+    const read = new ToolItem('r', 'Read', 'read', {}, 'call', null, 2);
+    read.phase = 'done';
+    const feed = agentFeed(
+      [think('a', ''), think('b', ''), read, think('c', ''), think('d', 'Now the tests.')],
+      null,
+    );
+    expect(kinds(feed)).toEqual([
+      ['thought', 'a'],
+      ['call', 'r'],
+      ['thought', 'd'],
+    ]);
+    expect(feedRuns(feed.entries)).toBe(false);
+  });
+
+  it('draws the text that is its report as its answer, not between its steps', () => {
+    const read = new ToolItem('r', 'Read', 'read', {}, 'call', null, 2);
+    const said = (key: string, text: string) => {
+      const item = new TextItem(key, 'call', 3);
+      item.text = text;
+      item.streaming = false;
+      return item;
+    };
+    const report = said('t2', 'The README is at the root.');
+    const feed = agentFeed([said('t1', 'Looking.'), read, report], 'The README is at the root.\n');
+    expect(feed.answer).toBe(report);
+    expect(kinds(feed)).toEqual([
+      ['text', 't1'],
+      ['call', 'r'],
+    ]);
+    // A text before every step stands off the line.
+    expect(onRail(feed.entries).map((r) => [r.first, r.last])).toEqual([
+      [true, false],
+      [true, true],
+    ]);
+    // Another report is its own: the last text stays.
+    expect(agentFeed([read, said('t3', 'Done.')], 'Something else').answer).toBeNull();
+  });
+});
+
+describe('the list’s words', () => {
+  it('says the time first and the tokens as its note; the tokens alone without a time', () => {
+    expect(agentValue({ tokens: 48_100 }, 48_000)).toEqual({ value: '0:48', note: '48k' });
+    expect(agentValue({ tokens: null }, 48_000)).toEqual({ value: '0:48', note: undefined });
+    expect(agentValue({ tokens: 2_200_000 }, null)).toEqual({ value: '2.2M', note: undefined });
+  });
+
+  it('parts the verb of what it does from its target, which does not shimmer', () => {
+    const read = new ToolItem('r', 'Read', 'read', { file_path: 'C:\\p\\lifecycle.rs' }, 'call', null, 1);
+    expect(nowWords({ kind: 'call', item: read }, t)).toEqual({
+      word: 'Reading',
+      target: 'lifecycle.rs',
+      live: true,
+    });
+    const grep = new ToolItem('g', 'Grep', 'search', { pattern: 'size_for' }, 'call', null, 1);
+    expect(nowWords({ kind: 'call', item: grep }, t)).toEqual({
+      word: 'Searching for',
+      target: 'size_for',
+      live: true,
+    });
+    expect(nowWords({ kind: 'using', tool: 'Grep' }, t)).toEqual({
+      word: 'Using',
+      target: 'Grep',
+      live: true,
+    });
+    expect(nowWords({ kind: 'thinking' }, t)).toEqual({ word: 'Thinking', target: '', live: true });
+    expect(nowWords({ kind: 'waits' }, t)).toEqual({ word: 'Waits for you', target: '', live: false });
   });
 });
 

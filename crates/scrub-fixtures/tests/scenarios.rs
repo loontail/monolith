@@ -21,7 +21,7 @@ const TO_RECORD: &[(&str, &str)] = &[
     ("e5-hooks", "hookRun, the hooks' frames"),
     ("e6-cli-notices", "notification, permissionDenied, modelRefusal, elicitationCompleted"),
     ("e7-plan-limit", "a turn refused at the plan's limit, the windows' warnings"),
-    ("e8-workflow", "task_progress, a workflow's tasks, subagentStopped, a forwarded agent's calls"),
+    ("e8-workflow", "task_progress, a workflow's tasks, subagentStopped, a forwarded agent's calls and thinking"),
     ("e9-choices", "Accept edits, effort High, a project's settings"),
     ("e10-stop-while-streaming", "an answer cut by Stop"),
 ];

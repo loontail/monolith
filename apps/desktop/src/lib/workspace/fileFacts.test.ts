@@ -1,10 +1,11 @@
-// What the header and the popover say of a file, and what its popover writes.
+// What the header, the popover and the status line say of a file, and what converting its text writes.
 
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import {
+  autoText,
   breaksText,
   chosenEncoding,
   crumbsOf,
@@ -16,7 +17,7 @@ import {
   languageText,
   positionText,
   relativeOf,
-  serverRowText,
+  serverFact,
 } from './fileFacts';
 import { convertedIndent } from './indent';
 import { preserveCase } from './find/preview';
@@ -68,11 +69,8 @@ describe('the facts of a text', () => {
     expect(positionText(cursor)).toBe('Ln 91, Col 9');
     expect(positionText({ ...cursor, selected: 24 })).toBe('Ln 91, Col 9, 24 selected');
     expect(positionText({ ...cursor, ranges: 3, selected: 9 })).toBe('3 selections');
-    expect(languageText('Rust', false)).toBe('Rust');
-    expect(languageText('Rust', true)).toBe('Rust, no highlighting');
-    expect(languageText(null, true)).toBe('Plain text');
-    expect(indentText({ tabs: false, size: 4 })).toBe('4 spaces');
-    expect(indentText({ tabs: true, size: 4 })).toBe('Tabs, 4');
+    expect(indentText({ tabs: false, size: 4 })).toBe('Spaces: 4');
+    expect(indentText({ tabs: true, size: 4 })).toBe('Tabs: 4');
     expect([breaksText('lf'), breaksText('crlf'), breaksText('mixed')]).toEqual(['LF', 'CRLF', 'Mixed']);
     const meta = { encoding: 'UTF-8', bom: false, source: 'utf8' as const };
     expect(encodingText(meta)).toBe('UTF-8');
@@ -81,6 +79,22 @@ describe('the facts of a text', () => {
       'windows-1251, guessed',
     );
     expect(kindText('archive')).toBe('Archive');
+  });
+
+  it('name the language the file is in, and the grammar that colours it where that is another', () => {
+    const rust = { language: 'Rust', autoLanguage: 'Rust', band: 'full' as const };
+    expect(languageText(rust, null)).toBe('Rust');
+    expect(languageText({ ...rust, band: 'plain' }, null)).toBe('Rust, no highlighting');
+    expect(languageText({ language: null, autoLanguage: null, band: 'full' }, null)).toBe('Plain text');
+    // A Svelte file has no grammar of its own: HTML's colours it, and its language is still Svelte.
+    const svelte = { language: 'HTML', autoLanguage: 'HTML', band: 'full' as const };
+    expect(languageText(svelte, 'Svelte')).toBe('Svelte');
+    expect(autoText('Svelte')).toBe('Automatic: no Svelte grammar yet');
+    expect(autoText(null)).toBe('Automatic');
+    // Picked for the tab: the grammar the user picked, or none.
+    expect(languageText({ ...svelte, language: 'Python' }, 'Svelte')).toBe('Python');
+    expect(languageText({ ...svelte, language: null }, 'Svelte')).toBe('Plain text');
+    expect(languageText({ ...rust, language: null }, null)).toBe('Plain text');
   });
 
   it('keep the encoding the user chose when the file is read again, and only that one', () => {
@@ -131,31 +145,42 @@ describe('preserving the case of what is replaced', () => {
   });
 });
 
-describe('the popover’s Language server row', () => {
+describe('the status line’s language server', () => {
   const on = { state: 'installed', on: true };
   const preview = { launch: { name: 'rust-analyzer' } } as unknown as LaunchPreview;
   const server = (status: string) =>
     ({ kind: 'server', server: { status, name: 'rust-analyzer' } }) as unknown as FolderState;
 
-  it('names the server only while it runs', () => {
-    expect(serverRowText(on, server('running'))).toBe('rust-analyzer');
-    expect(serverRowText(on, server('starting'))).toBe('Starting');
-    expect(serverRowText(on, server('crashed'))).toBe('Stopped');
-    expect(serverRowText(on, { kind: 'checking' })).toBe('Starting');
+  it('is green while it runs, a spinner while it starts, red where it stopped by itself', () => {
+    expect(serverFact(on, server('running'))).toEqual({ mark: 'done', state: 'Running' });
+    expect(serverFact(on, server('starting'))).toEqual({ mark: 'working', state: 'Starting' });
+    expect(serverFact(on, server('restarting'))).toEqual({ mark: 'working', state: 'Starting' });
+    expect(serverFact(on, { kind: 'checking' })).toEqual({ mark: 'working', state: 'Starting' });
+    expect(serverFact(on, server('crashed'))).toEqual({ mark: 'failed', state: 'Stopped' });
+    expect(serverFact(on, server('stopped'))).toEqual({ mark: 'stopped', state: 'Stopped' });
   });
 
   it('one that waits for the Review, or whose Start failed, is Stopped: it never ran', () => {
-    expect(serverRowText(on, { kind: 'needsReview', preview })).toBe('Stopped');
-    expect(serverRowText(on, { kind: 'error', code: 'storage', message: 'x' })).toBe('Stopped');
+    expect(serverFact(on, { kind: 'needsReview', preview })).toEqual({ mark: 'needsYou', state: 'Stopped' });
+    expect(serverFact(on, { kind: 'error', code: 'storage', message: 'x' })).toEqual({
+      mark: 'failed',
+      state: 'Stopped',
+    });
   });
 
   it('says what keeps it from running', () => {
-    expect(serverRowText(on, { kind: 'untrusted', preview })).toBe('Folder is not trusted');
-    expect(serverRowText({ state: 'notInstalled', on: true }, null)).toBe('Not installed');
-    expect(serverRowText({ ...on, on: false }, null)).toBe('Off');
-    expect(serverRowText(on, { kind: 'off' })).toBe('Off');
-    // No row for a file whose language has no server, or before its server was looked at.
-    expect(serverRowText(null, server('running'))).toBeNull();
-    expect(serverRowText(on, null)).toBeNull();
+    expect(serverFact(on, { kind: 'untrusted', preview })).toEqual({
+      mark: 'needsYou',
+      state: 'Folder is not trusted',
+    });
+    expect(serverFact({ state: 'notInstalled', on: true }, null)).toEqual({
+      mark: 'available',
+      state: 'Not installed',
+    });
+    expect(serverFact({ ...on, on: false }, null)).toEqual({ mark: 'off', state: 'Off' });
+    expect(serverFact(on, { kind: 'off' })).toEqual({ mark: 'off', state: 'Off' });
+    // Nothing for a file whose language has no server, or before its server was looked at.
+    expect(serverFact(null, server('running'))).toBeNull();
+    expect(serverFact(on, null)).toBeNull();
   });
 });
