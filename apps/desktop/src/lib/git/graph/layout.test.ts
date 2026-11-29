@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
-import {
-  drawOrder,
-  graphFit,
-  laneInView,
-  laneOf,
-  lanesOf,
-  lanesWidth,
-  nodeX,
-  piecePath,
-  ROW,
-} from './paths';
+import { drawOrder, graphFit, laneInView, laneOf, lanesOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
