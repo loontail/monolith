@@ -48,7 +48,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.context.chatTokens': '{total} tokens',
   'composer.context.io': 'Input · output',
   'composer.context.cache': 'Cache read · write',
-  'composer.context.open': 'Open Usage',
   'composer.failed.model': 'The model was not changed: {message}',
   'composer.failed.mode': 'The permission mode was not changed: {message}',
   'composer.failed.effort': 'The effort was not changed: {message}',
