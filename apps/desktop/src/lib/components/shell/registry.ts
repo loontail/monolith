@@ -28,7 +28,7 @@ import {
   PanelChanges,
   PanelContext as ContextIcon,
   PanelFiles,
-  Plus,
+  SquarePen,
 } from '$lib/components/ui/icons';
 import AgentsPanel from '../agents/AgentsPanel.svelte';
 import AgentsStopAll from '../agents/AgentsStopAll.svelte';
@@ -90,19 +90,17 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
       return chat ? chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id)) : null;
     },
     title: (tab) => chatTitle(chatOf(tab)),
-    tip: (tab) => {
-      const chat = chatOf(tab);
-      const project = plainTitle(chat ? (app.project(chat.session.projectId)?.name ?? '') : '');
-      return project ? i18n.t('shell.tab.tip', { title: chatTitle(chat), project }) : chatTitle(chat);
-    },
+    // The head is only a mark: its tooltip is its name.
+    tip: (tab) => chatTitle(chatOf(tab)),
   },
   new: {
     view: NewTab,
-    icon: () => Plus,
+    // As the side bar's New chat.
+    icon: () => SquarePen,
     panels: hasPanels('new'),
     keep: 'never',
     title: () => i18n.t('shell.tab.new'),
-    tip: () => null,
+    tip: () => i18n.t('shell.tab.new'),
   },
   inbox: {
     view: InboxView,

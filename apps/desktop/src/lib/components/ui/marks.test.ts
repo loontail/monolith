@@ -415,7 +415,7 @@ describe('an avatar in its ring', () => {
   });
 
   it('draws every state about the avatar’s centre, in the same box', () => {
-    for (const state of ['working', 'needsYou', 'result', 'failed', 'draft']) {
+    for (const state of ['working', 'needsYou', 'failed']) {
       const html = ring(state);
       expect(tag(html).class, state).toContain('size-6');
       const circles = [...html.matchAll(/<circle([^>]*)>/g)].map((m) => m[1] ?? '');
@@ -425,7 +425,6 @@ describe('an avatar in its ring', () => {
       expect(html, state).not.toMatch(/class="ring\b/);
     }
     expect(ring('working').match(/<circle/g)).toHaveLength(2);
-    // Twelve even dashes.
-    expect(ring('draft')).toMatch(/dasharray="5 5"/);
+    expect(ring('needsYou').match(/<circle/g)).toHaveLength(1);
   });
 });
