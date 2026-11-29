@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A chat's title renamed in place where it stands, its tile in the side bar or its tab: the text
-  // itself takes the caret at its end (InlineInput). Enter or leaving it saves, Esc keeps the old
-  // one; either ends the edit (`onend`, `keys`: by Enter or Esc, so the focus goes back). The keys
-  // typed are the field's: the list or the strip around it does not move on them. An empty or
-  // unchanged title saves nothing.
+  // A chat's title renamed in place where it stands, its tile in the side bar: the text itself
+  // takes the caret at its end (InlineInput). Enter or leaving it saves, Esc keeps the old one;
+  // either ends the edit (`onend`, `keys`: by Enter or Esc, so the focus goes back). The keys typed
+  // are the field's: the list around it does not move on them. An empty or unchanged title saves
+  // nothing.
   import { untrack } from 'svelte';
   import { InlineInput } from '$lib/components/ui';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';

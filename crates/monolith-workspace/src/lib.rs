@@ -768,8 +768,8 @@ impl Workspace {
         Self::served(&r)
     }
 
-    /// The final path of a file or folder in a root, as Windows shows it, for handing to
-    /// another program on the user's click (Show in Explorer, the default app, an editor).
+    /// The final path of a file or folder in a root, as Windows shows it, for Show in Explorer
+    /// (the user's click) and for Git.
     pub fn external_target(&self, id: &RootId, rel: &str) -> FsResult<(std::path::PathBuf, bool)> {
         let r = self.resolve(id, rel)?;
         Ok((std::path::PathBuf::from(paths::display(&r.final_path)), r.info.is_dir()))

@@ -3,12 +3,12 @@
 
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+export const WEEK = 7 * DAY;
 /** The mean length of a month and of a year. */
-const MONTH = 30.4375 * DAY;
+export const MONTH = 30.4375 * DAY;
 const YEAR = 365.25 * DAY;
 
 /** [up to this long, the length of its unit, its words]: days up to 13, weeks up to 8. */

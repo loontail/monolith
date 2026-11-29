@@ -20,7 +20,6 @@ const CALM: StripState = {
   tried: null,
   readOnlyRoot: false,
   fileRoot: false,
-  defaultApp: true,
   mode: 'edit',
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
@@ -43,7 +42,7 @@ const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [{ access: 'viewOnly' }, { id: 'managed', actions: ['reveal'] }],
   [{ access: 'linked' }, { id: 'linked', tone: null, actions: ['reveal'] }],
   [{ access: 'readOnlyRoot' }, { id: 'root', tone: null, actions: [] }],
-  [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: ['openDefault'] }],
+  [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: [] }],
   [
     { server: { kind: 'stopped', name: 'rust-analyzer' } },
     { id: 'serverStopped', tone: null, params: { server: 'rust-analyzer' }, actions: ['output', 'restart'] },
@@ -76,8 +75,6 @@ describe('the strip', () => {
     });
     expect(strip({ deleted: true })?.id).toBe('deleted');
     expect(strip({ conflict: 'changed', comparing: true })?.actions[0]).toBe('back');
-    // A program or a script over 20 MB is never handed to its default app.
-    expect(strip({ status: 'tooLarge', defaultApp: false })).toMatchObject({ id: 'large', actions: [] });
   });
 
   it('is the first that applies', () => {

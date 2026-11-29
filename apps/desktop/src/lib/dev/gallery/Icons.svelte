@@ -23,8 +23,10 @@
     'SplitView',
     'Stash',
     'Stop',
+    'WindowClose',
     'WindowMax',
     'WindowMin',
+    'WindowRestore',
   ]);
   const ordered = [...all.filter(([name]) => ours.has(name)), ...all.filter(([name]) => !ours.has(name))];
 

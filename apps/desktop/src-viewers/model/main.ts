@@ -9,6 +9,7 @@
 
 import './style.css';
 import {
+  followScrolling,
   forwardShortcuts,
   listen,
   send,
@@ -259,6 +260,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 forwardShortcuts();
+followScrolling();
 
 new ResizeObserver(() => {
   const now = box();

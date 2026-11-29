@@ -22,7 +22,7 @@
     type FromFrame,
   } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { targetId } from '$lib/layout/strip';
   import BarGap from './BarGap.svelte';
   import BarValue from './BarValue.svelte';
@@ -208,9 +208,7 @@
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[
-        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
-      ]}
+      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   {:else}

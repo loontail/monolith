@@ -1,12 +1,13 @@
 // The graph's lanes: one pass over the commits, newest first.
 // A lane waits for a commit; the commit takes the lowest lane that waits for it and the others end
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
-// or to the first free one. Lane 0 belongs to the uncommitted changes and HEAD, so it is HEAD's line
-// from the first row on. A stash stands beside the lane of the commit it was made on: in a free lane
-// next to it, or in one opened there for its rows, the lanes right of it stepping aside meanwhile.
-// Each line has one of the colours, another than the lines beside it, than the one it leaves (a
-// merge's line to what it took in) and than the line that ended last in its lane. The state survives
-// between pages: a page goes on where the last one ended.
+// or to the first free one; a lane that ends in the commit is not free before the next row (its
+// line bends into the node in this one). Lane 0 belongs to the uncommitted changes and HEAD, so it
+// is HEAD's line from the first row on. A stash stands beside the lane of the commit it was made
+// on: in a free lane next to it, or in one opened there for its rows, the lanes right of it
+// stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
+// than the one it leaves (a merge's line to what it took in) and than the line that ended last in
+// its lane. The state survives between pages: a page goes on where the last one ended.
 
 /** Colours of the lines. */
 export const HUES = 6;
@@ -68,9 +69,10 @@ export function createLayout(head: string | null): Layout {
   const drawn = new Set<string>();
   let widest = 1;
 
-  function free(): number {
-    const at = waiting.indexOf(null);
-    return at < 0 ? waiting.length : at;
+  /** The first free lane but `taken`. */
+  function free(taken: readonly number[] = []): number {
+    for (let l = 0; l < waiting.length; l++) if (waiting[l] === null && !taken.includes(l)) return l;
+    return waiting.length;
   }
 
   /** A colour for a line that begins in `lane`, other than `also`'s. */
@@ -106,10 +108,10 @@ export function createLayout(head: string | null): Layout {
     return right;
   }
 
-  /** The opened lanes whose line ended close: the lanes right of them step back. */
-  function close(pieces: Piece[]): void {
+  /** The opened lanes whose line ended close: the lanes right of them step back. Those it shut. */
+  function close(pieces: Piece[]): number[] {
     const shut = opened.filter((o) => waiting[o] === null).sort((a, b) => b - a);
-    if (shut.length === 0) return;
+    if (shut.length === 0) return shut;
     opened = opened.filter((o) => !shut.includes(o));
     for (const o of shut) {
       pieces.forEach((p, i) => {
@@ -121,11 +123,17 @@ export function createLayout(head: string | null): Layout {
       ended.splice(o, 1);
       opened = opened.map((x) => (x > o ? x - 1 : x));
     }
+    return shut;
   }
 
   function row({ id, parents, dashed }: CommitLike): CellRow {
     const pieces: Piece[] = [];
     let lane = -1;
+    /**
+     * Lanes whose line bends into the node in this row. A further parent's line out of the node
+     * in one of them would bend back the way the other came: one line through the node, to the eye.
+     */
+    let bentIn: number[] = [];
     for (let l = 0; l < waiting.length; l++) {
       const wanted = waiting[l];
       if (wanted === null || wanted === undefined) continue;
@@ -136,13 +144,14 @@ export function createLayout(head: string | null): Layout {
         continue;
       }
       if (lane < 0) lane = l;
+      else bentIn.push(l);
       pieces.push({ kind: 'into', from: l, to: lane, hue, ...look });
       end(l);
     }
     let hue: number;
     if (lane >= 0) {
       hue = ended[lane] ?? 0;
-      close(pieces);
+      for (const o of close(pieces)) bentIn = bentIn.filter((l) => l !== o).map((l) => (l > o ? l - 1 : l));
     } else {
       const base = dashed && parents[0] !== undefined ? waiting.indexOf(parents[0]) : -1;
       lane = base < 0 ? free() : beside(base, pieces);
@@ -158,7 +167,7 @@ export function createLayout(head: string | null): Layout {
       let to = lane;
       if (i > 0) {
         to = waiting.indexOf(parent);
-        if (to < 0) to = free();
+        if (to < 0) to = free(bentIn);
       }
       // A line that joins one on its way to the same parent looks like that one; one of the
       // node's own colour goes on in another.

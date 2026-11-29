@@ -818,21 +818,10 @@ export const commands = {
 	fsCapabilityUrl: (root: RootId, path: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_url", { root, path }, options)),
 	fsCapabilityRevoke: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_revoke", { url }, options)),
 	/**
-	 *  Opens a file or folder of a root in VS Code, Cursor or Zed (at `line` and `column`), in
-	 *  Explorer (selected), or with its default app (executables and scripts refused with
-	 *  `executable`: offer Explorer). Called only from the user's click.
+	 *  Shows a file or folder of a root in Explorer, selected in its folder. Called only from the
+	 *  user's click.
 	 */
-	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
-	/**  The editors `open_external` can hand a file to: those this computer has, known for the run. */
-	externalApps: (options?: InvokeOptions) => typedError<ExternalApp[], CommandError_Serialize>(__TAURI_INVOKE("external_apps", undefined, options)),
-	/**
-	 *  Whether `open_external` hands each of `names` to its default app: never programs and scripts,
-	 *  by the rule it refuses them with (`executable`), so the UI offers only what can work. By the
-	 *  names alone: nothing is read or opened.
-	 */
-	defaultAppAllowed: (names: string[], options?: InvokeOptions) => typedError<boolean[], CommandError_Serialize>(__TAURI_INVOKE("default_app_allowed", { names }, options)),
-	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
-	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
+	fsReveal: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_reveal", { root, path }, options)),
 	/**
 	 *  Whether the editor may save the file: writable, read-only by its attribute (a save asks
 	 *  first), in a read-only root, guarded (agents read it as they start: only the user's own
@@ -2011,23 +2000,6 @@ export type BypassResult = {
 	restartAtNextMessage: boolean,
 	/**  The chat's permission mode now (turning the opt-in off leaves Bypass for Manual). */
 	permissionMode: string,
-};
-
-/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
-export type CadStatus = CadStatus_Serialize | CadStatus_Deserialize;
-
-/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
-export type CadStatus_Deserialize = {
-	installed: boolean,
-	/**  From its folder's name (`1.0`). */
-	version?: string | null,
-};
-
-/**  The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it. */
-export type CadStatus_Serialize = {
-	installed: boolean,
-	/**  From its folder's name (`1.0`). */
-	version: string | null,
 };
 
 /**  One plugin an added marketplace offers that the account has not installed. */
@@ -3466,17 +3438,6 @@ export type ExtensionChoices_Serialize = {
 	 */
 	serversOff: { [key in string]: boolean },
 };
-
-/**  An editor a file can be handed to, and whether this computer has it. */
-export type ExternalApp = {
-	target: ExternalTarget,
-	installed: boolean,
-};
-
-/**  Where to open a file. */
-export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 
-/**  The user's FreeCAD, for CAD files. */
-"freecad";
 
 /**  Whether the editor may save a file, as the write path would decide it. */
 export type FileAccess = 

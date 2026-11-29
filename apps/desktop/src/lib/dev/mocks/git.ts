@@ -1790,7 +1790,7 @@ class MockGit {
         return ok<ConflictView>(this.files.conflict(path, current, incoming));
       },
       gitBlame: async (id, path, rev) => {
-        await wait(40);
+        await wait(this.#world.flags.has('git-blame-slow') ? 3_000 : 40);
         const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         const c = repo.content;
@@ -1987,6 +1987,7 @@ export const git: MockArea = {
     'git-running': 'operations go on until they are cancelled',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
+    'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
     'git-big': '20 000 commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',

@@ -1,5 +1,8 @@
-// Blame in the editor: a gutter left of the numbers with who wrote each line, the author's first
-// word and the age on the first line of each run of one commit. Each mark sits at the start of its
+// Blame in the editor: a gutter left of the numbers with who wrote each line. Every committed line
+// has a bar as strong as its change is new (git/blame.ts `heatOf`); the author's first word and the
+// age stand on the first line of each run of one commit, and a gap parts one run's bar from the
+// next. The column is as wide from the start as with git's answer, and until that answer each line
+// holds a placeholder, so the text never moves when it comes. Each mark sits at the start of its
 // line and follows the edits; a line whose text is no longer what git blamed says nothing, as one
 // that is not committed. Its card and the way to the commit are the host's
 // (components/file/FileBlame.svelte): the pointer over a mark, a click on one, and the keys' way
@@ -18,9 +21,18 @@ import {
   type Extension,
 } from '@codemirror/state';
 import { EditorView, gutter, GutterMarker } from '@codemirror/view';
+import { shortAge } from '$lib/age';
 import type { BlameCommit } from '$lib/git/api';
-import { whoOf } from '$lib/git/blame';
+import { HEAT_SHARES, heatOf, nameOf } from '$lib/git/blame';
 import { EDGE_PX } from './theme';
+
+/** The column's width, told or not: room for "Sam 12 min"; a longer name ends in "…". */
+export const BLAME_PX = 120;
+/** The bar at the column's end, and the room between it and the words. */
+const BAR_PX = 3;
+const BAR_GAP_PX = 6;
+/** The lengths of the placeholders' lines, one line after another. */
+const BONES = [64, 52, 60, 72, 48, 66, 58];
 
 /** Blame's extensions, in a compartment of the registry (setup.ts): empty while the tab is in Edit. */
 export const blameSlot = new Compartment();
@@ -67,26 +79,14 @@ interface Blamed {
   marks: RangeSet<LineMark>;
   /** What the ages are counted to. */
   now: number;
-  /** The longest "who", which the gutter is as wide as. */
-  widest: string;
+  /** Git has answered, with lines or without: until then each line holds a placeholder. */
+  told: boolean;
 }
 
-const NONE: Blamed = { marks: RangeSet.empty, now: 0, widest: '' };
+const NONE: Blamed = { marks: RangeSet.empty, now: 0, told: false };
 
 const setLines = StateEffect.define<{ lines: readonly BlamedLine[]; now: number }>();
 const setNow = StateEffect.define<number>();
-
-function widestOf(marks: RangeSet<LineMark>, now: number): string {
-  let widest = '';
-  const seen = new Set<string>();
-  for (let it = marks.iter(); it.value; it.next()) {
-    if (seen.has(it.value.commit.id)) continue;
-    seen.add(it.value.commit.id);
-    const who = whoOf(it.value.commit, now);
-    if (who.length > widest.length) widest = who;
-  }
-  return widest;
-}
 
 const blamed = StateField.define<Blamed>({
   create: () => NONE,
@@ -99,10 +99,8 @@ const blamed = StateField.define<Blamed>({
         for (const l of e.value.lines)
           if (l.line >= 1 && l.line <= doc.lines)
             ranges.push(new LineMark(l.commit, l.text).range(doc.line(l.line).from));
-        const marks = RangeSet.of(ranges, true);
-        next = { marks, now: e.value.now, widest: widestOf(marks, e.value.now) };
-      } else if (e.is(setNow) && e.value !== next.now)
-        next = { ...next, now: e.value, widest: widestOf(next.marks, e.value) };
+        next = { marks: RangeSet.of(ranges, true), now: e.value.now, told: true };
+      } else if (e.is(setNow) && e.value !== next.now) next = { ...next, now: e.value };
     }
     return next;
   },
@@ -120,47 +118,139 @@ function commitAt(state: EditorState, value: Blamed, from: number): BlameCommit 
   return found;
 }
 
-/** A line's mark: "who" on the first line of a run, an empty one under it. */
+/** The words on the first line of a run: who and how long ago. */
+interface Words {
+  name: string;
+  age: string;
+}
+
+/** A line's mark: its bar, and on the first line of a run who and how long ago. */
 class Who extends GutterMarker {
   constructor(
-    readonly commit: BlameCommit | null,
-    readonly label: string,
-    readonly hooks: BlameHooks | null,
+    readonly commit: BlameCommit,
+    /** The commit's `heatOf`. */
+    readonly heat: number,
+    readonly words: Words | null,
+    /** The first line of a run right under another's bar: its own starts lower. */
+    readonly parted: boolean,
+    readonly hooks: BlameHooks,
   ) {
     super();
   }
 
   override eq(other: GutterMarker): boolean {
-    return other instanceof Who && other.commit?.id === this.commit?.id && other.label === this.label;
+    return (
+      other instanceof Who &&
+      other.commit.id === this.commit.id &&
+      other.heat === this.heat &&
+      other.parted === this.parted &&
+      other.words?.name === this.words?.name &&
+      other.words?.age === this.words?.age
+    );
+  }
+
+  override toDOM(): Node {
+    const { commit, hooks, words } = this;
+    const el = document.createElement('span');
+    el.className = 'cm-blameMark';
+    el.dataset.gitBlameWho = commit.id;
+    el.dataset.heat = String(this.heat);
+    if (this.parted) el.dataset.parted = '';
+    if (words) {
+      const name = document.createElement('span');
+      name.className = 'cm-blameName';
+      name.textContent = words.name;
+      const age = document.createElement('span');
+      age.className = 'cm-blameAge';
+      age.textContent = words.age;
+      // A space between two flex items is not drawn; it is there for what reads the text.
+      el.append(name, ' ', age);
+    }
+    el.append(bar());
+    el.addEventListener('pointerenter', () => hooks.enter(commit, el));
+    el.addEventListener('pointerleave', () => hooks.leave());
+    el.addEventListener('mousedown', (event) => event.preventDefault());
+    el.addEventListener('click', () => hooks.open(commit, el));
+    return el;
+  }
+}
+
+/** A line's place while git has not answered: a line of words to come and a grey bar. */
+class Wait extends GutterMarker {
+  constructor(readonly width: number) {
+    super();
+  }
+
+  override eq(other: GutterMarker): boolean {
+    return other instanceof Wait && other.width === this.width;
   }
 
   override toDOM(): Node {
     const el = document.createElement('span');
-    el.className = 'cm-blameWho';
-    el.textContent = this.label;
-    const { commit, hooks } = this;
-    if (commit && hooks) {
-      el.dataset.gitBlameWho = commit.id;
-      el.addEventListener('pointerenter', () => hooks.enter(commit, el));
-      el.addEventListener('pointerleave', () => hooks.leave());
-      el.addEventListener('mousedown', (event) => event.preventDefault());
-      el.addEventListener('click', () => hooks.open(commit, el));
-    }
+    el.className = 'cm-blameMark cm-blameWait';
+    el.dataset.gitBlameWait = '';
+    const bone = document.createElement('span');
+    bone.className = 'cm-blameBone';
+    bone.style.width = `${this.width}px`;
+    el.append(bone, bar());
     return el;
   }
+}
+
+function bar(): HTMLElement {
+  const el = document.createElement('i');
+  el.className = 'cm-blameBar';
+  return el;
 }
 
 const theme = EditorView.theme({
   // Left of everything, with the edge (where lint marks stand) between it and the numbers.
   '.cm-blameGutter': {
     order: '-2',
+    width: `${BLAME_PX}px`,
     marginRight: `${EDGE_PX}px`,
     fontFamily: 'var(--font-sans)',
     fontSize: 'var(--fs-label)',
   },
   '.cm-blameGutter .cm-gutterElement': { padding: '0', whiteSpace: 'nowrap' },
-  '.cm-blameWho': { display: 'block', height: '100%', color: 'var(--fg-faint)', cursor: 'pointer' },
-  '.cm-blameWho:hover': { color: 'var(--fg)' },
+  '.cm-blameMark': {
+    position: 'relative',
+    display: 'flex',
+    gap: '6px',
+    height: '100%',
+    paddingRight: `${BAR_PX + BAR_GAP_PX}px`,
+    overflow: 'hidden',
+    cursor: 'pointer',
+  },
+  '.cm-blameName': { minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--fg-muted)' },
+  '.cm-blameAge': { flexShrink: '0', color: 'var(--fg-faint)' },
+  '.cm-blameMark:hover .cm-blameName, .cm-blameMark:hover .cm-blameAge': { color: 'var(--fg)' },
+  '.cm-blameBar': { position: 'absolute', top: '0', right: '0', bottom: '0', width: `${BAR_PX}px` },
+  '.cm-blameMark[data-parted] .cm-blameBar': { top: '2px' },
+  ...Object.fromEntries(
+    HEAT_SHARES.map((share, step) => [
+      `.cm-blameMark[data-heat="${step}"] .cm-blameBar`,
+      { backgroundColor: `color-mix(in srgb, var(--blame-heat) ${share}%, var(--line))` },
+    ]),
+  ),
+  '.cm-blameWait': { cursor: 'default' },
+  '.cm-blameWait .cm-blameBar': { backgroundColor: 'var(--selected)' },
+  // Skeleton's look (components/ui/Skeleton.svelte), in the middle of the line's first row.
+  '.cm-blameBone': {
+    flexShrink: '0',
+    height: '12px',
+    marginTop: 'calc((var(--lh-code) - 12px) / 2)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--selected)',
+    animation: 'cm-blame-breathe 1.6s ease-in-out infinite',
+  },
+  '@keyframes cm-blame-breathe': { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.5' } },
+  '@media (prefers-reduced-motion: reduce)': { '.cm-blameBone': { animation: 'none' } },
+  // Without the theme's colours the runs are still seen apart.
+  '@media (forced-colors: active)': {
+    '.cm-blameBar, .cm-blameBone': { forcedColorAdjust: 'none', backgroundColor: 'CanvasText' },
+    '.cm-blameWait .cm-blameBar': { backgroundColor: 'GrayText' },
+  },
 });
 
 /** The gutter, with what the host does with its marks. */
@@ -175,17 +265,18 @@ export function blameGutter(hooks: BlameHooks): Extension {
         lineMarker(view, line) {
           const value = view.state.field(blamed, false);
           if (!value) return null;
+          if (!value.told) {
+            const n = view.state.doc.lineAt(line.from).number;
+            return new Wait(BONES[(n - 1) % BONES.length] ?? 0);
+          }
           const commit = commitAt(view.state, value, line.from);
           if (!commit) return null;
           const above = line.from > 0 ? commitAt(view.state, value, line.from - 1) : null;
-          return new Who(commit, above?.id === commit.id ? '' : whoOf(commit, value.now), hooks);
+          const first = above?.id !== commit.id;
+          const words = first ? { name: nameOf(commit), age: shortAge(commit.time, value.now) } : null;
+          return new Who(commit, heatOf(commit.time, value.now), words, first && above !== null, hooks);
         },
         lineMarkerChange: (u) => u.startState.field(blamed, false) !== u.state.field(blamed, false),
-        initialSpacer: (view) => new Who(null, view.state.field(blamed, false)?.widest ?? '', null),
-        updateSpacer: (spacer, u) => {
-          const widest = u.state.field(blamed, false)?.widest ?? '';
-          return spacer instanceof Who && spacer.label === widest ? spacer : new Who(null, widest, null);
-        },
       }),
     ),
   ];

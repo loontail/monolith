@@ -113,8 +113,6 @@ describe('a file’s Blame whose code could not be loaded', () => {
       fsOpenText: async () => answer(openedTextBody({ text: 'one\n', meta, version, access: 'writable' })),
       watchRoot: async () => 1,
       wsUnwatch: async () => answer(null),
-      externalApps: async () => answer([]),
-      defaultAppAllowed: async (names) => answer(names.map(() => true)),
     } as WorkspaceApi);
     // No repository holds it: Blame says so over the text once its code is there.
     useGitApi(

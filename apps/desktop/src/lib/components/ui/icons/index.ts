@@ -1,7 +1,9 @@
 // Every icon of the app: lucide's under their lucide
 // names, and our own where lucide has no equal. Nothing else imports lucide; what is not imported
 // from here is not in the build. Every one is drawn at a size of ICON_SIZES with the same 1.25 px
-// line, whatever its size (styles/theme.css), and one concept has one icon wherever it shows.
+// line, whatever its size (styles/theme.css), and one concept has one icon wherever it shows. The
+// window's caption glyphs and the toggles of its parts beside them (CaptionIcon) draw the system's
+// 1 px line instead, at the size of their box: 10 px, the toggles 16.
 
 export { default as RawIcon } from './RawIcon.svelte';
 export type { IconProps } from './types';
@@ -26,6 +28,7 @@ export { default as Sliders } from './Sliders.svelte';
 export { default as SplitView } from './SplitView.svelte';
 export { default as Stash } from './Stash.svelte';
 export { default as Stop } from './Stop.svelte';
+export { default as WindowClose } from './WindowClose.svelte';
 export { default as WindowMax } from './WindowMax.svelte';
 export { default as WindowMin } from './WindowMin.svelte';
 export { default as WindowRestore } from './WindowRestore.svelte';

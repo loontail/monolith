@@ -29,9 +29,11 @@ const TITLE = {
   'title-bar': { w: 1180, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
-  'window-control': { w: 44, h: 44 },
-  // Every tab, the head and the documents alike.
+  'window-control': { w: 46, h: 44 },
+  // Every tab, the head and the documents alike. The head is a square of 34, New chat's with its
+  // close mark wider (`tabs-heads`).
   tab: { h: 30, radius: 6 },
+  'tab-head': { h: 30, radius: 6 },
   'tab-plus': { w: 37, h: 30, radius: 6 },
 };
 const WINDOW = { ...TITLE, ...SIDE_BAR };
@@ -124,13 +126,23 @@ const cost = (page, selector, back) =>
     [selector, back],
   );
 
-/** Opens each chat, checks that its head's ring and avatar share one centre, and takes the head. */
+/**
+ * Opens each chat, checks that its head is a square whose ring and avatar share one centre, in the
+ * colour of the chat's tile, and takes the head.
+ */
 async function heads(page, out, ids) {
   for (const id of ids) {
     await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
     await pause(page, 700);
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
+    same(`${id}: a square`, Math.round((await box(page, '[data-tab-head]')).width), 34);
+    // One chat, one colour: the tile's status and the ring are the same.
+    same(
+      `${id}: as its tile`,
+      await page.locator('[data-tab-head] [data-ring]').getAttribute('data-ring'),
+      await page.locator(`[data-chat-row="${id}"] [data-chat-status]`).getAttribute('data-chat-status'),
+    );
     const ring = await page.locator('[data-tab-head] [data-ring]').evaluate((el) => {
       // To a hundredth of a pixel: a turning ring measures a hair off.
       const round = (n) => Math.round(n * 100) / 100;
@@ -270,8 +282,9 @@ export const scenes = {
     );
   }),
   // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
-  // double click on the name), a chat's title on its tile and on its tab. The text itself takes the
-  // caret at its end, nothing selected; Esc and Enter give the keys back to what started it.
+  // double click on the name), a chat's title on its tile and, by F2 on its head, in its header. The
+  // text itself takes the caret at its end, nothing selected; Esc and Enter give the keys back to
+  // what started it.
   'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
     const caret = (selector) =>
@@ -320,15 +333,18 @@ export const scenes = {
     await pause(page, 500);
     same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title} 2`);
     same('Enter gives the keys back', await focus(page), `row chat:${id}`);
-    // The chat's tab.
+    // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
     await head.dblclick();
     await pause(page, 300);
-    same('its tab', await caret('[data-tab-strip] [data-chat-title-field]'), end(named));
-    await shot('side-rename-tab');
+    same('no field on the head', await page.locator('[data-chat-title-field]').count(), 0);
+    await head.focus();
+    await press(page, 'F2');
+    await pause(page, 300);
+    same('F2 on the head', await caret('[data-chat-title] input'), end(named));
+    await shot('side-rename-header');
     await press(page, 'Escape');
-    same('Esc on the tab', await focus(page), 'tab chat');
   }),
   // The icon of a project: its dialog from the switcher's menu, and from a row's.
   'side-look': mock('ref,open:done', async (page) => {
@@ -507,11 +523,53 @@ export const scenes = {
     await heads(page, out, ['sketch', 'working', 'decide', 'done']);
     await page.locator('[data-side-row="new"]').click();
     await pause(page, 700);
+    // New chat's pen where a square has it, then its close mark back to the chat.
+    const head = await box(page, '[data-tab-head]');
+    same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
+    same('its pen and its close mark', Math.round(head.width), 54);
+    const pen = await box(page, '[data-tab-head] svg');
+    same('the pen where a square has it', Math.round(pen.x - head.x), 9);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
       animations: 'disabled',
     });
   }),
+  // The head is only a mark: with the side bar open, a chat on screen and the project's documents
+  // after it; folded, a document in front and the pointer on the head, its tooltip names the chat
+  // and says what it does.
+  'tabs-head': checked(
+    'tabs-head',
+    'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/lifecycle.rs+file=atlas/Cargo.toml',
+    async (page, { shot }) => {
+      await pause(page, 900);
+      await page.locator('[data-tab-head]').click();
+      await pause(page, 500);
+      same('the chat on screen', await activeTab(page), 'chat');
+      same('a square', Math.round((await box(page, '[data-tab-head]')).width), 34);
+      same(
+        'its ring',
+        await page.locator('[data-tab-head] [data-ring]').getAttribute('data-ring'),
+        'working',
+      );
+      same('no name on it', await page.locator('[data-tab-head] [data-tab-name]').count(), 0);
+      await shot('tabs-head-open');
+      await page.locator('[data-side-toggle]').first().click();
+      await page.locator('[data-tab-kind="file"]').last().click();
+      await pause(page, 400);
+      same('folded', await page.locator('[data-side-bar]').count(), 0);
+      const toggle = await box(page, 'header [data-side-toggle]');
+      const head = await box(page, '[data-tab-head]');
+      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 14);
+      await page.locator('[data-tab-head]').hover();
+      await pause(page, 700);
+      same(
+        'its tooltip',
+        await page.locator('[role="tooltip"]').innerText(),
+        'Map the session runtime\nWorking',
+      );
+      await shot('tabs-head-folded-tip');
+    },
+  ),
   'tabs-heads-failed': checked('tabs-heads-failed', 'sidebar-states,open:m5', async (page, { out }) => {
     await pause(page, 900);
     await heads(page, out, ['m5']);

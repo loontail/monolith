@@ -35,7 +35,7 @@
   import { modelLoadLimit } from '$lib/viewers/model';
   import { formatLength, formatSize, shortNumber, UNITS, type Unit } from '$lib/viewers/units';
   import { workspace } from '$lib/workspace';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import BarGap from './BarGap.svelte';
   import { allowLarge, isAllowed, keepUnit, keptUnit } from './modelState';
   import type { ViewerProps } from './types';
@@ -209,11 +209,8 @@
     dark: 'model3d.backgroundDark',
   } as const;
 
-  /** The one thing to do where the model is not drawn: its own app. */
-  let away = $derived({
-    label: t('file.do.openDefault'),
-    onclick: () => void openWith(root, target.path, 'default'),
-  });
+  /** The one thing to do where the model is not drawn: Explorer. */
+  let away = $derived({ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) });
 
   let notes = $derived.by(() => {
     const out: { id: string; text: string }[] = [];
