@@ -27,7 +27,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Command, ModelBackground, ModelUp, Theme } from '../../src/lib/viewers/protocol';
 import type { Loaded } from './load';
 import { Orbit } from './orbit';
-import { Pacer } from './pacer';
+import { Pacer, pixelRatio } from './pacer';
 import type { ModelViewState } from './wire';
 
 const FOV = 40;
@@ -35,7 +35,6 @@ const COLORS: Readonly<Record<'light' | 'dark', { back: number; grid: number; ma
   dark: { back: 0x000000, grid: 0x232323, main: 0x3a3a3a },
   light: { back: 0xeef0f2, grid: 0xd0d6db, main: 0xadb6bf },
 };
-const MAX_DPR = 2;
 /** A view that has not moved for this long rests. */
 const STILL_MS = 400;
 
@@ -154,7 +153,7 @@ export class Viewer {
   resize(width: number, height: number, dpr: number): void {
     this.#width = Math.max(1, Math.round(width));
     this.#height = Math.max(1, Math.round(height));
-    this.#dpr = Math.min(MAX_DPR, Math.max(0.5, dpr));
+    this.#dpr = pixelRatio(dpr);
     this.#camera.aspect = this.#width / this.#height;
     this.#orbit.apply(this.#camera);
     this.invalidate();
@@ -319,17 +318,20 @@ export class Viewer {
   #schedule(): void {
     if (this.#scheduled || this.#over || !this.#live) return;
     this.#scheduled = true;
+    const onFrame = this.#shown && !this.#fence;
     const run = () => {
       this.#scheduled = false;
-      this.#frame();
+      this.#frame(onFrame);
     };
     // Until the model shows, a timer: a frame whose tab is hidden gets no animation frames,
-    // and the model must still get ready.
-    if (this.#shown) requestAnimationFrame(run);
-    else setTimeout(run, 4);
+    // and the model must still get ready. A frame on the card is waited for by a short timer
+    // too: polled once per animation frame, its time would be a whole number of the screen's
+    // refreshes (17 ms at 60 Hz), and the pacer would read a quick frame as a slow one.
+    if (onFrame) requestAnimationFrame(run);
+    else setTimeout(run, this.#fence ? 2 : 4);
   }
 
-  #frame(): void {
+  #frame(onFrame: boolean): void {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (this.#over || this.#lost !== null || gl.isContextLost()) return;
     if (this.#fence) {
@@ -363,8 +365,13 @@ export class Viewer {
       }
     }
     if (!this.#dirty) return;
+    if (this.#shown && !onFrame) {
+      // A shown model draws on the screen's frames, not as fast as the card answers.
+      this.#schedule();
+      return;
+    }
     this.#dirty = false;
-    const ratio = this.#dpr * this.#pacer.scale;
+    const ratio = this.#pacer.ratio(this.#dpr);
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.#width, this.#height, false);
     this.renderer.render(this.#scene, this.#camera);

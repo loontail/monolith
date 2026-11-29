@@ -12,7 +12,7 @@ import { dataUri, imageInfo } from './images';
 import { Zip, resetInflateBudget, unzlibSync } from './inflate';
 import { INFLATE_ONE_MAX, ModelError, TEXTURE_SIDE_MAX, openLimitMs } from './limits';
 import { Orbit } from './orbit';
-import { FIRST_SIDE, FRAME_MAX_MS, Pacer, REFUSE_MS } from './pacer';
+import { FIRST_SIDE, FRAME_MAX_MS, MAX_DPR, Pacer, REFUSE_MS, pixelRatio } from './pacer';
 import { Siblings, reference } from './refs';
 import { formatOf } from './sniff';
 import { refuse } from './textures';
@@ -289,6 +289,36 @@ describe('the pace of frames', () => {
     expect(small).toBeLessThan(0.5);
     for (let i = 0; i < 20; i++) p.measured(5, false);
     expect(p.scale).toBe(1);
+  });
+
+  it('a view at rest reaches full size though each frame waits for the card', () => {
+    // Every frame takes 70 ms whatever its size: four refreshes of a 60 Hz screen.
+    const { p } = run(0, 70);
+    for (let i = 0; i < 20 && p.scale < 1; i++) p.measured(70, false);
+    expect(p.scale).toBe(1);
+  });
+
+  it('a view at rest grows only while the next frame stays under the limit', () => {
+    const { p } = run(1e-3, 1);
+    for (let i = 0; i < 40; i++) {
+      const ms = 1 + 1e-3 * 1600 * 900 * p.scale ** 2;
+      expect(ms).toBeLessThanOrEqual(FRAME_MAX_MS * 1.01);
+      p.measured(ms, false);
+    }
+    expect(p.scale).toBeLessThan(1);
+    expect(p.scale).toBeGreaterThan(0.25);
+  });
+
+  it('a full-size frame is CSS size times the device pixel ratio', () => {
+    const p = new Pacer();
+    p.restart(1, 1);
+    expect(p.scale).toBe(1);
+    expect(p.ratio(1)).toBe(1);
+    expect(p.ratio(1.25)).toBe(1.25);
+    expect(p.ratio(1.5)).toBe(1.5);
+    expect(p.ratio(3)).toBe(MAX_DPR);
+    expect(pixelRatio(0)).toBe(1);
+    expect(pixelRatio(Number.NaN)).toBe(1);
   });
 
   it('a file’s time to open grows with it, to a limit', () => {
