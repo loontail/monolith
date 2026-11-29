@@ -187,6 +187,8 @@ describe('several commits', () => {
     );
     $('[data-git-several] [data-file-row] button').click();
     await settle();
-    expect(repo.centre?.source.kind).toBe('commit');
+    // Read anew: the narrowing of `repo.centre = null` above does not know the click set it.
+    const centre = () => repo.centre;
+    expect(centre()?.source.kind).toBe('commit');
   });
 });
