@@ -469,6 +469,11 @@ export class SessionsStore {
     return this.options.loadProfileModels(profileId);
   }
 
+  /** The model menu of an account without a known catalog, opened by the user: its CLI names it. */
+  checkProfileModels(profileId: ProfileId): Promise<void> {
+    return this.options.checkProfileModels(profileId);
+  }
+
   catalog(session: LiveSession | undefined, profileId: ProfileId | null): ModelInfo[] {
     return this.options.catalog(session, profileId);
   }

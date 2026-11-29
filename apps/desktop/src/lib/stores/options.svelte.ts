@@ -230,6 +230,26 @@ export class OptionsStore implements SessionPart {
       this.profileModels.set(profileId, result.data);
   }
 
+  /**
+   * The user opened the model menu of an account whose catalog is not known (no chat of it has run:
+   * an account just linked, or the one a chat moved to), or pressed its Try again: the account's
+   * CLI names its catalog from a process of its own (`profile_models_check`), which ends with it.
+   * Called from the user's click only.
+   */
+  async checkProfileModels(profileId: ProfileId): Promise<void> {
+    if (!this.#ctx.rt().available || this.#catalogs.get(profileId) === 'loading') return;
+    this.#catalogs.set(profileId, 'loading');
+    const result = await call(() => this.#ctx.rt().profiles.checkModels(profileId));
+    if (result.status === 'error') {
+      this.#catalogs.set(profileId, result.error);
+      return;
+    }
+    this.#catalogs.delete(profileId);
+    // An empty answer leaves the catalog a chat of the account told meanwhile.
+    if (result.data.length > 0 || !this.profileModels.has(profileId))
+      this.profileModels.set(profileId, result.data);
+  }
+
   /** The account's catalog is being read, or why it could not be; null: neither. */
   catalogState(profileId: ProfileId): 'loading' | CommandError | null {
     return this.#catalogs.get(profileId) ?? null;

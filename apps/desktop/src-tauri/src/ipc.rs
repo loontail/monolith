@@ -242,6 +242,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::options::session_apply_settings,
             crate::sessions::options::session_remove_folder,
             crate::sessions::options::profile_models,
+            crate::sessions::options::profile_models_check,
             crate::sessions::options::session_options,
             crate::sessions::chat_rename,
             crate::sessions::interactions::interactions_open,

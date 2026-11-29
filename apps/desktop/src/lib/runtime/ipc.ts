@@ -365,6 +365,11 @@ export const ipcRuntime: Runtime = {
         () => commands.profileModels(profileId),
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
+    checkModels: (profileId) =>
+      map(
+        () => commands.profileModelsCheck(profileId),
+        (catalog) => modelsOf(catalog.models as unknown as Value),
+      ),
     projectAccounts: () => run(() => commands.projectAccounts()),
     continueSet: (profileId, targetId, on) => run(() => commands.accountContinueSet(profileId, targetId, on)),
     onChanged: (handler) =>

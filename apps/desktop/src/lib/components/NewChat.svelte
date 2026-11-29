@@ -114,7 +114,8 @@
   let profileId = $derived(profile?.id ?? null);
   let catalog = $derived(profileId ? (sessions.profileModels.get(profileId) ?? []) : []);
   let catalogState = $derived(profileId ? sessions.options.catalogState(profileId) : null);
-  // The account's catalog, read once when it is chosen; again only on Try again.
+  // The account's kept catalog, read once when it is chosen; without one, the menu's open asks the
+  // account's CLI, as Try again does.
   $effect(() => {
     const id = profileId;
     if (id) untrack(() => void sessions.loadProfileModels(id));
@@ -398,7 +399,8 @@
             home.pickEffort(options.effort, ultracode);
             remember();
           }}
-          onretry={() => profile && void sessions.loadProfileModels(profile.id)}
+          onretry={() => profile && void sessions.checkProfileModels(profile.id)}
+          onload={() => profile && void sessions.checkProfileModels(profile.id)}
         />
         <PermissionMenu
           {mode}

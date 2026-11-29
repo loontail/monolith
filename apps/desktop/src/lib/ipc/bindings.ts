@@ -282,6 +282,15 @@ export const commands = {
 	 */
 	profileModels: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models", { profileId }, options)),
 	/**
+	 *  The model menu opened for an account whose catalog is not kept yet (no chat of it has run: an
+	 *  account just linked, or the one a chat moved to): its catalog from a process of its own that
+	 *  answers `initialize` and ends (`ClaudeAdapter::models_probe`), kept as a chat's start keeps it.
+	 *  A kept catalog is returned as it is; nothing starts then. The user's click (the menu's open, or
+	 *  its Try again); refused as a launch is: `notSignedIn`, `signInRunning`, `profileRemoved`,
+	 *  `profileBusy`, `profileCap`, `trustRequired`, `policyVersionBlocked`.
+	 */
+	profileModelsCheck: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models_check", { profileId }, options)),
+	/**
 	 *  The chat's stored options: the chips show them when the chat opens, before its
 	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
 	 */

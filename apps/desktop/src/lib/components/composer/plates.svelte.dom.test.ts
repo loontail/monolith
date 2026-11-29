@@ -95,6 +95,25 @@ const KEYED_CURRENT = '[&[aria-checked=true][data-highlighted]:focus-visible]:ve
 afterEach(cleanup);
 
 describe('the model plate', () => {
+  it('opened without a catalog, asks for one, once per open, and not while it loads or failed', async () => {
+    const load = vi.fn();
+    const { props } = mount({ catalog: [], model: null, onload: load });
+    await click('[data-chip="model"]');
+    expect(load).toHaveBeenCalledTimes(1);
+    await press('Escape');
+    // With a catalog nothing is asked.
+    props.catalog = [OPUS, HAIKU];
+    await settle();
+    await click('[data-chip="model"]');
+    expect(load).toHaveBeenCalledTimes(1);
+    await press('Escape');
+    await cleanup();
+    const quiet = vi.fn();
+    mount({ catalog: [], model: null, loading: true, onload: quiet });
+    await click('[data-chip="model"]');
+    expect(quiet).not.toHaveBeenCalled();
+  });
+
   it('says the model and its level, and opens the models with the effort under them', async () => {
     mount();
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Opus 5.5 · Medium');

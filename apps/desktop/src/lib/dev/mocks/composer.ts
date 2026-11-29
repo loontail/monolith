@@ -110,14 +110,35 @@ export const composer: MockArea = {
       };
   },
   runtime: (world) => {
+    /** Accounts whose catalog a models probe named in this run. */
+    const checked = new Set<string>();
+    const signedIn = (profileId: string) => world.viewOf(profileId)?.signIn === 'signedIn';
+    // As the runtime keeps it: from the start of a chat of the account, or a probe; none before
+    // (an account just linked, one no chat ran in).
     const catalogFor = (profileId: string): ModelInfo[] =>
-      world.flags.has('no-catalog') || world.viewOf(profileId)?.signIn !== 'signedIn' ? [] : MOCK_MODELS;
+      world.flags.has('no-catalog') ||
+      !signedIn(profileId) ||
+      !(checked.has(profileId) || world.chats.some((c) => c.profileId === profileId))
+        ? []
+        : MOCK_MODELS;
     const pace = () => wait(world.flags.has('slow-options') ? 6000 : 150);
     return {
       profiles: {
         models: async (profileId) => {
           await wait(80);
           return ok(catalogFor(profileId));
+        },
+        // A kept catalog as it is; else a process of the account's own names it (a launch's
+        // refusals, or none named).
+        checkModels: async (profileId) => {
+          const kept = catalogFor(profileId);
+          if (kept.length > 0) return ok(kept);
+          await wait(world.flags.has('slow-options') ? 6000 : 1200);
+          if (!signedIn(profileId))
+            return fail('notSignedIn', 'the profile is not signed in; sign in first');
+          if (world.flags.has('no-catalog')) return fail('refused', 'Claude Code did not name its models');
+          checked.add(profileId);
+          return ok(MOCK_MODELS);
         },
       },
       sessions: {

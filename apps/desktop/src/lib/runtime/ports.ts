@@ -189,6 +189,12 @@ export interface ProfilePort {
    * read; empty before any chat of the profile ran).
    */
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
+  /**
+   * -> `profile_models_check(profileId)`: the user opened the model menu of an account whose
+   * catalog is not kept yet: a process of the account's own answers `initialize` with it and ends.
+   * A kept catalog comes as it is.
+   */
+  checkModels(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
   /** -> `project_accounts()`: the account the last chat of each project started under. A read. */
   projectAccounts(): Promise<Result<Partial<Record<ProjectId, ProfileId>>>>;
   /**

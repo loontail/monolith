@@ -367,3 +367,26 @@ async fn a_usage_probe_asks_once_and_ends() {
     assert_eq!(error_code(&err), Some("notSignedIn"));
     assert_eq!(h.chat_starts().len(), 1, "nothing started");
 }
+
+/// The model menu of an account no chat of which reported its catalog: a process of its own in
+/// the account's folder answers `initialize` with the catalog and ends; no message is written.
+/// Signed out, it is refused before anything starts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_models_probe_reads_the_catalog_and_ends() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let models = h.adapter.models_probe(&click(), &profile).await.unwrap();
+    assert!(models.iter().any(|m| m["value"] == "default"), "{models:?}");
+    assert!(models.iter().all(|m| m["supportedEffortLevels"].is_array()), "cleaned as a chat's are");
+    assert_eq!(user_lines(&h), 0, "no message, no model call");
+    let start = h.chat_starts().pop().unwrap();
+    let cwd = start["cwd"].as_str().unwrap().to_lowercase();
+    let root = h.paths.profile_root(&profile.id).display().to_string().to_lowercase();
+    assert!(cwd.contains(&root), "{cwd} is the account's own folder");
+    assert_eq!(h.adapter.locks().running(&profile.id), 0, "it ended");
+
+    let out = h.with_options(Options::default().knob("FAKE_CLAUDE_AUTH", "none"));
+    let err = out.models_probe(&click(), &profile).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("notSignedIn"));
+    assert_eq!(h.chat_starts().len(), 1, "nothing started");
+}

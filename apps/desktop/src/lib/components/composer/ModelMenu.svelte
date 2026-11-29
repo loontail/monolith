@@ -10,7 +10,8 @@
   // its way the other models, the effort and Ultracode wait, faded, and say so. Only the models
   // scroll: what is under them stays in view. The plate writes no level for Default: "Opus 5.5"
   // alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
-  // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list. A
+  // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list;
+  // opened before any chat of the account named it, the menu asks for it (`onload`) and loads. A
   // pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies
   // with the next message leaves a dot.
   //
@@ -59,6 +60,7 @@
     onpickEffort,
     onpickUltracode,
     onretry,
+    onload,
   }: {
     /** The account's catalog as its CLI last reported it. */
     catalog: readonly ModelInfo[];
@@ -96,6 +98,8 @@
     /** Ultracode on or off, the level unchanged; without it the menu has no Ultracode. */
     onpickUltracode?: (on: boolean) => void;
     onretry: () => void;
+    /** No catalog is known (no chat of the account ran): the user's open of the menu asks for it. */
+    onload?: () => void;
   } = $props();
 
   const t = i18n.t;
@@ -129,6 +133,12 @@
   let value = $derived(picked?.value ?? (model === null && rows.length === 0 ? DEFAULT_ROW : (known ?? '')));
   /** The catalog is not there yet, or could not be read: the menu says that alone. */
   let unlisted = $derived(rows.length === 0 && (loading || failed !== null));
+
+  /** The menu opens or closes; opened without a catalog, it asks the account's CLI for one. */
+  function toggled(next: boolean): void {
+    open = next;
+    if (next && rows.length === 0 && !loading && failed === null) onload?.();
+  }
 
   function pick(next: string): void {
     if (onpick(next === DEFAULT_ROW || next === fallback?.value ? null : next) === true) open = false;
@@ -267,7 +277,7 @@
   </Menu.Picks>
 {/snippet}
 
-<Menu.Root kind="pick" bind:open>
+<Menu.Root kind="pick" bind:open={() => open, toggled}>
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
       <Tip text={tip}>

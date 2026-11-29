@@ -75,7 +75,11 @@ function runtime(
     ...notConnected,
     available: true,
     replayMarker: true,
-    profiles: { ...notConnected.profiles, models: vi.fn(async () => ok([model('fable')])) },
+    profiles: {
+      ...notConnected.profiles,
+      models: vi.fn(async () => ok([model('fable')])),
+      checkModels: vi.fn(async () => ok([model('opus'), model('haiku')])),
+    },
     sessions: {
       ...notConnected.sessions,
       attachEvents: vi.fn(async (_id, _after, onEvents) => {
@@ -255,5 +259,26 @@ describe('effort settings and the model catalog', () => {
     await store.loadProfileModels('a2');
     expect(store.profileModels.get('a2')?.map((m) => m.value)).toEqual(['fable']);
     expect(rt.profiles.models).toHaveBeenCalledWith('a2');
+  });
+
+  it('asks the account’s CLI for a catalog none of its chats told, on the user’s open of the menu', async () => {
+    const { rt } = runtime(async () => ok(false));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    const asked = store.checkProfileModels('a3');
+    expect(store.options.catalogState('a3')).toBe('loading');
+    // One at a time: a second open while it loads asks nothing more.
+    await store.checkProfileModels('a3');
+    await asked;
+    expect(rt.profiles.checkModels).toHaveBeenCalledTimes(1);
+    expect(store.profileModels.get('a3')?.map((m) => m.value)).toEqual(['opus', 'haiku']);
+    expect(store.options.catalogState('a3')).toBeNull();
+    // A refusal (signed out, the cap) is what the menu says, with Try again.
+    rt.profiles.checkModels = vi.fn(async () => ({
+      status: 'error' as const,
+      error: { kind: 'refused' as const, code: 'notSignedIn', message: 'sign in first' },
+    }));
+    await store.checkProfileModels('a4');
+    expect(store.options.catalogState('a4')).toMatchObject({ code: 'notSignedIn' });
+    expect(store.profileModels.has('a4')).toBe(false);
   });
 });
