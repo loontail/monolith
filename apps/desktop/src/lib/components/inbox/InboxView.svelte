@@ -3,7 +3,8 @@
   // every chat. "Needs you": one row per chat that waits, the longest wait first, saying what it
   // asks; a click opens the chat at its card (nothing is answered here). "Running": one
   // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
-  // work for it; a click opens the chat, or the chat with that agent in the Agents panel. "Stop all"
+  // work for it; a click opens the chat, or the chat with that agent in the Agents panel. Every chat's
+  // row ends with its account. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
   // groups always show. Rows are buttons: Up and Down move between them, Enter opens one.
   import { tick } from 'svelte';
@@ -270,7 +271,17 @@
             hasKids={row.agents.length > 0}
             onclick={() => ui.openChat(chatId, row.chat.session.projectId)}
             data-inbox-run={chatId}
-          />
+          >
+            {#snippet trailing()}
+              <AccountAvatar
+                letter={accountLetter(row.chat.profileLabel)}
+                color={row.chat.profileColor}
+                glyph={accounts.view(row.chat.session.profileId)?.glyph}
+                size={20}
+                label={row.chat.profileLabel}
+              />
+            {/snippet}
+          </ItemRow>
           {#if row.agents.length > 0}
             <KidList>
               {#each row.agents as node, i (node.key)}

@@ -42,6 +42,7 @@
   import { worktreeOf } from './actions';
   import { commandLabel, shownCommands, type Command } from './commands';
   import { chatTitle } from './registry';
+  import { TILE_STATUS } from './side';
   import { readAgain } from './start';
 
   /** `onopened`: a row brought this tab; the keyboard goes into it. */
@@ -262,8 +263,9 @@
 
 {#snippet state(chat: SessionListItem)}
   {@const mark = chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id))}
+  <!-- As on the chat's tile in the side bar. -->
   <span class="grid w-4 place-items-center">
-    <StateMark state={mark ?? 'none'} label={mark ? t(markName(mark, chat)) : undefined} />
+    <StateMark state={mark ? TILE_STATUS[mark] : 'none'} label={mark ? t(markName(mark, chat)) : undefined} />
   </span>
 {/snippet}
 

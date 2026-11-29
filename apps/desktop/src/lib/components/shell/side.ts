@@ -5,7 +5,6 @@
 
 import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
-import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ProjectId, ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
 
@@ -135,7 +134,7 @@ export type SideRow =
       readonly mark: ChatMark | null;
       /** It has a second line: why it needs the user or stopped, or (in the Inbox) its project. */
       readonly reason: boolean;
-      /** A row of the Inbox: its project's square stands at its end. */
+      /** A row of the Inbox: its project's square stands before its account. */
       readonly inbox: boolean;
     };
 
@@ -260,31 +259,19 @@ export function inboxCount(rows: readonly SideRow[]): { chats: number; projects:
 export const focusable = (row: SideRow): boolean =>
   row.kind === 'chat' || row.kind === 'missing' || row.kind === 'archived';
 
-// ---- Time ----
+// ---- The status of a tile ----
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
-const MONTH = 30.4375 * DAY;
-const YEAR = 365.25 * DAY;
-
-/** [up to this long, the length of its unit, its words]: days up to 13, weeks up to 8. */
-const AGES: readonly (readonly [until: number, unit: number, words: MessageKey])[] = [
-  [HOUR, MINUTE, 'shell.side.age.minutes'],
-  [DAY, HOUR, 'shell.side.age.hours'],
-  [14 * DAY, DAY, 'shell.side.age.days'],
-  [9 * WEEK, WEEK, 'shell.side.age.weeks'],
-  [24 * MONTH, MONTH, 'shell.side.age.months'],
-];
-
-/** How long ago a chat was used, as short as a tile has room for: "now", "4m", "3h", "2d", "1w". */
-export function tinyAge(at: number, now: number, t: (key: MessageKey, params?: Params) => string): string {
-  const ms = now - at;
-  if (!(ms >= MINUTE)) return t('shell.side.age.now');
-  const step = AGES.find(([until]) => ms < until);
-  return t(step?.[2] ?? 'shell.side.age.years', { n: Math.floor(ms / (step?.[1] ?? YEAR)) });
-}
+/**
+ * What a chat's tile draws at its start for its mark: a spinner while it works, amber for news for
+ * the user (it needs them, or has a result they have not read), red when it failed or a turn was
+ * cut; nothing at rest. The mark's own name goes with it, so "New result" is not read as "Needs you".
+ */
+export const TILE_STATUS: Readonly<Record<ChatMark, 'working' | 'needsYou' | 'failed'>> = {
+  working: 'working',
+  needsYou: 'needsYou',
+  result: 'needsYou',
+  failed: 'failed',
+};
 
 // ---- Heights ----
 
