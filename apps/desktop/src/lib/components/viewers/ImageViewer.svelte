@@ -87,8 +87,13 @@
     setZoom(scale * Math.pow(1.0015, -e.deltaY), { x: e.clientX - rect.left, y: e.clientY - rect.top });
   }
 
+  /** The bar's buttons are not the picture: a press there neither drags nor zooms. */
+  const onBar = (e: Event): boolean =>
+    e.target instanceof Element && e.target.closest('[data-viewer-bar]') !== null;
+
   function onpointerdown(e: PointerEvent & { currentTarget: HTMLElement }): void {
-    if (e.button !== 0 || fit) return;
+    // Captured, the press's click would go to the picture, not to the button under it.
+    if (e.button !== 0 || fit || onBar(e)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragging = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
   }
@@ -126,7 +131,9 @@
     {onpointermove}
     onpointerup={() => (dragging = null)}
     onpointercancel={() => (dragging = null)}
-    ondblclick={() => (fit ? actual() : fitView())}
+    ondblclick={(e) => {
+      if (!onBar(e)) (fit ? actual : fitView)();
+    }}
     data-image-viewer={viewer}
   >
     <div
