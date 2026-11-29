@@ -1,4 +1,4 @@
-// A file's tab in a DOM: what its strip, its popover, its find bar and
+// A file's tab in a DOM: what its strip, its popover, its status line, its find bar and
 // the Git area's Diff, Blame and History in it, with their states, do with the keys and the clicks.
 // The scenes of scripts/ui/file.mjs show how they look.
 
@@ -10,7 +10,7 @@ import { useGitApi, gitBindings } from '$lib/git/api';
 import { fakeGitApi, fileDiff, ok as gitOk, REPO_ID, repoDetail, repoList, repoView } from '$lib/git/fake';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-import { app, layout } from '$lib/stores';
+import { app, layout, ui } from '$lib/stores';
 import { project } from '$lib/testing';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { type Buffer, loadDoc } from '$lib/workspace/editor/buffer';
@@ -23,10 +23,12 @@ import CodeEditor from './CodeEditor.svelte';
 import FileDiff from './FileDiff.svelte';
 import FileLog from './FileLog.svelte';
 import FilePopover from './FilePopover.svelte';
+import FileStatus from './FileStatus.svelte';
 import FileStrip from './FileStrip.svelte';
 import FileTab from './FileTab.svelte';
 import FindBar from './FindBar.svelte';
 import GitState from './GitState.svelte';
+import { fileStatus } from './status.svelte';
 
 const ROOT = {
   id: 'r1',
@@ -213,22 +215,14 @@ describe('an unsaved new file', () => {
 });
 
 describe('the popover of a file', () => {
-  it('goes to a line without typing a line break into the text', async () => {
+  it('says what a text is and where it lies: the facts of the text are the status line’s', async () => {
     const { tab, doc } = await tabOf('src/a.rs');
     mountOf(FilePopover, { tab, doc, mode: 'edit', name: 'a.rs' });
     await click('[data-file-name]');
-    // Position turns into a field: it has no mark of a choice.
-    expect($('[data-fact="position"]').querySelector('svg')).toBeNull();
-    expect($('[data-fact="language"]').querySelector('svg')).not.toBeNull();
-    await click('[data-fact="position"]');
-    const field = $('input[aria-label="Go to line"]');
-    expect(document.activeElement).toBe(field);
-    (field as HTMLInputElement).value = '3';
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    const enter = await press('Enter');
-    expect(enter.defaultPrevented).toBe(true);
-    expect(layout.active).toMatchObject({ id: tab.id, mode: 'edit', reveal: { line: 3 } });
-    expect([doc.isDirty, (doc.buffer as Buffer).state.doc.toString()]).toEqual([false, TEXT]);
+    expect($('[data-file-popover]').textContent).toContain('a.rs');
+    expect(document.querySelector('[data-file-path]')).not.toBeNull();
+    expect(all('[data-file-popover] [data-fact], [data-file-popover] [role="switch"]')).toEqual([]);
+    expect(all('[data-do]').map((el) => el.dataset.do)).toEqual(['path', 'relative', 'explorer', 'reload']);
   });
 
   it('copies its paths, shows it in Explorer and reloads it, and hands it to no other app', async () => {
@@ -239,6 +233,106 @@ describe('the popover of a file', () => {
     await settle();
     const actions = [...document.querySelectorAll<HTMLElement>('[data-do]')].map((el) => el.dataset.do);
     expect(actions).toEqual(['path', 'relative', 'explorer', 'reload']);
+  });
+});
+
+describe('the status line under a text', () => {
+  async function status(path: string, text = TEXT): Promise<{ tab: TabRef; doc: FileDoc; buffer: Buffer }> {
+    disk(text);
+    const { tab, doc } = await tabOf(path);
+    const buffer = doc.buffer as Buffer;
+    mountOf(FileStatus, { tab, doc, buffer, visible: true });
+    await settle();
+    return { tab, doc, buffer };
+  }
+  const words = (id: string) => $(`[data-file-status] [data-status="${id}"]`).textContent?.trim();
+  const picks = () => all('[data-overlay="menu"] [role^="menuitem"]');
+  const picked = (start: string) =>
+    picks().find((m) => m.textContent?.trim().startsWith(start)) as HTMLElement;
+
+  afterEach(() => ui.closePlus());
+
+  it('shows the facts of the text, its language last', async () => {
+    await status('src/a.rs');
+    expect(all('[data-file-status] [data-status]').map((el) => el.dataset.status)).toEqual([
+      'position',
+      'indent',
+      'encoding',
+      'breaks',
+      'language',
+      'wrap',
+      'spaces',
+    ]);
+    expect(['position', 'indent', 'encoding', 'breaks'].map(words)).toEqual([
+      'Ln 1, Col 1',
+      'Spaces: 4',
+      'UTF-8',
+      'LF',
+    ]);
+    await vi.waitFor(() => expect(words('language')).toBe('Rust'));
+  });
+
+  it('goes to a line as Ctrl+G does: the + menu at File, with the line still to type', async () => {
+    const { tab } = await status('src/a.rs');
+    layout.activate(tab.id);
+    await click('[data-status="position"]');
+    expect(ui.plus).toMatchObject({ open: true, step: 'file', query: ':' });
+  });
+
+  it('names a Svelte file’s language, and that HTML’s grammar colours it, in its menu', async () => {
+    const { doc } = await status('src/Pane.svelte', '<script lang="ts">\n  let a = 1;\n</script>\n');
+    await vi.waitFor(() => expect(doc.language).toBe('HTML'));
+    expect(words('language')).toBe('Svelte');
+    await click('[data-status="language"]');
+    expect(picks().map((m) => m.textContent?.trim())).toEqual([
+      'HTML Automatic: no Svelte grammar yet',
+      'Plain text',
+      'Other language',
+    ]);
+    await click(picked('Plain text'));
+    expect([doc.language, words('language')]).toEqual([null, 'Plain text']);
+    // The grammar its name chose again.
+    await click('[data-status="language"]');
+    await click(picked('HTML'));
+    await vi.waitFor(() => expect(doc.language).toBe('HTML'));
+    expect(words('language')).toBe('Svelte');
+  });
+
+  it('converts the line breaks, which it says rewrites the file, and only to the other kind', async () => {
+    const { doc, buffer } = await status('src/a.rs');
+    await click('[data-status="breaks"]');
+    expect(picks().map((m) => m.textContent?.trim())).toEqual([
+      'Convert to CRLF Rewrites every line break as one edit',
+    ]);
+    await click(picked('Convert to CRLF'));
+    expect([doc.eolKind, doc.isDirty, words('breaks')]).toEqual(['crlf', true, 'CRLF']);
+    expect(buffer.state.doc.lines).toBe(TEXT.split('\n').length);
+    // A file that may not be written says why.
+    doc.access = 'viewOnly';
+    await settle();
+    expect($('[data-status="breaks"]').dataset.why).toBe('');
+    await click('[data-status="breaks"]');
+    expect(picks()).toEqual([]);
+  });
+
+  it('opens the list a strip asks for over its encoding: Reopen with', async () => {
+    const { tab } = await status('src/a.rs');
+    fileStatus.ask(tab.id, 'reopen');
+    await vi.waitFor(() => expect(document.querySelector('[data-file-status-list="reopen"]')).not.toBeNull());
+    expect(
+      document.querySelector('[data-file-status-list="reopen"] [aria-selected="true"]')?.textContent,
+    ).toContain('UTF-8');
+  });
+
+  it('switches wrapping and spaces for the tab', async () => {
+    const { doc } = await status('src/a.rs');
+    await click('[data-status="wrap"]');
+    await click('[data-status="spaces"]');
+    expect([doc.wrap, doc.whitespace]).toEqual([true, true]);
+    expect(['wrap', 'spaces'].map((id) => $(`[data-status="${id}"]`).getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'true',
+    ]);
   });
 });
 

@@ -159,6 +159,33 @@ const REPORT_HTML = `<!doctype html>
 </html>
 `;
 
+/** A Svelte file: no grammar of its own, HTML's colours it (the status line says both). */
+const USAGE_PANE = `<script lang="ts">
+  // The usage pane: the context the chat holds and the plan's limits.
+  import { usage } from '$lib/stores';
+  import UsageBar from './UsageBar.svelte';
+  import LimitRow from './LimitRow.svelte';
+
+  let { chat }: { chat: ChatId } = $props();
+  let view = $derived(usage.of(chat));
+</script>
+
+<section class="grid gap-4" aria-label="Usage">
+  <UsageBar used={view.used} limit={view.window} />
+  {#each view.limits as limit (limit.id)}
+    <LimitRow {limit} />
+  {/each}
+</section>
+`;
+
+/** A script with Windows line breaks. */
+const DEPLOY_PS1 = `${[
+  '# Builds the admin site.',
+  "$ErrorActionPreference = 'Stop'",
+  'pnpm install --frozen-lockfile',
+  'pnpm build',
+].join('\r\n')}\r\n`;
+
 type Tree = Record<string, string | null>;
 
 export const REFERENCE_TREES: Readonly<Record<string, Tree>> = {
@@ -200,8 +227,12 @@ export const REFERENCE_TREES: Readonly<Record<string, Tree>> = {
     'README.md': '# billing-api\n',
   },
   'web-admin': {
+    scripts: null,
+    'scripts/deploy.ps1': DEPLOY_PS1,
     src: null,
     'src/app.ts': 'export const title = "Admin";\n',
+    'src/lib': null,
+    'src/lib/UsagePane.svelte': USAGE_PANE,
     'README.md': '# web-admin\n',
   },
 };

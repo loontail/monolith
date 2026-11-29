@@ -2,9 +2,10 @@
 // catalog (crates/monolith-lsp-manager/catalog/servers.toml) with a store in memory and installs that
 // advance on a timer (the simulated network). Nothing here fetches. Paths use placeholders. With
 // `ref` there are the languages the picture lists, Rust, TypeScript and Svelte have their servers,
-// and a host in memory runs them: it answers `initialize`, reports problems (`lang-problems`: the
-// ones drawn in session.rs) and finds references to the word at the caret in the files opened on it. `lang-local` puts the
-// servers' programs into the project's folder, so they wait for the user's Review.
+// and a host in memory runs them: it answers `initialize` (never with `lang-starting`), reports
+// problems (`lang-problems`: the ones drawn in session.rs) and finds references to the word at the
+// caret in the files opened on it. `lang-local` puts the servers' programs into the project's folder,
+// so they wait for the user's Review.
 
 import type { LspLanguage, LspOverview, LspPort, LspProgress } from '$lib/lsp/port';
 import { useLspPort } from '$lib/lsp/port';
@@ -482,6 +483,7 @@ function host(world: MockWorld, languages: Languages): LspHostPort {
         }
       }
       if (m.id === undefined || !m.method) return ok(null);
+      if (m.method === 'initialize' && world.flags.has('lang-starting')) return ok(null);
       let result: unknown = null;
       if (m.method === 'initialize')
         result = { capabilities: { textDocumentSync: 1, referencesProvider: true, hoverProvider: false } };
@@ -510,6 +512,7 @@ export const lsp: MockArea = {
     'lang-installing': 'an install stays on its way',
     'lang-failed': 'installs fail their hash check',
     'lang-crashed': 'every language server ends as it starts',
+    'lang-starting': 'every language server stays starting: it never answers `initialize`',
     'lang-slow': 'the languages are never read',
     'lang-unread': 'the languages cannot be read the first time',
     'lang-local': 'the language servers run a program inside the project folder (strip 14)',

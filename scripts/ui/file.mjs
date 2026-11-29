@@ -1,6 +1,6 @@
 // Scenes of a file's tab: the drawn screen,
-// its header and its folders, popover, strips, find bar, menu, modes (Blame, History) and states, over
-// the dev mocks' world `ref`.
+// its header and its folders, popover, status line, strips, find bar, menu, modes (Blame, History)
+// and states, over the dev mocks' world `ref`.
 
 import { mock, pause, ref, same } from './lib.mjs';
 
@@ -42,6 +42,22 @@ const type = async (page, text) => {
   await page.keyboard.type(text);
 };
 const strip = (id) => (page) => page.locator(`[data-file-strip="${id}"]`).waitFor({ timeout: 10_000 });
+/** A Svelte file and a script with Windows line breaks, of another project of the picture. */
+const SVELTE = 'ref,tabs:file=web-admin/src/lib/UsagePane.svelte';
+const CRLF = 'ref,tabs:file=web-admin/scripts/deploy.ps1';
+/** The items of the status line, and their words. */
+const items = (page) =>
+  page.locator('[data-file-status] [data-status]').evaluateAll((all) => all.map((el) => el.dataset.status));
+const words = (page) =>
+  page.locator('[data-file-status] [data-status]').evaluateAll((all) => all.map((el) => el.innerText.trim()));
+/** What the popover of the name does. */
+const doing = (page) =>
+  page.locator('[data-file-popover] [data-do]').evaluateAll((all) => all.map((el) => el.dataset.do));
+/** A scene in Black and in Fog. */
+const themes = (name, { mocks, run }) => ({
+  [name]: mock(mocks, run),
+  [`${name}-light`]: mock(`${mocks},theme:light`, run),
+});
 
 /** The folders the picture shows open besides the file's own: the Files panel opens those itself. */
 const DRAWN_OPEN = ['crates/pty', 'crates/pty/src', 'crates/runtime/tests'];
@@ -83,27 +99,114 @@ export const scenes = {
     },
   }),
 
-  // The popover of the name: the facts of the text, and a choice of one.
+  // The popover of the name: what the file is, where it lies, and what can be done with its place.
+  // The facts of a text are the status line's.
   'file-popover': mock(FLAGS, async (page) => {
     await editor(page);
     await page.locator('[data-file-name]').click();
-    await page.locator('[data-file-popover="facts"]').waitFor();
-    await pause(page, 300);
-  }),
-  'file-popover-encoding': mock(FLAGS, async (page) => {
-    await editor(page);
-    await page.locator('[data-file-name]').click();
-    await page.locator('[data-fact="encoding"]').click();
-    await page.getByRole('menuitem', { name: 'Save with' }).click();
-    await page.locator('[data-file-popover="saveWith"]').waitFor();
-    await page.keyboard.type('cyr');
+    await page.locator('[data-file-popover]').waitFor();
+    if (await page.locator('[data-file-popover] [data-fact], [data-file-popover] [role="switch"]').count())
+      throw new Error('the popover of a text lists its facts');
+    same('its actions', await doing(page), ['path', 'relative', 'explorer', 'reload']);
     await pause(page, 300);
   }),
   'file-popover-preview': mock(at('README.md'), async (page) => {
     await page.locator('[data-file-preview="markdown"]').waitFor({ timeout: 15_000 });
     await page.locator('[data-file-name]').click();
-    await page.locator('[data-file-popover="facts"]').waitFor();
+    await page.locator('[data-file-popover]').waitFor();
+    if (await page.locator('[data-file-status]').count()) throw new Error('a preview has a status line');
     await pause(page, 300);
+  }),
+
+  // The status line under a text: where the caret is, its facts, its server and two switches.
+  'file-status': mock(FLAGS, async (page) => {
+    await editor(page);
+    same('its items', await items(page), ['position', 'indent', 'encoding', 'breaks', 'language', 'server', 'wrap', 'spaces']);
+    same('its words', await words(page), ['Ln 1, Col 1', 'Spaces: 4', 'UTF-8', 'LF', 'Rust', 'rust-analyzer', '', '']);
+    const box = await page.locator('[data-file-status]').boundingBox();
+    if (Math.round(box?.height ?? 0) !== 27) throw new Error(`the status line is ${box?.height} px high`);
+    await page.locator('[data-status="wrap"]').click();
+    await page.locator('[data-file-tab] .cm-lineWrapping').waitFor();
+    await page.mouse.move(700, 400);
+    await pause(page, 300);
+  }),
+  // Position goes to a line as Ctrl+G does: the + menu at the file on screen, `:` typed.
+  'file-status-position': mock(FLAGS, async (page) => {
+    await editor(page);
+    await page.locator('[data-status="position"]').click();
+    const field = page.locator('[data-measure="plus-field"] input, input[data-measure="plus-field"]').first();
+    await field.waitFor();
+    same('what Go to line starts with', await field.inputValue(), ':');
+    await page.keyboard.type('27');
+    await pause(page, 300);
+  }),
+  'file-status-encoding': mock(FLAGS, async (page) => {
+    await editor(page);
+    await page.locator('[data-status="encoding"]').click();
+    await page.getByRole('menuitem', { name: 'Save with' }).click();
+    await page.locator('[data-file-status-list="saveWith"]').waitFor();
+    await page.keyboard.type('cyr');
+    await pause(page, 300);
+  }),
+  // A Svelte file is in Svelte, and HTML's grammar colours it: the language says the one, its menu the
+  // other.
+  ...themes('file-status-svelte', mock(SVELTE, async (page) => {
+    await editor(page);
+    same('its language', await page.locator('[data-status="language"]').innerText(), 'Svelte');
+    same('its server', await page.locator('[data-status="server"]').innerText(), 'Svelte Language Server');
+    await page.locator('[data-status="language"]').click();
+    await page.locator('[data-overlay="menu"]', { hasText: 'Automatic: no Svelte grammar yet' }).waitFor();
+    await pause(page, 300);
+  })),
+  'file-status-language': mock(SVELTE, async (page) => {
+    await editor(page);
+    await page.locator('[data-status="language"]').click();
+    await page.getByRole('menuitem', { name: 'Other language' }).click();
+    await page.locator('[data-file-status-list="language"]').waitFor();
+    await page.keyboard.type('type');
+    await pause(page, 300);
+  }),
+  // Line breaks are converted, not set: the menu says what a pick rewrites.
+  ...themes('file-status-crlf', mock(CRLF, async (page) => {
+    await editor(page);
+    same('its line breaks', await page.locator('[data-status="breaks"]').innerText(), 'CRLF');
+    await page.locator('[data-status="breaks"]').click();
+    await page.getByRole('menuitem', { name: /^Convert to LF/ }).waitFor();
+    if (await page.getByRole('menuitem', { name: /^Convert to CRLF/ }).count())
+      throw new Error('a CRLF file is offered CRLF');
+    await pause(page, 300);
+  })),
+  'file-status-starting': mock(`${FLAGS},lang-starting`, async (page) => {
+    await editor(page);
+    await page.locator('[data-status="server"][data-server="working"]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-status="server"]').hover();
+    await pause(page, 900);
+  }),
+  'file-status-failed': mock(`${FLAGS},lang-crashed`, async (page) => {
+    await editor(page);
+    await page.locator('[data-status="server"][data-server="failed"]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-status="server"]').click();
+    await page.locator('[data-file-status-list="server"]').waitFor();
+    await pause(page, 300);
+  }),
+  // A narrow text leaves out the server's name (its mark stays), then the encoding and line breaks.
+  'file-status-narrow': mock(`${FLAGS},panel:files`, async (page, { resize, shot }) => {
+    await resize(1100, 760);
+    await editor(page);
+    same('the items beside the Files panel', await items(page), ['position', 'indent', 'encoding', 'breaks', 'language', 'server', 'wrap', 'spaces']);
+    same('the server, by its mark', (await page.locator('[data-status="server"]').innerText()).trim(), '');
+    await shot('file-status-narrow-panel');
+    const edge = await page.locator('[data-measure="panel"]').boundingBox();
+    if (!edge) throw new Error('no panel');
+    await page.mouse.move(edge.x + 1, edge.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(edge.x - 100, edge.y + 300, { steps: 6 });
+    await page.mouse.up();
+    await pause(page, 300);
+    same('the items of a narrow text', await items(page), ['position', 'indent', 'language', 'server', 'wrap', 'spaces']);
+    const line = page.locator('[data-file-status]');
+    const [scroll, client] = await line.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    if (scroll > client) throw new Error(`the status line overflows: ${scroll} of ${client} px`);
   }),
   'file-findbar': mock(FLAGS, async (page) => {
     await toDrawn(page);
@@ -312,8 +415,13 @@ export const scenes = {
       throw new Error("an unsaved new file has chips");
     if (await page.locator('[data-file-tab] [data-measure="file-folder"]').count())
       throw new Error("an unsaved new file has a folder");
+    // Nothing goes to a line by Ctrl+G in a file without a place: its position is no button.
+    if (await page.locator('[data-file-status] button[data-status="position"]').count())
+      throw new Error("the position of an unsaved new file is a button");
+    if (await page.locator('[data-file-status] [data-status="server"]').count())
+      throw new Error("an unsaved new file has a language server");
     await page.locator("[data-file-name]").click();
-    await page.locator('[data-file-popover="facts"]').waitFor();
+    await page.locator("[data-file-popover]").waitFor();
     if (await page.locator("[data-file-path], [data-do]").count())
       throw new Error("the popover of an unsaved new file has path rows");
     await pause(page, 300);
