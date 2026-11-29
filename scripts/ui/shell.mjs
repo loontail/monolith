@@ -345,7 +345,8 @@ export const scenes = {
     await pause(page, 500);
   }),
   // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
-  // every project, each tile with its project's square; the whole Inbox one click further.
+  // every project, each tile with its project's square and its account; the whole Inbox one click
+  // further.
   'side-inbox': checked('side-inbox', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
     await page.locator('[data-side-row="inbox"]').click();
@@ -358,6 +359,7 @@ export const scenes = {
     same('its first group', groups[0], 'needsYou');
     const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
     same('a square on each tile', await page.locator('[data-side-list] [data-chat-project]').count(), tiles);
+    same('an account on each tile', await page.locator('[data-side-list] [data-account-avatar]').count(), tiles);
     await shot('side-inbox-list');
     await page.locator('[data-side-inbox-open]').click();
     await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });

@@ -184,7 +184,8 @@ export const scenes = {
     ])
       if (!rows.some((row) => row.replace(/\s+/gu, '') === want.replace(/\s+/gu, '')))
         fail(`the question does not list ${want}: ${rows.join(' | ')}`);
-    if (rows.some((row) => row.includes('npm run dev'))) fail('the question lists the dev server');
+    if (rows.some((row) => row.includes('npm run dev') || row.includes('Start the dev server')))
+      fail('the question lists the dev server');
     await pause(page, 400);
   }),
 
@@ -247,7 +248,7 @@ export const scenes = {
   'inbox-idle-agent': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
     // Its turn is over by then.
     await pause(page, 3000);
-    if ((await page.locator('[data-chat-row="m1"] [data-ring="working"]').count()) !== 1)
+    if ((await page.locator('[data-chat-row="m1"] [data-chat-status="working"]').count()) !== 1)
       fail('the chat does not spin in the side bar');
     if ((await page.locator('[data-tab-kind="chat"][data-tab-mark="working"]').count()) !== 1)
       fail("the chat's tab does not spin");

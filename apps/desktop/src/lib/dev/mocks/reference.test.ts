@@ -109,7 +109,7 @@ describe('the world of the approved picture', () => {
       return [task.title, task.status, kTokens1(task.usage?.tokens), task.model, seconds];
     });
     expect(agents).toEqual([
-      ['npm run dev', 'running', '', null, 79],
+      ['Start the dev server', 'running', '', null, 79],
       ['Draft the fix', 'completed', '33k', 'claude-opus-5-5', 79],
       ['Trace how a session starts', 'running', '48.1k', 'claude-sonnet-5-5', 48],
       ['Check resize callers', 'running', '31.2k', 'claude-sonnet-5-5', 41],

@@ -44,8 +44,15 @@ import { tipsByCommit } from './refs';
 import type { GitStorage } from './storage';
 import { stripOf, type StripState } from './strip';
 
-/** What the Git tab shows on its right. */
-export type Selection = { kind: 'work' } | { kind: 'commit'; id: string } | { kind: 'stash'; oid: string };
+/**
+ * What the Git tab shows on its right. Several commits (`picks.ts`): `ids` in the graph's order, `id`
+ * the one the keys are at, `anchor` the one Shift+click and Shift+arrows reach from.
+ */
+export type Selection =
+  | { kind: 'work' }
+  | { kind: 'commit'; id: string }
+  | { kind: 'commits'; ids: readonly string[]; id: string; anchor: string }
+  | { kind: 'stash'; oid: string };
 
 /** What the centre shows of a file: its diff, or the commits that changed it (Blame opens its tab). */
 export type CentreMode = 'diff' | 'history';
@@ -708,9 +715,13 @@ export class RepoState implements OpTarget {
     return this.act({ op: 'discardLines', source, rev, picks });
   }
 
-  /** Esc: the graph again, then the uncommitted changes. False when both were there. */
+  /**
+   * Esc: the graph again, then of several commits the one the keys are at, then the uncommitted
+   * changes. False when all of them were there.
+   */
   back(): boolean {
     if (this.centre) this.centre = null;
+    else if (this.selection.kind === 'commits') this.select({ kind: 'commit', id: this.selection.id });
     else if (this.selection.kind !== 'work' || this.ref !== null) this.select({ kind: 'work' });
     else return false;
     return true;

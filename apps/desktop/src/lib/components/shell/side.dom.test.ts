@@ -517,6 +517,9 @@ describe('the Inbox', () => {
     expect(
       tiles.map((el) => el.querySelector('[data-chat-project]')?.getAttribute('data-chat-project')),
     ).toEqual(['p2', 'p1']);
+    // Its project's square, then the account, last.
+    for (const tile of tiles)
+      expect(tile.querySelector('[data-chat-project] ~ [data-account-avatar]')).not.toBeNull();
     // The keys go down into it.
     $('[data-side-row="inbox"]').focus();
     await press('ArrowDown');

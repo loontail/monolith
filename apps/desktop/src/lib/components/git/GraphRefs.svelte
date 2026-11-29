@@ -27,8 +27,8 @@
     remotes: readonly string[];
     /** The repository's worktrees: a worktree's pill has its chats beside it. */
     worktrees?: readonly WorktreeRef[];
-    /** A pill was clicked: its row is selected first. */
-    onrow: () => void;
+    /** A pill was clicked: its row is selected first (with the click: Ctrl and Shift select several). */
+    onrow: (event: MouseEvent) => void;
     /** A pill was clicked; without it a pill is no control. */
     onpill?: (tip: Tip) => void;
     /** A pill was double-clicked. */
@@ -98,7 +98,7 @@
 
   function click(e: MouseEvent, tip: Tip | undefined) {
     e.stopPropagation();
-    onrow();
+    onrow(e);
     if (tip) onpill?.(tip);
   }
 </script>

@@ -71,13 +71,6 @@ export const shell = area(['shell.'], {
   'shell.side.unread': 'Finished, not read',
   'shell.side.archived': 'Archived',
   'shell.side.changed': '{count} changed',
-  'shell.side.age.now': 'now',
-  'shell.side.age.minutes': '{n}m',
-  'shell.side.age.hours': '{n}h',
-  'shell.side.age.days': '{n}d',
-  'shell.side.age.weeks': '{n}w',
-  'shell.side.age.months': '{n}mo',
-  'shell.side.age.years': '{n}y',
 
   // The right panel.
   'shell.panel.agents': 'Agents',

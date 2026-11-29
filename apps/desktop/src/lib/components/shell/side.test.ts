@@ -286,7 +286,7 @@ describe('the side bar', () => {
     expect(row(show(), 'search')).toContain('aria-keyshortcuts="Control+K"');
   });
 
-  it('rings every chat’s account with its mark, with its name; an idle chat has none', () => {
+  it('starts every chat’s tile with its status, with its name; an idle chat’s slot is empty', () => {
     app.sessions = [
       chat('w', 'p1', working, 5),
       chat('n', 'p1', blocked, 4),
@@ -295,21 +295,32 @@ describe('the side bar', () => {
       chat('i', 'p1', exited, 1, { interrupted: true }),
     ];
     const html = show();
-    const ringOf = (id: string) => all(row(html, `chat:${id}`), 'data-ring')[0];
-    expect(['w', 'n', 'f', 'x', 'i'].map(ringOf)).toEqual([
+    const statusOf = (id: string) => all(row(html, `chat:${id}`), 'data-chat-status')[0];
+    const drawnOf = (id: string) => all(row(html, `chat:${id}`), 'data-mark');
+    expect(['w', 'n', 'f', 'x', 'i'].map(statusOf)).toEqual([
       'working',
       'needsYou',
       'failed',
       'none',
       'failed',
     ]);
+    // A spinner, an amber dot, a red dot; nothing at rest.
+    expect(['w', 'n', 'f', 'x', 'i'].map(drawnOf)).toEqual([
+      ['working'],
+      ['needsYou'],
+      ['failed'],
+      [],
+      ['failed'],
+    ]);
     expect(row(html, 'chat:w')).toContain('aria-label="Working"');
     expect(row(html, 'chat:n')).toContain('aria-label="Needs you"');
     expect(row(html, 'chat:f')).toContain('aria-label="Failed"');
     expect(row(html, 'chat:i')).toContain('aria-label="Interrupted: Monolith closed during its turn"');
+    // The account is no ring of the status any more.
+    expect(html).not.toContain('data-ring');
   });
 
-  it('says why a chat needs the user or stopped, on a second line, and of the others only the time', () => {
+  it('says why a chat needs the user or stopped, on a second line, and of the others nothing: no time', () => {
     app.sessions = [
       chat('n', 'p1', blocked, 4),
       chat('i', 'p1', exited, 3, { interrupted: true }),
@@ -322,7 +333,10 @@ describe('the side bar', () => {
     expect(reason('n')).toBe('Needs you');
     expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');
     expect(row(html, 'chat:w')).not.toContain('data-chat-reason');
-    expect(all(row(html, 'chat:w'), 'data-chat-age')).toHaveLength(1);
+    // Its title alone: the tile says no time.
+    expect(textOf(row(html, 'chat:w'))).toBe('Chat w');
+    for (const id of ['n', 'i', 'w'])
+      expect(textOf(row(html, `chat:${id}`))).not.toMatch(/\d+(m|h|d|w|mo|y)\b|\bnow\b/u);
   });
 
   it('lists a fork right under its parent, with the fork’s sign and a name of its own', () => {
@@ -349,45 +363,58 @@ describe('the side bar', () => {
       'chat:f',
       'chat:g',
     ]);
-    const title = (id: string) =>
-      textOf(row(html, `chat:${id}`).replace(/<span[^>]*data-chat-age[\s\S]*?<\/span>/u, ''));
+    const title = (id: string) => textOf(row(html, `chat:${id}`));
     expect(title('a')).toBe('Review notes');
     expect(title('f')).toBe('Fork of Review notes');
     expect(title('g')).toBe('Fork 2 of Review notes');
     expect(row(html, 'chat:f')).toContain('data-chat-fork="true"');
     expect(row(html, 'chat:a')).not.toContain('data-chat-fork');
+    // The sign stands after the status (which stays in its column), before the title.
+    const fork = row(html, 'chat:f');
+    const sign = fork.indexOf('aria-hidden="true"><svg');
+    expect(sign).toBeGreaterThan(fork.indexOf('data-chat-status'));
+    expect(sign).toBeLessThan(fork.search(/>\s*Fork of Review notes\s*</u));
+    expect(row(html, 'chat:a')).not.toContain('aria-hidden="true"><svg');
   });
 
-  it('marks a result not yet seen until the user leaves its chat', () => {
+  it('marks a result not yet seen until the user leaves its chat: amber news, named a new result', () => {
     app.sessions = [chat('r1', 'p1')];
-    const ring = () => all(row(show(), 'chat:r1'), 'data-ring')[0];
-    expect(ring()).toBe('none');
+    const mark = () => all(row(show(), 'chat:r1'), 'data-chat-mark')[0];
+    const status = () => all(row(show(), 'chat:r1'), 'data-chat-status')[0];
+    expect([mark(), status()]).toEqual([undefined, 'none']);
     ui.resultArrived('r1');
-    expect(ring()).toBe('result');
+    expect([mark(), status()]).toEqual(['result', 'needsYou']);
     expect(row(show(), 'chat:r1')).toContain('aria-label="New result"');
+    expect(row(show(), 'chat:r1')).not.toContain('aria-label="Needs you"');
     ui.openChat('r1', 'p1');
     ui.look('r1', true);
-    expect(ring()).toBe('result');
+    expect(mark()).toBe('result');
     ui.look(null, true);
-    expect(ring()).toBe('none');
+    expect([mark(), status()]).toEqual([undefined, 'none']);
   });
 
-  it('shows every chat’s account, and nothing to act on it with until the pointer is on it', () => {
+  it('ends every chat’s tile with its account, and has nothing to act on it with until the pointer is on it', () => {
     app.sessions = [
       chat('a', 'p1', { title: 'Review' }, 1, { profileLabel: 'Claude Work' }),
       chat('b', 'p1', { title: ' ' }),
+      chat('c', 'p1', { title: 'Home', profileId: 'home1234' }, 2, { profileLabel: 'Home' }),
     ];
     const html = show();
     const name = row(html, 'chat:a');
     expect(name).toContain('aria-label="Claude Work"');
     expect(name).toContain('data-letters="W"');
+    // Each tile's own account, after its title, also where it is the one the others share.
+    expect(['a', 'b', 'c'].map((id) => all(row(html, `chat:${id}`), 'data-account-avatar'))).toEqual([
+      ['work1234'],
+      ['work1234'],
+      ['home1234'],
+    ]);
+    expect(name.indexOf('data-account-avatar')).toBeGreaterThan(name.indexOf('Review'));
     // A chat without a title reads as one.
-    expect(textOf(row(html, 'chat:b').replace(/<span[^>]*data-chat-age[\s\S]*?<\/span>/u, ''))).toBe(
-      'New chat',
-    );
-    expect(all(html, 'data-chat-row')).toEqual(['a', 'b']);
+    expect(textOf(row(html, 'chat:b'))).toBe('New chat');
+    expect(all(html, 'data-chat-row')).toEqual(['c', 'a', 'b']);
     // The tile is one button; its menu comes beside it under the pointer (side.dom.test.ts).
-    for (const id of ['a', 'b']) expect(row(html, `chat:${id}`).match(/<button/gu)).toHaveLength(1);
+    for (const id of ['a', 'b', 'c']) expect(row(html, `chat:${id}`).match(/<button/gu)).toHaveLength(1);
     expect(all(html, 'data-chat-menu')).toEqual([]);
   });
 

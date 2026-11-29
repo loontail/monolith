@@ -32,7 +32,8 @@
     hit?: boolean;
     /** There are changes: the row of the uncommitted ones says so, and their line is drawn. */
     dirty?: boolean;
-    onclick: () => void;
+    /** With the click: Ctrl and Shift select several. */
+    onclick: (event: MouseEvent) => void;
     /** A pill was clicked; without it a pill is no control. */
     onpill?: (tip: RefTip) => void;
     /** A pill was double-clicked. */

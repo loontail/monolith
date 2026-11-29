@@ -346,6 +346,7 @@ describe('the words of Git (5.6)', () => {
       from: 'old',
       to: { kind: 'branch', name: 'main' },
       commit: 'abc1234',
+      commits: ['abc1234', 'def5678'],
       message: 'm',
       path: 'C:/src/atlas-wt',
       source: { kind: 'work', path: 'a.rs', staged: false },
