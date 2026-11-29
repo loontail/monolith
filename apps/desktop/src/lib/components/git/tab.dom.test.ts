@@ -57,7 +57,9 @@ describe('a branch checked out in another worktree', () => {
     await repo.needRefs();
     const path = repo.refs?.worktrees.find((w) => w.branch === 'task/git-hunks')?.path ?? '';
     const before = app.sessions;
-    onTestFinished(() => (app.sessions = before));
+    onTestFinished(() => {
+      app.sessions = before;
+    });
     app.sessions = [chat('c1', ATLAS, { status: { state: 'working' } }, 0, { projectPath: path })];
     show(RefsColumn, { projectId: ATLAS, repo });
     await settle();
