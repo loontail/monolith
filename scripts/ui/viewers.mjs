@@ -3,7 +3,7 @@
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
 // the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
-// states; so does the player, which has no file protocol in the mocks. An HTML file previews
+// states. The player plays the mocks' own video and tune from data addresses. An HTML file previews
 // without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
 // (CAD, bytes of no known kind, a document that needs a password) says so, and its first action is
 // Show in Explorer (Show in Finder where the core was built for macOS).
@@ -73,7 +73,8 @@ const VIEWERS = [
   ['image', 'chart.png', '[data-image-viewer="image"] img', BAR],
   ['svg', 'logo.svg', '[data-image-viewer="svg"] img', BAR],
   ['picture', 'scan.tiff', '[data-image-viewer="picture"] img', BAR],
-  ['media', 'intro.mp4', '[data-media-viewer] [data-state-view]'],
+  ['media', 'intro.mp4', '[data-media-viewer] [data-preview-video]:not(.invisible)', BAR],
+  ['audio', 'theme.wav', '[data-media-viewer] [data-media-duration]', BAR],
   ['markdown', 'guide.md', '[data-markdown-viewer] article'],
   ['tree', 'package.json', '[data-json-viewer="ok"] [role="treeitem"]', BAR],
   ['yaml', 'ci.yaml', '[data-json-viewer="ok"]', BAR],
@@ -210,6 +211,54 @@ export const scenes = {
     open('plan.docx', '[data-document-viewer="ok"]', async (page) => {
       await page.locator('[data-document-contents-switch]').click();
       await page.locator('[data-document-contents]').waitFor({ timeout: 5000 });
+    }),
+    BAR,
+  ),
+  // The player: Info says what is known of the file; a click on the line goes there, and the
+  // time under the pointer shows over it.
+  ...both(
+    'viewer-media-info',
+    open('intro.mp4', '[data-media-viewer] [data-preview-video]:not(.invisible)', async (page) => {
+      const line = page.locator('[data-timeline]');
+      const box = await line.boundingBox();
+      if (!box) throw new Error('no line');
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+      await page.locator('[data-timeline-hover]').waitFor({ timeout: 5000 });
+      await page.locator('[data-media-info]').click();
+      await page.locator('[data-media-facts]').waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+    BAR,
+  ),
+  // Full screen (F): the bar lies over the picture, and goes while it plays and the pointer rests.
+  ...both(
+    'viewer-media-fullscreen',
+    open('intro.mp4', '[data-media-viewer] [data-preview-video]:not(.invisible)', async (page) => {
+      await page.locator('[data-media-stage]').click({ position: { x: 8, y: 8 } });
+      await page.keyboard.press('KeyF');
+      await page.locator('[data-media-stage][data-fullscreen]').waitFor({ timeout: 5000 });
+      await page.locator('[data-media-speed]').click();
+      await page.getByRole('menuitemradio', { name: '1.5×' }).waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-media-resting',
+    open('intro.mp4', '[data-media-viewer] [data-preview-video]:not(.invisible)', async (page) => {
+      await page.locator('[data-media-play]').click();
+      await page.keyboard.press('KeyF');
+      await page.locator('[data-media-stage][data-fullscreen]').waitFor({ timeout: 5000 });
+      await page.mouse.move(400, 300);
+      await page.locator('[data-viewer-bar][data-away]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-media-volume',
+    open('theme.wav', '[data-media-viewer] [data-media-duration]', async (page) => {
+      await page.locator('[data-media-volume]').click();
+      await page.locator('[data-media-volumes] input[type="range"]').waitFor({ timeout: 5000 });
+      await pause(page, 300);
     }),
     BAR,
   ),

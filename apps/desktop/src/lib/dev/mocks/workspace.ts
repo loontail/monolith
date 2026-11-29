@@ -34,6 +34,7 @@ import type {
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
+import { mockMediaUrl } from './previewMedia';
 import { PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
@@ -724,7 +725,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
 
 /** The mock images as data addresses (the real app serves `monolith-fs` ones). */
 export function mockFileUrls(root: { id: string }, path: string): string | null {
-  return root.id.startsWith('root-') ? mockImageUrl(path) : null;
+  return root.id.startsWith('root-') ? (mockImageUrl(path) ?? mockMediaUrl(path)) : null;
 }
 
 export const workspace: MockArea = {

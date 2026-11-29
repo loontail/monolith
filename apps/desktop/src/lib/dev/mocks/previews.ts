@@ -177,7 +177,7 @@ function turn(): Script {
       '',
       'Documents and data: `docs/previews/budget.xlsx`, `docs/previews/people.sqlite`, `docs/previews/billing.sqlite`, `docs/previews/events.parquet`, `docs/previews/source.zip`, `docs/previews/plan.docx`, `docs/previews/review.pptx`, `docs/previews/old.doc`, `docs/previews/locked.docx`, `docs/previews/book.epub`, `docs/previews/weekly.ipynb`, `docs/previews/sans.ttf`, `docs/previews/scan.tiff` and `docs/previews/ci.yaml`.',
       '',
-      'Media, pages and models: `docs/previews/intro.mp4`, `docs/previews/spec.pdf`, `docs/previews/page.html`, `docs/previews/bracket.stl` and `docs/previews/part.step`; the FreeCAD model `docs/previews/bracket.FCStd` and the capture `docs/previews/capture.dat`.',
+      'Media, pages and models: `docs/previews/intro.mp4`, `docs/previews/theme.wav`, `docs/previews/spec.pdf`, `docs/previews/page.html`, `docs/previews/bracket.stl` and `docs/previews/part.step`; the FreeCAD model `docs/previews/bracket.FCStd` and the capture `docs/previews/capture.dat`.',
       '',
       'A remote image stays text: ![remote](https://example.com/remote.png). A path outside the project stays code: `D:\\elsewhere\\notes.md`.',
       '',

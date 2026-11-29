@@ -4,6 +4,8 @@
 // nothing here touches a disk. Images load from `data:` addresses in the mocks (the real app
 // uses `monolith-fs`).
 
+import { LANDSCAPE_BYTES, TUNE_BYTES } from './previewMedia';
+
 const CHART = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
 <rect width="640" height="360" fill="none"/>
 <g fill="#3b82f6">${[120, 210, 160, 280, 240, 310, 190]
@@ -113,9 +115,10 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/sans.ttf': 'font',
   'docs/previews/scan.tiff': CHART,
   'docs/previews/ci.yaml': 'name: ci\n',
-  // What the viewer frames and the player show; without the core's viewer origin and the
-  // file protocol the mocks show their states (frames not available, a file that does not play).
-  'docs/previews/intro.mp4': 'mp4',
+  // What the player plays (previewMedia.ts; the text only gives the size), and what the viewer
+  // frames show: without the core's viewer origin the mocks show their state (frames not available).
+  'docs/previews/intro.mp4': 'mp4'.padEnd(LANDSCAPE_BYTES, '.'),
+  'docs/previews/theme.wav': 'RIFF'.padEnd(TUNE_BYTES, '.'),
   'docs/previews/spec.pdf': '%PDF-1.7',
   'docs/previews/bracket.stl': 'solid bracket\nendsolid bracket\n',
   'docs/previews/part.step': 'ISO-10303-21;',
