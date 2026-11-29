@@ -363,6 +363,14 @@ export const scenes = {
     same('its bar', await card.getByRole('progressbar').getAttribute('aria-valuenow'), '87');
     same('its corner', await card.getByRole('button', { name: 'Cancel' }).count(), 1);
     same('the strip is gone', await page.locator('[data-git-tab] > [data-git-strip]').count(), 0);
+    // The rows end below it with room for it: scrolled to their end, the last one is above it.
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await pause(page, 300);
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 300);
+    const last = await page.locator('[data-git-rows] [data-git-row]').last().boundingBox();
+    const over = await page.locator('[data-git-card]').boundingBox();
+    same('the last row above the card', Boolean(last && over && last.y + last.height <= over.y), true);
   }),
   // A failure stays with what can be done about it until it is closed.
   'git-push-failed': tab('git-error:behind', async (page) => {
