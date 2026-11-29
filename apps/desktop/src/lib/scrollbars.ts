@@ -187,12 +187,12 @@ interface Bar {
 type Written = 'transform' | 'width' | 'height' | 'clipPath';
 
 /**
- * Draws the scroll bars of every box of `doc`, as above. Returns the stop, which takes the layer
- * away.
+ * Draws the scroll bars of every box of the window's page, as above. Returns the stop, which takes
+ * the layer away.
  */
-export function followScrollbars(doc: Document = document): () => void {
-  const win = doc.defaultView;
-  if (!win || !doc.body) return () => {};
+export function followScrollbars(win: Window & typeof globalThis = window): () => void {
+  const doc = win.document;
+  if (!doc.body) return () => {};
 
   const layer = doc.createElement('div');
   layer.className = 'scroll-layer';
