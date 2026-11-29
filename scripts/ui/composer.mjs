@@ -694,13 +694,32 @@ export const scenes = {
     pause(page, 1200),
   ),
   // The context figure at the right of the row, always there once a turn told it: its pie and
-  // "42k / 200k"; its tooltip has the figures and the chat's tokens.
-  'composer-context': mock(done(), async (page) => {
+  // "42k / 200k"; a click opens its card with the figures and the chat's tokens, and Open Usage goes
+  // to the Context panel's Usage.
+  'composer-context': checked('composer-context', done(), async (page) => {
     await pause(page, 900);
     const meter = page.locator('[data-context-meter]');
     same('the context figure', (await meter.textContent())?.trim(), '42k / 200k');
-    await meter.hover();
-    await pause(page, 1200);
+    await meter.click();
+    await pause(page, 600);
+    const card = page.locator('[data-context-card]');
+    same('the card', (await card.textContent())?.includes('42k of 200k'), true);
+    same('its width', Math.round((await card.boundingBox())?.width ?? 0), 276);
+  }),
+  'composer-context-usage': checked('composer-context-usage', done(), async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-context-meter]').click();
+    await pause(page, 500);
+    await page.locator('[data-context-usage]').click();
+    await pause(page, 900);
+    same('the card', await page.locator('[data-context-card]').count(), 0);
+    same('the Usage tab', await page.locator('[data-group="context"]').count() > 0, true);
+  }),
+  // Low: what is left leads the card, in amber.
+  'composer-context-low-card': mock(working('chat-context-low'), async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-context-meter]').click();
+    await pause(page, 600);
   }),
   // A turn runs and the context runs low beside a page: the figure is the share used only, the
   // plates give way; Stop and Send stay in the field, at 374 px and in a 360 px column (a composer of
