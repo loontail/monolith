@@ -437,6 +437,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::read::git_blob,
             crate::git::read::git_blame,
             crate::git::read::git_file_history,
+            crate::git::read::git_in_head,
             crate::git::read::git_conflict,
             crate::git::read::git_locate,
             crate::git::prs::git_prs,

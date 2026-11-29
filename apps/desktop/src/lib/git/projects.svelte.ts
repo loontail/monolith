@@ -29,7 +29,7 @@ import {
   letterAt,
   marksOf,
   pathKey,
-  tracks,
+  seemsInHead,
   type FolderMark,
   type Marks,
   type TreeLetter,
@@ -448,14 +448,15 @@ export class GitProjects {
   }
 
   /**
-   * Git tracks the file at `path` (absolute) in the checkout of the project that holds it; false
-   * where none does, null while that checkout's changes are not read.
+   * What the status of the project's checkout that holds the file at `path` (absolute) says of
+   * whether its HEAD holds it (`seemsInHead`), before the file's own checkout is found; false where
+   * none holds it, null while that checkout's changes are not read.
    */
-  tracks(id: string | null | undefined, path: string): boolean | null {
+  seemsInHead(id: string | null | undefined, path: string): boolean | null {
     const held = id ? this.#holding(id, path) : null;
     if (!held) return false;
     const files = held.repo.detail?.files;
-    return files ? tracks(files, held.rel) : null;
+    return files ? seemsInHead(files, held.rel) : null;
   }
 
   /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge. */

@@ -116,12 +116,15 @@ export function marksOf(repos: readonly RepoFiles[]): Marks {
 }
 
 /**
- * Git tracks the file at `path` (relative to its checkout) by what its status says: it is no
- * untracked file, nor in a folder git lists as untracked.
+ * What the status says of whether HEAD holds the file at `path` (relative to its checkout), until
+ * the core answered (`RepoState.inHead`): not where it is untracked, in a folder git lists as
+ * untracked, or added and not committed yet. An ignored file is not in the status: it seems held.
  */
-export function tracks(files: readonly ChangeEntry[], path: string): boolean {
+export function seemsInHead(files: readonly ChangeEntry[], path: string): boolean {
   const key = pathKey(path);
-  return !files.some((e) => e.untracked && within(key, pathKey(e.path)));
+  return !files.some(
+    (e) => (e.untracked || (e.letter === 'A' && e.group === 'staged')) && within(key, pathKey(e.path)),
+  );
 }
 
 /** The letter of a file; one inside a folder git lists as untracked is added. */

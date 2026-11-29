@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { change } from './fake';
-import { folderAt, ghostsAt, letterAt, marksOf, pathKey } from './marks';
+import { folderAt, ghostsAt, letterAt, marksOf, pathKey, seemsInHead } from './marks';
 
 const TOP = 'C:\\src\\atlas';
 
@@ -93,5 +93,22 @@ describe('marks of the tree', () => {
     expect(pathKey('C:\\Src\\Atlas\\')).toBe('c:/src/atlas');
     const marks = marksOf([{ top: 'c:/SRC/atlas', files: [change('README.md')] }]);
     expect(letterAt(marks, 'C:\\src\\Atlas\\readme.md')).toBe('M');
+  });
+});
+
+describe('what the status says of HEAD', () => {
+  it('holds no file that is untracked, in an untracked folder, or only added', () => {
+    const files = [
+      change('new.txt', { untracked: true, letter: '?' }),
+      change('fresh/', { untracked: true, letter: '?' }),
+      change('added.txt', { group: 'staged', letter: 'A' }),
+      change('kept.txt', { group: 'staged', letter: 'M' }),
+    ];
+    expect(['new.txt', 'fresh/a.txt', 'added.txt'].map((p) => seemsInHead(files, p))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(['kept.txt', 'other.txt'].map((p) => seemsInHead(files, p))).toEqual([true, true]);
   });
 });

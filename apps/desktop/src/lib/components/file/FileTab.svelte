@@ -48,7 +48,7 @@
   import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
-  import { tracks } from '$lib/git/marks';
+  import { seemsInHead } from '$lib/git/marks';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
@@ -100,14 +100,20 @@
     };
   });
   /**
-   * Git tracks the file: it has Blame and History, which a new file has once it is added. Null while
-   * its checkout's changes are not read.
+   * HEAD holds the file: it has Blame and History, which a new file has once it was committed. Until
+   * the core says so for this HEAD, what the status says; null while that is not read either.
    */
   let tracked = $derived.by(() => {
     if (!placed || !doc) return false;
-    if (!found) return git.tracks(tab.projectId, doc.path);
+    if (!found) return git.seemsInHead(tab.projectId, doc.path);
+    const known = found.repo.inHead(found.path);
+    if (known !== undefined) return known;
     const changes = found.repo.detail?.files;
-    return changes ? tracks(changes, found.path) : null;
+    return changes ? seemsInHead(changes, found.path) : null;
+  });
+  // Asked again for each HEAD: a commit brings the pills of what it added.
+  $effect(() => {
+    if (visible && found?.repo.head?.oid) void found.repo.askInHead(found.path);
   });
   /** A file in conflict: Merge, its Diff, is one of its pills. */
   let merge = $derived(

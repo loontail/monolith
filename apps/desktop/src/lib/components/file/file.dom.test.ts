@@ -13,6 +13,7 @@ import {
   fileDiff,
   ok as gitOk,
   REPO_ID,
+  repoBrief,
   repoDetail,
   repoList,
   repoView,
@@ -508,14 +509,36 @@ describe('a text’s pills', () => {
     return picks.map((c) => c.textContent?.trim() ?? '');
   };
 
-  it('have Blame and History only once git tracks the file: not while it is new, untracked', async () => {
-    let untracked = true;
+  it('have Blame and History only once HEAD holds the file: not while it is untracked or only added', async () => {
+    let stage: 'untracked' | 'added' | 'committed' = 'untracked';
+    const asked: string[] = [];
     const detail = () =>
-      gitOk(repoDetail({ files: untracked ? [change('src/a.rs', { untracked: true, letter: '?' })] : [] }));
+      gitOk(
+        repoDetail({
+          brief: repoBrief({
+            head: {
+              kind: 'branch',
+              branch: 'main',
+              oid: stage === 'committed' ? 'e'.repeat(40) : 'd'.repeat(40),
+              label: 'main',
+            },
+          }),
+          files:
+            stage === 'untracked'
+              ? [change('src/a.rs', { untracked: true, letter: '?' })]
+              : stage === 'added'
+                ? [change('src/a.rs', { letter: 'A', group: 'staged' })]
+                : [],
+        }),
+      );
     useGitApi(
       fakeGitApi({
         gitRepos: () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] })),
         gitRepo: detail,
+        gitInHead: (_repo, path) => {
+          asked.push(path);
+          return gitOk(stage === 'committed');
+        },
       }),
     );
     await git.rescan('p1');
@@ -528,13 +551,46 @@ describe('a text’s pills', () => {
     await settle();
     // Edit alone: no pills.
     expect(await chips()).toEqual([]);
-    // `git add`: its checkout is read again, and the pills are there.
-    untracked = false;
     const repo = git.checkoutOf('p1', `${ROOT.path}/src/a.rs`);
     expect(repo).not.toBeNull();
+    // `git add`: still no commit holds it.
+    stage = 'added';
+    await repo?.refresh();
+    await settle();
+    expect(await chips()).toEqual([]);
+    // The commit moves HEAD: asked again, and the pills are there.
+    stage = 'committed';
     await repo?.refresh();
     await settle();
     expect(await chips()).toEqual(['Edit', 'Blame', 'History']);
+    expect(asked).toEqual(['src/a.rs', 'src/a.rs']);
+  });
+
+  it('have no Blame and History for a file git ignores, though its status says nothing of it', async () => {
+    useGitApi(
+      fakeGitApi({
+        gitRepos: () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] })),
+        // A HEAD of its own: what an earlier one said of the file is not this one's answer.
+        gitRepo: () =>
+          gitOk(
+            repoDetail({
+              brief: repoBrief({
+                head: { kind: 'branch', branch: 'main', oid: 'c'.repeat(40), label: 'main' },
+              }),
+            }),
+          ),
+        gitInHead: () => gitOk(false),
+      }),
+    );
+    await git.rescan('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'edit' });
+    mountOf(FileTab, { tab: current(tab.id), visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-code-editor]')).not.toBeNull(), {
+      timeout: 10_000,
+    });
+    await settle();
+    expect(await chips()).toEqual([]);
   });
 });
 

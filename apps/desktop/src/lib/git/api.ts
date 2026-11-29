@@ -59,6 +59,7 @@ export type GitApi = Pick<
   | 'gitBlob'
   | 'gitBlame'
   | 'gitFileHistory'
+  | 'gitInHead'
   | 'gitConflict'
   | 'gitLocate'
   | 'gitPrs'
