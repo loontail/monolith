@@ -3,7 +3,7 @@
   // drawn as that text was, its font, size, weight, colour, line height and letter spacing inherited:
   // no ground, edge, ring or padding, and nothing moves when it comes or goes. It is as wide as what
   // is typed, up to its place. It exists only while the name is edited, so it takes the focus as it
-  // comes, the caret at the end and nothing selected. Its owner says what Enter, Esc and leaving do.
+  // comes, the caret at the end (in view) and nothing selected. Its owner says what Enter, Esc and leaving do.
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
   import { notInButton } from './around';
@@ -19,14 +19,29 @@
 
   notInButton('A field');
 
-  /** Once the update that brought it is done: a menu that started the rename let go of the focus. */
-  function caretAtEnd(el: HTMLInputElement): void {
+  /**
+   * A text longer than its place scrolls inside it to the caret at its end: focused without
+   * scrolling the page, the field itself does not scroll to the caret on its own.
+   */
+  function showEnd(el: HTMLInputElement): void {
+    if (el.selectionEnd === el.value.length) el.scrollLeft = el.scrollWidth;
+  }
+
+  /**
+   * Once the update that brought it is done: a menu that started the rename let go of the focus.
+   * While it is typed at its end, the end stays in view.
+   */
+  function caretAtEnd(el: HTMLInputElement): () => void {
     void tick().then(() => {
       if (!el.isConnected) return;
       el.focus({ preventScroll: true });
       const end = el.value.length;
       el.setSelectionRange(end, end);
+      showEnd(el);
     });
+    const typed = (): void => showEnd(el);
+    el.addEventListener('input', typed);
+    return () => el.removeEventListener('input', typed);
   }
 </script>
 
