@@ -263,11 +263,27 @@ document.addEventListener('keydown', (e) => {
 forwardShortcuts();
 followScrollbars();
 
-new ResizeObserver(() => {
+function resized(): void {
   const now = box();
   // A frame in a hidden tab keeps its last size.
   if (stage.clientWidth > 0 && stage.clientHeight > 0) tell({ type: 'resize', ...now });
-}).observe(stage);
+}
+
+new ResizeObserver(resized).observe(stage);
+
+/** A window moved to a screen of another scale keeps its CSS size: the ratio is watched. */
+function followPixelRatio(): void {
+  const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  query.addEventListener(
+    'change',
+    () => {
+      resized();
+      followPixelRatio();
+    },
+    { once: true },
+  );
+}
+followPixelRatio();
 
 listen('model', (m) => {
   switch (m.type) {

@@ -93,8 +93,7 @@ export function closeDiff(): void {
     layout.close(tab.id);
     return;
   }
-  const kind = defaultMode(tab.title, null, false);
-  layout.patch(tab.id, { mode: was ?? (kind === 'browser' ? 'edit' : kind) });
+  layout.patch(tab.id, { mode: was ?? defaultMode(tab.title, null, false) });
 }
 
 /** A file in conflict, in its view. */

@@ -129,7 +129,7 @@ describe('a file', () => {
       thumbBase: '',
     } as RootInfo;
     // The tab came back with the layout, before its root was there.
-    const id = openFile(target('', licences.path), null, { keep: true }) ?? '';
+    const id = openFile(target('', licences.path), null, { keep: true });
     const stale = files.open(layout.active);
     if (!stale) throw new Error('no doc');
     stale.status = 'gone';
@@ -152,26 +152,18 @@ describe('a page', () => {
   };
   afterEach(() => available(null));
 
-  it('opens in the browser, offline, and its source at a line or when asked for', () => {
+  it('opens as its source, wherever the browser shows pages', () => {
     const opened = page();
-    for (const known of [true, null]) {
+    for (const known of [true, false, null]) {
       available(known);
-      expect(openFile(target('docs/report.html'), null, { keep: true })).toBeNull();
+      openFile(target(`docs/report-${String(known)}.html`), null, { keep: true });
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     }
-    expect(opened).toHaveBeenCalledTimes(2);
-    expect(opened).toHaveBeenCalledWith(target('docs/report.html'), 'report.html');
     openFile(target('docs/report.html'), null, { line: 4 });
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', reveal: { line: 4 } });
-    openFile(target('docs/other.html'), null, { mode: 'edit' });
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', title: 'other.html' });
-    expect(opened).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows its static view where the browser cannot', () => {
-    const opened = page();
-    available(false);
-    openFile(target('docs/report.html'), null);
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'preview' });
+    // Its static view only when asked for.
+    openFile(target('docs/other.html'), null, { mode: 'preview' });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'preview', title: 'other.html' });
     expect(opened).not.toHaveBeenCalled();
   });
 

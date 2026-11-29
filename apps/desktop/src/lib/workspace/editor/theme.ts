@@ -98,8 +98,10 @@ export const rustPrimitives: Extension = ViewPlugin.fromClass(
 const SMALL = 'var(--fs-caption)';
 /** From the edge of the text area to its numbers, and what lint marks stand in. */
 export const EDGE_PX = 18;
-/** Between the numbers and the text: the fold arrows' column. */
-export const GAP_PX = 10;
+/** Between the numbers and the text: the fold arrows' column, a chevron with room either side. */
+export const GAP_PX = 24;
+/** The fold arrow: the app's chevron, a size up from a row's 14 px beside text of 13. */
+const FOLD_ICON_PX = 16;
 const NUMBERS_PX = 24;
 
 /** Text, numbers and colours: the editor's and those of the two sides of Compare. */
@@ -157,17 +159,23 @@ export const editorTheme = EditorView.theme({
   },
   // The numbers and the text stay apart by the same gap with and without fold arrows.
   '.cm-foldGutter, .cm-gapGutter': { width: `${GAP_PX}px` },
-  '.cm-foldGutter .cm-gutterElement': { padding: '0', cursor: 'default' },
+  // The element is a line's height: the arrow stands in its middle, centred in the column.
+  '.cm-foldGutter .cm-gutterElement': { padding: '0', cursor: 'default', display: 'flex' },
   '.cm-foldMark': {
-    display: 'grid',
-    placeItems: 'center',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
     height: '100%',
     color: 'var(--fg-muted)',
     opacity: '0',
+    cursor: 'pointer',
   },
   '.cm-foldMark svg': {
-    width: '10px',
-    height: '10px',
+    display: 'block',
+    flex: 'none',
+    width: `${FOLD_ICON_PX}px`,
+    height: `${FOLD_ICON_PX}px`,
     fill: 'none',
     stroke: 'currentcolor',
     strokeWidth: '2',

@@ -1,18 +1,18 @@
 // Opening a file of a root: the one way for the tree, the + menu, Search, path
 // links, tool rows, problems and definitions. One tab per file; what it shows is asked for or comes
-// from its kind (modes.ts). An HTML file opens as a page in the browser, offline.
+// from its kind (modes.ts). An HTML file opens as its source; its header opens the page in the
+// browser.
 // Opening is a tab only: nothing is written to a chat (hard constraint 4).
 
 import { tick } from 'svelte';
 import type { FsStat, ProjectId, RootInfo } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type Reveal, type TabTarget } from '$lib/layout/strip';
-import { browser, layout } from '$lib/stores';
+import { layout } from '$lib/stores';
 import { editorFocus } from './editorFocus.svelte';
 import { files } from './files';
 import { Jumps, type Place } from './jumps';
 import type { Resolved } from './links';
 import { defaultMode, editorMode, modesOf } from './modes';
-import { isPage } from './preview';
 import { rememberFile } from './quickOpen';
 import { pickedFile } from './roots';
 
@@ -63,14 +63,13 @@ function projectOf(target: TabTarget): string | null {
 }
 
 /**
- * Opens `target`; `stat` (when known) refines what it opens in. The tab's id, or null when the file
- * went to a browser tab.
+ * Opens `target`; `stat` (when known) refines what it opens in. The tab's id.
  */
 export function openFile(
   target: TabTarget,
   stat: Pick<FsStat, 'kind' | 'size'> | null,
   o: OpenOptions = {},
-): string | null {
+): string {
   const title = nameOf(target);
   const id = targetId('file', target);
   const reveal = revealOf(o);
@@ -82,13 +81,8 @@ export function openFile(
     if (project !== null && target.path !== '')
       rememberFile(project, { base: target.base, path: target.path });
   }
-  if (!o.mode && kind === 'browser' && pageShows()) {
-    browser.openFile(target, title);
-    return null;
-  }
   // Only what was asked for changes what an open file shows.
-  const asked =
-    o.mode ?? (known && reveal === null ? undefined : kind === 'browser' ? ('preview' as const) : kind);
+  const asked = o.mode ?? (known && reveal === null ? undefined : kind);
   const mode = asked === 'edit' && known?.mode === 'blame' && !o.exact ? 'blame' : asked;
   if (reveal?.line && editorMode(mode) && o.jump !== false && !o.background)
     jumps.record({ target, line: reveal.line });
@@ -101,19 +95,13 @@ export function openFile(
   return id;
 }
 
-/** The browser shows pages here, or it is not known yet whether it does. */
-function pageShows(): boolean {
-  return browser.available || browser.status === null;
-}
-
 /**
- * A resolved path link: text in Edit at its line, other kinds in their viewer, an HTML file as its
- * source. Folders do nothing here (they show in Files).
+ * A resolved path link: text in Edit at its line, other kinds in their viewer. Folders do nothing
+ * here (they show in Files).
  */
 export function openResolved(r: Resolved, line: number | null, o: OpenOptions = {}): void {
   if (r.isDir) return;
-  const source = isPage(nameOf(r.target)) ? { mode: 'edit' as const } : {};
-  openFile(r.target, r.stat, { ...source, ...o, line });
+  openFile(r.target, r.stat, { ...o, line });
 }
 
 /**

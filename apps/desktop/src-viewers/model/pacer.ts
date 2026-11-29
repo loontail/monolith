@@ -15,6 +15,16 @@ export const REFUSE_MS = 2000;
 const SLOW_MS = 60;
 const FAST_MS = 14;
 const MIN_SCALE = 1 / 16;
+/** A smaller step is not worth another frame. */
+const GROW_MIN = 1.05;
+
+/** Above this the buffer only costs: no screen shows the difference. */
+export const MAX_DPR = 2;
+
+/** The window's device pixel ratio as the drawing buffer follows it. */
+export function pixelRatio(dpr: number): number {
+  return Number.isFinite(dpr) && dpr > 0 ? Math.min(MAX_DPR, Math.max(0.5, dpr)) : 1;
+}
 
 export type Verdict = 'ramping' | 'ready' | 'refused';
 
@@ -29,6 +39,11 @@ export class Pacer {
     this.#scale = Math.min(1, FIRST_SIDE / Math.max(1, width, height));
     this.#ramping = this.#scale < 1;
     this.#ready = false;
+  }
+
+  /** The renderer's pixel ratio: drawing-buffer pixels per CSS pixel. */
+  ratio(dpr: number): number {
+    return pixelRatio(dpr) * this.#scale;
   }
 
   get scale(): number {
@@ -64,14 +79,16 @@ export class Pacer {
       return 'ready';
     }
     this.#ready = true;
-    if (ms > SLOW_MS) {
+    if (ms > FRAME_MAX_MS || (moving && ms > SLOW_MS)) {
       // Straight to the size that fits, not by halves: one slow frame is enough.
-      const fit = this.#scale * Math.sqrt(SLOW_MS / 2 / ms);
-      if (moving || ms > FRAME_MAX_MS) this.#scale = Math.max(MIN_SCALE, fit);
+      this.#scale = Math.max(MIN_SCALE, this.#scale * Math.sqrt(SLOW_MS / 2 / ms));
     } else if (this.#scale < 1) {
-      const next = Math.min(1, this.#scale * 1.5);
+      // A view at rest grows while the next frame, as if all of its time were pixels, stays
+      // under the limit: a frame's time also holds what does not grow with its size (the
+      // vertices, waiting for the card), so a slow first measure must not keep it coarse.
       const limit = moving ? FAST_MS * 2 : FRAME_MAX_MS;
-      if (ms * (next / this.#scale) ** 2 < limit) this.#scale = next;
+      const step = Math.min(moving ? 1.5 : 2, Math.sqrt(limit / Math.max(ms, 0.01)));
+      if (step > GROW_MIN) this.#scale = Math.min(1, this.#scale * step);
     }
     return 'ready';
   }
