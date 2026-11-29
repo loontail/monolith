@@ -188,6 +188,7 @@ export type {
   UndoOff,
   UndoView,
   Upstream,
+  UpstreamTo,
   WorktreeFacts,
   WorktreeOrigin,
 } from '$lib/ipc/bindings';

@@ -534,8 +534,8 @@ export class RepoState implements OpTarget {
   #namesMoved(op: GitOp): void {
     if (this.#tabs > 0) void this.#read('refs');
     else this.refs = null;
-    if ((op.op === 'fetch' || op.op === 'push' || op.op === 'forcePush') && this.#tabs > 0)
-      void this.#read('prs', true);
+    const pushes = op.op === 'push' || op.op === 'forcePush' || op.op === 'branchPush';
+    if ((op.op === 'fetch' || pushes) && this.#tabs > 0) void this.#read('prs', true);
   }
 
   failed(failure: GitFailure, op: GitOp): void {

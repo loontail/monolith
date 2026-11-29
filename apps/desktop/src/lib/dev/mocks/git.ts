@@ -671,9 +671,11 @@ function progressOf(op: GitOp): readonly Said[] {
     case 'forcePush':
     case 'publish':
     case 'tagPush':
+    case 'branchPush':
       return PUSHING;
     case 'fetch':
     case 'pull':
+    case 'branchPull':
     case 'prune':
     case 'download':
     case 'submoduleUpdate':
@@ -1042,7 +1044,8 @@ class MockGit {
         current: b.name === c.branch,
         upstream: b.upstream,
         ahead: up ? this.#count(c, b.oid, up.oid) : null,
-        behind: up ? (b.name === c.branch ? c.behind : 0) : null,
+        // HEAD's as its flag says; another's as git counts it.
+        behind: up ? (b.name === c.branch ? c.behind : this.#count(c, up.oid, b.oid)) : null,
         gone: b.upstream !== null && up === undefined,
         worktree: b.worktree ?? elsewhere.get(b.name) ?? null,
       };
@@ -1339,6 +1342,31 @@ class MockGit {
         detail: this.detail(repo),
       };
     }
+    // A branch that is not checked out goes only forward, and never under another worktree.
+    if (op.op === 'branchPull') {
+      const c = repo.content;
+      const local = c.locals.find((b) => b.name === op.name);
+      const up = this.#upstream(c, local?.upstream);
+      const there = this.#elsewhere(repo).get(op.name);
+      if (local && there !== undefined) {
+        const line = `fatal: refusing to fetch into branch 'refs/heads/${op.name}' checked out at '${there}'`;
+        this.#outputs.set(id, `${line}\n`);
+        return {
+          kind: 'failed',
+          failure: { code: 'checkedOutElsewhere', subject: there, files: [], line, output: true, op: id },
+          detail: this.detail(repo),
+        };
+      }
+      if (local && up && !this.#reach(c, [up.oid]).has(local.oid)) {
+        const upstream = `${up.remote}/${up.name}`;
+        const line = `${op.name} has commits ${upstream} does not have`;
+        return {
+          kind: 'failed',
+          failure: { code: 'diverged', subject: upstream, files: [upstream], line, output: false, op: id },
+          detail: this.detail(repo),
+        };
+      }
+    }
     const before = structuredClone(repo.content);
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
@@ -1634,6 +1662,35 @@ class MockGit {
       case 'branchDelete':
         c.locals = c.locals.filter((b) => b.name !== op.name);
         return step('branchDelete', op.name);
+      case 'branchUpstream':
+        c.locals = c.locals.map((b) =>
+          b.name === op.name
+            ? { ...b, upstream: op.upstream ? `${op.upstream.remote}/${op.upstream.branch}` : null }
+            : b,
+        );
+        return null;
+      case 'branchPush': {
+        // To what it follows, else published to the first remote and followed from then on.
+        const local = c.locals.find((b) => b.name === op.name);
+        const up = this.#upstream(c, local?.upstream);
+        const to = up ?? (c.remotes[0] ? { remote: c.remotes[0].name, name: op.name } : null);
+        if (!local || !to) return null;
+        local.upstream = `${to.remote}/${to.name}`;
+        c.remoteBranches = [
+          ...c.remoteBranches.filter((b) => b.name !== to.name || b.remote !== to.remote),
+          { remote: to.remote, name: to.name, oid: local.oid },
+        ];
+        return null;
+      }
+      case 'branchForward':
+      case 'branchPull': {
+        // Forward to what it follows (`gitOp` refused it otherwise); Undo moves it back.
+        const local = c.locals.find((b) => b.name === op.name);
+        const up = this.#upstream(c, local?.upstream);
+        if (!local || !up || local.oid === up.oid) return null;
+        local.oid = up.oid;
+        return step('forward', op.name);
+      }
       case 'remoteBranchDelete':
         c.remoteBranches = c.remoteBranches.filter((b) => b.remote !== op.remote || b.name !== op.name);
         return null;

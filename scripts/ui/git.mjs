@@ -1014,6 +1014,24 @@ export const scenes = {
       }),
     ]),
   ),
+  // A branch that is not checked out and follows origin: Pull, what it follows, and that taken away.
+  'git-menu-local-other': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    for (const name of ['Pull', 'Set upstream…', 'Unset upstream'])
+      same(name, await page.getByRole('menuitem', { name, exact: true }).count(), 1);
+  }),
+  // What a branch follows: the remotes' branches, found by what is typed, the one it follows marked.
+  'git-dialog-upstream': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'Set upstream…');
+    const list = page.locator('[role="dialog"] [data-pick-row]');
+    await list.first().waitFor();
+    same('the branches', await list.evaluateAll((all) => all.map((r) => r.dataset.value)), [
+      'origin/main',
+      'origin/task/usage-ring',
+    ]);
+    await pause(page, 300);
+  }),
   // Squash: their messages, oldest first, to change.
   'git-dialog-squash': tab('', async (page) => {
     await row(page, 1).click();

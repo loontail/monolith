@@ -365,6 +365,37 @@ describe('the words of Git (5.6)', () => {
     );
   });
 
+  it('says what a branch that is not checked out follows, not what HEAD’s does', () => {
+    const remote = { pushAddress: null, kind: null, hostId: null, web: null, address: 'x', host: null };
+    const detail = repoDetail({
+      remotes: [
+        { ...remote, name: 'origin' },
+        { ...remote, name: 'my/fork' },
+      ],
+      push: { remote: 'origin', branch: 'main', name: 'origin/main', ahead: 1, rewritten: false, new: false },
+    });
+    const topic = { name: 'topic', oid: 'b'.repeat(40), current: false, ahead: 1, behind: 1, gone: false };
+    const refs = refsView({ locals: [{ ...topic, upstream: 'my/fork/topic', worktree: null }] });
+    const repo = { detail, view: repoView(), refs };
+    expect(
+      failureText(fail('diverged', { subject: 'my/fork/topic' }), { op: 'branchPull', name: 'topic' }, repo),
+    ).toBe(
+      'topic has commits my/fork/topic does not have, so it cannot go forward. Check it out to bring them together.',
+    );
+    expect(FAILURES.diverged.action).toBe('none');
+    expect(failureText(fail('behind'), { op: 'branchPush', name: 'topic' }, repo)).toBe(
+      'my/fork/topic has commits you do not have.',
+    );
+    expect(
+      failureText(fail('refusedByRemote', { subject: 'locked' }), { op: 'branchPush', name: 'topic' }, repo),
+    ).toBe('my/fork refused the push: locked.');
+    expect(failureText(fail('behind'), { op: 'push' }, repo)).toBe(
+      'origin/main has commits you do not have.',
+    );
+    expect(runText({ op: 'branchPull', name: 'topic' }, repo)).toBe('Pulling topic');
+    expect(doneText({ op: 'branchPush', name: 'topic' }, detail)).toBe('Pushed topic');
+  });
+
   it('says what runs for every operation, without a hole', () => {
     const bindings = readFileSync(new URL('../ipc/bindings.ts', import.meta.url), 'utf8');
     const line = /export type GitOp_Serialize = ([\s\S]*?);\r?\n/u.exec(bindings)?.[1] ?? '';

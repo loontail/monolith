@@ -182,8 +182,17 @@ impl GitOp {
             }
             GitOp::BranchDelete { name: n }
             | GitOp::BranchForward { name: n }
+            | GitOp::BranchPush { name: n }
+            | GitOp::BranchPull { name: n }
             | GitOp::TagDelete { name: n }
             | GitOp::Merge { name: n } => name(n),
+            GitOp::BranchUpstream { name: n, upstream } => {
+                name(n)?;
+                upstream.as_ref().map_or(Ok(()), |u| {
+                    name(&u.remote)?;
+                    name(&u.branch)
+                })
+            }
             GitOp::Rebase { onto } => name(onto),
             GitOp::RemoteBranchDelete { remote, name: n }
             | GitOp::TagPush { remote, name: n }
@@ -266,16 +275,19 @@ impl GitOp {
             | GitOp::Prune { .. }
             | GitOp::Push
             | GitOp::ForcePush
+            | GitOp::BranchPush { .. }
             | GitOp::RemoteBranchDelete { .. }
             | GitOp::TagPush { .. }
             | GitOp::RemoteTagDelete { .. }
             | GitOp::Download { .. } => &[Class::Net],
-            GitOp::Publish => &[Class::Net, Class::Refs],
+            // It moves a branch of its own; the files stay.
+            GitOp::Publish | GitOp::BranchPull { .. } => &[Class::Net, Class::Refs],
             GitOp::Pull | GitOp::SubmoduleUpdate { .. } => &[Class::Index, Class::Net],
             GitOp::Switch { to: SwitchTarget::Pr { .. } } => &[Class::Index, Class::Net, Class::Refs],
             // They change the repository's settings too.
             GitOp::BranchRename { .. }
             | GitOp::BranchDelete { .. }
+            | GitOp::BranchUpstream { .. }
             | GitOp::RemoteAdd { .. }
             | GitOp::RemoteAddress { .. }
             | GitOp::RemoteRename { .. }
@@ -365,6 +377,8 @@ impl GitOp {
                 | GitOp::Push
                 | GitOp::Publish
                 | GitOp::ForcePush
+                | GitOp::BranchPush { .. }
+                | GitOp::BranchPull { .. }
                 | GitOp::RemoteBranchDelete { .. }
                 | GitOp::TagPush { .. }
                 | GitOp::RemoteTagDelete { .. }
@@ -470,6 +484,9 @@ impl GitOp {
             GitOp::BranchRename { .. } => "branchRename",
             GitOp::BranchDelete { .. } => "branchDelete",
             GitOp::BranchForward { .. } => "branchForward",
+            GitOp::BranchUpstream { .. } => "branchUpstream",
+            GitOp::BranchPush { .. } => "branchPush",
+            GitOp::BranchPull { .. } => "branchPull",
             GitOp::RemoteBranchDelete { .. } => "remoteBranchDelete",
             GitOp::TagCreate { .. } => "tagCreate",
             GitOp::TagDelete { .. } => "tagDelete",
@@ -879,6 +896,10 @@ mod tests {
         op.check().err().and_then(|e| e.code)
     }
 
+    fn up(remote: &str, branch: &str) -> crate::git::views::UpstreamTo {
+        crate::git::views::UpstreamTo { remote: remote.into(), branch: branch.into() }
+    }
+
     #[test]
     fn what_the_webview_names_is_checked_before_anything_runs() {
         let unstaged = || DiffSource::Unstaged { path: "a.txt".into(), from: None };
@@ -901,6 +922,10 @@ mod tests {
             GitOp::Fetch { remote: None },
             GitOp::Switch { to: SwitchTarget::Commit { id: id() } },
             GitOp::BranchCreate { name: "feature/x".into(), start: Some(id()) },
+            GitOp::BranchUpstream { name: "feature/x".into(), upstream: Some(up("my/fork", "feature/x")) },
+            GitOp::BranchUpstream { name: "feature/x".into(), upstream: None },
+            GitOp::BranchPush { name: "feature/x".into() },
+            GitOp::BranchPull { name: "feature/x".into() },
             GitOp::RemoteAdd { name: "origin".into(), address: "git@h:o/r.git".into() },
             GitOp::Reset { commit: id(), mode: ResetMode::Hard },
             GitOp::CherryPickMany { commits: vec![id()] },
@@ -935,6 +960,11 @@ mod tests {
             GitOp::BranchCreate { name: "a..b".into(), start: None },
             GitOp::BranchCreate { name: "x".into(), start: Some("main".into()) },
             GitOp::BranchRename { from: "a".into(), to: "-b".into() },
+            GitOp::BranchUpstream { name: "-x".into(), upstream: None },
+            GitOp::BranchUpstream { name: "x".into(), upstream: Some(up("--all", "main")) },
+            GitOp::BranchUpstream { name: "x".into(), upstream: Some(up("origin", "a..b")) },
+            GitOp::BranchPush { name: "--force".into() },
+            GitOp::BranchPull { name: "a b".into() },
             GitOp::TagCreate { name: "v 1".into(), commit: id(), message: None },
             GitOp::RemoteAdd { name: "origin".into(), address: "ext::sh -c evil".into() },
             GitOp::RemoteAddress { name: "origin".into(), address: "https://me:pw@h/x".into() },

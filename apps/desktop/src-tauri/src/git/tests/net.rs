@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::git::state::Class;
-use crate::git::views::{GitFailure, OpAnswer, OpNeed, OpNote, PublishTo, SwitchTarget};
+use crate::git::views::{GitFailure, OpAnswer, OpNeed, OpNote, PublishTo, SwitchTarget, UpstreamTo};
 
 fn done(r: Result<OpResult, CommandError>) -> (RepoDetail, Option<OpNote>) {
     match r.unwrap() {
@@ -263,6 +263,86 @@ fn a_push_goes_where_the_branch_goes_and_asks_what_it_cannot_know() {
     done(r.answer(GitOp::Push, OpAnswer::Remote { name: "second".into() }));
     assert_eq!(r.f.git(&second, &["rev-parse", "lonely"]), r.f.head());
     assert_eq!(r.f.git(&r.f.repo, &["config", "branch.lonely.remote"]), "second");
+}
+
+#[test]
+fn a_branch_that_is_not_checked_out_is_pushed_published_and_pulled_from_its_menu() {
+    let Some(r) = Remote::new() else { return };
+    let tip = |name: &str| r.f.git(&r.f.repo, &["rev-parse", name]);
+    // Ahead of what it follows: pushed there, HEAD and its files where they are.
+    r.f.git(&r.f.repo, &["switch", "-q", "-c", "topic", "--track", "origin/main"]);
+    r.f.write("t.txt", "t\n");
+    r.f.commit(&r.f.repo, "t");
+    r.f.git(&r.f.repo, &["switch", "-q", "main"]);
+    r.f.write("work.txt", "not committed\n");
+    let push = |name: &str| GitOp::BranchPush { name: name.into() };
+    let asked = need(r.op(push("topic")));
+    // It follows main there under another name: asked where to, as for HEAD's branch.
+    let OpNeed::PushTarget { options } = &asked else { panic!("{asked:?}") };
+    assert_eq!(options, &["origin/topic".to_string(), "origin/main".to_string()]);
+    let (d, _) = done(r.answer(push("topic"), OpAnswer::Target { name: "origin/main".into() }));
+    assert_eq!((r.there("main"), d.brief.head.branch.as_deref()), (tip("topic"), Some("main")));
+    assert!(r.f.repo.join("work.txt").is_file());
+    // Without an upstream: published to the only remote, followed from then on.
+    r.f.git(&r.f.repo, &["branch", "-q", "fresh", "topic"]);
+    done(r.op(push("fresh")));
+    assert_eq!(
+        (r.there("fresh"), r.f.git(&r.f.repo, &["config", "branch.fresh.remote"])),
+        (tip("fresh"), "origin".into())
+    );
+    assert_eq!(failed(r.op(push("nobody"))).code, "gone");
+    // Pulled: what it follows, fetched into it, forward only. Undo takes it back.
+    r.f.git(&r.f.repo, &["branch", "-q", "--force", "--track", "behind", "origin/main"]);
+    let theirs = r.theirs("u.txt", "u\n");
+    let pull = |name: &str| GitOp::BranchPull { name: name.into() };
+    let (d, _) = done(r.op(pull("behind")));
+    assert_eq!((tip("behind"), tip("origin/main")), (theirs.clone(), theirs.clone()));
+    assert_eq!(d.undo.map(|u| (u.kind, u.label)), Some(("forward".to_string(), "behind".to_string())));
+    done(r.op(GitOp::Undo));
+    assert_ne!(tip("behind"), theirs);
+    done(r.op(GitOp::Redo));
+    assert_eq!(tip("behind"), theirs);
+    // A commit of its own: it cannot go forward, the failure says so, and nothing moved.
+    r.f.git(&r.f.repo, &["switch", "-q", "behind"]);
+    r.f.write("mine.txt", "mine\n");
+    let mine = r.f.commit(&r.f.repo, "mine");
+    r.f.git(&r.f.repo, &["switch", "-q", "main"]);
+    r.theirs("v.txt", "v\n");
+    let apart = failed(r.op(pull("behind")));
+    assert_eq!((apart.code.as_str(), apart.subject.as_deref()), ("diverged", Some("origin/main")));
+    assert_eq!(tip("behind"), mine);
+    // Checked out in another worktree: git leaves it be, and the failure names where.
+    let wt = r.f.tmp.path().join("wt");
+    r.f.git(&r.f.repo, &["worktree", "add", "-q", wt.to_str().unwrap(), "fresh"]);
+    let there = failed(r.op(pull("fresh")));
+    assert_eq!(there.code, "checkedOutElsewhere", "{there:?}");
+    // One that follows a branch of this repository has no remote to pull from; HEAD's is Pull's.
+    r.f.git(&r.f.repo, &["branch", "-q", "--track", "local", "main"]);
+    assert_eq!(code(r.op(pull("local"))).as_deref(), Some("invalid"));
+    assert_eq!(code(r.op(pull("main"))).as_deref(), Some("invalid"));
+}
+
+#[test]
+fn a_branch_follows_the_remote_branch_the_user_picks_or_none() {
+    let Some(r) = Remote::new() else { return };
+    r.f.git(&r.f.repo, &["branch", "-q", "topic"]);
+    r.f.git(&r.f.repo, &["push", "-q", "origin", "main:elsewhere"]);
+    r.f.git(&r.f.repo, &["fetch", "-q"]);
+    let set = |upstream: Option<(&str, &str)>| GitOp::BranchUpstream {
+        name: "topic".into(),
+        upstream: upstream.map(|(remote, branch)| UpstreamTo { remote: remote.into(), branch: branch.into() }),
+    };
+    let follows = || {
+        let refs = read::refs(&r.f.rt, &r.f.view, &r.f.open(&r.id).unwrap()).unwrap();
+        refs.locals.into_iter().find(|b| b.name == "topic").unwrap().upstream
+    };
+    assert_eq!(follows(), None);
+    done(r.op(set(Some(("origin", "elsewhere")))));
+    assert_eq!(follows().as_deref(), Some("origin/elsewhere"));
+    done(r.op(set(None)));
+    assert_eq!(follows(), None);
+    assert_eq!(failed(r.op(set(Some(("origin", "nope"))))).code, "gone");
+    assert_eq!(code(r.op(set(Some(("--all", "main"))))).as_deref(), Some("invalid"));
 }
 
 #[test]

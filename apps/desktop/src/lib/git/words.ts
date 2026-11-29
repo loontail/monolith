@@ -19,7 +19,7 @@ import type {
   UndoOff,
   UndoView,
 } from './api';
-import { pillKindOf, pillNameOf, syncOf, type RefLabel, type Sync } from './refs';
+import { pillKindOf, pillNameOf, splitRemote, syncOf, type RefLabel, type Sync } from './refs';
 import type { RepoState } from './repo.svelte';
 
 /** How a branch stands with its upstream, in words: what there is to push and to pull, or at one. */
@@ -91,6 +91,8 @@ export const FAILURES = {
   hostUnreachable: { text: 'git.fail.hostUnreachable', action: 'retry' },
   tlsFailed: { text: 'git.fail.tlsFailed', action: 'retry' },
   behind: { text: 'git.fail.behind', action: 'pull' },
+  // Nothing that could lose its commits is offered.
+  diverged: { text: 'git.fail.diverged', action: 'none' },
   refusedByRemote: { text: 'git.fail.refusedByRemote', action: 'output' },
   staleLease: { text: 'git.fail.staleLease', action: 'fetch' },
   indexLocked: { text: 'git.fail.indexLocked', action: 'retry' },
@@ -156,9 +158,22 @@ const last = (path: string): string => path.split(/[\\/]/u).filter(Boolean).at(-
 /** The branch an operation is about, where it names one. */
 function branchOf(op: GitOp | null): string | null {
   if (op?.op === 'switch') return 'name' in op.to ? op.to.name : null;
-  if (op?.op === 'branchCreate' || op?.op === 'branchDelete' || op?.op === 'branchForward') return op.name;
-  return null;
+  switch (op?.op) {
+    case 'branchCreate':
+    case 'branchDelete':
+    case 'branchForward':
+    case 'branchUpstream':
+    case 'branchPush':
+    case 'branchPull':
+      return op.name;
+    default:
+      return null;
+  }
 }
+
+/** An operation of a branch that is not checked out: its own upstream, not HEAD's. */
+const ofAnother = (op: GitOp | null): op is Extract<GitOp, { op: 'branchPush' | 'branchPull' }> =>
+  op?.op === 'branchPush' || op?.op === 'branchPull';
 
 /** Refusals of the core's own that a line operation meets, in words of their own. */
 const REFUSALS: Readonly<Record<string, MessageKey>> = {
@@ -170,13 +185,19 @@ const REFUSALS: Readonly<Record<string, MessageKey>> = {
 export function failureText(
   failure: GitFailure,
   op: GitOp | null,
-  repo: Pick<RepoState, 'detail' | 'view'> | null,
+  repo: (Pick<RepoState, 'detail' | 'view'> & Partial<Pick<RepoState, 'refs'>>) | null,
 ): string {
   const own = REFUSALS[failure.code];
   if (own) return t(own);
   const code = failureCode(failure.code);
   const { subject, files, line } = failure;
   const detail = repo?.detail ?? null;
+  // What a branch that is not checked out follows, and its remote: null where it follows nothing.
+  const followed = ofAnother(op)
+    ? (repo?.refs?.locals.find((b) => b.name === op.name)?.upstream ?? null)
+    : undefined;
+  const names = detail?.remotes.map((r) => r.name) ?? [];
+  const itsRemote = followed ? splitRemote(followed, names).remote : followed;
   const merged = op?.op === 'merge' ? op.name : op?.op === 'rebase' ? op.onto : null;
   if (code === 'failed')
     return line.trim() === '' ? t('git.fail.failed.silent') : t('git.fail.failed', { line });
@@ -203,11 +224,14 @@ export function failureText(
       detail?.remotes[0]?.host ??
       unknown('git.fail.theHost', 'host'),
     remote:
-      detail?.push?.remote ??
-      detail?.upstream?.remote ??
-      detail?.remotes[0]?.name ??
-      unknown('git.fail.theRemote', 'remote'),
-    upstream: detail?.push?.name ?? detail?.upstream?.name ?? unknown('git.fail.theRemote', 'upstream'),
+      (itsRemote === undefined
+        ? (detail?.push?.remote ?? detail?.upstream?.remote ?? detail?.remotes[0]?.name)
+        : itsRemote) ?? unknown('git.fail.theRemote', 'remote'),
+    // Said by the core where it knows it (what a branch that cannot go forward follows).
+    upstream:
+      (code === 'diverged' ? subject : null) ??
+      (followed === undefined ? (detail?.push?.name ?? detail?.upstream?.name) : followed) ??
+      unknown('git.fail.theRemote', 'upstream'),
     reason: subject ?? line,
     repo: repo?.view.name ?? '',
     hook: subject ?? '',
@@ -253,6 +277,10 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
       return t('git.run.push', { to });
     case 'tagPush':
       return t('git.run.push', { to: op.remote });
+    case 'branchPush':
+      return t('git.run.pushBranch', { branch: op.name });
+    case 'branchPull':
+      return t('git.run.pullBranch', { branch: op.name });
     case 'publish':
       return t('git.run.publish');
     case 'switch':
@@ -260,6 +288,7 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
     case 'branchCreate':
     case 'branchRename':
     case 'branchForward':
+    case 'branchUpstream':
       return t('git.run.branch');
     case 'branchDelete':
     case 'tagDelete':
@@ -362,6 +391,10 @@ export function doneText(op: GitOp, before: RepoDetail | null): string {
     }
     case 'tagPush':
       return t('git.done.push', { to: op.remote });
+    case 'branchPush':
+      return t('git.done.pushBranch', { branch: op.name });
+    case 'branchPull':
+      return t('git.done.pullBranch', { branch: op.name });
     case 'publish':
       return t('git.done.publish');
     case 'switch':
@@ -369,6 +402,7 @@ export function doneText(op: GitOp, before: RepoDetail | null): string {
     case 'branchCreate':
     case 'branchRename':
     case 'branchForward':
+    case 'branchUpstream':
       return t('git.done.branch');
     case 'branchDelete':
     case 'tagDelete':
@@ -479,7 +513,8 @@ const UNDO: Readonly<Record<string, MessageKey>> = {
   branchCreate: 'git.undo.branchCreate',
   branchDelete: 'git.undo.branchDelete',
   branchRename: 'git.undo.branchRename',
-  branchForward: 'git.undo.branchForward',
+  // A branch that is not checked out went forward: Fast-forward, or its Pull.
+  forward: 'git.undo.branchForward',
   tagCreate: 'git.undo.tagCreate',
   tagDelete: 'git.undo.tagDelete',
   merge: 'git.undo.merge',

@@ -19,6 +19,7 @@
   import SquashDialog from './SquashDialog.svelte';
   import TagDialog from './TagDialog.svelte';
   import TextDialog from './TextDialog.svelte';
+  import UpstreamDialog from './UpstreamDialog.svelte';
 
   const t = i18n.t;
 
@@ -109,6 +110,8 @@
       }}
       onclose={close}
     />
+  {:else if d.kind === 'upstream'}
+    <UpstreamDialog {open} repo={d.repo} name={d.name} current={d.current} onclose={close} />
   {:else if d.kind === 'deleteTag'}
     <ConfirmDialog
       {open}

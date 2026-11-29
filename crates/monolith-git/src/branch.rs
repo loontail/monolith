@@ -258,6 +258,36 @@ impl Git {
         Ok(Some((at, to)))
     }
 
+    /// Makes the branch `name` follow `branch` of `remote`, the branch of it here (its
+    /// remote-tracking branch, as the remote's settings map them, says which); `None`: none.
+    pub fn set_upstream(
+        &self,
+        dir: &Path,
+        name: &str,
+        upstream: Option<(&str, &str)>,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
+        if !plain_ref_name(name) || upstream.is_some_and(|(r, b)| !plain_ref_name(r) || !plain_ref_name(b)) {
+            return Err(GitError::Invalid("not a valid name".into()));
+        }
+        if !self.branch_exists(dir, name)? {
+            return Err(gone(&format!("there is no branch {name}")));
+        }
+        let Some((remote, branch)) = upstream else {
+            let set = self.run(dir, &["config", "--get", &format!("branch.{name}.merge")], Kind::Read)?;
+            if !set.success() {
+                // It follows nothing already.
+                return Ok(());
+            }
+            return self.write(dir, &["branch", "--unset-upstream", name], None, run).map(drop);
+        };
+        let full = format!("refs/remotes/{remote}/{branch}");
+        if self.ref_oid(dir, &full)?.is_none() {
+            return Err(gone(&format!("there is no branch {remote}/{branch}")));
+        }
+        self.write(dir, &["branch", &format!("--set-upstream-to={full}"), name], None, run).map(drop)
+    }
+
     /// Whether `old` is `new` or one of the commits before it.
     pub fn is_ancestor(&self, dir: &Path, old: &str, new: &str) -> Result<bool, GitError> {
         if !is_commit_id(old) || !is_commit_id(new) {
@@ -321,6 +351,7 @@ pub(crate) fn gone(line: &str) -> GitError {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use crate::GitError;
     use crate::errors::FailureCode;
     use crate::testing::{commit_all, git, git_ok, go, head, init_repo};
 
@@ -450,6 +481,38 @@ mod tests {
         git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", "elsewhere"]);
         assert_eq!(git.forward_of(&repo, "new").unwrap_err().cause(), Some(FailureCode::Behind));
         assert!(git.forward_of(&repo, "none").is_err());
+    }
+
+    #[test]
+    fn a_branch_follows_a_remotes_branch_and_then_none() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["remote", "add", "origin", "https://host.example/o/r.git"]);
+        git_ok(&git, &repo, &["remote", "add", "my/fork", "https://host.example/me/r.git"]);
+        for full in ["refs/remotes/origin/main", "refs/remotes/my/fork/feature/x"] {
+            git_ok(&git, &repo, &["update-ref", full, "HEAD"]);
+        }
+        git_ok(&git, &repo, &["branch", "topic"]);
+        let settings = || git_ok(&git, &repo, &["config", "--get-regexp", "^branch\\.topic\\."]);
+        git.set_upstream(&repo, "topic", Some(("origin", "main")), &go().run()).unwrap();
+        assert_eq!(settings(), "branch.topic.remote origin\nbranch.topic.merge refs/heads/main");
+        // A remote whose name has a slash, and a branch whose name has one.
+        git.set_upstream(&repo, "topic", Some(("my/fork", "feature/x")), &go().run()).unwrap();
+        assert_eq!(settings(), "branch.topic.remote my/fork\nbranch.topic.merge refs/heads/feature/x");
+        git.set_upstream(&repo, "topic", None, &go().run()).unwrap();
+        assert!(!crate::testing::git_try(&git, &repo, &["config", "--get-regexp", "^branch\\.topic\\."]));
+        // Following nothing already is no failure.
+        git.set_upstream(&repo, "topic", None, &go().run()).unwrap();
+        let gone = |e: GitError| e.code() == "gone";
+        assert!(gone(git.set_upstream(&repo, "topic", Some(("origin", "nope")), &go().run()).unwrap_err()));
+        assert!(gone(git.set_upstream(&repo, "nobody", Some(("origin", "main")), &go().run()).unwrap_err()));
+        for (name, remote, branch) in
+            [("-x", "origin", "main"), ("topic", "--all", "main"), ("topic", "origin", "a..b")]
+        {
+            let refused = git.set_upstream(&repo, name, Some((remote, branch)), &go().run()).unwrap_err();
+            assert_eq!(refused.code(), "invalid", "{name} {remote} {branch}");
+        }
     }
 
     #[test]

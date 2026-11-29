@@ -911,6 +911,15 @@ pub enum ResolveSide {
     Incoming,
 }
 
+/// A remote's branch a local branch follows.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpstreamTo {
+    pub remote: String,
+    /// Its name there, without the remote's.
+    pub branch: String,
+}
+
 /// An operation, started by the user's click or key.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -979,6 +988,19 @@ pub enum GitOp {
         name: String,
     },
     BranchForward {
+        name: String,
+    },
+    /// A branch follows a remote's branch from now on, or (`None`) nothing.
+    BranchUpstream {
+        name: String,
+        upstream: Option<UpstreamTo>,
+    },
+    /// Push of a branch that is not checked out: to what it follows, else published to a remote.
+    BranchPush {
+        name: String,
+    },
+    /// Pull of a branch that is not checked out: what it follows fetched into it, only forward.
+    BranchPull {
         name: String,
     },
     RemoteBranchDelete {

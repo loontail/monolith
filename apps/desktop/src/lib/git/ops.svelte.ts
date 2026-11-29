@@ -265,6 +265,9 @@ const CLASSES: Readonly<Partial<Record<GitOp['op'], OpClass>>> = {
   push: 'net',
   publish: 'net',
   forcePush: 'net',
+  branchPush: 'net',
+  // It moves a branch that is not checked out: no file.
+  branchPull: 'net',
   remoteBranchDelete: 'net',
   tagPush: 'net',
   remoteTagDelete: 'net',
@@ -274,6 +277,7 @@ const CLASSES: Readonly<Partial<Record<GitOp['op'], OpClass>>> = {
   branchRename: 'refs',
   branchDelete: 'refs',
   branchForward: 'refs',
+  branchUpstream: 'refs',
   tagCreate: 'refs',
   tagDelete: 'refs',
   remoteAdd: 'refs',
