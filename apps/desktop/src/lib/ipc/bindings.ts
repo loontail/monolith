@@ -907,8 +907,9 @@ export const commands = {
 	/**  An archive's entries. Nothing is extracted. */
 	previewArchive: (root: RootId, path: string, options?: InvokeOptions) => typedError<ArchiveListing_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_archive", { root, path }, options)),
 	/**
-	 *  One entry of an archive: a little-endian `u32` length, that many bytes of JSON
-	 *  (`EntryHeader`), then UTF-8 text, a picture, or the first bytes.
+	 *  One entry of an archive, whole (`tooLarge` above the entry cap): a little-endian `u32`
+	 *  length, that many bytes of JSON (`EntryHeader`: text and its encoding, a picture, or bytes),
+	 *  then the entry's bytes as they unpack.
 	 */
 	previewArchiveEntry: (root: RootId, path: string, index: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("preview_archive_entry", { root, path, index }, options)),
 	/**  A DOCX, PPTX, ODT or ODP as an outline. */
@@ -930,6 +931,36 @@ export const commands = {
 	previewTree: (root: RootId, path: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("preview_tree", { root, path }, options)),
 	/**  The preview's tab closed: what the core kept for paging goes. */
 	previewRelease: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("preview_release", { root, path }, options)),
+	/**
+	 *  Extracts entries of an archive into a folder of the project. With `clash` = `ask`, a taken
+	 *  name or an entry that unpacks to far more than it takes up (`large` unset) brings the plan
+	 *  back and nothing is written.
+	 */
+	archiveExtract: (spec: ExtractSpec, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_extract", { spec, events }, options)),
+	/**
+	 *  Adds files and folders of root `from` to the archive `path` (a zip or a tar; a compressed tar
+	 *  is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
+	 *  holds brings the plan back (with the archive's size when it is written again whole).
+	 */
+	archiveAdd: (root: RootId, path: string, from: RootId, sources: string[], into: string, clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_add", { root, path, from, sources, into, clash, events }, options)),
+	/**
+	 *  Compresses files and folders of one folder into a new archive beside them (the next free
+	 *  name). Protected files, links and what `.gitignore` ignores stay out.
+	 */
+	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
+	/**  Stops a running operation (the user's Stop); what it wrote is removed. */
+	archiveStop: (op: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("archive_stop", { op }, options)),
+	/**
+	 *  Takes an operation back: what it created goes to the Recycle Bin, what it replaced is
+	 *  written back where it is still what the operation left.
+	 */
+	archiveUndo: (op: number, options?: InvokeOptions) => typedError<UndoDone, CommandError_Serialize>(__TAURI_INVOKE("archive_undo", { op }, options)),
+	/**
+	 *  Extract to…: the system's folder dialog, modal to the window; the folder must lie in a
+	 *  writable folder of the project `near` belongs to (`outside` otherwise). Null when the user
+	 *  cancels.
+	 */
+	archivePickFolder: (near: RootId, options?: InvokeOptions) => typedError<FolderPlace | null, CommandError_Serialize>(__TAURI_INVOKE("archive_pick_folder", { near }, options)),
 	/**  Whether LibreOffice is installed; starts nothing. */
 	officeStatus: (options?: InvokeOptions) => typedError<OfficeStatus, CommandError_Serialize>(__TAURI_INVOKE("office_status", undefined, options)),
 	/**  "Show pages" (a click): the file as PDF, as a read-only root of one file. */
@@ -1535,6 +1566,33 @@ export type ApplyResult_Serialize = {
 	options: ChatOptions_Serialize,
 };
 
+/**  What an operation did. */
+export type ArchiveDone = {
+	/**  The operation's id: Undo names it. */
+	op: number,
+	files: number,
+	/**
+	 *  Files that took the place of others (whose old copies went to the Recycle Bin, or
+	 *  entries left out of the archive).
+	 */
+	replaced: number,
+	/**  Files written under the next free name. */
+	renamed: number,
+	/**  The first entries or files left out, and how many in all. */
+	skipped: Skipped[],
+	skippedCount: number,
+	/**
+	 *  Where the written files are: the top-level paths in the target root (extraction), the
+	 *  archive's path (adding, compressing).
+	 */
+	top: string[],
+	/**  Unpacked bytes written. */
+	bytes: number,
+	undo: UndoKind,
+	/**  The archive's end was reached (not a cap, not a broken archive). */
+	complete: boolean,
+};
+
 export type ArchiveEntry = ArchiveEntry_Serialize | ArchiveEntry_Deserialize;
 
 export type ArchiveEntry_Deserialize = {
@@ -1583,6 +1641,15 @@ export type ArchiveEntry_Serialize = {
 	previewable: boolean,
 };
 
+/**  An operation's progress, streamed while it runs. */
+export type ArchiveEvent = 
+/**  The id that stops it. */
+{ kind: "started"; op: number } | { kind: "progress"; 
+/**  Files done of all; bytes done of all (unpacked, as declared). */
+done: number; total: number; bytes: number; total_bytes: number; 
+/**  The file being written now, as shown. */
+name: string };
+
 export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | 
 /**  One compressed file. */
 "gz" | "xz" | "zst";
@@ -1598,6 +1665,8 @@ export type ArchiveListing_Deserialize = {
 	/**  The sizes the entries declare, summed. */
 	unpacked: number,
 	notes: PreviewNote[],
+	/**  Whether files can be added to it. */
+	write: ArchiveWrite,
 };
 
 export type ArchiveListing_Serialize = {
@@ -1609,7 +1678,67 @@ export type ArchiveListing_Serialize = {
 	/**  The sizes the entries declare, summed. */
 	unpacked: number,
 	notes: PreviewNote[],
+	/**  Whether files can be added to it. */
+	write: ArchiveWrite,
 };
+
+/**  What an operation would do, before anything is written: what the user is asked about. */
+export type ArchivePlan = ArchivePlan_Serialize | ArchivePlan_Deserialize;
+
+/**  What an operation would do, before anything is written: what the user is asked about. */
+export type ArchivePlan_Deserialize = {
+	/**  Files that would be written. */
+	files: number,
+	/**  Their bytes, as declared. */
+	bytes: number,
+	/**  Names already taken where they would go (the first ones), and how many in all. */
+	clashes: string[],
+	clashCount: number,
+	/**  Entries that unpack to far more than they take up: written only when asked for. */
+	large: string[],
+	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
+	rewrite?: number | null,
+};
+
+/**  What an operation would do, before anything is written: what the user is asked about. */
+export type ArchivePlan_Serialize = {
+	/**  Files that would be written. */
+	files: number,
+	/**  Their bytes, as declared. */
+	bytes: number,
+	/**  Names already taken where they would go (the first ones), and how many in all. */
+	clashes: string[],
+	clashCount: number,
+	/**  Entries that unpack to far more than they take up: written only when asked for. */
+	large: string[],
+	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
+	rewrite: number | null,
+};
+
+/**  What [`ArchiveDone`] answers, or the plan to ask about first. */
+export type ArchiveRun = ArchiveRun_Serialize | ArchiveRun_Deserialize;
+
+/**  What [`ArchiveDone`] answers, or the plan to ask about first. */
+export type ArchiveRun_Deserialize = { kind: "ask"; plan: ArchivePlan_Deserialize } | { kind: "done"; done: ArchiveDone };
+
+/**  What [`ArchiveDone`] answers, or the plan to ask about first. */
+export type ArchiveRun_Serialize = { kind: "ask"; plan: ArchivePlan_Serialize } | { kind: "done"; done: ArchiveDone };
+
+/**  Whether an archive takes new entries. */
+export type ArchiveWrite = 
+/**  A zip or a plain tar: entries are added and replaced cheaply. */
+"inPlace" | 
+/**  A compressed tar: a change writes all of it again. */
+"rewrite" | 
+/**
+ *  A signed or checksummed package (jar, apk, vsix, whl, nupkg, crate): writing would break
+ *  it, so it is only extracted from.
+ */
+"signed" | 
+/**  One compressed file, not a container. */
+"single" | 
+/**  A format not written here (tar.xz, a self-extracting zip). */
+"readOnly";
 
 /**  What is asked. Text from the page is cut and without control or bidi characters. */
 export type Ask = Ask_Serialize | Ask_Deserialize;
@@ -2221,6 +2350,17 @@ export type Chord = {
 	key: number,
 };
 
+/**  What happens to a name that is taken already. */
+export type Clash = 
+/**  Nothing is written while a name is taken or an entry needs a yes: the plan comes back. */
+"ask" | 
+/**  The one there goes to the Recycle Bin (a file on disk) or is left out (an archive entry). */
+"replace" | 
+/**  The new one gets the next free name (`a (1).txt`). */
+"keepBoth" | 
+/**  The taken names are left out. */
+"skip";
+
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
 export type CliInfo_Deserialize = {
@@ -2667,6 +2807,9 @@ export type ContinueWarning =
 "modelDropped" | 
 /**  "Both accounts are the same sign-in." */
 "sameSignIn";
+
+/**  The formats a new archive can have. */
+export type CreateFormat = "zip" | "tarGz" | "tarZst";
 
 export type DataColumn = {
 	name: string,
@@ -3451,6 +3594,25 @@ export type ExtensionChoices_Serialize = {
 	serversOff: { [key in string]: boolean },
 };
 
+/**  What to extract, and where. */
+export type ExtractSpec = {
+	/**  The archive: a file of `root`. */
+	root: RootId,
+	path: string,
+	/**  Entries by their place in the listing; none: all. */
+	entries: number[],
+	/**  The archive folder they are taken from: that part of their names is left off. */
+	strip: string,
+	/**  The root (of the same project) and the folder they go into. */
+	to: RootId,
+	into: string,
+	/**  `into`'s last folder gets the next free name (Extract all). */
+	fresh: boolean,
+	clash: Clash,
+	/**  Entries that unpack to far more than they take up are written too. */
+	large: boolean,
+};
+
 /**  Whether the editor may save a file, as the write path would decide it. */
 export type FileAccess = 
 /**  Saves go through. */
@@ -3589,6 +3751,12 @@ export type FindRequest =
 { kind: "start"; text: string } | { kind: "next" } | { kind: "previous" } | 
 /**  Nothing is marked any more. */
 { kind: "stop" };
+
+/**  A folder of the project, as a root and a path in it. */
+export type FolderPlace = {
+	root: RootInfo,
+	path: string,
+};
 
 /**  The state of a project's folder. */
 export type FolderState = { state: "ok" } | 
@@ -3873,7 +4041,9 @@ export type FsErrorCode =
 /**  A place a file is saved to lies outside the writable folders of its project. */
 "outside" | 
 /**  A store of its own is full (drafts: their number or their size in all). */
-"full";
+"full" | 
+/**  The user stopped the operation before it was done; what it had written so far is gone. */
+"stopped";
 
 /**  A folder listing. */
 export type FsListing = FsListing_Serialize | FsListing_Deserialize;
@@ -9129,6 +9299,34 @@ export type SkillMade_Serialize = {
 	view: ToolsView_Serialize,
 };
 
+/**  Why an entry or a file was left out. */
+export type SkipReason = 
+/**  Its path leads out of the folder, or names something a file cannot be. */
+"unsafePath" | 
+/**  A link or a special file: listed, never written. */
+"link" | 
+/**  It needs a password. */
+"encrypted" | 
+/**  A compression not read here. */
+"unsupported" | 
+/**
+ *  A protected name (credential and account files, a Claude project's settings): never
+ *  written, never packed.
+ */
+"protected" | 
+/**  It unpacks to far more than it takes up, and was not asked for. */
+"large" | 
+/**  Its name was taken and Skip was chosen. */
+"taken" | 
+/**  Writing it failed. */
+"failed";
+
+export type Skipped = {
+	/**  The entry's name as the listing shows it, or the file's path in its root. */
+	path: string,
+	why: SkipReason,
+};
+
 /**  How a host is reached over SSH. */
 export type SshAuth = SshAuth_Serialize | SshAuth_Deserialize;
 
@@ -9812,6 +10010,23 @@ export type TrustSummary_Serialize = {
 };
 
 export type TurnId = string;
+
+/**  What Undo did. */
+export type UndoDone = {
+	/**  Files and folders sent to the Recycle Bin. */
+	removed: number,
+	/**  Files (or the archive) written back as they were. */
+	restored: number,
+	/**  Files changed since, left as they are. */
+	kept: number,
+};
+
+/**  How much of an operation Undo can take back. */
+export type UndoKind = 
+/**  Everything: new files go to the Recycle Bin, replaced ones come back. */
+"full" | 
+/**  The new files go; replaced files too large to keep in memory stay in the Recycle Bin. */
+"partial" | "none";
 
 /**  Why Undo or Redo is off. */
 export type UndoOff = "nothing" | 

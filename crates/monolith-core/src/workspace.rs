@@ -383,6 +383,8 @@ pub enum FsErrorCode {
     Outside,
     /// A store of its own is full (drafts: their number or their size in all).
     Full,
+    /// The user stopped the operation before it was done; what it had written so far is gone.
+    Stopped,
 }
 
 impl FsErrorCode {
@@ -404,6 +406,7 @@ impl FsErrorCode {
             FsErrorCode::Unavailable => "unavailable",
             FsErrorCode::Outside => "outside",
             FsErrorCode::Full => "full",
+            FsErrorCode::Stopped => "stopped",
         }
     }
 }
@@ -515,6 +518,7 @@ mod tests {
             FsErrorCode::Unavailable,
             FsErrorCode::Outside,
             FsErrorCode::Full,
+            FsErrorCode::Stopped,
         ] {
             assert_eq!(serde_json::to_value(code).unwrap(), serde_json::json!(code.as_str()));
         }

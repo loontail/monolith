@@ -1,0 +1,368 @@
+//! Archive operations through the guard: extraction makes every name safe or leaves it out,
+//! asks before it replaces, writes nothing when stopped and is undone; adding writes the
+//! archive again with its old entries and refuses signed packages; compressing leaves out
+//! protected names and links; an entry's address opens it in the previews.
+
+#![cfg(windows)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::io::{Cursor, Read, Write};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use common::{Corpus, SECRET, corpus, write};
+use monolith_core::archive::{
+    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
+};
+use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
+use monolith_core::workspace::FsErrorCode;
+use monolith_workspace::archive::{AddRequest, ExtractRequest};
+
+fn zip(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in parts {
+        if name.ends_with('/') {
+            z.add_directory(name.trim_end_matches('/'), zip::write::SimpleFileOptions::default()).unwrap();
+            continue;
+        }
+        z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(body).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+fn put(c: &Corpus, name: &str, bytes: &[u8]) {
+    std::fs::write(c.proj.join(name), bytes).unwrap();
+}
+
+/// A Recycle Bin that takes the files away and remembers them.
+fn bin(c: &Corpus) -> Arc<Mutex<Vec<String>>> {
+    let taken = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&taken);
+    c.ws.use_bin(move |paths| {
+        for p in paths {
+            let path = std::path::Path::new(p);
+            if path.is_dir() {
+                std::fs::remove_dir_all(path).unwrap();
+            } else {
+                std::fs::remove_file(path).unwrap();
+            }
+            seen.lock().unwrap().push(p.clone());
+        }
+        Ok(())
+    });
+    taken
+}
+
+fn extract(c: &Corpus, archive: &str, entries: &[u32], strip: &str, into: &str, clash: Clash) -> FsResultRun {
+    let stop = AtomicBool::new(false);
+    let req = ExtractRequest { archive, entries, strip, to: &c.root.id, into, fresh: false, clash, large: false };
+    let (op, _) = c.ws.begin_archive_op();
+    c.ws.archive_extract(&c.root.id, &req, op, &stop, &|_| {})
+}
+
+type FsResultRun = Result<ArchiveRun, FsErrorCode>;
+
+fn done(r: FsResultRun) -> ArchiveDone {
+    match r.unwrap() {
+        ArchiveRun::Done { done } => done,
+        ArchiveRun::Ask { plan } => panic!("asked: {plan:?}"),
+    }
+}
+
+fn read(c: &Corpus, rel: &str) -> String {
+    std::fs::read_to_string(c.proj.join(rel)).unwrap()
+}
+
+/// No temp file anywhere in the project.
+fn no_temps(c: &Corpus) {
+    fn walk(dir: &std::path::Path) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let e = e.unwrap();
+            let name = e.file_name().to_string_lossy().to_string();
+            assert!(!name.ends_with(".monolith-tmp"), "{name}");
+            if e.file_type().unwrap().is_dir() {
+                walk(&e.path());
+            }
+        }
+    }
+    walk(&c.proj);
+}
+
+fn sample() -> Vec<u8> {
+    zip(&[
+        ("src/", b""),
+        ("src/main.rs", b"fn main() {}\n"),
+        ("src/lib/x.rs", b"pub fn x() {}\n"),
+        ("README.md", b"# sample\n"),
+        ("../evil.txt", b"evil"),
+        ("CON.txt", b"device"),
+        ("home/.credentials.json", SECRET.as_bytes()),
+        (".mcp.json", b"{}"),
+    ])
+}
+
+#[test]
+fn everything_safe_is_extracted_and_the_rest_is_named() {
+    let c = corpus();
+    put(&c, "s.zip", &sample());
+    let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Ask));
+    assert_eq!(read(&c, "out/src/main.rs"), "fn main() {}\n");
+    assert_eq!(read(&c, "out/src/lib/x.rs"), "pub fn x() {}\n");
+    assert_eq!(read(&c, "out/README.md"), "# sample\n");
+    assert_eq!(d.files, 3);
+    assert!(!c.base.join("evil.txt").exists() && !c.proj.join("evil.txt").exists());
+    assert!(!c.proj.join("out/home").exists() && !c.proj.join("out/.mcp.json").exists());
+    let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    assert_eq!(
+        why,
+        [
+            ("../evil.txt", SkipReason::UnsafePath),
+            ("CON.txt", SkipReason::UnsafePath),
+            ("home/.credentials.json", SkipReason::Protected),
+            (".mcp.json", SkipReason::Protected),
+        ]
+    );
+    assert_eq!(d.top, ["out/src", "out/README.md"]);
+    assert!(d.complete);
+    no_temps(&c);
+}
+
+#[test]
+fn a_dragged_folder_lands_under_its_own_name() {
+    let c = corpus();
+    put(&c, "s.zip", &sample());
+    // `src/lib` dragged onto `dest`: its folder part `src` is left off.
+    let d = done(extract(&c, "s.zip", &[2], "src", "dest", Clash::Ask));
+    assert_eq!((d.files, read(&c, "dest/lib/x.rs").as_str()), (1, "pub fn x() {}\n"));
+    // A tar.gz the same way.
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut h = tar::Header::new_gnu();
+    h.set_size(5);
+    h.set_mode(0o644);
+    tar.append_data(&mut h, "pkg/a.txt", &b"hello"[..]).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(&tar.into_inner().unwrap()).unwrap();
+    put(&c, "p.tar.gz", &gz.finish().unwrap());
+    done(extract(&c, "p.tar.gz", &[], "pkg", "", Clash::Ask));
+    assert_eq!(read(&c, "a.txt"), "hello");
+}
+
+#[test]
+fn a_taken_name_is_asked_about_then_replaced_and_undone() {
+    let c = corpus();
+    let binned = bin(&c);
+    put(&c, "s.zip", &sample());
+    write(&c.proj.join("out/README.md"), "mine\n");
+    let Ok(ArchiveRun::Ask { plan }) = extract(&c, "s.zip", &[], "", "out", Clash::Ask) else { panic!() };
+    assert_eq!((plan.clash_count, plan.clashes.as_slice(), plan.files), (1, &["out/README.md".to_string()][..], 3));
+    assert!(!c.proj.join("out/src").exists(), "nothing is written while it asks");
+    // Skip.
+    let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Skip));
+    assert_eq!((d.files, read(&c, "out/README.md").as_str()), (2, "mine\n"));
+    // Keep both.
+    let d = done(extract(&c, "s.zip", &[3], "", "out", Clash::KeepBoth));
+    assert_eq!((d.renamed, read(&c, "out/README (1).md").as_str()), (1, "# sample\n"));
+    // Replace: the old copy goes to the bin, Undo brings it back and takes the new files away.
+    std::fs::remove_dir_all(c.proj.join("out/src")).unwrap();
+    let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Replace));
+    assert_eq!((d.replaced, d.undo), (1, UndoKind::Full));
+    assert_eq!(read(&c, "out/README.md"), "# sample\n");
+    assert!(binned.lock().unwrap().iter().any(|p| p.ends_with("README.md")));
+    let u = c.ws.archive_undo(d.op, 0).unwrap();
+    assert_eq!((u.restored, u.removed, u.kept), (1, 2, 0), "{u:?}");
+    assert_eq!(read(&c, "out/README.md"), "mine\n");
+    assert!(!c.proj.join("out/src").exists(), "the folders it made went with their files");
+    assert_eq!(c.ws.archive_undo(d.op, 0), Err(FsErrorCode::NotFound));
+}
+
+#[test]
+fn undo_keeps_what_changed_since() {
+    let c = corpus();
+    bin(&c);
+    put(&c, "s.zip", &sample());
+    let d = done(extract(&c, "s.zip", &[1, 3], "", "x", Clash::Ask));
+    write(&c.proj.join("x/README.md"), "edited\n");
+    let u = c.ws.archive_undo(d.op, 0).unwrap();
+    assert_eq!((u.removed, u.kept), (1, 1));
+    assert_eq!(read(&c, "x/README.md"), "edited\n");
+    assert!(!c.proj.join("x/src").exists());
+}
+
+#[test]
+fn a_stopped_extraction_leaves_nothing() {
+    let c = corpus();
+    put(&c, "s.zip", &sample());
+    let stop = AtomicBool::new(true);
+    let req = ExtractRequest {
+        archive: "s.zip",
+        entries: &[],
+        strip: "",
+        to: &c.root.id,
+        into: "out",
+        fresh: false,
+        clash: Clash::Ask,
+        large: false,
+    };
+    assert_eq!(c.ws.archive_extract(&c.root.id, &req, 1, &stop, &|_| {}), Err(FsErrorCode::Stopped));
+    assert!(!c.proj.join("out").exists());
+    no_temps(&c);
+}
+
+#[test]
+fn extract_all_takes_a_fresh_folder_and_bombs_are_asked_about() {
+    let c = corpus();
+    put(&c, "s.zip", &zip(&[("a.txt", b"a"), ("zeros.bin", &vec![0u8; 12 << 20])]));
+    std::fs::create_dir(c.proj.join("s")).unwrap();
+    let stop = AtomicBool::new(false);
+    let events = Mutex::new(Vec::new());
+    let on = |e: ArchiveEvent| events.lock().unwrap().push(e);
+    let mut req = ExtractRequest {
+        archive: "s.zip",
+        entries: &[],
+        strip: "",
+        to: &c.root.id,
+        into: "s",
+        fresh: true,
+        clash: Clash::Ask,
+        large: false,
+    };
+    let Ok(ArchiveRun::Ask { plan }) = c.ws.archive_extract(&c.root.id, &req, 1, &stop, &on) else { panic!() };
+    assert_eq!(plan.large, ["zeros.bin"]);
+    req.clash = Clash::Replace;
+    let d = done(c.ws.archive_extract(&c.root.id, &req, 2, &stop, &on));
+    assert_eq!(d.top, ["s (1)/a.txt"]);
+    assert_eq!(d.skipped.iter().map(|s| s.why).collect::<Vec<_>>(), [SkipReason::Large]);
+    req.large = true;
+    let d = done(c.ws.archive_extract(&c.root.id, &req, 3, &stop, &on));
+    assert_eq!((d.files, std::fs::metadata(c.proj.join("s (2)/zeros.bin")).unwrap().len()), (2, 12 << 20));
+    assert!(events.lock().unwrap().iter().any(|e| matches!(e, ArchiveEvent::Progress { total: 2, .. })));
+}
+
+/// The entries of a zip in the project, by name.
+fn zip_names(c: &Corpus, rel: &str) -> Vec<String> {
+    let mut a = zip::ZipArchive::new(std::fs::File::open(c.proj.join(rel)).unwrap()).unwrap();
+    (0..a.len()).map(|i| a.by_index(i).unwrap().name().unwrap().to_string()).collect()
+}
+
+fn add(c: &Corpus, archive: &str, sources: &[&str], into: &str, clash: Clash) -> FsResultRun {
+    let sources: Vec<String> = sources.iter().map(|s| s.to_string()).collect();
+    let req = AddRequest { archive, from: &c.root.id, sources: &sources, into, clash };
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    c.ws.archive_add(&c.root.id, &req, op, &stop, &|_| {})
+}
+
+#[test]
+fn files_are_added_to_a_zip_and_undone() {
+    let c = corpus();
+    put(&c, "a.zip", &zip(&[("docs/", b""), ("docs/ok.txt", b"old"), ("keep.txt", b"k")]));
+    let before = std::fs::read(c.proj.join("a.zip")).unwrap();
+    let Ok(ArchiveRun::Ask { plan }) = add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Ask) else { panic!() };
+    assert_eq!((plan.clashes.as_slice(), plan.rewrite), (&["docs/ok.txt".to_string()][..], None));
+    let d = done(add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Replace));
+    assert_eq!((d.files, d.replaced, d.undo), (2, 1, UndoKind::Full));
+    assert_eq!(zip_names(&c, "a.zip"), ["docs/", "keep.txt", "docs/ok.txt", "docs/src/", "docs/src/main.rs"]);
+    let mut a = zip::ZipArchive::new(std::fs::File::open(c.proj.join("a.zip")).unwrap()).unwrap();
+    let mut body = String::new();
+    a.by_name("docs/ok.txt").unwrap().read_to_string(&mut body).unwrap();
+    assert_eq!(body, "hello\n");
+    drop(a);
+    assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().restored, 1);
+    assert_eq!(std::fs::read(c.proj.join("a.zip")).unwrap(), before);
+    // Keep both, at the top.
+    let d = done(add(&c, "a.zip", &["ok.txt"], "", Clash::KeepBoth));
+    assert_eq!(d.renamed, 0);
+    let d = done(add(&c, "a.zip", &["ok.txt"], "", Clash::KeepBoth));
+    assert_eq!(d.renamed, 1);
+    assert!(zip_names(&c, "a.zip").contains(&"ok (1).txt".to_string()));
+    no_temps(&c);
+}
+
+#[test]
+fn compressed_tars_are_written_again_and_packages_never() {
+    let c = corpus();
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    let made = c.ws.archive_create(&c.root.id, &["src".to_string()], CreateFormat::TarGz, op, &stop, &|_| {}).unwrap();
+    assert_eq!(made.top, ["src.tar.gz"]);
+    write(&c.proj.join("src/main.rs"), "changed\n");
+    let Ok(ArchiveRun::Ask { plan }) = add(&c, "src.tar.gz", &["src/main.rs"], "src", Clash::Ask) else { panic!() };
+    assert!(plan.rewrite.is_some_and(|n| n > 0));
+    done(add(&c, "src.tar.gz", &["src/main.rs"], "src", Clash::Replace));
+    let l = c.ws.preview_archive(&c.root.id, "src.tar.gz").unwrap();
+    assert_eq!((l.format, l.write), (ArchiveFormat::TarGz, ArchiveWrite::Rewrite));
+    assert_eq!(l.entries.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(), ["src/", "src/main.rs"]);
+    let i = l.entries[1].index;
+    assert_eq!(c.ws.preview_archive_entry(&c.root.id, "src.tar.gz", i).unwrap().1, b"changed\n");
+    put(&c, "app.apk", &zip(&[("a", b"x")]));
+    assert_eq!(add(&c, "app.apk", &["ok.txt"], "", Clash::Ask).err(), Some(FsErrorCode::Unsupported));
+}
+
+#[test]
+fn compressing_names_the_archive_and_leaves_out_protected_files() {
+    let c = corpus();
+    write(&c.proj.join("sub/b.txt"), "b\n");
+    let stop = AtomicBool::new(false);
+    for (format, name) in
+        [(CreateFormat::Zip, "sub.zip"), (CreateFormat::TarZst, "sub.tar.zst"), (CreateFormat::Zip, "sub (1).zip")]
+    {
+        let (op, _) = c.ws.begin_archive_op();
+        let d = c.ws.archive_create(&c.root.id, &["sub".to_string()], format, op, &stop, &|_| {}).unwrap();
+        assert_eq!(d.top, [name]);
+        let l = c.ws.preview_archive(&c.root.id, name).unwrap();
+        let names: Vec<&str> = l.entries.iter().map(|e| e.path.as_str()).collect();
+        assert!(names.contains(&"sub/b.txt"), "{names:?}");
+        assert!(!names.iter().any(|n| n.contains(".claude.json") || n.contains("oauth")), "{names:?}");
+    }
+    // A file keeps its stem; several are named after their folder.
+    let (op, _) = c.ws.begin_archive_op();
+    let d = c.ws.archive_create(&c.root.id, &["ok.txt".to_string()], CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    assert_eq!(d.top, ["ok.zip"]);
+    let (op, _) = c.ws.begin_archive_op();
+    let two = ["src/main.rs".to_string(), "ok.txt".to_string()];
+    let d = c.ws.archive_create(&c.root.id, &two, CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    assert_eq!(d.top, ["src/src.zip"]);
+    assert_eq!(zip_names(&c, "src/src.zip"), ["main.rs", "ok.txt"]);
+    // Undo takes the new archive away.
+    bin(&c);
+    assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().removed, 1);
+    assert!(!c.proj.join("src/src.zip").exists());
+    // A protected name is never a source.
+    let (op, _) = c.ws.begin_archive_op();
+    assert!(
+        c.ws.archive_create(&c.root.id, &[".credentials.json".to_string()], CreateFormat::Zip, op, &stop, &|_| {})
+            .is_err()
+    );
+}
+
+#[test]
+fn an_entry_address_opens_in_the_previews() {
+    let c = corpus();
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE t(a); INSERT INTO t VALUES (1);").unwrap();
+    let sqlite = db.serialize("main").unwrap().to_vec();
+    drop(db);
+    put(
+        &c,
+        "a.zip",
+        &zip(&[
+            ("data/x.db", &sqlite),
+            ("n.ipynb", br#"{"nbformat":4,"cells":[{"cell_type":"markdown","source":"x"}]}"#),
+            ("home/.credentials.json", SECRET.as_bytes()),
+            ("big.bin", &vec![0u8; (16 << 20) + 1]),
+        ]),
+    );
+    let r = &c.root.id;
+    assert_eq!(c.ws.preview_tables(r, &entry_address("a.zip", 0)).unwrap().tables[0].name, "t");
+    assert_eq!(c.ws.preview_table_page(r, &entry_address("a.zip", 0), 0, 0, 10).unwrap().rows.len(), 1);
+    assert_eq!(c.ws.preview_notebook(r, &entry_address("a.zip", 1)).unwrap().cells.len(), 1);
+    assert_eq!(c.ws.preview_notebook(r, &entry_address("a.zip", 2)).err(), Some(FsErrorCode::Denied));
+    assert_eq!(c.ws.preview_notebook(r, &entry_address("a.zip", 9)).err(), Some(FsErrorCode::NotFound));
+    assert_eq!(c.ws.preview_archive_entry(r, "a.zip", 3).err(), Some(FsErrorCode::TooLarge));
+    assert_eq!(c.ws.preview_tables(r, &entry_address("a.zip", 3)).err(), Some(FsErrorCode::TooLarge));
+    // The address is not a path: reads and writes refuse it.
+    assert!(c.ws.read_text(r, "a.zip|1", None).is_err());
+}

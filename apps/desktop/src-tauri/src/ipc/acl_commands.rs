@@ -219,6 +219,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "preview_font",
     "preview_tree",
     "preview_release",
+    "archive_extract",
+    "archive_add",
+    "archive_create",
+    "archive_stop",
+    "archive_undo",
+    "archive_pick_folder",
     // office.rs: the user's LibreOffice, on a click.
     "office_status",
     "office_convert",

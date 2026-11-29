@@ -12,8 +12,9 @@
 //!   `monolith-fs` protocol serves, thumbnails.
 //! - **Watching**: one watcher per root, filtered and throttled (`watch.rs`).
 //! - **Writes**: saving text with its encoding and a version check (`write.rs`), and
-//!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`). Writes never
-//!   follow a link, the root's own folders included.
+//!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`), and archive
+//!   extraction, adding and compressing with their Undo (`archive.rs`). Writes never follow a
+//!   link, the root's own folders included.
 //! - **Held files** (`held.rs`): the same held folders for one file outside the roots, for the
 //!   settings writer of the adapter.
 //! - **Quick open and find in files**: a file index per folder kept current by the
@@ -27,6 +28,8 @@
 //!
 //! Windows only for now: the file operations exist only in Windows builds.
 
+#[cfg(windows)]
+pub mod archive;
 pub mod deny;
 mod gitignore;
 pub mod guard;
@@ -201,6 +204,9 @@ pub struct Workspace {
     /// Takes deleted files in place of the Recycle Bin.
     #[cfg(windows)]
     bin: std::sync::OnceLock<Bin>,
+    /// Running archive operations and their Undo.
+    #[cfg(windows)]
+    archives: archive::Ops,
 }
 
 impl Workspace {
@@ -227,6 +233,8 @@ impl Workspace {
             tld,
             #[cfg(windows)]
             bin: std::sync::OnceLock::new(),
+            #[cfg(windows)]
+            archives: archive::Ops::default(),
         }
     }
 

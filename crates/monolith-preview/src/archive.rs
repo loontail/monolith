@@ -1,12 +1,12 @@
-//! Archives: a listing, and one entry read into memory under a cap (ide I16). Nothing is
-//! extracted, so a path that climbs out of its folder has nowhere to go: it is listed and
-//! marked. Compressed tars are walked under a byte limit and a deadline, so a bomb ends as a
-//! listing with a note.
+//! Archives: a listing, and one entry read into memory under a cap (ide I16), or the entries an
+//! extraction asks for streamed to it ([`each`]). Nothing is written here, so a path that climbs
+//! out of its folder is listed and marked; the extraction checks every name itself. Compressed
+//! tars are listed under a byte limit and a deadline, so a bomb ends as a listing with a note.
 
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::time::{Duration, Instant};
 
-use monolith_core::preview::{ArchiveEntry, ArchiveFormat, ArchiveListing, PreviewNote, PreviewNoteCode};
+use monolith_core::preview::{ArchiveEntry, ArchiveFormat, ArchiveListing, ArchiveWrite, PreviewNote, PreviewNoteCode};
 use monolith_core::workspace::FsErrorCode;
 
 use crate::tar::{self, End, Step, TarKind};
@@ -118,13 +118,37 @@ fn notes(entries: &[ArchiveEntry], truncated: bool) -> Vec<PreviewNote> {
     out
 }
 
+/// Packages whose contents are signed or checksummed: changing an entry breaks them.
+const SIGNED: &[&str] = &[
+    "jar", "war", "ear", "aar", "apk", "aab", "xpi", "vsix", "nupkg", "snupkg", "whl", "crate", "appx", "msix", "ipa",
+];
+
+/// Whether an archive of `format` named `name` takes new entries; `stub`: a zip with a program
+/// before it.
+pub fn write_of(format: ArchiveFormat, name: &str, stub: bool) -> ArchiveWrite {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    if SIGNED.contains(&ext.as_str()) {
+        return ArchiveWrite::Signed;
+    }
+    match format {
+        ArchiveFormat::Zip if ext == "zip" && !stub => ArchiveWrite::InPlace,
+        ArchiveFormat::Zip => ArchiveWrite::ReadOnly,
+        ArchiveFormat::Tar => ArchiveWrite::InPlace,
+        ArchiveFormat::TarGz | ArchiveFormat::TarZst => ArchiveWrite::Rewrite,
+        ArchiveFormat::TarXz => ArchiveWrite::ReadOnly,
+        ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => ArchiveWrite::Single,
+    }
+}
+
 /// Lists an archive. `name` is the file's own name (a single compressed file is listed as it
 /// without its last extension).
 pub fn list<R: Read + Seek>(r: &mut R, name: &str) -> Result<ArchiveListing> {
     let format = detect(r)?;
+    let mut stub = false;
     let (entries, total, truncated) = match format {
         ArchiveFormat::Zip => {
             let dir = zip::read_dir(r, LIST_CAP)?;
+            stub = dir.has_stub();
             let list: Vec<ArchiveEntry> = dir
                 .entries
                 .iter()
@@ -192,6 +216,7 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str) -> Result<ArchiveListing> {
         entries,
         total: u32::try_from(total).unwrap_or(u32::MAX),
         unpacked,
+        write: write_of(format, name, stub),
     })
 }
 
@@ -272,6 +297,150 @@ pub fn read<R: Read + Seek>(
             let mut one = [0u8; 1];
             let more = body.len() as u64 == cap && s.read(&mut one).is_ok_and(|n| n > 0);
             Ok((inner, body, more))
+        }
+    }
+}
+
+/// What an entry is, as an extraction meets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemKind {
+    File,
+    Dir,
+    /// A symbolic or hard link: never written.
+    Link,
+    /// A device, a pipe, anything else: never written.
+    Other,
+}
+
+/// One entry of [`each`]: its place in the listing, its name as the archive stores it (not
+/// escaped, not checked: the caller makes it safe or leaves it out).
+#[derive(Clone, Debug)]
+pub struct Item<'a> {
+    pub index: u32,
+    pub name: &'a str,
+    pub kind: ItemKind,
+    /// The size the archive declares (a claim; what is read is what counts).
+    pub size: u64,
+    /// Bytes in the archive (0 when the format does not say).
+    pub packed: u64,
+    pub mtime_ms: Option<i64>,
+    pub encrypted: bool,
+    /// Its bytes can be unpacked here (a file, not encrypted, a known method).
+    pub readable: bool,
+}
+
+/// What [`each`] does with an entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Want {
+    Skip,
+    /// Its bytes go to [`Visitor::take`].
+    Take,
+    /// The walk ends here.
+    Stop,
+}
+
+/// The two questions [`each`] asks of every entry.
+pub trait Visitor {
+    fn wants(&mut self, item: &Item<'_>) -> Want;
+    /// An entry that was wanted, with a reader over its unpacked bytes.
+    fn take(&mut self, item: &Item<'_>, data: &mut dyn Read) -> Result<()>;
+}
+
+/// Caps of [`each`].
+#[derive(Clone, Copy, Debug)]
+pub struct Caps {
+    pub entries: usize,
+    /// Bytes of an unpacked tar stream walked.
+    pub bytes: u64,
+}
+
+/// Walks every entry of an archive in order, for extraction: the visitor picks the entries
+/// whose bytes it wants and reads them as a stream (nothing is held in memory here). `name` is
+/// the file's own name, as for [`list`]. True when the walk reached the archive's end (or the
+/// visitor stopped it); false at a cap or where the archive broke off.
+pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn Visitor) -> Result<bool> {
+    let format = detect(r)?;
+    match format {
+        ArchiveFormat::Zip => {
+            let dir = zip::read_dir(r, caps.entries)?;
+            for (i, e) in dir.entries.iter().enumerate() {
+                let kind = if e.link {
+                    ItemKind::Link
+                } else if e.is_dir() {
+                    ItemKind::Dir
+                } else {
+                    ItemKind::File
+                };
+                let item = Item {
+                    index: i as u32,
+                    name: &e.name,
+                    kind,
+                    size: e.size,
+                    packed: e.packed,
+                    mtime_ms: e.mtime_ms,
+                    encrypted: e.encrypted(),
+                    readable: kind == ItemKind::File && e.readable(),
+                };
+                match visitor.wants(&item) {
+                    Want::Skip => {}
+                    Want::Stop => return Ok(true),
+                    Want::Take if item.readable => zip::stream_entry(r, &dir, e, |data| visitor.take(&item, data))?,
+                    Want::Take => return Err(FsErrorCode::Unsupported),
+                }
+            }
+            Ok(!dir.truncated)
+        }
+        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarXz | ArchiveFormat::TarZst => {
+            let mut s = unpack(r, format)?;
+            // No deadline: an extraction takes as long as it takes; the visitor can stop it.
+            let limits = tar::Limits {
+                bytes: caps.bytes,
+                entries: caps.entries,
+                deadline: Instant::now() + Duration::from_secs(60 * 60 * 24),
+            };
+            let end = tar::walk(&mut *s, &limits, |i, e, data| {
+                let kind = match e.kind {
+                    TarKind::File => ItemKind::File,
+                    TarKind::Dir => ItemKind::Dir,
+                    TarKind::Link => ItemKind::Link,
+                    TarKind::Other => ItemKind::Other,
+                };
+                let item = Item {
+                    index: i as u32,
+                    name: &e.name,
+                    kind,
+                    size: e.size,
+                    packed: 0,
+                    mtime_ms: e.mtime_ms,
+                    encrypted: false,
+                    readable: kind == ItemKind::File,
+                };
+                match visitor.wants(&item) {
+                    Want::Skip => Ok(Step::Next),
+                    Want::Stop => Ok(Step::Stop),
+                    Want::Take if item.readable => visitor.take(&item, data).map(|()| Step::Next),
+                    Want::Take => Err(FsErrorCode::Unsupported),
+                }
+            })?;
+            Ok(end == End::Done)
+        }
+        ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
+            let inner = inner_name(r, format, name)?;
+            let item = Item {
+                index: 0,
+                name: &inner,
+                kind: ItemKind::File,
+                size: 0,
+                packed: 0,
+                mtime_ms: None,
+                encrypted: false,
+                readable: true,
+            };
+            if visitor.wants(&item) == Want::Take {
+                let mut s = unpack(r, format)?;
+                visitor.take(&item, &mut (&mut *s).take(caps.bytes))?;
+            }
+            Ok(true)
         }
     }
 }
@@ -363,6 +532,74 @@ mod tests {
         }
     }
 
+    /// Takes every readable entry whose name passes `pick`, keeping what it read.
+    struct Collect<F: Fn(&str) -> bool> {
+        pick: F,
+        seen: Vec<(u32, String, ItemKind)>,
+        taken: Vec<(String, Vec<u8>)>,
+    }
+
+    impl<F: Fn(&str) -> bool> Visitor for Collect<F> {
+        fn wants(&mut self, item: &Item<'_>) -> Want {
+            self.seen.push((item.index, item.name.to_string(), item.kind));
+            if item.readable && (self.pick)(item.name) { Want::Take } else { Want::Skip }
+        }
+
+        fn take(&mut self, item: &Item<'_>, data: &mut dyn Read) -> Result<()> {
+            let mut body = Vec::new();
+            data.read_to_end(&mut body).map_err(|_| FsErrorCode::Damaged)?;
+            self.taken.push((item.name.to_string(), body));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn each_streams_the_entries_it_is_asked_for() {
+        let caps = Caps { entries: 100, bytes: 1 << 20 };
+        let t = tars::archive(&[
+            tars::entry("src/", b'5', b"", None),
+            tars::entry("src/a.txt", b'0', b"hello", None),
+            tars::entry("ln", b'2', b"", None),
+            tars::entry("b.txt", b'0', b"bye", None),
+        ]);
+        let z = build(&[Part::new("src/", ""), Part::new("src/a.txt", "hello"), Part::new("b.txt", "bye")]);
+        for (bytes, kinds) in [
+            (t.clone(), vec![ItemKind::Dir, ItemKind::File, ItemKind::Link, ItemKind::File]),
+            (gz(&t), vec![ItemKind::Dir, ItemKind::File, ItemKind::Link, ItemKind::File]),
+            (z, vec![ItemKind::Dir, ItemKind::File, ItemKind::File]),
+        ] {
+            let mut v = Collect { pick: |n: &str| n.ends_with("a.txt"), seen: vec![], taken: vec![] };
+            assert!(each(&mut Cursor::new(&bytes), "x", caps, &mut v).unwrap());
+            assert_eq!(v.seen.iter().map(|s| s.2).collect::<Vec<_>>(), kinds);
+            assert_eq!(v.seen.iter().map(|s| s.0).collect::<Vec<_>>(), (0..kinds.len() as u32).collect::<Vec<_>>());
+            assert_eq!(v.taken, [("src/a.txt".to_string(), b"hello".to_vec())]);
+        }
+        // One compressed file is one entry named after it.
+        let mut v = Collect { pick: |_: &str| true, seen: vec![], taken: vec![] };
+        assert!(
+            each(
+                &mut Cursor::new(gz(b"a,b
+")),
+                "data.csv.gz",
+                caps,
+                &mut v
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            v.taken,
+            [(
+                "data.csv".to_string(),
+                b"a,b
+"
+                .to_vec()
+            )]
+        );
+        // A cap on the entries ends the walk short.
+        let mut v = Collect { pick: |_: &str| false, seen: vec![], taken: vec![] };
+        assert!(!each(&mut Cursor::new(&t), "x", Caps { entries: 2, bytes: 1 << 20 }, &mut v).unwrap());
+    }
+
     #[test]
     fn single_compressed_files() {
         let g = gz(b"one,two\n1,2\n");
@@ -410,6 +647,29 @@ mod tests {
         let t = tars::archive(&[tars::entry("secret", b'0', b"x", None)]);
         assert_eq!(super::read(&mut Cursor::new(&t), "a.tar", 0, 10, &no), Err(FsErrorCode::Denied));
         assert_eq!(super::read(&mut Cursor::new(&gz(b"x")), "secret.gz", 0, 10, &no), Err(FsErrorCode::Denied));
+    }
+
+    #[test]
+    fn what_takes_new_entries() {
+        use ArchiveFormat as F;
+        use ArchiveWrite as W;
+        for (format, name, stub, want) in [
+            (F::Zip, "a.zip", false, W::InPlace),
+            (F::Zip, "a.ZIP", true, W::ReadOnly),
+            (F::Zip, "app.apk", false, W::Signed),
+            (F::Zip, "x.whl", false, W::Signed),
+            (F::Zip, "noext", false, W::ReadOnly),
+            (F::Tar, "a.tar", false, W::InPlace),
+            (F::TarGz, "a.tgz", false, W::Rewrite),
+            (F::TarGz, "serde-1.0.0.crate", false, W::Signed),
+            (F::TarZst, "a.tar.zst", false, W::Rewrite),
+            (F::TarXz, "a.tar.xz", false, W::ReadOnly),
+            (F::Gz, "a.csv.gz", false, W::Single),
+        ] {
+            assert_eq!(write_of(format, name, stub), want, "{name}");
+        }
+        let z = build(&[Part::new("a", "x")]);
+        assert_eq!(list(&mut Cursor::new(&z), "a.zip").unwrap().write, W::InPlace);
     }
 
     #[test]
