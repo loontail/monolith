@@ -1373,6 +1373,13 @@ export class SessionsStore {
           this.#hooks.patchSession(session.id, { limitStop: null });
         }
         break;
+      case 'taskEnded':
+        // A background agent or command that ended is news too, unless the user stopped it or it
+        // is one of the CLI's own.
+        if (!session.replaying && !event.ambient && event.status !== 'stopped') {
+          this.#hooks.resultArrived?.(session.id);
+        }
+        break;
       case 'turnFailed':
       case 'userPrompt':
         // A turn refused at a limit stops the chat until the next prompt or turn end, as the

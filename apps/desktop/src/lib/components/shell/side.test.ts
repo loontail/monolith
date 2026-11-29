@@ -593,6 +593,18 @@ describe('a result not yet seen', () => {
     expect(view.unseen.has('s1')).toBe(false);
   });
 
+  it('comes from a background agent or command that ended, not one the user stopped', async () => {
+    const { store, view, emit } = setup(false);
+    await store.open('s1');
+    const ended = (status: string, more: Record<string, unknown> = {}) =>
+      ev('taskEnded', { taskId: 'b1', status, summary: 'done', ...more });
+    emit([ended('stopped')]);
+    emit([ended('completed', { ambient: true })]);
+    expect(view.unseen.has('s1')).toBe(false);
+    emit([ended('completed')]);
+    expect(view.unseen.has('s1')).toBe(true);
+  });
+
   it('is not set while the user looks at the chat', async () => {
     const { store, view, emit } = setup(true);
     await store.open('s1');
