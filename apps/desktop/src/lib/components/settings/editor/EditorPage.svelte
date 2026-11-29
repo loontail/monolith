@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Settings, Editor and terminal: how files are saved, the
-  // languages with their servers, and the shell of new terminals. Opening it makes no request.
+  // Settings, Editor and terminal: how files are saved and how texts show (every open one at once,
+  // as the switches of a text's status line set them too), the languages with their servers, and
+  // the shell of new terminals. Opening it makes no request.
   import { onMount } from 'svelte';
   import { CardList, Skeleton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -46,6 +47,8 @@
   <CardList label={t('settings.editor.editor')} density="settings" data-settings-group="editor">
     <SettingSwitch setting="editor.autosave" row="autosave" label={t('settings.editor.autosave')} />
     <SettingSwitch setting="editor.formatOnSave" row="format-on-save" label={t('settings.editor.format')} />
+    <SettingSwitch setting="editor.wrapLines" row="wrap-lines" label={t('settings.editor.wrap')} />
+    <SettingSwitch setting="editor.showSpaces" row="show-spaces" label={t('settings.editor.spaces')} />
   </CardList>
 
   <CardList label={t('settings.editor.languages')} density="settings" data-settings-group="languages">

@@ -15,7 +15,8 @@
   } from '$lib/components/ui';
   import { FileSearch } from '$lib/components/ui/icons';
   import { accountLetter } from '$lib/accounts/names';
-  import { chatMark, markName } from '$lib/attention/marks';
+  import { chatMark, markText } from '$lib/attention/marks';
+  import { minute } from '$lib/git/minute.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { ChatHit, ProjectId, SessionListItem } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
@@ -81,6 +82,11 @@
   });
 
   // ---- Chats ----
+
+  // A chat a limit stopped says until when, by the clock.
+  $effect(() => {
+    if (app.sessions.some((c) => c.limitStop)) return minute.follow();
+  });
 
   const messages = new MessageFinder(() => (looksIn('chats') ? text : ''));
   let found = $derived.by(() => {
@@ -265,7 +271,10 @@
   {@const mark = chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id))}
   <!-- As on the chat's tile in the side bar. -->
   <span class="grid w-4 place-items-center">
-    <StateMark state={mark ? TILE_STATUS[mark] : 'none'} label={mark ? t(markName(mark, chat)) : undefined} />
+    <StateMark
+      state={mark ? TILE_STATUS[mark] : 'none'}
+      label={mark ? markText(mark, chat, t, minute.now) : undefined}
+    />
   </span>
 {/snippet}
 

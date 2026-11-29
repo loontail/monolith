@@ -338,13 +338,24 @@ describe('Editor and terminal', () => {
     expect(lsp.language('svelte')?.on).toBe(true);
   });
 
-  it('Save automatically, Format on save and the shell are settings', async () => {
+  it('Save automatically, Format on save, Wrap lines, Show spaces and the shell are settings', async () => {
     await openEditor();
     const set = core.settingsSet;
     await click(row('autosave').querySelector('[role="switch"]') as HTMLElement);
     expect(set).toHaveBeenCalledWith('editor.autosave', false);
     await click(row('format-on-save').querySelector('[role="switch"]') as HTMLElement);
     expect(set).toHaveBeenCalledWith('editor.formatOnSave', false);
+    // Off unless the user turns them on; the texts' status lines switch the same settings.
+    for (const [id, key] of [
+      ['wrap-lines', 'editor.wrapLines'],
+      ['show-spaces', 'editor.showSpaces'],
+    ] as const) {
+      const knob = row(id).querySelector('[role="switch"]') as HTMLElement;
+      expect(knob.getAttribute('aria-checked')).toBe('false');
+      await click(knob);
+      expect(set).toHaveBeenCalledWith(key, true);
+      expect(settings.get(key)).toBe(true);
+    }
     await there('[data-setting-row="terminal-shell"] button');
     expect(row('terminal-shell').textContent).toContain('PowerShell 7');
     await click(row('terminal-shell').querySelector('button') as HTMLElement);
@@ -360,6 +371,8 @@ describe('Editor and terminal', () => {
     expect(set).toHaveBeenCalledWith('terminal.defaultShell', 'windowsPowerShell');
     await settings.set('editor.autosave', true);
     await settings.set('editor.formatOnSave', true);
+    await settings.set('editor.wrapLines', false);
+    await settings.set('editor.showSpaces', false);
     await settings.set('terminal.defaultShell', 'auto');
   });
 });

@@ -33,6 +33,7 @@ export function chat(
     runningSubagents: 0,
     interrupted: false,
     bypass: false,
+    limitStop: null,
     ...more,
   };
 }

@@ -1,7 +1,8 @@
 <script lang="ts">
   // A chat's tile in the side bar: its status (a spinner while it works, an amber dot for news for
-  // the user, a red one when it failed; the slot keeps its width at rest, so the titles line up), its
-  // title and, at its end, its account, on every tile. Only a chat that needs the user, or stopped,
+  // the user, a red one when it failed or a limit stopped it, which says until when; the slot keeps
+  // its width at rest, so the titles line up), its title and, at its end, its account, on every
+  // tile. Only a chat that needs the user, or stopped,
   // says why on a second line; answering is the chat's own, the line is words only. A fork stands
   // right under the chat it continues, the fork's sign before its title. In the Inbox its project's
   // square stands before the account, and a new result names the project on the second line. Under
@@ -12,12 +13,11 @@
   // card in its place (in the Inbox the card it waits with), takes the keys. An archived chat's tile
   // is quieter.
   import { tick, untrack } from 'svelte';
-  import { longAge } from '$lib/age';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
-  import { markName } from '$lib/attention/marks';
+  import { markText } from '$lib/attention/marks';
   import { accountLetter } from '$lib/accounts/names';
-  import { lastActivity, rowState } from '$lib/chats';
+  import { rowState } from '$lib/chats';
   import {
     AccountAvatar,
     IconButton,
@@ -68,14 +68,17 @@
   /** How far its title and second line stand in: the statuses stay in one column. */
   let lineage = $derived(STEP_PX * Math.max(0, Math.min(row.depth, MAX_DEPTH) - 1));
   let status = $derived(row.mark ? TILE_STATUS[row.mark] : null);
-  let name = $derived(row.mark ? t(markName(row.mark, item)) : undefined);
+  let name = $derived(row.mark ? markText(row.mark, item, t, minute.now) : undefined);
   let archived = $derived(item.session.archived);
   /** In the Inbox: the project it is in, drawn at its end. */
   let project = $derived(row.inbox ? app.project(item.session.projectId) : undefined);
   let look = $derived(project ? projectMeta.look(project) : null);
   let projectName = $derived(project ? plainTitle(project.name) : '');
 
-  $effect(minute.follow);
+  // A limit's name says until when, by the clock.
+  $effect(() => {
+    if (item.limitStop) return minute.follow();
+  });
 
   /** Why it needs the user (what its oldest card asks), or why it stopped; else (Inbox) its project. */
   let reason = $derived.by((): string => {
@@ -86,21 +89,16 @@
       return askText(card ? sessions.card(card.id)?.request : undefined, t).text;
     }
     if (row.mark !== 'failed') return projectName;
-    if (rowState(item) === 'interrupted') return t('mark.interrupted');
+    // A cut turn and a limit say what their mark says; a process that failed, its exit code.
     const code = live?.exitCode;
-    return code !== null && code !== undefined && code !== 0
+    return rowState(item) === 'error' && code !== null && code !== undefined && code !== 0
       ? t('shell.side.exitCode', { code })
-      : t('mark.failed');
+      : (name ?? '');
   });
 
-  /** The whole title, its project (in the Inbox), its account and when it was used, in full. */
+  /** The whole title, then its project (in the Inbox) and its account. */
   let tip = $derived(
-    [
-      title,
-      [projectName, item.profileLabel, longAge(lastActivity(item), minute.now)].filter(Boolean).join(' · '),
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    [title, [projectName, item.profileLabel].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
   );
 
   /** The tile's room and lines, as a button and while it is renamed. */

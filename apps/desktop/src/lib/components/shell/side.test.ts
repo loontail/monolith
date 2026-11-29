@@ -565,17 +565,18 @@ describe('a result not yet seen', () => {
     };
     const view = new UiStore();
     if (isOpen) view.openChat('s1', 'p1');
+    const hooks = {
+      reloadSessions: vi.fn(async () => {}),
+      patchSession: vi.fn(),
+      projectOf: () => 'p1',
+      resultArrived: (id: string) => view.resultArrived(id),
+    };
     const store = new SessionsStore(
       () => rt,
-      {
-        reloadSessions: vi.fn(async () => {}),
-        patchSession: vi.fn(),
-        projectOf: () => 'p1',
-        resultArrived: (id) => view.resultArrived(id),
-      },
+      hooks,
       (run) => void run,
     );
-    return { store, view, emit: (batch: SessionEvent[]) => handler(batch) };
+    return { store, view, hooks, emit: (batch: SessionEvent[]) => handler(batch) };
   }
 
   it('comes from a live finished turn of a chat that is not open', async () => {
@@ -597,5 +598,21 @@ describe('a result not yet seen', () => {
     await store.open('s1');
     emit([turn()]);
     expect(view.unseen.has('s1')).toBe(false);
+  });
+
+  it('gives way to a live turn refused at a limit, which the next prompt or turn end clears', async () => {
+    const { store, hooks, emit } = setup(false);
+    await store.open('s1');
+    const stops = () =>
+      hooks.patchSession.mock.calls.flatMap(([, patch]) => ('limitStop' in patch ? [patch.limitStop] : []));
+    // The replay is history: the core's list already says it.
+    expect(stops()).toEqual([]);
+    const limit = { resetsAt: 1_800_000_000_000, window: 'five_hour' };
+    emit([ev('turnFailed', { subtype: 'success', cause: 'limit', limit, message: '', interrupted: false })]);
+    emit([ev('userPrompt', { text: 'go on', attachments: [] })]);
+    emit([ev('turnFailed', { subtype: 'success', cause: 'limit', limit: null, message: '' })]);
+    emit([turn()]);
+    emit([ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, message: '' })]);
+    expect(stops()).toEqual([limit, null, { resetsAt: null, window: null }, null, null]);
   });
 });

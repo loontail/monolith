@@ -13,6 +13,8 @@ import { accounts, app, attention, notices } from '$lib/stores';
 import { chat } from '$lib/testing';
 import { mockView, mockProfile } from '$lib/dev/mocks/accounts';
 import InboxView from '$lib/components/inbox/InboxView.svelte';
+import ChatRow from '$lib/components/shell/ChatRow.svelte';
+import { tileOf } from '$lib/components/shell/side';
 import NotifyRows from '$lib/components/settings/general/NotifyRows.svelte';
 import WindowRows from '$lib/components/settings/general/WindowRows.svelte';
 
@@ -89,6 +91,29 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
     } finally {
       app.sessions = [];
       app.loaded = app.chatsRead = false;
+    }
+  });
+
+  it('a chat a limit stopped says until when on its tile, names its own account and offers nothing', () => {
+    const resetsAt = Date.now() + 3 * 60 * 60_000;
+    const item = chat('l1', 'p1', { title: 'Migration' }, 0, {
+      profileLabel: 'Work',
+      limitStop: { resetsAt, window: 'five_hour' },
+    });
+    app.sessions = [item];
+    try {
+      for (const inbox of [false, true]) {
+        const row = tileOf(item, { mark: 'failed', inbox });
+        const markup = show(ChatRow, { row, stop: true });
+        expect(markup).toContain('data-chat-mark="failed"');
+        expect(textOf(markup)).toContain('Stopped at its limit until');
+        expect(markup).toContain('aria-label="Work"');
+        expect(markup).not.toContain('Personal');
+        expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
+        for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
+      }
+    } finally {
+      app.sessions = [];
     }
   });
 

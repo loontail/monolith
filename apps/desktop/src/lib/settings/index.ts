@@ -74,6 +74,13 @@ const ROWS: readonly SettingsHit[] = [
   { section: 'tools', row: 'tools-hook', label: 'tools.group.hook' },
   { section: 'editor', row: 'autosave', label: 'settings.editor.autosave', words: 'autosave files' },
   { section: 'editor', row: 'format-on-save', label: 'settings.editor.format', words: 'formatter' },
+  { section: 'editor', row: 'wrap-lines', label: 'settings.editor.wrap', words: 'word wrap long lines' },
+  {
+    section: 'editor',
+    row: 'show-spaces',
+    label: 'settings.editor.spaces',
+    words: 'whitespace tabs invisible',
+  },
   {
     section: 'editor',
     row: 'terminal-shell',

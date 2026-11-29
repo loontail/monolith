@@ -10,6 +10,10 @@ export const mark = area(['mark.'], {
   'mark.result': 'New result',
   'mark.failed': 'Failed',
   'mark.interrupted': 'Interrupted: Monolith closed during its turn',
+  // A turn the CLI refused at a plan limit; the time is the refusing window's reset.
+  'mark.limit': 'Stopped at its limit',
+  'mark.limit.until': 'Stopped at its limit until {time}',
+  'mark.limit.credits': 'Stopped: the plan’s included usage is used up',
   // What an account or a browser profile shows on its colour (`MARK_GLYPHS`).
   'mark.glyphs': 'Icon',
   'mark.glyph.initial': 'First letter',

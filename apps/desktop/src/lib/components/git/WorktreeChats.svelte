@@ -3,9 +3,10 @@
   // in the ring of what goes on with it (a loader turns around it while it works). Its tooltip names
   // them with their accounts; a click opens the chat, with several a menu of them.
   import { accountLetter } from '$lib/accounts/names';
-  import { chatMark, markName } from '$lib/attention/marks';
+  import { chatMark, markText } from '$lib/attention/marks';
   import { AccountAvatar, AvatarRing, Menu, Pressable, Tip } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
+  import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, sessions, ui } from '$lib/stores';
@@ -30,7 +31,7 @@
         account: visibleText(item.profileLabel),
         mark,
         state: mark ? TILE_STATUS[mark] : ('none' as const),
-        name: mark ? t(markName(mark, item)) : undefined,
+        name: mark ? markText(mark, item, t, minute.now) : undefined,
       };
     }),
   );
@@ -40,6 +41,10 @@
     return lines.join('\n');
   });
   let open = $state(false);
+  // A limit's name says until when, by the clock.
+  $effect(() => {
+    if (chats.some((c) => c.limitStop)) return minute.follow();
+  });
 
   const go = (item: SessionListItem) => ui.openChat(item.session.id, item.session.projectId);
 </script>

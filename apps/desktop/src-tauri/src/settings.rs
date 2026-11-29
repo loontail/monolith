@@ -65,6 +65,11 @@ setting_keys! {
     /// the user saves it and when the focus leaves it. The switches of the languages themselves are
     /// the language-server manager's (lsp_manager.rs).
     EditorFormatOnSave = "editor.formatOnSave",
+    /// "Wrap lines" (Settings › Editor, and the status line under every text): `false` (the
+    /// default) or `true`. Every open text follows it at once.
+    EditorWrapLines = "editor.wrapLines",
+    /// "Show spaces": `false` (the default) or `true`, as "Wrap lines".
+    EditorShowSpaces = "editor.showSpaces",
     /// "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
     /// notification when a card opens while the window is not focused, and the number of chats
     /// that wait on the taskbar button.
@@ -157,6 +162,8 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::GitBackgroundFetch
             | SettingKey::EditorFormatOnSave
+            | SettingKey::EditorWrapLines
+            | SettingKey::EditorShowSpaces
             | SettingKey::NotificationsFinished => Some(false),
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
@@ -185,6 +192,8 @@ impl SettingKey {
             | SettingKey::GitBackgroundFetch
             | SettingKey::EditorAutosave
             | SettingKey::EditorFormatOnSave
+            | SettingKey::EditorWrapLines
+            | SettingKey::EditorShowSpaces
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
@@ -486,6 +495,8 @@ mod tests {
         for (key, name, default) in [
             (SettingKey::EditorAutosave, "editor.autosave", true),
             (SettingKey::EditorFormatOnSave, "editor.formatOnSave", false),
+            (SettingKey::EditorWrapLines, "editor.wrapLines", false),
+            (SettingKey::EditorShowSpaces, "editor.showSpaces", false),
             (SettingKey::NotificationsNeedsYou, "notifications.needsYou", true),
             (SettingKey::NotificationsFinished, "notifications.finished", false),
             (SettingKey::NotificationsLimitResets, "notifications.limitResets", true),

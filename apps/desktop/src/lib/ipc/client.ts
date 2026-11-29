@@ -58,6 +58,7 @@ export type {
   AppWarning,
   ChatHit_Serialize as ChatHit,
   IpcError,
+  LimitStop,
   Profile,
   ProgramId,
   ProgramRow_Serialize as ProgramRow,
