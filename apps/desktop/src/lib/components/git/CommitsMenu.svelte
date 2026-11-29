@@ -3,6 +3,7 @@
   // pick what HEAD has none of (oldest first), take back what it has all of (newest first), copy
   // their hashes.
   import { ContextMenu } from '$lib/components/ui';
+  import { Cherry, FoldVertical, Hash, RotateCcw } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
   import { severalOf } from '$lib/git/picks';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -23,19 +24,27 @@
 </script>
 
 {#if squashes}
-  <ContextMenu.Item onselect={() => gitDialogs.open({ kind: 'squash', repo, commits: [...ids] })}>
+  <ContextMenu.Item
+    icon={FoldVertical}
+    onselect={() => gitDialogs.open({ kind: 'squash', repo, commits: [...ids] })}
+  >
     {t('git.menu.squash', { n })}
   </ContextMenu.Item>
 {/if}
 {#if picks}
-  <ContextMenu.Item onselect={() => void repo.act({ op: 'cherryPickMany', commits: [...ids].reverse() })}>
+  <ContextMenu.Item
+    icon={Cherry}
+    onselect={() => void repo.act({ op: 'cherryPickMany', commits: [...ids].reverse() })}
+  >
     {t('git.menu.pickMany', { n })}
   </ContextMenu.Item>
 {/if}
 {#if reverts}
-  <ContextMenu.Item onselect={() => void repo.act({ op: 'revertMany', commits: [...ids] })}>
+  <ContextMenu.Item icon={RotateCcw} onselect={() => void repo.act({ op: 'revertMany', commits: [...ids] })}>
     {t('git.menu.revertMany', { n })}
   </ContextMenu.Item>
 {/if}
 {#if squashes || picks || reverts}<ContextMenu.Divider />{/if}
-<ContextMenu.Item onselect={() => void copyText(ids.join('\n'))}>{t('git.menu.copyHashes')}</ContextMenu.Item>
+<ContextMenu.Item icon={Hash} onselect={() => void copyText(ids.join('\n'))}>
+  {t('git.menu.copyHashes')}
+</ContextMenu.Item>

@@ -8,7 +8,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import type { HistoryRow } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow } from '$lib/git/graph/layout';
+  import type { CellRow, Piece } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import { minute } from '$lib/git/minute.svelte';
   import { cn } from '$lib/utils';
@@ -20,13 +20,18 @@
     repo: string;
     row: HistoryRow;
     cells: CellRow;
+    /** The pieces of the rows over and under it, where there are any: lines turn between rows. */
+    above?: readonly Piece[];
+    below?: readonly Piece[];
+    /** How far down the list it stands, px. */
+    top?: number;
     lanes: number;
     /** The row the arrows went to: Enter opens it. */
     active: boolean;
     onclick: () => void;
   }
 
-  let { id, repo, row, cells, lanes, active, onclick, ...rest }: Props = $props();
+  let { id, repo, row, cells, above, below, top = 0, lanes, active, onclick, ...rest }: Props = $props();
 
   /** A merge stands for no one author: a dot, as in the graph. */
   let author = $derived(row.parents.length <= 1 ? row.author : null);
@@ -47,12 +52,22 @@
   role="option"
   tabindex="-1"
   aria-selected={active}
-  class={cn('flex h-[30px] min-w-0 items-center text-row', active ? 'bg-hover' : 'over:bg-hover')}
+  class={cn('flex h-8 min-w-0 items-center text-row', active ? 'bg-hover' : 'over:bg-hover')}
   {onclick}
   data-git-history-row={row.id}
 >
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={false} />
+    <GraphCell
+      pieces={cells.pieces}
+      {above}
+      {below}
+      {top}
+      lane={cells.lane}
+      hue={cells.hue}
+      {lanes}
+      {node}
+      work={false}
+    />
   </span>
   <span class="min-w-0 flex-1 truncate px-2" use:fullText data-git-subject>
     {visibleText(row.subject)}

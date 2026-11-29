@@ -1,13 +1,13 @@
 <script lang="ts">
-  // One row of the graph: the names at the commit, its lanes, its message and when. Without `commit`
-  // it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
+  // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
+  // muted) and when. Without `commit` it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { Tip as RefTip, WorktreeRef } from '$lib/git/api';
+  import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow } from '$lib/git/graph/layout';
+  import type { CellRow, Piece } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -22,6 +22,11 @@
     repo?: string;
     commit: GraphCommit | null;
     cells: CellRow;
+    /** The pieces of the rows over and under it, where there are any: lines turn between rows. */
+    above?: readonly Piece[];
+    below?: readonly Piece[];
+    /** How far down the list it stands, px. */
+    top?: number;
     lanes: number;
     /** The names at the commit, the one that is shown first. */
     tips?: readonly RefTip[];
@@ -40,6 +45,8 @@
     onopen?: (tip: RefTip) => void;
     /** The repository's worktrees: a worktree's pill has its chats beside it. */
     worktrees?: readonly WorktreeRef[];
+    /** The local branches: a branch's pill says how it stands with its upstream. */
+    locals?: readonly LocalRef[];
   }
 
   let {
@@ -47,6 +54,9 @@
     repo,
     commit,
     cells,
+    above,
+    below,
+    top = 0,
     lanes,
     tips = [],
     remotes = [],
@@ -57,12 +67,14 @@
     onpill,
     onopen,
     worktrees,
+    locals,
     ...rest
   }: Props = $props();
   const t = i18n.t;
 
+  let merge = $derived(commit !== null && !commit.stash && commit.parents.length > 1);
   /** The author the row stands for: not of a merge (a dot) or a stash. */
-  let author = $derived(commit && !commit.stash && commit.parents.length <= 1 ? commit.author : null);
+  let author = $derived(commit && !commit.stash && !merge ? commit.author : null);
   // A row that is drawn asks for its author's picture.
   $effect(() => {
     if (repo && commit && author?.email) avatars.want(repo, author.email, commit.id);
@@ -90,7 +102,7 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    'flex h-[30px] min-w-0 items-center text-row',
+    'flex h-8 min-w-0 items-center text-row',
     selected ? 'bg-selected' : 'over:bg-hover',
     !selected && hit && 'bg-hover',
   )}
@@ -99,13 +111,24 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} {worktrees} onrow={onclick} {onpill} {onopen} />
+  <GraphRefs {tips} {remotes} {locals} {worktrees} onrow={onclick} {onpill} {onopen} />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={dirty} />
+    <GraphCell
+      pieces={cells.pieces}
+      {above}
+      {below}
+      {top}
+      lane={cells.lane}
+      hue={cells.hue}
+      {lanes}
+      {node}
+      work={dirty}
+      {selected}
+    />
   </span>
   {#if commit}
     <span
-      class={cn('min-w-0 flex-1 truncate px-2', commit.stash && 'text-muted')}
+      class={cn('min-w-0 flex-1 truncate px-2', (commit.stash || merge) && 'text-muted')}
       use:fullText
       data-git-subject
     >

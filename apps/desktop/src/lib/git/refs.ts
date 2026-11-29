@@ -282,6 +282,40 @@ export function refLabels(tips: readonly Tip[], remotes: readonly string[]): Ref
     .sort((a, b) => rank(a) - rank(b));
 }
 
+/** A pill's kind, by its colour: HEAD's branch, one of another worktree, a local, a remote's, a tag. */
+export function pillKindOf(label: RefLabel): 'head' | 'local' | 'remote' | 'tag' | 'worktree' {
+  if (label.kind !== 'branch') return label.kind;
+  if (label.current) return 'head';
+  if (label.worktree) return 'worktree';
+  return label.local ? 'local' : 'remote';
+}
+
+/** A pill's name: a branch's own, a remote's branch with its remote's, HEAD where it is detached. */
+export const pillNameOf = (label: RefLabel): string =>
+  label.kind === 'head' ? 'HEAD' : label.local ? label.name : (label.tips[0]?.name ?? label.name);
+
+/** How a branch stands with its upstream: what there is to push and to pull, and the upstream's name. */
+export interface Sync {
+  readonly ahead: number;
+  readonly behind: number;
+  readonly upstream: string;
+}
+
+/**
+ * How a pill's local branch stands with its upstream, where git counted it; else, with a remote that
+ * has it at the same commit, it is at one with that. Null: no upstream and none there, a remote's
+ * branch alone, a tag, a detached HEAD.
+ */
+export function syncOf(label: RefLabel, locals: readonly LocalRef[]): Sync | null {
+  if (label.kind !== 'branch' || !label.local) return null;
+  const branch = locals.find((b) => b.name === label.name);
+  const { ahead, behind, upstream } = branch ?? {};
+  if (upstream && !branch?.gone && typeof ahead === 'number' && typeof behind === 'number')
+    return { ahead, behind, upstream };
+  const remote = label.remotes[0];
+  return remote === undefined ? null : { ahead: 0, behind: 0, upstream: `${remote}/${label.name}` };
+}
+
 /** The row of a name in the graph. */
 export function keyOfTip(tip: Tip): string | null {
   if (tip.full === 'HEAD') return null;

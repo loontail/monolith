@@ -1,6 +1,19 @@
 <script lang="ts">
-  // The menu of a commit.
+  // The menu of a commit, each row with its mark: check it out; start a branch, a worktree or a tag
+  // at it; take it onto HEAD or take it back; move HEAD's branch here; copy it or open it on its host.
   import { ContextMenu } from '$lib/components/ui';
+  import {
+    Cherry,
+    Copy,
+    ExternalLink,
+    FolderPlus,
+    GitBranchPlus,
+    GitCommitHorizontal,
+    Hash,
+    Locate,
+    RotateCcw,
+    Tag,
+  } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import type { ResetMode } from '$lib/git/api';
@@ -66,42 +79,30 @@
 </script>
 
 {#if head?.oid !== id || head.kind === 'branch'}
-  <ContextMenu.Item onselect={() => repo.switchTo({ kind: 'commit', id })}>
+  <ContextMenu.Item icon={GitCommitHorizontal} onselect={() => repo.switchTo({ kind: 'commit', id })}>
     {t('git.menu.checkOut')}
   </ContextMenu.Item>
+  <ContextMenu.Divider />
 {/if}
-<ContextMenu.Item onselect={branchHere}>{t('git.menu.branchHere')}</ContextMenu.Item>
-<ContextMenu.Item onselect={worktreeHere}>{t('git.menu.worktreeHere')}</ContextMenu.Item>
-<ContextMenu.Item onselect={() => gitDialogs.open({ kind: 'tag', repo, commit: id })}>
+<ContextMenu.Item icon={GitBranchPlus} onselect={branchHere}>{t('git.menu.branchHere')}</ContextMenu.Item>
+<ContextMenu.Item icon={FolderPlus} onselect={worktreeHere}>{t('git.menu.worktreeHere')}</ContextMenu.Item>
+<ContextMenu.Item icon={Tag} onselect={() => gitDialogs.open({ kind: 'tag', repo, commit: id })}>
   {t('git.menu.tagHere')}
 </ContextMenu.Item>
 {#if free}
   <ContextMenu.Divider />
-  <ContextMenu.Item onselect={pick}>{t('git.menu.pick')}</ContextMenu.Item>
+  <ContextMenu.Item icon={Cherry} onselect={pick}>{t('git.menu.pick')}</ContextMenu.Item>
   {#if view?.inHead !== false}
-    <ContextMenu.Item onselect={() => void repo.act({ op: 'revert', commit: id })}>
+    <ContextMenu.Item icon={RotateCcw} onselect={() => void repo.act({ op: 'revert', commit: id })}>
       {t('git.menu.revert')}
     </ContextMenu.Item>
   {/if}
-{/if}
-<ContextMenu.Divider />
-<ContextMenu.Item onselect={() => void copyText(id)}>{t('git.menu.copyHash')}</ContextMenu.Item>
-<ContextMenu.Item
-  onselect={() => void copyText(view && view.body !== '' ? `${subject}\n\n${view.body}` : subject)}
->
-  {t('git.menu.copyMessage')}
-</ContextMenu.Item>
-{#if page}
-  {@const url = page.url}
-  <ContextMenu.Item onselect={() => links.request(url)}>
-    {t('git.menu.openOn', { host: visibleText(page.host) })}
-  </ContextMenu.Item>
 {/if}
 {#if branch !== null && free && head?.oid !== id}
   {@const moves = t('git.menu.move', { branch: visibleText(branch) })}
   <ContextMenu.Divider />
   <ContextMenu.Sub>
-    <ContextMenu.SubTrigger>{moves}</ContextMenu.SubTrigger>
+    <ContextMenu.SubTrigger icon={Locate}>{moves}</ContextMenu.SubTrigger>
     <ContextMenu.SubContent label={moves}>
       <ContextMenu.Item detail={t('git.menu.moveSoftHint')} onselect={() => move('soft')}>
         {t('git.menu.moveSoft')}
@@ -114,4 +115,18 @@
       </ContextMenu.Item>
     </ContextMenu.SubContent>
   </ContextMenu.Sub>
+{/if}
+<ContextMenu.Divider />
+<ContextMenu.Item icon={Hash} onselect={() => void copyText(id)}>{t('git.menu.copyHash')}</ContextMenu.Item>
+<ContextMenu.Item
+  icon={Copy}
+  onselect={() => void copyText(view && view.body !== '' ? `${subject}\n\n${view.body}` : subject)}
+>
+  {t('git.menu.copyMessage')}
+</ContextMenu.Item>
+{#if page}
+  {@const url = page.url}
+  <ContextMenu.Item icon={ExternalLink} onselect={() => links.request(url)}>
+    {t('git.menu.openOn', { host: visibleText(page.host) })}
+  </ContextMenu.Item>
 {/if}

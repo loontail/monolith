@@ -1134,8 +1134,8 @@ export const scenes = {
     await openGitTab(page);
     const tab = page.locator('[data-git-tab]:visible');
     const main = tab.locator('[data-ref-row="local main"]');
-    const ahead = main.getByRole('img', { name: 'Something to push' });
-    const behind = main.getByRole('img', { name: 'Something to pull' });
+    const ahead = main.getByRole('img', { name: /^1 to push to / });
+    const behind = main.getByRole('img', { name: / to pull from / });
     // Push: main's commit goes to origin.
     await ahead.waitFor({ timeout: 20_000 });
     await tab.locator('[data-git-tool="push"]').click();

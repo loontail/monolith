@@ -39,6 +39,7 @@
   const OVER = 8;
 
   let graph = $derived(repo.graph);
+  let root = $state<HTMLElement>();
   let box = $state<HTMLElement>();
   let scrollTop = $state(0);
   let height = $state(0);
@@ -138,14 +139,50 @@
     });
   });
 
-  /** A row comes into view, and its node into the Graph column. */
+  // ---- The card of what runs, over the rows' corner ----
+
+  /** Between the last row and the card, px. */
+  const CLEAR = 8;
+  /**
+   * While the card of what runs or ran stands over the rows' corner (OpStatus, beside the graph in
+   * the tab), the rows end this much lower, so that the last of them can be scrolled above it; the
+   * keys bring a row to above it too.
+   */
+  let foot = $state(0);
+  $effect(() => {
+    // Its words and bar change as it runs; its size is watched for that.
+    void repo.card?.kind;
+    const rows = box;
+    if (!rows || typeof ResizeObserver === 'undefined') return;
+    let card: HTMLElement | null = null;
+    const measure = () => {
+      const edge = card?.getBoundingClientRect();
+      foot =
+        edge && edge.height > 0 ? Math.max(0, rows.getBoundingClientRect().bottom - edge.top + CLEAR) : 0;
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(rows);
+    // The card comes in after what it says.
+    void tick().then(() => {
+      card = root?.parentElement?.querySelector<HTMLElement>(':scope > [data-git-card]') ?? null;
+      if (card) sizes.observe(card);
+      measure();
+    });
+    return () => {
+      sizes.disconnect();
+      foot = 0;
+    };
+  });
+
+  /** A row comes into view, above the card where there is one, and its node into the Graph column. */
   function see(row: number, middle = false) {
     if (!box) return;
     seeLane(row);
     const top = row * ROW;
-    if (top >= box.scrollTop && top + ROW <= box.scrollTop + box.clientHeight) return;
-    if (middle) box.scrollTop = Math.max(0, top - box.clientHeight / 2 + ROW / 2);
-    else box.scrollTop = top < box.scrollTop ? top : top + ROW - box.clientHeight;
+    const room = Math.max(ROW, box.clientHeight - foot);
+    if (top >= box.scrollTop && top + ROW <= box.scrollTop + room) return;
+    if (middle) box.scrollTop = Math.max(0, top - room / 2 + ROW / 2);
+    else box.scrollTop = top < box.scrollTop ? top : top + ROW - room;
   }
 
   /** The lanes scroll sideways so that a row's node is in their column. */
@@ -389,6 +426,7 @@
 </script>
 
 <div
+  bind:this={root}
   class="flex min-h-0 min-w-0 flex-1 flex-col"
   bind:clientWidth={outer}
   style="{columns.style}; --graph-x: {-graphX}px"
@@ -450,7 +488,7 @@
           data-git-rows
           data-git-several={several.size || undefined}
         >
-          <div class="relative" style:height="{total * ROW}px">
+          <div class="relative" style:height="{total * ROW + foot}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
               {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? row))}
                 {@const commit = commitAt(row) ?? null}
@@ -461,6 +499,9 @@
                     repo={repo.id}
                     {commit}
                     cells={cell}
+                    above={row > 0 ? cellAt(row - 1)?.pieces : undefined}
+                    below={cellAt(row + 1)?.pieces}
+                    top={row * ROW}
                     lanes={graph.lanes}
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
@@ -471,6 +512,7 @@
                     onpill={pill}
                     onopen={open}
                     worktrees={repo.refs?.worktrees}
+                    locals={repo.refs?.locals}
                   />
                 {/if}
               {/each}

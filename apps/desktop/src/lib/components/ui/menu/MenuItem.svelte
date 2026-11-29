@@ -52,7 +52,7 @@
       {busy}
       {keys}
     >
-      <MenuRow {...content} {detail} {leading} {keys} {busy} />
+      <MenuRow {...content} {danger} {detail} {leading} {keys} {busy} />
     </MenuRowFrame>
   {/snippet}
 </DropdownMenu.Item>

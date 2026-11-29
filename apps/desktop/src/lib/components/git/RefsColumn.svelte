@@ -10,9 +10,10 @@
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
-  import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
+  import { chatsIn, commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { app } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
@@ -103,6 +104,17 @@
       if (id !== null) repo.show(id, row.key);
     }
     if (repo.centre) repo.centre = null;
+  }
+
+  /** The chats in a worktree's row, or in the worktree a local branch's row is checked out in. */
+  function chatsOf(row: Row) {
+    const worktree =
+      row.kind === 'worktree'
+        ? row.worktree
+        : row.kind === 'local' && row.branch.worktree !== null
+          ? repo.refs?.worktrees.find((w) => w.branch === row.branch.name && !w.shown)
+          : undefined;
+    return worktree ? chatsIn(worktree, app.sessions) : [];
   }
 
   /** Rows that do something at once, instead of being selected. */
@@ -283,6 +295,7 @@
                     <RefRow
                       id={idOf(row)}
                       {row}
+                      chats={chatsOf(row)}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
                       merges={repo.prs?.label === 'mergeRequests'}

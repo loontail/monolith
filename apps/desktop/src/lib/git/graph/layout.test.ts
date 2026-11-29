@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
-import { drawOrder, graphFit, laneInView, laneOf, lanesOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
+import {
+  drawOrder,
+  edgeOf,
+  graphFit,
+  laneInView,
+  laneOf,
+  lanesOf,
+  lanesWidth,
+  nodeX,
+  piecePath,
+  rowStrokes,
+} from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -30,56 +41,29 @@ const WORK: CellRow = {
   pieces: [{ kind: 'out', from: 0, to: 0, hue: 0, dashed: true, work: true }],
 };
 
-/** Where a path ends. */
-function endOf(path: string): [number, number] {
-  let [x, y] = [0, 0];
-  for (const [, op, args = ''] of path.matchAll(/([MVHq])([^MVHq]*)/gu)) {
-    const n = args.trim().split(/\s+/u).map(Number);
-    if (op === 'M') [x, y] = [n[0] ?? 0, n[1] ?? 0];
-    else if (op === 'V') y = n[0] ?? 0;
-    else if (op === 'H') x = n[0] ?? 0;
-    else [x, y] = [x + (n[2] ?? 0), y + (n[3] ?? 0)];
-  }
-  return [x, y];
-}
+// The shape of a real history (the newest rows of a repository whose agents work in worktrees):
+// two commits of an agent's branch on main, an integration branch whose one commit merges another
+// agent's branch on main, main (HEAD), then main's merges of the agents' branches.
+const AGENTS: CommitLike[] = [
+  ['tip', 'tip1'],
+  ['tip1', 'main'],
+  ['integrate', 'main', 'agent'],
+  ['main', 'm1'],
+  ['m1', 'm2'],
+  ['m2', 'm3'],
+  ['agent', 'a1'],
+  ['a1', 'a2'],
+  ['a2', 'b'],
+  ['m3', 'm4', 'fix'],
+  ['fix', 'm5'],
+  ['m4', 'm5', 'side'],
+  ['b', 'b1'],
+  ['m5', 'm6', 'avatars'],
+].map(([id = '', ...parents]) => ({ id, parents }));
 
-/** The picture's lines as whole paths: the pieces of the rows, one after the other where they meet. */
-function picture(rows: readonly CellRow[]): string[] {
-  const pieces = rows.flatMap((row, r) =>
-    row.pieces.map((piece) =>
-      piecePath(piece)
-        .replace(/M(\d+) (\d+)/u, (_, x: string, y: string) => `M${x} ${Number(y) + r * ROW}`)
-        .replace(/V(\d+)/gu, (_, y: string) => `V${Number(y) + r * ROW}`),
-    ),
-  );
-  const startOf = (path: string) => /^M(\d+) (\d+)/u.exec(path)?.slice(1, 3).join(' ') ?? '';
-  const meets = (path: string) => endOf(path)[1] % ROW === 0;
-  const next = new Map(
-    pieces.filter((p) => Number(startOf(p).split(' ')[1]) % ROW === 0).map((p) => [startOf(p), p]),
-  );
-  const used = new Set<string>();
-  const lines: string[] = [];
-  for (const first of pieces) {
-    if (
-      used.has(first) ||
-      (Number(startOf(first).split(' ')[1]) % ROW === 0 &&
-        pieces.some((p) => meets(p) && endOf(p).join(' ') === startOf(first)))
-    )
-      continue;
-    let line = first;
-    used.add(first);
-    for (
-      let more = next.get(endOf(line).join(' '));
-      meets(line) && more;
-      more = next.get(endOf(line).join(' '))
-    ) {
-      used.add(more);
-      line = line.replace(/V\d+$/u, '') + more.replace(/^M\d+ \d+/u, '');
-    }
-    lines.push(line);
-  }
-  return lines;
-}
+/** What each row draws, between the rows beside it. */
+const strokesOf = (rows: readonly CellRow[]) =>
+  rows.map((row, r) => rowStrokes(row.pieces, rows[r - 1]?.pieces, rows[r + 1]?.pieces).map((s) => s.d));
 
 describe('the lanes of the graph (5.4)', () => {
   it('lays out the reference with lanes used again', () => {
@@ -87,11 +71,23 @@ describe('the lanes of the graph (5.4)', () => {
     // 3, 4, 6 in lane 1; 8 in lane 2; 14 in lane 1 (2.15: the reference has it in lane 3); the rest in 0.
     expect(rows.map((r) => r.lane)).toEqual([0, 0, 1, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
     expect(rows[0]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, hue: 0, dashed: true, work: true });
-    const lines = picture([WORK, ...rows]);
-    expect(lines).toContain('M14 15V45');
-    expect(lines).toContain('M14 165H46q8 0 8 8V255');
-    expect(lines).toContain('M34 195V277q0 8 -8 8H14');
-    expect(lines).toContain('M54 255V307q0 8 -8 8H14');
+    const drawn = strokesOf([WORK, ...rows]);
+    // The changes' line to HEAD, straight down its lane.
+    expect(drawn[0]).toEqual(['M16 16V32']);
+    expect(drawn[1]).toContain('M16 0V16');
+    // 5's merge of 8: its line leaves the node straight down and turns under it, on the edge to the
+    // row below, which draws the other half of the turn and the line on from its corner.
+    expect(drawn[5]).toContain('M16 16V24');
+    expect(drawn[5]).toContain('M16 24Q16 32 24 32H52Q60 32 60 40');
+    expect(drawn[6]).toContain('M16 -8Q16 0 24 0H52Q60 0 60 8');
+    expect(drawn[6]).toContain('M60 8V32');
+    // 7's line ends in 9: it turns on the edge over 9 and comes into it from above.
+    expect(drawn[8]).toContain('M38 0V24');
+    expect(drawn[8]).toContain('M38 24Q38 32 30 32H24Q16 32 16 40');
+    expect(drawn[9]).toContain('M38 -8Q38 0 30 0H24Q16 0 16 8');
+    expect(drawn[9]).toContain('M16 8V16');
+    // No line bends along a row's middle: every turn is on an edge.
+    expect(drawn.flat().filter((d) => /[Hq]/u.test(d) && !d.includes('Q'))).toEqual([]);
   });
 
   it('keeps going over pages as in one', () => {
@@ -197,26 +193,6 @@ describe('the lanes of the graph (5.4)', () => {
     ]);
     expect(rows[1]?.pieces.filter((p) => p.kind === 'out')).toEqual([]);
   });
-
-  // The shape of a real history (the newest rows of a repository whose agents work in worktrees):
-  // two commits of an agent's branch on main, an integration branch whose one commit merges another
-  // agent's branch on main, main (HEAD), then main's merges of the agents' branches.
-  const AGENTS: CommitLike[] = [
-    ['tip', 'tip1'],
-    ['tip1', 'main'],
-    ['integrate', 'main', 'agent'],
-    ['main', 'm1'],
-    ['m1', 'm2'],
-    ['m2', 'm3'],
-    ['agent', 'a1'],
-    ['a1', 'a2'],
-    ['a2', 'b'],
-    ['m3', 'm4', 'fix'],
-    ['fix', 'm5'],
-    ['m4', 'm5', 'side'],
-    ['b', 'b1'],
-    ['m5', 'm6', 'avatars'],
-  ].map(([id = '', ...parents]) => ({ id, parents }));
 
   it('keeps a lane that ends in a node from its own lines out of it in that row', () => {
     const rows = createLayout('main').push(AGENTS);
@@ -331,14 +307,89 @@ describe('the colour of a line', () => {
 });
 
 describe('the paths of a row (5.4)', () => {
-  it('draws the pieces with round corners', () => {
-    expect(piecePath({ kind: 'through', from: 2, to: 2, hue: 2 })).toBe('M54 0V30');
-    expect(piecePath({ kind: 'into', from: 0, to: 0, hue: 0 })).toBe('M14 0V15');
-    expect(piecePath({ kind: 'out', from: 1, to: 1, hue: 1 })).toBe('M34 15V30');
-    expect(piecePath({ kind: 'into', from: 1, to: 0, hue: 1 })).toBe('M34 0V7q0 8 -8 8H14');
-    expect(piecePath({ kind: 'out', from: 0, to: 2, hue: 2 })).toBe('M14 15H46q8 0 8 8V30');
+  it('draws a bend that stays in its row with round corners', () => {
+    expect(piecePath({ kind: 'through', from: 2, to: 2, hue: 2 })).toBe('M60 0V32');
+    expect(piecePath({ kind: 'into', from: 0, to: 0, hue: 0 })).toBe('M16 0V16');
+    expect(piecePath({ kind: 'out', from: 1, to: 1, hue: 1 })).toBe('M38 16V32');
+    expect(piecePath({ kind: 'into', from: 1, to: 0, hue: 1 })).toBe('M38 0V8q0 8 -8 8H16');
+    expect(piecePath({ kind: 'out', from: 0, to: 2, hue: 2 })).toBe('M16 16H52q8 0 8 8V32');
     // A line that steps aside beside a stash.
-    expect(piecePath({ kind: 'through', from: 1, to: 2, hue: 1 })).toBe('M34 0C34 15 54 15 54 30');
+    expect(piecePath({ kind: 'through', from: 1, to: 2, hue: 1 })).toBe('M38 0C38 16 60 16 60 32');
+  });
+
+  it("turns a stash's line into its commit on the edge over it, dashed", () => {
+    const rows = createLayout('a').push([
+      { id: 'a', parents: ['b'] },
+      { id: 's', parents: ['b'], dashed: true },
+      { id: 'b', parents: ['c'] },
+      { id: 'c', parents: [] },
+    ]);
+    const edge = edgeOf(rows[1]?.pieces, rows[2]?.pieces);
+    expect(edge.turns).toEqual([{ from: 1, to: 0, hue: 1, dashed: true }]);
+    expect([...edge.straight]).toEqual([0]);
+    const stash = rowStrokes(rows[1]?.pieces ?? [], rows[0]?.pieces, rows[2]?.pieces);
+    expect(stash.map((s) => s.d)).toEqual(['M16 0V32', 'M38 16V24', 'M38 24Q38 32 30 32H24Q16 32 16 40']);
+    expect(stash.map((s) => s.dashed ?? false)).toEqual([false, true, true]);
+    // Where each starts, down the row: a dashed line's dashes go on from there.
+    expect(stash.map((s) => s.y)).toEqual([0, 16, 24]);
+  });
+
+  it('keeps a bend in its row where its line steps aside, or its run would lie on another turn', () => {
+    // m's line to q goes to lane 1, which steps aside to 2 for the stash in the next row.
+    const aside = createLayout('m').push([
+      { id: 'm', parents: ['p', 'q'] },
+      { id: 's', parents: ['p'], dashed: true },
+      { id: 'q', parents: ['p'] },
+      { id: 'p', parents: [] },
+    ]);
+    expect(aside[1]?.pieces.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual([
+      'through 0>0',
+      'through 1>2',
+      'out 1>1',
+    ]);
+    expect(edgeOf(aside[0]?.pieces, aside[1]?.pieces).turns).toEqual([]);
+    const merge = rowStrokes(aside[0]?.pieces ?? [], undefined, aside[1]?.pieces).map((s) => s.d);
+    expect(merge).toContain('M16 16H30q8 0 8 8V32');
+    const stash = rowStrokes(aside[1]?.pieces ?? [], aside[0]?.pieces, aside[2]?.pieces).map((s) => s.d);
+    expect(stash).toContain('M38 0C38 16 60 16 60 32');
+    // M's line to X turns under it towards lane 2; b's line from lane 1 into F, the row below, would
+    // run along the same edge over that turn: it bends along F's middle instead.
+    const level = createLayout('M').push([
+      { id: 'b', parents: ['F'] },
+      { id: 'M', parents: ['F', 'X'] },
+      { id: 'F', parents: ['Y'] },
+      { id: 'X', parents: ['Y'] },
+      { id: 'Y', parents: [] },
+    ]);
+    expect(level.map((r) => r.lane)).toEqual([1, 0, 0, 2, 0]);
+    expect(edgeOf(level[1]?.pieces, level[2]?.pieces).turns.map((t) => `${t.from}>${t.to}`)).toEqual(['0>2']);
+    const fork = rowStrokes(level[2]?.pieces ?? [], level[1]?.pieces, level[3]?.pieces).map((s) => s.d);
+    expect(fork).toContain('M38 0V8q0 8 -8 8H16');
+  });
+
+  it('draws each turn of an edge in both rows, the nearer over the farther', () => {
+    const rows = createLayout('main').push(AGENTS);
+    // integrate's merge, then main: the tips' lines from lanes 1 and 2 turn into main on the edge
+    // between them, and the merge's line to the agent's branch turns the other way from lane 2.
+    expect(edgeOf(rows[2]?.pieces, rows[3]?.pieces).turns.map((t) => `${t.from}>${t.to}`)).toEqual([
+      '1>0',
+      '2>0',
+      '2>3',
+    ]);
+    const turns = (row: number) =>
+      rowStrokes(rows[row]?.pieces ?? [], rows[row - 1]?.pieces, rows[row + 1]?.pieces)
+        .map((s) => s.d)
+        .filter((d) => d.includes('Q'));
+    expect(turns(2)).toEqual([
+      'M60 24Q60 32 52 32H24Q16 32 16 40',
+      'M38 24Q38 32 30 32H24Q16 32 16 40',
+      'M60 24Q60 32 68 32H74Q82 32 82 40',
+    ]);
+    expect(turns(3)).toEqual([
+      'M60 -8Q60 0 52 0H24Q16 0 16 8',
+      'M38 -8Q38 0 30 0H24Q16 0 16 8',
+      'M60 -8Q60 0 68 0H74Q82 0 82 8',
+    ]);
   });
 
   it('draws the nearer of the bends into one node over the farther line', () => {
@@ -368,9 +419,9 @@ describe('the paths of a row (5.4)', () => {
     expect(out.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual(['into 1>1', 'out 1>4', 'out 1>2']);
   });
 
-  it('keeps the lanes 20 px apart however many there are', () => {
-    expect([lanesWidth(1), lanesWidth(5), lanesWidth(40)]).toEqual([28, 108, 808]);
-    expect([nodeX(0), nodeX(3), nodeX(39)]).toEqual([14, 74, 794]);
+  it('keeps the lanes 22 px apart however many there are', () => {
+    expect([lanesWidth(1), lanesWidth(5), lanesWidth(40)]).toEqual([32, 120, 890]);
+    expect([nodeX(0), nodeX(3), nodeX(39)]).toEqual([16, 82, 874]);
   });
 
   it('fits the Graph column to the lanes of the rows, up to its share of the table', () => {
@@ -380,15 +431,15 @@ describe('the paths of a row (5.4)', () => {
       { id: 'b', parents: [] },
     ]);
     expect([lanesOf(rows), lanesOf(rows.slice(2)), lanesOf([])]).toEqual([2, 1, 1]);
-    expect([graphFit(6, 0), graphFit(29, 400), graphFit(29, 700)]).toEqual([128, 260, 350]);
+    expect([graphFit(6, 0), graphFit(29, 400), graphFit(29, 700)]).toEqual([142, 260, 350]);
   });
 
   it('scrolls the lanes so that a node is in their column', () => {
     // Lanes scrolled 40 px: lane 0 is left of the column; 3 is in a column 100 px wide, 4 is not.
     expect(laneInView(0, 40, 100)).toBe(0);
     expect(laneInView(3, 0, 100)).toBe(0);
-    expect(laneInView(4, 0, 100)).toBe(8);
-    expect(laneInView(10, 300, 100)).toBe(nodeX(10) - 14);
-    expect(laneInView(10, 150, 100)).toBe(150);
+    expect(laneInView(4, 0, 100)).toBe(20);
+    expect(laneInView(10, 300, 100)).toBe(nodeX(10) - 16);
+    expect(laneInView(10, 160, 100)).toBe(160);
   });
 });

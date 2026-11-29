@@ -15,7 +15,7 @@
   import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
   import { errorOf } from '$lib/git/errors';
   import { createLayout, type CellRow, type Layout } from '$lib/git/graph/layout';
-  import { GRAPH_COLUMNS, graphFit, laneInView, lanesWidth } from '$lib/git/graph/paths';
+  import { GRAPH_COLUMNS, graphFit, laneInView, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import FileHistoryRow from './FileHistoryRow.svelte';
@@ -195,6 +195,9 @@
               repo={repoId}
               {row}
               cells={cell}
+              above={cells[i - 1]?.pieces}
+              below={cells[i + 1]?.pieces}
+              top={i * ROW}
               {lanes}
               active={i === active}
               onclick={() => pick(i)}

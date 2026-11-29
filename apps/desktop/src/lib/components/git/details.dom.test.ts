@@ -66,6 +66,11 @@ describe('a commit', () => {
     expect(all('[data-git-details-refs] [data-git-ref]').map((p) => p.dataset.gitRef)).toContain(
       'refs/heads/main',
     );
+    // main ends, as in the graph, in what it has to push to origin.
+    const sync = document.querySelector<HTMLElement>(
+      '[data-git-details-refs] [data-git-ref="refs/heads/main"] [data-ref-sync]',
+    );
+    expect(sync?.getAttribute('aria-label')).toMatch(/^\d+ to push to origin\/main$/u);
     await cleanup();
     await details('Add a resize test');
     expect(document.querySelector('[data-git-details-refs]')).toBeNull();

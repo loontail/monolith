@@ -45,7 +45,7 @@ const COLUMNS = {
 // Each column pads its own content: the rows and the head have none of their own.
 const GRAPH = {
   'git-graph-head': { w: 588, h: 32, pad: '0px' },
-  'git-row': { w: 588, h: 30, pad: '0px' },
+  'git-row': { w: 588, h: 32, pad: '0px' },
 };
 const PANE = {
   'git-pane': { w: 363, pad: '14px 14px 0px' },
@@ -363,6 +363,14 @@ export const scenes = {
     same('its bar', await card.getByRole('progressbar').getAttribute('aria-valuenow'), '87');
     same('its corner', await card.getByRole('button', { name: 'Cancel' }).count(), 1);
     same('the strip is gone', await page.locator('[data-git-tab] > [data-git-strip]').count(), 0);
+    // The rows end below it with room for it: scrolled to their end, the last one is above it.
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await pause(page, 300);
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 300);
+    const last = await page.locator('[data-git-rows] [data-git-row]').last().boundingBox();
+    const over = await page.locator('[data-git-card]').boundingBox();
+    same('the last row above the card', Boolean(last && over && last.y + last.height <= over.y), true);
   }),
   // A failure stays with what can be done about it until it is closed.
   'git-push-failed': tab('git-error:behind', async (page) => {
@@ -631,7 +639,7 @@ export const scenes = {
       return box ? box.x + box.width / 2 : 0;
     };
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
-    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 20);
+    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 22);
     await shot('stash');
     // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
     await page.setViewportSize({ width: 1600, height: 900 });
@@ -640,7 +648,8 @@ export const scenes = {
     const lanes = () =>
       page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
     const fit = await width();
-    same('the column as wide as the lanes', Math.round(fit), 328);
+    // Sixteen lanes: 16 px to the first and after the last, 22 between.
+    same('the column as wide as the lanes', Math.round(fit), 362);
     const handle = page.locator('[data-column-resize="graph"]');
     const box = await handle.boundingBox();
     if (!box) throw new Error('no line to drag');
@@ -1331,7 +1340,7 @@ export const scenes = {
       box.scrollTop = box.scrollHeight / 2;
       await frame();
       await frame();
-      return { p95: times[Math.floor(times.length * 0.95)], most, last, rows: box.scrollHeight / 30 };
+      return { p95: times[Math.floor(times.length * 0.95)], most, last, rows: box.scrollHeight / 32 };
     });
     writeFileSync(out('git-perf.json'), JSON.stringify(result, null, 2));
     console.log(

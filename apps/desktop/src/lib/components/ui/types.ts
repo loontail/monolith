@@ -497,11 +497,13 @@ export interface CountBadgeProps extends Root {
 export interface RefPillProps extends Root {
   kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
   name: string;
+  /** HEAD at a commit, on no branch: a commit's mark instead of a branch's. */
+  detached?: boolean;
   /**
-   * A branch's pill says where it is instead of its kind's mark: here (a laptop; a folder for one
-   * checked out in another worktree), and a cloud for each remote it is on; HEAD's has its check.
+   * How a branch stands with its upstream, at the pill's end on a darker ground: a cloud where they
+   * are at one commit, else what there is to push (↑) and to pull (↓). `label` says it in words.
    */
-  places?: { local: boolean; remotes: number };
+  sync?: { ahead: number; behind: number; label: string };
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
