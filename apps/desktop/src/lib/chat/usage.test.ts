@@ -12,7 +12,7 @@ import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextMeter from '$lib/components/chat/dock/ContextMeter.svelte';
 import contextMeterSource from '$lib/components/chat/dock/ContextMeter.svelte?raw';
-import { contextUse, meterTip, meterWords, usageOf, type ContextUse } from '$lib/context/usage';
+import { contextUse, meterCard, meterWords, usageOf, type ContextUse } from '$lib/context/usage';
 import { i18n } from '$lib/i18n/index.svelte';
 import { settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
@@ -103,11 +103,14 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     const plain = render(ContextMeter, { props: { session } }).body;
     expect(plain).toContain('data-context-meter=""');
     expect(plain).toContain('150k / 200k');
-    expect(plain).toContain('Context: 75% used, 150k of 200k');
+    expect(plain).toContain('aria-label="Context: 150k / 200k"');
+    // A click opens its card (meterCard below); the figure has no tooltip of its own.
+    expect(plain).toContain('aria-haspopup="dialog"');
+    expect(plain).not.toContain('data-tip');
     session.timeline.apply([parse(ev('usageUpdated', { contextTokens: 176_000 }))]);
     const low = render(ContextMeter, { props: { session } }).body;
     expect(low).toContain('data-context-meter="low"');
-    expect(low).toContain('12% context left');
+    expect(low).toContain('class="text-attention"');
     session.timeline.compacting = true;
     const compacting = render(ContextMeter, { props: { session } }).body;
     expect(compacting).toContain('data-context-meter=""');
@@ -142,7 +145,7 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(meter()).toContain('3k / 200k');
   });
 
-  it('says the figure, short in a narrow composer, and what is left and the tokens in its tooltip', () => {
+  it('says the figure, short in a narrow composer, and what is left and the tokens in its card', () => {
     const t = i18n.t;
     const use = (contextTokens: number, contextWindow: number | null = 200_000): ContextUse => {
       const u = contextUse({ contextTokens, contextWindow, contextAt: 1 }, null);
@@ -152,7 +155,7 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     expect(meterWords(use(42_000), false, t)).toBe('42k / 200k');
     expect(meterWords(use(42_000), true, t)).toBe('21%');
     expect(meterWords(use(42_000, null), false, t)).toBe('42k');
-    // Low, the figure stays (in amber); what is left leads its tooltip.
+    // Low, the figure stays (in amber); what is left leads its card.
     expect(meterWords(use(170_000), false, t)).toBe('170k / 200k');
     expect(meterWords(use(170_000), true, t)).toBe('85%');
     // A report names where the CLI compacts.
@@ -162,20 +165,35 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
     );
     if (!reported) throw new Error('no report');
     const nothing = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    expect(meterTip(reported, false, { total: 0, usage: nothing }, t)).toBe(
-      'Context: 21% used, 42k of 200k, compacts at 167k',
-    );
+    expect(meterCard(reported, false, { total: 0, usage: nothing }, t)).toEqual({
+      share: '21% used',
+      bar: { percent: 21, compactsAt: 83.5 },
+      figure: '42k of 200k',
+      compacts: 'compacts at 167k',
+      tokens: [],
+    });
     const usage = usageOf([
       { usage: { input: 1_200, output: 3_400, cacheRead: 50_000, cacheWrite: 8_000 } },
       { usage: { input: 300, output: 600, cacheRead: 0, cacheWrite: 2_000 } },
     ]);
-    expect(meterTip(use(170_000), true, { total: 15_500, usage }, t).split('\n')).toEqual([
-      '15% context left',
-      'Context: 85% used, 170k of 200k',
-      'This chat: 15.5k tokens',
-      'Input 1.5k, output 4k',
-      'Cache read 50k, cache write 10k',
-    ]);
+    // Without a report there is no point where it compacts; low, what is left leads.
+    expect(meterCard(use(170_000), true, { total: 15_500, usage }, t)).toEqual({
+      share: '15% context left',
+      bar: { percent: 85, compactsAt: null },
+      figure: '170k of 200k',
+      compacts: null,
+      tokens: [
+        { name: 'This chat', value: '15.5k tokens' },
+        { name: 'Input · output', value: '1.5k · 4k' },
+        { name: 'Cache read · write', value: '50k · 10k' },
+      ],
+    });
+    // Without a window: the figure alone, no bar and no share.
+    expect(meterCard(use(42_000, null), false, { total: 0, usage: nothing }, t)).toMatchObject({
+      share: null,
+      bar: null,
+      figure: '42k',
+    });
   });
 });
 

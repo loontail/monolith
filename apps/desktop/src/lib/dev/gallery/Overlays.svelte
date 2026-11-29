@@ -45,6 +45,7 @@
     Sparkle,
     Sun,
     Terminal,
+    Workflow,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS, PICTURE } from './colors';
   import { LONG } from './long';
@@ -55,6 +56,7 @@
   const pick = (to: string) => (account = to);
   let zoom = $state(100);
   let wrap = $state(true);
+  let ultracode = $state(true);
   let query = $state('');
   let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
@@ -256,19 +258,23 @@
           Haiku 5.5 · Medium
         </Button>{/snippet}
     </Menu.Trigger>
-    <Menu.Content width={360} align="start" class="flex flex-col overflow-y-hidden">
+    <Menu.Content width={390} align="start" class="flex flex-col overflow-y-hidden">
       <Menu.Label>Model</Menu.Label>
       <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>
         <Menu.Picks value={model} onchange={(m) => (model = m)}>
-          <Menu.Pick value="opus" detail="Complex reasoning and long tasks" stay>Opus 5.5</Menu.Pick>
-          <Menu.Pick value="haiku" detail="Quick, simple tasks · effort up to High" stay>Haiku 5.5</Menu.Pick>
+          <Menu.Pick value="opus" beside detail="Complex reasoning and long tasks" stay>
+            Opus 5.5<span class="ml-2 text-faint">Default</span>
+          </Menu.Pick>
+          <Menu.Pick value="haiku" beside detail="Quick, simple tasks · up to High" stay>Haiku 5.5</Menu.Pick>
           <Menu.Pick
             value="sonnet"
+            beside
             detail="Everyday coding"
             why="One moment: the last change is being applied"
           >
             Sonnet 5.5
           </Menu.Pick>
+          <Menu.Pick value="fable" beside detail="Uses credits" tone="attention">Fable 5.2</Menu.Pick>
         </Menu.Picks>
       </div>
       <Menu.Divider />
@@ -283,6 +289,34 @@
         why="One moment: the last change is being applied"
         onchange={nothing}
       />
+      <!-- Ultracode's switch: on, picked where it cannot be on (a dot, it still acts), and off. -->
+      <Menu.Divider />
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        bind:checked={ultracode}
+        detail="Plans big tasks as workflows · needs Extra high"
+      >
+        Ultracode
+      </Menu.Toggle>
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        held
+        tip="Picked, but not available for this model. Click to take the pick back"
+        detail="Plans big tasks as workflows · needs Extra high"
+        onchange={nothing}
+      >
+        Ultracode
+      </Menu.Toggle>
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        why="Not available for this model"
+        detail="Plans big tasks as workflows · needs Extra high"
+      >
+        Ultracode
+      </Menu.Toggle>
     </Menu.Content>
   </Menu.Root>
 

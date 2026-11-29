@@ -137,9 +137,9 @@ const settingsOf = (options: ChatOptions): EffortSettings => ({
 });
 
 /**
- * The effort and Ultracode go to the CLI as one pick: what it changed marks each of their plates,
- * the level's and the Ultracode switch, from what the pick on its way or the next start holds
- * against what runs.
+ * The effort and Ultracode go to the CLI as one pick: what it changed marks the level and
+ * Ultracode (the model's plate, and Ultracode's row in its menu), from what the pick on its way or
+ * the next start holds against what runs.
  */
 export function effortMarks(
   part: Pick<SessionOptions, 'options' | 'pending' | 'nextStart'>,

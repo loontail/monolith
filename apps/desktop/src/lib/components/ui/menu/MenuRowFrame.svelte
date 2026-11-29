@@ -11,6 +11,8 @@
     /** Over a second line. */
     tall?: boolean;
     danger?: boolean;
+    /** The calm amber of a setting that never asks. */
+    attention?: boolean;
     why?: string;
     /** A tooltip of a row that is on. */
     tip?: string;
@@ -25,6 +27,7 @@
     props,
     tall = false,
     danger = false,
+    attention = false,
     why,
     tip,
     dim = false,
@@ -53,7 +56,7 @@
   aria-busy={busy ? 'true' : undefined}
   data-dim={dim ? '' : undefined}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
-  class={menuRow({ tall, danger })}
+  class={menuRow({ tall, danger, attention })}
 >
   {@render children()}
 </div>

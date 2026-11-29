@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A chat's composer: the field with Attach, Stop and Send, and under it the row of plates (the model
-  // with its effort, the permission mode, Ultracode) and the context figure. While a turn runs Send
+  // A chat's composer: the field with Attach, Stop and Send, and under it the row of plates (how the
+  // model answers: the model, its effort and Ultracode; the permission mode) and the context figure. While a turn runs Send
   // queues and Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that
   // nothing ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI
   // takes them, else with the next message (a dot on the plate, and its tooltip, say so). Every send
@@ -20,7 +20,6 @@
   import ModelMenu from '../composer/ModelMenu.svelte';
   import PermissionMenu from '../composer/PermissionMenu.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
-  import UltracodeToggle from '../composer/UltracodeToggle.svelte';
   import ContextMeter from './dock/ContextMeter.svelte';
 
   let { session, autofocus = true }: { session: LiveSession; autofocus?: boolean } = $props();
@@ -107,8 +106,8 @@
   let later = $derived(session.parts.options.nextStart);
   let picking = $derived(!sessions.available || session.pending !== null);
   /**
-   * The effort and Ultracode go to the CLI together: each plate whose value the pick changed has
-   * the spinner and the dot.
+   * The effort and Ultracode go to the CLI together, from the one plate: what the pick changed gives
+   * it the spinner and the dot, and Ultracode's row its spinner.
    */
   let marks = $derived(effortMarks(session.parts.options));
 
@@ -152,17 +151,20 @@
       model={view.model}
       reported={session.init?.model ?? null}
       running={view.runningModel}
-      pending={view.pending === 'model' || marks.level.pending}
+      pending={view.pending === 'model' || marks.level.pending || marks.ultracode.pending}
       waiting={session.pending !== null || view.pending !== null}
-      later={'model' in later || marks.level.later}
+      later={'model' in later || marks.level.later || marks.ultracode.later}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
       disabled={picking}
       effort={view.effort}
       ultracode={view.ultracode}
       effective={session.effective}
+      tools={session.init ? session.init.tools : null}
+      ultracodePending={marks.ultracode.pending}
       onpick={(model) => sessions.options.pickModel(session.id, model, catalog)}
       onpickEffort={(effort) => pickEffort({ effort, ultracode: view.ultracode })}
+      onpickUltracode={(ultracode) => pickEffort({ effort: view.effort, ultracode })}
       onretry={() => profileId && void sessions.loadProfileModels(profileId)}
     />
     <PermissionMenu
@@ -175,17 +177,6 @@
       disabled={picking}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}
-    />
-    <UltracodeToggle
-      model={info}
-      effort={view.effort}
-      ultracode={view.ultracode}
-      effective={session.effective}
-      tools={session.init ? session.init.tools : null}
-      pending={marks.ultracode.pending}
-      later={marks.ultracode.later}
-      disabled={picking}
-      onpick={pickEffort}
     />
   {/snippet}
   {#snippet aside()}

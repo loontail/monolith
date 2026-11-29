@@ -7,6 +7,7 @@
   import { rowLabel } from './around';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
+  import { switchThumb, switchTrack } from './switch';
   import type { SwitchProps } from './types';
 
   let {
@@ -65,21 +66,9 @@
       )}
       {why}
       {busy}
-      class={cn(
-        'relative hit-area inline-block h-5 w-[34px] shrink-0 rounded-full border border-transparent transition-colors',
-        'forced-colors:border-edge forced-colors:bg-ground',
-        checked ? 'bg-primary forced-colors:border-[Highlight] forced-colors:bg-[Highlight]' : 'bg-edge',
-        className,
-      )}
+      class={cn(switchTrack(checked), 'hit-area', className)}
     >
-      <span
-        class={cn(
-          'absolute top-px left-px grid size-4 place-items-center rounded-full transition-transform',
-          checked
-            ? 'translate-x-3.5 bg-on-primary forced-colors:bg-[HighlightText]'
-            : 'bg-ground forced-colors:bg-fg',
-        )}
-      >
+      <span class={switchThumb(checked)}>
         {#if busy}<Spinner size={12} />{/if}
       </span>
     </Pressable>

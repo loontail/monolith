@@ -58,6 +58,8 @@ export const menuRow = tv({
   variants: {
     tall: { true: 'py-[7px]' },
     danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error/10' },
+    /** A setting that never asks (Bypass): its words, mark and check in the calm amber. */
+    attention: { true: 'text-attention' },
     /** The last row, under a line of its own: "Link an AI account". Muted until it is lit. */
     add: {
       true: 'text-muted [&[data-highlighted]:is(:hover,:focus-visible)]:text-fg',

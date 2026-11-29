@@ -1,5 +1,6 @@
 // What the parts of one menu share. A `pick` menu only picks: in development a part that does
-// something else throws in it.
+// something else throws in it. A switch picks too (one setting on or off, as Ultracode under the
+// effort levels); a toggle with a check is an action menu's.
 
 import { getContext, setContext } from 'svelte';
 
@@ -15,6 +16,7 @@ export type MenuPart =
   | 'Failed'
   | 'Item'
   | 'Toggle'
+  | 'Switch'
   | 'Stepper'
   | 'Card'
   | 'Segments'
@@ -30,6 +32,7 @@ const IN_PICK: readonly MenuPart[] = [
   'Loading',
   'Failed',
   'Segments',
+  'Switch',
 ];
 
 export interface MenuState {

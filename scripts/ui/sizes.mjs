@@ -123,10 +123,12 @@ export const DRAWN_SIZES = {
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
-  // The composer's row of plates (round two, 11 C): the model with its level, the mode, Ultracode.
+  // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
+  // Ultracode, the mode, Bypass.
   'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
+  'drawn-model-ultracode': { w: 226.5, h: 28, radius: 8, text: true },
   'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
-  'drawn-ultracode': { w: 90.4, h: 28, radius: 8, text: true },
+  'drawn-bypass': { w: 78.7, h: 28, radius: 8, text: true },
   // Round: the radius is capped at half the height and the pixel of tolerance.
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },
