@@ -2,10 +2,10 @@
 // is selected and focused, and where it was scrolled. One state per folder path for the run, so a
 // panel switch or another tab's folder never folds it; the open folders (500 at most) and the scroll
 // are also kept in `localStorage` for the next start. Listings outlive the view: showing it again
-// lists the open folders anew, quietly, over the rows it had. Every folder that shows open is
-// listed, also one that was open inside a closed folder when it opens; a listing ends in its entries
-// or in an error with Try again, also when the core does not answer, and only the newest answer of a
-// folder is taken.
+// (under the same root or another one of the same folder) lists the folders that show anew, quietly,
+// over the rows it had. Every folder that shows open is listed, also one that was open inside a
+// closed folder when it opens; a listing ends in its entries or in an error with Try again, also
+// when the core does not answer, and only the newest answer of a folder is taken.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { FsChangeBatch, RootInfo } from '$lib/ipc/bindings';
@@ -83,13 +83,21 @@ export class TreeState {
     return this.#root;
   }
 
-  /** The folder shows (again): its top and its open folders are listed, quietly over what it had. */
+  /**
+   * The folder shows (again): its top and the open folders that show are listed, quietly over the
+   * rows they had. Another root of the same folder (a chat's, the project's) lists the same entries,
+   * so its rows stay too. What does not show was not watched while the panel was away: it is
+   * forgotten, and listed when it opens.
+   */
   show(root: RootInfo): void {
-    const changed = this.#root?.id !== root.id;
     this.#root = root;
-    if (changed && this.folders.size > 0)
-      for (const key of [...this.folders.keys()]) this.folders.delete(key);
+    for (const key of [...this.folders.keys()]) if (!this.#shows(key)) this.folders.delete(key);
     this.#listFrom('');
+  }
+
+  /** An open folder whose folders are open too: its rows show. The top always does. */
+  #shows(path: string): boolean {
+    return path === '' || (this.open.has(path) && this.#reachable(path));
   }
 
   /** Open folders whose parents are open too (the rest wait until they are). */

@@ -1,5 +1,6 @@
 // The Files tree's state: a rename or move of an open folder, rows git calls deleted, and
-// listings that always end (open folders inside a closed one, late and lost answers).
+// listings that always end (open folders inside a closed one, late and lost answers, another root of
+// the same folder).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FsEntry, RootInfo } from '$lib/ipc/bindings';
@@ -215,7 +216,22 @@ describe('a listing', () => {
     expect(paths(tree)).toEqual(['a', 'a/x.rs']);
   });
 
-  it('reads a closed folder again as it opens', async () => {
+  it('keeps its rows under another root of the same folder, and lists them again quietly', async () => {
+    const disk: Record<string, FsEntry[]> = { '': [entry('a', true), entry('b.rs')], a: [entry('x.rs')] };
+    const { tree, asked } = treeOver(disk, ['a']);
+    tree.show(ROOT);
+    await settle();
+    asked.length = 0;
+    // The chat's root of the project's folder: another id, the same entries.
+    tree.show({ ...ROOT, id: 'r2' });
+    expect(tree.folders.get('')?.status).toBe('ok');
+    expect(paths(tree)).toEqual(['a', 'a/x.rs', 'b.rs']);
+    await settle();
+    expect(asked.sort()).toEqual(['', 'a']);
+    expect(paths(tree)).toEqual(['a', 'a/x.rs', 'b.rs']);
+  });
+
+  it('reads a closed folder again as it opens, and forgets one a new view does not show', async () => {
     const disk: Record<string, FsEntry[]> = { '': [entry('a', true)], a: [entry('gone.rs'), entry('x.rs')] };
     const { tree, asked } = treeOver(disk);
     tree.show(ROOT);
@@ -230,6 +246,12 @@ describe('a listing', () => {
     expect(paths(tree)).toEqual(['a', 'a/gone.rs', 'a/x.rs']);
     await settle();
     expect(paths(tree)).toEqual(['a', 'a/x.rs']);
-    expect(asked).toEqual(['', 'a', 'a']);
+    tree.toggle('a');
+    tree.show(ROOT);
+    expect(tree.folders.has('a')).toBe(false);
+    asked.length = 0;
+    tree.expand('a');
+    await settle();
+    expect(asked).toEqual(['a']);
   });
 });

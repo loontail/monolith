@@ -763,7 +763,7 @@
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
-        <span class="grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
+        <span class="late grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
       {:else if row.note === 'failed'}
         <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
@@ -922,3 +922,18 @@
   onconfirm={() => void confirmMove()}
   oncancel={() => (moving = null)}
 />
+
+<style>
+  /* A folder that is read at once shows no spinner: it comes only after a moment. */
+  .late {
+    animation: late-in 0s linear 150ms both;
+  }
+  @keyframes late-in {
+    from {
+      visibility: hidden;
+    }
+    to {
+      visibility: visible;
+    }
+  }
+</style>
