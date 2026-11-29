@@ -176,6 +176,8 @@ export const settings = area(['settings.'], {
   'settings.editor.editor': 'Editor',
   'settings.editor.autosave': 'Save automatically',
   'settings.editor.format': 'Format on save',
+  'settings.editor.wrap': 'Wrap lines',
+  'settings.editor.spaces': 'Show spaces',
   'settings.editor.languages': 'Languages',
   'settings.editor.install': 'Install',
   'settings.editor.update': 'Update',

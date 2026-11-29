@@ -3,13 +3,14 @@
   // Ctrl+G does; the indent, the encoding, the line breaks, the language and its server, each opening
   // its choice (a menu, a list over the line, or the server's actions); and the two switches of how
   // the text shows. A narrow one leaves out the server's name first (its mark stays), then the
-  // encoding and the line breaks. What the switches and the choices set holds for this tab.
+  // encoding and the line breaks. What the choices set holds for this tab; the switches are the app's
+  // settings Wrap lines and Show spaces (Settings, Editor): every open text follows them at once.
   import { tick } from 'svelte';
   import { Menu, PickList, Popover, Pressable, StateMark, Tip } from '$lib/components/ui';
   import { Check, Pilcrow, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { keymap, lsp, ui } from '$lib/stores';
+  import { keymap, lsp, settings, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { languageNames, standInOf } from '$lib/workspace/editor/languages';
@@ -58,6 +59,8 @@
   let full = $derived(width === 0 || width >= NO_FILE_FACTS);
   /** An unsaved new file has no place yet: no line to go to by Ctrl+G, no server. */
   let unsaved = $derived(doc.untitled !== null);
+  let wrap = $derived(settings.get('editor.wrapLines'));
+  let spaces = $derived(settings.get('editor.showSpaces'));
 
   let indentOpen = $state(false);
   let encodingOpen = $state(false);
@@ -517,10 +520,10 @@
       <Pressable
         {...props}
         inset
-        pressed={doc.wrap}
-        class={item(doc.wrap, 'w-6 justify-center px-0')}
+        pressed={wrap}
+        class={item(wrap, 'w-6 justify-center px-0')}
         aria-label={t('file.status.wrap')}
-        onclick={() => buffer.setWrap(!doc.wrap)}
+        onclick={() => void settings.set('editor.wrapLines', !wrap)}
         data-status="wrap"
       >
         <TextWrap size={14} />
@@ -532,10 +535,10 @@
       <Pressable
         {...props}
         inset
-        pressed={doc.whitespace}
-        class={item(doc.whitespace, 'w-6 justify-center px-0')}
+        pressed={spaces}
+        class={item(spaces, 'w-6 justify-center px-0')}
         aria-label={t('file.status.showSpaces')}
-        onclick={() => buffer.setWhitespace(!doc.whitespace)}
+        onclick={() => void settings.set('editor.showSpaces', !spaces)}
         data-status="spaces"
       >
         <Pilcrow size={14} />

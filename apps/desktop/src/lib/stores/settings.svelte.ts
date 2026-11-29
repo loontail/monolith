@@ -59,6 +59,8 @@ export interface SettingValues {
   'terminal.defaultShell': ShellSetting;
   'editor.autosave': boolean;
   'editor.formatOnSave': boolean;
+  'editor.wrapLines': boolean;
+  'editor.showSpaces': boolean;
   'notifications.needsYou': boolean;
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
@@ -106,6 +108,8 @@ const SETTINGS: {
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
   'editor.autosave': { unset: true, read: flag },
   'editor.formatOnSave': { unset: false, read: flag },
+  'editor.wrapLines': { unset: false, read: flag },
+  'editor.showSpaces': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
   'notifications.finished': { unset: false, read: flag },
   'notifications.limitResets': { unset: true, read: flag },

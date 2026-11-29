@@ -12,6 +12,7 @@
 // An unsaved new file (`file:untitled:<n>`) is a `FileDoc` too, without a root until the user
 // saves it into a folder of its project.
 
+import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type {
   FileAccess,
@@ -57,9 +58,17 @@ export interface SaveOptions {
   wanted?: () => boolean;
 }
 
+/** How every text shows: the app's settings Wrap lines and Show spaces (`followTextView`). */
+export interface TextView {
+  wrap: boolean;
+  whitespace: boolean;
+}
+
 /** The editor chunk's half of an open file. */
 export interface BufferHandle {
   save(options?: SaveOptions): Promise<SaveOutcome>;
+  /** Every text shows as `view` says now. */
+  show?(view: TextView): void;
   /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
   diskChanged(): Promise<void>;
   /** The file's definitions and headings; none without a grammar. */
@@ -158,9 +167,6 @@ export class FileDoc implements AutosaveTarget {
   revealed = 0;
   /** The find bar's state in this file; null before its text is loaded. */
   find = $state.raw<FindValue | null>(null);
-  /** For this tab. */
-  wrap = $state(false);
-  whitespace = $state(false);
   buffer: BufferHandle | null = null;
   /** The buffer is loading (one load at a time). */
   loading: Promise<void> | null = null;
@@ -313,6 +319,8 @@ export interface FilesDeps {
 export class FilesStore {
   readonly docs = new SvelteMap<string, FileDoc>();
   readonly autosave: Autosave;
+  /** How every text shows; a text loaded later starts so. */
+  view = $state.raw<TextView>({ wrap: false, whitespace: false });
   /** A tab close waits for the user's answer about unsaved files. */
   prompt = $state.raw<{ docs: FileDoc[]; tabs: TabRef[] } | null>(null);
   /** Closes tabs the guard held back, once their files are saved or discarded. */
@@ -606,6 +614,13 @@ export class FilesStore {
     };
   }
 
+  /** Settings, Wrap lines and Show spaces: every open text shows them at once. */
+  shows(view: TextView): void {
+    if (view.wrap === this.view.wrap && view.whitespace === this.view.whitespace) return;
+    this.view = view;
+    for (const doc of this.docs.values()) doc.buffer?.show?.(view);
+  }
+
   /** Settings, Save automatically. Turned on, what was edited meanwhile saves itself too. */
   autosaves(on: boolean): void {
     this.autosave.enabled = on;
@@ -674,4 +689,14 @@ export class FilesStore {
   closed(tabs: readonly TabRef[]): void {
     for (const tab of tabs) if (tab.kind === 'file') this.release(tab.id);
   }
+}
+
+/** Every open text shows what `view` says, now and whenever it changes (files.ts: the settings). */
+export function followTextView(files: FilesStore, view: () => TextView): () => void {
+  return $effect.root(() => {
+    $effect(() => {
+      const now = view();
+      untrack(() => files.shows(now));
+    });
+  });
 }

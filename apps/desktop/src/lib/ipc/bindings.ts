@@ -8745,6 +8745,13 @@ export type SettingKey =
  */
 "editor.formatOnSave" | 
 /**
+ *  "Wrap lines" (Settings › Editor, and the status line under every text): `false` (the
+ *  default) or `true`. Every open text follows it at once.
+ */
+"editor.wrapLines" | 
+/**  "Show spaces": `false` (the default) or `true`, as "Wrap lines". */
+"editor.showSpaces" | 
+/**
  *  "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
  *  notification when a card opens while the window is not focused, and the number of chats
  *  that wait on the taskbar button.

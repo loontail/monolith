@@ -6,7 +6,7 @@ import { app, layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
 import { Drafts } from './drafts.svelte';
 import { followAutosave } from './saving.svelte';
-import { type FileDoc, FilesStore } from './store.svelte';
+import { type FileDoc, FilesStore, followTextView } from './store.svelte';
 
 function chatLike(s: LiveSession) {
   return {
@@ -47,6 +47,12 @@ layout.closeHooks = {
 };
 files.closeNow = (ids) => layout.forceClose(ids);
 followAutosave(files, () => settings.get('editor.autosave'));
+// Wrap lines and Show spaces are the app's: a switch in one text's status line, or in Settings,
+// shows in every open one.
+followTextView(files, () => ({
+  wrap: settings.get('editor.wrapLines'),
+  whitespace: settings.get('editor.showSpaces'),
+}));
 
 // The window lost focus: what may autosave, saves.
 if (typeof window !== 'undefined') window.addEventListener('blur', () => files.flushAll());

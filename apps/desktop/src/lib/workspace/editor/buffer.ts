@@ -58,6 +58,7 @@ import type {
   KeptText,
   SaveOptions,
   SaveOutcome,
+  TextView,
 } from '../store.svelte';
 import { editorFocus } from '../editorFocus.svelte';
 import { findField } from './find';
@@ -282,8 +283,8 @@ export class Buffer implements BufferHandle {
           readOnly,
           indent: this.indentation,
           language: null,
-          wrap: doc.wrap,
-          whitespace: doc.whitespace,
+          wrap: store.view.wrap,
+          whitespace: store.view.whitespace,
           name: doc.name,
           nonce: pageNonce(),
         }),
@@ -791,14 +792,14 @@ export class Buffer implements BufferHandle {
 
   // ---- Toggles and navigation ----
 
-  setWrap(on: boolean): void {
-    this.doc.wrap = on;
-    this.apply({ effects: this.c.wrap.reconfigure(wrapExtension(on)) });
-  }
-
-  setWhitespace(on: boolean): void {
-    this.doc.whitespace = on;
-    this.apply({ effects: this.c.whitespace.reconfigure(whitespaceExtension(on)) });
+  /** Wrap lines and Show spaces, the app's settings (`FilesStore.shows`). */
+  show(view: TextView): void {
+    this.apply({
+      effects: [
+        this.c.wrap.reconfigure(wrapExtension(view.wrap)),
+        this.c.whitespace.reconfigure(whitespaceExtension(view.whitespace)),
+      ],
+    });
   }
 
   setIndent(indent: Indentation): void {

@@ -8,9 +8,11 @@ import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
 import { fakeGitApi, fileDiff, ok as gitOk, REPO_ID, repoDetail, repoList, repoView } from '$lib/git/fake';
+import { EditorView } from '@codemirror/view';
 import type { RootInfo } from '$lib/ipc/bindings';
+import { bindings, useApi, type Api } from '$lib/ipc/client';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-import { app, layout, ui } from '$lib/stores';
+import { app, layout, settings, ui } from '$lib/stores';
 import { project } from '$lib/testing';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { type Buffer, loadDoc } from '$lib/workspace/editor/buffer';
@@ -324,15 +326,45 @@ describe('the status line under a text', () => {
     ).toContain('UTF-8');
   });
 
-  it('switches wrapping and spaces for the tab', async () => {
-    const { doc } = await status('src/a.rs');
-    await click('[data-status="wrap"]');
-    await click('[data-status="spaces"]');
-    expect([doc.wrap, doc.whitespace]).toEqual([true, true]);
-    expect(['wrap', 'spaces'].map((id) => $(`[data-status="${id}"]`).getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'true',
-    ]);
+  it('wraps lines and shows spaces in every open text, kept as the app’s settings', async () => {
+    const saved = vi.fn(async () => ({ status: 'ok' as const, data: null }));
+    const read = async () => ({ status: 'ok' as const, data: {} });
+    useApi({ ...bindings, settingsGetAll: read, settingsSet: saved } as unknown as Api);
+    /** The text wraps its lines, and shows its spaces (each compartment holds nothing while off). */
+    const shows = (b: Buffer) => [
+      b.c.wrap.get(b.state) === EditorView.lineWrapping,
+      [b.c.whitespace.get(b.state) ?? []].flat().length > 0,
+    ];
+    try {
+      const { doc: other } = await tabOf('src/b.rs');
+      const { buffer } = await status('src/a.rs');
+      expect([shows(buffer), shows(other.buffer as Buffer)]).toEqual([
+        [false, false],
+        [false, false],
+      ]);
+      await click('[data-status="wrap"]');
+      await click('[data-status="spaces"]');
+      await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+      expect(saved.mock.calls).toEqual([
+        ['editor.wrapLines', true],
+        ['editor.showSpaces', true],
+      ]);
+      expect(settings.get('editor.wrapLines') && settings.get('editor.showSpaces')).toBe(true);
+      // The other text shows it at once, and a text opened after them starts so.
+      expect([shows(buffer), shows(other.buffer as Buffer)]).toEqual([
+        [true, true],
+        [true, true],
+      ]);
+      const { doc: later } = await tabOf('src/c.rs');
+      expect(shows(later.buffer as Buffer)).toEqual([true, true]);
+      expect(['wrap', 'spaces'].map((id) => $(`[data-status="${id}"]`).getAttribute('aria-pressed'))).toEqual(
+        ['true', 'true'],
+      );
+    } finally {
+      await settings.set('editor.wrapLines', false);
+      await settings.set('editor.showSpaces', false);
+      useApi(bindings);
+    }
   });
 });
 

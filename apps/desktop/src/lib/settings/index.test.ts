@@ -48,11 +48,19 @@ describe('the index of Settings', () => {
     expect(rowsOf({ languages: ['rust', 'python'] }, 'editor')).toEqual([
       'autosave',
       'format-on-save',
+      'wrap-lines',
+      'show-spaces',
       'rust',
       'python',
       'terminal-shell',
     ]);
-    expect(rowsOf({}, 'editor')).toEqual(['autosave', 'format-on-save', 'terminal-shell']);
+    expect(rowsOf({}, 'editor')).toEqual([
+      'autosave',
+      'format-on-save',
+      'wrap-lines',
+      'show-spaces',
+      'terminal-shell',
+    ]);
   });
 
   it('finds a language by its name, and the shell of terminals apart from the Shell language', () => {
