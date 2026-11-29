@@ -346,6 +346,27 @@ function atlas(now: number): Repo {
     first.body = `Sizes go through one clamp, the last one is kept for a replay.\n\nCo-authored-by: ${KIM.name} <${KIM.email}>`;
     first.files = CLAMP_FILES().map((f) => ({ ...f, group: 'staged', untracked: false }));
   }
+  // A commit of two people besides its author, over many folders: what the files' tree is for.
+  const audit = commits.find((c) => c.subject === 'Portability audit and plan');
+  if (audit) {
+    audit.body = [
+      'Every call to the OS goes through the files the code map names; the rest asks them.',
+      `Co-authored-by: Lee Park <lee@work.example>\nCo-authored-by: ${SAM_REED} <${SAM.email}>`,
+    ].join('\n\n');
+    audit.files = [
+      change('Cargo.toml', 'M', 1, 0),
+      change('apps/desktop/src-tauri/src/platform/mod.rs', 'M', 18, 4),
+      change('apps/desktop/src-tauri/src/platform/windows.rs', 'R', 6, 2, {
+        from: 'apps/desktop/src-tauri/src/platform.rs',
+      }),
+      change('crates/adapter/src/env.rs', 'M', 9, 3),
+      change('crates/pty/src/conpty.rs', 'M', 12, 5),
+      change('crates/pty/src/unix.rs', 'A', 40, 0),
+      change('crates/pty/src/win.rs', 'D', 0, 27),
+      change('docs/portability/plan.md', 'A', 64, 0),
+      change('scripts/check.ps1', 'M', 3, 1),
+    ].map((f) => ({ ...f, group: 'staged' as const }));
+  }
   const local = (
     name: string,
     n: number,
