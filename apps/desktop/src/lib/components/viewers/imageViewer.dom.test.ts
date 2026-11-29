@@ -1,14 +1,15 @@
 // The picture viewer's bar: a press on its buttons is never the picture's drag, so a zoomed
 // picture's Fit answers the first click.
 
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, settle, show } from '../ui/dom';
 import ImageViewer from './ImageViewer.svelte';
-import type { ViewerProps } from './types';
 
 afterEach(cleanup);
 
-const props = {
+/** What a viewer is given, as `show` takes it. */
+const props: Record<string, unknown> = {
   root: {
     id: 'r',
     fileBase: 'http://monolith-fs.localhost/r/abc/',
@@ -18,10 +19,10 @@ const props = {
   stat: { version: { tag: '1' } },
   viewer: 'image',
   visible: true,
-} as unknown as ViewerProps;
+};
 
 async function zoomed(): Promise<HTMLElement> {
-  show(ImageViewer, props);
+  show(ImageViewer as unknown as Component<Record<string, unknown>>, props);
   const img = $('[data-preview-image]') as HTMLImageElement;
   Object.defineProperty(img, 'naturalWidth', { value: 400 });
   Object.defineProperty(img, 'naturalHeight', { value: 300 });
