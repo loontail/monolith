@@ -754,6 +754,11 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-clean')) main.content.files = [];
+    if (on('git-stash-head'))
+      main.content.stashes = main.content.stashes.map((s) => ({
+        ...s,
+        ref: { ...s.ref, base: main.content.head },
+      }));
     if (on('git-staged')) staged(main);
     if (on('git-conflict')) conflict(main);
     if (on('git-rebase')) rebase(main);
@@ -2139,6 +2144,7 @@ export const git: MockArea = {
     'git-unreadable': 'the state of the repository cannot be read',
     'git-local': 'a repository without a remote',
     'git-clean': 'no changes',
+    'git-stash-head': 'the stash was made on HEAD',
     'git-staged': 'everything is staged',
     'git-conflict': 'a merge with conflicts',
     'git-rebase': 'a rebase with conflicts',

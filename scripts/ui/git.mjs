@@ -598,6 +598,27 @@ export const scenes = {
     same('the first row', (await row(page, 0).getAttribute('data-git-row'))?.length, 40);
     same('no line of the changes', await page.locator('[data-git-node="work"]').count(), 0);
   }),
+  // A stash on HEAD stands straight over it without changes, beside it where their line passes.
+  'git-stash-head': tab('git-clean,git-stash-head', async (page) => {
+    await ready(page);
+    const middle = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : null;
+    };
+    const stash = page.locator('[data-git-stash-row]');
+    const head = page.locator('[data-git-stash-row] + [data-git-row]');
+    same('over HEAD', (await middle(stash)) === (await middle(head)), true);
+  }),
+  'git-stash-head-changes': tab('git-stash-head', async (page) => {
+    await ready(page);
+    const middle = async (locator) => {
+      const box = await locator.locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : 0;
+    };
+    const stash = page.locator('[data-git-stash-row]');
+    const head = page.locator('[data-git-stash-row] + [data-git-row]');
+    same('beside HEAD', (await middle(stash)) - (await middle(head)), 22);
+  }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
   // the column is dragged wider, every row with it, and a double click puts it back.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {
