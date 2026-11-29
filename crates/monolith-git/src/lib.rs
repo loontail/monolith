@@ -30,7 +30,8 @@
 //! **Operations.** Each is one or a few git commands that
 //! change nothing when they refuse.
 //! - [`index`] (stage, unstage, restore), [`patch`] (lines), [`commit`], [`branch`] (and tags),
-//!   [`sequence`] (merge, rebase, cherry-pick, revert, reset, conflicts), [`stash`], [`remotes`],
+//!   [`sequence`] (merge, rebase, cherry-pick, revert, reset, conflicts), [`squash`] (a run of a
+//!   branch's own commits made one, the work tree untouched), [`stash`], [`remotes`],
 //!   [`worktree`]; [`net`] what reaches a remote (fetch, pull, push, clone, submodules).
 //! - [`snapshot`] keeps files as they are before something replaces them; [`undo`] takes
 //!   operations back.
@@ -98,6 +99,7 @@ pub mod settings_file;
 pub mod signin;
 pub mod signing;
 pub mod snapshot;
+pub mod squash;
 pub mod ssh;
 pub mod stash;
 pub mod state;

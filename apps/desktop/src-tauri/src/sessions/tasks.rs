@@ -23,7 +23,8 @@ pub struct BackgroundResult {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskOutputView {
-    /// The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup).
+    /// The last 8 KiB, from its first whole line when cut: text with its colour sequences (SGR)
+    /// and no other terminal sequence; untrusted, never markup.
     pub text: String,
     pub total_bytes: u64,
     /// `text` is only the end of the output.

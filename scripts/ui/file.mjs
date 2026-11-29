@@ -178,15 +178,22 @@ export const scenes = {
     await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
     await pause(page, 400);
   }),
-  // History: the commits that changed the file, and what one of them changed in it.
+  // History: the commits that changed the file, without the names of branches and tags; one of them
+  // opens in the Git tab, selected in the graph, with its details.
   'file-history': mock(FLAGS, async (page, { shot }) => {
     await editor(page);
     await page.getByRole('tab', { name: 'History' }).click();
-    await page.locator('[data-file-history] [data-git-history-row]').first().waitFor({ timeout: 10_000 });
+    const rows = page.locator('[data-file-history] [data-git-history-row]');
+    await rows.first().waitFor({ timeout: 10_000 });
+    if (await page.locator('[data-file-history] [data-column="refs"], [data-file-history] [data-ref]').count())
+      throw new Error('the history has the names of branches');
     await pause(page, 300);
     await shot('list');
-    await page.locator('[data-file-history] [data-git-history-row]').nth(1).click();
-    await page.locator('[data-file-history] [data-git-diff] [data-diff]').first().waitFor({ timeout: 10_000 });
+    const id = await rows.nth(1).getAttribute('data-git-history-row');
+    await rows.nth(1).click();
+    const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
+    await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
+    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // The folders of the header: one opens in the Files panel, open and in view.

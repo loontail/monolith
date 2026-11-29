@@ -1,0 +1,70 @@
+<script lang="ts">
+  // One commit of a file's history: its lanes with its author's mark (a merge's dot), its subject and
+  // when. The names of branches and tags are the Git tab's, where the row opens the commit. Its
+  // columns are as wide as the table's head says (`--col-<id>`).
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { fullText, Tip } from '$lib/components/ui';
+  import { fullTime, shortAge } from '$lib/age';
+  import { visibleText } from '$lib/cards/visibleText';
+  import type { HistoryRow } from '$lib/git/api';
+  import { avatars } from '$lib/git/avatars.svelte';
+  import type { CellRow } from '$lib/git/graph/layout';
+  import type { GraphNode } from '$lib/git/graph/paths';
+  import { minute } from '$lib/git/minute.svelte';
+  import { cn } from '$lib/utils';
+  import GraphCell from './GraphCell.svelte';
+
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'id' | 'onclick'> {
+    id: string;
+    /** The repository: its connected host gives the authors' pictures. */
+    repo: string;
+    row: HistoryRow;
+    cells: CellRow;
+    lanes: number;
+    /** The row the arrows went to: Enter opens it. */
+    active: boolean;
+    onclick: () => void;
+  }
+
+  let { id, repo, row, cells, lanes, active, onclick, ...rest }: Props = $props();
+
+  /** A merge stands for no one author: a dot, as in the graph. */
+  let author = $derived(row.parents.length <= 1 ? row.author : null);
+  // A row that is drawn asks for its author's picture.
+  $effect(() => {
+    if (author?.email) avatars.want(repo, author.email, row.id);
+  });
+  let node = $derived<GraphNode>(
+    author
+      ? { kind: 'commit', name: author.name, email: author.email, face: avatars.of(repo, author.email) }
+      : { kind: 'merge' },
+  );
+</script>
+
+<div
+  {...rest}
+  {id}
+  role="option"
+  tabindex="-1"
+  aria-selected={active}
+  class={cn('flex h-[30px] min-w-0 items-center text-row', active ? 'bg-hover' : 'over:bg-hover')}
+  {onclick}
+  data-git-history-row={row.id}
+>
+  <span class="relative h-full shrink-0" style:width="var(--col-graph)">
+    <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={false} />
+  </span>
+  <span class="min-w-0 flex-1 truncate px-2" use:fullText data-git-subject>
+    {visibleText(row.subject)}
+  </span>
+  <!-- Left out (0 px) where the table is too narrow. -->
+  <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
+    <Tip text={fullTime(row.at)}>
+      {#snippet children({ props })}
+        <span {...props} class="block truncate px-2 whitespace-nowrap text-faint tabular-nums">
+          {shortAge(row.at, minute.now)}
+        </span>
+      {/snippet}
+    </Tip>
+  </span>
+</div>

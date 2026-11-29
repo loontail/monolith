@@ -40,6 +40,14 @@ pub struct CommitFile {
     pub submodule: bool,
 }
 
+/// Somebody a commit's message names as one of its authors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoAuthor {
+    pub name: String,
+    /// Empty where the trailer names none.
+    pub email: String,
+}
+
 /// A commit, whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommitRead {
@@ -50,6 +58,8 @@ pub struct CommitRead {
     pub body: String,
     pub author: String,
     pub email: String,
+    /// What its `Co-authored-by` trailers name, as git reads trailers: each once, the author not.
+    pub co_authors: Vec<CoAuthor>,
     /// Seconds since 1970.
     pub at: i64,
     pub committer: String,
@@ -84,8 +94,37 @@ pub struct HistoryCommit {
 /// The names of a file's past that its history reads at most.
 const MAX_NAMES: usize = 64;
 
-const COMMIT_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%D%x00%B";
-const COMMIT_FIELDS: usize = 10;
+/// Git's own reading of the trailers (the key in any case), one a `\x01` apart.
+const COMMIT_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%D%x00\
+                             %(trailers:key=Co-authored-by,valueonly,separator=%x01)%x00%B";
+const COMMIT_FIELDS: usize = 11;
+/// The message's field.
+const MESSAGE: usize = 10;
+/// Co-authors a commit lists at most.
+const MAX_CO_AUTHORS: usize = 20;
+
+/// `Name <email>` values, each once (by e-mail, else by name), without the author's.
+fn co_authors(values: &str, author_email: &str) -> Vec<CoAuthor> {
+    let mut out: Vec<CoAuthor> = Vec::new();
+    for value in values.split('\u{1}').map(str::trim).filter(|v| !v.is_empty()) {
+        let (name, email) = match value.strip_suffix('>').and_then(|v| v.rsplit_once('<')) {
+            Some((name, email)) => (name.trim(), email.trim()),
+            None => (value, ""),
+        };
+        let name = if name.is_empty() { email } else { name };
+        let same = |c: &CoAuthor| {
+            if email.is_empty() { c.email.is_empty() && c.name == name } else { c.email.eq_ignore_ascii_case(email) }
+        };
+        if name.is_empty() || (!email.is_empty() && email.eq_ignore_ascii_case(author_email)) || out.iter().any(same) {
+            continue;
+        }
+        out.push(CoAuthor { name: cut(name, MAX_NAME), email: cut(email, MAX_NAME) });
+        if out.len() == MAX_CO_AUTHORS {
+            break;
+        }
+    }
+    out
+}
 
 /// `tag: refs/tags/v1, refs/heads/main, HEAD -> refs/heads/x`.
 fn decorations(text: &str) -> Vec<String> {
@@ -182,7 +221,7 @@ impl Git {
                     .iter()
                     .skip(1)
                     .find(|r| r[0].trim() == p)
-                    .map(|r| split_message(&r[9]).0)
+                    .map(|r| split_message(&r[MESSAGE]).0)
                     .unwrap_or_default(),
             })
             .collect();
@@ -203,7 +242,7 @@ impl Git {
         for f in list.iter_mut().filter(|f| kept.contains(&f.path)) {
             (f.added, f.removed) = (None, None);
         }
-        let (subject, body) = split_message(&own[9]);
+        let (subject, body) = split_message(&own[MESSAGE]);
         let time = |text: &str| text.trim().parse().unwrap_or(0);
         let in_head = self.run(dir, &["merge-base", "--is-ancestor", id, "HEAD"], Kind::Read)?.success();
         Ok(CommitRead {
@@ -213,6 +252,7 @@ impl Git {
             body,
             author: cut(&own[2], MAX_NAME),
             email: cut(&own[3], MAX_NAME),
+            co_authors: co_authors(&own[9], &own[3]),
             at: time(&own[4]),
             committer: cut(&own[5], MAX_NAME),
             committer_email: cut(&own[6], MAX_NAME),
@@ -565,6 +605,25 @@ mod tests {
         // A name is not an id; an id that is not here is gone.
         assert!(git.commit_read(&repo, "HEAD").is_err());
         assert_eq!(git.commit_read(&repo, &"1".repeat(40)).unwrap_err().code(), "gone");
+    }
+
+    #[test]
+    fn co_authors_are_the_trailers_git_reads() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        assert!(git.commit_read(&repo, &head(&git, &repo)).unwrap().co_authors.is_empty());
+        let message = "Pair on it\n\nCo-authored-by: not a trailer <in@the.body>\n\nMore words.\n\n\
+                       co-authored-by: Ann Bee <ann@x.invalid>\nCO-AUTHORED-BY: Cy <CY@x.invalid>\n\
+                       Signed-off-by: Dee <dee@x.invalid>\nCo-authored-by: Cy again <cy@x.invalid>\n\
+                       Co-authored-by: Test <test@example.invalid>\nCo-authored-by: Just a name\n";
+        git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", message]);
+        let d = git.commit_read(&repo, &head(&git, &repo)).unwrap();
+        let got: Vec<(&str, &str)> = d.co_authors.iter().map(|c| (c.name.as_str(), c.email.as_str())).collect();
+        assert_eq!(got, [("Ann Bee", "ann@x.invalid"), ("Cy", "CY@x.invalid"), ("Just a name", "")]);
+        // The message shows them still.
+        assert!(d.body.ends_with("Co-authored-by: Just a name"), "{}", d.body);
+        assert_eq!(co_authors("<only@mail>\u{1} \u{1}Bo <bo@x>", "a@x").len(), 2);
     }
 
     #[test]

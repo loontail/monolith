@@ -45,6 +45,25 @@ fn background_launch(structured: Option<&Value>) -> Option<(&'static str, Option
     Some((status, task))
 }
 
+/// The file a shell's background launch names for its output, cut at `<task id>.output` (a
+/// path may hold spaces), or None.
+// shape: "Command running in background with ID: b4x6ulr4d. Output is being written to:
+// C:\…\tmp\claude\<project>\<conversation>\tasks\b4x6ulr4d.output. You will be notified …"
+// (b3-background:26, d1-wallclock, d2-stdin-closed); a command that outran its timeout says
+// "… was moved to the background (ID: …). Output is being written to: …" the same way.
+fn named_output_file(text: &str, task_id: &str) -> Option<String> {
+    const SAYS: &str = "Output is being written to: ";
+    let rest = &text[text.find(SAYS)? + SAYS.len()..];
+    let name = format!("{task_id}.output");
+    let at = rest.find(&name)?;
+    let folder = rest[..at].trim_start();
+    if !folder.ends_with(['\\', '/']) || folder.contains(['\n', '\r']) {
+        return None;
+    }
+    let path = format!("{folder}{name}");
+    (path.len() <= 1024).then_some(path)
+}
+
 /// The text of a tool result's `content` (a string or text blocks), the number of image
 /// blocks, and the total text size.
 fn result_text(content: Option<&Value>) -> (String, usize) {
@@ -207,6 +226,14 @@ impl StreamMapper {
         }
         out.events.push(e);
         out.events.extend(after);
+        // A shell in the background: the file its result names is where its output goes while
+        // it runs (the task's end names it again).
+        if !is_error
+            && let Some(task) = structured.and_then(|r| super::tasks::id(r, "backgroundTaskId"))
+            && let Some(path) = named_output_file(&result_text(block.get("content")).0, &task)
+        {
+            self.note_output_file(&task, path);
+        }
         if hooked && !is_error {
             let main = parent.is_none() && self.call_info.get(&id).is_none_or(|i| i.parent.is_none());
             self.schedule_result(&name, &id, kept_projection.as_ref(), main, ts, out);
@@ -268,6 +295,26 @@ mod tests {
 
     use crate::stream::tests::{kinds, mapper};
     use crate::stream::*;
+
+    #[test]
+    fn a_shell_launch_names_its_output_file() {
+        use super::named_output_file;
+        let launched = "Command running in background with ID: b4x6ulr4d. Output is being written to: C:\\Users\\Jo Ann\\AppData\\Local\\Monolith\\profiles\\p1\\tmp\\claude\\7168faf0f15882de\\c1\\tasks\\b4x6ulr4d.output. You will be notified when it completes.";
+        assert_eq!(
+            named_output_file(launched, "b4x6ulr4d").as_deref(),
+            Some(
+                r"C:\Users\Jo Ann\AppData\Local\Monolith\profiles\p1\tmp\claude\7168faf0f15882de\c1\tasks\b4x6ulr4d.output"
+            ),
+            "a user name with a space"
+        );
+        let moved = "Command did not complete within its 60s timeout and was moved to the background (ID: ble1rk6y2). Output is being written to: C:\\t\\claude\\h\\c\\tasks\\ble1rk6y2.output. You will be notified when it completes.";
+        assert_eq!(named_output_file(moved, "ble1rk6y2").as_deref(), Some(r"C:\t\claude\h\c\tasks\ble1rk6y2.output"));
+        // Another task's name, a name glued to another word, no such sentence: nothing.
+        assert_eq!(named_output_file(launched, "bother"), None);
+        assert_eq!(named_output_file("Output is being written to: C:\\t\\xb1.output", "b1"), None);
+        assert_eq!(named_output_file("Command running in background with ID: b1", "b1"), None);
+        assert_eq!(named_output_file("Output is being written to: C:\\t\nC:\\u\\b1.output", "b1"), None);
+    }
 
     #[test]
     fn large_results_are_truncated_for_storage() {

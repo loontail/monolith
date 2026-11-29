@@ -320,6 +320,20 @@ fn a_folder_that_holds_only_a_listed_repository_is_no_change() {
 }
 
 #[test]
+fn a_commit_names_its_co_authors() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let message = "Pair\n\nCo-authored-by: Ann Bee <ann@x.invalid>\nco-authored-by: Cy <cy@x.invalid>\n";
+    f.git(&f.repo, &["commit", "-q", "--allow-empty", "-m", message]);
+    let v = f.view_of(&id, &f.head());
+    let named: Vec<(&str, &str)> = v.co_authors.iter().map(|a| (a.name.as_str(), a.email.as_str())).collect();
+    assert_eq!(named, [("Ann Bee", "ann@x.invalid"), ("Cy", "cy@x.invalid")]);
+    assert!(v.body.contains("Co-authored-by: Ann Bee"), "the message shows them still");
+    let first = f.git(&f.repo, &["rev-parse", "HEAD~1"]);
+    assert!(f.view_of(&id, &first).co_authors.is_empty());
+}
+
+#[test]
 fn a_message_too_long_to_edit_is_not_handed_out() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();

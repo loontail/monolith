@@ -147,6 +147,7 @@ export const commitView = (over: Partial<CommitView> = {}): CommitView => ({
   subject: 'init',
   body: '',
   author: { name: 'Pe', email: 'pe@example.invalid' },
+  coAuthors: [],
   at: 0,
   committer: null,
   committedAt: 0,
