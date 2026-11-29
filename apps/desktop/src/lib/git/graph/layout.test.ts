@@ -186,6 +186,48 @@ describe('the lanes of the graph (5.4)', () => {
     expect(left[4]?.pieces.every((p) => p.from === p.to)).toBe(true);
   });
 
+  it('stands a stash on HEAD straight over it in its lane where there are no changes, else beside', () => {
+    const stash: CommitLike[] = [
+      { id: 's', parents: ['h'], dashed: true },
+      { id: 'h', parents: ['p'] },
+      { id: 'p', parents: [] },
+    ];
+    const clean = createLayout('h', false).push(stash);
+    expect(clean.map((r) => r.lane)).toEqual([0, 0, 0]);
+    const hue = clean[0]?.hue;
+    expect(hue).not.toBe(0);
+    expect(clean[0]?.pieces).toEqual([{ kind: 'out', from: 0, to: 0, hue, dashed: true }]);
+    // HEAD keeps its own colour; the stash's line comes into it straight from above, dashed.
+    expect(clean[1]?.hue).toBe(0);
+    expect(clean[1]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, hue, dashed: true });
+    const short = rowStrokes(clean[0]?.pieces ?? [], undefined, clean[1]?.pieces).map((s) => s.d);
+    expect(short).toEqual(['M16 16V32']);
+    // With changes their line passes HEAD's lane in the stash's row: the stash stands beside it.
+    expect(
+      createLayout('h', true)
+        .push(stash)
+        .map((r) => r.lane),
+    ).toEqual([1, 0, 0]);
+    // A second stash on HEAD stands beside the first; under other branches' tips HEAD's lane is
+    // still free for one.
+    const two = createLayout('h', false).push([{ id: 's0', parents: ['h'], dashed: true }, ...stash]);
+    expect(two.map((r) => r.lane)).toEqual([0, 1, 0, 0]);
+    expect(two[2]?.hue).toBe(0);
+    const under = createLayout('h', false).push([
+      { id: 'x', parents: ['y'] },
+      ...stash,
+      { id: 'y', parents: [] },
+    ]);
+    expect(under.map((r) => r.lane)).toEqual([1, 0, 0, 0, 1]);
+    // On an older commit whose line comes from above: beside it, as with changes.
+    const older = createLayout('h', false).push([
+      { id: 'h', parents: ['b'] },
+      { id: 's', parents: ['b'], dashed: true },
+      { id: 'b', parents: [] },
+    ]);
+    expect(older.map((r) => r.lane)).toEqual([0, 1, 0]);
+  });
+
   it('ends the line at a parent that was drawn already, and at one named twice', () => {
     // Plain order: a parent above its child.
     const rows = createLayout('b').push([
@@ -258,8 +300,9 @@ describe('every line, whole', () => {
     // Over it, it is still the changes' line, dashed.
     expect(rows[0]?.pieces.find((p) => p.from === 0)).toMatchObject({ dashed: true, work: true });
     for (const work of [false, true]) {
-      expect(brokenLines(WORKTREE, rows, work)).toEqual([]);
-      expect(looseEnds(rows, work)).toEqual([]);
+      const laid = createLayout('head', work).push(WORKTREE);
+      expect(brokenLines(WORKTREE, laid, work)).toEqual([]);
+      expect(looseEnds(laid, work)).toEqual([]);
     }
   });
 
@@ -312,14 +355,36 @@ describe('every line, whole', () => {
           { id: 'p', parents: [] },
         ],
       ],
+      [
+        'two stashes on HEAD, under another branch’s tip',
+        'h',
+        [
+          { id: 'x', parents: ['y'] },
+          { id: 's0', parents: ['h'], dashed: true },
+          { id: 's1', parents: ['h'], dashed: true },
+          { id: 'h', parents: ['p'] },
+          { id: 'y', parents: ['p'] },
+          { id: 'p', parents: [] },
+        ],
+      ],
+      [
+        'a stash on a tip nothing above leads to',
+        'h',
+        [
+          { id: 'h', parents: ['p'] },
+          { id: 's', parents: ['t'], dashed: true },
+          { id: 't', parents: ['p'] },
+          { id: 'p', parents: [] },
+        ],
+      ],
     ];
-    for (const [name, head, commits] of histories) {
-      const rows = createLayout(head).push(commits);
+    // Laid out as the graph does, with the changes' line or without.
+    for (const [name, head, commits] of histories)
       for (const work of [false, true]) {
+        const rows = createLayout(head, work).push(commits);
         expect(brokenLines(commits, rows, work), `${name}, changes ${work}`).toEqual([]);
         expect(looseEnds(rows, work), `${name}, changes ${work}`).toEqual([]);
       }
-    }
   });
 });
 

@@ -90,6 +90,26 @@ describe('the stashes in the graph', () => {
     expect(head?.pieces.find((p) => p.from === 0)).toMatchObject({ dashed: true, work: true });
   });
 
+  it('stand straight over HEAD without changes, and step aside when they come, without a read', async () => {
+    const { store, asked } = fake(6);
+    await store.follow([id(1)], id(1), [stash(100, 1, 'on top')]);
+    const lanes = () => store.cells.slice(0, 2).map((c) => c.lane);
+    expect(lanes()).toEqual([1, 0]);
+    const version = store.version;
+    store.changes = false;
+    expect(lanes()).toEqual([0, 0]);
+    expect(store.version).toBeGreaterThan(version);
+    // HEAD keeps its colour under the stash's.
+    expect(store.cells[1]?.hue).toBe(0);
+    store.changes = true;
+    expect(lanes()).toEqual([1, 0]);
+    expect(asked).toHaveLength(1);
+    // Read while there are none: laid out without them.
+    store.changes = false;
+    await store.follow([id(1)], id(1), [stash(100, 1, 'renamed')]);
+    expect(lanes()).toEqual([0, 0]);
+  });
+
   it('read again when they change, and leave the pages to the commits', async () => {
     const { store, asked } = fake(25_000);
     await store.follow([id(1)], id(1), [stash(100, 2, 'one')]);

@@ -4,9 +4,10 @@
 // or to the first free one; a lane that ends in the commit is not free before the next row (its
 // line bends into the node in this one). Lane 0 belongs to the uncommitted changes and HEAD, so it
 // is HEAD's line from the first row on: the changes' dashed line, solid from where a commit's line
-// to HEAD joins it (a merge of HEAD's branch above it). A stash stands beside the lane of the
-// commit it was made on: in a free lane next to it, or in one opened there for its rows, the lanes
-// right of it stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
+// to HEAD joins it (a merge of HEAD's branch above it). A stash stands in the lane of the commit it
+// was made on, straight over it, where no line is drawn in that lane in its row (HEAD's, without
+// changes, or a commit nothing above leads to); else beside it: in a free lane next to it, or in
+// one opened there for its rows, the lanes right of it stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
 // than the one it leaves (a merge's line to what it took in) and than the line that ended last in
 // its lane. The state survives between pages: a page goes on where the last one ended.
 
@@ -57,7 +58,11 @@ const SOLID: Look = {};
 const WORK: Look = { dashed: true, work: true };
 const DASHED: Look = { dashed: true };
 
-export function createLayout(head: string | null): Layout {
+/**
+ * `changes`: there are uncommitted changes, so their line to HEAD is drawn; without them a stash on
+ * HEAD stands in HEAD's lane, over which nothing else is drawn.
+ */
+export function createLayout(head: string | null, changes = true): Layout {
   /** The commit each lane waits for; null: free. */
   const waiting: (string | null)[] = head === null ? [] : [head];
   /** How each lane's line looks; the line of the uncommitted changes is on its way to HEAD. */
@@ -65,6 +70,8 @@ export function createLayout(head: string | null): Layout {
   /** The colour of each lane's line, and of the one that ended last in it. */
   const hues: number[] = head === null ? [] : [0];
   const ended: (number | undefined)[] = [];
+  /** A stash's line that stands in a lane over a line that is not drawn: that line's colour. */
+  const under: (number | undefined)[] = [];
   /** Lanes opened beside a stash: each closes once its line ended. */
   let opened: number[] = [];
   const drawn = new Set<string>();
@@ -87,8 +94,10 @@ export function createLayout(head: string | null): Layout {
     return lane % HUES;
   }
 
+  /** A lane's line ends in a node: the node has its colour, not that of a stash's line over it. */
   function end(l: number): void {
-    ended[l] = hues[l];
+    ended[l] = under[l] ?? hues[l];
+    under[l] = undefined;
     waiting[l] = null;
     looks[l] = SOLID;
   }
@@ -105,6 +114,7 @@ export function createLayout(head: string | null): Layout {
     looks.splice(right, 0, SOLID);
     hues.splice(right, 0, 0);
     ended.splice(right, 0, undefined);
+    under.splice(right, 0, undefined);
     opened = [...opened.map((o) => (o >= right ? o + 1 : o)), right];
     return right;
   }
@@ -122,6 +132,7 @@ export function createLayout(head: string | null): Layout {
       looks.splice(o, 1);
       hues.splice(o, 1);
       ended.splice(o, 1);
+      under.splice(o, 1);
       opened = opened.map((x) => (x > o ? x - 1 : x));
     }
     return shut;
@@ -155,7 +166,15 @@ export function createLayout(head: string | null): Layout {
       for (const o of close(pieces)) bentIn = bentIn.filter((l) => l !== o).map((l) => (l > o ? l - 1 : l));
     } else {
       const base = dashed && parents[0] !== undefined ? waiting.indexOf(parents[0]) : -1;
-      lane = base < 0 ? free() : beside(base, pieces);
+      // Its commit's lane is free here where the only line in it is the changes' and there are none:
+      // the stash stands in it, straight over its commit; else beside it.
+      const over = base >= 0 && !changes && looks[base]?.work === true;
+      if (over) {
+        const hidden = pieces.findIndex((p) => p.kind === 'through' && p.from === base);
+        if (hidden >= 0) pieces.splice(hidden, 1);
+        under[base] = hues[base];
+        lane = base;
+      } else lane = base < 0 ? free() : beside(base, pieces);
       hue = hueFor(lane, base < 0 ? -1 : (hues[base] ?? -1));
     }
     drawn.add(id);
@@ -191,6 +210,7 @@ export function createLayout(head: string | null): Layout {
       waiting.pop();
       looks.length = waiting.length;
       hues.length = waiting.length;
+      under.length = waiting.length;
     }
     widest = Math.max(widest, lane + 1);
     for (const p of pieces) widest = Math.max(widest, p.from + 1, p.to + 1);

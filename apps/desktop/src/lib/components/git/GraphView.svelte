@@ -65,6 +65,10 @@
   let dirty = $derived(
     repo.groups.conflicts.length + repo.groups.changes.length + repo.groups.staged.length > 0,
   );
+  // Their line is drawn to HEAD; without them a stash on HEAD stands in its lane.
+  $effect(() => {
+    graph.changes = dirty;
+  });
   /** The row of the uncommitted changes comes first, when there are some. */
   let lead = $derived(dirty ? 1 : 0);
   // The store's rows grow in place as they stream: they are read through it, which tells who reads them.

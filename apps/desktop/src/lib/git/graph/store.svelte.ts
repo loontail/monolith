@@ -56,14 +56,19 @@ class Rows {
   readonly cells: CellRow[] = [];
   readonly index = new Map<string, number>();
   readonly authors: Author[] = [];
-  readonly layout: Layout;
+  layout: Layout;
   /** Commits git gave, without the stashes among them: where the next page starts. */
   read = 0;
   /** The stashes whose commit has not come yet, by that commit. */
   readonly #stashes = new Map<string, StashRef[]>();
+  readonly #head: string | null;
+  /** The line of the uncommitted changes is drawn (`createLayout`). */
+  changes: boolean;
 
-  constructor(head: string | null, stashes: readonly StashRef[] = []) {
-    this.layout = createLayout(head);
+  constructor(head: string | null, stashes: readonly StashRef[] = [], changes = true) {
+    this.#head = head;
+    this.changes = changes;
+    this.layout = createLayout(head, changes);
     for (const stash of stashes) {
       if (!stash.base) continue;
       const list = this.#stashes.get(stash.base);
@@ -90,6 +95,14 @@ class Rows {
     }
     for (const cell of this.layout.push(added)) this.cells.push(cell);
   }
+
+  /** Lays the rows out again, with the changes' line or without; further pages go on from there. */
+  relay(changes: boolean): void {
+    this.changes = changes;
+    this.layout = createLayout(this.#head, changes);
+    this.cells.length = 0;
+    for (const cell of this.layout.push(this.commits)) this.cells.push(cell);
+  }
 }
 
 export class GraphStore {
@@ -109,6 +122,7 @@ export class GraphStore {
 
   #rows = new Rows(null);
   #head: string | null = null;
+  #changes = true;
   #tips: readonly string[] = [];
   #stashes: readonly StashRef[] = [];
   /** Which read is heard. */
@@ -132,6 +146,21 @@ export class GraphStore {
   get cells(): readonly CellRow[] {
     void this.version;
     return this.#rows.cells;
+  }
+
+  /**
+   * There are uncommitted changes: their line goes to HEAD, and a stash on HEAD stands beside it.
+   * The rows that are read are laid out again when it changes.
+   */
+  get changes(): boolean {
+    return this.#changes;
+  }
+
+  set changes(on: boolean) {
+    if (on === this.#changes) return;
+    this.#changes = on;
+    this.#rows.relay(on);
+    this.#changed();
   }
 
   /** The commit the uncommitted changes stand on. */
@@ -172,7 +201,7 @@ export class GraphStore {
     this.#tips = tips;
     this.error = null;
     if (tips.length === 0) {
-      this.#show(new Rows(head, this.#stashes), head);
+      this.#show(new Rows(head, this.#stashes, this.#changes), head);
       this.more = false;
       this.busy = false;
       this.state = 'ready';
@@ -181,7 +210,7 @@ export class GraphStore {
     const first = this.#rows.commits.length === 0;
     if (first) this.state = 'loading';
     this.busy = true;
-    const next = new Rows(head, this.#stashes);
+    const next = new Rows(head, this.#stashes, this.#changes);
     // As many as were there: a page that was scrolled to stays.
     const limit = Math.max(PAGE, Math.min(this.#rows.read, this.lastShown + AHEAD));
     const channel = this.#deps.channel();
@@ -288,6 +317,8 @@ export class GraphStore {
   }
 
   #show(rows: Rows, head: string | null): void {
+    // Read while the changes came or went.
+    if (rows.changes !== this.#changes) rows.relay(this.#changes);
     this.#rows = rows;
     this.#head = head;
     if (this.state === 'loading' && rows.commits.length > 0) this.state = 'ready';
