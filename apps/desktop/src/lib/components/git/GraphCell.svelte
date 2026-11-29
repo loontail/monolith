@@ -85,7 +85,7 @@
 </script>
 
 <span class="absolute inset-0 overflow-hidden" data-git-lanes-cell>
-  <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
+  <span class={['lanes absolute inset-y-0 left-0', selected && 'picked']} style:width="{width}px">
     <svg
       class="absolute inset-0"
       {width}
@@ -151,10 +151,13 @@
 </span>
 
 <style>
+  /* The gap round a mark is of the row's own ground: the selected row's is the selected one. */
   .lanes {
     transform: translateX(var(--graph-x, 0px));
-    /* The row's own ground (GraphRow): the gap round a mark is of it. */
-    --gap: var(--row-ground, var(--ground));
+    --gap: var(--ground);
+  }
+  .lanes.picked {
+    --gap: var(--selected);
   }
   path {
     fill: none;

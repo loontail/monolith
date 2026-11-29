@@ -106,7 +106,6 @@
     selected ? 'bg-selected' : 'over:bg-hover',
     !selected && hit && 'bg-hover',
   )}
-  style:--row-ground={selected ? 'var(--selected)' : undefined}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
   data-git-stash-row={commit?.stash ? '' : undefined}
