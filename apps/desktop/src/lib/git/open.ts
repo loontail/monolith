@@ -9,7 +9,16 @@ import { reveal } from '$lib/workspace/external';
 import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
-import type { ChangeEntry, DiffSource, PrItem, RemoteView, RepoView, WorktreeRef } from './api';
+import {
+  gitApi,
+  type ChangeEntry,
+  type DiffSource,
+  type FileDiff,
+  type PrItem,
+  type RemoteView,
+  type RepoView,
+  type WorktreeRef,
+} from './api';
 import { liveSource, sameSource, sourceOf } from './changes';
 import type { DiffSourceKind, TabSource } from './projects.svelte';
 import type { RefRow } from './refs';
@@ -283,6 +292,35 @@ export function changedFile(projectId: ProjectId, view: RepoView, entry: ChangeE
  */
 export function openFile(target: TabTarget, preview = false, mode?: FileMode): void {
   openTab(target, null, { keep: !preview, ...(mode ? { mode } : {}) });
+}
+
+/** The line of the file as it is now where its first change is; null: the diff changes no line. */
+export function firstChange(diff: Pick<FileDiff, 'hunks'>): number | null {
+  for (const hunk of diff.hunks) {
+    // Where the next line of the new side is: a deletion stands before it.
+    let next = Math.max(1, hunk.newStart);
+    for (const line of hunk.lines) {
+      if (line.kind === 'add') return line.new ?? next;
+      if (line.kind === 'del') return next;
+      next = (line.new ?? next) + 1;
+    }
+  }
+  return null;
+}
+
+/**
+ * A changed file's tab, as a double click on its row opens it: at its first change, in Edit; where
+ * its diff cannot be read or changes no line, as its kind opens it.
+ */
+export async function openAtChange(target: TabTarget, repoId: string, source: DiffSource): Promise<void> {
+  let line: number | null = null;
+  try {
+    const r = await gitApi.gitDiff(repoId, source, null);
+    if (r.status === 'ok' && r.data.what === 'text') line = firstChange(r.data);
+  } catch {
+    // Opened at its top.
+  }
+  openTab(target, null, { keep: true, ...(line === null ? {} : { line }) });
 }
 
 /** A file or a folder in Explorer. */
