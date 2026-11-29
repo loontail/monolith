@@ -308,19 +308,13 @@ export const scenes = {
     if ((await row.getAttribute('aria-expanded')) !== 'true') throw new Error('the folder is not open');
     await pause(page, 400);
   }),
-  // No repository: Blame's strip, whose Create repository makes the project's folder one.
+  // No repository: git tracks nothing, so the file has neither Blame nor History.
   'file-blame-norepo': mock(`${FLAGS},git-none`, async (page) => {
     await editor(page);
-    await page.getByRole('tab', { name: 'Blame' }).click();
-    await page
-      .locator('[data-file-blame-strip]', { hasText: 'No repository in this folder' })
-      .waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: 'Create repository' }).click();
-    // The file is looked up again: in the new repository nothing of it is committed yet.
-    await page
-      .locator('[data-file-blame-strip]', { hasText: 'This file is not committed yet.' })
-      .waitFor({ timeout: 10_000 });
-    await pause(page, 300);
+    await pause(page, 600);
+    for (const name of ['Blame', 'History'])
+      if (await page.locator('[data-file-tab]').getByRole('tab', { name }).count())
+        throw new Error(`${name} shows for a file outside a repository`);
   }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
   'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize }) => {

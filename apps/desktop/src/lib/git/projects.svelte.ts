@@ -29,6 +29,7 @@ import {
   letterAt,
   marksOf,
   pathKey,
+  tracks,
   type FolderMark,
   type Marks,
   type TreeLetter,
@@ -444,6 +445,17 @@ export class GitProjects {
    */
   checkoutOf(id: string | null | undefined, path: string): RepoState | null {
     return id ? (this.#holding(id, path)?.repo ?? null) : null;
+  }
+
+  /**
+   * Git tracks the file at `path` (absolute) in the checkout of the project that holds it; false
+   * where none does, null while that checkout's changes are not read.
+   */
+  tracks(id: string | null | undefined, path: string): boolean | null {
+    const held = id ? this.#holding(id, path) : null;
+    if (!held) return false;
+    const files = held.repo.detail?.files;
+    return files ? tracks(files, held.rel) : null;
   }
 
   /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge. */

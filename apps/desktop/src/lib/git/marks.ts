@@ -115,6 +115,15 @@ export function marksOf(repos: readonly RepoFiles[]): Marks {
   return { letters, folders, untracked, ghosts };
 }
 
+/**
+ * Git tracks the file at `path` (relative to its checkout) by what its status says: it is no
+ * untracked file, nor in a folder git lists as untracked.
+ */
+export function tracks(files: readonly ChangeEntry[], path: string): boolean {
+  const key = pathKey(path);
+  return !files.some((e) => e.untracked && within(key, pathKey(e.path)));
+}
+
 /** The letter of a file; one inside a folder git lists as untracked is added. */
 export function letterAt(marks: Marks, path: string): TreeLetter | null {
   const key = pathKey(path);

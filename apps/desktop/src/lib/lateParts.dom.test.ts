@@ -114,10 +114,8 @@ describe('a file’s Blame whose code could not be loaded', () => {
       watchRoot: async () => 1,
       wsUnwatch: async () => answer(null),
     } as WorkspaceApi);
-    // No repository holds it: Blame says so over the text once its code is there.
-    useGitApi(
-      fakeGitApi({ gitLocate: () => ok({ kind: 'state' as const, folder: { state: 'none' as const } }) }),
-    );
+    // A repository tracks it, and has no blame of it: Blame says so over the text once its code is there.
+    useGitApi(fakeGitApi());
     app.projects = [testProject('p1', 'atlas')];
     const target = { scope: { kind: 'project' as const, id: 'p1' }, base: ROOT.path, path: 'src/a.rs' };
     const id = targetId('file', target);

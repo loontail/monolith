@@ -7,7 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { useGitApi, gitBindings } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok as gitOk, REPO_ID, repoDetail, repoList, repoView } from '$lib/git/fake';
+import {
+  change,
+  fakeGitApi,
+  fileDiff,
+  ok as gitOk,
+  REPO_ID,
+  repoDetail,
+  repoList,
+  repoView,
+} from '$lib/git/fake';
 import { EditorView } from '@codemirror/view';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { bindings, useApi, type Api } from '$lib/ipc/client';
@@ -489,8 +498,48 @@ describe('a picture’s pills', () => {
   });
 });
 
+describe('a text’s pills', () => {
+  const chips = async (): Promise<string[]> => {
+    const one = document.querySelector<HTMLElement>('[data-file-tab] [data-measure="chips"]');
+    if (!one) return [];
+    await click(one);
+    const picks = [...document.querySelectorAll('[data-overlay="menu"] [role^="menuitem"]')];
+    await press('Escape');
+    return picks.map((c) => c.textContent?.trim() ?? '');
+  };
+
+  it('have Blame and History only once git tracks the file: not while it is new, untracked', async () => {
+    let untracked = true;
+    const detail = () =>
+      gitOk(repoDetail({ files: untracked ? [change('src/a.rs', { untracked: true, letter: '?' })] : [] }));
+    useGitApi(
+      fakeGitApi({
+        gitRepos: () => gitOk(repoList({ repos: [repoView({ path: ROOT.path })] })),
+        gitRepo: detail,
+      }),
+    );
+    await git.rescan('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'edit' });
+    mountOf(FileTab, { tab: current(tab.id), visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-code-editor]')).not.toBeNull(), {
+      timeout: 10_000,
+    });
+    await settle();
+    // Edit alone: no pills.
+    expect(await chips()).toEqual([]);
+    // `git add`: its checkout is read again, and the pills are there.
+    untracked = false;
+    const repo = git.checkoutOf('p1', `${ROOT.path}/src/a.rs`);
+    expect(repo).not.toBeNull();
+    await repo?.refresh();
+    await settle();
+    expect(await chips()).toEqual(['Edit', 'Blame', 'History']);
+  });
+});
+
 describe('Diff, Blame and History of a file', () => {
-  it('opened before the file was read offer Create repository in a project folder without one', async () => {
+  it('opened before the file was read offer Create repository in a project folder without one, and Blame is its text', async () => {
     const nowhere = () => gitOk({ kind: 'state' as const, folder: { state: 'none' as const } });
     useGitApi(fakeGitApi({ gitLocate: nowhere }));
     for (const body of [FileDiff, FileLog]) {
@@ -506,17 +555,17 @@ describe('Diff, Blame and History of a file', () => {
       await cleanup();
       layout.forceClose(layout.tabs.map((t) => t.id));
     }
-    // Blame is the text, with the way to a repository over it.
+    // Git does not track it: a tab that asked for its Blame shows the text, with no Blame or History.
     const { tab } = await tabOf('src/a.rs');
     layout.patch(tab.id, { mode: 'blame' });
     mountOf(FileTab, { tab: current(tab.id), visible: true });
-    // Blame's code is a chunk of its own, loaded at its first use.
-    await vi.waitFor(() => expect(document.querySelector('[data-file-blame-strip]')).not.toBeNull(), {
-      timeout: 10_000,
-    });
-    expect($('[data-file-blame-strip]').textContent).toContain('Create repository');
-    expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size');
-    // No answer is coming: no line waits for one.
+    await vi.waitFor(
+      () =>
+        expect(document.querySelector('[data-code-editor] .cm-content')?.textContent).toContain('three size'),
+      { timeout: 10_000 },
+    );
+    await settle();
+    expect(document.querySelector('[data-file-blame-strip]')).toBeNull();
     expect(document.querySelectorAll('[data-git-blame-wait]')).toHaveLength(0);
   });
 
