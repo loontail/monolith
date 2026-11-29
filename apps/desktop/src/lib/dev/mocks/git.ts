@@ -74,7 +74,11 @@ const starting = (prefix: string, seed: string): string => prefix + oid(seed).sl
  * paragraph, the key in any case): each once by e-mail, the author not.
  */
 function coAuthorsOf(body: string, author: { email: string }): { name: string; email: string }[] {
-  const last = body.trim().split(/\n\s*\n/).at(-1) ?? '';
+  const last =
+    body
+      .trim()
+      .split(/\n\s*\n/)
+      .at(-1) ?? '';
   const out: { name: string; email: string }[] = [];
   for (const line of last.split('\n')) {
     const value = /^co-authored-by:\s*(.+)$/i.exec(line.trim())?.[1]?.trim();
@@ -82,7 +86,10 @@ function coAuthorsOf(body: string, author: { email: string }): { name: string; e
     const named = /^(.*?)\s*<([^>]*)>$/.exec(value);
     const [name, email] = named ? [named[1] || named[2] || '', named[2] ?? ''] : [value, ''];
     const lower = email.toLowerCase();
-    if (lower !== '' && (lower === author.email.toLowerCase() || out.some((a) => a.email.toLowerCase() === lower)))
+    if (
+      lower !== '' &&
+      (lower === author.email.toLowerCase() || out.some((a) => a.email.toLowerCase() === lower))
+    )
       continue;
     out.push({ name, email });
   }

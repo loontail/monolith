@@ -277,7 +277,8 @@ describe('a menu of actions', () => {
     show(Menus, { log });
     await click('#action');
     const ignore = row('Ignore');
-    const move = () => ignore.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    const move = () =>
+      ignore.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
     move();
     ignore.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     await new Promise((done) => setTimeout(done, SUB_OPEN_DELAY + 40));

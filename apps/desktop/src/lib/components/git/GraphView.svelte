@@ -206,7 +206,9 @@
     const toggles = event !== undefined && (event.ctrlKey || event.metaKey);
     if (commit && !commit.stash && (toggles || event?.shiftKey)) {
       const order = (id: string) => graph.indexOf(id);
-      repo.select(toggles ? toggle(repo.selection, commit.id, order) : extend(repo.selection, commit.id, between));
+      repo.select(
+        toggles ? toggle(repo.selection, commit.id, order) : extend(repo.selection, commit.id, between),
+      );
       return;
     }
     if (commit?.stash) {
@@ -342,9 +344,9 @@
 
   // ---- The menus ----
 
-  let menu = $state.raw<
-    { id: string } | { ids: readonly string[] } | { stash: StashRef } | 'work' | null
-  >(null);
+  let menu = $state.raw<{ id: string } | { ids: readonly string[] } | { stash: StashRef } | 'work' | null>(
+    null,
+  );
   function oncontextmenucapture(event: MouseEvent) {
     const on = event.target instanceof Element ? event.target : null;
     const key =

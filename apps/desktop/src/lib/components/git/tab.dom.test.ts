@@ -106,7 +106,11 @@ describe('several commits', () => {
 
     // From the one Ctrl+click took in.
     await click(hunk, { shiftKey: true });
-    expect(repo.selection).toMatchObject({ kind: 'commits', ids: [id(resize), id(hunk)], anchor: id(resize) });
+    expect(repo.selection).toMatchObject({
+      kind: 'commits',
+      ids: [id(resize), id(hunk)],
+      anchor: id(resize),
+    });
     $('[data-git-rows]').focus();
     await press('ArrowDown', { shiftKey: true });
     expect(repo.selection.kind === 'commits' && repo.selection.ids.length).toBe(3);
