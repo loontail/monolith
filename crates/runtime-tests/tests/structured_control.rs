@@ -74,6 +74,30 @@ async fn model_and_mode_changes_use_control_requests_while_running() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// A pick while a turn runs goes to the CLI at once, as a control request beside the turn: the
+/// model, the mode, the effort and Ultracode apply now, and the turn goes on to its end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn picks_apply_at_once_while_a_turn_runs() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow please")).await.unwrap();
+    rec.wait_from(from, "working", |e| state(e, "working")).await;
+    assert_eq!(chat.set_model(Some("sonnet".into())).await.unwrap(), Applied::Now);
+    assert_eq!(chat.set_permission_mode("acceptEdits").await.unwrap(), Applied::Now);
+    let r = chat.apply_settings(Some("high".into()), true).await.unwrap();
+    assert_eq!(r.applied, Applied::Now);
+    assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::TurnCompleted), "the turn still runs");
+    assert_eq!(h.log_events("set_model")[0]["model"], "sonnet");
+    assert_eq!(h.log_events("set_permission_mode")[0]["mode"], "acceptEdits");
+    assert_eq!(h.log_events("apply_flag_settings")[0]["effortLevel"], "high");
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_ne!(done.payload["interrupted"], true);
+    assert_eq!(h.chat_starts().len(), 1, "nothing restarted");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     let h = Harness::new(Options::default()).await;
