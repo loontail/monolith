@@ -62,8 +62,6 @@ export const editor = area(['file.'], {
   'file.pop.copyPath': 'Copy path',
   'file.pop.copyRelative': 'Copy relative path',
   'file.pop.reveal': 'Show in Explorer',
-  'file.pop.openIn': 'Open in {app}',
-  'file.pop.openDefault': 'Open in the default app',
   'file.pop.reload': 'Reload from disk',
   'file.pop.actions': 'Actions',
 
@@ -130,7 +128,6 @@ export const editor = area(['file.'], {
   'file.do.retry': 'Try again',
   'file.do.reopen': 'Reopen with',
   'file.do.reveal': 'Show in Explorer',
-  'file.do.openDefault': 'Open in the default app',
   'file.do.discard': 'Discard',
   'file.do.save': 'Save',
   'file.do.output': 'Output',

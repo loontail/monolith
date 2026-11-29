@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Everything there is to know of a file, under its name: its path, the facts of
-  // its text or of what the preview shows, and where else it opens. A fact that can be chosen opens
+  // Everything there is to know of a file, under its name: its path, the facts of its text or of
+  // what the preview shows, its path to copy, Explorer and a reload. A fact that can be chosen opens
   // its choice here: a menu, or a step with a list.
   import { tick } from 'svelte';
   import {
@@ -13,15 +13,14 @@
     Pressable,
     Switch,
   } from '$lib/components/ui';
-  import { Check, Copy, ExternalLink, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
+  import { Check, Copy, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { ExternalTarget } from '$lib/ipc/bindings';
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { plainPlace } from '$lib/layout/title';
   import { lsp, ui } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { copyText, defaultAppAllows, installedApps, openWith } from '$lib/workspace/external';
+  import { copyText, reveal } from '$lib/workspace/external';
   import {
     breaksText,
     chosenEncoding,
@@ -62,9 +61,6 @@
   let field: HTMLInputElement | null = $state(null);
   let query = $state('');
   let languages = $state.raw<readonly string[]>([]);
-  let installed = $state.raw<readonly ExternalTarget[]>([]);
-  /** "Open in the default app" can work: the core's answer (never programs and scripts). */
-  let defaultApp = $state(false);
 
   /** The text of the file, while the tab edits it. */
   let buffer = $derived(editorMode(mode) && doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
@@ -82,11 +78,8 @@
 
   $effect(() => {
     if (open) {
-      void installedApps().then((list) => (installed = list));
       // What Settings says of the file's language, for the Language server row.
       void lsp.ensure();
-      const name = doc.name;
-      void defaultAppAllows(name).then((ok) => (defaultApp = ok && doc.name === name));
     } else {
       step = 'facts';
       typing = false;
@@ -121,7 +114,7 @@
     else buffer?.reveal({ line: n });
   }
 
-  /** An unsaved new file has no place yet: no path, nothing that opens it elsewhere, no server. */
+  /** An unsaved new file has no place yet: no path, nothing to show in Explorer, no server. */
   let unsaved = $derived(doc.untitled !== null);
 
   // ---- The text's choices ----
@@ -182,19 +175,11 @@
     ui.openSettings('editor', catalogLanguage ? { row: catalogLanguage } : null);
   }
 
-  // ---- Where else ----
+  // ---- Its place ----
 
-  const APPS: readonly { target: ExternalTarget; name: string }[] = [
-    { target: 'vscode', name: 'VS Code' },
-    { target: 'cursor', name: 'Cursor' },
-    { target: 'zed', name: 'Zed' },
-  ];
-
-  function away(target: ExternalTarget): void {
+  function showInExplorer(): void {
     open = false;
-    if (!doc.root || !tab.target) return;
-    const at = buffer ? doc.cursor.line : (tab.reveal?.line ?? null);
-    void openWith(doc.root, tab.target.path, target, APPS.some((app) => app.target === target) ? at : null);
+    if (doc.root && tab.target) void reveal(doc.root, tab.target.path);
   }
 
   function copy(text: string): void {
@@ -524,25 +509,9 @@
             <Popover.Action
               icon={FolderOpen}
               label={t('file.pop.reveal')}
-              onclick={() => away('explorer')}
+              onclick={showInExplorer}
               data-do="explorer"
             />
-            {#each APPS.filter((app) => installed.includes(app.target)) as app (app.target)}
-              <Popover.Action
-                icon={ExternalLink}
-                label={t('file.pop.openIn', { app: app.name })}
-                onclick={() => away(app.target)}
-                data-do={app.target}
-              />
-            {/each}
-            {#if defaultApp}
-              <Popover.Action
-                icon={ExternalLink}
-                label={t('file.pop.openDefault')}
-                onclick={() => away('default')}
-                data-do="default"
-              />
-            {/if}
             {#if !doc.isDirty}
               <Popover.Action
                 icon={RotateCw}

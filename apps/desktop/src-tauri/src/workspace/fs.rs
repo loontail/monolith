@@ -1,5 +1,5 @@
 //! The workspace read commands: listings, stat, path resolution, text, byte
-//! ranges, line indexes, table pages, capability URLs and `open_external`. Each takes a
+//! ranges, line indexes, table pages, capability URLs and `fs_reveal`. Each takes a
 //! root id and a relative path, and every one goes through `monolith-workspace`'s guard.
 
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use tauri::State;
 use tauri::ipc::{InvokeResponseBody, IpcResponse};
 
 use super::{WsScope, blocking, build_roots, fs_error};
-use crate::external::{self, ExternalApp, ExternalTarget};
+use crate::external;
 use crate::ipc::AppState;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
@@ -234,107 +234,18 @@ pub async fn fs_capability_revoke(ws: State<'_, Arc<Workspace>>, url: String) ->
     .await
 }
 
-/// Opens a file or folder of a root in VS Code, Cursor or Zed (at `line` and `column`), in
-/// Explorer (selected), or with its default app (executables and scripts refused with
-/// `executable`: offer Explorer). Called only from the user's click.
+/// Shows a file or folder of a root in Explorer, selected in its folder. Called only from the
+/// user's click.
 #[tauri::command]
 #[specta::specta]
-pub async fn open_external(
-    ws: State<'_, Arc<Workspace>>,
-    root: RootId,
-    path: String,
-    target: ExternalTarget,
-    line: Option<u32>,
-    column: Option<u32>,
-) -> Result<(), CommandError> {
+pub async fn fs_reveal(ws: State<'_, Arc<Workspace>>, root: RootId, path: String) -> Result<(), CommandError> {
     let ws = Arc::clone(&ws);
     blocking(move || {
-        let (final_path, is_dir) = ws.external_target(&root, &path).map_err(fs_error)?;
-        external::open(target, &final_path, is_dir, line, column).map_err(|e| {
-            if matches!(e, external::ExternalError::System(_)) {
-                tracing::warn!(target = ?target, "opening a file elsewhere failed");
-            }
-            external_error(e)
+        let (final_path, _) = ws.external_target(&root, &path).map_err(fs_error)?;
+        external::platform::show_in_explorer(&final_path).map_err(|e| {
+            tracing::warn!("showing a file in Explorer failed");
+            CommandError::new(CommandErrorKind::Platform, None, e.to_string())
         })
     })
     .await
-}
-
-fn external_error(e: external::ExternalError) -> CommandError {
-    use external::ExternalError as E;
-    let refused = |code| CommandError::refused(code, e.to_string());
-    match e {
-        E::Executable => refused("executable"),
-        E::NotInstalled => refused("notInstalled"),
-        E::Folder => refused("folder"),
-        E::NotCad => refused("notCad"),
-        E::Unsupported | E::System(_) => CommandError::new(CommandErrorKind::Platform, None, e.to_string()),
-    }
-}
-
-/// The editors `open_external` can hand a file to: those this computer has, known for the run.
-#[tauri::command]
-#[specta::specta]
-pub async fn external_apps() -> Result<Vec<ExternalApp>, CommandError> {
-    blocking(|| external::apps().map_err(external_error)).await
-}
-
-/// Names asked about at once, at most: a file's popover and its strip ask for one.
-const MAX_DEFAULT_APP_NAMES: usize = 64;
-
-/// Whether `open_external` hands each of `names` to its default app: never programs and scripts,
-/// by the rule it refuses them with (`executable`), so the UI offers only what can work. By the
-/// names alone: nothing is read or opened.
-#[tauri::command]
-#[specta::specta]
-pub async fn default_app_allowed(names: Vec<String>) -> Result<Vec<bool>, CommandError> {
-    blocking(move || default_app_answers(&names)).await
-}
-
-fn default_app_answers(names: &[String]) -> Result<Vec<bool>, CommandError> {
-    if names.len() > MAX_DEFAULT_APP_NAMES {
-        return Err(CommandError::invalid("too many names"));
-    }
-    Ok(names.iter().map(|name| external::default_app_allowed(name)).collect())
-}
-
-/// The user's own FreeCAD: whether STEP, IGES and BREP files can be opened in it.
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CadStatus {
-    pub installed: bool,
-    /// From its folder's name (`1.0`).
-    pub version: Option<String>,
-}
-
-/// Looks for an installed FreeCAD in the standard folders, read-only; nothing starts.
-#[tauri::command]
-#[specta::specta]
-pub async fn cad_status() -> Result<CadStatus, CommandError> {
-    blocking(move || {
-        let found = external::freecad::detect()
-            .map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e.to_string()))?;
-        Ok(CadStatus { installed: found.is_some(), version: found.and_then(|f| f.version) })
-    })
-    .await
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use super::*;
-
-    #[test]
-    fn the_default_app_is_offered_by_the_rule_that_refuses_it() {
-        let names = ["report.pdf", "main.py", "build.sh", "bundle.mjs", "README", "tool.EXE"].map(String::from);
-        let answers = default_app_answers(&names).unwrap();
-        for (name, allowed) in names.iter().zip(&answers) {
-            assert_eq!(*allowed, external::default_app_allowed(name), "{name}");
-        }
-        assert_eq!(answers[1..4], [false, false, false], "scripts never go to their default app");
-        assert!(!answers[5]);
-        let many: Vec<String> = std::iter::repeat_n(String::from("a.txt"), MAX_DEFAULT_APP_NAMES + 1).collect();
-        assert!(default_app_answers(&many).is_err());
-    }
 }

@@ -7,7 +7,7 @@
   import { ErrorState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl } from '$lib/workspace';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { mayNotPlay } from '$lib/workspace/preview';
   import type { ViewerProps } from './types';
   import ViewerNote from './ViewerNote.svelte';
@@ -62,9 +62,7 @@
     <ErrorState
       scale="page"
       text={unsure ? t('preview.media.unsupported') : t('preview.media.failed')}
-      actions={[
-        { label: t('file.do.openDefault'), onclick: () => void openWith(root, target.path, 'default') },
-      ]}
+      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
     />
   {:else}
     <div class="grid min-h-0 flex-1 place-items-center overflow-auto surface-card p-6">

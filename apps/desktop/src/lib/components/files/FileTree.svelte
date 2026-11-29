@@ -532,7 +532,7 @@
   }
 
   function reveal(path: string): void {
-    void workspace.openExternal(root.id, path, 'explorer', null, null);
+    void workspace.fsReveal(root.id, path);
   }
 
   /** The open chat, while one is: Add to message writes into its draft, unless it is archived. */

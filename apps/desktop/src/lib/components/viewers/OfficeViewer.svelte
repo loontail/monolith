@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Old office formats (DOC, PPT, RTF): not parsed here. The user's
-  // LibreOffice shows their pages on the click of Show pages, or their own app opens them.
+  // Old office formats (DOC, PPT, RTF): not parsed here. The user's LibreOffice shows their pages on
+  // the click of Show pages; without it, Explorer.
   import { onDestroy } from 'svelte';
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
-  import { openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { OfficePages } from './officePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
   import type { ViewerProps } from './types';
@@ -18,10 +18,7 @@
   let action = $derived(
     office.installed
       ? { label: t('viewer.bar.showPages'), busy: office.working, onclick: () => void office.convert() }
-      : {
-          label: t('file.do.openDefault'),
-          onclick: () => void openWith(props.root, props.target.path, 'default'),
-        },
+      : { label: t('file.do.reveal'), onclick: () => void reveal(props.root, props.target.path) },
   );
   let text = $derived(
     office.errorKey

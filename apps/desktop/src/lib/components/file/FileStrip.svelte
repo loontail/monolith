@@ -8,7 +8,7 @@
   import type { FileMode, TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
-  import { defaultAppAllows, openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { editorMode } from '$lib/workspace/modes';
   import type { FileDoc } from '$lib/workspace/store.svelte';
@@ -37,20 +37,6 @@
     }
   });
 
-  /** Its default app can open it (asked of the core for a file too large to edit). */
-  let defaultApp = $state(false);
-  $effect(() => {
-    if (doc.status !== 'tooLarge') return;
-    const name = doc.name;
-    let alive = true;
-    void defaultAppAllows(name).then((ok) => {
-      if (alive) defaultApp = ok;
-    });
-    return () => {
-      alive = false;
-    };
-  });
-
   let strip = $derived(
     fileStrip({
       status: doc.status,
@@ -67,7 +53,6 @@
       tried: doc.triedEncoding?.encoding ?? null,
       readOnlyRoot: doc.root?.readOnly ?? false,
       fileRoot: doc.root?.isFile ?? false,
-      defaultApp,
       mode,
       server,
     }),
@@ -104,8 +89,8 @@
     else await buffer?.save(BY_USER);
   }
 
-  function away(target: 'explorer' | 'default'): void {
-    if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
+  function showInExplorer(): void {
+    if (doc.root && tab.target) void reveal(doc.root, tab.target.path);
   }
 
   const DO: Readonly<Record<StripAction, (event: MouseEvent) => void>> = {
@@ -133,8 +118,7 @@
     overwrite: () => void overwrite(),
     retry: () => void buffer?.retrySave(BY_USER),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
-    reveal: () => away('explorer'),
-    openDefault: () => away('default'),
+    reveal: showInExplorer,
     discard: () => void buffer?.discardRestored(),
     save: () => void buffer?.save(BY_USER),
     output: (e) => {

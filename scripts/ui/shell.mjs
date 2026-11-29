@@ -29,7 +29,7 @@ const TITLE = {
   'title-bar': { w: 1180, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
-  'window-control': { w: 44, h: 44 },
+  'window-control': { w: 46, h: 44 },
   // Every tab, the head and the documents alike. The head is a square of 34, New chat's with its
   // close mark wider (`tabs-heads`).
   tab: { h: 30, radius: 6 },
