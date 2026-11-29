@@ -68,14 +68,7 @@
     'working',
     'result',
   ];
-  const RING_STATES: readonly AvatarRingState[] = [
-    'none',
-    'working',
-    'needsYou',
-    'failed',
-    'result',
-    'draft',
-  ];
+  const RING_STATES: readonly AvatarRingState[] = ['none', 'working', 'needsYou', 'failed', 'draft'];
   const HOSTS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'];
   const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
   const REFS: readonly RefPillProps['kind'][] = ['head', 'local', 'worktree', 'remote', 'tag'];

@@ -415,7 +415,7 @@ describe('an avatar in its ring', () => {
   });
 
   it('draws every state about the avatar’s centre, in the same box', () => {
-    for (const state of ['working', 'needsYou', 'result', 'failed', 'draft']) {
+    for (const state of ['working', 'needsYou', 'failed', 'draft']) {
       const html = ring(state);
       expect(tag(html).class, state).toContain('size-6');
       const circles = [...html.matchAll(/<circle([^>]*)>/g)].map((m) => m[1] ?? '');

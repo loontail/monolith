@@ -1,7 +1,7 @@
 <script lang="ts">
   // An avatar of 16 px in the ring of what goes on with it (a chat's account, at the head of its
-  // tab strip): a spinner turns around it while it works, amber
-  // needs the user, red failed, green has a new result, dashes are a draft that has not started; at
+  // tab strip): a spinner turns around it while it works, amber is news for the user (it needs them,
+  // or has a result they have not read), red failed, dashes are a draft that has not started; at
   // rest it stands alone. The avatar is cut to a circle. Both are drawn about one centre, so the
   // ring sits even at any zoom: the box is 24 px, the avatar its middle 16, the ring's 1.5 px line
   // at a radius of 10.75 (2 px off the avatar). Its class is not `ring`: Tailwind's utility of that
@@ -81,21 +81,15 @@
   .needsYou {
     stroke: var(--attention-fill);
   }
-  .result {
-    stroke: var(--ok-fill);
-  }
   .failed {
     stroke: var(--error-fill);
   }
   .draft {
     stroke: var(--fg-faint);
   }
-  /* Amber and green are under 3:1 on Fog's surfaces: there the ring takes their edge. */
+  /* Amber is under 3:1 on Fog's surfaces: there the ring takes its edge. */
   :global([data-theme='light']) .needsYou {
     stroke: var(--edge-attention);
-  }
-  :global([data-theme='light']) .result {
-    stroke: var(--edge-ok);
   }
   @keyframes turn {
     to {

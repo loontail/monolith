@@ -56,6 +56,7 @@ afterEach(async () => {
   if (layout.chatId) layout.dropChat(layout.chatId);
   app.projects = [];
   app.sessions = [];
+  ui.unseen.clear();
 });
 
 describe('the strip', () => {
@@ -95,6 +96,15 @@ describe('a tab', () => {
     app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('x, Interrupted: Monolith closed during its turn');
+    expect(tab('chat').querySelector('[data-ring="failed"]')).not.toBeNull();
+  });
+
+  it('of a chat with a result not read is amber, as its tile, and says which it is', async () => {
+    ui.unseen.add('c1');
+    await settle();
+    expect(tab('chat').dataset.tabMark).toBe('result');
+    expect(tab('chat').querySelector('[data-tab-avatar]')?.getAttribute('data-ring')).toBe('needsYou');
+    expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, New result');
   });
 
   it('is activated by a click, and kept by a double click', async () => {
