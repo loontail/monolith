@@ -50,6 +50,7 @@
   --color-ref-local: var(--ref-local);
   --color-ref-worktree: var(--ref-worktree);
   --color-on-ref: var(--on-ref);
+  --color-ref-tail: var(--ref-tail);
   --color-syn-keyword: var(--syn-keyword);
   --color-syn-string: var(--syn-string);
   --color-syn-number: var(--syn-number);

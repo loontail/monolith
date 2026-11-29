@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
-import type { Tip } from '$lib/git/api';
+import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { app, layout } from '$lib/stores';
@@ -307,27 +307,54 @@ describe('a pill of several names', () => {
     return $('[data-git-row] [data-tip]');
   };
 
-  it('makes one of a branch here and on a remote, says where it is, and counts the others', () => {
+  it('makes one of a branch here and on a remote, says how it stands with it, and counts the others', async () => {
     const at = 'a'.repeat(40);
-    show(GraphRow, {
+    const main: LocalRef = {
+      name: 'main',
+      oid: at,
+      current: true,
+      upstream: 'origin/main',
+      ahead: 0,
+      behind: 0,
+      gone: false,
+      worktree: null,
+    };
+    const tips: Tip[] = [
+      { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
+      { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
+      { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+    ];
+    const props = {
       id: 'r',
       commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
       cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
-      tips: [
-        { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
-        { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
-        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
-      ],
+      tips,
       remotes: ['origin'],
+      locals: [main],
       selected: false,
       onclick: () => {},
-    });
+    };
+    show(GraphRow, props);
     const pills = all('[data-git-row] [data-ref]');
     expect(pills.map((p) => [p.dataset.ref, p.textContent?.trim()])).toEqual([['head', 'main']]);
-    const places = all('[data-ref-place]').map((p) => p.dataset.refPlace);
-    expect(places).toEqual(['local', 'remote']);
+    // One mark of its kind, and at its end where it stands: at one with origin.
+    expect(all('[data-git-row] [data-ref] svg')).toHaveLength(2);
+    const sync = $('[data-git-row] [data-ref-sync]');
+    expect([sync.dataset.refSync, sync.getAttribute('aria-label')]).toEqual([
+      'even',
+      'In sync with origin/main',
+    ]);
     expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
+    // Ahead and behind: what there is to push and to pull.
+    await cleanup();
+    show(GraphRow, { ...props, tips: tips.slice(1), locals: [{ ...main, ahead: 2, behind: 3 }] });
+    expect($('[data-git-row] [data-ref-sync]').textContent?.replace(/\s/gu, '')).toBe('↑2↓3');
+    expect($('[data-git-row] [data-ref-sync]').getAttribute('aria-label')).toBe(
+      '2 to push to origin/main, 3 to pull',
+    );
+    await cleanup();
+    show(GraphRow, props);
     // The author stands on the lane, named; there is no column of authors.
     const mark = $('[data-git-node="commit"]');
     expect([mark.getAttribute('aria-label'), mark.dataset.tip]).toEqual([
@@ -356,12 +383,13 @@ describe('a pill of several names', () => {
       onclick: () => {},
     });
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
-    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
-    // Under the pointer it names its remote too.
+    // A merge's message is muted, as a stash's.
+    expect($('[data-git-subject]').className).toContain('text-muted');
+    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('origin/task/x');
+    expect(all('[data-git-row] [data-ref-sync]')).toHaveLength(0);
+    // Whole already, it has nothing more to show under the pointer.
     await point();
-    expect(all('[data-git-refs-all] [data-ref]').map((p) => p.textContent?.trim())).toEqual([
-      'origin/task/x',
-    ]);
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
   });
 
   /** The pointer comes over the row's pill. */

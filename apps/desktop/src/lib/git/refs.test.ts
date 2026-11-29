@@ -3,7 +3,16 @@
 
 import { describe, expect, it } from 'vitest';
 import type { LocalRef, RefsView, Tip, WorktreeRef } from './api';
-import { chatsIn, pillOfTip, refLabels, rowOfTip, splitRemote, tipsByCommit, worktreeOfTip } from './refs';
+import {
+  chatsIn,
+  pillOfTip,
+  refLabels,
+  rowOfTip,
+  splitRemote,
+  syncOf,
+  tipsByCommit,
+  worktreeOfTip,
+} from './refs';
 
 const at = 'a'.repeat(40);
 const branch = (name: string, more: Partial<LocalRef> = {}): LocalRef => ({
@@ -116,6 +125,32 @@ describe('the pills of a commit', () => {
     expect(labels.map((l) => [l.kind, l.name, l.worktree])).toEqual([
       ['head', 'HEAD', false],
       ['branch', 'side', true],
+    ]);
+  });
+
+  it('say how a local branch stands with its upstream, where git counted it', () => {
+    const [main, feature, remoteOnly, v1] = refLabels(
+      [local('main', 'head'), remote('origin/main'), local('feature'), remote('origin/task/x'), tag('v1')],
+      REMOTES,
+    );
+    if (!main || !feature || !remoteOnly || !v1) throw new Error('four labels');
+    const locals = (more: Partial<LocalRef>) => [
+      branch('main', { current: true, ...more }),
+      branch('feature'),
+    ];
+    // Ahead and behind as git counted them, at one with it, and nothing counted where it is gone.
+    const ahead = { upstream: 'origin/main', ahead: 2, behind: 0 };
+    expect(syncOf(main, locals(ahead))).toEqual({ ahead: 2, behind: 0, upstream: 'origin/main' });
+    expect(syncOf(main, locals({ ...ahead, ahead: 1, behind: 3 }))).toMatchObject({ ahead: 1, behind: 3 });
+    expect(syncOf(main, locals({ ...ahead, ahead: 0 }))).toMatchObject({ ahead: 0, behind: 0 });
+    // Without an upstream, a remote that has it at this commit: at one with that.
+    expect(syncOf(main, locals({}))).toEqual({ ahead: 0, behind: 0, upstream: 'origin/main' });
+    expect(syncOf(main, locals({ upstream: 'origin/main', gone: true }))).toMatchObject({ ahead: 0 });
+    // Neither, a remote's branch alone, a tag: nothing to say.
+    expect([syncOf(feature, locals({})), syncOf(remoteOnly, locals({})), syncOf(v1, locals({}))]).toEqual([
+      null,
+      null,
+      null,
     ]);
   });
 

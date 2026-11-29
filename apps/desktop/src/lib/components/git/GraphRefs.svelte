@@ -1,15 +1,15 @@
 <script lang="ts">
   // The names at a commit, in the graph's first column: the first of them as a pill (a branch here
-  // and on its remotes is one), a chip that counts the others, and before a worktree's pill the
-  // chats that work in it. Under the pointer a pill whose name is cut, or one of several names,
-  // shows them whole over the lanes, each name a pill of its own with its kind's mark, without
-  // moving a thing. On a pill a click goes to its name among the refs, a double click checks a
-  // branch out or goes to its worktree (`onopen`), a right click opens its menu (the graph reads
-  // `data-git-ref`).
-  import { RefPill } from '$lib/components/ui';
+  // and on its remotes is one, ending in how it stands with its upstream), a chip that counts the
+  // others, and after a worktree's pill the chats that work in it. Under the pointer a pill whose
+  // name is cut, or one of several names, shows them whole over the lanes, each name a pill of its
+  // own with its kind's mark, without moving a thing. On a pill a click goes to its name among the
+  // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click opens
+  // its menu (the graph reads `data-git-ref`).
+  import { RefPill, type RefPillProps } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { Tip, WorktreeRef } from '$lib/git/api';
-  import { chatsIn, pillOfTip, refLabels, worktreeOfTip, type RefLabel } from '$lib/git/refs';
+  import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
+  import { chatsIn, pillOfTip, refLabels, syncOf, worktreeOfTip, type RefLabel } from '$lib/git/refs';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import WorktreeChats from './WorktreeChats.svelte';
@@ -25,6 +25,8 @@
     tips: readonly Tip[];
     /** The remotes' names: a remote branch's name is told from its remote's by them. */
     remotes: readonly string[];
+    /** The local branches: how each stands with its upstream. */
+    locals?: readonly LocalRef[];
     /** The repository's worktrees: a worktree's pill has its chats beside it. */
     worktrees?: readonly WorktreeRef[];
     /** A pill was clicked: its row is selected first (with the click: Ctrl and Shift select several). */
@@ -35,7 +37,7 @@
     onopen?: (tip: Tip) => void;
   }
 
-  let { tips, remotes, worktrees = [], onrow, onpill, onopen }: Props = $props();
+  let { tips, remotes, locals = [], worktrees = [], onrow, onpill, onopen }: Props = $props();
   const t = i18n.t;
 
   let labels = $derived(refLabels(tips, remotes));
@@ -43,7 +45,13 @@
   let entries = $derived(
     tips.map((tip) => {
       const worktree = worktreeOfTip(tip, worktrees);
-      return { tip, ...pillOfTip(tip), chats: worktree ? chatsIn(worktree, app.sessions) : [] };
+      const label = tip.kind === 'remote' ? undefined : labels.find((l) => l.tips.includes(tip));
+      return {
+        tip,
+        ...pillOfTip(tip),
+        sync: label ? tailOf(label) : undefined,
+        chats: worktree ? chatsIn(worktree, app.sessions) : [],
+      };
     }),
   );
   /** The chats of the worktrees whose names stand here, once each. */
@@ -60,6 +68,27 @@
             : 'remote'
       : label.kind;
 
+  /** A pill's name: a branch's own, a remote's branch with its remote's, HEAD where it is detached. */
+  const nameOf = (label: RefLabel) =>
+    label.kind === 'head' ? 'HEAD' : label.local ? label.name : (label.tips[0]?.name ?? label.name);
+
+  /** The end of a branch's pill: how it stands with its upstream, said in words too. */
+  function tailOf(label: RefLabel): RefPillProps['sync'] {
+    const sync = syncOf(label, locals);
+    if (!sync) return undefined;
+    const { ahead, behind } = sync;
+    const upstream = visibleText(sync.upstream);
+    const words =
+      ahead > 0 && behind > 0
+        ? t('git.refs.both', { ahead, behind, upstream })
+        : ahead > 0
+          ? t('git.refs.ahead', { n: ahead, upstream })
+          : behind > 0
+            ? t('git.refs.behind', { n: behind, upstream })
+            : t('git.refs.even', { upstream });
+    return { ahead, behind, label: words };
+  }
+
   let cell = $state<HTMLElement>();
   let lead = $state<HTMLElement>();
   /** The whole names on screen, where the row's pill is, px from the cell. */
@@ -70,12 +99,10 @@
 
   function show() {
     const pill = lead?.querySelector<HTMLElement>('[data-ref]');
-    const name = pill?.lastElementChild;
-    if (!cell || !pill || !(name instanceof HTMLElement)) return;
+    const name = pill?.querySelector<HTMLElement>('.truncate');
+    if (!cell || !pill || !name) return;
     const cut = name.scrollWidth > name.clientWidth;
-    // A remote branch's pill leaves out its remote's name.
-    const short = first?.tips[0]?.kind === 'remote';
-    if (!many && !cut && !short) return;
+    if (!many && !cut) return;
     const at = cell.getBoundingClientRect();
     const p = pill.getBoundingClientRect();
     const rows = cell.closest('[data-git-rows]')?.getBoundingClientRect();
@@ -113,14 +140,14 @@
 >
   <span class="flex h-full min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden pr-2 pl-1.5">
     {#if first}
-      {#if chats.length > 0}<WorktreeChats {chats} />{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions (as above) -->
       <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show}>
         <RefPill
           class="max-w-full shrink"
           kind={pillKind(first)}
-          name={first.kind === 'head' ? 'HEAD' : visibleText(first.name)}
-          places={first.kind === 'branch' ? { local: first.local, remotes: first.remotes.length } : undefined}
+          name={visibleText(nameOf(first))}
+          detached={first.kind === 'head'}
+          sync={tailOf(first)}
           onclick={onpill ? (e: MouseEvent) => click(e, first.tips[0]) : undefined}
           ondblclick={() => {
             const tip = first.tips[0];
@@ -137,6 +164,7 @@
           </span>
         {/if}
       </span>
+      {#if chats.length > 0}<WorktreeChats {chats} />{/if}
     {/if}
   </span>
   {#if whole}
@@ -158,6 +186,8 @@
             class="max-w-none shrink"
             kind={entry.kind}
             name={visibleText(entry.name)}
+            detached={entry.tip.full === 'HEAD'}
+            sync={entry.sync}
             onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
             ondblclick={() => onopen?.(entry.tip)}
             data-git-ref={entry.tip.full}

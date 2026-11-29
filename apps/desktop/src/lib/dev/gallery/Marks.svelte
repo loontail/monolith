@@ -224,6 +224,18 @@
       data-measure="ref"
     />{/each}
   <RefPill kind="local" name="task/a-branch-with-a-long-name" data-measure="ref-cut" />
+  <RefPill kind="head" name="HEAD" detached />
+</Row>
+<Row name="refs with their upstream">
+  <RefPill kind="head" name="main" sync={{ ahead: 2, behind: 0, label: '2 to push to origin/main' }} />
+  <RefPill kind="head" name="main" sync={{ ahead: 0, behind: 0, label: 'In sync with origin/main' }} />
+  <RefPill
+    kind="local"
+    name="task/repo-scan"
+    sync={{ ahead: 1, behind: 3, label: '1 to push to origin/task/repo-scan, 3 to pull' }}
+  />
+  <RefPill kind="local" name="task/usage-ring" sync={{ ahead: 0, behind: 0, label: 'In sync' }} />
+  <RefPill kind="worktree" name="task/git-hunks" sync={{ ahead: 0, behind: 4, label: '4 to pull' }} />
 </Row>
 <Row name="tags">
   <Tag text="runs a program" tone="attention" data-measure="tag" />

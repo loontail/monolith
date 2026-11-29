@@ -474,6 +474,7 @@
                     onpill={pill}
                     onopen={open}
                     worktrees={repo.refs?.worktrees}
+                    locals={repo.refs?.locals}
                   />
                 {/if}
               {/each}
