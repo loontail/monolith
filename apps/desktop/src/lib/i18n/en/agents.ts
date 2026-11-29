@@ -10,7 +10,6 @@ export const agents = area(['agents.'], {
   'agents.commands': 'Commands',
   'agents.scheduled': 'Scheduled',
   'agents.finished': 'Finished',
-  'agents.tokens': 'tokens',
   'agents.time': 'time',
   'agents.empty': 'No agents are working for this chat.',
   'agents.failed': 'This chat did not load',

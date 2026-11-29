@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The Agents panel's list. Working: a tree by parent on one unbroken line, a workflow with its
+  // The Agents panel's list. Every agent's row says at its right its tokens and how long it runs
+  // or ran ("2.2M · 5:42"). Working: a tree by parent on one unbroken line, a workflow with its
   // phases as a branch of its row (the one it is in with its agents at work). Commands: background
   // commands and watchers, those that run first, each with how long it runs or ran. Scheduled.
   // Finished: agents and workflows that ended, a workflow folded with its phases a click on its
   // chevron away (kept while the panel lives). Commands that ended and Finished show the last 50,
-  // then "Show all". A group without rows is not shown; its numbers stand under its column head.
+  // then "Show all". A group without rows is not shown; the commands' times stand under their
+  // column head, the agents' numbers need none.
   // Rows are buttons: Up and Down move between them, Enter opens one, Right and Left unfold and fold
   // a finished workflow's phases. A row that stops says so where its number stands, so it keeps its
   // height.
@@ -12,6 +14,7 @@
   import {
     agentTime,
     commandTime,
+    commandTitle,
     FINISHED_MAX,
     firstLine,
     nowLine,
@@ -20,12 +23,11 @@
     type AgentsView,
   } from '$lib/agents/model';
   import { phaseBranch } from '$lib/agents/phases';
-  import { agentTitle, nowText, scheduleTitle, workflowEnded } from '$lib/agents/words';
+  import { agentTitle, agentValue, nowText, scheduleTitle, workflowEnded } from '$lib/agents/words';
   import { formatMoment, formatSpan } from '$lib/chat/format';
   import { CardList, ItemRow, KidList, KidRow, PanelBody, Pressable } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, Clock } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { kTokens } from '$lib/usage/tokens';
   import { focusShown } from './focus.svelte';
   import { AGENT_MARK } from './marks';
   import WorkflowBranch from './WorkflowBranch.svelte';
@@ -46,7 +48,10 @@
   /** Deeper than three, an agent keeps the third indent. */
   const DEEPEST = 3;
 
-  const clock = ticking(() => view.commands.some((c) => c.state === 'working' && c.startedAt !== null));
+  // Ticks while anything listed runs: its time goes on.
+  const clock = ticking(
+    () => view.working.length > 0 || view.commands.some((c) => c.state === 'working' && c.startedAt !== null),
+  );
 
   let allFinished = $state(false);
   let allCommands = $state(false);
@@ -58,8 +63,6 @@
     view.working.length + view.commands.length + view.scheduled.length + view.finished.length === 0,
   );
 
-  const counted = (rows: readonly AgentNode[]) => rows.some((n) => kTokens(n.tokens) !== '');
-  let workingCounted = $derived(counted(view.working.flatMap((r) => treeRows([r]).map((row) => row.node))));
   let commandsTimed = $derived(view.commands.some((c) => c.startedAt !== null));
 
   function onkeydown(event: KeyboardEvent): void {
@@ -96,11 +99,7 @@
 {:else}
   <PanelBody {onkeydown} data-agents-list>
     {#if view.working.length > 0}
-      <CardList
-        label={t('agents.working')}
-        hint={workingCounted ? t('agents.tokens') : undefined}
-        data-agents-group="working"
-      >
+      <CardList label={t('agents.working')} data-agents-group="working">
         {#each view.working as root (root.key)}
           {@const rows = treeRows([root]).slice(1)}
           {@const branch = root.kind === 'workflow' ? phaseBranch(root.phases, root.state) : []}
@@ -108,7 +107,7 @@
             mark={AGENT_MARK[root.state]}
             title={agentTitle(root, t)}
             detail={nowText(nowLine(root, view), t)}
-            value={kTokens(root.tokens)}
+            value={agentValue(root, agentTime(root, clock.now)) || undefined}
             hasKids={rows.length + branch.length > 0}
             selected={marked.has(root.key)}
             onclick={() => onopen(root.key)}
@@ -123,7 +122,9 @@
                 <KidRow
                   mark={AGENT_MARK[row.node.state]}
                   title={agentTitle(row.node, t)}
-                  value={row.node.stopping ? t('agents.now.stopping') : kTokens(row.node.tokens)}
+                  value={row.node.stopping
+                    ? t('agents.now.stopping')
+                    : agentValue(row.node, agentTime(row.node, clock.now)) || undefined}
                   level={Math.min(row.level, DEEPEST)}
                   bars={row.bars.slice(0, DEEPEST - 1)}
                   last={row.last}
@@ -149,8 +150,8 @@
           {@const time = commandTime(node, clock.now)}
           <ItemRow
             mark={AGENT_MARK[node.state]}
-            title={firstLine(node.command)}
-            mono
+            title={commandTitle(node)}
+            mono={node.command !== null}
             value={node.stopping ? t('agents.now.stopping') : time === null ? undefined : formatSpan(time)}
             selected={marked.has(node.key)}
             onclick={() => onopen(node.key)}
@@ -178,11 +179,7 @@
     {/if}
 
     {#if view.finished.length > 0}
-      <CardList
-        label={t('agents.finished')}
-        hint={counted(view.finished) ? t('agents.tokens') : undefined}
-        data-agents-group="finished"
-      >
+      <CardList label={t('agents.finished')} data-agents-group="finished">
         {#each finished as node (node.key)}
           {#if node.kind === 'workflow' && node.phases.length > 0}
             {@render workflow(node)}
@@ -192,7 +189,7 @@
               title={agentTitle(node, t)}
               detail={node.state === 'failed' && node.error ? firstLine(node.error) : undefined}
               detailTone="error"
-              value={kTokens(node.tokens)}
+              value={agentValue(node, agentTime(node, clock.now)) || undefined}
               selected={marked.has(node.key)}
               onclick={() => onopen(node.key)}
               data-agent-row={node.key}
@@ -210,7 +207,7 @@
 {#snippet workflow(node: AgentNode)}
   {@const open = unfolded.has(node.key)}
   {@const Chevron = open ? ChevronDown : ChevronRight}
-  {@const line = workflowEnded(node, agentTime(node, clock.now), t)}
+  {@const line = workflowEnded(node, t)}
   <div class="flex min-w-0">
     <ItemRow
       class="min-w-0 flex-1"
@@ -218,7 +215,7 @@
       title={agentTitle(node, t)}
       detail={line || undefined}
       detailTone={node.state === 'failed' ? 'error' : 'muted'}
-      value={kTokens(node.tokens)}
+      value={agentValue(node, agentTime(node, clock.now)) || undefined}
       hasKids={open}
       selected={marked.has(node.key)}
       onclick={() => onopen(node.key)}

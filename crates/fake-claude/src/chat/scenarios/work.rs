@@ -2,12 +2,13 @@
 //! task controls:
 //!
 //! - `bgshell`: a Bash call run in the background (`run_in_background: true`): its task
-//!   starts (`system/task_started`, `local_bash`), joins the live set
-//!   (`system/background_tasks_changed`) and stays there until the process ends or a
-//!   `stop_task` ends it. It writes its output file
+//!   starts (`system/task_started`, `local_bash`, named by the call's description as the
+//!   real CLI names it), joins the live set (`system/background_tasks_changed`) and stays
+//!   there until the process ends or a `stop_task` ends it. It writes its output file
 //!   (`<CLAUDE_CODE_TMPDIR>\claude\<hash>\<session>\tasks\<id>.output`, only with an
 //!   explicit `CLAUDE_CODE_TMPDIR`; `FAKE_CLAUDE_TASK_OUTPUT=cli` writes none, so only
-//!   `get_task_output` has it);
+//!   `get_task_output` has it), and its result names that file ("Output is being written
+//!   to: <path>", b3-background:26) either way;
 //! - `watcher`: an ambient task (a watcher the CLI keeps on its own) joins the live set;
 //! - `wakeup`: a ScheduleWakeup call (`ScheduleWakeupOutput`); the wakeup fires while the
 //!   chat is idle after `FAKE_CLAUDE_WAKEUP_S` (600; the word `soon`: 3 s): a turn without a
@@ -51,6 +52,9 @@ pub(in crate::chat) fn eof_linger(shells: usize) -> Duration {
 }
 
 /// The lines a background shell prints.
+/// The dev server's description, its call's and so its task's.
+const DEV_SERVER: &str = "Start the dev server";
+
 const SHELL_OUTPUT: &str =
     "> dev\n> vite --port 5173\n\n  VITE ready in 312 ms\n  \u{1b}[32m➜\u{1b}[0m  Local: http://localhost:5173/\n";
 
@@ -77,8 +81,7 @@ pub(super) fn epoch_ms() -> u64 {
 impl Chat {
     pub(super) fn background_shell(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let id = self.tool_id();
-        let input =
-            json!({ "command": "npm run dev", "description": "Start the dev server", "run_in_background": true });
+        let input = json!({ "command": "npm run dev", "description": DEV_SERVER, "run_in_background": true });
         self.model_call(
             acc,
             vec![json!({ "type": "tool_use", "id": id, "name": "Bash", "input": input })],
@@ -86,28 +89,34 @@ impl Chat {
             1,
         )?;
         let task = format!("bash_{}", self.live_tasks.len() + 1);
+        // The task is named by the call's description (the command when it has none).
         self.system(json!({
-            "subtype": "task_started", "task_id": task, "tool_use_id": id, "description": "npm run dev",
+            "subtype": "task_started", "task_id": task, "tool_use_id": id, "description": DEV_SERVER,
             "task_type": "local_bash", "is_backgrounded": true, "spawn_depth": 0
         }));
+        let path = self.task_output_path(&task);
         let to_file = std::env::var("FAKE_CLAUDE_TASK_OUTPUT").ok().as_deref().map(str::trim) != Some("cli");
         if to_file && std::env::var_os("CLAUDE_CODE_TMPDIR").is_some() {
-            let path = std::path::PathBuf::from(self.task_output_path(&task));
+            let path = std::path::PathBuf::from(&path);
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
             let _ = std::fs::write(&path, SHELL_OUTPUT);
         }
+        // The result names the file (b3-background:26), with or without one written.
         self.tool_result(
             &id,
-            json!(format!("Command running in background with ID: {task}")),
+            json!(format!(
+                "Command running in background with ID: {task}. Output is being written to: {path}. You will be \
+                 notified when it completes. To check interim output, use Read on that file path."
+            )),
             false,
             None,
-            json!({ "stdout": "", "stderr": "", "interrupted": false, "backgroundTaskId": task }),
+            json!({ "stdout": "", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false,
+                    "backgroundTaskId": task }),
         );
-        self.live_tasks.push(
-            json!({ "task_id": task, "tool_use_id": id, "task_type": "local_bash", "description": "npm run dev" }),
-        );
+        self.live_tasks
+            .push(json!({ "task_id": task, "tool_use_id": id, "task_type": "local_bash", "description": DEV_SERVER }));
         self.background_set();
         notes.push("The dev server runs in the background.".into());
         Ok(())
