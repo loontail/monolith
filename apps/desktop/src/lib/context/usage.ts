@@ -57,7 +57,7 @@ const count = (n: number): string => kTokens(n) || '0';
 /**
  * The composer's figure of the context in its two parts: "38k" and "/ 200k" ("38k" alone without a
  * window); in a narrow composer the share used ("19%"). Low, it is the same figure in amber; what
- * is left is the first line of its tooltip.
+ * is left leads its card.
  */
 export function meterParts(use: ContextUse, short: boolean, t: Translate): { lead: string; rest: string } {
   if (use.window === null || use.percent === null) return { lead: count(use.used), rest: '' };
@@ -84,33 +84,62 @@ export function usageOf(models: readonly { usage: Usage }[]): Usage {
   return out;
 }
 
+/** The card the composer's figure opens, line by line. */
+export interface MeterCard {
+  /** "66% used"; while it is low, what is left ("12% context left"). Null without a window. */
+  share: string | null;
+  /** How full the bar is, and where the CLI compacts on its own, of 100; null without a window. */
+  bar: { percent: number; compactsAt: number | null } | null;
+  /** "662k of 1M", or "42k" without a window. */
+  figure: string;
+  /** "compacts at 835k", once a context report said it. */
+  compacts: string | null;
+  /** The chat's tokens (each once) and what they are made of, once it has any. */
+  tokens: readonly { name: string; value: string }[];
+}
+
 /**
- * The composer figure's tooltip, a line each: what is left when it is low, how full the context
- * is, and the chat's tokens (each once) with what they are made of.
+ * What the composer figure's card says: how full the context is (what is left while it is low), the
+ * point where it compacts once a report said it, and the chat's tokens with what they are made of.
  */
-export function meterTip(
+export function meterCard(
   use: ContextUse,
   low: boolean,
   chat: { total: number; usage: Usage },
   t: Translate,
-): string {
-  const lines: string[] = [];
-  if (low) lines.push(t('composer.contextLeft', { percent: Math.round((use.left ?? 0) * 100) }));
-  const title = useTitle(use, t);
-  lines.push(
-    use.percent === null
-      ? t('composer.context.tipPlain', { title })
-      : t('composer.context.tip', { percent: use.percent, title }),
-  );
-  if (chat.total > 0) {
-    const u = chat.usage;
-    lines.push(t('composer.context.tokens', { total: kTokens1(chat.total) }));
-    lines.push(t('composer.context.io', { input: kTokens1(u.input), output: kTokens1(u.output) }));
-    lines.push(
-      t('composer.context.cache', { cacheRead: kTokens1(u.cacheRead), cacheWrite: kTokens1(u.cacheWrite) }),
-    );
-  }
-  return lines.join('\n');
+): MeterCard {
+  const window = use.window;
+  const at = use.autoCompactAt;
+  const u = chat.usage;
+  let lead: string | null = null;
+  if (low) lead = t('composer.contextLeft', { percent: Math.round((use.left ?? 0) * 100) });
+  else if (use.percent !== null) lead = t('composer.context.used', { percent: use.percent });
+  return {
+    share: lead,
+    bar:
+      use.percent === null || window === null
+        ? null
+        : { percent: use.percent, compactsAt: at === null ? null : Math.min(100, (at / window) * 100) },
+    figure:
+      window === null
+        ? share(use.used)
+        : t('composer.context.ofWindow', { used: share(use.used), window: share(window) }),
+    compacts: at === null ? null : t('composer.context.compactsAt', { at: share(at) }),
+    tokens:
+      chat.total > 0
+        ? [
+            {
+              name: t('composer.context.chat'),
+              value: t('composer.context.chatTokens', { total: kTokens1(chat.total) }),
+            },
+            { name: t('composer.context.io'), value: `${kTokens1(u.input)} · ${kTokens1(u.output)}` },
+            {
+              name: t('composer.context.cache'),
+              value: `${kTokens1(u.cacheRead)} · ${kTokens1(u.cacheWrite)}`,
+            },
+          ]
+        : [],
+  };
 }
 
 const CATEGORY: Readonly<Record<string, Parameters<Translate>[0]>> = {

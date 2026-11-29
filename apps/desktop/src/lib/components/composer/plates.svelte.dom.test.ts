@@ -1,17 +1,17 @@
-// The row under the composer's field: the model plate opens one menu, the models and under them the
-// effort switch, whose levels a model does not have stay in it, faded, and say why; a model picked
-// there leaves the menu open with that model's levels, and the switch waits while a pick is on its
-// way; Left and Right move along the switch, Up leaves it, Up and Down come into it on the current
-// level, the pointer and End where they point, and the level under either is lit; the line under it
-// says what a level does. Ultracode is a switch of its own that leaves the level as it is; picked on
-// where it cannot be on, it says so and a click takes the pick back.
+// The row under the composer's field: the model plate opens one menu, the models (each on one line,
+// its description beside its name) and under them the effort switch, whose levels a model does not
+// have stay in it, faded, and say why; a model picked there leaves the menu open with that model's
+// levels, and the switch waits while a pick is on its way; Left and Right move along the switch, Up
+// leaves it, Up and Down come into it on the current level, the pointer and End where they point,
+// and the level under either is lit; the line under it says what a level does. Under the effort,
+// Ultracode's switch leaves the level as it is and the plate names it while it is on; picked on where
+// it cannot be on, it says so and a click takes the pick back.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { $ as one, all, cleanup, click, focused, press, settle, show } from '$lib/components/ui/dom';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Effort, ModelInfo } from '$lib/runtime/types';
 import ModelMenu from './ModelMenu.svelte';
-import UltracodeToggle from './UltracodeToggle.svelte';
 
 const t = i18n.t;
 
@@ -30,19 +30,26 @@ const OPUS = row('opus', 'Opus 5.5', ['low', 'medium', 'high', 'xhigh', 'max']);
 const HAIKU = row('haiku', 'Haiku 5.5', ['low', 'medium', 'high']);
 
 function mount(over: Record<string, unknown> = {}) {
-  const calls = { model: vi.fn<(model: string | null) => boolean | undefined>(), effort: vi.fn() };
+  const calls = {
+    model: vi.fn<(model: string | null) => boolean | undefined>(),
+    effort: vi.fn(),
+    ultracode: vi.fn<(on: boolean) => void>(),
+  };
   // The parent's pick: the plate and the switch follow it.
   const props = $state({
     catalog: [OPUS, HAIKU],
     model: 'opus',
     effort: 'medium' as Effort | null,
+    ultracode: false,
     waiting: false,
+    ultracodePending: false,
     onpick: (model: string | null) => {
       const asks = calls.model(model);
       if (asks !== true) props.model = model ?? 'opus';
       return asks;
     },
     onpickEffort: calls.effort,
+    onpickUltracode: calls.ultracode,
     onretry: () => {},
     ...over,
   });
@@ -74,6 +81,14 @@ const segment = (name: string) => {
   return el;
 };
 const hint = () => one('[data-segments-hint]').textContent?.trim();
+const ultracodeRow = () => one('[role="menuitemcheckbox"]');
+const switchMark = () => ultracodeRow().querySelector('[data-switch-mark]')?.getAttribute('data-switch-mark');
+/** The plate's words; its dots stand apart by the plate's gap. */
+const plateWords = () =>
+  one('[data-chip="model"]')
+    .textContent?.replace(/\s*·\s*/gu, ' · ')
+    .replace(/\s+/gu, ' ')
+    .trim();
 /** The current level under the keys: the tint of a lit row over its own ground. */
 const KEYED_CURRENT = '[&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover';
 
@@ -84,6 +99,9 @@ describe('the model plate', () => {
     mount();
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Opus 5.5 · Medium');
     await click('[data-chip="model"]');
+    // A model is one row of one line: its description beside its name.
+    expect(modelRow('Opus 5.5').querySelector('.grid')).toBeNull();
+    expect(modelRow('Opus 5.5').textContent?.replace(/\s+/gu, ' ').trim()).toBe('Opus 5.5');
     expect(segments().map((s) => s.textContent?.trim())).toEqual([
       'Default',
       'Low',
@@ -171,7 +189,7 @@ describe('the model plate', () => {
     expect(calls.effort).toHaveBeenCalledWith('max');
     await cleanup();
 
-    mount();
+    mount({ onpickUltracode: undefined });
     one('[data-chip="model"]').focus();
     await press('Enter');
     await press('End');
@@ -233,7 +251,7 @@ describe('the model plate', () => {
       await cleanup();
     }
 
-    const other = mount({ onpickEffort: undefined });
+    const other = mount({ onpickEffort: undefined, onpickUltracode: undefined });
     await click('[data-chip="model"]');
     await click(modelRow('Haiku 5.5'));
     expect(other.calls.model).toHaveBeenCalledWith('haiku');
@@ -241,9 +259,10 @@ describe('the model plate', () => {
   });
 
   it('has no effort where the model has no levels or the caller takes none', async () => {
-    mount({ onpickEffort: undefined });
+    mount({ onpickEffort: undefined, onpickUltracode: undefined });
     await click('[data-chip="model"]');
     expect(segments()).toEqual([]);
+    expect(all('[role="menuitemcheckbox"]')).toEqual([]);
     await cleanup();
     mount({ catalog: [row('old', 'Old 1', [])], model: 'old' });
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Old 1');
@@ -252,32 +271,82 @@ describe('the model plate', () => {
   });
 });
 
-describe('the Ultracode switch', () => {
-  it('switches with the level unchanged, and is pressed only where the model has it', async () => {
-    const pick = vi.fn();
-    show(UltracodeToggle, { model: OPUS, effort: 'medium', ultracode: false, onpick: pick });
-    const plate = one('[data-chip="ultracode"]');
-    expect(plate.getAttribute('aria-pressed')).toBe('false');
-    await click(plate);
-    expect(pick).toHaveBeenCalledWith({ effort: 'medium', ultracode: true });
+describe('Ultracode, under the effort', () => {
+  it('switches with the level unchanged, and the plate names it while it is on', async () => {
+    const { calls, props } = mount();
+    await click('[data-chip="model"]');
+    expect(ultracodeRow().textContent).toContain(
+      `${t('effort.ultracode.hint')} · ${t('effort.ultracode.needs', { level: 'Extra high' })}`,
+    );
+    expect([ultracodeRow().getAttribute('aria-checked'), switchMark()]).toEqual(['false', 'off']);
+    await click(ultracodeRow());
+    expect(calls.ultracode).toHaveBeenCalledWith(true);
+    expect(calls.effort).not.toHaveBeenCalled();
+    // A pick closes the menu, as a level's does.
+    expect(all('[role="menu"]')).toEqual([]);
+    props.ultracode = true;
+    await settle();
+    expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe(
+      'Model: Opus 5.5 · Medium · Ultracode',
+    );
+    expect(plateWords()).toBe('Opus 5.5 · Medium · Ultracode');
+    await click('[data-chip="model"]');
+    expect([ultracodeRow().getAttribute('aria-checked'), switchMark()]).toEqual(['true', 'on']);
+    await click(ultracodeRow());
+    expect(calls.ultracode).toHaveBeenLastCalledWith(false);
+  });
+
+  it('stays, faded, where the model cannot have it, says why, and takes no click', async () => {
+    const { calls } = mount({ model: 'haiku', effort: 'high' });
+    await click('[data-chip="model"]');
+    expect(ultracodeRow().getAttribute('aria-disabled')).toBe('true');
+    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('effort.ultracode.off'));
+    await click(ultracodeRow());
+    expect(calls.ultracode).not.toHaveBeenCalled();
+    expect(all('[role="menu"]')).not.toEqual([]);
     await cleanup();
-    const off = vi.fn();
-    show(UltracodeToggle, { model: HAIKU, effort: 'medium', ultracode: false, onpick: off });
-    expect(one('[data-chip="ultracode"]').getAttribute('aria-pressed')).toBe('false');
-    await click('[data-chip="ultracode"]');
-    expect(off).not.toHaveBeenCalled();
+    // Before the models are read it waits for them.
+    mount({ catalog: [], model: null });
+    await click('[data-chip="model"]');
+    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('effort.ultracode.unknown'));
   });
 
   it('shows a pick of it that the model cannot have, and a click takes the pick back', async () => {
-    const pick = vi.fn();
-    show(UltracodeToggle, { model: HAIKU, effort: 'high', ultracode: true, onpick: pick });
-    const plate = one('[data-chip="ultracode"]');
-    // Never shown as on, but not as plainly off either.
-    expect(plate.getAttribute('aria-pressed')).toBe('false');
-    expect(plate.hasAttribute('aria-disabled')).toBe(false);
-    expect(plate.querySelector('.held')).not.toBeNull();
-    expect(plate.getAttribute('data-tip')).toBe(t('effort.ultracode.held'));
-    await click(plate);
-    expect(pick).toHaveBeenCalledWith({ effort: 'high', ultracode: false });
+    const { calls } = mount({ model: 'haiku', effort: 'high', ultracode: true });
+    // Never shown as on: the plate does not name it.
+    expect(plateWords()).toBe('Haiku 5.5 · High');
+    await click('[data-chip="model"]');
+    // Off, but not as plainly off either: its switch holds a dot, and it still acts.
+    expect([ultracodeRow().getAttribute('aria-checked'), switchMark()]).toEqual(['false', 'held']);
+    expect(ultracodeRow().getAttribute('aria-disabled')).not.toBe('true');
+    expect(ultracodeRow().hasAttribute('data-why')).toBe(false);
+    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('effort.ultracode.held'));
+    await click(ultracodeRow());
+    expect(calls.ultracode).toHaveBeenCalledWith(false);
+  });
+
+  it('waits while a pick goes, and spins while its own goes', async () => {
+    const { calls, props } = mount({ waiting: true });
+    await click('[data-chip="model"]');
+    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('effort.wait'));
+    await click(ultracodeRow());
+    expect(calls.ultracode).not.toHaveBeenCalled();
+    props.ultracodePending = true;
+    await settle();
+    expect(ultracodeRow().getAttribute('aria-busy')).toBe('true');
+    expect(ultracodeRow().hasAttribute('data-why')).toBe(false);
+  });
+
+  it('is reached from the effort with Down, and Up goes back to the current level', async () => {
+    mount();
+    one('[data-chip="model"]').focus();
+    await press('Enter');
+    await press('End');
+    expect(focused()).toContain('Ultracode');
+    await press('ArrowUp');
+    expect(focused()).toBe('Medium');
+    await press('ArrowRight');
+    await press('ArrowDown');
+    expect(focused()).toContain('Ultracode');
   });
 });

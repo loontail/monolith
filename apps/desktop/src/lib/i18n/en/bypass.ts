@@ -9,7 +9,7 @@ export const bypass = area(['bypass.'], {
   'bypass.off.policy': 'Set by your organization',
   'bypass.off.newChat': 'Turn it on in the chat, once it has started',
 
-  'bypass.planHint': 'Plans first. With Bypass permissions on for this chat, plan mode does not block edits.',
+  'bypass.planHint': 'Plans first; with Bypass on, edits go through',
 
   'bypass.dialog.title': 'Bypass permissions?',
   'bypass.dialog.runs': 'Commands run and files change without asking.',

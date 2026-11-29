@@ -9,7 +9,7 @@
   import { Branch, Cloud, Folder, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
-  import { openPr, openWorktree } from '$lib/git/open';
+  import { openPr, openRef } from '$lib/git/open';
   import { commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -144,23 +144,9 @@
 
   /** What the row is for. */
   function act(row: Row) {
-    switch (row.kind) {
-      case 'local':
-        if (row.branch.current) return;
-        if (row.branch.worktree !== null) {
-          const elsewhere = repo.refs?.worktrees.find((w) => w.branch === row.branch.name);
-          if (elsewhere) openWorktree(projectId, elsewhere);
-        } else repo.switchTo({ kind: 'local', name: row.branch.name });
-        break;
-      case 'remote':
-        repo.switchTo({ kind: 'remote', remote: row.remote, name: row.branch.name });
-        break;
-      case 'worktree':
-        openWorktree(projectId, row.worktree);
-        break;
-      default:
-        press(row);
-    }
+    if (row.kind === 'local' || row.kind === 'remote' || row.kind === 'worktree')
+      openRef(projectId, repo, row);
+    else press(row);
   }
 
   function remove(row: Row) {

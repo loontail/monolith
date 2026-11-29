@@ -20,8 +20,9 @@
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
+  import { openRef } from '$lib/git/open';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
-  import { keyOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
+  import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
@@ -29,6 +30,7 @@
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
   import RefMenu from './RefMenu.svelte';
+  import TipMenu from './TipMenu.svelte';
   import WorkMenu from './WorkMenu.svelte';
 
   let { projectId, repo, visible }: { projectId: string; repo: RepoState; visible: boolean } = $props();
@@ -227,6 +229,12 @@
       ?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** A pill's double click: a branch is checked out, a worktree's branch goes to its worktree. */
+  function open(tip: Tip) {
+    const row = rowOfTip(tip, repo.refs);
+    if (row) openRef(projectId, repo, row);
+  }
+
   function go(row: number) {
     if (total === 0) return;
     const next = Math.max(0, Math.min(total - 1, row));
@@ -344,9 +352,14 @@
 
   // ---- The menus ----
 
-  let menu = $state.raw<{ id: string } | { ids: readonly string[] } | { stash: StashRef } | 'work' | null>(
-    null,
-  );
+  let menu = $state.raw<
+    | { id: string }
+    | { ids: readonly string[] }
+    | { stash: StashRef }
+    | { tip: Tip; at: string }
+    | 'work'
+    | null
+  >(null);
   function oncontextmenucapture(event: MouseEvent) {
     const on = event.target instanceof Element ? event.target : null;
     const key =
@@ -359,13 +372,18 @@
       event.stopPropagation();
       return;
     }
-    // One of several that are selected: the menu is of all of them, and they stay selected.
+    // A pill: the menu of its name.
+    const full = on?.closest<HTMLElement>('[data-git-ref]')?.dataset.gitRef;
+    const tip = full === undefined ? undefined : tips.get(key)?.find((t) => t.full === full);
+    const named = tip && rowOfTip(tip, repo.refs) ? { tip, at: key } : null;
+    // One of several that are selected: the menu is of all of them (a pill's of its name), and they
+    // stay selected.
     if (several.has(key)) {
-      menu = { ids: pickedOf(repo.selection) };
+      menu = named ?? { ids: pickedOf(repo.selection) };
       return;
     }
     const stash = key === 'work' ? undefined : graph.commits[graph.indexOf(key)]?.stash;
-    menu = key === 'work' ? 'work' : stash ? { stash } : { id: key };
+    menu = key === 'work' ? 'work' : stash ? { stash } : (named ?? { id: key });
     select(key === 'work' ? 0 : graph.indexOf(key) + lead);
   }
 </script>
@@ -451,6 +469,8 @@
                     {dirty}
                     onclick={(event) => select(row, event)}
                     onpill={pill}
+                    onopen={open}
+                    worktrees={repo.refs?.worktrees}
                   />
                 {/if}
               {/each}
@@ -468,6 +488,8 @@
           {repo}
           row={{ kind: 'stash', key: stashKey(menu.stash.oid), label: menu.stash.message, stash: menu.stash }}
         />
+      {:else if menu && 'tip' in menu}
+        <TipMenu {projectId} {repo} tip={menu.tip} at={menu.at} />
       {:else if menu && 'ids' in menu}
         <CommitsMenu {repo} ids={menu.ids} />
       {:else if menu}

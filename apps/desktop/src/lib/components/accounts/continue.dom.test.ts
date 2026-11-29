@@ -61,12 +61,24 @@ describe('the account menu of a chat', () => {
       '5 hours',
       'Week',
     ]);
-    // A short time to see, the whole of it to hear.
+    // A few words to see, the whole sentence to hear and in the tooltip; amber where it is reached.
     expect(text($('[data-account-limits]'))).toMatch(
-      /^5 hours 100% 21:00 Resets at 21:00, in .+Week 34% \w{3} Resets on \w+ at 09:00$/u,
+      /^5 hours 100% until 21:00 Resets at 21:00, in .+Week 34% resets Sat Resets on Saturday at 09:00$/u,
     );
-    // No other account's figures, and it is no row again.
+    const resets = all('[data-account-limits] [data-limit-resets]');
+    expect(
+      resets.map((r) => [r.getAttribute('data-limit-resets'), r.classList.contains('text-attention')]),
+    ).toEqual([
+      ['until', true],
+      ['resets', false],
+    ]);
+    expect(resets[1]?.getAttribute('data-tip')).toBe('Resets on Saturday at 09:00');
+    expect(text($('[data-account-limits-foot]'))).toBe('Used of each limit · updated 4 min ago');
+    // No other account's figures, and it is no row again; another's word names its window.
     expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);
+    expect(row('Claude Personal').querySelector('[data-account-word="low"]')?.textContent?.trim()).toBe(
+      'Week: 9% left',
+    );
     const picks = all('[data-overlay="menu"] [role="menuitemradio"]');
     expect(
       picks.map((r) => accounts.live.find((v) => r.textContent?.includes(v.profile.label))?.profile.id),
@@ -78,6 +90,23 @@ describe('the account menu of a chat', () => {
     await click(row('Claude Personal'));
     await until(() => continuing.asked !== null);
     expect(app.chat(CHAT.limit)?.session.profileId).toBe(ACCOUNT.W);
+  });
+
+  it('shows its models’ windows in the card, as the stream reports them', async () => {
+    await world(',acc-limits-model');
+    await openChip(CHAT.limit);
+    expect(all('[data-account-limits] [role="meter"]').map((m) => m.getAttribute('aria-label'))).toEqual([
+      '5 hours',
+      'Week',
+      'Week, Fable',
+    ]);
+    expect(text($('[data-account-limits]'))).toMatch(
+      /Week, Fable 12% resets Sat Resets on Saturday at 09:00$/u,
+    );
+    // A model's window makes no word on another account's row.
+    expect(row('Claude Personal').querySelector('[data-account-word]')?.textContent?.trim()).toBe(
+      'Week: 9% left',
+    );
   });
 
   it('leads from the card to the account’s page in Settings', async () => {

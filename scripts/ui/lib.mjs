@@ -222,6 +222,13 @@ export const pickChip = async (page, name, item) => {
     await pause(page, 300);
   }
 };
+/** Ultracode on or off: its switch under the effort, in the menu of the model plate (in `within`). */
+export const toggleUltracode = async (page, within = '') => {
+  await page.locator(`${within} [data-chip="model"]`.trim()).click();
+  await pause(page);
+  await page.getByRole('menuitemcheckbox', { name: /^Ultracode/u }).click();
+  await pause(page, 300);
+};
 export const openModeMenu = async (page) => {
   await pause(page, 500);
   await page.getByRole('button', { name: /^Permission mode:/ }).click();

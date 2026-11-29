@@ -20,6 +20,7 @@ import { editor } from './editor';
 import { extensions } from './extensions';
 import { files } from './files';
 import { git } from './git';
+import { gitRefs } from './gitRefs';
 import { gitProfiles } from './gitProfiles';
 import { home } from './home';
 import { inbox } from './inbox';
@@ -73,6 +74,7 @@ export const EN_AREAS = {
   permissions,
   lifetime,
   git,
+  gitRefs,
   files,
   viewers,
   browser,

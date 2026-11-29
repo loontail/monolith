@@ -27,12 +27,15 @@ const LINK = {
 // A pill.
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
-  'the account menu': { at: '[data-overlay="menu"]', w: 320, radius: 12, pad: '6px' },
-  'the card of its own account': { at: '[data-account-card]', w: 306, radius: 8, pad: '12px 10px 12px 12px' },
+  // The chosen design (item 22, A): 20 px wider than before, for a label column of 76 px.
+  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 8, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
+  'a window’s name': { at: '[data-account-limits] > span:first-child', w: 76 },
+  'a window’s bar': { at: '[data-account-limits] [role="meter"]', h: 5 },
   // The chosen design (item 32, B) draws it as a plain menu row: 6 px above and below its 22 px
   // avatar, on one line.
-  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 306, h: 34, radius: 6 },
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 326, h: 34, radius: 6 },
 };
 const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
 
@@ -128,6 +131,50 @@ const handOff = async (page) => {
   await pause(page, 700);
 };
 
+// ---- The card's limits in words (item 22, A) ----
+
+/**
+ * The chip's menu, and what its card and its rows say of the limits: `windows` the names in order,
+ * `resets` a pattern per window for its reset words, `word` another account's word at its row's end.
+ */
+const cardWords =
+  ({ windows, resets, word }) =>
+  async (page) => {
+    await openChip(page);
+    await expectThat(
+      page,
+      'the card names each window, whole, and says when it resets in words',
+      ({ windows, resets }) => {
+        const grid = document.querySelector('[data-account-limits]');
+        const names = [...(grid?.querySelectorAll('[role="meter"]') ?? [])].map((m) => m.getAttribute('aria-label'));
+        const said = [...(grid?.querySelectorAll('[data-limit-resets] > [aria-hidden="true"]') ?? [])].map(
+          (r) => r.textContent?.trim() ?? '',
+        );
+        if (names.join('|') !== windows.join('|')) return `the windows are ${names.join(' | ')}`;
+        if (said.some((s, i) => !new RegExp(resets[i] ?? '^$', 'u').test(s))) return `the resets say ${said.join(' | ')}`;
+        // The column is wide enough for every name.
+        const cut = [...(grid?.children ?? [])].filter((c, i) => i % 4 === 0 && c.scrollWidth > c.clientWidth);
+        return cut.length === 0 || `cut: ${cut.map((c) => c.textContent).join(', ')}`;
+      },
+      { windows, resets: resets.map((r) => r.source) },
+    );
+    await expectThat(page, 'the foot says what the figures are and when they came', () =>
+      /^Used of each limit · updated (just now|\d+ min ago)$/u.test(
+        document.querySelector('[data-account-limits-foot]')?.textContent?.trim() ?? '',
+      ) || `it says ${document.querySelector('[data-account-limits-foot]')?.textContent}`,
+    );
+    await expectThat(
+      page,
+      'another account’s row names its window, or its limit',
+      (word) => {
+        const rows = [...document.querySelectorAll('[data-overlay="menu"] [role="menuitemradio"]')];
+        const said = rows.map((r) => r.querySelector('[data-account-word]')?.textContent?.trim() ?? '');
+        return said.some((s) => new RegExp(word, 'u').test(s)) || `the rows say ${said.join(' | ')}`;
+      },
+      word.source,
+    );
+  };
+
 export const scenes = {
   // ---- The reference ----
   ...ref('sai', {
@@ -142,6 +189,44 @@ export const scenes = {
   }),
   ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
   ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
+  // The card's limits in words (item 22, A), in Black and in Fog. Claude Work at its five hours'
+  // limit: until when, in amber; Claude Personal's row names its week.
+  ...moves(
+    'acc-limit',
+    LIMITED,
+    cardWords({
+      windows: ['5 hours', 'Week'],
+      resets: [/^until \d\d:\d\d$/u, /^resets \w{3}$/u],
+      word: /^Week: 9% left$/u,
+    }),
+  ),
+  // Claude Personal near its weekly limit, while the chat answers: its week's bar is amber, its
+  // words are not; Claude Work's row says its limit.
+  ...moves(
+    'acc-near',
+    'ref,open:working,tabs:git=atlas+chat',
+    cardWords({
+      windows: ['5 hours', 'Week'],
+      resets: [/^resets \d\d:\d\d$/u, /^resets \w{3}$/u],
+      word: /^Limit until /u,
+    }),
+  ),
+  // The stream's Fable week (2.1.331's third window) stands beside the account's own; the whole
+  // sentence of its reset is its tooltip.
+  ...moves('acc-model', `${LIMITED},acc-limits-model`, async (page) => {
+    await cardWords({
+      windows: ['5 hours', 'Week', 'Week, Fable'],
+      resets: [/^until \d\d:\d\d$/u, /^resets \w{3}$/u, /^resets \w{3}$/u],
+      word: /^Week: 9% left$/u,
+    })(page);
+    await page.locator('[data-account-limits] [data-limit-resets]').last().hover();
+    await page.getByRole('tooltip').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the tooltip says the whole reset', () =>
+      /^Resets on \w+ at \d\d:\d\d$/u.test(document.querySelector('[role="tooltip"]')?.textContent?.trim() ?? '') ||
+      `it says ${document.querySelector('[role="tooltip"]')?.textContent}`,
+    );
+  }),
   ...ref('cont', {
     run: async (page) => {
       await openContinue(page);

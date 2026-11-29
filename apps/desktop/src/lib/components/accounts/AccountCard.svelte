@@ -1,12 +1,14 @@
 <script lang="ts">
   // The chat's own account at the head of its menu: who answers, its plan and e-mail where they are
-  // known, and how much of its own limits is used, with when each resets. Only this account's figures
-  // stand here; the other accounts' rows say a word at most, so the menu never compares what is left
-  // (hard constraint 5). Choosing the card opens the account's page in Settings; a removed account
-  // has no page there, and its card only shows.
-  import { cardWindows, LOW } from '$lib/accounts/limits';
+  // known, and how much of its own limits and its models' is used, each window by its name, with
+  // when it resets in words ("until 21:00" while it is reached, "resets Sat"; the whole sentence is
+  // its tooltip), and when the figures came. Only this account's figures stand here; the other
+  // accounts' rows say a word at most, so the menu never compares what is left (hard constraint 5).
+  // Choosing the card opens the account's page in Settings; a removed account has no page there,
+  // and its card only shows.
+  import { cardFoot, cardWindows, LOW } from '$lib/accounts/limits';
   import { conditionOf } from '$lib/accounts/state.svelte';
-  import { fullText, Menu, ProgressBar, Spinner, type MenuCardLead } from '$lib/components/ui';
+  import { fullText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '$lib/components/ui';
   import { Settings } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -29,6 +31,7 @@
   let about = $derived([view.plan?.label, view.email].filter((part) => part).join(' · '));
   let record = $derived(state === null ? limits.of(view.profile.id) : null);
   let windows = $derived(record ? cardWindows(record, limits.now, t) : []);
+  let foot = $derived(record ? cardFoot(record, limits.now, t) : null);
   let lead = $derived<MenuCardLead>(
     view.removed
       ? {}
@@ -62,13 +65,13 @@
     </span>
   {/snippet}
   {#if windows.length > 0}
-    <!-- Under the words, not the picture: 34 px and the gap of 12. -->
+    <!-- The whole width of the card: a name ("Week, Fable"), its bar, its figure, its reset. -->
     <span
-      class="grid grid-cols-[56px_minmax(0,1fr)_32px_38px] items-center gap-x-2.5 gap-y-1.5 pl-[46px] text-caption"
+      class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-[7px] text-caption tabular-nums"
       data-account-limits
     >
       {#each windows as w (w.id)}
-        <span class="truncate text-muted">{w.label}</span>
+        <span class="truncate text-muted" use:fullText>{w.label}</span>
         <ProgressBar
           value={w.percent ?? 0}
           tone={(w.percent ?? 0) > LOW ? 'attention' : 'muted'}
@@ -76,12 +79,22 @@
           on="selected"
           label={w.label}
         />
-        <span class="text-right tabular-nums">{w.value}</span>
-        <span class="truncate text-faint tabular-nums">
-          <span aria-hidden="true">{w.resets ?? ''}</span>
-          {#if w.resetsText}<span class="sr-only">{w.resetsText}</span>{/if}
-        </span>
+        <span class="text-right font-semibold">{w.value}</span>
+        <!-- A few words to see, the whole sentence to hear and in its tooltip. -->
+        <Tip text={w.resetsText ?? ''}>
+          {#snippet children({ props })}
+            <span
+              {...props}
+              class={['truncate', w.reached ? 'text-attention' : 'text-faint']}
+              data-limit-resets={w.reached ? 'until' : 'resets'}
+            >
+              <span aria-hidden="true">{w.resets ?? ''}</span>
+              {#if w.resetsText}<span class="sr-only">{w.resetsText}</span>{/if}
+            </span>
+          {/snippet}
+        </Tip>
       {/each}
     </span>
+    {#if foot}<span class="text-caption text-faint" data-account-limits-foot>{foot}</span>{/if}
   {/if}
 </Menu.Card>
