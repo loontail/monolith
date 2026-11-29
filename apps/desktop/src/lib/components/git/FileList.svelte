@@ -23,6 +23,8 @@
     ondblclick?: (entry: ChangeEntry) => void;
     /** The label row's button. */
     head?: Snippet;
+    /** Beside the label: its figures. */
+    beside?: Snippet;
     /** The last row: what is not listed. */
     more?: string;
     /** It is the first list of its pane: Tab stops at its first row. */
@@ -42,6 +44,7 @@
     onopen,
     ondblclick,
     head,
+    beside,
     more,
     first = false,
     multiple = false,
@@ -95,7 +98,7 @@
   }
 </script>
 
-<CardList {label} action={head} data-git-files={label}>
+<CardList {label} {beside} action={head} data-git-files={label}>
   {#if capped}
     <!-- Eight rows and a half: the cut one says there are more. -->
     <div class="max-h-[331px] overflow-y-auto" data-git-scroll data-git-capped>{@render rows()}</div>

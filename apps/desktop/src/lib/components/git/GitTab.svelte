@@ -16,7 +16,7 @@
   import GitToolbar from './GitToolbar.svelte';
   import GraphView from './GraphView.svelte';
   import NewBranchPopover from './NewBranchPopover.svelte';
-  import OpStrip from './OpStrip.svelte';
+  import OpStatus from './OpStatus.svelte';
   import RefsColumn from './RefsColumn.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
@@ -138,7 +138,6 @@
 >
   {#if repo}
     <GitToolbar {projectId} {repo} />
-    <OpStrip {projectId} {repo} look="strip" />
     <div class="flex min-h-0 flex-1 @max-[560px]/content:flex-col">
       <RefsColumn {projectId} {repo} />
       <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
@@ -156,11 +155,15 @@
           data-git-edge="refs"
         />
       </div>
-      {#if repo.centre}
-        <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
-      {:else}
-        <GraphView bind:this={graph} {projectId} {repo} {visible} />
-      {/if}
+      <!-- The graph or a file in its place, and in its corner the card of what runs or ran. -->
+      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {#if repo.centre}
+          <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
+        {:else}
+          <GraphView bind:this={graph} {projectId} {repo} {visible} />
+        {/if}
+        <OpStatus {projectId} {repo} look="card" />
+      </div>
       <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
         <ResizeHandle
           axis="x"

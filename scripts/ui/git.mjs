@@ -345,6 +345,43 @@ export const scenes = {
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
+  // What runs is a card in the graph's corner (9 C): its phase as git prints it, its figure and bar,
+  // and Cancel at its corner. Nothing above the graph moves.
+  'git-push-running': tab('git-running', async (page) => {
+    const head = () => page.locator('[data-measure="git-graph-head"]').boundingBox();
+    const before = await head();
+    await tool(page, 'push').click();
+    const card = page.locator('[data-git-card] [data-git-strip="running"]');
+    await card.waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    same('the graph stays', (await head())?.y, before?.y);
+    same('what it says', (await card.innerText()).split('\n'), [
+      'Pushing to origin/main',
+      'Resolving deltas',
+      '87%',
+    ]);
+    same('its bar', await card.getByRole('progressbar').getAttribute('aria-valuenow'), '87');
+    same('its corner', await card.getByRole('button', { name: 'Cancel' }).count(), 1);
+    same('the strip is gone', await page.locator('[data-git-tab] > [data-git-strip]').count(), 0);
+  }),
+  // A failure stays with what can be done about it until it is closed.
+  'git-push-failed': tab('git-error:behind', async (page) => {
+    await tool(page, 'push').click();
+    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    await card.waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    same('it is told', await card.getAttribute('role'), 'alert');
+    same('its line', (await card.innerText()).split('\n')[0], 'Pushing to origin/main failed');
+    for (const name of ['Close', 'Pull', 'Show output'])
+      same(name, await card.getByRole('button', { name, exact: true }).count(), 1);
+  }),
+  // A push that took its time and went well says so for a moment.
+  'git-push-done': tab('git-slow', async (page) => {
+    await tool(page, 'push').click();
+    await page.locator('[data-git-card] [data-git-strip="running"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-git-card] [data-git-strip="done"]').waitFor({ timeout: 5000 });
+    await pause(page, 200);
+  }),
   'git-running-panel': panel('git-running,git-behind', async (page) => {
     await page.locator('[data-git-panel-tool="pull"]').click();
     await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
@@ -897,6 +934,55 @@ export const scenes = {
     await page.locator('[data-git-column] [data-git-several]').waitFor();
     await menuOf(page, row(page, 3));
     same('what applies to both', await page.getByRole('menuitem', { name: 'Squash 2 commits…' }).count(), 1);
+  }),
+  // A commit of three people over many folders (13 A): the names at it under its message, one line
+  // of co-authors, its files as a list with their folders, or as their tree (kept).
+  ...Object.fromEntries(
+    ['list', 'tree'].map((shape) => [
+      `git-commit-${shape}`,
+      tab('', async (page) => {
+        await page.locator('[data-git-rows] [data-git-row]', { hasText: 'Portability audit and plan' }).click();
+        const pane = page.locator('[data-git-column] [data-git-details]');
+        await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
+        const words = async (at) => (await pane.locator(at).textContent())?.replace(/\s+/gu, ' ').trim();
+        same('who with', await words('[data-git-co-authors]'), 'Co-authors Lee Park, Sam Reed');
+        same('the names at it', await pane.locator('[data-git-details-refs] [data-git-ref]').count(), 1);
+        await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
+        await pause(page, 300);
+        same('the shape', await pane.locator('[data-git-tree]').count(), shape === 'tree' ? 1 : 0);
+        if (shape === 'tree') {
+          const tree = pane.locator('[data-git-tree]');
+          same(
+            'the folders',
+            await tree.locator('[data-tree-folder]').evaluateAll((all) => all.map((el) => el.textContent?.trim())),
+            ['apps/desktop/src-tauri/src/platform', 'crates', 'adapter/src', 'pty/src', 'docs/portability', 'scripts'],
+          );
+          // The keys go down the rows; Left folds the folder of the row.
+          await tree.focus();
+          await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft');
+          same('folded', await tree.locator('[data-tree-folder="crates"]').getAttribute('aria-expanded'), 'false');
+          await press(page, 'ArrowRight');
+        }
+        await page.locator('[data-measure="git-graph-head"]').hover({ position: { x: 300, y: 16 } });
+        await pause(page, 300);
+      }),
+    ]),
+  ),
+  // Several commits of one branch: how many, on what, by whom, when; their files together.
+  'git-several-files': tab('', async (page) => {
+    const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
+    await pick('Stage by hunk in the Git panel').click();
+    await pause(page, 200);
+    await pick('Commit box keeps the draft').click({ modifiers: ['Control'] });
+    const pane = page.locator('[data-git-column] [data-git-several]');
+    await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
+    same('the facts', (await pane.locator('[data-git-several-facts]').innerText()).split('·')[0]?.trim(), 'on task/git-hunks');
+    const hint = await pane.locator('[data-git-several-menu]').innerText();
+    await menuOf(page, pick('Commit box keeps the draft'));
+    const items = await page.locator('[role="menu"] [role="menuitem"]').allInnerTexts();
+    same('the menu it names', hint, `Right-click a selected row: ${items.map((i) => i.trim()).join(', ')}.`);
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
   }),
   // Squash: their messages, oldest first, to change.
   'git-dialog-squash': tab('', async (page) => {

@@ -1,5 +1,6 @@
 // What the Git views keep in the webview's storage: the repository
-// picked in each project, the commit messages that were not used yet, and whether diffs show split.
+// picked in each project, the commit messages that were not used yet, whether diffs show split and
+// whether the files of a commit show as a tree.
 // One record, written 300 ms after the last change; the entries that were used last are kept.
 
 export const GIT_KEY = 'monolith.git.v1';
@@ -28,6 +29,7 @@ export class GitStorage {
   readonly #picked: Map<string, string>;
   readonly #drafts: Map<string, string>;
   #split: boolean;
+  #tree: boolean;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(store: Store | null = GitStorage.#own()) {
@@ -36,6 +38,7 @@ export class GitStorage {
     this.#picked = texts(record.picked);
     this.#drafts = texts(record.drafts);
     this.#split = record.split === true;
+    this.#tree = record.tree === true;
   }
 
   static #own(): Store | null {
@@ -86,6 +89,16 @@ export class GitStorage {
     this.#save();
   }
 
+  /** The files of a commit, a stash or several show as a tree of their folders, not as a list. */
+  tree(): boolean {
+    return this.#tree;
+  }
+
+  setTree(on: boolean): void {
+    this.#tree = on;
+    this.#save();
+  }
+
   #save(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.flush(), SAVE_MS);
@@ -101,6 +114,7 @@ export class GitStorage {
       picked: Object.fromEntries(this.#picked),
       drafts: Object.fromEntries(this.#drafts),
       split: this.#split,
+      tree: this.#tree,
     };
     try {
       this.#store?.setItem(GIT_KEY, JSON.stringify(record));

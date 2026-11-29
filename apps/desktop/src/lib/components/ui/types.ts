@@ -193,6 +193,8 @@ export interface SegmentedProps<V extends string> extends Root {
   disabled?: boolean;
   /** `sm`: as high as a row of pills beside it. */
   size?: 'md' | 'sm';
+  /** Only the choices' icons, at the head of a card (List or Tree); each label is its name and tooltip. */
+  icons?: boolean;
   onchange?: (value: V) => void;
 }
 
@@ -1017,6 +1019,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Beside the label, quieter: what it holds in figures ("6 · +114 −10"). */
+  beside?: Snippet;
   /** Under the label: a line about all of it. */
   note?: Snippet;
   /** The label folds the card away. */
@@ -1213,7 +1217,9 @@ export interface TreeRowProps extends Plain {
   kind: 'folder' | 'file';
   open?: boolean;
   name: string;
-  status?: 'M' | 'A' | 'D' | 'R' | '!' | null;
+  status?: FileStatus | null;
+  /** The name in the row's own colour: in a list of changes the letter alone says what changed. */
+  plain?: boolean;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;
@@ -1338,6 +1344,31 @@ export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'>
   /** 0 to 1: a hairline at the bottom. */
   progress?: number | null;
   actions: Snippet<[Gate]>;
+}
+
+export interface StatusCardProps extends Plain {
+  /** Its mark; without one it runs, and a spinner stands there. */
+  icon?: IconComponent;
+  tone?: Tone;
+  role?: 'status' | 'alert';
+  /** What it is about, in one line. */
+  title: string;
+  /** Quieter words under the title. */
+  children?: Snippet;
+  /** At the end of the quieter line: how far it is ("87%"). */
+  figure?: string;
+  /** 0 to 100: a bar under the words; null: none. */
+  progress?: number | null;
+  /** The bar's name for a screen reader. */
+  progressLabel?: string;
+  /** Small buttons under the words. */
+  actions?: Snippet;
+  /** The mark at its corner: it closes the card, or stops what runs (`closeLabel`). */
+  onclose?: () => void;
+  /** Its name and tooltip; "Close" when not given. */
+  closeLabel?: string;
+  /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
+  closeOff?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {

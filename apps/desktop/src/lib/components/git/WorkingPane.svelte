@@ -24,7 +24,7 @@
   import CommitBlock from './CommitBlock.svelte';
   import FileList from './FileList.svelte';
   import FileMenu from './FileMenu.svelte';
-  import OpStrip from './OpStrip.svelte';
+  import OpStatus from './OpStatus.svelte';
 
   interface Props {
     projectId: string;
@@ -301,7 +301,7 @@
 </script>
 
 <PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane">
-  {#if where === 'panel'}<OpStrip {projectId} {repo} look="notice" />{/if}
+  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
   {#if repo.detail === null && repo.error}
     <ErrorState
       scale="row"

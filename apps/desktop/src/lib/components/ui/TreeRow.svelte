@@ -3,8 +3,11 @@
 
   const NAME: Readonly<Record<NonNullable<TreeRowProps['status']>, string>> = {
     M: 'text-attention',
+    T: 'text-attention',
     R: 'text-attention',
+    C: 'text-attention',
     A: 'text-ok',
+    '?': 'text-ok',
     D: 'text-error',
     '!': 'text-error',
   };
@@ -27,6 +30,7 @@
     open = false,
     name,
     status = null,
+    plain = false,
     selected = false,
     focused = false,
     ignored = false,
@@ -44,7 +48,9 @@
   let folder = $derived(kind === 'folder');
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
   let Icon = $derived(icon);
-  let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav');
+  let color = $derived(
+    status && !plain ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav',
+  );
   let marks = $derived(ignored ? 'text-faint' : 'text-nav');
 </script>
 
@@ -83,7 +89,10 @@
       <span class="mx-0.5 size-2 shrink-0 rounded-full bg-fg" role="img" aria-label={t('ui.unsaved')}></span>
     {:else if status && folder}
       <span
-        class={cn('mx-0.5 size-2 shrink-0 rounded-full', status === 'A' ? 'dot-ok' : 'dot-attention')}
+        class={cn(
+          'mx-0.5 size-2 shrink-0 rounded-full',
+          status === 'A' || status === '?' ? 'dot-ok' : 'dot-attention',
+        )}
         role="img"
         aria-label={t('ui.status.inside')}
       ></span>

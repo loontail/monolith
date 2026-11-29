@@ -37,6 +37,7 @@ const TITLED = new Set([
   'KidRow',
   'LoadingState',
   'Popover.Head',
+  'StatusCard',
   'Window',
 ]);
 /** Those that have no look of their own. */
