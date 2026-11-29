@@ -13,7 +13,6 @@ export const shell = area(['shell.'], {
   'shell.tab.untitled': 'Untitled',
   'shell.tab.untitledMore': 'Untitled {n}',
   'shell.tab.plan': 'Plan',
-  'shell.tab.tip': '{title}, {project}',
   'shell.tab.docGone': 'This chat is gone.',
   'shell.tab.list': 'Open tabs',
   'shell.tab.all': 'All tabs',

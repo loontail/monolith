@@ -429,8 +429,8 @@ export interface AccountAvatarProps extends Root {
   label?: string;
 }
 
-/** What the ring around an avatar says: a chat's status (`TILE_STATUS`), a draft's dashes, or nothing. */
-export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'failed' | 'draft';
+/** What the ring around an avatar says: a chat's status (`TILE_STATUS`), or nothing. */
+export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'failed';
 
 export interface AvatarRingProps extends Root {
   state?: AvatarRingState;

@@ -1,10 +1,10 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-import { app, layout, sessions, ui } from '$lib/stores';
+import { app, layout, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
@@ -63,11 +63,10 @@ describe('the strip', () => {
   it('has the head first, a line, then the project’s documents, which scroll', async () => {
     expect(tab('chat').nextElementSibling?.hasAttribute('data-tab-divider')).toBe(true);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // Every tab is a pill of one weight, the head and the documents alike.
-    for (const id of ['chat', 'git:p1', A]) {
-      expect(tab(id).dataset.measure).toBe('tab');
-      expect(tab(id).classList).toContain('font-medium');
-    }
+    // Every tab is a pill of one weight, the head and the documents alike; the head is a square.
+    expect(['chat', 'git:p1', A].map((id) => tab(id).dataset.measure)).toEqual(['tab-head', 'tab', 'tab']);
+    for (const id of ['chat', 'git:p1', A]) expect(tab(id).classList).toContain('font-medium');
+    expect(tab('chat').classList).toContain('w-[34px]');
     expect(tab('chat').classList).toContain('bg-selected');
     expect(tab(A).classList).toContain('hover:bg-hover');
     layout.forceClose(['git:p1', A]);
@@ -80,17 +79,21 @@ describe('the strip', () => {
 describe('a tab', () => {
   it('stands in its order, named with what its mark says', async () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
-    expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime');
-    expect(tab('chat').dataset.tip).toBe('Map the runtime, atlas');
     expect(tab('git:p1').getAttribute('aria-label')).toBe('Git: atlas');
     expect(tab(A).dataset.tip).toBe('C:\\src\\p1\\a\\lib.rs');
-    // The head shows the chat's account; idle, without a ring.
+    expect(tab(A).getAttribute('aria-description')).toBe('C:\\src\\p1\\a\\lib.rs');
+    // The head is the chat's account and no name, which its tooltip is; idle, without a ring.
     expect(tab('chat').dataset.tabHead).toBe('true');
+    expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime');
+    expect([tab('chat').dataset.tip, tab('chat').dataset.tipNote]).toEqual(['Map the runtime', undefined]);
+    expect(tab('chat').hasAttribute('aria-description')).toBe(false);
+    expect(tab('chat').querySelector('[data-tab-name]')).toBeNull();
     expect(tab('chat').querySelector('[data-tab-avatar="work1234"]')?.getAttribute('data-ring')).toBe('none');
     expect(tab(A).dataset.tabHead).toBeUndefined();
     app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { openInteractions: 1 })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, Needs you');
+    expect([tab('chat').dataset.tip, tab('chat').dataset.tipNote]).toEqual(['Map the runtime', 'Needs you']);
     expect(tab('chat').dataset.tabMark).toBe('needsYou');
     expect(tab('chat').querySelector('[data-ring="needsYou"]')).not.toBeNull();
     app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
@@ -105,6 +108,7 @@ describe('a tab', () => {
     expect(tab('chat').dataset.tabMark).toBe('result');
     expect(tab('chat').querySelector('[data-tab-avatar]')?.getAttribute('data-ring')).toBe('needsYou');
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, New result');
+    expect(tab('chat').dataset.tipNote).toBe('New result');
   });
 
   it('is activated by a click, and kept by a double click', async () => {
@@ -120,35 +124,13 @@ describe('a tab', () => {
     expect(tab(b).querySelector('.italic')).toBeNull();
   });
 
-  it('of the chat renames it in place: a double click or F2, and its keys are the field’s', async () => {
-    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
-    const field = () => tab('chat').querySelector<HTMLInputElement>('[data-chat-title-field]');
+  it('of the chat has no title to rename: F2 is left to the chat’s header', async () => {
     tab('chat').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
-    expect([field()?.value, document.activeElement, field()?.selectionStart]).toEqual([
-      'Map the runtime',
-      field(),
-      15,
-    ]);
-    // The strip does not move on them, nor does Space or Delete do what they do on a tab.
-    for (const key of ['ArrowRight', ' ', 'Delete', 'End']) await press(key);
-    expect([document.activeElement, ids()]).toEqual([field(), ['chat', 'git:p1', A]]);
-    (field() as HTMLInputElement).value = 'Map the session runtime';
-    field()?.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    await press('Enter');
-    expect(renamed).toHaveBeenCalledWith('c1', 'Map the session runtime');
-    expect([field(), focused()]).toEqual([null, 'chat']);
-    // F2 on the tab; the chat's header does not take it too; Esc keeps the title.
-    const f2 = await press('F2');
-    expect(f2.defaultPrevented).toBe(true);
-    expect(field()?.value).toBe('Map the runtime');
-    await press('Escape');
-    expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
-    // A document's tab has no title to rename: its double click keeps it.
-    tab('git:p1').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await settle();
     expect(document.querySelector('[data-chat-title-field]')).toBeNull();
-    renamed.mockRestore();
+    tab('chat').focus();
+    const f2 = await press('F2');
+    expect([f2.defaultPrevented, focused()]).toEqual([false, 'chat']);
   });
 
   it('closes by its mark, which the chat’s tab does not have', async () => {
@@ -332,15 +314,25 @@ describe('the temporary tab', () => {
     layout.showNew();
     await settle();
     expect(ids()).toEqual(['new', 'git:p1', A]);
+    // Its pen and the close mark's room, also behind a document: it has no name to end before it.
+    expect(tab('new').dataset.measure).toBe('tab-head');
+    expect([tab('new').getAttribute('aria-label'), tab('new').dataset.tip]).toEqual(['New chat', 'New chat']);
+    expect(tab('new').querySelector('svg.lucide-square-pen')).not.toBeNull();
+    expect(tab('new').querySelector('[data-tab-avatar]')).toBeNull();
+    layout.activate(A);
+    await settle();
+    expect(tab('new').classList).toContain('pr-[29px]');
+    expect(tab('new').querySelector('[data-tab-close]')?.classList).not.toContain('hidden');
     await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });
 
-  it('is the first one while no chat is open, without a close mark', async () => {
+  it('is the first one while no chat is open, a square without a close mark', async () => {
     layout.dropChat('c1');
     await settle();
     expect(ids()[0]).toBe('new');
     expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
+    expect(tab('new').classList).toContain('w-[34px]');
   });
 });
 

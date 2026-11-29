@@ -87,7 +87,6 @@ export const PRIMITIVE_SIZES = {
   'avatar-ring-working': { w: 24, h: 24 },
   'avatar-ring-needsYou': { w: 24, h: 24 },
   'avatar-ring-failed': { w: 24, h: 24 },
-  'avatar-ring-draft': { w: 24, h: 24 },
   // A tab: a half circle at the top (15 % of the side at the foot).
   'browser-mark-18': { w: 18, h: 18, radius: 9 },
   'browser-mark-20': { w: 20, h: 20, radius: 10 },
