@@ -226,6 +226,8 @@ export const ROW_SIZES = {
   'notice-narrow': { radius: 8, pad: '10px 10px 10px 14px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
+  'status-card': { radius: 12, pad: '12px 10px 12px 14px' },
+  'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   decision: { radius: 14, pad: '16px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },

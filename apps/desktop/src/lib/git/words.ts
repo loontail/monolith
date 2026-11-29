@@ -12,6 +12,7 @@ import type {
   InProgress,
   PrItemState,
   RemoteView,
+  RepoDetail,
   RootRefusal,
   UndoOff,
   UndoView,
@@ -293,6 +294,115 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
     case 'removeLock':
     case 'allowLongPaths':
       return t('git.run.other');
+  }
+}
+
+/** What the card says of an operation that ran and went well, of the state it began in. */
+export function doneText(op: GitOp, before: RepoDetail | null): string {
+  const upstream = before?.upstream?.name ?? before?.push?.name ?? '';
+  const to = before?.push?.name ?? '';
+  switch (op.op) {
+    case 'stage':
+    case 'stageAll':
+    case 'stageLines':
+      return t('git.done.stage');
+    case 'unstage':
+    case 'unstageAll':
+    case 'unstageLines':
+      return t('git.done.unstage');
+    case 'discard':
+    case 'discardAll':
+    case 'discardLines':
+    case 'restoreFrom':
+      return t('git.done.discard');
+    case 'commit':
+      return t('git.done.commit');
+    case 'fetch':
+      return op.remote ? t('git.done.fetchOf', { remote: op.remote }) : t('git.done.fetch');
+    case 'prune':
+      return t('git.done.prune', { remote: op.remote });
+    case 'pull':
+      return t('git.done.pull', { upstream });
+    case 'push':
+    case 'forcePush': {
+      // What the branch it pushes to did not have went.
+      const n = before?.push?.ahead ?? 0;
+      if (n === 1) return t('git.done.pushOne', { to });
+      return n > 1 ? t('git.done.pushMany', { n, to }) : t('git.done.push', { to });
+    }
+    case 'tagPush':
+      return t('git.done.push', { to: op.remote });
+    case 'publish':
+      return t('git.done.publish');
+    case 'switch':
+      return t('git.done.switch', { to: switchName(op.to) });
+    case 'branchCreate':
+    case 'branchRename':
+    case 'branchForward':
+      return t('git.done.branch');
+    case 'branchDelete':
+    case 'tagDelete':
+    case 'remoteBranchDelete':
+    case 'remoteTagDelete':
+      return t('git.done.delete', { name: op.name });
+    case 'tagCreate':
+      return t('git.done.tag');
+    case 'remoteAdd':
+    case 'remoteAddress':
+    case 'remoteRename':
+    case 'remoteRemove':
+      return t('git.done.remote');
+    case 'merge':
+      return t('git.done.merge', { name: op.name });
+    case 'rebase':
+      return t('git.done.rebase', { onto: op.onto });
+    case 'cherryPick':
+      return t('git.done.cherryPick');
+    case 'revert':
+      return t('git.done.revert');
+    case 'cherryPickMany':
+      return t('git.done.cherryPickMany', { n: op.commits.length });
+    case 'revertMany':
+      return t('git.done.revertMany', { n: op.commits.length });
+    case 'squash':
+      return t('git.done.squash', { n: op.commits.length });
+    case 'reset':
+      return t('git.done.reset');
+    case 'proceed':
+    case 'skip':
+      return t('git.done.continue');
+    case 'abort':
+      return t('git.done.abort');
+    case 'resolve':
+    case 'resolveReset':
+    case 'resolveAll':
+    case 'markResolved':
+      return t('git.done.resolve');
+    case 'stashPush':
+      return t('git.done.stash');
+    case 'stashPop':
+    case 'stashApply':
+    case 'stashBranch':
+      return t('git.done.pop');
+    case 'worktreeLock':
+    case 'worktreeUnlock':
+    case 'worktreeRemove':
+    case 'worktreeForget':
+      return t('git.done.worktree');
+    case 'submoduleUpdate':
+      return t('git.done.submodules');
+    case 'download':
+      return t('git.done.download');
+    case 'undo':
+      return t('git.done.undo');
+    case 'redo':
+      return t('git.done.redo');
+    case 'stashDrop':
+    case 'stashRename':
+    case 'ignore':
+    case 'removeLock':
+    case 'allowLongPaths':
+      return t('git.done.other');
   }
 }
 

@@ -1,16 +1,20 @@
 <script lang="ts">
-  // The files of a commit or a stash: a click shows the diff in place of the graph, a click on the
+  // The files of a commit or a stash, as a list with their folders or as a tree of them (the head's
+  // toggle, kept for every commit): a click shows the diff in place of the graph, a click on the
   // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
-  import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
-  import { Pencil } from '$lib/components/ui/icons';
+  import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
+  import { List, ListTree, Pencil } from '$lib/components/ui/icons';
+  import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
   import { fileTarget, fullPath, notInWorkTree, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
   import { openFile as openTab } from '$lib/workspace/open';
   import { copyText } from '$lib/workspace/external';
+  import ChangeTree from './ChangeTree.svelte';
   import FileList from './FileList.svelte';
 
   interface Props {
@@ -19,12 +23,15 @@
     files: readonly ChangeEntry[];
     truncated: boolean;
     source: (entry: ChangeEntry) => DiffSource;
-    /** The commit a version can be restored from. */
-    commit: string;
+    /** The commit a version can be restored from; null: several, none of whose versions is the one. */
+    commit: string | null;
   }
 
   let { projectId, repo, files, truncated, source, commit }: Props = $props();
   const t = i18n.t;
+
+  let added = $derived(files.reduce((n, e) => n + (e.added ?? 0), 0));
+  let removed = $derived(files.reduce((n, e) => n + (e.removed ?? 0), 0));
 
   let list = $state<HTMLElement>();
   const selected = (e: ChangeEntry) => repo.centre !== null && sameSource(source(e), repo.centre.source);
@@ -33,7 +40,7 @@
    * A click on the file that shows again: the graph comes back. The second click of a double click
    * leaves it be: the double click opens the file.
    */
-  const toggle = (e: ChangeEntry, event: MouseEvent) => {
+  const toggle = (e: ChangeEntry, event: UIEvent) => {
     if (event.detail > 1) return;
     if (selected(e)) repo.centre = null;
     else open(e);
@@ -107,13 +114,43 @@
 
   let menu = $state.raw<ChangeEntry | null>(null);
   function oncontextmenucapture(event: MouseEvent) {
-    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
+    const at = event.target instanceof Element ? event.target : null;
+    // From the keys the tree has the menu of the row they are at.
+    const active = at?.closest('[role="tree"]')?.getAttribute('aria-activedescendant');
+    const row =
+      at?.closest<HTMLElement>('[data-file-row]') ?? (active ? document.getElementById(active) : null);
     menu = files.find((e) => entryKey(e) === row?.dataset.fileRow) ?? null;
     if (menu) return;
     event.preventDefault();
     event.stopPropagation();
   }
 </script>
+
+<!-- How many, and the lines they add and take away. -->
+{#snippet figures()}
+  <span class="tabular-nums" data-git-files-count>
+    {truncated ? t('git.files.countMore', { n: files.length }) : files.length}
+  </span>
+  {#if added || removed}
+    <span aria-hidden="true">·</span>
+    {#if added}<span class="text-ok tabular-nums">+{added}</span>{/if}
+    {#if removed}<span class="text-error tabular-nums">−{removed}</span>{/if}
+  {/if}
+{/snippet}
+
+{#snippet shape()}
+  <Segmented
+    icons
+    label={t('git.files.shape')}
+    value={gitUi.filesTree ? 'tree' : 'list'}
+    items={[
+      { value: 'list', label: t('git.files.list'), icon: List },
+      { value: 'tree', label: t('git.files.tree'), icon: ListTree },
+    ]}
+    onchange={(value) => setFilesTree(value === 'tree')}
+    data-git-files-shape
+  />
+{/snippet}
 
 {#if files.length === 0}
   <CardList label={t('git.details.files')}>
@@ -124,17 +161,32 @@
     <ContextMenu.Trigger>
       {#snippet child({ props })}
         <div {...props} bind:this={list} {oncontextmenucapture} {onkeydown} {onfocusin}>
-          <FileList
-            label={t('git.details.files')}
-            entries={files}
-            {selected}
-            onopen={toggle}
-            edit={editor}
-            ondblclick={edit}
-            more={truncated ? t('git.files.more') : undefined}
-            first
-            capped
-          />
+          {#if gitUi.filesTree}
+            <ChangeTree
+              label={t('git.details.files')}
+              entries={files}
+              {selected}
+              onopen={toggle}
+              ondblclick={edit}
+              beside={figures}
+              head={shape}
+              more={truncated ? t('git.files.more') : undefined}
+            />
+          {:else}
+            <FileList
+              label={t('git.details.files')}
+              entries={files}
+              {selected}
+              onopen={toggle}
+              edit={editor}
+              ondblclick={edit}
+              beside={figures}
+              head={shape}
+              more={truncated ? t('git.files.more') : undefined}
+              first
+              capped
+            />
+          {/if}
         </div>
       {/snippet}
     </ContextMenu.Trigger>
@@ -155,9 +207,14 @@
             {t('git.menu.history')}
           </ContextMenu.Item>
         {/if}
-        <ContextMenu.Item onselect={() => void repo.act({ op: 'restoreFrom', commit, path: entry.path })}>
-          {t('git.menu.restore')}
-        </ContextMenu.Item>
+        {#if commit !== null}
+          {@const at = commit}
+          <ContextMenu.Item
+            onselect={() => void repo.act({ op: 'restoreFrom', commit: at, path: entry.path })}
+          >
+            {t('git.menu.restore')}
+          </ContextMenu.Item>
+        {/if}
         <ContextMenu.Divider />
         <ContextMenu.Item onselect={() => void copyText(fullPath(repo.view, entry.path))}>
           {t('git.menu.copyPath')}

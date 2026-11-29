@@ -37,6 +37,7 @@
     labelTone,
     action,
     hint,
+    beside,
     note,
     fold = false,
     open = $bindable(true),
@@ -80,6 +81,9 @@
         <span {id} class={s.name()} use:fullText>{label}</span>
         {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
       {/if}
+      {#if beside}<span class="flex shrink-0 items-center gap-1 text-label text-muted">
+          {@render beside()}
+        </span>{/if}
       {#if busy}<Spinner />{/if}
       {#if hint || action}
         <span class="min-w-2 flex-1"></span>
