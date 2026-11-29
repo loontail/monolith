@@ -188,14 +188,22 @@ describe('the list', () => {
       chat('other', 'p2', {}, 3000),
     ];
     const list = rows(chats);
-    expect(ids(list)).toEqual([...many(12).map((c) => `chat:${c.session.id}`), 'archived:p1']);
+    expect(ids(list)).toEqual([
+      'label:chats:p1',
+      ...many(12).map((c) => `chat:${c.session.id}`),
+      'archived:p1',
+    ]);
     expect(list.at(-1)).toMatchObject({ kind: 'archived', count: 2, open: false });
     // Open, they stand under it, the most recent first.
     const open = sideRows({ project: ATLAS, chats, pinned: [], mark: () => null, archived: true });
     expect(ids(open).slice(-3)).toEqual(['archived:p1', 'chat:gone', 'chat:older']);
-    expect(ids(rows([chat('gone', 'p1', { archived: true })]))).toEqual(['empty:p1', 'archived:p1']);
+    expect(ids(rows([chat('gone', 'p1', { archived: true })]))).toEqual([
+      'label:chats:p1',
+      'empty:p1',
+      'archived:p1',
+    ]);
     // Without archived chats there is no such row.
-    expect(ids(rows(many(1)))).toEqual(['chat:c1']);
+    expect(ids(rows(many(1)))).toEqual(['label:chats:p1', 'chat:c1']);
   });
 
   it('puts the pinned chats first, in their order, under Pinned, and the others under Chats', () => {
@@ -212,7 +220,7 @@ describe('the list', () => {
   });
 
   it('says first that the folder is gone', () => {
-    expect(ids(rows(many(1), { missing: true }))).toEqual(['missing:p1', 'chat:c1']);
+    expect(ids(rows(many(1), { missing: true }))).toEqual(['missing:p1', 'label:chats:p1', 'chat:c1']);
   });
 
   it('has a second line only for a chat that needs the user or stopped', () => {
@@ -226,11 +234,11 @@ describe('the list', () => {
       ['chat:c4', false],
       ['chat:c5', false],
     ]);
-    expect(list.map(rowHeight)).toEqual([46, 46, 30, 30, 30]);
+    expect(list.map(rowHeight)).toEqual([26, 46, 46, 30, 30, 30]);
   });
 
   it('draws the rows in view and a few around them', () => {
-    const { tops, total } = rowTops(rows(many(400)));
+    const { tops, total } = rowTops(rows(many(400)).filter((r) => r.kind === 'chat'));
     expect(total).toBe(400 * 32 - 2);
     expect(rowsInView(tops, 0, 620)).toEqual([0, 28]);
     expect(rowsInView(tops, 100 * 32, 620)).toEqual([92, 128]);
@@ -238,7 +246,7 @@ describe('the list', () => {
     expect(rowsInView(tops.slice(0, 3), 0, 620)).toEqual([0, 3]);
     expect(rowsInView([], 0, 620)).toEqual([0, 0]);
     // Rows of two heights: the second line moves what comes after it.
-    const two = rowTops(rows(many(3), { marks: { c1: 'needsYou' } }));
+    const two = rowTops(rows(many(3), { marks: { c1: 'needsYou' } }).filter((r) => r.kind === 'chat'));
     expect(two.tops).toEqual([0, 48, 80]);
   });
 });
@@ -511,7 +519,7 @@ describe('the side bar', () => {
     expect(textOf(show())).toContain('No chats yet');
     app.projects = [project('p1', 'atlas', { missing: true })];
     app.sessions = [chat('a', 'p1')];
-    expect(textOf(show())).toContain('Folder not found Chat a');
+    expect(textOf(show())).toContain('Folder not found Chats Chat a');
   });
 
   it('shows names that files and chats gave themselves as plain text', () => {

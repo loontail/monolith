@@ -172,8 +172,8 @@ const byRecent = (a: SessionListItem, b: SessionListItem) => lastActivity(b) - l
 
 /**
  * The rows of a project's list: a missing folder first, then its pinned chats under "Pinned", then
- * the others, the most recent first with each fork right under the chat it continues ("Chats" only
- * where "Pinned" stands above); at the end "Archived N" when some are, and, while it is open, those.
+ * the others under "Chats", the most recent first with each fork right under the chat it continues;
+ * at the end "Archived N" when some are, and, while it is open, those.
  */
 export function sideRows({ project, chats, pinned, mark, archived = false }: ListInput): SideRow[] {
   const own = chatsByProject(chats).get(project.id) ?? [];
@@ -188,7 +188,7 @@ export function sideRows({ project, chats, pinned, mark, archived = false }: Lis
     for (const item of top) rows.push(chat(item, 0, true));
   }
   const rest = own.filter((c) => !topIds.has(c.session.id));
-  if (top.length > 0 && rest.length > 0)
+  if (rest.length > 0 || own.length === 0)
     rows.push({ kind: 'label', id: `label:chats:${project.id}`, label: 'chats' });
   for (const { chat: item, depth } of nestForks(rest)) rows.push(chat(item, depth, false));
   if (own.length === 0) rows.push({ kind: 'empty', id: `empty:${project.id}` });
