@@ -1,8 +1,8 @@
 <script lang="ts">
   // A chat's tile in the side bar: its status (a spinner while it works, an amber dot for news for
-  // the user, a red one when it failed or a limit stopped it, which says until when; the slot keeps
-  // its width at rest, so the titles line up), its title and, at its end, its account, on every
-  // tile. Only a chat that needs the user, or stopped,
+  // the user, a red one when it failed or a limit stopped it, which says until when; at rest there
+  // is none and the title starts where the side bar's icons do), its title and, at its end, its
+  // account, on every tile. Only a chat that needs the user, or stopped,
   // says why on a second line; answering is the chat's own, the line is words only. A fork stands
   // right under the chat it continues, the fork's sign before its title. In the Inbox its project's
   // square stands before the account, and a new result names the project on the second line. Under
@@ -104,7 +104,9 @@
   /** The tile's room and lines, as a button and while it is renamed. */
   let box = $derived(
     cn(
-      'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 pl-1 text-left',
+      'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 text-left',
+      // At rest the title stands where New chat's icon does; a status comes before it.
+      status ? 'pl-1' : 'pl-2.5',
       row.reason ? 'h-[46px] items-start pt-[3px]' : 'h-[30px] items-center',
     ),
   );
@@ -164,11 +166,15 @@
 
 <!-- What the tile draws, as a button and while its title is renamed. -->
 {#snippet inside()}
-  <!-- Where the side bar's icons stand, as wide at rest: the titles start in one column. -->
-  <span class="grid size-6 shrink-0 place-items-center" data-chat-status={status ?? 'none'}>
-    {#if status}<StateMark state={status} label={name} />{/if}
-  </span>
-  <span class="grid min-w-0 flex-1" style:margin-left={lineage > 0 ? `${lineage}px` : undefined}>
+  <!-- Only a status takes room: where the side bar's icons stand. -->
+  {#if status}
+    <span class="grid size-6 shrink-0 place-items-center"><StateMark state={status} label={name} /></span>
+  {/if}
+  <span
+    class="grid min-w-0 flex-1"
+    style:margin-left={lineage > 0 ? `${lineage}px` : undefined}
+    data-chat-status={status ?? 'none'}
+  >
     <span class={cn('flex min-w-0 items-center gap-2', row.reason && 'h-6')}>
       {#if fork}
         <span class="-mr-0.5 grid shrink-0 place-items-center text-faint" aria-hidden="true">
