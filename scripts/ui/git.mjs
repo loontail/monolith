@@ -935,6 +935,55 @@ export const scenes = {
     await menuOf(page, row(page, 3));
     same('what applies to both', await page.getByRole('menuitem', { name: 'Squash 2 commits…' }).count(), 1);
   }),
+  // A commit of three people over many folders (13 A): the names at it under its message, one line
+  // of co-authors, its files as a list with their folders, or as their tree (kept).
+  ...Object.fromEntries(
+    ['list', 'tree'].map((shape) => [
+      `git-commit-${shape}`,
+      tab('', async (page) => {
+        await page.locator('[data-git-rows] [data-git-row]', { hasText: 'Portability audit and plan' }).click();
+        const pane = page.locator('[data-git-column] [data-git-details]');
+        await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
+        const words = async (at) => (await pane.locator(at).textContent())?.replace(/\s+/gu, ' ').trim();
+        same('who with', await words('[data-git-co-authors]'), 'Co-authors Lee Park, Sam Reed');
+        same('the names at it', await pane.locator('[data-git-details-refs] [data-git-ref]').count(), 1);
+        await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
+        await pause(page, 300);
+        same('the shape', await pane.locator('[data-git-tree]').count(), shape === 'tree' ? 1 : 0);
+        if (shape === 'tree') {
+          const tree = pane.locator('[data-git-tree]');
+          same(
+            'the folders',
+            await tree.locator('[data-tree-folder]').evaluateAll((all) => all.map((el) => el.textContent?.trim())),
+            ['apps/desktop/src-tauri/src/platform', 'crates', 'adapter/src', 'pty/src', 'docs/portability', 'scripts'],
+          );
+          // The keys go down the rows; Left folds the folder of the row.
+          await tree.focus();
+          await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft');
+          same('folded', await tree.locator('[data-tree-folder="crates"]').getAttribute('aria-expanded'), 'false');
+          await press(page, 'ArrowRight');
+        }
+        await page.locator('[data-measure="git-graph-head"]').hover({ position: { x: 300, y: 16 } });
+        await pause(page, 300);
+      }),
+    ]),
+  ),
+  // Several commits of one branch: how many, on what, by whom, when; their files together.
+  'git-several-files': tab('', async (page) => {
+    const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
+    await pick('Stage by hunk in the Git panel').click();
+    await pause(page, 200);
+    await pick('Commit box keeps the draft').click({ modifiers: ['Control'] });
+    const pane = page.locator('[data-git-column] [data-git-several]');
+    await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
+    same('the facts', (await pane.locator('[data-git-several-facts]').innerText()).split('·')[0]?.trim(), 'on task/git-hunks');
+    const hint = await pane.locator('[data-git-several-menu]').innerText();
+    await menuOf(page, pick('Commit box keeps the draft'));
+    const items = await page.locator('[role="menu"] [role="menuitem"]').allInnerTexts();
+    same('the menu it names', hint, `Right-click a selected row: ${items.map((i) => i.trim()).join(', ')}.`);
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
+  }),
   // Squash: their messages, oldest first, to change.
   'git-dialog-squash': tab('', async (page) => {
     await row(page, 1).click();

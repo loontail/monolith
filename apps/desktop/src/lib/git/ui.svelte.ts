@@ -46,6 +46,8 @@ export class GitUi {
   }
   /** Diffs of the Git tab show the two sides beside each other (kept in `GitStorage`). */
   split = $state(false);
+  /** The files of a commit show as a tree of their folders (kept in `GitStorage`). */
+  filesTree = $state(false);
   /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */
   aimed: string | null = null;
 

@@ -1,0 +1,149 @@
+// The commit pane in a DOM: the names at a commit under its message, one line of co-authors (and
+// their trailers not twice), its files as a list with their folders or as their tree, the choice
+// kept for every commit, the tree's keys; several commits with what they are on, by whom, their
+// files together and what their menu offers.
+
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { ATLAS } from '$lib/dev/mocks/reference';
+import { git, setFilesTree } from '$lib/git';
+import type { RepoState } from '$lib/git/repo.svelte';
+import { gitUi } from '$lib/git/ui.svelte';
+import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import DetailsOf from './CommitDetails.svelte';
+import SummaryOf from './CommitsSummary.svelte';
+
+const CommitDetails = DetailsOf as unknown as Component<Record<string, unknown>>;
+const CommitsSummary = SummaryOf as unknown as Component<Record<string, unknown>>;
+
+let repo: RepoState;
+const commit = (subject: string) => repo.graph.commits.find((c) => c.subject === subject)?.id ?? '';
+const words = (selector: string) => $(selector).textContent?.replace(/\s+/gu, ' ').trim();
+
+beforeEach(async () => {
+  await installDevMocks('ref');
+  await git.ensure(ATLAS);
+  const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+  const found = view ? git.repo(view.id) : undefined;
+  if (!found) throw new Error('no atlas');
+  repo = found;
+  // The graph is read while a tab shows the checkout.
+  stop = repo.look('tab');
+  await repo.refresh();
+  await repo.needRefs();
+  await vi.waitFor(() => expect(repo.graph.commits.length).toBeGreaterThan(10));
+  setFilesTree(false);
+});
+afterEach(async () => {
+  stop();
+  await cleanup();
+});
+let stop: () => void = () => {};
+
+async function details(subject: string) {
+  const id = commit(subject);
+  show(CommitDetails, { projectId: ATLAS, repo, id });
+  await repo.needCommit(id);
+  await settle();
+}
+
+describe('a commit', () => {
+  it('says its co-authors on one line, and its body leaves out their trailers', async () => {
+    await details('Portability audit and plan');
+    expect(words('[data-git-co-authors]')).toBe('Co-authors Lee Park, Sam Reed');
+    expect($('[data-git-details]').textContent).not.toContain('Co-authored-by');
+    expect($('[data-git-details]').textContent).toContain('Every call to the OS goes through');
+  });
+
+  it('has one co-author by that name', async () => {
+    await details('Clamp terminal resize to the runtime limits');
+    expect(words('[data-git-co-authors]')).toBe('Co-author Kim');
+  });
+
+  it('shows the names at it under its message, as the graph’s pills', async () => {
+    await details('Clamp terminal resize to the runtime limits');
+    expect(all('[data-git-details-refs] [data-git-ref]').map((p) => p.dataset.gitRef)).toContain(
+      'refs/heads/main',
+    );
+    await cleanup();
+    await details('Add a resize test');
+    expect(document.querySelector('[data-git-details-refs]')).toBeNull();
+  });
+
+  it('counts its files and their lines at the head of the card', async () => {
+    await details('Portability audit and plan');
+    expect(words('[data-git-files] section > div:first-child, [data-git-files] > div:first-child')).toContain(
+      'Files 9 · +153 −42',
+    );
+  });
+});
+
+describe('the files as a tree', () => {
+  it('is a choice kept for every commit; folders fold, and the keys go through the rows', async () => {
+    await details('Portability audit and plan');
+    expect(document.querySelector('[data-git-tree]')).toBeNull();
+    const tree = all('[data-git-files-shape] [role="radio"]').find(
+      (r) => r.getAttribute('aria-label') === 'Tree',
+    );
+    tree?.click();
+    await settle();
+    expect(gitUi.filesTree).toBe(true);
+    const box = $('[data-git-tree]');
+    const folders = () => all('[data-git-tree] [data-tree-folder]').map((f) => f.textContent?.trim());
+    expect(folders()).toEqual([
+      'apps/desktop/src-tauri/src/platform',
+      'crates',
+      'adapter/src',
+      'pty/src',
+      'docs/portability',
+      'scripts',
+    ]);
+    // The keys: down to `crates`, Left folds it, Right opens it again.
+    box.focus();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(box.getAttribute('aria-activedescendant')).toBe($('[data-tree-folder="crates"]').id);
+    await press('ArrowLeft');
+    expect($('[data-tree-folder="crates"]').getAttribute('aria-expanded')).toBe('false');
+    expect(folders()).not.toContain('pty/src');
+    await press('ArrowRight');
+    expect(folders()).toContain('pty/src');
+    // Another commit shows its files as a tree too.
+    await cleanup();
+    await details('Clamp terminal resize to the runtime limits');
+    expect(document.querySelector('[data-git-tree]')).not.toBeNull();
+  });
+
+  it('opens a file’s diff on a click, and a click on that file brings the graph back', async () => {
+    setFilesTree(true);
+    await details('Portability audit and plan');
+    const row = () => all('[data-git-tree] [data-file-row]').find((r) => r.textContent?.includes('unix.rs'));
+    row()?.click();
+    await settle();
+    expect(repo.centre?.source).toMatchObject({ kind: 'commit', path: 'crates/pty/src/unix.rs' });
+    expect(row()?.getAttribute('aria-selected')).toBe('true');
+    row()?.click();
+    await settle();
+    expect(repo.centre).toBeNull();
+  });
+});
+
+describe('several commits', () => {
+  it('say what they are on, by whom, their files together and what their menu offers', async () => {
+    const ids = [commit('Stage by hunk in the Git panel'), commit('Commit box keeps the draft')];
+    show(CommitsSummary, { projectId: ATLAS, repo, ids });
+    await Promise.all(ids.map((id) => repo.needCommit(id)));
+    await settle();
+    expect(words('[data-git-several] h2')).toBe('2 commits');
+    expect(words('[data-git-several-facts]')).toMatch(/^on task\/git-hunks · Kim · /u);
+    expect(all('[data-git-several] [data-file-row]').map((r) => r.dataset.fileRow)).toEqual([
+      'staged src/lib.rs',
+    ]);
+    expect(words('[data-git-several] [data-git-files-count]')).toBe('1');
+    expect(words('[data-git-several-menu]')).toBe(
+      'Right-click a selected row: Cherry-pick 2 commits, Copy hashes.',
+    );
+  });
+});

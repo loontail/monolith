@@ -1,0 +1,167 @@
+<script lang="ts">
+  // A card of changed files as a tree of their folders, as an explorer shows them: the rows of the
+  // list (the file's icon, its status letter, its counts) under folders that fold. The tree has the
+  // keys of the Files tree (up, down, Home, End, Left, Right, Enter); a click on a file opens it, on
+  // a folder folds it. It scrolls on its own and draws the rows that are seen.
+  import type { Snippet } from 'svelte';
+  import { CardList, TreeRow } from '$lib/components/ui';
+  import type { ChangeEntry } from '$lib/git/api';
+  import { entryKey, letterOf } from '$lib/git/changes';
+  import { treeLines, type TreeLine } from '$lib/git/fileTree';
+
+  interface Props {
+    label: string;
+    entries: readonly ChangeEntry[];
+    selected: (entry: ChangeEntry) => boolean;
+    onopen: (entry: ChangeEntry, event: UIEvent) => void;
+    ondblclick?: (entry: ChangeEntry) => void;
+    /** Beside the label: its figures. */
+    beside?: Snippet;
+    /** The label row's control. */
+    head?: Snippet;
+    /** The last row: what is not listed. */
+    more?: string;
+  }
+
+  let { label, entries, selected, onopen, ondblclick, beside, head, more }: Props = $props();
+  const uid = $props.id();
+
+  const ROW = 28;
+  /** More rows than these are drawn as they are seen. */
+  const WHOLE = 200;
+  const OVER = 8;
+
+  let closed = $state.raw<ReadonlySet<string>>(new Set());
+  let lines = $derived(treeLines(entries, closed, entryKey));
+  /** The row the keys are at. */
+  let focus = $state(0);
+  /** The tree has the keyboard's focus: its row of the keys shows. */
+  let keyed = $state(false);
+  let box = $state<HTMLElement>();
+  let height = $state(331);
+  let scrollTop = $state(0);
+  let windowed = $derived(lines.length > WHOLE);
+  let from = $derived(windowed ? Math.max(0, Math.floor(scrollTop / ROW) - OVER) : 0);
+  let to = $derived(
+    windowed ? Math.min(lines.length, Math.ceil((scrollTop + height) / ROW) + OVER) : lines.length,
+  );
+  let shown = $derived(lines.slice(from, to));
+  let at = $derived(Math.min(focus, Math.max(0, lines.length - 1)));
+
+  const id = (i: number) => `${uid}-row-${i}`;
+
+  function toggle(path: string, open: boolean): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
+    const next = new Set(closed);
+    if (open) next.delete(path);
+    else next.add(path);
+    closed = next;
+  }
+
+  function press(line: TreeLine, i: number, event: UIEvent): void {
+    focus = i;
+    if (line.entry) onopen(line.entry, event);
+    else toggle(line.path, !line.open);
+  }
+
+  function keys(event: KeyboardEvent): void {
+    const line = lines[at];
+    let next = at;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = Math.min(lines.length - 1, at + 1);
+        break;
+      case 'ArrowUp':
+        next = Math.max(0, at - 1);
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = lines.length - 1;
+        break;
+      case 'ArrowRight':
+        if (line?.kind === 'folder' && !line.open) toggle(line.path, true);
+        else if (line?.kind === 'folder') next = at + 1;
+        break;
+      case 'ArrowLeft':
+        if (line?.kind === 'folder' && line.open) toggle(line.path, false);
+        else if (line && line.depth > 0)
+          next = lines.slice(0, at).findLastIndex((l) => l.depth === line.depth - 1);
+        break;
+      case 'Enter':
+      case ' ':
+        if (line) press(line, at, event);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    focus = Math.max(0, next);
+    if (box) {
+      const top = focus * ROW;
+      if (top < box.scrollTop) box.scrollTop = top;
+      else if (top + ROW > box.scrollTop + height) box.scrollTop = top + ROW - height;
+    }
+  }
+</script>
+
+<CardList {label} {beside} action={head} data-git-files={label}>
+  <!-- A tree has the keys of its rows; the one they are at is its active descendant. -->
+  <div
+    bind:this={box}
+    bind:clientHeight={height}
+    class="max-h-[331px] overflow-y-auto py-1 pr-1.5 focus-inset"
+    role="tree"
+    aria-label={label}
+    aria-activedescendant={lines.length > 0 ? id(at) : undefined}
+    tabindex="0"
+    onkeydown={keys}
+    onfocusin={(e) => (keyed = e.target === box)}
+    onfocusout={() => (keyed = false)}
+    onscroll={() => (scrollTop = box?.scrollTop ?? 0)}
+    data-row-ring
+    data-git-scroll
+    data-git-capped
+    data-git-tree
+  >
+    <div
+      style:padding-top={windowed ? `${from * ROW}px` : undefined}
+      style:padding-bottom={windowed ? `${(lines.length - to) * ROW}px` : undefined}
+    >
+      {#each shown as line, k (line.key)}
+        {@const i = from + k}
+        {@const entry = line.entry}
+        <TreeRow
+          id={id(i)}
+          depth={line.depth}
+          kind={line.kind}
+          open={line.open}
+          name={line.name}
+          status={entry ? letterOf(entry) : null}
+          plain
+          selected={entry !== null && selected(entry)}
+          focused={keyed && i === at}
+          onclick={(e: MouseEvent) => {
+            if (e.detail <= 1) press(line, i, e);
+          }}
+          ondblclick={() => {
+            if (entry) ondblclick?.(entry);
+          }}
+          data-file-row={entry ? line.key : undefined}
+          data-tree-folder={entry ? undefined : line.path}
+        >
+          {#snippet trailing()}
+            {#if entry && !entry.binary && (entry.added || entry.removed)}
+              <span class="flex shrink-0 gap-1 text-label whitespace-nowrap tabular-nums">
+                {#if entry.added}<span class="text-ok">+{entry.added}</span>{/if}
+                {#if entry.removed}<span class="text-error">−{entry.removed}</span>{/if}
+              </span>
+            {/if}
+          {/snippet}
+        </TreeRow>
+      {/each}
+    </div>
+  </div>
+  {#if more}<div class="px-[13px] py-2 text-label text-muted">{more}</div>{/if}
+</CardList>

@@ -251,6 +251,15 @@ describe('what the Git views keep (5.1)', () => {
     }
   });
 
+  it('keeps whether the files of a commit are a tree', () => {
+    const store = memory();
+    const kept = new GitStorage(store);
+    expect(kept.tree()).toBe(false);
+    kept.setTree(true);
+    kept.flush();
+    expect([new GitStorage(store).tree(), new GitStorage(store).split()]).toEqual([true, false]);
+  });
+
   it('keeps the last 500, and starts empty from anything else', () => {
     const store = memory();
     const kept = new GitStorage(store);

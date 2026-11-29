@@ -14,6 +14,13 @@ import { gitUi } from './ui.svelte';
 
 const storage = new GitStorage();
 gitUi.split = storage.split();
+gitUi.filesTree = storage.tree();
+
+/** List or Tree, for the files of every commit from now on. */
+export function setFilesTree(on: boolean): void {
+  gitUi.filesTree = on;
+  storage.setTree(on);
+}
 
 /** Unified or Split, for every diff of the Git tab from now on. */
 export function setSplit(on: boolean): void {

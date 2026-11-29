@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extend, pickedOf, severalOf, toggle } from './picks';
+import { change } from './fake';
+import { branchOf, extend, filesOf, pickedOf, severalOf, toggle } from './picks';
 import type { Selection } from './repo.svelte';
 
 // The graph's order: newest first.
@@ -70,5 +71,53 @@ describe('what several commits are to HEAD', () => {
     expect(of(['x'])).toMatchObject({ allInHead: false, noneInHead: true });
     expect(of(['x', 'd'])).toMatchObject({ allInHead: false, noneInHead: false });
     expect(severalOf(graph, null, ['d'])).toMatchObject({ run: false, noneInHead: true });
+  });
+
+  it('are on the branch whose own line has all of them, its tip nearest', () => {
+    const branches = [
+      { name: 'main', oid: 'h' },
+      { name: 'side', oid: 's' },
+      { name: 'old', oid: 'e' },
+      { name: 'other', oid: 'x' },
+    ];
+    expect(branchOf(graph, branches, ['e', 'd'])).toBe('old');
+    expect(branchOf(graph, branches, ['g', 'd'])).toBe('main');
+    // A side branch merged in is not on main's own line.
+    expect(branchOf(graph, branches, ['s'])).toBe('side');
+    expect(branchOf(graph, branches, ['s', 'd'])).toBeNull();
+    expect(branchOf(graph, branches, ['g', 'd'], 2)).toBeNull();
+  });
+});
+
+describe('the files of several commits together', () => {
+  const file = (path: string, letter: string, added: number | null = 1, from: string | null = null) =>
+    change(path, { letter, added, removed: added === null ? null : 0, from });
+  const paths = (views: Parameters<typeof filesOf>[0]) =>
+    filesOf(views).map((t) => [t.entry.path, t.entry.letter, t.entry.added, t.entry.from, t.commit]);
+
+  it('are what they did to each file all told, its diff the newest one’s', () => {
+    expect(
+      paths([
+        { id: 'a', files: [file('new.rs', 'A', 10), file('lib.rs', 'M', 2), file('gone.rs', 'A', 3)] },
+        { id: 'b', files: [file('new.rs', 'M', 4), file('gone.rs', 'D', null), file('lib.rs', 'M', 1)] },
+      ]),
+    ).toEqual([
+      ['lib.rs', 'M', 3, null, 'b'],
+      ['new.rs', 'A', 14, null, 'b'],
+    ]);
+  });
+
+  it('follow a file that moved, from where it first was', () => {
+    expect(
+      paths([
+        { id: 'a', files: [file('a.rs', 'M', 1)] },
+        { id: 'b', files: [file('b.rs', 'R', 2, 'a.rs')] },
+        { id: 'c', files: [file('c.rs', 'R', 0, 'b.rs'), file('x.rs', 'D', null)] },
+        { id: 'd', files: [file('x.rs', 'A', 5)] },
+      ]),
+    ).toEqual([
+      ['c.rs', 'R', 3, 'a.rs', 'c'],
+      ['x.rs', 'M', 5, null, 'd'],
+    ]);
   });
 });

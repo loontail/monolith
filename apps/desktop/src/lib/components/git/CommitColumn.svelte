@@ -20,7 +20,7 @@
   {#if selection.kind === 'commit'}
     {#key selection.id}<CommitDetails {projectId} {repo} id={selection.id} />{/key}
   {:else if selection.kind === 'commits'}
-    <CommitsSummary {repo} ids={selection.ids} />
+    <CommitsSummary {projectId} {repo} ids={selection.ids} />
   {:else if selection.kind === 'stash'}
     {#key selection.oid}<StashDetails {projectId} {repo} oid={selection.oid} />{/key}
   {:else}
