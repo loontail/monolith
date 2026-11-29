@@ -13,7 +13,8 @@ pub struct BypassOptIn {
     /// The chat's opt-in now.
     pub opt_in: bool,
     /// A process runs that was launched with the other setting: it restarts at the next
-    /// message sent while it may close.
+    /// message sent while it may close. Turning the opt-in on restarts one that may close now
+    /// on the click instead: then this is false.
     pub restart_at_next_message: bool,
     /// The chat's permission mode now (turning the opt-in off leaves Bypass for Manual).
     pub permission_mode: String,
@@ -134,11 +135,11 @@ impl ChatSession {
     /// The user turned the chat's bypass opt-in on (after Monolith's dialog) or off, on a
     /// click, in any folder (the user's decision of 2026-11-24). On: refused
     /// (`bypassUnavailable`) where the policy read now for the chat's folder turns bypass off,
-    /// and for a removed worktree's chat. Off: a chat in
-    /// Bypass leaves it for Manual on the same click (a `set_permission_mode` while its
-    /// process runs). Nothing else is written: a running process launched with the other
-    /// setting restarts at the next message (`restartAtNextMessage`). A `bypassChanged`
-    /// event and a notice follow.
+    /// and for a removed worktree's chat; a running process launched without it restarts on this
+    /// click while nothing in it may be lost (`restart_for_bypass`), else at the next message
+    /// (`restartAtNextMessage`). Off: a chat in Bypass leaves it for Manual on the same click (a
+    /// `set_permission_mode` while its process runs); a process launched with the opt-in
+    /// restarts at the next message. A `bypassChanged` event and a notice follow.
     pub async fn set_bypass_opt_in(&self, on: bool) -> Result<BypassOptIn, CoreError> {
         let by = UserAction::clicked("session_set_bypass_opt_in");
         if on {
@@ -160,33 +161,43 @@ impl ChatSession {
                 return Err(refused(b));
             }
         }
-        let (restart, leave_bypass) = {
+        // On: one send or launch at a time, so the restart on this click sees the process as it is.
+        let _one = if on { Some(self.shared.launch_lock.lock().await) } else { None };
+        let (restart, now, leave_bypass) = {
             let mut st = lock(&self.shared.state);
             st.bypass_opt_in = on;
-            let restart = st.proc.as_ref().is_some_and(|p| !*p.exited.borrow() && p.bypass.opted_in != on);
-            (restart, !on && st.mode == BYPASS_MODE)
+            let proc = st.proc.clone().filter(|p| !*p.exited.borrow() && p.bypass.opted_in != on);
+            let now = on && proc.as_ref().is_some_and(|p| self.shared.close_facts(&st, p).may_close());
+            (proc.is_some(), now, !on && st.mode == BYPASS_MODE)
         };
-        tracing::info!(session = %self.id, on, restart, "bypass opt-in changed");
+        tracing::info!(session = %self.id, on, restart, now, "bypass opt-in changed");
         let state = if on { "on" } else { "off" };
-        let message = match (on, restart) {
-            (_, true) => format!(
+        let message = match (on, restart, now) {
+            // The restart's own notice says the rest.
+            (true, true, true) => "Bypass permissions is on for this chat.".to_string(),
+            (_, true, _) => format!(
                 "Bypass permissions is {state} for this chat. The chat restarts at your next message. {APPROVALS_ASKED_AGAIN}"
             ),
-            (true, false) => "Bypass permissions is on for this chat from its next launch.".to_string(),
-            (false, false) => "Bypass permissions is off for this chat.".to_string(),
+            (true, false, _) => "Bypass permissions is on for this chat from its next launch.".to_string(),
+            (false, false, _) => "Bypass permissions is off for this chat.".to_string(),
         };
         self.shared.publish(vec![
             app_event(
                 &self.id,
                 EventKind::Other("bypassChanged".into()),
-                json!({ "optIn": on, "restartAtNextMessage": restart }),
+                json!({ "optIn": on, "restartAtNextMessage": restart && !now }),
             ),
             notice(&self.id, if on { "bypassOn" } else { "bypassOff" }, "notice", message),
         ]);
+        let restarted = now && self.shared.restart_for_bypass(&by).await;
         if leave_bypass && let Err(e) = self.change_mode(&by, "default").await {
             // The restart at the next message drops the flag anyway.
             tracing::info!(session = %self.id, error = %e, "leaving Bypass for Manual was refused");
         }
-        Ok(BypassOptIn { opt_in: on, restart_at_next_message: restart, permission_mode: self.permission_mode() })
+        Ok(BypassOptIn {
+            opt_in: on,
+            restart_at_next_message: restart && !restarted,
+            permission_mode: self.permission_mode(),
+        })
     }
 }

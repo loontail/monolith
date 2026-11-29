@@ -2,7 +2,7 @@
 // and effort changes.
 
 import { BYPASS_MODE, type ApplyOutcome, type ModelInfo, type SettingsApplied } from '$lib/runtime/types';
-import { bypassRefusal } from './bypass';
+import { bypassRefusal, quiet, restartForBypass } from './bypass';
 import { fail, later, ok, wait, type MockArea } from './registry';
 
 const ALL_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -134,8 +134,7 @@ export const composer: MockArea = {
           const kept = catalogFor(profileId);
           if (kept.length > 0) return ok(kept);
           await wait(world.flags.has('slow-options') ? 6000 : 1200);
-          if (!signedIn(profileId))
-            return fail('notSignedIn', 'the profile is not signed in; sign in first');
+          if (!signedIn(profileId)) return fail('notSignedIn', 'the profile is not signed in; sign in first');
           if (world.flags.has('no-catalog')) return fail('refused', 'Claude Code did not name its models');
           checked.add(profileId);
           return ok(MOCK_MODELS);
@@ -174,10 +173,12 @@ export const composer: MockArea = {
             const refused = bypassRefusal(world, s, 'pick');
             if (refused) return refused;
             s.chat.bypass = true;
-            // A process started before the opt-in takes it at the restart of the next message.
+            // A process started before the opt-in restarts on this click while it is quiet; one at
+            // work takes it at the restart of the next message.
             if (s.running && !s.bypassFlag) {
               s.options = { ...s.options, permissionMode: mode };
-              return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              if (!quiet(s)) return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              restartForBypass(s);
             }
           } else if (s) s.chat.bypass = false;
           if (s) s.options = { ...s.options, permissionMode: mode };

@@ -2,8 +2,9 @@
   // Monolith's own question before a chat's Bypass: what
   // changes, in four lines, each time the opt-in is turned on; Cancel has the focus. "Turn on" is the
   // user's click, after the dialog was on screen for its settle time: the chat's opt-in, then its pick
-  // of Bypass. New chat's (`sessionId` null) is the draft's: the chat its Send starts starts in
-  // Bypass. Any folder may (the user's decision of 2026-11-24).
+  // of Bypass. Its last line says when that applies: a quiet chat restarts on the click, one at work
+  // after its answer. New chat's (`sessionId` null) is the draft's: the chat its Send starts starts
+  // in Bypass. Any folder may (the user's decision of 2026-11-24).
   import { Button, Dialog } from '$lib/components/ui';
   import { DIALOG_POINTS, dialogWhen } from '$lib/bypass/model';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -18,7 +19,11 @@
       : null,
   );
   let busy = $derived(prompt?.busy === true);
-  let points = $derived([...DIALOG_POINTS, dialogWhen(sessionId === null)]);
+  let chat = $derived(sessionId === null ? null : sessions.get(sessionId));
+  let points = $derived([
+    ...DIALOG_POINTS,
+    dialogWhen(sessionId === null ? null : (chat ?? { running: false, state: null })),
+  ]);
 </script>
 
 <Dialog

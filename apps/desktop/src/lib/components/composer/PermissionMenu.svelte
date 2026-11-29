@@ -28,6 +28,7 @@
     off = null,
     pending = false,
     later = false,
+    afterTurn = false,
     disabled = false,
     onpick,
     onbypass,
@@ -44,6 +45,8 @@
     off?: 'policy' | 'model' | null;
     pending?: boolean;
     later?: boolean;
+    /** A turn runs: what applies later applies after its answer (the tooltip says so). */
+    afterTurn?: boolean;
     disabled?: boolean;
     onpick: (mode: ChatMode) => void;
     /** Bypass while the chat (or New chat's draft) is not opted in: its dialog. */
@@ -81,7 +84,9 @@
     return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
   }
 
-  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (cut ? label : '')));
+  let tip = $derived(
+    later ? t(afterTurn ? 'composer.laterTurn' : 'composer.later') : (reason(off) ?? (cut ? label : '')),
+  );
 
   function pick(value: string): void {
     if (value !== BYPASS_MODE) onpick(value as ChatMode);

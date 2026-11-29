@@ -426,6 +426,22 @@ describe('the permission chip of New chat', () => {
   });
 });
 
+describe('the permission chip of a chat', () => {
+  const chip = (props: Record<string, unknown>) =>
+    /<button[^>]*data-chip="mode"[^>]*>/u.exec(
+      show(PermissionMenu, { mode: 'bypassPermissions', model: null, onpick: () => {}, ...props }),
+    )?.[0] ?? '';
+
+  it('says when a pick that waits applies: after the answer while a turn runs', () => {
+    expect(chip({ later: true, afterTurn: true })).toContain(
+      `aria-description="${en['composer.laterTurn']}"`,
+    );
+    expect(en['composer.laterTurn']).toBe('Applies after this answer');
+    expect(chip({ later: true })).toContain(`aria-description="${en['composer.later']}"`);
+    expect(chip({ afterTurn: true })).not.toContain('aria-description');
+  });
+});
+
 describe('the sent bubble matches its userPrompt by id', () => {
   it('binds each bubble to the id its send returned, also for the same words twice', async () => {
     let n = 0;

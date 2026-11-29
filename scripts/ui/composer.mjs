@@ -374,6 +374,17 @@ export const scenes = {
     await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
     await pause(page, 600);
   }),
+  // A quiet chat restarts on "Turn on": Bypass applies at once, no dot on the plate.
+  'composer-bypass-now': checked('composer-bypass-now', 'demo,open:m1', async (page) => {
+    await openModeMenu(page);
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 1200);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+    same('applies now', await plate.locator('.later').count(), 0);
+  }),
   'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
   // Bypass on, its menu open: the plate a step stronger, its row amber with its check.

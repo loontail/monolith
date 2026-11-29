@@ -175,6 +175,7 @@
       {bypass}
       pending={view.pending === 'mode'}
       later={'mode' in later || session.parts.bypass.restartPending}
+      afterTurn={session.working}
       disabled={picking}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}

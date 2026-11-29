@@ -1,10 +1,11 @@
 // DEV ONLY. Bypass permissions in a chat, in any folder, in the dev mocks: the opt-in
 // command with the runtime's refusal (policy), the pick of
-// Bypass (refused before the opt-in, waiting for the restart while the process lacks the
-// flag), and a seeded bypass chat. The texts follow the adapter's.
+// Bypass (refused before the opt-in; a quiet process without the flag restarts on the click,
+// one at work waits for the restart at the next message), and a seeded bypass chat. The texts
+// follow the adapter's.
 
 import { BYPASS_MODE, type BypassResult } from '$lib/runtime/types';
-import { fail, ok, wait, type MockArea } from './registry';
+import { fail, later, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import type { MockSession, MockWorld } from './world';
 
@@ -42,6 +43,25 @@ const notice = (code: string, message: string) => ({
   code,
 });
 
+/** A running process that nothing would lose by closing (the runtime's close predicate). */
+export const quiet = (s: MockSession) => s.running && s.state === 'idle' && s.cards.length === 0;
+
+/**
+ * As the runtime restarts a quiet chat on the click that needs Bypass now (adapter
+ * `restart_for_bypass`): its process ends and a new one starts with the opt-in's flag, idle.
+ */
+export function restartForBypass(s: MockSession): void {
+  s.emit(
+    'notification',
+    notice('bypassRestart', `Restarting this chat: Bypass permissions was turned on. ${APPROVALS}`),
+  );
+  s.exit(0, true);
+  s.boot();
+  later(300, () => {
+    if (s.state === 'starting') s.emit('statusChanged', { state: 'idle' });
+  });
+}
+
 export const bypass: MockArea = {
   flags: {
     bypass: 'with worktree: the worktree chat mw1 is opted in to Bypass permissions and in Bypass',
@@ -78,19 +98,23 @@ export const bypass: MockArea = {
         }
         s.bypassOptIn = on;
         const restart = s.running && s.bypassFlag !== on;
+        const now = on && restart && quiet(s);
         const state = on ? 'on' : 'off';
-        s.emit('bypassChanged', { optIn: on, restartAtNextMessage: restart });
+        s.emit('bypassChanged', { optIn: on, restartAtNextMessage: restart && !now });
         s.emit(
           'notification',
           notice(
             on ? 'bypassOn' : 'bypassOff',
-            restart
-              ? `Bypass permissions is ${state} for this chat. The chat restarts at your next message. ${APPROVALS}`
-              : on
-                ? 'Bypass permissions is on for this chat from its next launch.'
-                : 'Bypass permissions is off for this chat.',
+            now
+              ? 'Bypass permissions is on for this chat.'
+              : restart
+                ? `Bypass permissions is ${state} for this chat. The chat restarts at your next message. ${APPROVALS}`
+                : on
+                  ? 'Bypass permissions is on for this chat from its next launch.'
+                  : 'Bypass permissions is off for this chat.',
           ),
         );
+        if (now) restartForBypass(s);
         if (!on && s.options.permissionMode === BYPASS_MODE) {
           s.options = { ...s.options, permissionMode: 'default' };
           if (s.running) s.emit('permissionModeChanged', { permissionMode: 'default', applied: 'now' });
@@ -98,7 +122,7 @@ export const bypass: MockArea = {
         s.chat.bypass = s.bypassOptIn && s.options.permissionMode === BYPASS_MODE;
         return ok<BypassResult>({
           optIn: on,
-          restartAtNextMessage: restart,
+          restartAtNextMessage: restart && !now,
           permissionMode: s.options.permissionMode ?? 'default',
         });
       },

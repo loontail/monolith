@@ -36,6 +36,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.why.runtime': 'Chats are not available in this build',
   'composer.why.trust': 'The folder’s trust is being asked',
   'composer.later': 'Applies with the next message',
+  'composer.laterTurn': 'Applies after this answer',
   'composer.contextLeft': '{percent}% context left',
   'composer.context.of': '/ {window}',
   'composer.context.label': 'Context: {figure}',

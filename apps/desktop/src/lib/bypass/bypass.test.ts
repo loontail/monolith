@@ -115,15 +115,25 @@ describe('the Bypass row', () => {
 });
 
 describe('the opt-in dialog', () => {
-  it('says what changes in four short lines', () => {
-    expect([...DIALOG_POINTS, dialogWhen(false)].map((k) => en[k])).toEqual([
+  it('says what changes in four short lines, the last one when it applies', () => {
+    const idle = { running: true, state: 'idle' };
+    expect([...DIALOG_POINTS, dialogWhen(idle)].map((k) => en[k])).toEqual([
       'Commands run and files change without asking.',
       'Ask rules you set still ask.',
       'This chat only.',
-      'The chat restarts with your next message.',
+      'The chat restarts now to take it.',
     ]);
+    // A turn or a card is not cut short: after the answer, with the next message.
+    for (const state of ['working', 'needsYou'])
+      expect(en[dialogWhen({ running: true, state })]).toBe(
+        'Applies after this answer: the chat restarts with your next message.',
+      );
+    expect(en[dialogWhen({ running: true, state: 'starting' })]).toBe(
+      'The chat restarts with your next message.',
+    );
+    expect(en[dialogWhen({ running: false, state: 'exited' })]).toBe('Applies from your next message.');
     // New chat's: the chat its Send starts starts in Bypass.
-    expect(en[dialogWhen(true)]).toBe('The chat starts in Bypass.');
+    expect(en[dialogWhen(null)]).toBe('The chat starts in Bypass.');
     expect(en['bypass.dialog.title']).toBe('Bypass permissions?');
     expect(en['bypass.dialog.confirm']).toBe('Turn on');
   });
@@ -131,7 +141,7 @@ describe('the opt-in dialog', () => {
   it('is built from those lines, settles, and starts on Cancel', () => {
     const src = dialogSource;
     expect(src).toContain('DIALOG_POINTS');
-    expect(src).toContain('dialogWhen(sessionId === null)');
+    expect(src).toMatch(/dialogWhen\(sessionId === null \? null :/u);
     expect(src).toContain('initialFocus="safe"');
     expect(src).toMatch(/<Button variant="ghost" data-safe/);
     expect(src).toMatch(/settleMs=\{700\}/);

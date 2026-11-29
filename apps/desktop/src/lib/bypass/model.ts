@@ -102,11 +102,18 @@ export const DIALOG_POINTS: readonly MessageKey[] = [
 ];
 
 /**
- * The dialog's last line, when Bypass applies: New chat's starts in it; a chat restarts with the
- * next message.
+ * The dialog's last line, when Bypass applies, by where the chat stands (null: New chat's draft,
+ * which starts in it): a chat without a process takes it from its next message; a quiet one
+ * restarts on "Turn on"; one at work (a turn, a card) after its answer, at the restart of the next
+ * message; one that is starting at that restart too. The runtime decides for real: the plate says
+ * what it did.
  */
-export function dialogWhen(draft: boolean): MessageKey {
-  return draft ? 'bypass.dialog.start' : 'bypass.dialog.restart';
+export function dialogWhen(chat: { running: boolean; state: string | null } | null): MessageKey {
+  if (chat === null) return 'bypass.dialog.start';
+  if (!chat.running) return 'bypass.dialog.next';
+  if (chat.state === 'idle') return 'bypass.dialog.restart';
+  if (chat.state === 'working' || chat.state === 'needsYou') return 'bypass.dialog.later';
+  return 'bypass.dialog.restartNext';
 }
 
 /**

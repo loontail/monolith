@@ -58,7 +58,8 @@ pub struct BypassResult {
     /// The chat's opt-in now.
     pub opt_in: bool,
     /// A process runs that was launched with the other setting: it restarts at the next
-    /// message sent while it is idle (approvals given in it will be asked again).
+    /// message sent while it is idle (approvals given in it will be asked again). Turning the
+    /// opt-in on restarts a quiet one on the click instead: then this is false.
     pub restart_at_next_message: bool,
     /// The chat's permission mode now (turning the opt-in off leaves Bypass for Manual).
     pub permission_mode: String,
@@ -69,8 +70,9 @@ pub struct BypassResult {
 /// decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
 /// policy read now turns bypass off; a chat of a removed worktree is refused with
 /// `worktreeRemoved` like any option change. Nothing is written to the CLI for
-/// "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
-/// the other setting restarts at the next message.
+/// "on": a quiet process launched without the opt-in restarts on this click with its flag, one at
+/// work at the next message; "off" leaves Bypass for Manual on the same click, and a process
+/// launched with the opt-in restarts at the next message.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_bypass_opt_in(
