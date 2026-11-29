@@ -250,6 +250,12 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
       return t('git.run.cherryPick');
     case 'revert':
       return t('git.run.revert');
+    case 'cherryPickMany':
+      return t('git.run.cherryPickMany', { n: op.commits.length });
+    case 'revertMany':
+      return t('git.run.revertMany', { n: op.commits.length });
+    case 'squash':
+      return t('git.run.squash', { n: op.commits.length });
     case 'reset':
       return t('git.run.reset');
     case 'proceed':
@@ -341,6 +347,7 @@ const UNDO: Readonly<Record<string, MessageKey>> = {
   rebase: 'git.undo.rebase',
   cherryPick: 'git.undo.cherryPick',
   revert: 'git.undo.revert',
+  squash: 'git.undo.squash',
   reset: 'git.undo.reset',
   stashPush: 'git.undo.stashPush',
   stashPop: 'git.undo.stashPop',

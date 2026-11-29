@@ -69,13 +69,14 @@ function work(id: string): SessionEvent[] {
       toolUseId: 'sh',
       name: 'Bash',
       kind: 'bash',
-      input: { command: 'npm run dev', run_in_background: true },
+      input: { command: 'npm run dev', description: 'Start the dev server', run_in_background: true },
     }),
+    // The CLI names the task by its call's description (b3-background).
     e('taskStarted', {
       taskId: 'b1',
       toolUseId: 'sh',
       kind: 'shell',
-      description: 'npm run dev',
+      description: 'Start the dev server',
       background: true,
     }),
     e('toolCallStarted', {
@@ -101,7 +102,7 @@ function work(id: string): SessionEvent[] {
       tasks: [
         { taskId: 'a1', kind: 'agent', description: 'Trace how a session starts' },
         { taskId: 'a2', kind: 'agent', description: 'Read the manifests', parentTaskId: 'a1' },
-        { taskId: 'b1', kind: 'shell', description: 'npm run dev' },
+        { taskId: 'b1', kind: 'shell', description: 'Start the dev server' },
       ],
       ambient: 0,
     }),
@@ -190,8 +191,11 @@ const calls: string[] = [];
 const handlers = new Map<string, EventsHandler>();
 let attach: (id: string) => Promise<Result<boolean>> = async () => ({ status: 'ok', data: true });
 
+/** Vite's banner as it writes it into the file on Windows: in colour. */
 const OUTPUT: TaskOutputView = {
-  text: '> vite\n  ready in 312 ms\n',
+  text:
+    '> vite\n\n  \u001b[32m\u001b[1mVITE\u001b[22m v8.3.8\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m312\u001b[22m\u001b[2m ms\u001b[22m\n\n' +
+    '  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m\n',
   totalBytes: 40_960,
   truncated: true,
   source: 'file',
@@ -265,6 +269,10 @@ describe('the list', () => {
     expect(all('[data-agent-row]').map((r) => r.dataset.agentRow)).toEqual(['a1', 'a2', 'b1', 'cron:x']);
     expect(text('[data-agents-group="working"]')).toContain('Trace how a session starts');
     expect(text('[data-agent-row="a1"]')).toContain('Reading lifecycle.rs');
+    // No head over the agents' numbers; each says how long it has been working (30 s here).
+    expect(text('[data-agents-group="working"]')).not.toContain('tokens');
+    expect(text('[data-agent-row="a1"]')).toMatch(/\b0:(29|3\d)$/u);
+    expect(text('[data-agent-row="a2"]')).toMatch(/\b0:(29|3\d)$/u);
     expect(text('[data-agents-group="commands"]')).toContain('npm run dev');
     expect(text('[data-agents-group="scheduled"]')).toContain('Check the build');
     row('a1').focus();
@@ -300,6 +308,8 @@ describe('the list', () => {
     ];
     await panel(many);
     expect(all('[data-agent-row]')).toHaveLength(50);
+    // What ended says how long it took.
+    expect(text('[data-agent-row="t51"]')).toMatch(/0:00$/u);
     await click('[data-agents-all]');
     const rows = all('[data-agent-row]');
     expect(rows).toHaveLength(52);
@@ -538,11 +548,46 @@ describe('one agent', () => {
     ui.showAgent(id, 'b1');
     await settle();
     expect(calls).toEqual(['taskOutput:b1:click']);
-    expect(text('[data-agent-output-text]')).toContain('ready in 312 ms');
+    // What it is for, and what it ran, to copy.
+    expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('Start the dev server');
+    expect(text('[data-agent-command] pre')).toBe('npm run dev');
+    expect(document.querySelector('[data-agent-command] button')).not.toBeNull();
+    expect(text('[data-agent-output-text]')).toContain('VITE v8.3.8 ready in 312 ms');
+    // In its colours, as a terminal draws them; no escape of them shows.
+    expect($('[data-agent-output-text]').textContent).not.toContain('\u001b');
+    const green = all('[data-agent-output-text] span').filter((s) => s.style.color === 'var(--ansi-2)');
+    expect(green.map((s) => s.textContent)).toEqual(['VITE', ' v8.3.8', '➜']);
+    expect(green[0]?.classList.contains('font-semibold')).toBe(true);
+    // The address is one link, though its port is in bold.
+    await shown('[data-agent-output-text] [data-output-url]');
+    expect(all('[data-agent-output-text] [data-output-url]').map((a) => a.textContent)).toEqual([
+      'http://localhost:5173/',
+    ]);
     expect(text('[data-agent-output-cut]')).toBe('The end of 40 KB');
     expect(text('[data-agent-facts]')).toContain('Stops at');
     await click('[data-agent-stop] button');
     expect(calls).toEqual(['taskOutput:b1:click', 'stopTask:b1']);
+  });
+
+  it('a command whose call the chat never saw goes by what it is for, without a command line', async () => {
+    const { id, emit } = await panel();
+    // A workflow's agent's command: the CLI streams its task, never its call.
+    emit([
+      ev(id, 'taskStarted', {
+        taskId: 'b9',
+        toolUseId: 'toolu_wf_agent',
+        kind: 'shell',
+        description: 'Start Vite dev server on port 5500',
+        background: true,
+      }),
+    ]);
+    await settle();
+    expect(text('[data-agent-row="b9"]')).toContain('Start Vite dev server on port 5500');
+    expect(document.querySelector('[data-agent-row="b9"] .mono')).toBeNull();
+    ui.showAgent(id, 'b9');
+    await settle();
+    expect(text('[data-agent-view="b9"] [data-agent-title]')).toBe('Start Vite dev server on port 5500');
+    expect(document.querySelector('[data-agent-command]')).toBeNull();
   });
 
   it('a schedule asks Claude to cancel it on the click, once', async () => {

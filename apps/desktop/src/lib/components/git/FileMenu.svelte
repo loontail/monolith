@@ -4,7 +4,15 @@
   import { ContextMenu } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
   import { sourceOf, split } from '$lib/git/changes';
-  import { fileTarget, fullPath, openCentre, openDiff, openFile, showInExplorer } from '$lib/git/open';
+  import {
+    fileTarget,
+    fullPath,
+    openCentre,
+    openDiff,
+    openFile,
+    openHistory,
+    showInExplorer,
+  } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { copyText } from '$lib/workspace/external';
@@ -102,7 +110,10 @@
   {/if}
   {#if !entry.folder && entry.submodule === null && !entry.untracked}
     <ContextMenu.Divider />
-    <ContextMenu.Item onselect={() => openCentre(projectId, repo, sourceOf(entry), 'history')}>
+    <ContextMenu.Item
+      onselect={() =>
+        there && target ? openHistory(target) : openCentre(projectId, repo, sourceOf(entry), 'history')}
+    >
       {t('git.menu.history')}
     </ContextMenu.Item>
   {/if}

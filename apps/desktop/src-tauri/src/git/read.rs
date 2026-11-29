@@ -768,6 +768,7 @@ pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandErr
         subject: c.subject,
         body: c.body,
         author: Author { name: c.author, email: c.email },
+        co_authors: c.co_authors.into_iter().map(|a| Author { name: a.name, email: a.email }).collect(),
         at: secs(c.at),
         committer: other.then_some(Author { name: c.committer, email: c.committer_email }),
         committed_at: secs(c.committed_at),

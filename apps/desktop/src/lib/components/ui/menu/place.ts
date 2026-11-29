@@ -6,6 +6,12 @@ export const WINDOW_GAP = 8;
 /** The corner radius of their panel, px (rounded-lg). */
 export const PANEL_RADIUS = 12;
 
+/**
+ * How long the pointer rests on the row of a submenu before it opens, ms: one that only passes
+ * over it on its way down the menu opens nothing. The way to an open one keeps it open.
+ */
+export const SUB_OPEN_DELAY = 120;
+
 /** The height of a menu that ends with the last of its first picks; undefined when it has no more. */
 export function heightOfPicks(menu: HTMLElement, picks: number): number | undefined {
   const rows = menu.querySelectorAll('[role="menuitemradio"]');

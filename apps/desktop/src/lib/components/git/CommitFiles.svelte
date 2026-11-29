@@ -5,7 +5,7 @@
   import { Pencil } from '$lib/components/ui/icons';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
-  import { fileTarget, fullPath, notInWorkTree, openFile } from '$lib/git/open';
+  import { fileTarget, fullPath, notInWorkTree, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -149,7 +149,9 @@
           {t('git.menu.openDiff')}
         </ContextMenu.Item>
         {#if entry.submodule === null}
-          <ContextMenu.Item onselect={() => repo.open(source(entry), 'history')}>
+          <ContextMenu.Item
+            onselect={() => (target ? openHistory(target) : repo.open(source(entry), 'history'))}
+          >
             {t('git.menu.history')}
           </ContextMenu.Item>
         {/if}

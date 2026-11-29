@@ -7,7 +7,7 @@
   // agent, command or schedule has no "Stop all": it has its own Stop.
   import {
     agentsView,
-    firstLine,
+    commandTitle,
     stopOrder,
     stoppables,
     type AgentNode,
@@ -39,7 +39,7 @@
   const row = (node: AgentNode | CommandNode): StopRow => ({
     key: node.key,
     mark: 'working',
-    title: node.type === 'agent' ? agentTitle(node, t) : firstLine(node.command),
+    title: node.type === 'agent' ? agentTitle(node, t) : commandTitle(node),
   });
 
   function ask(): void {

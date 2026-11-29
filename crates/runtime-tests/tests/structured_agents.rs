@@ -146,7 +146,7 @@ async fn stopping_a_parent_ends_its_children_in_the_registry() {
         s["taskId"].as_str().unwrap().to_string()
     };
     let (parent, sibling, shell) =
-        (task("Trace how a session starts"), task("Check resize callers"), task("npm run dev"));
+        (task("Trace how a session starts"), task("Check resize callers"), task("Start the dev server"));
     let children = [task("Read the manifests"), task("Find the tests")];
     assert!(rec.seen[from..].iter().any(|e| e.kind == EventKind::ScheduleChanged), "the cron");
 

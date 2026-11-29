@@ -137,7 +137,16 @@ export function diffShown(projectId: ProjectId, repo: RepoState, entry: ChangeEn
   return shown.kind === 'work' ? entry.group === 'unstaged' : sameSource(shown, sourceOf(entry));
 }
 
-/** A commit in the graph. */
+/**
+ * A file's History in its own tab, kept, from where Git shows the file: the Git tab stays as it was.
+ * What the work tree does not have (deleted, beside the project's folder) has its History in place of
+ * the graph instead.
+ */
+export function openHistory(target: TabTarget): void {
+  openTab(target, null, { mode: 'history', keep: true, focus: 'editor' });
+}
+
+/** A commit in the graph, selected, with its details. */
 export function openCommit(projectId: ProjectId, repoId: string, id: string): void {
   const repo = git.repo(repoId);
   if (!repo) return;

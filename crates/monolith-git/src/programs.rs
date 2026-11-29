@@ -54,6 +54,8 @@ pub enum Act {
     Refs,
     /// A tag with a message.
     Tag,
+    /// Commits made again from what they hold, and the branch moved to them: squash.
+    Rewrite,
     /// `worktree add`.
     Worktree,
     Fetch,
@@ -106,7 +108,7 @@ impl Act {
                 "post-index-change",
                 "pre-auto-gc",
             ],
-            Act::Refs | Act::Tag | Act::Fetch => &["reference-transaction"],
+            Act::Refs | Act::Tag | Act::Rewrite | Act::Fetch => &["reference-transaction"],
             Act::Push => &["pre-push", "reference-transaction"],
             // It changes nothing of the superproject's refs or index.
             Act::Submodules => &[],
@@ -116,7 +118,7 @@ impl Act {
     fn risks(self) -> &'static [RiskUse] {
         match self {
             Act::Index | Act::Files | Act::Move | Act::Worktree => &[RiskUse::Files],
-            Act::Commit | Act::Tag => &[RiskUse::Commit],
+            Act::Commit | Act::Tag | Act::Rewrite => &[RiskUse::Commit],
             Act::Sequence => &[RiskUse::Files, RiskUse::Commit],
             Act::Refs => &[],
             Act::Fetch | Act::Push => &[RiskUse::Network],
@@ -613,6 +615,14 @@ mod tests {
             }),
             op("tag", Act::Tag, move |git, repo| {
                 git.tag_create(repo, "v1", &head(git, repo), Some("m"), &go().run()).unwrap();
+            }),
+            op("squash", Act::Rewrite, move |git, repo| {
+                for text in ["one\n", "two\n"] {
+                    write(repo, text);
+                    git_ok(git, repo, &["-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", text.trim()]);
+                }
+                let run = [oid(git, repo, "HEAD~1"), oid(git, repo, "HEAD")];
+                git.squash(repo, &run, "one and two", &go().run()).unwrap();
             }),
             op("deleteBranch", Act::Refs, |git, repo| git.branch_delete(repo, "named", &go().run()).unwrap()),
             op("worktree", Act::Worktree, move |git, repo| {

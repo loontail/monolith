@@ -12,7 +12,7 @@ import { scheduleWords } from '$lib/activity/schedule';
 import { workflowPlan } from '$lib/activity/workflow';
 import { cardHeadline, cardKind, elicitationPayload, permissionPayload } from '$lib/cards/model';
 import { formatSpan } from '$lib/chat/format';
-import { kTokens1 } from '$lib/usage/tokens';
+import { kTokens, kTokens1 } from '$lib/usage/tokens';
 import { baseName, hostOf, mcpServerName, mcpToolName } from '$lib/chat/tools';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
@@ -144,14 +144,19 @@ export function workflowFacts(
 }
 
 /**
- * The second line of a workflow that ended, in the list: "5 phases · 45:14" once it completed;
- * where it failed or stopped, "Failed in Classify, phase 2 of 3"; else why it failed, or nothing.
+ * What an agent's row in the list says at its right: its tokens and how long it runs or ran,
+ * "2.2M · 5:42"; either alone when the other is not known.
  */
-export function workflowEnded(
-  node: Pick<AgentNode, 'state' | 'phases' | 'endedIn' | 'error'>,
-  time: number | null,
-  t: T,
-): string {
+export function agentValue(node: Pick<AgentNode, 'tokens'>, time: number | null): string {
+  return [kTokens(node.tokens), time === null ? '' : formatSpan(time)].filter((p) => p !== '').join(' · ');
+}
+
+/**
+ * The second line of a workflow that ended, in the list: "5 phases" once it completed (its time
+ * stands at the right, as every row's); where it failed or stopped, "Failed in Classify, phase 2
+ * of 3"; else why it failed, or nothing.
+ */
+export function workflowEnded(node: Pick<AgentNode, 'state' | 'phases' | 'endedIn' | 'error'>, t: T): string {
   const at = node.endedIn;
   if (at && node.state !== 'done')
     return t(node.state === 'failed' ? 'agents.workflow.failedIn' : 'agents.workflow.stoppedIn', {
@@ -161,11 +166,9 @@ export function workflowEnded(
     });
   if (node.state === 'failed') return node.error ? firstLine(node.error) : '';
   if (node.state !== 'done' || node.phases.length === 0) return '';
-  const count =
-    node.phases.length === 1
-      ? t('agents.workflow.phases.one')
-      : t('agents.workflow.phases.many', { count: node.phases.length });
-  return time === null ? count : `${count} · ${formatSpan(time)}`;
+  return node.phases.length === 1
+    ? t('agents.workflow.phases.one')
+    : t('agents.workflow.phases.many', { count: node.phases.length });
 }
 
 /** An agent's title, or what it is. */
