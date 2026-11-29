@@ -46,6 +46,9 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   if (layout.chatId) layout.dropChat(layout.chatId);
+  // A project picked in the switcher brought its tabs.
+  layout.forget();
+  ui.composerProjectId = null;
   app.projects = [];
   app.sessions = [];
   app.loaded = app.chatsRead = app.projectsRead = false;
@@ -132,12 +135,15 @@ describe('the switcher', () => {
     );
   const head = () => $('[data-side-bar] [data-side-row="project"]');
 
-  it('shows the chats of the project picked, without touching the tabs', async () => {
+  it('shows the chats of the project picked, and its tabs with the chat it showed last', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1)];
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1), chat('c', 'p2', {}, 0)];
     show(SideBar, {});
     await settle();
-    const tabs = layout.tabs.map((t) => t.id);
+    // Chat b was the one of billing on screen last; then atlas's chat a came.
+    ui.openChat('b', 'p2');
+    ui.openChat('a', 'p1');
+    await settle();
     await click(head());
     expect(rows()).toEqual(['p1', 'p2', 'add-project']);
     // The project shown is checked, and lit.
@@ -148,11 +154,19 @@ describe('the switcher', () => {
     expect(head().dataset.projectHead).toBe('p2');
     expect(document.querySelector('[data-chat-row="b"]')).not.toBeNull();
     expect(document.querySelector('[data-chat-row="a"]')).toBeNull();
-    expect(layout.tabs.map((t) => t.id)).toEqual(tabs);
+    expect([layout.projectId, layout.chatId]).toEqual(['p2', 'b']);
     // A chat of another project in view brings that project's list.
     ui.openChat('a', 'p1');
     await settle();
     expect(document.querySelector('[data-chat-row="a"]')).not.toBeNull();
+    // A project never shown comes with its New chat.
+    app.projects = [...app.projects, project('p3', 'web')];
+    await settle();
+    await click(head());
+    await click('[data-project-switch] [data-value="p3"]');
+    expect([layout.projectId, layout.chatId, layout.active.kind]).toEqual(['p3', null, 'new']);
+    expect(ui.composerProjectId).toBe('p3');
+    layout.forget();
   });
 
   it('picks a row by its digit while nothing is typed; typed, the digit is the field’s', async () => {

@@ -486,18 +486,35 @@ export const scenes = {
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
-      // Another project: picked in the switcher it shows its chats, and keeps the tabs.
+      // Another project: picked in the switcher it shows its chats and its tabs, with its New chat
+      // while none of its chats was open.
       await pickProject(page, 'billing-api');
       await pause(page, 400);
-      same('a tile keeps the tabs', await kinds(), ['new', 'git', 'file']);
+      same('a project never open', await kinds(), ['new']);
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
+      // Picked again, a project comes as it was left.
       await pickProject(page, 'atlas');
       await pause(page, 400);
+      same('the first project’s as left', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
+      await pickProject(page, 'billing-api');
+      await pause(page, 400);
+      same('the chat it showed last', await shownChat(page), 'Invoice rounding');
+      // A chat of another project opened from Search brings that project in the switcher.
+      await page.keyboard.press('Control+KeyK');
+      await page.keyboard.type('Clamp terminal');
+      await pause(page, 400);
+      await page.keyboard.press('Enter');
+      await pause(page, 600);
+      same(
+        'its project in the switcher',
+        await page.locator('[data-project-head]').getAttribute('data-project-head'),
+        'atlas',
+      );
     },
   ),
   // Git of another project, from its row's menu in the switcher's list and from + › Git, opens

@@ -4,8 +4,9 @@
   // projects need the user stands on it); New chat, Search and Inbox (which opens the Inbox's page
   // in the centre); the project's chats, with the notices at their foot; Settings at the foot.
   // Folded, it is gone: its button stands at the head of the title bar, and New chat, Search, Inbox
-  // and Settings are the keys'. Picking a project changes the list, never the tabs; a chat of
-  // another project coming in view brings its list. The arrows go down the column.
+  // and Settings are the keys'. Picking a project brings its tabs as they were left, with the chat
+  // it showed last (else its New chat); a chat of another project coming in view brings its list.
+  // The arrows go down the column.
   import { untrack } from 'svelte';
   import { BrandMark, ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
   import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
@@ -66,6 +67,12 @@
     void inView;
     untrack(() => (side.picked = null));
   });
+
+  /** A project picked in the switcher: its list, and its tabs with the chat it showed last. */
+  function pick(id: ProjectId): void {
+    side.show(id);
+    ui.openProject(id);
+  }
 
   // ---- Keys ----
 
@@ -179,7 +186,7 @@
         project={shown}
         id="side-project"
         others={othersOf(shown.id)}
-        onpick={(id) => side.show(id)}
+        onpick={pick}
         class="mx-2 mt-0.5 mb-1.5"
       />
     {/if}
