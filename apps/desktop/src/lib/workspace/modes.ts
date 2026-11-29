@@ -1,6 +1,7 @@
 // What a file's tab can show of it, and what it opens in:
 // Preview, Edit, Blame and History, decided from the name with the core's kind and size when known;
-// Blame is Edit with who wrote each line beside it. Diff is no chip: a row of the Git area or of a
+// Blame is Edit with who wrote each line beside it, and it and History are there only for a file git
+// tracks. Diff is no chip: a row of the Git area or of a
 // chat's changes opens it, and a file in conflict has it as Merge. The mode the user last picked by a
 // chip for an extension wins over the table (a per-window convenience); an HTML file always opens as
 // its source, and its tab's header offers the page in the browser.
@@ -17,6 +18,8 @@ const ORDER: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame', 'history
 /** Text that is read as well as written: its chips. */
 const ALL: readonly FileMode[] = ['preview', 'edit', 'blame', 'history'];
 const TEXT: readonly FileMode[] = ['edit', 'blame', 'history'];
+/** What only a file git tracks has. */
+const ofGit = (mode: FileMode): boolean => mode === 'blame' || mode === 'history';
 
 /** A picture the window draws itself: its Diff is the old and the new one side by side. */
 export function isPicture(name: string, stat: Stat): boolean {
@@ -33,14 +36,15 @@ export function isText(name: string, stat: Stat): boolean {
 export const editorMode = (mode: FileMode | undefined): boolean => mode === 'edit' || mode === 'blame';
 
 /**
- * The chips of a file, in their order; one that is not text has its preview, and its History beside
- * it where a repository holds it (`held`).
+ * The chips of a file, in their order; Blame and History only where git tracks it (`tracked`): one
+ * that is not text has its preview, and its History beside it then.
  */
-export function modesOf(name: string, stat: Stat, held = false): readonly FileMode[] {
-  if (!isText(name, stat)) return held ? ['preview', 'history'] : ['preview'];
+export function modesOf(name: string, stat: Stat, tracked = false): readonly FileMode[] {
+  if (!isText(name, stat)) return tracked ? ['preview', 'history'] : ['preview'];
   // Read line by line, never as a whole.
   if ((stat?.size ?? 0) > LARGE_TEXT) return ['edit'];
-  return viewerOf(name, stat) !== null || hasTree(name, stat?.size) ? ALL : TEXT;
+  const modes = viewerOf(name, stat) !== null || hasTree(name, stat?.size) ? ALL : TEXT;
+  return tracked ? modes : modes.filter((m) => !ofGit(m));
 }
 
 /** What a file opens in; `hasLine`: at a place in its text. */
@@ -68,20 +72,26 @@ export function fileView(of: {
   /** What reading its text came to. */
   status: DocStatus;
   asked: FileMode | undefined;
-  /** A repository holds the file (one that is not text has its History then). */
-  held?: boolean;
+  /**
+   * Git tracks the file: it has Blame and History. Null while that is not known: a mode of them that
+   * was asked for stays.
+   */
+  tracked?: boolean | null;
   /** The file is in conflict: its Diff is a chip, Merge. */
   merge?: boolean;
 }): FileView {
   // The text turned out to be bytes, or too long to edit.
+  const tracked = of.tracked === true;
   if (of.status === 'binary')
-    return { mode: 'preview', modes: of.held ? ['preview', 'history'] : ['preview'] };
+    return { mode: 'preview', modes: tracked ? ['preview', 'history'] : ['preview'] };
   if (of.status === 'tooLarge') return { mode: 'edit', modes: ['edit'] };
-  const modes = modesOf(of.name, of.stat, of.held);
+  const modes = modesOf(of.name, of.stat, tracked);
   // A text found to be over 20 MB is read line by line in Edit alone (2.5): a preview its name chose
-  // before its size was known (a pick of Search or the + menu) gives way.
+  // before its size was known (a pick of Search or the + menu) gives way; so does Blame or History of
+  // a file git does not track.
   const large = modes.length === 1 && modes[0] === 'edit';
-  const asked = large && of.asked === 'preview' ? undefined : of.asked;
+  const gone = (large && of.asked === 'preview') || (of.asked && ofGit(of.asked) && of.tracked === false);
+  const asked = gone ? undefined : of.asked;
   const mode = asked ?? defaultMode(of.name, of.stat, false);
   const merge = of.merge === true && modes.includes('edit');
   // Text that is asked for where only a preview is offered ("Open as text"); a Diff is no chip.

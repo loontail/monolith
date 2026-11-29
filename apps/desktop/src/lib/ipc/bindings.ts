@@ -1059,6 +1059,8 @@ export const commands = {
 	gitBlame: (repo: string, path: string, rev: string | null, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev }, options)),
 	/**  The commits that changed a file, through its renames. */
 	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
+	/**  Whether HEAD holds a file: a file's tab offers its Blame and History then. */
+	gitInHead: (repo: string, path: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("git_in_head", { repo, path }, options)),
 	/**  A file in conflict: its sides and its text. */
 	gitConflict: (repo: string, path: string, options?: InvokeOptions) => typedError<ConflictView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_conflict", { repo, path }, options)),
 	/**  The repository of a file in any root, or why there is none. */

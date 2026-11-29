@@ -14,7 +14,6 @@
     Skeleton,
     Tip,
   } from '$lib/components/ui';
-  import { Copy } from '$lib/components/ui/icons';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author } from '$lib/git/api';
@@ -136,11 +135,8 @@
         </KeyValueRow>
       {/if}
       <KeyValueRow name={t('git.details.hash')}>
-        <CopyButton text={id} label={t('git.details.copyHash')} data-git-hash>
-          <span class="flex items-center gap-1.5">
-            <span class="mono">{id.slice(0, 7)}</span>
-            <Copy size={14} class="shrink-0 text-muted" />
-          </span>
+        <CopyButton text={id} label={t('git.details.copyHash')} mark data-git-hash>
+          <span class="mono">{id.slice(0, 7)}</span>
         </CopyButton>
       </KeyValueRow>
       {#if view}
@@ -150,7 +146,7 @@
               {#snippet children({ props })}
                 <Pressable
                   {...props}
-                  class="rounded-xs mono underline decoration-line-strong underline-offset-[3px] over:decoration-current"
+                  class="mono cursor-pointer rounded-xs decoration-1 underline-offset-3 over:underline"
                   onclick={() => repo.show(parent.id)}
                   data-git-parent={parent.id}
                 >

@@ -1971,6 +1971,16 @@ class MockGit {
         const blame = untracked ? null : this.files.blame(id, path, c.commits.slice(Math.max(0, from)));
         return blame ? ok(blame) : refused('notTracked', 'this file is not committed yet');
       },
+      gitInHead: async (id, path) => {
+        await wait(10);
+        return at(
+          id,
+          (repo) =>
+            !repo.content.files.some(
+              (f) => f.path === path && (f.untracked || (f.letter === 'A' && f.group === 'staged')),
+            ),
+        );
+      },
       gitFileHistory: async (id, path, rev, skip) => {
         await wait(30);
         return at(id, (repo) =>

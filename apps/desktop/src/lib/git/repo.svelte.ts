@@ -194,6 +194,40 @@ export class RepoState implements OpTarget {
   readonly groups = $derived.by(() => groupsOf(this.files));
   /** Its head, as far as it is known. */
   readonly head = $derived(this.detail?.brief.head ?? this.view.brief?.head ?? null);
+  /** Whether HEAD holds a file, by `<head>:<path>`: what a commit holds never changes. */
+  readonly #inHead = new SvelteMap<string, boolean>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  readonly #askingInHead = new Set<string>();
+
+  /**
+   * HEAD holds the file at `path` (relative to the checkout, as git spells it): it has Blame and
+   * History. Undefined until it was asked for at this HEAD (`askInHead`).
+   */
+  inHead(path: string): boolean | undefined {
+    const head = this.head;
+    if (head === null) return undefined;
+    // Before the first commit nothing is in it.
+    if (!head.oid) return false;
+    return this.#inHead.get(`${head.oid}:${path}`);
+  }
+
+  /** Asks whether HEAD holds the file, once for each HEAD; a failed ask says nothing. */
+  async askInHead(path: string): Promise<void> {
+    const oid = untrack(() => this.head?.oid);
+    if (!oid) return;
+    const key = `${oid}:${path}`;
+    if (this.#inHead.has(key) || this.#askingInHead.has(key)) return;
+    this.#askingInHead.add(key);
+    try {
+      const r = await this.#deps.api.gitInHead(this.id, path);
+      if (r.status === 'ok') this.#inHead.set(key, r.data);
+    } catch {
+      // Not known: the guess of the status stays.
+    } finally {
+      this.#askingInHead.delete(key);
+    }
+  }
+
   /** Something to commit, push or pull, or to be told. */
   readonly todo = $derived.by(() => {
     const b = this.detail?.brief ?? this.view.brief;

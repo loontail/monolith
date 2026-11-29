@@ -2,11 +2,11 @@
 // button and the keys, what the centre shows, the message, Amend and Commit; and a commit's files.
 
 import type { Component } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
-import { change, fakeGitApi, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
+import { change, fakeGitApi, fileDiff, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { app, layout } from '$lib/stores';
@@ -368,6 +368,35 @@ describe('the files of a commit', () => {
       await click(edit('src/a.rs') as HTMLElement);
       expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
       expect(layout.active.target?.path).toBe('src/a.rs');
+      // A double click on a file the work tree has: its tab, kept, in the Diff of this commit from its
+      // first change, where Edit opens too.
+      const added = (n: number, text: string) => ({
+        kind: 'add' as const,
+        old: null,
+        new: n,
+        text,
+        noNewline: false,
+      });
+      useGitApi(
+        fakeGitApi({
+          gitDiff: (_repo, source) =>
+            ok(
+              fileDiff({
+                path: source.path,
+                what: 'text',
+                hunks: [{ oldStart: 3, newStart: 3, section: '', lines: [added(4, 'b')] }],
+              }),
+            ),
+        }),
+      );
+      layout.forceClose(layout.tabs.map((t) => t.id));
+      rowButton('src/a.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      await vi.waitFor(() => expect(layout.active.reveal?.line).toBe(4));
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff', preview: false });
+      expect(git.diffSource(layout.active.id)).toMatchObject({
+        kind: 'past',
+        past: { kind: 'commit', id: 'c1', path: 'src/a.rs' },
+      });
     } finally {
       layout.forceClose(layout.tabs.map((t) => t.id));
       useWorkspace(workspaceBindings);

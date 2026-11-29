@@ -20,7 +20,8 @@ afterEach(() => void vi.unstubAllGlobals());
 
 describe('the chips', () => {
   it('of text are Edit, Blame and History, with Preview where there is one', () => {
-    for (const name of ['main.rs', 'notes.txt', 'Makefile']) expect(modesOf(name, null), name).toEqual(TEXT);
+    for (const name of ['main.rs', 'notes.txt', 'Makefile'])
+      expect(modesOf(name, null, true), name).toEqual(TEXT);
     const previewed = [
       'README.md',
       'files.csv',
@@ -36,7 +37,21 @@ describe('the chips', () => {
       'pom.xml',
       'index.html',
     ];
-    for (const name of previewed) expect(modesOf(name, null), name).toEqual(ALL);
+    for (const name of previewed) expect(modesOf(name, null, true), name).toEqual(ALL);
+  });
+
+  it('have no Blame and no History where git does not track the file: a new one, or one outside a repository', () => {
+    expect(modesOf('main.rs', null)).toEqual(['edit']);
+    expect(modesOf('README.md', null)).toEqual(['preview', 'edit']);
+    expect(modesOf('shot.png', null)).toEqual(['preview']);
+    const of = (asked: 'blame' | 'history', tracked: boolean | null) =>
+      fileView({ name: 'main.rs', stat: null, status: 'ready', asked, tracked });
+    // A tab of one that left git, or never was in it, shows the file itself.
+    expect(of('blame', false)).toEqual({ mode: 'edit', modes: ['edit'] });
+    expect(of('history', false)).toEqual({ mode: 'edit', modes: ['edit'] });
+    // Not known yet: the mode asked for stays.
+    expect(of('history', null)).toEqual({ mode: 'history', modes: ['edit', 'history'] });
+    expect(of('blame', true)).toEqual({ mode: 'blame', modes: TEXT });
   });
 
   it('are none but the preview where a file is not text', () => {
@@ -54,11 +69,11 @@ describe('the chips', () => {
 
   it('never offer Diff, but Merge for a file in conflict', () => {
     const of = (name: string, merge: boolean) =>
-      fileView({ name, stat: null, status: 'loading', asked: undefined, merge }).modes;
+      fileView({ name, stat: null, status: 'loading', asked: undefined, merge, tracked: true }).modes;
     expect(of('main.rs', false)).toEqual(TEXT);
     expect(of('main.rs', true)).toEqual(['edit', 'diff', 'blame', 'history']);
     expect(of('README.md', true)).toEqual(['preview', 'edit', 'diff', 'blame', 'history']);
-    expect(of('shot.png', true)).toEqual(['preview']);
+    expect(of('shot.png', true)).toEqual(['preview', 'history']);
   });
 
   it('show Blame in the editor', () => {
@@ -126,7 +141,7 @@ describe('a tab shows', () => {
     fileView({ name, stat: null, status: 'loading', asked: undefined, ...more });
 
   it('what was asked for, else what its file opens in', () => {
-    expect(of('main.rs', { asked: 'diff' })).toEqual({ mode: 'diff', modes: TEXT });
+    expect(of('main.rs', { asked: 'diff', tracked: true })).toEqual({ mode: 'diff', modes: TEXT });
     expect(of('README.md').mode).toBe('preview');
     // A stored tab of a page without a mode is its source.
     expect(of('index.html').mode).toBe('edit');

@@ -29,6 +29,17 @@ impl<'a> BlobSide<'a> {
 }
 
 impl Git {
+    /// HEAD holds a file at `path`: it has a commit, so it has a history and a blame. A new file
+    /// (staged or not), an ignored one, a folder or a submodule does not; neither does any file
+    /// before the first commit.
+    pub fn in_head(&self, checkout: &Checkout, path: &str) -> Result<bool, GitError> {
+        if !plain_path(path) {
+            return Err(GitError::Invalid("not a file of the repository".into()));
+        }
+        let out = self.run(&checkout.roots.top_level, &["cat-file", "-t", &format!("HEAD:{path}")], Kind::Read)?;
+        Ok(out.success() && out.text() == "blob")
+    }
+
     /// The bytes of one side: git's line end and filter settings applied, as in the work tree. What
     /// Git LFS keeps comes from what is here ([`crate::lfs`]).
     pub fn blob(&self, checkout: &Checkout, side: &BlobSide<'_>) -> Result<Vec<u8>, GitError> {
@@ -120,6 +131,36 @@ mod tests {
         let oid = git_ok(&git, &repo, &["rev-parse", "stash@{0}"]);
         assert_eq!(git.blob(&c, &BlobSide::Stash { oid: &oid, path: "pic.png" }).unwrap(), [0, 3, 3, 3]);
         assert_eq!(git.blob(&c, &BlobSide::Stash { oid: &oid, path: "new.png" }).unwrap(), [9]);
+    }
+
+    #[test]
+    fn a_file_is_in_head_once_it_was_committed() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git_ok(&git, &repo, &["init", "-q"]);
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        let c = git.checkout(&repo).unwrap();
+        // Before the first commit nothing is.
+        assert!(!git.in_head(&c, "a.txt").unwrap());
+        git_ok(&git, &repo, &["add", "a.txt"]);
+        assert!(!git.in_head(&c, "a.txt").unwrap(), "staged only");
+        commit_all(&git, &repo, "one");
+        assert!(git.in_head(&c, "a.txt").unwrap());
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/new.rs"), "new\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), "*.log\n").unwrap();
+        std::fs::write(repo.join("out.log"), "log\n").unwrap();
+        for (path, why) in [("src/new.rs", "untracked"), ("out.log", "ignored"), ("src", "a folder"), ("nope", "gone")]
+        {
+            assert!(!git.in_head(&c, path).unwrap(), "{why}");
+        }
+        git_ok(&git, &repo, &["add", "src/new.rs"]);
+        assert!(!git.in_head(&c, "src/new.rs").unwrap(), "staged only");
+        commit_all(&git, &repo, "two");
+        assert!(git.in_head(&c, "src/new.rs").unwrap());
+        assert!(matches!(git.in_head(&c, "../x"), Err(GitError::Invalid(_))));
     }
 
     #[test]

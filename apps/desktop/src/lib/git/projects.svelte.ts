@@ -12,6 +12,7 @@ import {
   gitApi,
   gitChannel,
   type ChangeEntry,
+  type DiffSource,
   type FolderState,
   type GitApi,
   type GitError,
@@ -23,7 +24,16 @@ import {
   type WorktreeRef,
 } from './api';
 import { errorOf } from './errors';
-import { folderAt, letterAt, marksOf, pathKey, type FolderMark, type Marks, type TreeLetter } from './marks';
+import {
+  folderAt,
+  letterAt,
+  marksOf,
+  pathKey,
+  seemsInHead,
+  type FolderMark,
+  type Marks,
+  type TreeLetter,
+} from './marks';
 import type { GitOps } from './ops.svelte';
 import { RepoState, type LookWhere } from './repo.svelte';
 import type { GitStorage } from './storage';
@@ -89,13 +99,18 @@ interface Book {
   readonly waiting: (() => void)[];
 }
 
-/** Which diff a file's tab shows: against the last commit unless a row said else. */
-export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict';
+/**
+ * Which diff a file's tab shows: against the last commit unless a row said else; `past`: what a
+ * commit, a run of them or a stash did to it.
+ */
+export type DiffSourceKind = 'head' | 'unstaged' | 'staged' | 'untracked' | 'conflict' | 'past';
 
 export interface TabSource {
   readonly kind: DiffSourceKind;
   /** Where a renamed file came from. */
   readonly from: string | null;
+  /** The diff of a commit, a run of them or a stash, for `past`. */
+  readonly past?: DiffSource;
 }
 
 export const HEAD_SOURCE: TabSource = { kind: 'head', from: null };
@@ -351,6 +366,16 @@ export class GitProjects {
     return this.project(id).repos.find((r) => r.worktree?.worktreeId === worktree) ?? null;
   }
 
+  /**
+   * The project's folder is no work tree (outside any repository, or holding only nested ones) and
+   * the panel's chat runs in none of its worktrees: the Changes panel has nothing to be about. Not
+   * while the folder is still looked through: its own repository may be found yet.
+   */
+  outside(id: string, chat: PanelChat | null | undefined): boolean {
+    const p = this.project(id);
+    return p.folder?.state === 'none' && !p.scanning && this.worktreeOf(id, chat) === null;
+  }
+
   /** The checkout a view shows, also one that cannot be opened; null: there is none. */
   view(id: string, where: 'tab' | 'panel', chat?: PanelChat | null): RepoView | null {
     const p = this.project(id);
@@ -425,6 +450,18 @@ export class GitProjects {
    */
   checkoutOf(id: string | null | undefined, path: string): RepoState | null {
     return id ? (this.#holding(id, path)?.repo ?? null) : null;
+  }
+
+  /**
+   * What the status of the project's checkout that holds the file at `path` (absolute) says of
+   * whether its HEAD holds it (`seemsInHead`), before the file's own checkout is found; false where
+   * none holds it, null while that checkout's changes are not read.
+   */
+  seemsInHead(id: string | null | undefined, path: string): boolean | null {
+    const held = id ? this.#holding(id, path) : null;
+    if (!held) return false;
+    const files = held.repo.detail?.files;
+    return files ? seemsInHead(files, held.rel) : null;
   }
 
   /** Git marks the file at `path` (absolute) as in conflict: its tab's Diff chip reads Merge. */

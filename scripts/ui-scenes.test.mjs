@@ -16,9 +16,9 @@ const temp = mkdtempSync(join(tmpdir(), 'monolith-ui-scenes-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 
 describe('the screens of the reference', () => {
-  it('are 68, each once, with flags that say what the window shows', () => {
-    assert.equal(SCREENS.length, 68);
-    assert.equal(new Set(SCREENS.map((s) => s.id)).size, 68);
+  it('are 67, each once, with flags that say what the window shows', () => {
+    assert.equal(SCREENS.length, 67);
+    assert.equal(new Set(SCREENS.map((s) => s.id)).size, 67);
     for (const screen of SCREENS) {
       assert.match(screen.id, /^[a-z][a-z0-9]*$/, screen.id);
       assert.ok(screen.name && screen.section, screen.id);
@@ -116,7 +116,7 @@ describe('the reference beside the app', () => {
     writeFileSync(join(out, 'ref-work-screenshot.png'), picture);
     writeFileSync(join(out, 'ref-light-work-screenshot.png'), picture);
     const { path, missing } = writeCompare(out, against, ['git']);
-    assert.equal(missing.length, 2 * 67);
+    assert.equal(missing.length, 2 * 66);
     assert.ok(!missing.includes('ref:work') && missing.includes('ref-light:git'));
     const html = readFileSync(path, 'utf8');
     assert.equal(html.match(/data-compare/g).length, 2);

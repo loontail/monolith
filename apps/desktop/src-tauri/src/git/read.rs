@@ -975,6 +975,17 @@ pub(super) fn blob_bytes(rt: &Runtime, view: &GitView, repo: &str, side: &BlobSi
     read_for_views(view, &o, |o| o.git.blob(&o.checkout, &side).map(BlobBytes).map_err(git_error))
 }
 
+/// HEAD of the checkout holds the file: it has a history and a blame. A file kept from the views
+/// has neither.
+pub(super) fn in_head(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> Result<bool, CommandError> {
+    check_path(path)?;
+    let o = view.open(rt, repo)?;
+    if Hidden::of(&view.ws, o.dir()).on_disk(path) {
+        return Ok(false);
+    }
+    read_for_views(view, &o, |o| o.git.in_head(&o.checkout, path).map_err(git_error))
+}
+
 pub(super) fn blame(
     rt: &Runtime,
     view: &GitView,
@@ -1288,6 +1299,19 @@ pub async fn git_blame(
 ) -> Result<BlameView, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || blame(&rt, &view, &repo, &path, rev.as_deref())).await
+}
+
+/// Whether HEAD holds a file: a file's tab offers its Blame and History then.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_in_head(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    path: String,
+) -> Result<bool, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || in_head(&rt, &view, &repo, &path)).await
 }
 
 /// The commits that changed a file, through its renames.

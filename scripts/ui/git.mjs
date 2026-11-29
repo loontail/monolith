@@ -220,7 +220,6 @@ export const scenes = {
       'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
     },
   }),
-  ...ref('ch0', { flags: 'git-none', run: (page) => pause(page, 600) }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
   ...ref('git1', { run: drafted('tab'), sizes: TAB }),
   ...ref('gits', {
@@ -305,7 +304,18 @@ export const scenes = {
 
   // ---- The states that are not drawn ----
   ...each('git-state', STATES, (state) => tab(`git-${state}`)),
-  ...each('git-panel-state', STATES, (state) => panel(`git-${state}`)),
+  ...each(
+    'git-panel-state',
+    STATES.filter((state) => state !== 'none'),
+    (state) => panel(`git-${state}`),
+  ),
+  // Outside a repository there is no Changes panel, nor its button.
+  'git-panel-state-none': checked('git-panel-state-none', `${PANELS},git-none`, async (page) => {
+    await page.locator('[data-panel-button="files"]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    if ((await page.locator('[data-panel-button="changes"], [data-panel="changes"]').count()) > 0)
+      throw new Error('the Changes panel shows outside a repository');
+  }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
   'git-behind': tab('git-behind'),

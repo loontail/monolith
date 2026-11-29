@@ -264,6 +264,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_blob",
     "git_blame",
     "git_file_history",
+    "git_in_head",
     "git_conflict",
     "git_locate",
     "git_prs",
