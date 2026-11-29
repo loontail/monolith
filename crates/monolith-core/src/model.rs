@@ -145,6 +145,19 @@ pub enum SessionStatus {
     Failed,
 }
 
+/// A chat whose latest turn the CLI refused at a plan limit (`turnFailed` with `cause: "limit"`),
+/// with nothing sent since: the window that refused it and when that window opens again, as the
+/// turn's own `limit` says. It informs only (hard constraint 5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct LimitStop {
+    /// When the window resets; `None` where the CLI did not say.
+    pub resets_at: Option<Timestamp>,
+    /// `five_hour`, `seven_day`, `seven_day_opus`, `credits`, …; `None` where the CLI did not say.
+    pub window: Option<String>,
+}
+
 /// One vendor conversation of a Monolith session; a chat can move on to another one
 /// and to another account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

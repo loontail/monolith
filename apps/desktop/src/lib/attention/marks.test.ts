@@ -3,8 +3,20 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveTask } from '$lib/chat/events';
 import { en } from '$lib/i18n/en';
+import { i18n } from '$lib/i18n/index.svelte';
+import type { LimitStop } from '$lib/ipc/client';
 import { chat } from '$lib/testing';
-import { agentsWorking, CHAT_MARKS, chatMark, MARK_NAME, markName, strongest, type LiveFacts } from './marks';
+import {
+  agentsWorking,
+  CHAT_MARKS,
+  chatMark,
+  MARK_NAME,
+  markText,
+  strongest,
+  type ChatMark,
+  type LiveFacts,
+  type MarkItem,
+} from './marks';
 
 const live = (...kinds: LiveTask['kind'][]): LiveFacts => ({
   parts: {
@@ -69,8 +81,41 @@ describe('the mark of a chat', () => {
       'New result',
     ]);
     const cut = chat('c', 'p', exited, 0, { interrupted: true });
-    expect(en[markName('failed', cut)]).toBe('Interrupted: Monolith closed during its turn');
-    expect(en[markName('failed', chat('c', 'p', { status: { state: 'failed' } }))]).toBe('Failed');
-    expect(en[markName('needsYou', cut)]).toBe('Needs you');
+    const name = (mark: ChatMark, item: MarkItem) => markText(mark, item, i18n.t, 0);
+    expect(name('failed', cut)).toBe('Interrupted: Monolith closed during its turn');
+    expect(name('failed', chat('c', 'p', { status: { state: 'failed' } }))).toBe('Failed');
+    expect(name('needsYou', cut)).toBe('Needs you');
+  });
+});
+
+describe('a turn refused at a limit', () => {
+  const now = new Date(2026, 10, 29, 18, 30).getTime();
+  const at21 = new Date(2026, 10, 29, 21, 0).getTime();
+  const fiveHours: LimitStop = { resetsAt: at21, window: 'five_hour' };
+  const stopped = (limitStop: LimitStop, status: MarkItem['session']['status'] = { state: 'idle' }) =>
+    chat('c', 'p', { status }, 0, { limitStop });
+
+  it('is red until something is sent or another turn ends, below what needs the user or works', () => {
+    expect(chatMark(stopped(fiveHours), null, false)).toBe('failed');
+    // A finished answer not opened yet is weaker than the stop that came after it.
+    expect(chatMark(stopped(fiveHours), null, true)).toBe('failed');
+    expect(chatMark(stopped({ resetsAt: null, window: null }, { state: 'exited' }), null, false)).toBe(
+      'failed',
+    );
+    expect(chatMark(stopped(fiveHours, { state: 'working' }), null, false)).toBe('working');
+    expect(chatMark(stopped(fiveHours), live('agent'), false)).toBe('working');
+    const asks = chat('c', 'p', {}, 0, { limitStop: fiveHours, openInteractions: 1 });
+    expect(chatMark(asks, null, false)).toBe('needsYou');
+    expect(chatMark(chat('c', 'p', {}, 0, { limitStop: null }), null, false)).toBeNull();
+  });
+
+  it('says until when while the window is closed, and nothing of another account', () => {
+    const name = (stop: LimitStop, at = now) => markText('failed', stopped(stop), i18n.t, at);
+    expect(name(fiveHours)).toBe('Stopped at its limit until 21:00');
+    expect(name({ resetsAt: at21, window: 'seven_day' }, at21 + 60_000)).toBe('Stopped at its limit');
+    expect(name({ resetsAt: null, window: 'five_hour' })).toBe('Stopped at its limit');
+    expect(name({ resetsAt: null, window: 'credits' })).toBe('Stopped: the plan’s included usage is used up');
+    // A process that failed since is a failure like any other.
+    expect(markText('failed', stopped(fiveHours, { state: 'failed' }), i18n.t, now)).toBe('Failed');
   });
 });

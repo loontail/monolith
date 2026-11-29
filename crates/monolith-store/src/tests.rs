@@ -651,6 +651,63 @@ fn list_sessions_says_when_an_app_exit_cut_a_turn() -> TestResult {
     Ok(())
 }
 
+/// A turn refused at a limit stops the chat until something is sent again or another turn ends;
+/// its `limit` is what the row tells.
+#[test]
+fn list_sessions_says_when_a_limit_stopped_the_latest_turn() -> TestResult {
+    let store = seeded()?;
+    for id in ["s4", "s5", "s6"] {
+        store.upsert_session(&session(id, "alpha", "p1", 4000))?;
+    }
+    let add = |session: &str, ts: i64, kind: EventKind, payload: serde_json::Value| -> Result<u64> {
+        store.append_event(&mut Event::new(sid(session), Timestamp(ts), kind, EventSource::Stream, payload))
+    };
+    let refused = json!({ "subtype": "success", "cause": "limit",
+        "limit": { "resetsAt": 1_800_000_000_000_i64, "window": "five_hour" }, "message": "", "interrupted": false });
+    let status = json!({ "state": "idle", "status": { "state": "idle" } });
+    // s1: refused, then only its status; s2: refused, then the user sent again; s3: refused, then
+    // a turn of the CLI's own completed; s4: another failure; s5: a limit the CLI did not time;
+    // s6: refused while the plan's included usage is used up.
+    for id in ["s1", "s2", "s3", "s4", "s5", "s6"] {
+        add(id, 10, EventKind::UserPrompt, json!({ "text": "go" }))?;
+    }
+    add("s1", 20, EventKind::TurnFailed, refused.clone())?;
+    add("s1", 21, EventKind::StatusChanged, status.clone())?;
+    add("s1", 22, EventKind::RateLimitUpdated, json!({ "status": "rejected" }))?;
+    add("s2", 20, EventKind::TurnFailed, refused.clone())?;
+    add("s2", 30, EventKind::UserPrompt, json!({ "text": "again", "queued": false }))?;
+    add("s3", 20, EventKind::TurnFailed, refused)?;
+    add("s3", 30, EventKind::TurnCompleted, json!({ "subtype": "success" }))?;
+    add("s4", 20, EventKind::TurnFailed, json!({ "cause": "overloaded", "limit": null }))?;
+    add("s5", 20, EventKind::TurnFailed, json!({ "cause": "limit", "limit": null }))?;
+    add(
+        "s6",
+        20,
+        EventKind::TurnFailed,
+        json!({ "cause": "limit", "limit": { "resetsAt": null, "window": "credits" } }),
+    )?;
+    add("s6", 21, EventKind::StatusChanged, status)?;
+    let rows = store.list_sessions(&SessionFilter { include_archived: true, ..SessionFilter::default() })?;
+    let mut stops: Vec<(String, Option<LimitStop>)> =
+        rows.into_iter().map(|r| (r.session.id.0, r.limit_stop)).collect();
+    stops.sort_by(|a, b| a.0.cmp(&b.0));
+    let stop = |at: Option<i64>, window: Option<&str>| {
+        Some(LimitStop { resets_at: at.map(Timestamp), window: window.map(str::to_owned) })
+    };
+    assert_eq!(
+        stops,
+        [
+            ("s1".into(), stop(Some(1_800_000_000_000), Some("five_hour"))),
+            ("s2".into(), None),
+            ("s3".into(), None),
+            ("s4".into(), None),
+            ("s5".into(), stop(None, None)),
+            ("s6".into(), stop(None, Some("credits"))),
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn delete_session_cascades_to_events_interactions_and_search() -> TestResult {
     let store = seeded()?;

@@ -37,8 +37,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use monolith_core::{
-    Event, EventKind, InteractionRequest, ItemId, Profile, ProfileId, Project, ProjectId, Session, SessionId,
-    SessionStatus, Timestamp, Worktree, WorktreeId,
+    Event, EventKind, InteractionRequest, ItemId, LimitStop, Profile, ProfileId, Project, ProjectId, Session,
+    SessionId, SessionStatus, Timestamp, Worktree, WorktreeId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,8 @@ pub struct SessionRow {
     /// The chat is exited and its latest `statusChanged` says an app exit cut a turn or a
     /// wait (`interrupted: true`, written by the desktop's startup pass).
     pub interrupted: bool,
+    /// The chat's latest turn end is a refusal at a plan limit and nothing was sent after it.
+    pub limit_stop: Option<LimitStop>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -527,16 +529,27 @@ impl Store {
         let open = enum_text(&InteractionState::Open)?;
         let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;
         let (status_changed, _) = split_tagged(&monolith_core::EventKind::StatusChanged, "type", "value")?;
+        let (turn_failed, _) = split_tagged(&EventKind::TurnFailed, "type", "value")?;
+        let (turn_completed, _) = split_tagged(&EventKind::TurnCompleted, "type", "value")?;
+        let (user_prompt, _) = split_tagged(&EventKind::UserPrompt, "type", "value")?;
         let conn = self.lock();
         // `interrupted`: the latest status change of an exited chat (a backward walk of
-        // its log on the primary key, usually a few rows).
+        // its log on the primary key, usually a few rows). The limit stop: the latest prompt or
+        // turn end, when it is a turn refused at a limit (the same walk, back to the turn's end
+        // or, while a turn runs, to its prompt).
         let mut stmt = conn.prepare_cached(
             "SELECT s.data, p.path, pr.label, pr.color, s.last_event_at,
                     (SELECT count(*) FROM interactions i WHERE i.session_id = s.id AND i.state = ?4),
                     CASE WHEN s.status = ?5 THEN coalesce(
                         (SELECT json_extract(e.payload, '$.interrupted') = 1 FROM events e
                          WHERE e.session_id = s.id AND e.kind = ?6
-                         ORDER BY e.seq DESC LIMIT 1), 0) ELSE 0 END
+                         ORDER BY e.seq DESC LIMIT 1), 0) ELSE 0 END,
+                    (SELECT CASE WHEN e.kind = ?7 AND json_extract(e.payload, '$.cause') = 'limit'
+                                 THEN json_object('resetsAt', json_extract(e.payload, '$.limit.resetsAt'),
+                                                  'window', json_extract(e.payload, '$.limit.window')) END
+                     FROM events e
+                     WHERE e.session_id = s.id AND e.kind IN (?7, ?8, ?9)
+                     ORDER BY e.seq DESC LIMIT 1)
              FROM sessions s
              JOIN projects p ON p.id = s.project_id
              JOIN profiles pr ON pr.id = s.profile_id
@@ -552,7 +565,10 @@ impl Store {
                 filter.include_archived,
                 open,
                 exited,
-                status_changed
+                status_changed,
+                turn_failed,
+                turn_completed,
+                user_prompt
             ],
             |row| {
                 Ok((
@@ -563,12 +579,13 @@ impl Store {
                     row.get::<_, Option<i64>>(4)?,
                     row.get::<_, i64>(5)?,
                     row.get::<_, i64>(6)?,
+                    row.get::<_, Option<String>>(7)?,
                 ))
             },
         )?;
         let mut out = Vec::new();
         for row in rows {
-            let (data, path, label, color, last_event_at, open, interrupted) = row?;
+            let (data, path, label, color, last_event_at, open, interrupted, limit) = row?;
             out.push(SessionRow {
                 session: serde_json::from_str(&data)?,
                 project_path: PathBuf::from(path),
@@ -578,6 +595,7 @@ impl Store {
                 open_interactions: u32::try_from(open).unwrap_or(u32::MAX),
                 running_subagents: 0,
                 interrupted: interrupted != 0,
+                limit_stop: limit.as_deref().map(limit_stop_of),
             });
         }
         Ok(out)
@@ -833,6 +851,16 @@ impl Store {
                 })
             })
             .collect()
+    }
+}
+
+/// A limit stop from the `{resetsAt, window}` the list's query read of the turn's `limit`; what
+/// is missing or of another type is not known.
+fn limit_stop_of(json: &str) -> LimitStop {
+    let limit: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    LimitStop {
+        resets_at: limit["resetsAt"].as_i64().filter(|at| *at > 0).map(Timestamp),
+        window: limit["window"].as_str().filter(|w| !w.is_empty()).map(str::to_owned),
     }
 }
 

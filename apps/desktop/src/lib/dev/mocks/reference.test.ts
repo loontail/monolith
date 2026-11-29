@@ -68,7 +68,8 @@ describe('the world of the approved picture', () => {
       [CHAT.working]: 'working',
       [CHAT.decide]: 'needsYou',
       [CHAT.done]: 'result',
-      [CHAT.limit]: null,
+      // Its last turn was refused at the limit and nothing was sent since.
+      [CHAT.limit]: 'failed',
       [CHAT.sketch]: null,
       [CHAT.tray]: 'working',
       [CHAT.invoice]: 'needsYou',

@@ -12,7 +12,8 @@
   // (F2 on the head while the chat shows, which the header hears) and on its tile.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
-  import { markName, MARK_NAME } from '$lib/attention/marks';
+  import { markText, MARK_NAME } from '$lib/attention/marks';
+  import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { app, layout } from '$lib/stores';
@@ -44,8 +45,11 @@
   /** The close mark has its room and shows; else it shows only under the pointer. */
   let room = $derived(closable && (active || dirty || head));
   let chat = $derived(tab.kind === 'chat' && tab.chatId ? app.chat(tab.chatId) : undefined);
-  /** What its mark says. */
-  let said = $derived(mark ? t(chat ? markName(mark, chat) : MARK_NAME[mark]) : '');
+  /** What its mark says (a limit's until when, by the clock). */
+  let said = $derived(mark ? (chat ? markText(mark, chat, t, minute.now) : t(MARK_NAME[mark])) : '');
+  $effect(() => {
+    if (chat?.limitStop) return minute.follow();
+  });
   /** The name with what its marks say. */
   let name = $derived(
     [hint ? `${title} ${hint}` : title, said, dirty ? t('ui.unsaved') : ''].filter(Boolean).join(', '),

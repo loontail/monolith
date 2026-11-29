@@ -5311,6 +5311,37 @@ export type LimitReset_Serialize = {
 	notice: boolean,
 };
 
+/**
+ *  A chat whose latest turn the CLI refused at a plan limit (`turnFailed` with `cause: "limit"`),
+ *  with nothing sent since: the window that refused it and when that window opens again, as the
+ *  turn's own `limit` says. It informs only (hard constraint 5).
+ */
+export type LimitStop = LimitStop_Serialize | LimitStop_Deserialize;
+
+/**
+ *  A chat whose latest turn the CLI refused at a plan limit (`turnFailed` with `cause: "limit"`),
+ *  with nothing sent since: the window that refused it and when that window opens again, as the
+ *  turn's own `limit` says. It informs only (hard constraint 5).
+ */
+export type LimitStop_Deserialize = {
+	/**  When the window resets; `None` where the CLI did not say. */
+	resetsAt?: Timestamp | null,
+	/**  `five_hour`, `seven_day`, `seven_day_opus`, `credits`, …; `None` where the CLI did not say. */
+	window?: string | null,
+};
+
+/**
+ *  A chat whose latest turn the CLI refused at a plan limit (`turnFailed` with `cause: "limit"`),
+ *  with nothing sent since: the window that refused it and when that window opens again, as the
+ *  turn's own `limit` says. It informs only (hard constraint 5).
+ */
+export type LimitStop_Serialize = {
+	/**  When the window resets; `None` where the CLI did not say. */
+	resetsAt: Timestamp | null,
+	/**  `five_hour`, `seven_day`, `seven_day_opus`, `credits`, …; `None` where the CLI did not say. */
+	window: string | null,
+};
+
 /**  Emitted (event name `limits-changed`) when an account's record of its plan windows changed. */
 export type LimitsChanged = {
 	profileId: ProfileId,
@@ -8529,6 +8560,11 @@ export type SessionListItem_Deserialize = {
 	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
+	/**
+	 *  Its latest turn was refused at a plan limit and nothing was sent since: the rows mark it
+	 *  as stopped, with the time the refusing window opens again.
+	 */
+	limitStop?: LimitStop_Deserialize | null,
 };
 
 /**  One sidebar row (mirrors `monolith_store::SessionRow`, which has no specta derive). */
@@ -8547,6 +8583,11 @@ export type SessionListItem_Serialize = {
 	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
+	/**
+	 *  Its latest turn was refused at a plan limit and nothing was sent since: the rows mark it
+	 *  as stopped, with the time the refusing window opens again.
+	 */
+	limitStop: LimitStop_Serialize | null,
 };
 
 /**  What `session_start` returns. */

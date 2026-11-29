@@ -118,6 +118,8 @@ export class AppStore {
       ts?: number;
       /** Archived or back; not a sign of activity. */
       archived?: boolean;
+      /** A turn refused at a limit, or null since a prompt or another turn end. */
+      limitStop?: SessionListItem['limitStop'];
     },
   ): void {
     const index = this.sessions.findIndex((s) => s.session.id === id);
@@ -132,6 +134,7 @@ export class AppStore {
       ...item,
       session,
       openInteractions: patch.openInteractions ?? item.openInteractions,
+      limitStop: patch.limitStop !== undefined ? patch.limitStop : item.limitStop,
       lastEventAt: patch.ts !== undefined && (last === null || patch.ts > last) ? patch.ts : last,
     };
     this.sessions = this.sessions.with(index, next);

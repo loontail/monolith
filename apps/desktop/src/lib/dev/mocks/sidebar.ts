@@ -6,8 +6,9 @@ import type {
   ForkOrigin_Serialize,
   SessionListItem_Serialize,
 } from '$lib/ipc/bindings';
-import type { ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
-import type { ProfileView } from '$lib/runtime/types';
+import { kindName, num, obj, str } from '$lib/chat/events/read';
+import type { LimitStop, ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
+import type { ProfileView, SessionEvent } from '$lib/runtime/types';
 import { okData, type MockArea } from './registry';
 
 const MINUTE = 60_000;
@@ -89,12 +90,32 @@ export const CHATS: MockChat[] = [
   },
 ];
 
+/**
+ * As the core reads a chat's log for its row (monolith-store `list_sessions`): its latest prompt or
+ * turn end, when that is a turn refused at a limit, with the turn's `limit`.
+ */
+export function limitStopOf(events: readonly SessionEvent[]): LimitStop | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    const kind = e ? kindName(e) : '';
+    if (!e || !['userPrompt', 'turnCompleted', 'turnFailed'].includes(kind)) continue;
+    const p = obj(e.payload);
+    if (kind !== 'turnFailed' || p?.cause !== 'limit') return null;
+    const limit = obj(p.limit);
+    const at = num(limit?.resetsAt);
+    const window = str(limit?.window);
+    return { resetsAt: at !== null && at > 0 ? at : null, window: window || null };
+  }
+  return null;
+}
+
 export function listItem(
   chat: MockChat,
   views: readonly ProfileView[],
   now: number,
   projectPath: string | undefined,
   open = 0,
+  limitStop: LimitStop | null = null,
 ): SessionListItem {
   const profile = views.find((v) => v.profile.id === chat.profileId)?.profile;
   return {
@@ -128,6 +149,7 @@ export function listItem(
     runningSubagents: 0,
     interrupted: chat.interrupted === true,
     bypass: chat.bypass === true,
+    limitStop,
   };
 }
 
@@ -208,6 +230,7 @@ export const sidebar: MockArea = {
               world.now,
               world.project(c.projectId)?.path,
               world.sessions.get(c.id)?.cards.length ?? 0,
+              limitStopOf(world.sessions.get(c.id)?.events ?? []),
             ),
           ) as SessionListItem_Serialize[],
         );

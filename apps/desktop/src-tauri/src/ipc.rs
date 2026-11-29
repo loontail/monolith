@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use monolith_core::{Paths, Session, Timestamp};
+use monolith_core::{LimitStop, Paths, Session, Timestamp};
 use monolith_store::StoreError;
 use serde::Serialize;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
@@ -149,6 +149,9 @@ pub struct SessionListItem {
     /// A bypass chat: a chat with the bypass opt-in whose last pick is
     /// Bypass permissions, in any folder. The sidebar marks it.
     pub bypass: bool,
+    /// Its latest turn was refused at a plan limit and nothing was sent since: the rows mark it
+    /// as stopped, with the time the refusing window opens again.
+    pub limit_stop: Option<LimitStop>,
 }
 
 impl From<monolith_store::SessionRow> for SessionListItem {
@@ -163,6 +166,7 @@ impl From<monolith_store::SessionRow> for SessionListItem {
             running_subagents: row.running_subagents,
             interrupted: row.interrupted,
             bypass: false,
+            limit_stop: row.limit_stop,
         }
     }
 }

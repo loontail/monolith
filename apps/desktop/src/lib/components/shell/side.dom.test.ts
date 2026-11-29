@@ -6,6 +6,7 @@
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { formatMoment } from '$lib/chat/format';
 import { permissionCard } from '$lib/dev/mocks/cards';
 import { commands } from '$lib/ipc/bindings';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -538,6 +539,37 @@ describe('the Inbox', () => {
     await click('[data-side-bar] [data-side-row="project"]');
     expect([side.inbox, document.querySelector('[data-project-switch]')]).toEqual([false, null]);
     expect(document.querySelector('[data-inbox-head]')).toBeNull();
+  });
+
+  it('lists a chat a limit stopped under Stopped, red, saying until when and nothing more', async () => {
+    const resetsAt = Date.now() + 2 * 60 * 60_000;
+    app.sessions = [
+      chat('l', 'p1', {}, 2, { limitStop: { resetsAt, window: 'five_hour' } }),
+      chat('a', 'p1', {}, 3),
+    ];
+    show(SideBar, {});
+    await settle();
+    const said = t('mark.limit.until', { time: formatMoment(resetsAt, Date.now()) });
+    // In the project's list, and in the Inbox under Stopped.
+    for (const inbox of [false, true]) {
+      if (inbox) await click('[data-side-row="inbox"]');
+      const tile = $('[data-chat-row="l"]');
+      expect(tile.dataset.chatMark).toBe('failed');
+      expect(tile.querySelector('[data-mark="failed"]')?.getAttribute('aria-label')).toBe(said);
+      expect(tile.querySelector('[data-chat-reason]')?.textContent?.trim()).toBe(said);
+    }
+    expect(document.querySelector('[data-side-label="stopped"]')).not.toBeNull();
+    expect(document.querySelector('[data-side-list] [data-chat-row="a"]')).toBeNull();
+    // The menu of its tile offers no way around the limit.
+    const tile = $('[data-chat-tile="l"]');
+    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    await settle();
+    await click('[data-chat-tile="l"] [data-chat-menu]');
+    const rows = [...document.querySelectorAll('[role="menuitem"]')].map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+    expect(rows.some((row) => /fork|account|continue/iu.test(row))).toBe(false);
+    await press('Escape');
   });
 });
 

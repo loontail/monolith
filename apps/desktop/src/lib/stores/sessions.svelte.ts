@@ -24,7 +24,7 @@ import type { RevealTarget } from '$lib/chat/reveal';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
 import { topKey } from '$lib/chat/turns';
-import type { Value } from '$lib/ipc/client';
+import type { LimitStop, Value } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import {
@@ -247,6 +247,8 @@ export interface SessionHooks {
       openInteractions?: number;
       ts?: number;
       archived?: boolean;
+      /** A turn refused at a limit (null: a prompt or another turn end since). */
+      limitStop?: LimitStop | null;
     },
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
@@ -1366,7 +1368,22 @@ export class SessionsStore {
         break;
       case 'turnCompleted':
         // News only when it happens, not when an opened chat replays its history.
-        if (!session.replaying) this.#hooks.resultArrived?.(session.id);
+        if (!session.replaying) {
+          this.#hooks.resultArrived?.(session.id);
+          this.#hooks.patchSession(session.id, { limitStop: null });
+        }
+        break;
+      case 'turnFailed':
+      case 'userPrompt':
+        // A turn refused at a limit stops the chat until the next prompt or turn end, as the
+        // core's list derives it from the log (monolith-store `list_sessions`).
+        if (!session.replaying)
+          this.#hooks.patchSession(session.id, {
+            limitStop:
+              event.type === 'turnFailed' && event.cause === 'limit'
+                ? { resetsAt: event.limit?.resetsAt ?? null, window: event.limit?.window ?? null }
+                : null,
+          });
         break;
       case 'processExited': {
         session.running = false;
