@@ -146,7 +146,7 @@
               {#snippet children({ props })}
                 <Pressable
                   {...props}
-                  class="rounded-xs mono underline decoration-line-strong underline-offset-[3px] over:decoration-current"
+                  class="mono cursor-pointer rounded-xs decoration-1 underline-offset-3 over:underline"
                   onclick={() => repo.show(parent.id)}
                   data-git-parent={parent.id}
                 >
