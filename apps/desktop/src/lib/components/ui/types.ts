@@ -309,6 +309,23 @@ export interface SliderProps extends Omit<
   /** The value in words, for screen readers. */
   format?: (value: number) => string;
   onchange?: (value: number) => void;
+  /** Upright, the least at the foot (a player's volume over its button). */
+  vertical?: boolean;
+}
+
+export interface TimelineProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** Seconds played. */
+  value: number;
+  /** Seconds in all; 0 while that is not known (nothing to go to then). */
+  max: number;
+  /** What is read already: from and to, in seconds. */
+  buffered?: readonly (readonly [number, number])[];
+  label: string;
+  /** A time as it is shown: under the pointer, and in words for screen readers. */
+  format: (seconds: number) => string;
+  /** The user goes to a time: a click, a drag, a key. */
+  onseek: (seconds: number) => void;
+  disabled?: boolean;
 }
 
 // ---- Fields ----

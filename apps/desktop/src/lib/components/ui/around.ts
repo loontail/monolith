@@ -34,6 +34,22 @@ export function rowLabel(): RowLabel | undefined {
   return around().row;
 }
 
+const LAYER = Symbol('layer');
+
+/**
+ * Where the menus and popovers inside are drawn while `get` gives an element: a player in full
+ * screen, which shows nothing outside it. Else they are drawn at the end of the page.
+ */
+export function setLayerRoot(get: () => Element | null): void {
+  setContext(LAYER, get);
+}
+
+/** Where a menu or popover here is drawn: what `layerPlace()` gives, at the time it is drawn. */
+export function layerPlace(): () => Element | string {
+  const get = getContext<(() => Element | null) | undefined>(LAYER);
+  return () => get?.() ?? 'body';
+}
+
 /** Here something nearer names the control: the label of a `Field`. */
 export function noRowLabel(): void {
   setContext<Around>(KEY, { ...around(), row: undefined });
