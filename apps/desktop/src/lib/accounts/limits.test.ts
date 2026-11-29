@@ -3,7 +3,16 @@
 import { describe, expect, it } from 'vitest';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { AccountLimits, PlanWindow } from '$lib/runtime/types';
-import { cardWindows, limitState, limitText, seenAt, updated, windowRows } from './limits';
+import {
+  cardFoot,
+  cardWindows,
+  limitState,
+  limitText,
+  limitWord,
+  seenAt,
+  updated,
+  windowRows,
+} from './limits';
 
 const t = i18n.t;
 const HOUR = 3_600_000;
@@ -37,6 +46,7 @@ describe('the state of an account’s limits', () => {
       kind: 'low',
       left: 9,
       resetsAt: NOW + 3 * DAY,
+      window: 'seven_day',
     });
     expect(text(of([w('seven_day', 91)]))).toBe('9% left');
     // 99.6 % is not all of it: at least 1 % is left.
@@ -105,7 +115,12 @@ describe('the state of an account’s limits', () => {
 
   it('is never reached while the CLI goes on with extra usage', () => {
     const extra = of([w('five_hour', 104, { status: 'rejected' }), w('seven_day', 85)], true);
-    expect(limitState(extra, NOW)).toEqual({ kind: 'low', left: 15, resetsAt: NOW + 2 * HOUR });
+    expect(limitState(extra, NOW)).toEqual({
+      kind: 'low',
+      left: 15,
+      resetsAt: NOW + 2 * HOUR,
+      window: 'seven_day',
+    });
     expect(limitState(of([w('five_hour', 104, { status: 'allowed' })], true), NOW)).toEqual({ kind: 'ok' });
   });
 
@@ -122,6 +137,18 @@ describe('the state of an account’s limits', () => {
     const week = new Date(2027, 2, 27 + 7, 9, 0).getTime();
     const far = limitState(of([w('seven_day', 100, { status: 'rejected', resetsAt: week })]), spring);
     expect(limitText(far, spring, t)).toBe('Limit until Apr 3');
+  });
+
+  it('names its window where nothing around it does', () => {
+    const word = (limits: AccountLimits) => limitWord(limitState(limits, NOW), NOW, t);
+    expect(word(of([w('five_hour', 38), w('seven_day', 91)]))).toBe('Week: 9% left');
+    expect(word(of([w('five_hour', 99.6), w('seven_day', 91)]))).toBe('5 hours: 1% left');
+    expect(word(of([w('ten_hour', 92)]))).toBe('Ten hour: 8% left');
+    // Until when is what counts at a limit; nothing to say below 80 %.
+    expect(word(of([w('five_hour', 100, { status: 'rejected', resetsAt: at(24, 21) })]))).toBe(
+      'Limit until 21:00',
+    );
+    expect(word(of([w('seven_day', 40)]))).toBeNull();
   });
 });
 
@@ -218,21 +245,24 @@ describe('the rows of the Limits card', () => {
 });
 
 describe('the card of a chat’s account', () => {
-  it('shows the account’s own windows only, each with a short reset', () => {
+  it('shows the account’s own windows and its models’, each with when it resets in words', () => {
     const windows = cardWindows(
       of([
         w('seven_day', 8, { resetsAt: at(27, 9) }),
         w('five_hour', 38, { resetsAt: at(24, 21) }),
         w('seven_day_opus', 84, { resetsAt: at(26, 9) }),
+        w('seven_day_overage_included', 12, { resetsAt: at(27, 9) }),
         w('overage', 41, { status: null }),
         w('seven_day_oauth_apps', 3),
       ]),
       NOW,
       t,
     );
-    expect(windows.map((x) => [x.label, x.value, x.resets, x.resetsText])).toEqual([
-      ['5 hours', '38%', '21:00', 'Resets at 21:00, in 1 h 30 min'],
-      ['Week', '8%', 'Fri', 'Resets on Friday at 09:00'],
+    expect(windows.map((x) => [x.label, x.value, x.resets, x.reached, x.resetsText])).toEqual([
+      ['5 hours', '38%', 'resets 21:00', false, 'Resets at 21:00, in 1 h 30 min'],
+      ['Week', '8%', 'resets Fri', false, 'Resets on Friday at 09:00'],
+      ['Week, Opus', '84%', 'resets Thu', false, 'Resets on Thursday at 09:00'],
+      ['Week, Fable', '12%', 'resets Fri', false, 'Resets on Friday at 09:00'],
     ]);
     // Far, unknown, and reset since it was reported.
     expect(
@@ -244,11 +274,11 @@ describe('the card of a chat’s account', () => {
         ]),
         NOW,
         t,
-      ).map((x) => [x.label, x.percent, x.value, x.resets]),
+      ).map((x) => [x.label, x.percent, x.value, x.resets, x.reached]),
     ).toEqual([
-      ['5 hours', null, '-', null],
-      ['Week', 50, '50%', 'Dec 1'],
-      ['Ten hour', 100, '100%', null],
+      ['5 hours', null, '-', null, false],
+      ['Week', 50, '50%', 'resets Dec 1', false],
+      ['Ten hour', 100, '100%', null, true],
     ]);
     // A five hours' window late in the evening resets after midnight: the clock, not the day.
     const late = at(24, 23, 0);
@@ -259,8 +289,57 @@ describe('the card of a chat’s account', () => {
         t,
       ).map((x) => [x.resets, x.resetsText]),
     ).toEqual([
-      ['03:00', 'Resets tomorrow at 03:00, in 4 h'],
-      ['Thu', 'Resets on Thursday at 09:00'],
+      ['resets 03:00', 'Resets tomorrow at 03:00, in 4 h'],
+      ['resets Thu', 'Resets on Thursday at 09:00'],
     ]);
+  });
+
+  it('says until when a window is reached, unless extra usage goes on', () => {
+    const limits = (usingExtra: boolean) =>
+      of(
+        [
+          w('five_hour', 100, { status: 'rejected', resetsAt: at(24, 21) }),
+          w('seven_day', 34, { resetsAt: at(28, 9) }),
+          w('seven_day_overage_included', 100, { status: 'rejected', resetsAt: at(28, 9) }),
+        ],
+        usingExtra,
+      );
+    expect(cardWindows(limits(false), NOW, t).map((x) => [x.label, x.resets, x.reached])).toEqual([
+      ['5 hours', 'until 21:00', true],
+      ['Week', 'resets Sat', false],
+      ['Week, Fable', 'until Sat', true],
+    ]);
+    expect(cardWindows(limits(true), NOW, t).map((x) => [x.resets, x.reached])).toEqual([
+      ['resets 21:00', false],
+      ['resets Sat', false],
+      ['resets Sat', false],
+    ]);
+    // A check's answer has no status: all of it used is the limit.
+    expect(
+      cardWindows(of([w('five_hour', 100, { status: null, resetsAt: at(24, 21) })]), NOW, t)[0]?.resets,
+    ).toBe('until 21:00');
+  });
+
+  it('has one row per name: the stream’s Fable week and a check’s are one limit', () => {
+    const both = of([
+      w('model_scoped', 30, { label: 'Fable', at: NOW - 60_000 }),
+      w('seven_day', 34),
+      w('seven_day_overage_included', 12, { at: NOW - 5 * 60_000 }),
+    ]);
+    expect(cardWindows(both, NOW, t).map((x) => [x.label, x.value])).toEqual([
+      ['Week', '34%'],
+      ['Week, Fable', '30%'],
+    ]);
+  });
+
+  it('says under them what the figures are and when they came', () => {
+    const seen = (ago: number) => cardFoot(of([w('five_hour', 20, { at: NOW - ago })]), NOW, t);
+    expect(cardFoot(of([]), NOW, t)).toBeNull();
+    expect(seen(20_000)).toBe('Used of each limit · updated just now');
+    expect(seen(4 * 60_000 + 5_000)).toBe('Used of each limit · updated 4 min ago');
+    expect(seen(5 * HOUR)).toBe('Used of each limit · updated at 14:30');
+    expect(cardFoot(of([w('five_hour', 20, { at: at(22, 9) })]), NOW, t)).toBe(
+      'Used of each limit · updated on Sunday',
+    );
   });
 });

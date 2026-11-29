@@ -186,7 +186,7 @@
         </Button>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content width={320} align="end" label="Account">
+    <Menu.Content width={340} align="end" label="Account">
       <Menu.Card label="Account settings" icon={Settings} onselect={nothing}>
         {#snippet head()}
           <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />
@@ -196,15 +196,18 @@
           </span>
         {/snippet}
         <span
-          class="grid grid-cols-[56px_minmax(0,1fr)_32px] items-center gap-x-2.5 gap-y-1.5 pl-[46px] text-caption"
+          class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-[7px] text-caption tabular-nums"
         >
           <span class="text-muted">5 hours</span>
           <ProgressBar value={100} tone="attention" width="full" on="selected" label="5 hours" />
-          <span class="text-right tabular-nums">100%</span>
+          <span class="text-right font-semibold">100%</span>
+          <span class="text-attention">until 21:00</span>
           <span class="text-muted">Week</span>
           <ProgressBar value={34} tone="muted" width="full" on="selected" label="Week" />
-          <span class="text-right tabular-nums">34%</span>
+          <span class="text-right font-semibold">34%</span>
+          <span class="text-faint">resets Sat</span>
         </span>
+        <span class="text-caption text-faint">Used of each limit · updated 4 min ago</span>
       </Menu.Card>
       <Menu.Picks label="Other accounts">
         <Menu.Pick value="personal" tone="muted" onselect={nothing}>

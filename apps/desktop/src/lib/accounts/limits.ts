@@ -11,8 +11,8 @@ import { clock, date, nearness, weekday } from './when';
 export type LimitState =
   | { kind: 'unknown' }
   | { kind: 'ok' }
-  /** The fullest window is over 80 %: what is left of it. */
-  | { kind: 'low'; left: number; resetsAt: number | null }
+  /** The fullest window is over 80 %: what is left of it, and which window it is. */
+  | { kind: 'low'; left: number; resetsAt: number | null; window: string }
   /** Nothing more until then; null: no time is known. */
   | { kind: 'reached'; until: number | null };
 
@@ -33,7 +33,7 @@ const MODEL_WINDOWS: ReadonlySet<string> = new Set([
 ]);
 /** What other programs use of the account: no chat waits for it. */
 const APPS_WINDOW = 'seven_day_oauth_apps';
-const isExtra = (w: PlanWindow): boolean => w.window.startsWith('overage');
+const isExtra = (w: Pick<PlanWindow, 'window'>): boolean => w.window.startsWith('overage');
 
 /** A window of the whole account: neither a model's own, nor extra usage, nor other programs'. */
 const isGeneral = (w: PlanWindow): boolean =>
@@ -60,7 +60,12 @@ export function limitState(limits: AccountLimits | null, now: number): LimitStat
   const fullest = counted.sort((a, b) => (b.usedPercent ?? 0) - (a.usedPercent ?? 0))[0];
   const used = fullest?.usedPercent ?? 0;
   if (fullest && used > LOW)
-    return { kind: 'low', left: Math.max(1, Math.floor(100 - used)), resetsAt: fullest.resetsAt };
+    return {
+      kind: 'low',
+      left: Math.max(1, Math.floor(100 - used)),
+      resetsAt: fullest.resetsAt,
+      window: fullest.window,
+    };
   return { kind: live.some((w) => w.usedPercent !== null || w.status !== null) ? 'ok' : 'unknown' };
 }
 
@@ -76,6 +81,16 @@ export function limitText(state: LimitState, now: number, t: Translate): string 
   if (near === 'today') return t('limit.until', { time: clock(until) });
   if (near === 'week') return t('limit.until', { time: `${weekday(until, 'short')} ${clock(until)}` });
   return t('limit.until', { time: date(until, now) });
+}
+
+/**
+ * The same where nothing around it names the window: "Week: 9% left" (a row of another account in
+ * the account menu). A limit reached keeps its words: until when is what counts there.
+ */
+export function limitWord(state: LimitState, now: number, t: Translate): string | null {
+  if (state.kind !== 'low') return limitText(state, now, t);
+  const window = windowName({ window: state.window, label: null }, t);
+  return t('limit.leftOf', { window, percent: state.left });
 }
 
 // ---- The rows of Settings ----
@@ -105,7 +120,7 @@ function rank(w: PlanWindow): number {
   return at < 0 ? ORDER.length : at;
 }
 
-function windowName(w: PlanWindow, t: Translate): string {
+function windowName(w: Pick<PlanWindow, 'window' | 'label'>, t: Translate): string {
   switch (w.window) {
     case 'five_hour':
       return t('limit.window.fiveHours');
@@ -199,14 +214,30 @@ export function seenAt(limits: AccountLimits | null): number | null {
   return at.length > 0 ? Math.max(...at) : null;
 }
 
-/** "Updated just now", "Updated 4 min ago", "Updated at 14:20", "Updated on Friday"; null: none was reported. */
-export function updated(limits: AccountLimits, now: number, t: Translate): string | null {
+/** The four sentences of when the figures came: just now, minutes ago, at a time, on a day. */
+interface SeenWords {
+  now: MessageKey;
+  ago: MessageKey;
+  at: MessageKey;
+  on: MessageKey;
+}
+
+function seen(limits: AccountLimits, now: number, t: Translate, words: SeenWords): string | null {
   const at = seenAt(limits);
   if (at === null) return null;
-  if (now - at < MINUTE) return t('limit.updatedNow');
-  if (now - at < HOUR) return t('limit.updatedAgo', { minutes: Math.floor((now - at) / MINUTE) });
-  return moment(at, now, 'limit.updatedAt', 'limit.updatedOn', t);
+  if (now - at < MINUTE) return t(words.now);
+  if (now - at < HOUR) return t(words.ago, { minutes: Math.floor((now - at) / MINUTE) });
+  return moment(at, now, words.at, words.on, t);
 }
+
+/** "Updated just now", "Updated 4 min ago", "Updated at 14:20", "Updated on Friday"; null: none was reported. */
+export const updated = (limits: AccountLimits, now: number, t: Translate): string | null =>
+  seen(limits, now, t, {
+    now: 'limit.updatedNow',
+    ago: 'limit.updatedAgo',
+    at: 'limit.updatedAt',
+    on: 'limit.updatedOn',
+  });
 
 // ---- The card at the head of a chat's account menu ----
 
@@ -217,44 +248,63 @@ export interface CardWindow {
   percent: number | null;
   value: string;
   /**
-   * When it resets, as short as a column: "21:00" under a day away (past midnight too), "Fri",
-   * "Dec 3"; null: not known, or it did.
+   * When it resets, in the words a column holds: "until 21:00" while the CLI refuses it, else
+   * "resets 21:00" under a day away (past midnight too), "resets Sat", "resets Dec 3"; null: not
+   * known, or it did.
    */
   resets: string | null;
-  /** The same in words: "Resets at 21:00, in 2 h 14 min". */
+  /** The CLI refuses it until it resets: its words are amber. */
+  reached: boolean;
+  /** The same in a sentence: "Resets at 21:00, in 2 h 14 min". */
   resetsText: string | null;
 }
 
+/** "21:00" under a day away (past midnight too), "Sat" within the week, else "Dec 3". */
+function shortMoment(ts: number, now: number): string {
+  if (soon(ts, now)) return clock(ts);
+  return nearness(ts, now) === 'week' ? weekday(ts, 'short') : date(ts, now);
+}
+
 /**
- * The account's own windows (not a model's, extra usage or other programs'), in as few letters as
- * the card of the account's menu has. Only that account's: the menu shows no other's figures.
+ * The account's own windows and its models' (not extra usage, nor other programs'), in as few
+ * letters as the card of the account's menu has. Only that account's: the menu shows no other's
+ * figures. One row per name: the stream's Fable week and a check's model-scoped Fable are one limit
+ * (limits.rs `LimitKind`), and the newer figure stands.
  */
 export function cardWindows(limits: AccountLimits, now: number, t: Translate): CardWindow[] {
-  return [...limits.windows]
-    .filter(isGeneral)
-    .sort((a, b) => rank(a) - rank(b))
-    .map((w): CardWindow => {
-      const id = `${w.window}:${w.label ?? ''}`;
-      const label = windowName(w, t);
-      if (w.resetsAt !== null && isPast(w, now))
-        return { id, label, percent: null, value: '-', resets: null, resetsText: null };
-      const used = usedOf(w);
-      const at = w.resetsAt;
-      const near = at === null ? null : nearness(at, now);
-      return {
-        id,
-        label,
-        percent: used,
-        value: used === null ? '-' : percentText(used),
-        resets:
-          at === null
-            ? null
-            : soon(at, now)
-              ? clock(at)
-              : near === 'week'
-                ? weekday(at, 'short')
-                : date(at, now),
-        resetsText: at === null ? null : resets(at, now, t),
-      };
-    });
+  const byName = new Map<string, PlanWindow>();
+  for (const w of [...limits.windows].sort((a, b) => rank(a) - rank(b))) {
+    if (!isGeneral(w) && !MODEL_WINDOWS.has(w.window)) continue;
+    const name = windowName(w, t);
+    const had = byName.get(name);
+    if (!had || w.at > had.at) byName.set(name, w);
+  }
+  return [...byName].map(([label, w]): CardWindow => {
+    const id = `${w.window}:${w.label ?? ''}`;
+    if (w.resetsAt !== null && isPast(w, now))
+      return { id, label, percent: null, value: '-', resets: null, reached: false, resetsText: null };
+    const used = usedOf(w);
+    const at = w.resetsAt;
+    // Where extra usage goes on, a window used up refuses nothing.
+    const reached = !limits.usingExtra && refuses(w);
+    const time = at === null ? null : shortMoment(at, now);
+    return {
+      id,
+      label,
+      percent: used,
+      value: used === null ? '-' : percentText(used),
+      resets: time === null ? null : t(reached ? 'limit.card.until' : 'limit.card.resets', { time }),
+      reached,
+      resetsText: at === null ? null : resets(at, now, t),
+    };
+  });
 }
+
+/** Under the card's windows: "Used of each limit · updated 4 min ago"; null: none was reported. */
+export const cardFoot = (limits: AccountLimits, now: number, t: Translate): string | null =>
+  seen(limits, now, t, {
+    now: 'limit.card.updatedNow',
+    ago: 'limit.card.updatedAgo',
+    at: 'limit.card.updatedAt',
+    on: 'limit.card.updatedOn',
+  });
