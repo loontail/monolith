@@ -1,7 +1,8 @@
 // What the core's codes are in words: failures with their
 // one action, what runs, what Undo takes back, what a tool will do and why it cannot.
 
-import type { FileStatus } from '$lib/components/ui';
+import type { FileStatus, RefPillProps } from '$lib/components/ui';
+import { visibleText } from '$lib/cards/visibleText';
 import { gitProfiles } from '$lib/git-profiles';
 import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type {
@@ -10,6 +11,7 @@ import type {
   GitOp,
   HostKind,
   InProgress,
+  LocalRef,
   PrItemState,
   RemoteView,
   RepoDetail,
@@ -17,7 +19,35 @@ import type {
   UndoOff,
   UndoView,
 } from './api';
+import { pillKindOf, pillNameOf, syncOf, type RefLabel, type Sync } from './refs';
 import type { RepoState } from './repo.svelte';
+
+/** How a branch stands with its upstream, in words: what there is to push and to pull, or at one. */
+export function syncText({ ahead, behind, upstream: name }: Sync): string {
+  const t = i18n.t;
+  const upstream = visibleText(name);
+  if (ahead > 0 && behind > 0) return t('git.refs.both', { ahead, behind, upstream });
+  if (ahead > 0) return t('git.refs.ahead', { n: ahead, upstream });
+  if (behind > 0) return t('git.refs.behind', { n: behind, upstream });
+  return t('git.refs.even', { upstream });
+}
+
+/**
+ * A pill of the names at a commit, as the graph and the commit's pane draw it: its kind, its name, a
+ * detached HEAD's mark, and at its end how a local branch stands with its upstream (`locals`).
+ */
+export function refPill(
+  label: RefLabel,
+  locals: readonly LocalRef[],
+): Pick<RefPillProps, 'kind' | 'name' | 'detached' | 'sync'> {
+  const sync = syncOf(label, locals);
+  return {
+    kind: pillKindOf(label),
+    name: visibleText(pillNameOf(label)),
+    detached: label.kind === 'head',
+    sync: sync ? { ahead: sync.ahead, behind: sync.behind, label: syncText(sync) } : undefined,
+  };
+}
 
 const t = (key: MessageKey, params?: Params): string => i18n.t(key, params);
 

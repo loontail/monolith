@@ -19,7 +19,8 @@
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author } from '$lib/git/api';
   import { minute } from '$lib/git/minute.svelte';
-  import { refLabels, type RefLabel } from '$lib/git/refs';
+  import { refLabels } from '$lib/git/refs';
+  import { refPill } from '$lib/git/words';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { withoutCoAuthors } from '$lib/git/trailers';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -50,17 +51,6 @@
       repo.refs?.remotes.map((r) => r.name) ?? [],
     ),
   );
-  const pillKind = (label: RefLabel) =>
-    label.kind !== 'branch'
-      ? label.kind
-      : label.current
-        ? 'head'
-        : label.worktree
-          ? 'worktree'
-          : label.local
-            ? 'local'
-            : 'remote';
-
   /** After a moment what is still on its way has its place. */
   let late = $state(false);
   $effect(() => {
@@ -97,11 +87,7 @@
         {#each labels as label (label.tips[0]?.full ?? label.name)}
           <RefPill
             class="max-w-full"
-            kind={pillKind(label)}
-            name={label.kind === 'head' ? 'HEAD' : visibleText(label.name)}
-            places={label.kind === 'branch'
-              ? { local: label.local, remotes: label.remotes.length }
-              : undefined}
+            {...refPill(label, repo.refs?.locals ?? [])}
             data-git-ref={label.tips[0]?.full}
           />
         {/each}

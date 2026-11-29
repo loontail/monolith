@@ -282,6 +282,18 @@ export function refLabels(tips: readonly Tip[], remotes: readonly string[]): Ref
     .sort((a, b) => rank(a) - rank(b));
 }
 
+/** A pill's kind, by its colour: HEAD's branch, one of another worktree, a local, a remote's, a tag. */
+export function pillKindOf(label: RefLabel): 'head' | 'local' | 'remote' | 'tag' | 'worktree' {
+  if (label.kind !== 'branch') return label.kind;
+  if (label.current) return 'head';
+  if (label.worktree) return 'worktree';
+  return label.local ? 'local' : 'remote';
+}
+
+/** A pill's name: a branch's own, a remote's branch with its remote's, HEAD where it is detached. */
+export const pillNameOf = (label: RefLabel): string =>
+  label.kind === 'head' ? 'HEAD' : label.local ? label.name : (label.tips[0]?.name ?? label.name);
+
 /** How a branch stands with its upstream: what there is to push and to pull, and the upstream's name. */
 export interface Sync {
   readonly ahead: number;

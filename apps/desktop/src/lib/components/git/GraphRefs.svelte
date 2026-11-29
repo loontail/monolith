@@ -6,10 +6,11 @@
   // own with its kind's mark, without moving a thing. On a pill a click goes to its name among the
   // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click opens
   // its menu (the graph reads `data-git-ref`).
-  import { RefPill, type RefPillProps } from '$lib/components/ui';
+  import { RefPill } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
-  import { chatsIn, pillOfTip, refLabels, syncOf, worktreeOfTip, type RefLabel } from '$lib/git/refs';
+  import { chatsIn, pillOfTip, refLabels, worktreeOfTip } from '$lib/git/refs';
+  import { refPill } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import WorktreeChats from './WorktreeChats.svelte';
@@ -49,45 +50,13 @@
       return {
         tip,
         ...pillOfTip(tip),
-        sync: label ? tailOf(label) : undefined,
+        sync: label ? refPill(label, locals).sync : undefined,
         chats: worktree ? chatsIn(worktree, app.sessions) : [],
       };
     }),
   );
   /** The chats of the worktrees whose names stand here, once each. */
   let chats = $derived([...new Map(entries.flatMap((e) => e.chats).map((c) => [c.session.id, c])).values()]);
-
-  const pillKind = (label: RefLabel) =>
-    label.kind === 'branch'
-      ? label.current
-        ? 'head'
-        : label.worktree
-          ? 'worktree'
-          : label.local
-            ? 'local'
-            : 'remote'
-      : label.kind;
-
-  /** A pill's name: a branch's own, a remote's branch with its remote's, HEAD where it is detached. */
-  const nameOf = (label: RefLabel) =>
-    label.kind === 'head' ? 'HEAD' : label.local ? label.name : (label.tips[0]?.name ?? label.name);
-
-  /** The end of a branch's pill: how it stands with its upstream, said in words too. */
-  function tailOf(label: RefLabel): RefPillProps['sync'] {
-    const sync = syncOf(label, locals);
-    if (!sync) return undefined;
-    const { ahead, behind } = sync;
-    const upstream = visibleText(sync.upstream);
-    const words =
-      ahead > 0 && behind > 0
-        ? t('git.refs.both', { ahead, behind, upstream })
-        : ahead > 0
-          ? t('git.refs.ahead', { n: ahead, upstream })
-          : behind > 0
-            ? t('git.refs.behind', { n: behind, upstream })
-            : t('git.refs.even', { upstream });
-    return { ahead, behind, label: words };
-  }
 
   let cell = $state<HTMLElement>();
   let lead = $state<HTMLElement>();
@@ -144,10 +113,7 @@
       <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show}>
         <RefPill
           class="max-w-full shrink"
-          kind={pillKind(first)}
-          name={visibleText(nameOf(first))}
-          detached={first.kind === 'head'}
-          sync={tailOf(first)}
+          {...refPill(first, locals)}
           onclick={onpill ? (e: MouseEvent) => click(e, first.tips[0]) : undefined}
           ondblclick={() => {
             const tip = first.tips[0];
