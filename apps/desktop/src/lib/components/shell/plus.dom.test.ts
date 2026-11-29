@@ -230,20 +230,20 @@ describe('File', () => {
     expect(step()).toBeNull();
   });
 
-  it('opens an HTML file as a page, but its source at a line', async () => {
+  it('opens an HTML file as its source, at a line too, never as a page', async () => {
     const page = vi.spyOn(browser, 'openFile').mockReturnValue('browser:x');
     index = [{ path: 'docs/report.html', isDir: false, positions: [] }];
     ui.openPlus('file');
     await settle();
     await type('report');
     await press('Enter');
-    expect(page.mock.calls[0]?.[0]).toMatchObject({ path: 'docs/report.html' });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     ui.openPlus('file');
     await settle();
     await type('report:3');
     await press('Enter');
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', reveal: { line: 3 } });
-    expect(page).toHaveBeenCalledOnce();
+    expect(page).not.toHaveBeenCalled();
   });
 
   it('opens in the background with Ctrl+Enter, and stays', async () => {
