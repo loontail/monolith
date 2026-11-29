@@ -35,6 +35,8 @@
     onclick: () => void;
     /** A pill was clicked; without it a pill is no control. */
     onpill?: (tip: RefTip) => void;
+    /** A pill was double-clicked. */
+    onopen?: (tip: RefTip) => void;
   }
 
   let {
@@ -50,6 +52,7 @@
     dirty = false,
     onclick,
     onpill,
+    onopen,
     ...rest
   }: Props = $props();
   const t = i18n.t;
@@ -92,7 +95,7 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} onrow={onclick} {onpill} />
+  <GraphRefs {tips} {remotes} onrow={onclick} {onpill} {onopen} />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
     <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={dirty} />
   </span>

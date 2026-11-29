@@ -5,7 +5,7 @@
 // lane, as their picture from the connected host or their letters.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
@@ -48,6 +48,44 @@ describe('a branch checked out in another worktree', () => {
     expect(result?.kind).toBe('failed');
     expect(repo.failure?.failure.code).toBe('checkedOutElsewhere');
     expect(repo.head?.branch).toBe('main');
+  });
+
+  it('goes to that worktree on a double click of its pill; another branch is checked out', async () => {
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    await repo.refresh();
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    /** The pill of a name, its row in view. */
+    const pill = async (full: string) => {
+      const oid = repo.refs?.tips.find((t) => t.full === full)?.oid;
+      if (oid) repo.show(oid);
+      await settle();
+      // The DOM here does not say when the graph scrolled there.
+      $('[data-git-rows]').dispatchEvent(new Event('scroll'));
+      await settle();
+      // Under the pointer the row shows each of its names.
+      const row = all('[data-git-rows] [data-git-row]').find((r) => r.dataset.gitRow === oid);
+      row?.querySelector('[data-ref]')?.parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+      await settle();
+      const found = [
+        ...all('[data-git-refs-all] [data-git-ref]'),
+        ...all('[data-git-rows] [data-git-ref]'),
+      ].find((p) => p.dataset.gitRef === full);
+      if (!found) throw new Error(`no pill of ${full}`);
+      return found;
+    };
+    const worktree = repo.refs?.worktrees.find((w) => w.branch === 'task/git-hunks');
+    // What an earlier test left: no switch is asked for, so nothing fails anew.
+    const before = repo.failure;
+    (await pill('refs/heads/task/git-hunks')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([repo.failure, repo.head?.branch]).toEqual([before, 'main']);
+    expect(git.view(ATLAS, 'tab')?.id).toBe(worktree?.repo);
+    (await pill('refs/heads/task/usage-ring')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect([repo.head?.branch, repo.failure?.failure.code]).toEqual(['task/usage-ring', undefined]),
+    );
   });
 });
 
@@ -298,6 +336,7 @@ describe('a pill of several names', () => {
       selected: false,
       onclick: () => done.push('row'),
       onpill: (t: Tip) => done.push(`pill ${t.full}`),
+      onopen: (t: Tip) => done.push(`open ${t.full}`),
     });
     expect(all('[data-git-refs-all]')).toHaveLength(0);
     await point();
@@ -313,7 +352,8 @@ describe('a pill of several names', () => {
       $('[data-ref-more]').textContent?.trim(),
     ]).toEqual(['main', '+1']);
     whole[1]?.click();
-    expect(done).toEqual(['row', 'pill refs/remotes/origin/main']);
+    whole[1]?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(done).toEqual(['row', 'pill refs/remotes/origin/main', 'open refs/remotes/origin/main']);
     $('[data-git-refs-all]').dispatchEvent(new PointerEvent('pointerleave'));
     await settle();
     expect(all('[data-git-refs-all]')).toHaveLength(0);

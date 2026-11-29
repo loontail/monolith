@@ -2,8 +2,9 @@
   // The names at a commit, in the graph's first column: the first of them as a pill (a branch here
   // and on its remotes is one) and a chip that counts the others. Under the pointer a pill whose
   // name is cut, or one of several names, shows them whole over the lanes, each name a pill of its
-  // own with its kind's mark, without moving a thing; a click on one goes to its name among the
-  // refs.
+  // own with its kind's mark, without moving a thing. On a pill a click goes to its name among the
+  // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click
+  // opens its menu (the graph reads `data-git-ref`).
   import { RefPill } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Tip } from '$lib/git/api';
@@ -25,9 +26,11 @@
     onrow: () => void;
     /** A pill was clicked; without it a pill is no control. */
     onpill?: (tip: Tip) => void;
+    /** A pill was double-clicked. */
+    onopen?: (tip: Tip) => void;
   }
 
-  let { tips, remotes, onrow, onpill }: Props = $props();
+  let { tips, remotes, onrow, onpill, onopen }: Props = $props();
   const t = i18n.t;
 
   let labels = $derived(refLabels(tips, remotes));
@@ -106,6 +109,10 @@
           name={first.kind === 'head' ? 'HEAD' : visibleText(first.name)}
           places={first.kind === 'branch' ? { local: first.local, remotes: first.remotes.length } : undefined}
           onclick={onpill ? (e: MouseEvent) => click(e, first.tips[0]) : undefined}
+          ondblclick={() => {
+            const tip = first.tips[0];
+            if (tip) onopen?.(tip);
+          }}
           data-git-ref={first.tips[0]?.full}
         />
         {#if labels.length > 1}
@@ -139,6 +146,7 @@
             kind={entry.kind}
             name={visibleText(entry.name)}
             onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
+            ondblclick={() => onopen?.(entry.tip)}
             data-git-ref={entry.tip.full}
           />
         </span>
