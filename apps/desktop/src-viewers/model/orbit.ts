@@ -1,9 +1,52 @@
-// The camera's orbit around the model: turn, pan, zoom, fit. Plain numbers, no DOM:
-// the worker has none, and three's OrbitControls wants one.
+// The camera's orbit around the model: turn, pan, zoom, fit, and the views of the view cube.
+// Plain numbers, no DOM: the worker has none, and three's OrbitControls wants one.
 
 import { MathUtils, Spherical, Vector3, type PerspectiveCamera } from 'three';
 
 const POLE = 0.001;
+/** Where Fit looks from: the front right, a little from above. */
+const FIT_THETA = Math.PI * 0.2;
+const FIT_PHI = Math.PI * 0.38;
+
+/** Where the camera is: its angles, its distance and what it looks at. */
+export interface Pose {
+  /** Around the up axis, from the front (+Z) towards the right (+X). */
+  theta: number;
+  /** Down from straight above. */
+  phi: number;
+  distance: number;
+  target: Vector3;
+}
+
+/** `angle` in (-π, π]. */
+export function wrapAngle(angle: number): number {
+  const turned = angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
+  return turned === -Math.PI ? Math.PI : turned;
+}
+
+/**
+ * The angles of a camera that looks from `x, y, z` (a direction from the model; not all 0) at it.
+ * Straight above or below, the front is at the foot of the view (above) or at its top (below).
+ */
+export function anglesToward(x: number, y: number, z: number): { theta: number; phi: number } {
+  const length = Math.hypot(x, y, z);
+  if (!(length > 0)) return { theta: FIT_THETA, phi: FIT_PHI };
+  const flat = Math.hypot(x, z);
+  const theta = flat < 1e-9 ? 0 : Math.atan2(x, z);
+  const phi = Math.min(Math.PI - POLE, Math.max(POLE, Math.acos(y / length)));
+  return { theta, phi };
+}
+
+/** Between two poses at `t` (0 to 1): the angle around the up axis the short way. */
+export function between(from: Pose, to: Pose, t: number): Pose {
+  const k = Math.min(1, Math.max(0, t));
+  return {
+    theta: from.theta + wrapAngle(to.theta - from.theta) * k,
+    phi: from.phi + (to.phi - from.phi) * k,
+    distance: from.distance + (to.distance - from.distance) * k,
+    target: from.target.clone().lerp(to.target, k),
+  };
+}
 
 export class Orbit {
   readonly target = new Vector3();
@@ -26,17 +69,40 @@ export class Orbit {
   /** Looks at a sphere of `radius` around the origin from the front right, all of it in view. */
   fit(radius: number, fovDegrees: number, aspect: number): void {
     this.#radius = radius > 0 && Number.isFinite(radius) ? radius : 1;
+    this.set(this.home(fovDegrees, aspect));
+  }
+
+  /** The pose that sees the whole model from these angles. */
+  fitted(theta: number, phi: number, fovDegrees: number, aspect: number): Pose {
     const half = MathUtils.degToRad(fovDegrees) / 2;
     // The narrower of the two angles decides.
     const narrow = Math.atan(Math.tan(half) * Math.min(1, aspect > 0 ? aspect : 1));
-    this.target.set(0, 0, 0);
-    this.#at.set((this.#radius / Math.sin(narrow)) * 1.05, Math.PI * 0.38, Math.PI * 0.2);
+    return { theta, phi, distance: (this.#radius / Math.sin(narrow)) * 1.05, target: new Vector3() };
+  }
+
+  /** Fit's pose, from the front right. */
+  home(fovDegrees: number, aspect: number): Pose {
+    return this.fitted(FIT_THETA, FIT_PHI, fovDegrees, aspect);
+  }
+
+  pose(): Pose {
+    return {
+      theta: this.#at.theta,
+      phi: this.#at.phi,
+      distance: this.#at.radius,
+      target: this.target.clone(),
+    };
+  }
+
+  set(pose: Pose): void {
+    this.#at.set(pose.distance, Math.min(Math.PI - POLE, Math.max(POLE, pose.phi)), wrapAngle(pose.theta));
+    this.target.copy(pose.target);
   }
 
   /** A drag by CSS pixels in a view `height` pixels high: half a turn per height. */
   turn(dx: number, dy: number, height: number): void {
     const step = Math.PI / Math.max(1, height);
-    this.#at.theta -= dx * step;
+    this.#at.theta = wrapAngle(this.#at.theta - dx * step);
     this.#at.phi = Math.min(Math.PI - POLE, Math.max(POLE, this.#at.phi - dy * step));
   }
 

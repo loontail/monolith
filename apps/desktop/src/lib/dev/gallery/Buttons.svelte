@@ -20,6 +20,7 @@
     ArrowUp,
     Branch,
     Ellipsis,
+    Grid3x3,
     PanelAgents,
     PanelChanges,
     PanelContext,
@@ -186,6 +187,7 @@
     <IconButton label="Close" icon={X} {size} why="Another program holds it" />
     <IconButton label="Close" icon={X} {size} busy />
     <IconButton label="Stop" icon={Stop} {size} variant="outline" />
+    <IconButton label="Grid" icon={Grid3x3} {size} variant="toggle" active />
     <IconButton label="Search" icon={Search} {size} variant="primary" keys={['Ctrl', 'K']} />
   </Row>
 {/each}
