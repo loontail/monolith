@@ -124,6 +124,8 @@ export interface CopyButtonProps extends Omit<
   tip?: Side | false;
   /** The value it copies, shown in its place; pressed, it copies. */
   children?: Snippet;
+  /** With `children`: a Copy icon after the value, a check for a moment after a click. */
+  mark?: boolean;
 }
 
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
