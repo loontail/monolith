@@ -56,12 +56,13 @@ describe('tabs', () => {
 
   it('are named as the window shows them', () => {
     expect(tabTitle(tab('chat', { chatId: 'c1' }))).toBe('Map the runtime');
-    expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('Map the runtime, atlas');
+    // The head is only a mark: its tooltip is its name.
+    expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('Map the runtime');
     // A chat without a title, and one that is gone.
     expect(tabTitle(tab('chat', { chatId: 'c2' }))).toBe('New chat');
     expect(tabTitle(tab('chat', { chatId: 'gone' }))).toBe('');
     expect(tabTitle(tab('new'))).toBe('New chat');
-    expect(tabTip(tab('new'))).toBeNull();
+    expect(tabTip(tab('new'))).toBe('New chat');
     expect(tabTitle(tab('inbox'))).toBe('Inbox');
     expect(tabTip(tab('inbox'))).toBeNull();
     expect(tabTitle(tab('git', { projectId: 'p2' }))).toBe('Git: billing');
@@ -95,8 +96,8 @@ describe('tabs', () => {
       tab('git', { projectId: 'p1' }),
     ].map((t) => `${tabTitle(t)} ${tabTip(t)}`);
     for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
-    expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('a gnp.exe, a gnp.exe');
-    expect([...(tabTip(tab('chat', { chatId: 'c2' })) ?? '')]).toHaveLength(MAX_TITLE + ', billing'.length);
+    expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('a gnp.exe');
+    expect([...(tabTip(tab('chat', { chatId: 'c2' })) ?? '')]).toHaveLength(MAX_TITLE);
   });
 
   it('tell a page that keeps nothing and a local one from the others', () => {

@@ -13,10 +13,9 @@
 //!   `%USERPROFILE%\.claude` and every profile's config folder (with the adapter's skip
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
 //! - **Reads** (`fs_*`, `fs.rs`) take a root id and a relative path; the protocol
-//!   (`fsproto.rs`) serves the same files by URL. **`open_external`** (also `fs.rs`) hands a
-//!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`);
-//!   `external_apps` says which of the editors this computer has, `default_app_allowed` which
-//!   names the default app may open.
+//!   (`fsproto.rs`) serves the same files by URL. **`fs_reveal`** (also `fs.rs`) shows a file
+//!   or folder in Explorer, only on the user's click (`external.rs`). No file goes to another
+//!   editor or app: Monolith opens them itself.
 //! - **Writes** (`ops.rs`): the editor's save, the save of an unsaved new file into a
 //!   folder of its project, and the Files view's New, Rename and move, Duplicate and Delete to
 //!   the Recycle Bin, through the crate's write path.

@@ -1,17 +1,20 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
-// block scroll with the files; the pill of several names lists them one a line, a branch here and on
-// a remote is one pill, an author stands on the lane, as their picture from the connected host or
+// block scroll with the files; a branch here and on a remote is one pill, which under the pointer
+// shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
+// chats in it beside it; an author stands on the lane, as their picture from the connected host or
 // their letters.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
+import { app, layout } from '$lib/stores';
+import { chat } from '$lib/testing';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
@@ -48,6 +51,44 @@ describe('a branch checked out in another worktree', () => {
     expect(result?.kind).toBe('failed');
     expect(repo.failure?.failure.code).toBe('checkedOutElsewhere');
     expect(repo.head?.branch).toBe('main');
+  });
+
+  it('goes to that worktree on a double click of its pill; another branch is checked out', async () => {
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    await repo.refresh();
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    /** The pill of a name, its row in view. */
+    const pill = async (full: string) => {
+      const oid = repo.refs?.tips.find((t) => t.full === full)?.oid;
+      if (oid) repo.show(oid);
+      await settle();
+      // The DOM here does not say when the graph scrolled there.
+      $('[data-git-rows]').dispatchEvent(new Event('scroll'));
+      await settle();
+      // Under the pointer the row shows each of its names.
+      const row = all('[data-git-rows] [data-git-row]').find((r) => r.dataset.gitRow === oid);
+      row?.querySelector('[data-ref]')?.parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+      await settle();
+      const found = [
+        ...all('[data-git-refs-all] [data-git-ref]'),
+        ...all('[data-git-rows] [data-git-ref]'),
+      ].find((p) => p.dataset.gitRef === full);
+      if (!found) throw new Error(`no pill of ${full}`);
+      return found;
+    };
+    const worktree = repo.refs?.worktrees.find((w) => w.branch === 'task/git-hunks');
+    // What an earlier test left: no switch is asked for, so nothing fails anew.
+    const before = repo.failure;
+    (await pill('refs/heads/task/git-hunks')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([repo.failure, repo.head?.branch]).toEqual([before, 'main']);
+    expect(git.view(ATLAS, 'tab')?.id).toBe(worktree?.repo);
+    (await pill('refs/heads/task/usage-ring')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect([repo.head?.branch, repo.failure?.failure.code]).toEqual(['task/usage-ring', undefined]),
+    );
   });
 });
 
@@ -316,15 +357,103 @@ describe('a pill of several names', () => {
     });
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
-    expect($('[data-git-row] [data-tip]').dataset.tip).toBe('origin/task/x');
+    // Under the pointer it names its remote too.
+    await point();
+    expect(all('[data-git-refs-all] [data-ref]').map((p) => p.textContent?.trim())).toEqual([
+      'origin/task/x',
+    ]);
   });
 
-  it('lists them one a line, and the first twelve of many', async () => {
-    const two = row([tip('main'), tip('origin/main')]);
-    expect([two.dataset.tip, two.hasAttribute('data-tip-lines')]).toEqual(['main\norigin/main', true]);
+  /** The pointer comes over the row's pill. */
+  async function point() {
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+  }
+
+  it('shows them all whole under the pointer, each a pill of its own that acts on its name', async () => {
+    const at = 'a'.repeat(40);
+    const done: string[] = [];
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [
+        { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
+        { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
+        { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
+      ],
+      remotes: ['origin'],
+      selected: false,
+      onclick: () => done.push('row'),
+      onpill: (t: Tip) => done.push(`pill ${t.full}`),
+      onopen: (t: Tip) => done.push(`open ${t.full}`),
+    });
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
+    await point();
+    const whole = all('[data-git-refs-all] [data-ref]');
+    expect(whole.map((p) => [p.dataset.ref, p.textContent?.trim(), p.dataset.gitRef])).toEqual([
+      ['head', 'main', 'refs/heads/main'],
+      ['remote', 'origin/main', 'refs/remotes/origin/main'],
+      ['tag', 'v1', 'refs/tags/v1'],
+    ]);
+    // The row's own pill and its count stay as they were: the list stands over them.
+    expect([
+      $('[data-git-row] [data-ref]').textContent?.trim(),
+      $('[data-ref-more]').textContent?.trim(),
+    ]).toEqual(['main', '+1']);
+    whole[1]?.click();
+    whole[1]?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(done).toEqual(['row', 'pill refs/remotes/origin/main', 'open refs/remotes/origin/main']);
+    $('[data-git-refs-all]').dispatchEvent(new PointerEvent('pointerleave'));
+    await settle();
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
+    // One name that is whole already has nothing more to show.
     await cleanup();
-    const many = row(Array.from({ length: 45 }, (_, i) => tip(`feature/${i}`)));
-    const lines = many.dataset.tip?.split('\n') ?? [];
-    expect([lines.length, lines[0], lines.at(-1)]).toEqual([13, 'feature/0', 'and 33 more']);
+    row([tip('main')]);
+    await point();
+    expect(all('[data-git-refs-all]')).toHaveLength(0);
+  });
+
+  it('has the chats of a worktree beside its pill; a click opens the chat', async () => {
+    const at = 'a'.repeat(40);
+    const path = 'C:\\src\\atlas\\.monolith\\worktrees\\w1';
+    app.sessions = [
+      chat('c1', ATLAS, { worktreeId: 'w1', title: 'Hunks', status: { state: 'working' } }),
+      chat('c2', ATLAS, { worktreeId: 'w1', archived: true }),
+      chat('c3', ATLAS),
+    ];
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [{ oid: at, kind: 'worktree', name: 'monolith/w1', full: 'refs/heads/monolith/w1' }],
+      worktrees: [
+        {
+          path,
+          name: 'w1',
+          branch: 'monolith/w1',
+          oid: at,
+          main: false,
+          shown: false,
+          locked: false,
+          missing: false,
+          origin: 'monolith',
+          repo: null,
+          worktreeId: 'w1',
+          chats: [{ id: 'c1', title: 'Hunks' }],
+        },
+      ],
+      selected: false,
+      onclick: () => {},
+    });
+    const chats = $('[data-git-row] [data-git-chats]');
+    expect(
+      all('[data-git-row] [data-git-chats] [data-git-chat]').map((c) => [c.dataset.gitChat, c.dataset.ring]),
+    ).toEqual([['c1', 'working']]);
+    expect(chats.getAttribute('aria-label')).toBe('Hunks, Work');
+    chats.click();
+    expect(layout.chatOnScreen).toBe('c1');
   });
 });

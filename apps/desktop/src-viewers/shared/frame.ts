@@ -8,6 +8,8 @@
 import { parseToFrame, type FromFrame, type ToFrame, type ViewerPage } from '../../src/lib/viewers/protocol';
 
 export * from '../../src/lib/viewers/protocol';
+// The page's scroll bars show as the app's do (its CSS has the same rules).
+export { followScrolling } from '../../src/lib/scrolling';
 
 function embedder(): string | null {
   if (window.parent === window) return null;

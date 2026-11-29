@@ -231,12 +231,10 @@ pub async fn session_export_show(path: String) -> Result<(), CommandError> {
     if !lock(&EXPORTED).contains(&path) {
         return Err(CommandError::refused("notExported", "only a file an export wrote can be shown"));
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        crate::external::open(crate::external::ExternalTarget::Explorer, &path, false, None, None)
-    })
-    .await
-    .map_err(CommandError::join)?
-    .map_err(|e| CommandError::new(crate::runtime::CommandErrorKind::Platform, None, e.to_string()))
+    tauri::async_runtime::spawn_blocking(move || crate::external::platform::show_in_explorer(&path))
+        .await
+        .map_err(CommandError::join)?
+        .map_err(|e| CommandError::new(crate::runtime::CommandErrorKind::Platform, None, e.to_string()))
 }
 
 /// Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as

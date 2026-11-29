@@ -30,7 +30,6 @@
     Branch,
     Copy,
     Ellipsis,
-    ExternalLink,
     EyeOff,
     File,
     Folder,
@@ -39,12 +38,14 @@
     Globe,
     Menu as List,
     Plug,
+    RotateCw,
     Settings,
     Shield,
     Sliders,
     Sparkle,
     Sun,
     Terminal,
+    Workflow,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS, PICTURE } from './colors';
   import { LONG } from './long';
@@ -55,6 +56,7 @@
   const pick = (to: string) => (account = to);
   let zoom = $state(100);
   let wrap = $state(true);
+  let ultracode = $state(true);
   let query = $state('');
   let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
@@ -186,7 +188,7 @@
         </Button>
       {/snippet}
     </Menu.Trigger>
-    <Menu.Content width={320} align="end" label="Account">
+    <Menu.Content width={340} align="end" label="Account">
       <Menu.Card label="Account settings" icon={Settings} onselect={nothing}>
         {#snippet head()}
           <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />
@@ -196,15 +198,18 @@
           </span>
         {/snippet}
         <span
-          class="grid grid-cols-[56px_minmax(0,1fr)_32px] items-center gap-x-2.5 gap-y-1.5 pl-[46px] text-caption"
+          class="grid grid-cols-[76px_minmax(0,1fr)_36px_72px] items-center gap-x-2.5 gap-y-[7px] text-caption tabular-nums"
         >
           <span class="text-muted">5 hours</span>
           <ProgressBar value={100} tone="attention" width="full" on="selected" label="5 hours" />
-          <span class="text-right tabular-nums">100%</span>
+          <span class="text-right font-semibold">100%</span>
+          <span class="text-attention">until 21:00</span>
           <span class="text-muted">Week</span>
           <ProgressBar value={34} tone="muted" width="full" on="selected" label="Week" />
-          <span class="text-right tabular-nums">34%</span>
+          <span class="text-right font-semibold">34%</span>
+          <span class="text-faint">resets Sat</span>
         </span>
+        <span class="text-caption text-faint">Used of each limit · updated 4 min ago</span>
       </Menu.Card>
       <Menu.Picks label="Other accounts">
         <Menu.Pick value="personal" tone="muted" onselect={nothing}>
@@ -253,19 +258,23 @@
           Haiku 5.5 · Medium
         </Button>{/snippet}
     </Menu.Trigger>
-    <Menu.Content width={360} align="start" class="flex flex-col overflow-y-hidden">
+    <Menu.Content width={390} align="start" class="flex flex-col overflow-y-hidden">
       <Menu.Label>Model</Menu.Label>
       <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>
         <Menu.Picks value={model} onchange={(m) => (model = m)}>
-          <Menu.Pick value="opus" detail="Complex reasoning and long tasks" stay>Opus 5.5</Menu.Pick>
-          <Menu.Pick value="haiku" detail="Quick, simple tasks · effort up to High" stay>Haiku 5.5</Menu.Pick>
+          <Menu.Pick value="opus" beside detail="Complex reasoning and long tasks" stay>
+            Opus 5.5<span class="ml-2 text-faint">Default</span>
+          </Menu.Pick>
+          <Menu.Pick value="haiku" beside detail="Quick, simple tasks · up to High" stay>Haiku 5.5</Menu.Pick>
           <Menu.Pick
             value="sonnet"
+            beside
             detail="Everyday coding"
             why="One moment: the last change is being applied"
           >
             Sonnet 5.5
           </Menu.Pick>
+          <Menu.Pick value="fable" beside detail="Uses credits" tone="attention">Fable 5.2</Menu.Pick>
         </Menu.Picks>
       </div>
       <Menu.Divider />
@@ -280,6 +289,34 @@
         why="One moment: the last change is being applied"
         onchange={nothing}
       />
+      <!-- Ultracode's switch: on, picked where it cannot be on (a dot, it still acts), and off. -->
+      <Menu.Divider />
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        bind:checked={ultracode}
+        detail="Plans big tasks as workflows · needs Extra high"
+      >
+        Ultracode
+      </Menu.Toggle>
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        held
+        tip="Picked, but not available for this model. Click to take the pick back"
+        detail="Plans big tasks as workflows · needs Extra high"
+        onchange={nothing}
+      >
+        Ultracode
+      </Menu.Toggle>
+      <Menu.Toggle
+        look="switch"
+        icon={Workflow}
+        why="Not available for this model"
+        detail="Plans big tasks as workflows · needs Extra high"
+      >
+        Ultracode
+      </Menu.Toggle>
     </Menu.Content>
   </Menu.Root>
 
@@ -385,7 +422,7 @@
       <div class="grid" role="group" aria-label="Actions">
         <Popover.Action icon={Copy} label="Copy path" onclick={nothing} />
         <Popover.Action icon={FolderOpen} label="Show in Explorer" onclick={nothing} />
-        <Popover.Action icon={ExternalLink} label="Open in VS Code" onclick={nothing} />
+        <Popover.Action icon={RotateCw} label="Reload from disk" onclick={nothing} />
       </div>
     </Popover.Content>
   </Popover.Root>

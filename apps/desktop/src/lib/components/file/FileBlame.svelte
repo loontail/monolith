@@ -1,7 +1,8 @@
 <script lang="ts">
   // A file's Blame: the editor as in Edit, with who wrote each line of the saved file last in a
-  // gutter left of the numbers (workspace/editor/blame.ts). The pointer over a line's "who" brings
-  // its commit's card after 300 ms; a click opens the commit in the Git tab. The text's menu brings
+  // gutter left of the numbers (workspace/editor/blame.ts), its placeholders until git answers. The
+  // pointer over a line's mark brings its commit's card after 300 ms; a click opens the commit in
+  // the Git tab. The text's menu brings
   // the card of the caret's line with the focus in it, Open commit there. What keeps the lines
   // from being told (no repository, a file git does not track, one too long, lines git counts
   // otherwise, a failure) is a strip over the text, which stays editable.
@@ -77,6 +78,11 @@
   $effect(() => {
     const now = minute.now;
     untrack(() => buffer.apply({ effects: blameNow(now) }));
+  });
+  // No repository git reads the file in: no answer is coming, the placeholders go.
+  $effect(() => {
+    const at = file.located;
+    if (at && at.kind !== 'found') untrack(() => buffer.apply({ effects: blameLines([], minute.now) }));
   });
 
   // ---- Reading git's blame ----

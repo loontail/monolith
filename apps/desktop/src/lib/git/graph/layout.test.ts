@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLayout, type CellRow, type CommitLike } from './layout';
-import { graphFit, laneInView, laneOf, lanesOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
+import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
+import { drawOrder, graphFit, laneInView, laneOf, lanesOf, lanesWidth, nodeX, piecePath, ROW } from './paths';
 
 /** Rows 1-17 of the reference picture. */
 const PICTURE: CommitLike[] = [
@@ -198,6 +198,50 @@ describe('the lanes of the graph (5.4)', () => {
     expect(rows[1]?.pieces.filter((p) => p.kind === 'out')).toEqual([]);
   });
 
+  // The shape of a real history (the newest rows of a repository whose agents work in worktrees):
+  // two commits of an agent's branch on main, an integration branch whose one commit merges another
+  // agent's branch on main, main (HEAD), then main's merges of the agents' branches.
+  const AGENTS: CommitLike[] = [
+    ['tip', 'tip1'],
+    ['tip1', 'main'],
+    ['integrate', 'main', 'agent'],
+    ['main', 'm1'],
+    ['m1', 'm2'],
+    ['m2', 'm3'],
+    ['agent', 'a1'],
+    ['a1', 'a2'],
+    ['a2', 'b'],
+    ['m3', 'm4', 'fix'],
+    ['fix', 'm5'],
+    ['m4', 'm5', 'side'],
+    ['b', 'b1'],
+    ['m5', 'm6', 'avatars'],
+  ].map(([id = '', ...parents]) => ({ id, parents }));
+
+  it('keeps a lane that ends in a node from its own lines out of it in that row', () => {
+    const rows = createLayout('main').push(AGENTS);
+    expect(rows.map((r) => r.lane)).toEqual([1, 1, 2, 0, 0, 0, 3, 3, 3, 0, 1, 0, 3, 0]);
+    // m5: the branch `fix` in lane 1 ends in it, and its second parent takes the next free lane,
+    // not lane 1 (that line would bend out where `fix` bent in: one line through the node, to the
+    // eye).
+    expect(rows[13]?.pieces.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual([
+      'into 0>0',
+      'into 1>0',
+      'through 2>2',
+      'through 3>3',
+      'out 0>0',
+      'out 0>4',
+    ]);
+    for (const row of rows) {
+      const bentIn = row.pieces.filter((p) => p.kind === 'into' && p.from !== p.to).map((p) => p.from);
+      const bentOut = row.pieces.filter((p) => p.kind === 'out' && p.from !== p.to).map((p) => p.to);
+      expect(bentIn.filter((l) => bentOut.includes(l))).toEqual([]);
+    }
+    // Where it is free again, the lane is taken.
+    const next = createLayout('main').push([...AGENTS, { id: 'new', parents: ['m6'] }]);
+    expect(next.at(-1)?.lane).toBe(1);
+  });
+
   it('lays out 20 000 commits in a moment, with the lanes they need', () => {
     const commits: CommitLike[] = [];
     for (let i = 0; i < 20_000; i++) {
@@ -295,6 +339,33 @@ describe('the paths of a row (5.4)', () => {
     expect(piecePath({ kind: 'out', from: 0, to: 2, hue: 2 })).toBe('M14 15H46q8 0 8 8V30');
     // A line that steps aside beside a stash.
     expect(piecePath({ kind: 'through', from: 1, to: 2, hue: 1 })).toBe('M34 0C34 15 54 15 54 30');
+  });
+
+  it('draws the nearer of the bends into one node over the farther line', () => {
+    // main above: the agent's branch (lane 1) and the integration branch (lane 2) both start at it;
+    // their lines run level into it, and the one from lane 1 is drawn last, so it is seen to reach
+    // main rather than to end on the line from lane 2.
+    const pieces: Piece[] = [
+      { kind: 'into', from: 0, to: 0, hue: 0 },
+      { kind: 'into', from: 1, to: 0, hue: 0 },
+      { kind: 'into', from: 2, to: 0, hue: 0 },
+      { kind: 'through', from: 3, to: 3, hue: 0 },
+      { kind: 'out', from: 0, to: 0, hue: 0 },
+    ];
+    expect(drawOrder(pieces)).toEqual([
+      { kind: 'through', from: 3, to: 3, hue: 0 },
+      { kind: 'into', from: 0, to: 0, hue: 0 },
+      { kind: 'out', from: 0, to: 0, hue: 0 },
+      { kind: 'into', from: 2, to: 0, hue: 0 },
+      { kind: 'into', from: 1, to: 0, hue: 0 },
+    ]);
+    // A merge's lines out: the one to the farther lane under the nearer one.
+    const out = drawOrder([
+      { kind: 'out', from: 1, to: 2, hue: 0 },
+      { kind: 'out', from: 1, to: 4, hue: 0 },
+      { kind: 'into', from: 1, to: 1, hue: 0 },
+    ]);
+    expect(out.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual(['into 1>1', 'out 1>4', 'out 1>2']);
   });
 
   it('keeps the lanes 20 px apart however many there are', () => {

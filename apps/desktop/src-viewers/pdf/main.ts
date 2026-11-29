@@ -15,6 +15,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import './viewer.css';
 import {
+  followScrolling,
   forwardShortcuts,
   listen,
   send,
@@ -328,6 +329,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 forwardShortcuts();
+followScrolling();
 
 listen('pdf', (m) => {
   switch (m.type) {

@@ -1,10 +1,9 @@
 <script lang="ts">
-  // A file only its own app shows here: a centred block that says what
-  // it is, with [Open in the default app] (only where the core opens it: never programs and
-  // scripts), [Show in Explorer] and its bytes. Type and size are the file popover's.
+  // A file Monolith does not show yet: a centred block that says what it is, with [Show in Explorer]
+  // and its bytes. Type and size are the file popover's.
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { defaultAppAllows, openWith } from '$lib/workspace/external';
+  import { reveal } from '$lib/workspace/external';
   import HexViewer from './HexViewer.svelte';
   import type { ViewerProps } from './types';
 
@@ -12,30 +11,8 @@
   const t = i18n.t;
   let bytes = $state(false);
   let name = $derived(props.target.path.split('/').pop() || props.target.base);
-  /** The core's answer for this name (`defaultAppAllows`). */
-  let defaultApp = $state(false);
-  $effect(() => {
-    let alive = true;
-    void defaultAppAllows(name).then((ok) => {
-      if (alive) defaultApp = ok;
-    });
-    return () => {
-      alive = false;
-    };
-  });
   let actions = $derived([
-    ...(defaultApp
-      ? [
-          {
-            label: t('file.do.openDefault'),
-            onclick: () => void openWith(props.root, props.target.path, 'default'),
-          },
-        ]
-      : []),
-    {
-      label: t('file.do.reveal'),
-      onclick: () => void openWith(props.root, props.target.path, 'explorer'),
-    },
+    { label: t('file.do.reveal'), onclick: () => void reveal(props.root, props.target.path) },
     { label: t('preview.external.bytes'), onclick: () => (bytes = true) },
   ]);
 </script>

@@ -224,17 +224,18 @@ export interface ChipToggleProps extends RootButton {
   onchange?: (pressed: boolean) => void;
 }
 
-export interface PlateProps extends Omit<PressableProps, 'inset' | 'title'> {
-  /** After the name and a dot, quieter: the model's effort level ("Opus 5.5 · Medium"). */
-  detail?: string;
+export interface PlateProps extends Omit<PressableProps, 'inset' | 'title' | 'pressed'> {
+  /**
+   * After the name, each after a dot, quieter: the model's effort level and Ultracode
+   * ("Opus 5.5 · Extra high · Ultracode").
+   */
+  detail?: string | readonly string[];
   /** A dot after the words: the change applies with the next message (the caller's tooltip says so). */
   later?: boolean;
   /** `attention`: a setting that never asks (Bypass). */
   tone?: 'attention';
   /** It opens a menu. */
   chevron?: boolean;
-  /** A switch (with `pressed`) that is picked on but cannot be on here: its ring holds a dot. */
-  held?: boolean;
   /** Bound: its words show less than they hold (the caller's tooltip says them). */
   cut?: boolean;
 }
@@ -396,12 +397,16 @@ export interface FilePickProps {
 
 export interface TipProps {
   text: string;
+  /** A word after the text, fainter: what the mark of an element that is only a mark says. */
+  note?: string;
   keys?: readonly string[];
   side?: Side;
   /** Its line breaks are kept (a text that the caller made, never one from data alone). */
   lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
+  /** It is the name of an element that has no words of its own (its label says the same): no description. */
+  names?: boolean;
   /** Spread `props` on the element that has the tooltip. */
   children: Snippet<[{ props: Record<string, unknown> }]>;
 }
@@ -425,8 +430,8 @@ export interface AccountAvatarProps extends Root {
   label?: string;
 }
 
-/** What the ring around an avatar says: a chat's mark, a draft's dashes, or nothing. */
-export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'result' | 'failed' | 'draft';
+/** What the ring around an avatar says: a chat's status (`TILE_STATUS`), or nothing. */
+export type AvatarRingState = 'none' | 'working' | 'needsYou' | 'failed';
 
 export interface AvatarRingProps extends Root {
   state?: AvatarRingState;
@@ -518,7 +523,7 @@ export interface ProgressBarProps extends Root {
   /** When not given: `muted`, and `attention` from 80. */
   tone?: 'muted' | 'attention';
   width?: 46 | 110 | 120 | 'full';
-  /** What it stands on: on a selected ground (the card at a menu's head) it is thinner, its track the window's ground. */
+  /** What it stands on: on a selected ground (the card at a menu's head) its track is the window's ground. */
   on?: 'card' | 'selected';
   label: string;
 }
@@ -672,11 +677,19 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   onselect?: () => void;
   /** The pick leaves the menu open: what stands under the picks changes with it. */
   stay?: boolean;
+  /** The second line stands beside the name, on the row's one line (32 high): it is cut first. */
+  beside?: boolean;
+  /** A setting that never asks (Bypass): its words, icon and check in the calm amber. */
+  attention?: boolean;
 }
 
 export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {
   checked?: boolean;
   onchange?: (on: boolean) => void;
+  /** A check while it is on, or a switch at the row's end, on or off ("Ultracode"). */
+  look?: 'check' | 'switch';
+  /** A switch picked on that cannot be on here: off, with a dot in its thumb; it still acts. */
+  held?: boolean;
 }
 
 export interface MenuStepperProps {
@@ -759,6 +772,8 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   initialFocus?: 'first' | 'none';
   /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
+  /** The box it opens beside instead of its trigger's (the context figure's card over the field). */
+  over?: () => DOMRect;
   /** What it stays inside (a tab's view, under the tab strip); null: the window. */
   boundary?: Element | null;
   /**

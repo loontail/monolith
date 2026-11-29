@@ -17,6 +17,11 @@ describe('what an element says of its tooltip', () => {
     expect(tipProps({ text: '' })).toEqual({});
     expect(tipProps({ text: 'a\nb', lines: true })).toEqual({ 'data-tip': 'a\nb', 'data-tip-lines': '' });
     expect(tipProps({ text: 'a\nb', lines: false })).toEqual({ 'data-tip': 'a\nb' });
+    expect(tipProps({ text: 'Map the runtime', note: 'Working' })).toEqual({
+      'data-tip': 'Map the runtime',
+      'data-tip-note': 'Working',
+    });
+    expect(tipProps({ text: 'Map the runtime', note: '' })).toEqual({ 'data-tip': 'Map the runtime' });
   });
 
   it('names a mark that means something, and hides one that does not', () => {

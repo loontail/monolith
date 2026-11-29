@@ -187,7 +187,7 @@ export async function savePicture(kept: Kept): Promise<void> {
       label: t('paths.menu.explorer'),
       run: () =>
         void sessions.exportShow(path).then((shown) => {
-          if (shown.status === 'error') notices.push('error', t('paths.open.failed'));
+          if (shown.status === 'error') notices.push('error', t('paths.reveal.failed'));
         }),
     },
   });

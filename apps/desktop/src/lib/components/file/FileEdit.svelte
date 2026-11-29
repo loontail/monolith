@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A file's text, in the lazily loaded editor chunk: the editor with its find bar and its menu (in
-  // Blame with who wrote each line beside it), or the two sides of Compare, or a long text line by
-  // line. The buffer lives in the open-files store, so hiding the tab keeps the text, the undo
-  // history and the scroll position.
+  // A file's text, in the lazily loaded editor chunk: the editor with its find bar, its menu and the
+  // status line under it (in Blame with who wrote each line beside it), or the two sides of Compare,
+  // or a long text line by line. The buffer lives in the open-files store, so hiding the tab keeps
+  // the text, the undo history and the scroll position.
   import { untrack } from 'svelte';
   import { Button, EmptyState, ErrorState, LoadingState, Strip } from '$lib/components/ui';
   import { CircleX } from '$lib/components/ui/icons';
@@ -20,6 +20,7 @@
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import EditorMenu from './EditorMenu.svelte';
+  import FileStatus from './FileStatus.svelte';
   import FindBar from './FindBar.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
 
@@ -210,8 +211,9 @@
         {/key}
       {/key}
     {/if}
+    {@const comparing = doc.comparing && doc.conflict === 'changed' && buffer.pending}
     <div class="relative min-h-0 flex-1">
-      {#if doc.comparing && doc.conflict === 'changed' && buffer.pending}
+      {#if comparing}
         <CompareView {buffer} {doc} />
       {:else}
         {#key buffer}
@@ -222,6 +224,7 @@
         {/key}
       {/if}
     </div>
+    {#if !comparing}<FileStatus {tab} {doc} {buffer} {visible} />{/if}
   {/if}
 </div>
 

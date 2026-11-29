@@ -102,6 +102,16 @@ function weekOnly(now: number, at: number): PlanWindow[] {
   return [planWindow('seven_day', null, 10, now + 4 * DAY, at)];
 }
 
+/**
+ * The stream's third window in 2.1.331's schema (`acc-limits-model`): `seven_day_overage_included`,
+ * the weekly bucket of the models extra usage covers (the CLI's Fable limit). A `rate_limit_event`
+ * names it by its id in `unifiedWindows`, with no label; it resets with the week.
+ */
+function modelWeek(own: PlanWindow[], now: number): PlanWindow {
+  const week = own.find((w) => w.window === 'seven_day');
+  return planWindow('seven_day_overage_included', null, 12, week?.resetsAt ?? now + 3 * DAY, week?.at ?? now);
+}
+
 /** An account's record, as the flags want it. */
 function record(world: MockWorld, id: ProfileId): AccountLimits | null {
   const f = world.flags;
@@ -109,6 +119,7 @@ function record(world: MockWorld, id: ProfileId): AccountLimits | null {
   const now = Date.now();
   if (f.has('acc-real')) return { usingExtra: false, windows: weekOnly(now, now - 20 * 60_000) };
   const own = world.limits.get(id) ?? windows(now);
+  if (f.has('acc-limits-model')) return { usingExtra: false, windows: [...own, modelWeek(own, now)] };
   if (f.has('acc-limits-old'))
     return {
       usingExtra: false,
@@ -146,6 +157,7 @@ export const usage: MockArea = {
     'acc-limits-none': 'no plan windows were reported',
     'acc-limits-old': 'the plan windows are a day old, and one has reset since',
     'acc-limits-all': 'every kind of plan window, with extra usage in use',
+    'acc-limits-model': 'each account also reports the stream’s Fable week (seven_day_overage_included)',
     'acc-limits-loading': 'the plan windows are never read',
     'acc-limits-failed': 'the plan windows cannot be read or checked',
     'acc-limits-unreported': 'Claude Code reports no plan windows when they are checked',

@@ -89,7 +89,7 @@ export const documents = area(
     'preview.office.back': 'Back to the outline',
     'preview.office.pages': 'Pages drawn by LibreOffice from a copy',
     'preview.office.notInstalled': 'LibreOffice is not installed, so the pages cannot be shown here.',
-    'preview.office.old': 'An older format. Its own app or LibreOffice can show it.',
+    'preview.office.old': 'An older format. With LibreOffice installed, its pages show here.',
     'preview.office.failed': 'LibreOffice could not convert this file.',
     'preview.office.timedOut': 'LibreOffice took too long and was stopped.',
     'preview.office.busy': 'Another file is being converted. Try again when it is done.',

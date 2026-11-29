@@ -231,6 +231,18 @@ describe('what it says', () => {
     expect(document.querySelectorAll('[role="tooltip"] kbd')).toHaveLength(2);
   });
 
+  it('has its note after the words, fainter', () => {
+    const head = element('div', tipProps({ text: 'Map the runtime', note: 'Working' }));
+    pointer('pointerover', head);
+    wait(300);
+    expect(shown()).toBe('Map the runtime Working');
+    const parts = [...document.querySelectorAll('[role="tooltip"][data-state="open"] > span')];
+    expect(parts.map((el) => [el.textContent, el.classList.contains('text-faint')])).toEqual([
+      ['Map the runtime', false],
+      ['Working', true],
+    ]);
+  });
+
   it('keeps line breaks only where its element asks for them', () => {
     const name = element('button', tipProps({ text: 'one\ntwo' }));
     pointer('pointerover', name);
