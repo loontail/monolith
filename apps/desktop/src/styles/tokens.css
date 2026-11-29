@@ -45,13 +45,19 @@
   --syn-comment: #8c8c8c;
   --editor-selection: rgb(255 255 255 / 14%);
 
-  /* The lines of the commit graph: blue, amber, green, violet, red, teal. */
-  --lane-0: #5b9dff;
-  --lane-1: #e8a33d;
-  --lane-2: #4cc38a;
-  --lane-3: #c58bff;
-  --lane-4: #f2776c;
-  --lane-5: #3fb5ac;
+  /* The lines of the commit graph: blue, orange, aqua, red, violet, green. One lightness and
+     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). */
+  --lane-0: #4895f3;
+  --lane-1: #de721e;
+  --lane-2: #05ab96;
+  --lane-3: #e56660;
+  --lane-4: #9c7cea;
+  --lane-5: #58ab45;
+
+  /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
+  --ref-head: #1762b6;
+  --ref-local: #3c4046;
+  --ref-worktree: #057558;
 
   /* Blame's bar of a line changed within the hour; older changes fade into --line. */
   --blame-heat: #5b9dff;
@@ -114,12 +120,16 @@
   --syn-comment: #525c66;
   --editor-selection: rgb(0 0 0 / 11%);
 
-  --lane-0: #0c5fd1;
-  --lane-1: #8d5901;
-  --lane-2: #037439;
-  --lane-3: #8441c7;
-  --lane-4: #bc2e27;
-  --lane-5: #01716b;
+  --lane-0: #2474cf;
+  --lane-1: #b45700;
+  --lane-2: #038777;
+  --lane-3: #c04442;
+  --lane-4: #7d5cc7;
+  --lane-5: #378a21;
+
+  --ref-head: #0961bb;
+  --ref-local: #4d535b;
+  --ref-worktree: #016f53;
 
   --blame-heat: #0c5fd1;
 
@@ -168,9 +178,6 @@
   --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
   --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
   --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
-  --ref-head: #2a5ea8;
-  --ref-local: #7a5310;
-  --ref-worktree: #1d6a45;
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

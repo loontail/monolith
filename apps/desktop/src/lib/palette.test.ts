@@ -15,6 +15,7 @@ import {
   over,
   parseHex,
   readable,
+  REF_INK,
   REFS,
   terminalTheme,
   toHex,
@@ -98,11 +99,10 @@ describe('the copy of the tokens', () => {
       LANES[theme].forEach((value, n) => expect(THEMES[theme][`lane-${n}`]).toBe(value));
       expect(ANSI[theme]).toHaveLength(16);
       expect(LANES[theme]).toHaveLength(6);
+      for (const kind of ['head', 'local', 'worktree'] as const)
+        expect(THEMES[theme][`ref-${kind}`], `--ref-${kind} (${theme})`).toBe(REFS[theme][kind]);
     }
-    expect(DERIVED['ref-head']).toBe(REFS.head);
-    expect(DERIVED['ref-local']).toBe(REFS.local);
-    expect(DERIVED['ref-worktree']).toBe(REFS.worktree);
-    expect(DERIVED['on-ref']).toBe(REFS.ink);
+    expect(DERIVED['on-ref']).toBe(REF_INK);
   });
 
   it('leaves no token of one theme out of the other', () => {
@@ -203,6 +203,7 @@ describe('contrast', () => {
   });
 
   it('lanes, refs and avatars read', () => {
+    const ink = rgb(REF_INK);
     for (const theme of themes) {
       const t = TOKENS[theme];
       const rows = {
@@ -210,11 +211,29 @@ describe('contrast', () => {
         hover: over(t.hover, rgb(t.ground)),
         selected: rgb(t['selected-base']),
       };
-      for (const lane of LANES[theme]) expectReadable(lane, rows, 4.5, `lane ${lane} (${theme})`);
+      // Lines and rings, no text: 3:1 on every row they cross.
+      for (const lane of LANES[theme]) expectReadable(lane, rows, 3, `lane ${lane} (${theme})`);
+      for (const color of Object.values(REFS[theme]))
+        expect(contrast(ink, rgb(color)), `${color} (${theme})`).toBeGreaterThanOrEqual(4.5);
     }
-    const ink = rgb(REFS.ink);
-    for (const color of [REFS.head, REFS.local, REFS.worktree, ...AVATAR_COLORS])
-      expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
+    for (const color of AVATAR_COLORS) expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('lanes stand apart: one lightness per theme, neighbours far apart', () => {
+    for (const theme of themes) {
+      const lab = LANES[theme].map((hex) => {
+        const [l, c, h] = toOklch(rgb(hex));
+        const turn = (h * Math.PI) / 180;
+        return [l, c * Math.cos(turn), c * Math.sin(turn)] as const;
+      });
+      const lightness = lab.map(([l]) => l);
+      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.03);
+      // Each neighbour, and the last with the first (lanes take the hues in turn), in OKLab.
+      lab.forEach(([l, a, b], i) => {
+        const [l2, a2, b2] = lab[(i + 1) % lab.length] as (typeof lab)[number];
+        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${theme} ${i}`).toBeGreaterThanOrEqual(15);
+      });
+    }
   });
 
   it('marks are seen: their fill, or the inner edge a dot draws, has 3:1', () => {
