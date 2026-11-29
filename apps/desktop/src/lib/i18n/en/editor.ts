@@ -11,7 +11,6 @@ export const editor = area(['file.'], {
   'file.mode.blame': 'Blame',
   'file.mode.history': 'History',
   'file.mode.merge': 'Merge',
-  'file.history.back': 'Back to the history',
   'file.waiting': 'Waiting for the agent',
   'file.saving': 'Saving',
   'file.problems': 'Problems',
