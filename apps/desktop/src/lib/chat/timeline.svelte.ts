@@ -1340,7 +1340,8 @@ export class ChatTimeline {
    * The text or thinking item of a content block, created on its first delta, its start or
    * its final. Thinking without a start of its own is timed from the main conversation's
    * last visible step (a tool result, an answer, the prompt), not from the event just before
-   * it, which often shares its time.
+   * it, which often shares its time. A subagent's comes whole and untimed (its messages are not
+   * streamed): it starts and ends where it came, and says no time.
    */
   #streamed(
     kind: 'text' | 'thinking',
@@ -1351,11 +1352,8 @@ export class ChatTimeline {
     const key = `${kind === 'text' ? 't' : 'th'}:${e.messageId}:${e.blockIndex}`;
     const known = this.#byKey.get(key);
     if (known instanceof StreamedItem) return known;
-    const thinkingStart = exactStart
-      ? e.ts
-      : e.parent === null && this.#lastStep > 0
-        ? Math.min(this.#lastStep, e.ts)
-        : prevTs;
+    const thinkingStart =
+      exactStart || e.parent !== null ? e.ts : this.#lastStep > 0 ? Math.min(this.#lastStep, e.ts) : prevTs;
     const item =
       kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, thinkingStart);
     this.#append(e.parent, item);

@@ -268,6 +268,34 @@ describe('ChatTimeline', () => {
     expect(thinking.endedAt).toBe(start + 1000);
   });
 
+  it('gives a subagent’s thinking, which comes whole and untimed, no time of its own', () => {
+    const { timeline } = manual();
+    timeline.apply(
+      events(
+        ev('toolCallStarted', { toolUseId: 'call', name: 'Agent', kind: 'task', input: {} }),
+        ev('subagentStarted', { toolUseId: 'call', agentType: 'Explore', description: 'Look' }),
+        ev('toolCallStarted', {
+          toolUseId: 'r1',
+          name: 'Read',
+          kind: 'read',
+          input: {},
+          parentToolUseId: 'call',
+        }),
+        ev('agentThinking', {
+          messageId: 'sub',
+          blockIndex: 0,
+          text: '',
+          redacted: false,
+          parentToolUseId: 'call',
+        }),
+      ),
+    );
+    const agent = timeline.items[0] as SubagentItem;
+    const thinking = agent.children[1] as ThinkingItem;
+    expect(thinking).toBeInstanceOf(ThinkingItem);
+    expect(thinking.endedAt).toBe(thinking.startedAt);
+  });
+
   it('nests subagent output under its Task call and counts its tools', () => {
     const { timeline } = manual();
     timeline.apply(
