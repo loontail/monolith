@@ -11,6 +11,8 @@ export const app: MockArea = {
       'the core warns of everything it can: the strip over the content, the Problems of Settings › About',
     'core-down': 'the core does not answer the first time',
     'storage-failed': 'the database could not be opened',
+    'os-mac': 'the core was built for macOS (Show in Finder)',
+    'os-linux': 'the core was built for Linux (Show in file manager)',
   },
   api: (world) => ({
     appInfo: async () =>
@@ -36,7 +38,11 @@ export const app: MockArea = {
                 : []),
             ],
         build: {
-          target: 'x86_64-pc-windows-msvc',
+          target: world.flags.has('os-mac')
+            ? 'aarch64-apple-darwin'
+            : world.flags.has('os-linux')
+              ? 'x86_64-unknown-linux-gnu'
+              : 'x86_64-pc-windows-msvc',
           profile: 'debug',
           tauriVersion: '2.12.5',
           webviewVersion: null,

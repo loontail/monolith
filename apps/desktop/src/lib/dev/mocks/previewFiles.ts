@@ -118,6 +118,9 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/spec.pdf': '%PDF-1.7',
   'docs/previews/bracket.stl': 'solid bracket\nendsolid bracket\n',
   'docs/previews/part.step': 'ISO-10303-21;',
+  // What no viewer reads: a FreeCAD model (a ZIP inside) and bytes of no known kind.
+  'docs/previews/bracket.FCStd': 'PK freecad',
+  'docs/previews/capture.dat': BINARY,
 };
 
 /** `data:` addresses for the mock images (the real app serves them through `monolith-fs`). */

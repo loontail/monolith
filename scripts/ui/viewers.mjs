@@ -4,7 +4,9 @@
 // the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
 // states; so does the player, which has no file protocol in the mocks. An HTML file previews
-// without the browser only where the engine shows no pages (`browser-off`).
+// without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
+// (CAD, bytes of no known kind, a document that needs a password) says so, and its first action is
+// Show in Explorer (Show in Finder where the core was built for macOS).
 
 import { findInChat, mock, pause, same } from "./lib.mjs";
 
@@ -39,6 +41,16 @@ const open =
     await pause(page, 700);
     await more(page);
     await pause(page, 400);
+  };
+
+/** The block of a file that cannot be shown: its first action shows the file in the file manager. */
+const fallsBack =
+  (label = "Show in Explorer") =>
+  async (page) => {
+    const first = page.locator("[data-file-preview] [data-cannot-show] button").first();
+    await first.waitFor({ timeout: 10_000 });
+    const text = (await first.innerText()).trim();
+    if (text !== label) throw new Error(`the first action is "${text}", not "${label}"`);
   };
 
 /** A text file shows its tree, rendering or grid behind the Preview chip. */
@@ -85,12 +97,15 @@ const VIEWERS = [
   ["document", "plan.docx", '[data-document-viewer="ok"]', BAR],
   ["slides", "review.pptx", "[data-slide]", BAR],
   ["old-office", "old.doc", "[data-office-viewer] [data-state-view]"],
-  ["locked", "locked.docx", '[data-preview-problem="encrypted"]'],
+  ["locked", "locked.docx", '[data-preview-problem="encrypted"]', undefined, fallsBack()],
   ["epub", "book.epub", "[data-epub-viewer] [data-viewer-unavailable]"],
   ["notebook", "weekly.ipynb", '[data-notebook-viewer="ok"]'],
   ["font", "sans.ttf", '[data-font-viewer]:not([data-font-viewer="loading"])'],
   ["model", "bracket.stl", "[data-model-viewer] [data-viewer-unavailable]"],
-  ["cad", "part.step", '[data-cad-viewer]'],
+  ["cad", "part.step", "[data-cad-viewer]", undefined, fallsBack()],
+  // A FreeCAD file is a ZIP inside: a CAD model all the same, not an archive to list.
+  ["freecad", "bracket.FCStd", "[data-cad-viewer]", undefined, fallsBack()],
+  ["unknown", "capture.dat", '[data-external-viewer="binary"]', undefined, fallsBack()],
 ];
 
 export const scenes = {
@@ -113,6 +128,22 @@ export const scenes = {
     open("page.html", "[data-html-viewer] [data-viewer-unavailable]"),
     undefined,
     "browser-off",
+  ),
+
+  // The file manager is named for the system the core was built for.
+  ...both(
+    "viewer-cad-mac",
+    open("part.step", "[data-cad-viewer]", fallsBack("Show in Finder")),
+    undefined,
+    "os-mac",
+  ),
+  // Show bytes, the second action, shows the file's bytes in place.
+  ...both(
+    "viewer-unknown-bytes",
+    open("capture.dat", '[data-external-viewer="binary"]', async (page) => {
+      await page.locator("[data-cannot-show] button", { hasText: "Show bytes" }).click();
+      await page.locator("[data-hex-viewer] [data-byte]").first().waitFor({ timeout: 10_000 });
+    }),
   ),
 
   // What a viewer's bar does and shows, a step further than opening.

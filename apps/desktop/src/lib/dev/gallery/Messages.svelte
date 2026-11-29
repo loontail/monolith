@@ -58,6 +58,30 @@
     <LoadingState scale="page" text="Looking for a repository in C:\src\atlas" />
   </div>
 </div>
+<!-- A file's tab where it cannot show the file (viewers/CannotShow.svelte): which limit, then Explorer. -->
+<div class="grid grid-cols-2 gap-4">
+  <div class="flex h-[220px] flex-col border border-line">
+    <EmptyState
+      scale="page"
+      title="bracket.FCStd"
+      text="Monolith cannot draw CAD models such as STEP, IGES, BREP and FreeCAD files."
+      actions={[
+        { label: 'Show in Explorer', onclick: nothing },
+        { label: 'Show bytes', onclick: nothing },
+      ]}
+    />
+  </div>
+  <div class="flex h-[220px] flex-col border border-line">
+    <ErrorState
+      scale="page"
+      text="This file could not be read."
+      actions={[
+        { label: 'Show in Explorer', onclick: nothing },
+        { label: 'Try again', onclick: nothing },
+      ]}
+    />
+  </div>
+</div>
 <div class="grid max-w-[392px] gap-3 surface-side">
   <EmptyState
     title="No repository"

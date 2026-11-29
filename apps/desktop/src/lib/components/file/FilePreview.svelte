@@ -4,14 +4,16 @@
   // parsed in Rust, and PDF, static HTML and 3D models in viewer frames. The file is asked for each
   // time the tab comes on screen and whenever it changes on disk while it is there; a new version
   // reaches the viewer, which shows it again and keeps its place where it can. Every viewer is a
-  // chunk of its own; what it knows of the file goes to the file popover.
+  // chunk of its own; what it knows of the file goes to the file popover. What cannot be shown says
+  // why and offers Show in Explorer.
   import { untrack } from 'svelte';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { EmptyState, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
   import { hasTree, viewerOf, type ViewerKind } from '$lib/workspace/preview';
+  import CannotShow from '../viewers/CannotShow.svelte';
   import { VIEWERS, type ViewerModule } from '../viewers/types';
   import type { FileBodyProps } from './FileTab.svelte';
 
@@ -67,8 +69,8 @@
   let viewer = $derived.by((): ViewerKind | null => {
     if (status !== 'ok' || !doc.stat) return null;
     const { stat, name } = doc;
-    // Text that turned out to be bytes has no other preview.
-    return viewerOf(name, stat) ?? (hasTree(name, stat.size) ? 'tree' : 'hex');
+    // Text that turned out to be bytes is of no format a viewer reads.
+    return viewerOf(name, stat) ?? (hasTree(name, stat.size) ? 'tree' : 'external');
   });
 
   // Another viewer knows other things.
@@ -99,22 +101,27 @@
   });
 
   let again = $derived([{ label: t('file.do.retry'), onclick: () => void look() }]);
+  let reload = $derived({ label: t('file.do.retry'), onclick: () => (attempt += 1) });
   // Through the close guard: edits made in Edit are not lost with the tab.
   let away = $derived([{ label: t('file.do.closeTab'), onclick: () => layout.close(tab.id) }]);
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-file-preview={viewer ?? status}>
   {#if status === 'failed'}
-    <ErrorState scale="page" text={t('file.state.failed')} actions={again} />
+    <CannotShow root={doc.root} path={doc.target.path} text={t('file.state.failed')} failed more={again} />
   {:else if status === 'gone'}
     <EmptyState scale="page" text={t('file.state.gone')} actions={away} />
   {:else if status === 'refused'}
+    <!-- The guard keeps it out, and Show in Explorer goes through the guard too. -->
     <EmptyState scale="page" text={t('file.state.refused')} actions={away} />
   {:else if failedChunk}
-    <ErrorState
-      scale="page"
+    <!-- The view's own code did not load: Try again is what helps. -->
+    <CannotShow
+      root={doc.root}
+      path={doc.target.path}
       text={t('file.state.viewFailed')}
-      actions={[{ label: t('file.do.retry'), onclick: () => (attempt += 1) }]}
+      failed
+      instead={reload}
     />
   {:else if module && viewer === module.kind && doc.root && doc.stat && tab.target}
     {@const Viewer = module.module.default}

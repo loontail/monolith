@@ -64,7 +64,8 @@ describe('which view opens a W5-05 file', () => {
     expect(viewerOf('cache', { kind: 'table', size: 10 })).toBe('data');
     expect(viewerOf('cache.db')).toBe('data');
     expect(viewerOf('cache.db', { kind: 'table', size: 10 })).toBe('data');
-    expect(viewerOf('Thumbs.db', { kind: 'binary', size: 10 })).toBe('hex');
+    // A .db that is no SQLite: bytes no viewer reads (Explorer, and its bytes on a click).
+    expect(viewerOf('Thumbs.db', { kind: 'binary', size: 10 })).toBe('external');
     expect(viewerOf('blob', { kind: 'archive', size: 10 })).toBe('archive');
     expect(viewerOf('blob', { kind: 'document', size: 10 })).toBe('external');
   });
