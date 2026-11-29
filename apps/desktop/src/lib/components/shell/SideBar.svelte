@@ -68,7 +68,7 @@
     untrack(() => (side.picked = null));
   });
 
-  /** A project picked in the switcher: its list, and its tabs with the chat it showed last. */
+  /** A project picked in the switcher: its list, and its New chat with its tabs. */
   function pick(id: ProjectId): void {
     side.show(id);
     ui.openProject(id);

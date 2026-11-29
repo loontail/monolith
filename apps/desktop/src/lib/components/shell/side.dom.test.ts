@@ -135,7 +135,7 @@ describe('the switcher', () => {
     );
   const head = () => $('[data-side-bar] [data-side-row="project"]');
 
-  it('shows the chats of the project picked, and its tabs with the chat it showed last', async () => {
+  it('shows the chats of the project picked, and always its New chat with its tabs', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1), chat('c', 'p2', {}, 0)];
     show(SideBar, {});
@@ -154,7 +154,9 @@ describe('the switcher', () => {
     expect(head().dataset.projectHead).toBe('p2');
     expect(document.querySelector('[data-chat-row="b"]')).not.toBeNull();
     expect(document.querySelector('[data-chat-row="a"]')).toBeNull();
-    expect([layout.projectId, layout.chatId]).toEqual(['p2', 'b']);
+    // Though chat b was open there last, the project comes on its New chat.
+    expect([layout.projectId, layout.chatId, layout.active.kind]).toEqual(['p2', null, 'new']);
+    expect(ui.composerProjectId).toBe('p2');
     // A chat of another project in view brings that project's list.
     ui.openChat('a', 'p1');
     await settle();

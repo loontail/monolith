@@ -201,12 +201,11 @@ export class UiStore {
   }
 
   /**
-   * Another project is picked (the side bar's switcher): its tabs come on screen as they were left,
-   * with the chat it showed last, else its New chat, whose composer starts a chat there.
+   * A project is picked (the side bar's switcher), even the one on screen behind a page such as the
+   * Inbox: its New chat comes with the project's tabs, and its composer starts a chat there.
    */
   openProject(id: ProjectId): void {
-    this.#layout.showProject(id);
-    if (this.#layout.chatId === null && this.#layout.setProject === id) this.#composer = id;
+    this.newChat(id);
   }
 
   /** A chat at the head of its project's tabs. */

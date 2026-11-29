@@ -494,16 +494,17 @@ export const scenes = {
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
-      // Picked again, a project comes as it was left.
+      // Picked again, a project comes on its New chat with its tabs.
       await pickProject(page, 'atlas');
       await pause(page, 400);
-      same('the first project’s as left', await kinds(), ['new', 'git', 'file']);
+      same('the first project’s tabs', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
+      // Picked, a project always comes on its New chat, though one of its chats was open last.
       await pickProject(page, 'billing-api');
       await pause(page, 400);
-      same('the chat it showed last', await shownChat(page), 'Invoice rounding');
+      same('its New chat again', await kinds(), ['new']);
       // A chat of another project opened from Search brings that project in the switcher.
       await page.keyboard.press('Control+KeyK');
       await page.keyboard.type('Clamp terminal');
@@ -515,6 +516,11 @@ export const scenes = {
         await page.locator('[data-project-head]').getAttribute('data-project-head'),
         'atlas',
       );
+      // The project on screen picked again behind the Inbox page brings its New chat back.
+      await openInbox(page);
+      await pickProject(page, 'atlas');
+      await pause(page, 400);
+      same('from the Inbox, its New chat', await head(), 'new');
     },
   ),
   // Git of another project, from its row's menu in the switcher's list and from + › Git, opens
