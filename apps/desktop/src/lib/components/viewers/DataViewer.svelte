@@ -6,7 +6,7 @@
   // nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A new
   // version on disk is read again on the same sheet.
   import { untrack } from 'svelte';
-  import { Button, EmptyState, ErrorState, LoadingState, Menu } from '$lib/components/ui';
+  import { Button, EmptyState, LoadingState, Menu } from '$lib/components/ui';
   import { Table } from '$lib/components/ui/icons';
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -16,6 +16,7 @@
   import { previewTabs } from '$lib/workspace/previewTabs';
   import { columnWidths } from '$lib/workspace/table';
   import DataGrid from './DataGrid.svelte';
+  import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -176,7 +177,7 @@
   <div class="flex h-full min-h-0 flex-col" data-data-viewer={first || failed ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if failed}
-        <ErrorState scale="page" text={t('preview.data.pageFailed')} />
+        <CannotShow {root} path={target.path} text={t('preview.data.pageFailed')} failed />
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else if !first}

@@ -157,9 +157,12 @@
 
 {#if problem}
   <PreviewProblem {...props} code={problem} />
+{:else if font && !face}
+  <!-- Read, and no face in it: not the font its name says. -->
+  <PreviewProblem {...props} code="damaged" />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-font-viewer={font ? loaded : 'loading'}>
-    {#if !font || !face}
+    {#if !face}
       <LoadingState scale="page" />
     {:else}
       <div class="relative min-h-0 flex-1">

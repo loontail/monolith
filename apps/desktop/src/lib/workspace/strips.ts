@@ -133,7 +133,9 @@ export function fileStrip(s: StripState): FileStripModel | null {
     return { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] };
   if (!editorMode(s.mode))
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
-  if (s.status === 'tooLarge') return { id: 'large', tone: null, text: 'file.strip.large', actions: [] };
+  // Past the editor's limit it is read line by line; Explorer is the way to the file itself.
+  if (s.status === 'tooLarge')
+    return { id: 'large', tone: null, text: 'file.strip.large', actions: ['reveal'] };
   if (s.status !== 'ready') return null;
   if (s.lossy)
     return {

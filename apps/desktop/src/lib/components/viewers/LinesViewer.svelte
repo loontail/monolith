@@ -7,7 +7,7 @@
   // (the open-files store's watcher) is indexed again, at the same place or at the end with Follow.
   // JSON Lines read here too.
   import { untrack } from 'svelte';
-  import { ErrorState, IconButton, Input, scrollStop } from '$lib/components/ui';
+  import { IconButton, Input, scrollStop } from '$lib/components/ui';
   import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { look } from '$lib/theme.svelte';
@@ -16,6 +16,7 @@
   import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
   import { extensionOf } from '$lib/workspace/preview';
   import BarGap from './BarGap.svelte';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
 
@@ -220,7 +221,7 @@
 
 <div class="flex h-full min-h-0 flex-col" data-lines-viewer>
   {#if failed}
-    <ErrorState scale="page" text={failed} />
+    <CannotShow {root} path={target.path} text={failed} failed />
   {:else}
     <div class="relative min-h-0 flex-1">
       <div

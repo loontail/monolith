@@ -6,7 +6,7 @@
   // of the chapters), previous and next. Author and chapter go to the file popover. A new version on
   // disk opens again at the same chapter.
   import { onDestroy } from 'svelte';
-  import { EmptyState, ErrorState, IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import { IconButton, LoadingState, Pressable } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -17,11 +17,11 @@
   import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
   import { NAME_MAX, RESOURCE_COUNT_MAX, TRANSFER_MAX, type FromFrame } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
-  import { reveal } from '$lib/workspace/external';
   import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -162,12 +162,12 @@
   <PreviewProblem {...props} code={problem} />
 {:else if available && !available.available}
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer="unavailable">
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
-      actions={[{ label: t('file.do.reveal'), onclick: () => void reveal(root, target.path) }]}
       data-viewer-unavailable={available.reason}
     />
   </div>
@@ -215,7 +215,7 @@
           </div>
         {:else if status === 'failed'}
           <div class="absolute inset-0 z-sticky flex surface-card">
-            <ErrorState scale="page" text={t(`frame.error.${frame.error ?? 'render'}`)} />
+            <CannotShow {root} path={target.path} text={t(`frame.error.${frame.error ?? 'render'}`)} failed />
           </div>
         {/if}
       </div>

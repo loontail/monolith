@@ -24,6 +24,9 @@ describe('which view opens a file', () => {
       expect(viewerOf(name), name).toBe('model');
     for (const name of ['a.step', 'b.STP', 'c.iges', 'd.igs', 'e.brep', 'f.brp'])
       expect(viewerOf(name), name).toBe('cad');
+    // The native files of CAD programs too; a FreeCAD file is a ZIP inside, not an archive to list.
+    for (const name of ['g.FCStd', 'h.dwg', 'i.SLDPRT', 'j.f3d', 'k.3dm'])
+      expect(viewerOf(name, { kind: 'archive', size: 10 }), name).toBe('cad');
     // A material file is text; the 3D formats not read yet say what they are.
     expect(viewerOf('scene.mtl', { kind: 'model3d', size: 10 })).toBeNull();
     expect(viewerOf('a.ifc', { kind: 'model3d', size: 10 })).toBe('external');
@@ -40,7 +43,11 @@ describe('which view opens a file', () => {
   });
 
   it('uses the core kind and size when the name says nothing', () => {
-    expect(viewerOf('blob', { kind: 'binary', size: 10 })).toBe('hex');
+    // Bytes of no known kind: no viewer reads them (they offer Explorer, and their bytes).
+    expect(viewerOf('blob', { kind: 'binary', size: 10 })).toBe('external');
+    expect(viewerOf('capture.dat', { kind: 'binary', size: 10 })).toBe('external');
+    expect(viewerOf('cache.db', { kind: 'binary', size: 10 })).toBe('external');
+    expect(viewerOf('cache.db', { kind: 'table', size: 10 })).toBe('data');
     expect(viewerOf('LICENSE', { kind: 'text', size: 10 })).toBeNull();
     expect(viewerOf('huge.txt', { kind: 'text', size: LARGE_TEXT + 1 })).toBe('lines');
     expect(viewerOf('dump', { kind: 'image', size: 10 })).toBe('external');

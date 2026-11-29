@@ -46,7 +46,7 @@
   // pills of what it can show, at most one strip, and under them Preview, Edit (with Blame), a Diff
   // or History. An unsaved new file is text only: no folder and no pills until Ctrl+S gives it a place.
   import { untrack } from 'svelte';
-  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
@@ -58,6 +58,7 @@
   import { jumps } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
   import type { TabViewProps } from '../shell/registry';
+  import CannotShow from '../viewers/CannotShow.svelte';
   import FileHeader from './FileHeader.svelte';
   import FileStrip from './FileStrip.svelte';
 
@@ -227,10 +228,13 @@
         {:then { default: Shown }}
           <Shown {tab} {doc} {visible} {mode} />
         {:catch}
-          <ErrorState
-            scale="page"
+          <!-- The view's own code did not load: Try again is what helps. -->
+          <CannotShow
+            root={doc.root}
+            path={doc.target.path}
             text={t('file.state.viewFailed')}
-            actions={[{ label: t('file.do.retry'), onclick: () => (attempt += 1) }]}
+            failed
+            instead={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
           />
         {/await}
       {/key}

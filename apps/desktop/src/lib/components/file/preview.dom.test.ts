@@ -1,12 +1,14 @@
 // A file's Preview: a visible preview follows a changed file without being
 // made anew (its place stays), the same version is not read again, and what the viewer knows of the
 // file reaches the popover's facts. A text over the editor's limit, read line by line in Edit,
-// follows its file the same way.
+// follows its file the same way. What cannot be shown says why, and its first action is Show in
+// Explorer (named for the system the core was built for).
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FsStat, RootInfo } from '$lib/ipc/bindings';
+import type { AppInfo, FsStat, RootInfo } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
+import { app } from '$lib/stores';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { files } from '$lib/workspace/files';
 import { all, cleanup, settle, show } from '../ui/dom';
@@ -218,5 +220,85 @@ describe('a text over the editorâ€™s limit, in Edit', () => {
     await until('the new lines', () => lines().length === 5);
     expect(reads.index).toBe(2);
     expect(lines().at(-1)).toBe('5 five');
+  });
+});
+
+describe('a file Monolith cannot show', () => {
+  const revealed: [string, string][] = [];
+  let failing = false;
+
+  beforeEach(() => {
+    revealed.length = 0;
+    failing = false;
+    app.info = { build: { target: 'x86_64-pc-windows-msvc' } } as unknown as AppInfo;
+    useWorkspace({
+      ...workspaceBindings,
+      wsRoots: async () => ok([ROOT]),
+      fsStat: async () => {
+        if (failing) return { status: 'error', error: { kind: 'refused', code: 'unavailable', message: '' } };
+        return ok([{ stat: { ...stat(), kind: 'archive', mime: 'application/zip' }, error: null }]);
+      },
+      fsReadRange: async () => ok(new Uint8Array([0x50, 0x4b, 3, 4]).buffer),
+      fsReveal: async (root: string, path: string) => {
+        revealed.push([root, path]);
+        return ok(null);
+      },
+      watchRoot: async () => 1,
+      wsUnwatch: async () => ok(null),
+    } as unknown as WorkspaceApi);
+  });
+
+  afterEach(() => {
+    app.info = null;
+  });
+
+  function openModel() {
+    const target = {
+      scope: { kind: 'project' as const, id: 'p1' },
+      base: ROOT.path,
+      path: 'cad/bracket.FCStd',
+    };
+    const tab = {
+      id: 'file:fcstd',
+      kind: 'file',
+      title: 'bracket.FCStd',
+      target,
+      mode: 'preview',
+    } as unknown as TabRef;
+    const doc = files.open(tab);
+    if (!doc) throw new Error('no doc');
+    show(Preview, { tab, doc, visible: true });
+    return doc;
+  }
+  const buttons = () => all('[data-cannot-show] button');
+  const labels = () => buttons().map((b) => b.textContent?.trim());
+
+  it('says what it is, shows it in Explorer first, and its bytes on a click', async () => {
+    openModel();
+    await until('the block', () => buttons().length > 0);
+    // A FreeCAD file is a ZIP inside: a CAD model all the same, not an archive to list.
+    expect(all('[data-cad-viewer]')).toHaveLength(1);
+    expect(all('[data-cannot-show]')[0]?.textContent).toContain('Monolith cannot draw CAD models');
+    expect(labels()).toEqual(['Show in Explorer', 'Show bytes']);
+    buttons()[0]?.click();
+    await settle();
+    expect(revealed).toEqual([['r1', 'cad/bracket.FCStd']]);
+    buttons()[1]?.click();
+    await until('the bytes', () => all('[data-hex-viewer]').length > 0);
+  });
+
+  it('names the file manager of the system the core was built for', async () => {
+    app.info = { build: { target: 'aarch64-apple-darwin' } } as unknown as AppInfo;
+    openModel();
+    await until('the block', () => buttons().length > 0);
+    expect(labels()[0]).toBe('Show in Finder');
+  });
+
+  it('that could not be read offers Explorer, then Try again', async () => {
+    failing = true;
+    openModel();
+    await until('the block', () => buttons().length > 0);
+    expect(all('[data-file-preview="failed"] [data-cannot-show]')).toHaveLength(1);
+    expect(labels()).toEqual(['Show in Explorer', 'Try again']);
   });
 });

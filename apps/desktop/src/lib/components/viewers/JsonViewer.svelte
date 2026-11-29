@@ -4,16 +4,9 @@
   // collapses everything (as far as 5,000 nodes) and filters keys and values (500 matches, with the
   // way to them). A parse error names its line and column, with the source one click away. YAML,
   // TOML and XML (`tree`) come as JSON from the core and use the same tree. A new version on
-  // disk is parsed again with the same nodes open.
-  import {
-    EmptyState,
-    ErrorState,
-    IconButton,
-    Input,
-    LoadingState,
-    Pressable,
-    scrollStop,
-  } from '$lib/components/ui';
+  // disk is parsed again with the same nodes open. What it cannot show offers the text first, then
+  // Show in Explorer.
+  import { EmptyState, IconButton, Input, LoadingState, Pressable, scrollStop } from '$lib/components/ui';
   import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -33,6 +26,7 @@
   import { extensionOf } from '$lib/workspace/preview';
   import { problemKey } from '$lib/workspace/previewData';
   import BarGap from './BarGap.svelte';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
@@ -109,6 +103,8 @@
     const r = await workspace.previewTree(id, path);
     if (r.status === 'ok') return r.data;
     message = t(problemKey(r.error.code), { size: formatBytes(stat.size) });
+    // The core could not make a tree of it; it is text all the same.
+    asText = true;
     return null;
   }
 
@@ -119,9 +115,12 @@
     const jsonc =
       ['jsonc', 'json5'].includes(extensionOf(path)) ||
       /(^|\/)(tsconfig|jsconfig|\.vscode\/[^/]+)\.json$/u.test(path);
+    // What the last reading came to says nothing of this one.
+    asText = false;
+    message = '';
     if (stat.size > MAX_JSON_BYTES) {
       status = 'failed';
-      asText = viewer === 'json';
+      asText = true;
       message = t('preview.json.tooLarge', { size: formatBytes(MAX_JSON_BYTES) });
       return;
     }
@@ -139,7 +138,7 @@
       if (!alive) return;
       if (!parsed.ok) {
         status = 'failed';
-        asText = viewer === 'json';
+        asText = true;
         message =
           parsed.line !== null
             ? t('preview.json.errorAt', { line: parsed.line, column: parsed.column ?? 0 })
@@ -236,17 +235,17 @@
   {#if status === 'loading'}
     <LoadingState scale="page" />
   {:else if status === 'failed'}
-    <ErrorState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={message}
-      actions={asText
-        ? [
-            {
-              label: t('viewer.do.asText'),
-              onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
-            },
-          ]
-        : []}
+      failed
+      instead={asText
+        ? {
+            label: t('viewer.do.asText'),
+            onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+          }
+        : null}
       data-json-error
     />
   {:else if rootNode}

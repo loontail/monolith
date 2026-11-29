@@ -3,15 +3,16 @@
   // string, raw HTML as text), formulas through KaTeX, and images relative to the file inside its
   // own root only, through `monolith-fs` (the guard checks each one). Remote images stay text; links
   // to the web go through the confirm dialog. A new version on disk is rendered in place, at the
-  // same scroll.
+  // same scroll. One too large to render offers its text; one that cannot be read, Show in Explorer.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
-  import { EmptyState, ErrorState, LoadingState, scrollStop } from '$lib/components/ui';
+  import { LoadingState, scrollStop } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { parseMarkdown, type Block } from '$lib/markdown';
   import { fileUrl, workspace } from '$lib/workspace';
   import { joinInRoot, parentOf } from '$lib/workspace/links';
   import { openFile } from '$lib/workspace/open';
+  import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
 
   let { root, target, stat }: ViewerProps = $props();
@@ -58,16 +59,18 @@
 
 <div class="flex h-full min-h-0 flex-col" data-markdown-viewer>
   {#if problem === 'failed'}
-    <ErrorState scale="page" text={t('layout.viewer.failed')} />
+    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
   {:else if problem === 'binary'}
-    <EmptyState scale="page" text={t('layout.viewer.binary')} />
+    <CannotShow {root} path={target.path} text={t('layout.viewer.binary')} />
   {:else if problem === 'large'}
-    <EmptyState
-      scale="page"
+    <CannotShow
+      {root}
+      path={target.path}
       text={t('preview.markdown.tooLarge')}
-      actions={[
-        { label: t('viewer.do.asText'), onclick: () => openFile(target, null, { mode: 'edit', keep: true }) },
-      ]}
+      instead={{
+        label: t('viewer.do.asText'),
+        onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+      }}
     />
   {:else if blocks}
     <div class="min-h-0 flex-1 overflow-auto focus-inset" {@attach scrollStop}>

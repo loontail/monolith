@@ -42,7 +42,8 @@ const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [{ access: 'viewOnly' }, { id: 'managed', actions: ['reveal'] }],
   [{ access: 'linked' }, { id: 'linked', tone: null, actions: ['reveal'] }],
   [{ access: 'readOnlyRoot' }, { id: 'root', tone: null, actions: [] }],
-  [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: [] }],
+  // Past the editor's limit: read line by line, with Explorer for the file itself.
+  [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: ['reveal'] }],
   [
     { server: { kind: 'stopped', name: 'rust-analyzer' } },
     { id: 'serverStopped', tone: null, params: { server: 'rust-analyzer' }, actions: ['output', 'restart'] },
@@ -133,7 +134,9 @@ describe('the strip', () => {
     const all = [...TABLE.map(([s]) => strip(s)), strip({ mode: 'diff', isDirty: true })];
     for (const model of all) {
       expect(model && en[model.text]).toBeTruthy();
-      for (const action of model?.actions ?? []) expect(en[`file.do.${action}`], action).toBeTruthy();
+      // Show in Explorer is named for the system's file manager (external.test.ts).
+      for (const action of model?.actions ?? [])
+        if (action !== 'reveal') expect(en[`file.do.${action}`], action).toBeTruthy();
     }
   });
 });

@@ -5,11 +5,12 @@
   // delimiter and encoding go to the file popover; cells cut at the core's caps are a note. A new
   // version on disk is read again at the same scroll.
   import { untrack } from 'svelte';
-  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { LoadingState } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TablePage } from '$lib/ipc/bindings';
   import { workspace } from '$lib/workspace';
   import { columnWidths, PAGE_ROWS } from '$lib/workspace/table';
+  import CannotShow from './CannotShow.svelte';
   import DataGrid from './DataGrid.svelte';
   import type { ViewerProps } from './types';
   import ViewerNote from './ViewerNote.svelte';
@@ -99,7 +100,7 @@
 
 <div class="flex h-full min-h-0 flex-col" data-table-viewer>
   {#if failed && !first}
-    <ErrorState scale="page" text={t('layout.viewer.failed')} />
+    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
   {:else if !first}
     <LoadingState scale="page" />
   {:else}
