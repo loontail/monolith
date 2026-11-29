@@ -1,13 +1,14 @@
 /*
  * Monolith's look: imports only. The tokens of both
- * themes, the utilities and base rules, the text rendered from Markdown, and the leftovers of
- * editors and terminals.
+ * themes, the utilities and base rules, the scroll bars, the text rendered from Markdown, and the
+ * leftovers of editors and terminals.
  */
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './styles/tokens.css';
 @import './styles/theme.css';
+@import './styles/scrollbars.css';
 @import './styles/prose.css';
 @import './styles/editor.css';
 

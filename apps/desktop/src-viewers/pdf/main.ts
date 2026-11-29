@@ -13,9 +13,10 @@
 
 import * as pdfjsLib from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
+import '../../src/styles/scrollbars.css';
 import './viewer.css';
 import {
-  followScrolling,
+  followScrollbars,
   forwardShortcuts,
   listen,
   send,
@@ -329,7 +330,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 forwardShortcuts();
-followScrolling();
+followScrollbars();
 
 listen('pdf', (m) => {
   switch (m.type) {

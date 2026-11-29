@@ -51,11 +51,7 @@
   // ---- The columns ----
 
   const columns = new ColumnWidths('git.graph', GRAPH_COLUMNS);
-  /** The whole view's width, and the rows' (without the scroll bar beside them). */
-  let outer = $state(0);
   let lanes = $derived(lanesWidth(graph.lanes));
-  // The head's columns stand over the rows': it leaves out the width of their scroll bar.
-  let bar = $derived(box && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
   /** How far the lanes are scrolled in their column. */
   let graphX = $state(0);
@@ -432,7 +428,6 @@
 <div
   bind:this={root}
   class="flex min-h-0 min-w-0 flex-1 flex-col"
-  bind:clientWidth={outer}
   style="{columns.style}; --graph-x: {-graphX}px"
   data-git-graph
   data-git-commits={graph.commits.length}
@@ -461,7 +456,6 @@
         { id: 'message', label: t('git.graph.message'), class: 'px-2' },
         { id: 'when', label: t('git.graph.when'), class: 'px-2' },
       ]}
-      style="padding-right: {bar}px"
       data-measure="git-graph-head"
     >
       {#snippet cell(id)}

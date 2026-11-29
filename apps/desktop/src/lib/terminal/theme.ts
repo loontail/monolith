@@ -32,7 +32,7 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
   macOptionIsMeta: false,
   rightClickSelectsWord: false,
   drawBoldTextInBrightColors: false,
-  // The app's scroll bar is 8 px wide (styles/editor.css).
+  // xterm's own scroll bar: 8 px, which the fit leaves out of the text (styles/editor.css).
   overviewRuler: { width: 8 },
   // Text a program draws in a colour too close to its ground is moved until it reads.
   minimumContrastRatio: 4.5,

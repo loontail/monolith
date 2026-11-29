@@ -110,6 +110,10 @@ export const PRIMITIVE_SIZES = {
   divider: { h: 1 },
   'divider-vertical': { w: 1, h: 20 },
   skeleton: { h: 12, inner: 'span', radius: 4 },
+  // A row of a box that scrolls is as wide as one of a box that does not: the bar is drawn over it.
+  // Each box is 240 px with its 1 px edges.
+  'scroll-row': { w: 238 },
+  'scroll-row-fits': { w: 238 },
 };
 
 /**
