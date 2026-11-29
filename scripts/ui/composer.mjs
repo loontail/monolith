@@ -132,10 +132,25 @@ export const scenes = {
   ...ref('limit', { sizes: CHAT }),
 
   // The pickers: upwards, over the field, in a chat and in New chat, whose composer is where a chat's
-  // is. The model plate has the effort under the models: the line under the switch says what the
-  // level under the pointer does.
-  'composer-model-menu': mock(done(), (page) => openChip(page, 'Model')),
-  'composer-mode-menu': mock(done(), (page) => openChip(page, 'Permission mode')),
+  // is. The model plate has the effort and Ultracode under the models, one line each: the line under
+  // the switch says what the level under the pointer does. The modes have their signs.
+  'composer-model-menu': checked('composer-model-menu', done(), async (page) => {
+    await openChip(page, 'Model');
+    const menu = page.locator('[role="menu"][data-state="open"]');
+    same('the width of the menu', Math.round((await menu.boundingBox())?.width ?? 0), 390);
+    const heights = await menu
+      .locator('[data-menu-scroll] [role="menuitemradio"]')
+      .evaluateAll((rows) => rows.map((r) => Math.round(r.getBoundingClientRect().height)));
+    same('the model rows are one line', [...new Set(heights)], [32]);
+    same('Ultracode', await menu.getByRole('menuitemcheckbox', { name: /^Ultracode/u }).count(), 1);
+  }),
+  'composer-mode-menu': checked('composer-mode-menu', done(), async (page) => {
+    await openChip(page, 'Permission mode');
+    const signs = await page
+      .locator('[role="menu"][data-state="open"] [role="menuitemradio"]')
+      .evaluateAll((rows) => rows.map((r) => r.querySelector('svg') !== null));
+    same('each mode has its sign', signs, signs.map(() => true));
+  }),
   'composer-effort-hint': checked('composer-effort-hint', done(), async (page) => {
     await openChip(page, 'Model');
     await page.getByRole('menuitemradio', { name: 'High', exact: true }).hover();
@@ -346,6 +361,12 @@ export const scenes = {
   }),
   'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
+  // Bypass on, its menu open: the plate a step stronger, its row amber with its check.
+  'composer-bypass-menu': checked('composer-bypass-menu', 'worktree,bypass,open:mw1', async (page) => {
+    await openModeMenu(page);
+    const row = page.getByRole('menuitemradio', { name: /^Bypass/u });
+    same('Bypass', await row.getAttribute('aria-checked'), 'true');
+  }),
 
   // The `/` and `@` lists: matches, none, Esc closes and nothing stops.
   'composer-slash': mock('demo,ext,open:m1', async (page) => {
