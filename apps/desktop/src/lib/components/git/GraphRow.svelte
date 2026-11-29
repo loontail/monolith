@@ -5,7 +5,7 @@
   import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { Tip as RefTip } from '$lib/git/api';
+  import type { Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
@@ -37,6 +37,8 @@
     onpill?: (tip: RefTip) => void;
     /** A pill was double-clicked. */
     onopen?: (tip: RefTip) => void;
+    /** The repository's worktrees: a worktree's pill has its chats beside it. */
+    worktrees?: readonly WorktreeRef[];
   }
 
   let {
@@ -53,6 +55,7 @@
     onclick,
     onpill,
     onopen,
+    worktrees,
     ...rest
   }: Props = $props();
   const t = i18n.t;
@@ -95,7 +98,7 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} onrow={onclick} {onpill} {onopen} />
+  <GraphRefs {tips} {remotes} {worktrees} onrow={onclick} {onpill} {onopen} />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
     <GraphCell pieces={cells.pieces} lane={cells.lane} hue={cells.hue} {lanes} {node} work={dirty} />
   </span>

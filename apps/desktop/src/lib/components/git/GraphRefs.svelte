@@ -1,15 +1,18 @@
 <script lang="ts">
   // The names at a commit, in the graph's first column: the first of them as a pill (a branch here
-  // and on its remotes is one) and a chip that counts the others. Under the pointer a pill whose
-  // name is cut, or one of several names, shows them whole over the lanes, each name a pill of its
-  // own with its kind's mark, without moving a thing. On a pill a click goes to its name among the
-  // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click
-  // opens its menu (the graph reads `data-git-ref`).
+  // and on its remotes is one), a chip that counts the others, and before a worktree's pill the
+  // chats that work in it. Under the pointer a pill whose name is cut, or one of several names,
+  // shows them whole over the lanes, each name a pill of its own with its kind's mark, without
+  // moving a thing. On a pill a click goes to its name among the refs, a double click checks a
+  // branch out or goes to its worktree (`onopen`), a right click opens its menu (the graph reads
+  // `data-git-ref`).
   import { RefPill } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { Tip } from '$lib/git/api';
-  import { pillOfTip, refLabels, type RefLabel } from '$lib/git/refs';
+  import type { Tip, WorktreeRef } from '$lib/git/api';
+  import { chatsIn, pillOfTip, refLabels, worktreeOfTip, type RefLabel } from '$lib/git/refs';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { app } from '$lib/stores';
+  import WorktreeChats from './WorktreeChats.svelte';
 
   /** The list's padding and border, px: its first pill stands where the row's does. */
   const PAD = 5;
@@ -22,6 +25,8 @@
     tips: readonly Tip[];
     /** The remotes' names: a remote branch's name is told from its remote's by them. */
     remotes: readonly string[];
+    /** The repository's worktrees: a worktree's pill has its chats beside it. */
+    worktrees?: readonly WorktreeRef[];
     /** A pill was clicked: its row is selected first. */
     onrow: () => void;
     /** A pill was clicked; without it a pill is no control. */
@@ -30,12 +35,19 @@
     onopen?: (tip: Tip) => void;
   }
 
-  let { tips, remotes, onrow, onpill, onopen }: Props = $props();
+  let { tips, remotes, worktrees = [], onrow, onpill, onopen }: Props = $props();
   const t = i18n.t;
 
   let labels = $derived(refLabels(tips, remotes));
   let first = $derived(labels[0]);
-  let entries = $derived(tips.map((tip) => ({ tip, ...pillOfTip(tip) })));
+  let entries = $derived(
+    tips.map((tip) => {
+      const worktree = worktreeOfTip(tip, worktrees);
+      return { tip, ...pillOfTip(tip), chats: worktree ? chatsIn(worktree, app.sessions) : [] };
+    }),
+  );
+  /** The chats of the worktrees whose names stand here, once each. */
+  let chats = $derived([...new Map(entries.flatMap((e) => e.chats).map((c) => [c.session.id, c])).values()]);
 
   const pillKind = (label: RefLabel) =>
     label.kind === 'branch'
@@ -101,6 +113,7 @@
 >
   <span class="flex h-full min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden pr-2 pl-1.5">
     {#if first}
+      {#if chats.length > 0}<WorktreeChats {chats} />{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions (as above) -->
       <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show}>
         <RefPill
@@ -149,6 +162,7 @@
             ondblclick={() => onopen?.(entry.tip)}
             data-git-ref={entry.tip.full}
           />
+          {#if entry.chats.length > 0}<WorktreeChats chats={entry.chats} />{/if}
         </span>
       {/each}
     </span>

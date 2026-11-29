@@ -13,6 +13,7 @@ import type {
   Tip,
   WorktreeRef,
 } from './api';
+import { pathKey } from './marks';
 
 export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'local'; branch: LocalRef; /** Something to push. */ push: boolean }
@@ -323,4 +324,30 @@ export function pillOfTip(tip: Tip): {
   name: string;
 } {
   return { kind: tip.kind, name: tip.full === 'HEAD' ? 'HEAD' : tip.name };
+}
+
+/** What a chat in a worktree needs to be found there. */
+export interface ChatIn {
+  readonly session: {
+    readonly id: string;
+    readonly archived: boolean;
+    readonly worktreeId?: string | null;
+  };
+  readonly projectPath: string;
+}
+
+/**
+ * The chats that work in a worktree: those Monolith made it for, and those of a project that is
+ * that folder. Archived ones are left out.
+ */
+export function chatsIn<C extends ChatIn>(worktree: WorktreeRef, chats: readonly C[]): C[] {
+  const own = new Set(worktree.chats.map((c) => c.id));
+  const folder = pathKey(worktree.path);
+  return chats.filter(
+    (c) =>
+      !c.session.archived &&
+      (own.has(c.session.id) ||
+        (worktree.worktreeId !== null && c.session.worktreeId === worktree.worktreeId) ||
+        (!c.session.worktreeId && pathKey(c.projectPath) === folder)),
+  );
 }

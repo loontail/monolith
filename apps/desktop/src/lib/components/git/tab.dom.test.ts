@@ -1,8 +1,9 @@
 // Parts of the Git tab in a DOM: Esc in
 // its fields leaves for a defined place, never for the page; a short commit column lets the commit
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
-// shows the names at its commit whole, each a pill that acts on its name; an author stands on the
-// lane, as their picture from the connected host or their letters.
+// shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
+// chats in it beside it; an author stands on the lane, as their picture from the connected host or
+// their letters.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,6 +13,8 @@ import { git } from '$lib/git';
 import type { Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
+import { app, layout } from '$lib/stores';
+import { chat } from '$lib/testing';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
@@ -362,5 +365,47 @@ describe('a pill of several names', () => {
     row([tip('main')]);
     await point();
     expect(all('[data-git-refs-all]')).toHaveLength(0);
+  });
+
+  it('has the chats of a worktree beside its pill; a click opens the chat', async () => {
+    const at = 'a'.repeat(40);
+    const path = 'C:\\src\\atlas\\.monolith\\worktrees\\w1';
+    app.sessions = [
+      chat('c1', ATLAS, { worktreeId: 'w1', title: 'Hunks', status: { state: 'working' } }),
+      chat('c2', ATLAS, { worktreeId: 'w1', archived: true }),
+      chat('c3', ATLAS),
+    ];
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [{ oid: at, kind: 'worktree', name: 'monolith/w1', full: 'refs/heads/monolith/w1' }],
+      worktrees: [
+        {
+          path,
+          name: 'w1',
+          branch: 'monolith/w1',
+          oid: at,
+          main: false,
+          shown: false,
+          locked: false,
+          missing: false,
+          origin: 'monolith',
+          repo: null,
+          worktreeId: 'w1',
+          chats: [{ id: 'c1', title: 'Hunks' }],
+        },
+      ],
+      selected: false,
+      onclick: () => {},
+    });
+    const chats = $('[data-git-row] [data-git-chats]');
+    expect(
+      all('[data-git-row] [data-git-chats] [data-git-chat]').map((c) => [c.dataset.gitChat, c.dataset.ring]),
+    ).toEqual([['c1', 'working']]);
+    expect(chats.getAttribute('aria-label')).toBe('Hunks, Work');
+    chats.click();
+    expect(layout.chatOnScreen).toBe('c1');
   });
 });

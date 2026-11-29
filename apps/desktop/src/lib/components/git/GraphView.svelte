@@ -417,6 +417,7 @@
                     onclick={() => select(row)}
                     onpill={pill}
                     onopen={open}
+                    worktrees={repo.refs?.worktrees}
                   />
                 {/if}
               {/each}
