@@ -3,7 +3,7 @@
   // chat is open; of a chat in a worktree that worktree, as beside New chat the worktree its draft
   // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them.
   import { Button, EmptyState, Spinner, Tip } from '$lib/components/ui';
-  import { Branch, Folder, Git } from '$lib/components/ui/icons';
+  import { Branch, FolderGit2, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
@@ -100,7 +100,7 @@
               {...props}
               variant="ghost"
               size="sm"
-              icon={view?.kind === 'worktree' ? Folder : Git}
+              icon={view?.kind === 'worktree' ? FolderGit2 : Git}
               chevron
               steady
               class="max-w-[150px] min-w-0 shrink"

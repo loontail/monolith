@@ -3,7 +3,7 @@
   // "Cherry-pick onto". The list draws its first rows, and more as its end comes into sight.
   import type { Attachment } from 'svelte/attachments';
   import { PickList, Popover } from '$lib/components/ui';
-  import { Branch, Check, Folder } from '$lib/components/ui/icons';
+  import { Branch, Check, FolderGit2 } from '$lib/components/ui/icons';
   import type { LocalRef } from '$lib/git/api';
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -156,7 +156,7 @@
                 {#snippet right()}
                   {#if b.ahead}<span class="text-ok">↑</span>{/if}
                   {#if b.behind}<span class="text-attention">↓</span>{/if}
-                  {#if b.worktree}<Folder size={14} />{/if}
+                  {#if b.worktree}<FolderGit2 size={14} />{/if}
                   {#if b.current}<Check size={16} class="text-fg" />{/if}
                 {/snippet}
               </PickList.Item>

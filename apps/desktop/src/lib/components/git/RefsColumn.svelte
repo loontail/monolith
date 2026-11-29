@@ -6,7 +6,7 @@
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
-  import { Branch, Cloud, Folder, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
@@ -83,7 +83,7 @@
     local: Branch,
     remote: Cloud,
     prs: GitPullRequest,
-    worktrees: Folder,
+    worktrees: FolderGit2,
     stashes: Stash,
     tags: Tag,
   };
@@ -106,14 +106,15 @@
     if (repo.centre) repo.centre = null;
   }
 
+  /** The other worktree a local branch's row is checked out in. */
+  const elsewhereOf = (row: Row) =>
+    row.kind === 'local' && row.branch.worktree !== null
+      ? (repo.refs?.worktrees.find((w) => w.branch === row.branch.name && !w.shown) ?? null)
+      : null;
+
   /** The chats in a worktree's row, or in the worktree a local branch's row is checked out in. */
   function chatsOf(row: Row) {
-    const worktree =
-      row.kind === 'worktree'
-        ? row.worktree
-        : row.kind === 'local' && row.branch.worktree !== null
-          ? repo.refs?.worktrees.find((w) => w.branch === row.branch.name && !w.shown)
-          : undefined;
+    const worktree = row.kind === 'worktree' ? row.worktree : elsewhereOf(row);
     return worktree ? chatsIn(worktree, app.sessions) : [];
   }
 
@@ -296,6 +297,7 @@
                       id={idOf(row)}
                       {row}
                       chats={chatsOf(row)}
+                      elsewhere={elsewhereOf(row)}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
                       merges={repo.prs?.label === 'mergeRequests'}

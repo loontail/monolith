@@ -17,11 +17,12 @@
 
 <script lang="ts">
   // A branch or a tag at its commit, by its kind's colour and one mark: the branch that is checked
-  // out (in bold), a local one, one checked out in another worktree, a remote one, a tag. A long name
+  // out (in bold), a local one, one checked out in another worktree (a folder with a branch, the
+  // worktree's mark everywhere), a remote one, a tag. A long name
   // is cut. A branch's pill ends in how it stands with its upstream, on a darker ground: a cloud where
   // they are at one commit, else ↑ what there is to push and ↓ what there is to pull.
   import { cn } from '$lib/utils';
-  import { Branch, Cloud, Folder, GitCommitHorizontal, Tag } from './icons';
+  import { Branch, Cloud, FolderGit2, GitCommitHorizontal, Tag } from './icons';
   import { fullText } from './text';
   import { tipProps } from './tip';
   import type { IconComponent, RefPillProps } from './types';
@@ -31,7 +32,7 @@
   const ICONS: Readonly<Record<RefPillProps['kind'], IconComponent>> = {
     head: Branch,
     local: Branch,
-    worktree: Folder,
+    worktree: FolderGit2,
     remote: Cloud,
     tag: Tag,
   };

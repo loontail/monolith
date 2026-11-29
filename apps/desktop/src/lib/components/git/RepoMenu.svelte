@@ -3,7 +3,7 @@
   // shows stands first, then the project's repositories. Opening it reads their brief states again.
   import type { Snippet } from 'svelte';
   import { Menu } from '$lib/components/ui';
-  import { Folder, Git } from '$lib/components/ui/icons';
+  import { FolderGit2, Git } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
   import type { PanelChat } from '$lib/git/projects.svelte';
@@ -60,7 +60,7 @@
         {@const wrong = problem(view)}
         <Menu.Pick
           value={view.id}
-          icon={view.kind === 'worktree' ? Folder : Git}
+          icon={view.kind === 'worktree' ? FolderGit2 : Git}
           iconSize={18}
           mark={git.todo(view) ? 'needsYou' : undefined}
           markLabel={t('git.panel.dot')}

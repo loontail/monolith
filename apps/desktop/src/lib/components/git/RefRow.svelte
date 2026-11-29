@@ -3,9 +3,10 @@
   // where it is checked out (the chats that work there, as beside its pill in the graph), or how a
   // pull request stands.
   import { fullText, Spinner, Tip } from '$lib/components/ui';
-  import { Folder, Lock, Plus } from '$lib/components/ui/icons';
+  import { FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
-  import type { RefRow } from '$lib/git/refs';
+  import type { WorktreeRef } from '$lib/git/api';
+  import { worktreeName, type RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -17,6 +18,8 @@
     row: RefRow;
     /** The chats in the worktree the row is, or its branch is checked out in. */
     chats?: readonly SessionListItem[];
+    /** The other worktree a local branch is checked out in. */
+    elsewhere?: WorktreeRef | null;
     selected: boolean;
     /** The keys are at it. */
     cursor: boolean;
@@ -26,7 +29,17 @@
     merges?: boolean;
   }
 
-  let { id, row, chats = [], selected, cursor, onclick, ondblclick, merges = false }: Props = $props();
+  let {
+    id,
+    row,
+    chats = [],
+    elsewhere = null,
+    selected,
+    cursor,
+    onclick,
+    ondblclick,
+    merges = false,
+  }: Props = $props();
   const t = i18n.t;
 
   let current = $derived((row.kind === 'local' && row.branch.current) || row.kind === 'unborn');
@@ -96,10 +109,11 @@
     {#if b.worktree !== null && chats.length > 0}
       <WorktreeChats {chats} />
     {:else if b.worktree !== null}
-      <Tip text={t('git.ref.inWorktree', { path: visibleText(b.worktree) })}>
+      {@const name = visibleText(elsewhere ? worktreeName(elsewhere) : b.worktree)}
+      <Tip text={t('git.ref.inWorktree', { name, path: visibleText(b.worktree) })} lines>
         {#snippet children({ props })}
           <span {...props} role="img" aria-label={t('git.worktree')} class="shrink-0 text-faint">
-            <Folder size={14} />
+            <FolderGit2 size={14} />
           </span>
         {/snippet}
       </Tip>

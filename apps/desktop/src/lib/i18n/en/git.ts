@@ -186,7 +186,7 @@ export const git = area(['git.'], {
   'git.ref.gone': 'gone',
   'git.ref.ahead': 'Something to push',
   'git.ref.goneTip': 'Its upstream was deleted',
-  'git.ref.inWorktree': 'Checked out in {path}',
+  'git.ref.inWorktree': 'Checked out in worktree {name}\n{path}',
   'git.ref.missing': 'missing',
   'git.ref.locked': 'Locked',
   'git.ref.addRemote': 'Add a remote',
