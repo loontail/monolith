@@ -396,12 +396,16 @@ export interface FilePickProps {
 
 export interface TipProps {
   text: string;
+  /** A word after the text, fainter: what the mark of an element that is only a mark says. */
+  note?: string;
   keys?: readonly string[];
   side?: Side;
   /** Its line breaks are kept (a text that the caller made, never one from data alone). */
   lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
+  /** It is the name of an element that has no words of its own (its label says the same): no description. */
+  names?: boolean;
   /** Spread `props` on the element that has the tooltip. */
   children: Snippet<[{ props: Record<string, unknown> }]>;
 }
