@@ -58,6 +58,14 @@ const openChip = async (page, name) => {
   await pause(page, 400);
 };
 
+/** New chat's account, picked in its header's menu. */
+const pickDraftAccount = async (page, name) => {
+  await page.locator('[data-draft-account]').click();
+  await pause(page, 300);
+  await page.getByRole('menuitemradio', { name }).click();
+  await pause(page, 400);
+};
+
 /** The current level's ground, with any tint over it, while the focus is elsewhere. */
 const restingLevel = (page) =>
   page.evaluate(() => {
@@ -337,6 +345,19 @@ export const scenes = {
     await openChip(page, 'Model');
     const { menu, plate, field } = await menuBoxes(page, IN_NEW);
     same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
+  }),
+  // An account no chat of which named its catalog (just linked): the menu's open asks its CLI, the
+  // menu loads, then lists the models.
+  'new-model-unlisted': mock(`${NEW_CHAT},unlisted`, async (page) => {
+    await pickDraftAccount(page, /^Claude Client/);
+    await openChip(page, 'Model');
+  }),
+  'new-model-unlisted-loaded': checked('new-model-unlisted-loaded', `${NEW_CHAT},unlisted`, async (page) => {
+    await pickDraftAccount(page, /^Claude Client/);
+    await openChip(page, 'Model');
+    await pause(page, 1600);
+    const rows = await page.locator('[role="menu"][data-state="open"] [role="menuitemradio"]').count();
+    same('the models', rows > 2, true);
   }),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
   'new-ultracode': checked('new-ultracode', NEW_CHAT, async (page) => {

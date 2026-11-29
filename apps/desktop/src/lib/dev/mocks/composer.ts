@@ -79,6 +79,11 @@ export const composer: MockArea = {
     'stored-options': 'chats store Fable, Plan and effort High (the chips after an app restart)',
     'runtime-files': 'the running chat reports that its runtime files changed (the BT-05 banner)',
     'internal-error': 'the running chat reports an internal error (the BT-05 banner)',
+    unlisted:
+      'with ref: Claude Client has no chat, as an account just linked: no catalog is kept, its model menu asks its CLI',
+  },
+  reference: (world) => {
+    if (world.flags.has('unlisted')) world.chats = world.chats.filter((c) => c.profileId !== 'refclient');
   },
   afterAttach: (world, s) => {
     if (!s.running) return;
