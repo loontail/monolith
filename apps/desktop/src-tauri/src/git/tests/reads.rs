@@ -554,7 +554,7 @@ fn a_commit_is_shown_whole() {
 fn a_run_of_commits_reads_as_one_change() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
-    let first = f.head();
+    let first = f.git(&f.repo, &["rev-list", "--max-parents=0", "HEAD"]);
     let mut run = Vec::new();
     for (text, subject) in [("pub fn f() {}\npub fn g() {}\n", "g"), ("pub fn g() {}\n", "f goes")] {
         f.write("src/lib.rs", text);
@@ -585,7 +585,8 @@ fn a_run_of_commits_reads_as_one_change() {
     );
     // From the first commit: all of it is new.
     let all = read::range_view(&f.open(&id).unwrap(), &first, &newest).unwrap();
-    assert!(all.files.iter().all(|c| c.letter == "A") && all.files.iter().any(|c| c.path == "README.md"));
+    let all: Vec<(&str, &str)> = all.files.iter().map(|c| (c.path.as_str(), c.letter.as_str())).collect();
+    assert!(all.iter().all(|(_, letter)| *letter == "A") && all.iter().any(|(p, _)| *p == "src/lib.rs"), "{all:?}");
 }
 
 #[test]
