@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One commit of a file's history: its lanes with its author's mark (a merge's dot), its subject and
+  // One commit of a file's history: its lanes with its author's mark (a merge's ring), its subject and
   // when. The names of branches and tags are the Git tab's, where the row opens the commit. Its
   // columns are as wide as the table's head says (`--col-<id>`).
   import type { HTMLAttributes } from 'svelte/elements';
@@ -8,7 +8,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import type { HistoryRow } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow, Piece } from '$lib/git/graph/layout';
+  import type { CellRow } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import { minute } from '$lib/git/minute.svelte';
   import { cn } from '$lib/utils';
@@ -20,9 +20,6 @@
     repo: string;
     row: HistoryRow;
     cells: CellRow;
-    /** The pieces of the rows over and under it, where there are any: lines turn between rows. */
-    above?: readonly Piece[];
-    below?: readonly Piece[];
     /** How far down the list it stands, px. */
     top?: number;
     lanes: number;
@@ -31,9 +28,9 @@
     onclick: () => void;
   }
 
-  let { id, repo, row, cells, above, below, top = 0, lanes, active, onclick, ...rest }: Props = $props();
+  let { id, repo, row, cells, top = 0, lanes, active, onclick, ...rest }: Props = $props();
 
-  /** A merge stands for no one author: a dot, as in the graph. */
+  /** A merge stands for no one author: a ring, as in the graph. */
   let author = $derived(row.parents.length <= 1 ? row.author : null);
   // A row that is drawn asks for its author's picture.
   $effect(() => {
@@ -57,17 +54,7 @@
   data-git-history-row={row.id}
 >
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell
-      pieces={cells.pieces}
-      {above}
-      {below}
-      {top}
-      lane={cells.lane}
-      hue={cells.hue}
-      {lanes}
-      {node}
-      work={false}
-    />
+    <GraphCell pieces={cells.pieces} {top} lane={cells.lane} hue={cells.hue} {lanes} {node} work={false} />
   </span>
   <span class="min-w-0 flex-1 truncate px-2" use:fullText data-git-subject>
     {visibleText(row.subject)}

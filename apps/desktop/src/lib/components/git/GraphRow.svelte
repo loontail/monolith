@@ -7,7 +7,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow, Piece } from '$lib/git/graph/layout';
+  import type { CellRow } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -22,9 +22,6 @@
     repo?: string;
     commit: GraphCommit | null;
     cells: CellRow;
-    /** The pieces of the rows over and under it, where there are any: lines turn between rows. */
-    above?: readonly Piece[];
-    below?: readonly Piece[];
     /** How far down the list it stands, px. */
     top?: number;
     lanes: number;
@@ -56,8 +53,6 @@
     repo,
     commit,
     cells,
-    above,
-    below,
     top = 0,
     lanes,
     tips = [],
@@ -76,7 +71,7 @@
   const t = i18n.t;
 
   let merge = $derived(commit !== null && !commit.stash && commit.parents.length > 1);
-  /** The author the row stands for: not of a merge (a dot) or a stash. */
+  /** The author the row stands for: not of a merge (a ring) or a stash. */
   let author = $derived(commit && !commit.stash && !merge ? commit.author : null);
   // A row that is drawn asks for its author's picture.
   $effect(() => {
@@ -118,8 +113,6 @@
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
     <GraphCell
       pieces={cells.pieces}
-      {above}
-      {below}
       {top}
       lane={cells.lane}
       hue={cells.hue}
