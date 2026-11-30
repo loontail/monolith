@@ -51,6 +51,12 @@ export const NO_CONDITIONS: Conditions = {
   merges: 'all',
 };
 
+/** How a filter names an author: the address in lower case, or the name without one (as the core). */
+export function authorKey(name: string, email: string): string {
+  const mail = email.trim();
+  return mail === '' ? name.trim().toLowerCase() : mail.toLowerCase();
+}
+
 /** The start of the local day `at` is in. */
 export function dayOf(at: number): number {
   const d = new Date(at);

@@ -57,6 +57,7 @@ export { default as Box } from '@lucide/svelte/icons/box';
 export { default as Braces } from '@lucide/svelte/icons/braces';
 export { default as Brain } from '@lucide/svelte/icons/brain';
 export { default as Building2 } from '@lucide/svelte/icons/building-2';
+export { default as Calendar } from '@lucide/svelte/icons/calendar';
 export { default as CalendarX } from '@lucide/svelte/icons/calendar-x';
 export { default as Camera } from '@lucide/svelte/icons/camera';
 export { default as CaseSensitive } from '@lucide/svelte/icons/case-sensitive';

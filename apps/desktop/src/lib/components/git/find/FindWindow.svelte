@@ -55,6 +55,12 @@
   let openBranches = $state(false);
   let openPaths = $state(untrack(() => repo.find.conditions.paths.length > 0));
 
+  // A path added from a menu shows where it can be taken out again.
+  let paths = $derived(c.paths.length);
+  $effect(() => {
+    if (paths > 0) untrack(() => (openPaths = true));
+  });
+
   // Ctrl+F, a menu's Filter by …: the text field takes the focus.
   $effect(() => {
     if (find.focusAsked === 0) return;

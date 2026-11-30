@@ -112,4 +112,20 @@ describe('Find of a checkout', () => {
     expect([find.conditions, find.focus, find.shown]).toEqual([NO_CONDITIONS, null, 'closed']);
     expect(storage.find(KEY)).toBeNull();
   });
+
+  it('takes what a menu asks for and opens', () => {
+    const { find } = findWith({});
+    find.byAuthor('Kim Lee', 'Kim@X.example');
+    find.byAuthor('Kim Lee', 'kim@x.example');
+    find.byPath('crates/pty/');
+    find.toDay(new Date(2026, 10, 29, 17, 30).getTime());
+    expect(find.conditions).toMatchObject({
+      authors: [{ key: 'kim@x.example', name: 'Kim Lee' }],
+      paths: ['crates/pty/'],
+      when: { kind: 'range', from: new Date(2026, 10, 29).getTime(), to: new Date(2026, 10, 29).getTime() },
+    });
+    expect([find.shown, find.focusAsked]).toEqual(['open', 0]);
+    find.searchText('resize');
+    expect([find.conditions.text, find.focusAsked]).toEqual(['resize', 1]);
+  });
 });

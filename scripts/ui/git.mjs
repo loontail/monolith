@@ -686,6 +686,38 @@ export const scenes = {
     await pause(page, 300);
     same('found', await page.locator('[data-find-hit]').count(), 1);
   }),
+  // What opens Find with a condition: a commit's menu, its author's row, a file's menu, the refs' filter.
+  'git-find-menu': tab('', async (page) => {
+    await settled(page);
+    await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
+    same('by its author', await page.getByRole('menuitem', { name: 'Filter by Kim' }).count(), 1);
+  }),
+  'git-find-menu-chosen': tab('', async (page) => {
+    await settled(page);
+    await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
+    await choose(page, 'Filter by Kim');
+    await page.locator('[data-find-window]').waitFor();
+    await pause(page, 500);
+    same('Kim', await page.locator('[data-find-author] [aria-checked="true"]').count(), 1);
+    await menuOf(page, page.locator('[data-git-column] [data-file-row]', { hasText: 'conpty.rs' }));
+    await choose(page, 'Filter by crates/pty/src/');
+    await pause(page, 500);
+    same('the folder', await page.locator('[data-find-path]').getAttribute('data-find-path'), 'crates/pty/src/');
+  }),
+  'git-find-refs': tab('', async (page) => {
+    await settled(page);
+    await page.locator('[data-git-refs] input').fill('resize');
+    await page.locator('[data-find-search-commits]').waitFor();
+    await pause(page, 200);
+  }),
+  'git-find-refs-chosen': tab('', async (page) => {
+    await settled(page);
+    await page.locator('[data-git-refs] input').fill('resize');
+    await press(page, 'Enter');
+    await page.locator('[data-find-window]').waitFor();
+    await pause(page, 600);
+    same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
+  }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
   // Without changes the graph starts at HEAD: no row of them, no line from it.
   'git-clean-graph': tab('git-clean', async (page) => {

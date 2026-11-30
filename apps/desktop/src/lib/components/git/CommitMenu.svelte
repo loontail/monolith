@@ -1,8 +1,10 @@
 <script lang="ts">
   // The menu of a commit, each row with its mark: check it out; start a branch, a worktree or a tag
-  // at it; take it onto HEAD or take it back; move HEAD's branch here; copy it or open it on its host.
+  // at it; take it onto HEAD or take it back; move HEAD's branch here; copy it or open it on its host;
+  // filter the graph by its author or to its day (Find).
   import { ContextMenu } from '$lib/components/ui';
   import {
+    Calendar,
     Cherry,
     Copy,
     ExternalLink,
@@ -13,6 +15,7 @@
     Locate,
     RotateCcw,
     Tag,
+    User,
   } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
@@ -26,6 +29,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
+  import { dayWords } from './find/words';
 
   let { projectId, repo, id }: { projectId: string; repo: RepoState; id: string } = $props();
   const t = i18n.t;
@@ -35,6 +39,8 @@
   let view = $derived(read?.view ?? null);
   let commit = $derived(repo.graph.commits[repo.graph.indexOf(id)] ?? null);
   let subject = $derived(view?.subject ?? commit?.subject ?? '');
+  let author = $derived(view?.author ?? commit?.author ?? null);
+  let at = $derived(view?.at ?? commit?.at ?? null);
   let head = $derived(repo.detail?.brief.head ?? null);
   let branch = $derived(head?.kind === 'branch' ? head.branch : null);
   let free = $derived(repo.detail?.op === null);
@@ -129,4 +135,19 @@
   <ContextMenu.Item icon={ExternalLink} onselect={() => links.request(url)}>
     {t('git.menu.openOn', { host: visibleText(page.host) })}
   </ContextMenu.Item>
+{/if}
+{#if author || at !== null}
+  <ContextMenu.Divider />
+  {#if author && (author.name || author.email)}
+    {@const who = author}
+    <ContextMenu.Item icon={User} onselect={() => repo.find.byAuthor(who.name, who.email)}>
+      {t('git.find.byAuthor', { name: visibleText(who.name || who.email) })}
+    </ContextMenu.Item>
+  {/if}
+  {#if at !== null}
+    {@const day = at}
+    <ContextMenu.Item icon={Calendar} onselect={() => repo.find.toDay(day)}>
+      {t('git.find.toDay', { day: dayWords(day) })}
+    </ContextMenu.Item>
+  {/if}
 {/if}

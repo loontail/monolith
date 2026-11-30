@@ -16,7 +16,16 @@ import {
   type GitError,
 } from './api';
 import { errorOf } from './errors';
-import { daysAfter, filterOf, filters, NO_CONDITIONS, readConditions, type Conditions } from './find';
+import {
+  authorKey,
+  dayOf,
+  daysAfter,
+  filterOf,
+  filters,
+  NO_CONDITIONS,
+  readConditions,
+  type Conditions,
+} from './find';
 import type { Focus } from './solo';
 import type { GitStorage } from './storage';
 
@@ -176,6 +185,37 @@ export class FindState {
     this.conditions = { ...NO_CONDITIONS, look: this.#conditions.look };
     this.focus = null;
     if (this.#shown === 'chip') this.shown = 'closed';
+  }
+
+  // ---- What the menus add ----
+
+  /** A menu's Filter by <author>: with the authors there are, and the window open. */
+  byAuthor(name: string, email: string): void {
+    const key = authorKey(name, email);
+    const { authors } = this.#conditions;
+    if (!authors.some((a) => a.key === key))
+      this.set({ authors: [...authors, { key, name: name || email }] });
+    this.open(false);
+  }
+
+  /** Filter to <day>: that day alone. */
+  toDay(at: number): void {
+    const day = dayOf(at);
+    this.set({ when: { kind: 'range', from: day, to: day } });
+    this.open(false);
+  }
+
+  /** Filter by this file, or its folder (`dir/`). */
+  byPath(path: string): void {
+    const { paths } = this.#conditions;
+    if (!paths.includes(path)) this.set({ paths: [...paths, path] });
+    this.open(false);
+  }
+
+  /** Search commits for what was typed elsewhere: the text, in the messages, hashes and authors. */
+  searchText(text: string): void {
+    this.set({ text, changes: false });
+    this.open();
   }
 
   /** To the previous or the next commit that is kept. */
