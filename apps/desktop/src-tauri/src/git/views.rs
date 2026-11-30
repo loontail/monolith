@@ -928,24 +928,6 @@ pub struct PrList {
     pub items: Vec<PrItem>,
 }
 
-/// A host a repository can be published to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct PublishHost {
-    pub host_id: GitHostId,
-    pub name: String,
-    pub login: String,
-    pub owners: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct PublishOptions {
-    pub hosts: Vec<PublishHost>,
-    /// The repository's name there.
-    pub name: String,
-}
-
 // ---- Add a remote ----
 
 /// What Monolith can do with a host of the repository's profile in Add a remote.
@@ -1241,7 +1223,6 @@ pub enum GitOp {
     },
     Pull,
     Push,
-    Publish,
     ForcePush,
     Switch {
         to: SwitchTarget,
@@ -1473,7 +1454,6 @@ pub enum OpNeed {
     PushTarget { options: Vec<String> },
     PushHost { host: String, fetch_host: Option<String>, address: String, rewritten: bool },
     ChooseRemote { remotes: Vec<String> },
-    Publish,
     Unmerged { branch: String, subjects: Vec<String>, more: bool },
     Discard { files: Vec<String>, untracked: Vec<String>, snapshot_missing: Vec<String> },
     RemoteDelete { remote: String, name: String },
@@ -1481,21 +1461,6 @@ pub enum OpNeed {
     Markers { files: Vec<String> },
     ResetHard { files: Vec<String> },
     WorktreeChecks(Box<RemovalCheck>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum PublishTo {
-    /// A new repository on a connected host.
-    Host {
-        host_id: GitHostId,
-        owner: String,
-        name: String,
-        private: bool,
-    },
-    Address {
-        address: String,
-    },
 }
 
 /// The user's answer to an [`OpNeed`].
@@ -1520,9 +1485,6 @@ pub enum OpAnswer {
     },
     Remote {
         name: String,
-    },
-    Publish {
-        to: PublishTo,
     },
     Yes,
     Mainline {
@@ -1767,7 +1729,7 @@ mod tests {
                 "kind",
                 &[
                     OpResult::Done { detail: detail(), refs_moved: true, note: None },
-                    OpResult::Need { need: OpNeed::Publish },
+                    OpResult::Need { need: OpNeed::ChooseRemote { remotes: Vec::new() } },
                     OpResult::Failed { failure, detail: None },
                     OpResult::Cancelled { detail: detail() },
                 ]
@@ -1843,7 +1805,6 @@ mod tests {
             OpNeed::PushTarget { options: files() },
             OpNeed::PushHost { host: name(), fetch_host: None, address: name(), rewritten: false },
             OpNeed::ChooseRemote { remotes: files() },
-            OpNeed::Publish,
             OpNeed::Unmerged { branch: name(), subjects: files(), more: false },
             OpNeed::Discard { files: files(), untracked: files(), snapshot_missing: files() },
             OpNeed::RemoteDelete { remote: name(), name: name() },
@@ -1861,7 +1822,6 @@ mod tests {
                 "pushTarget",
                 "pushHost",
                 "chooseRemote",
-                "publish",
                 "unmerged",
                 "discard",
                 "remoteDelete",
@@ -1872,9 +1832,9 @@ mod tests {
             ]
         );
         assert_eq!(value(&all[2])["isDefault"], true);
-        assert_eq!(value(&all[8])["snapshotMissing"], json!([]));
+        assert_eq!(value(&all[7])["snapshotMissing"], json!([]));
         // A removal's checks stand beside the tag.
-        assert_eq!(value(&all[13])["canRemove"], false);
+        assert_eq!(value(&all[12])["canRemove"], false);
         assert_eq!(value(&all[0])["items"][1]["kind"], "config");
     }
 
@@ -1898,9 +1858,9 @@ mod tests {
             GitOp::Switch { to: SwitchTarget::Pr { remote: "upstream".into(), number: 7 } }
         );
         assert!(op(json!({ "op": "format" })).is_err());
-        let answer: OpAnswer =
-            serde_json::from_value(json!({ "kind": "publish", "to": { "kind": "address", "address": "x" } })).unwrap();
-        assert!(matches!(answer, OpAnswer::Publish { to: PublishTo::Address { .. } }));
+        assert!(op(json!({ "op": "publish" })).is_err(), "Add a remote makes and pushes a new repository");
+        let answer: OpAnswer = serde_json::from_value(json!({ "kind": "remote", "name": "origin" })).unwrap();
+        assert!(matches!(answer, OpAnswer::Remote { .. }));
     }
 
     #[test]

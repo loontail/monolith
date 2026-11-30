@@ -28,8 +28,8 @@ use super::read::detail;
 use super::registry::{GitView, Opened};
 use super::state::{Class, RunningOp};
 use super::views::{
-    GitFailure, GitOp, IgnoreWhat, OpAnswer, OpEvent, OpId, OpNeed, OpNote, OpResult, Picks, PublishTo, RepoDetail,
-    RepoLevel, ResolveHow, SwitchTarget,
+    GitFailure, GitOp, IgnoreWhat, OpAnswer, OpEvent, OpId, OpNeed, OpNote, OpResult, Picks, RepoDetail, RepoLevel,
+    ResolveHow, SwitchTarget,
 };
 use super::{blocking, invalid, programs, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -267,7 +267,6 @@ impl GitOp {
             | GitOp::DiscardAll
             | GitOp::Pull
             | GitOp::Push
-            | GitOp::Publish
             | GitOp::ForcePush
             | GitOp::Proceed
             | GitOp::Skip
@@ -292,7 +291,7 @@ impl GitOp {
             | GitOp::RemoteTagDelete { .. }
             | GitOp::Download { .. } => &[Class::Net],
             // It moves a branch of its own; the files stay.
-            GitOp::Publish | GitOp::BranchPull { .. } => &[Class::Net, Class::Refs],
+            GitOp::BranchPull { .. } => &[Class::Net, Class::Refs],
             // A remote in the settings, and the push of a branch.
             GitOp::RemoteCreate { .. } => &[Class::Net, Class::Refs, Class::Config],
             GitOp::Pull | GitOp::SubmoduleUpdate { .. } => &[Class::Index, Class::Net],
@@ -368,11 +367,7 @@ impl OpAnswer {
                 let plain = !host.is_empty() && host.len() <= 255 && !host.chars().any(|c| c.is_control() || c == ' ');
                 if plain { Ok(()) } else { Err(invalid("not a host")) }
             }
-            OpAnswer::Publish { to: PublishTo::Address { address: a } } => address(a),
-            OpAnswer::Publish { to: PublishTo::Host { owner, name: n, .. } } => {
-                let plain = |s: &str| !s.is_empty() && s.len() <= 255 && !s.chars().any(char::is_control);
-                if plain(owner) && plain(n) { Ok(()) } else { Err(invalid("not a repository's name")) }
-            }
+
             OpAnswer::Mainline { parent: 0 } => Err(invalid("not a parent")),
             OpAnswer::Carry | OpAnswer::Stash | OpAnswer::Yes | OpAnswer::Mainline { .. } => Ok(()),
         }
@@ -388,7 +383,6 @@ impl GitOp {
                 | GitOp::Prune { .. }
                 | GitOp::Pull
                 | GitOp::Push
-                | GitOp::Publish
                 | GitOp::RemoteCreate { .. }
                 | GitOp::ForcePush
                 | GitOp::BranchPush { .. }
@@ -491,7 +485,6 @@ impl GitOp {
             GitOp::Prune { .. } => "prune",
             GitOp::Pull => "pull",
             GitOp::Push => "push",
-            GitOp::Publish => "publish",
             GitOp::ForcePush => "forcePush",
             GitOp::Switch { .. } => "switch",
             GitOp::BranchCreate { .. } => "branchCreate",
@@ -568,7 +561,7 @@ fn answers(answer: &OpAnswer, need: &OpNeed) -> bool {
         (OpAnswer::Target { name }, OpNeed::PushTarget { options }) => options.contains(name),
         (OpAnswer::Host { host }, OpNeed::PushHost { host: asked, .. }) => host.eq_ignore_ascii_case(asked),
         (OpAnswer::Force { expected }, OpNeed::ForcePush { expected: seen, .. }) => expected == seen,
-        (OpAnswer::Publish { .. }, OpNeed::Publish) | (OpAnswer::Yes, OpNeed::RemoteDelete { .. }) => true,
+        (OpAnswer::Yes, OpNeed::RemoteDelete { .. }) => true,
         _ => false,
     }
 }
@@ -1035,8 +1028,6 @@ mod tests {
         assert!(OpAnswer::Mainline { parent: 2 }.check().is_ok());
         assert!(OpAnswer::Host { host: "a b".into() }.check().is_err());
         assert!(OpAnswer::Target { name: "origin/main".into() }.check().is_ok());
-        let address = |a: &str| OpAnswer::Publish { to: PublishTo::Address { address: a.into() } }.check();
-        assert!(address("https://h/o/r").is_ok() && address("--x").is_err());
     }
 
     #[test]
@@ -1063,7 +1054,8 @@ mod tests {
         let in_the_way = OpNeed::Overwritten { files: vec!["a".into()], untracked: vec![] };
         assert!(answers(&OpAnswer::Carry, &in_the_way) && answers(&OpAnswer::Stash, &in_the_way));
         assert!(!answers(&OpAnswer::Yes, &in_the_way));
-        assert!(!answers(&OpAnswer::Carry, &OpNeed::Publish), "a question of the network is not answered by a carry");
+        let choose = OpNeed::ChooseRemote { remotes: vec!["origin".into()] };
+        assert!(!answers(&OpAnswer::Carry, &choose), "a question of the network is not answered by a carry");
         // The network's questions take their own answers, of what was asked.
         let remotes = OpNeed::ChooseRemote { remotes: vec!["origin".into(), "fork".into()] };
         assert!(answers(&OpAnswer::Remote { name: "fork".into() }, &remotes));
@@ -1084,14 +1076,13 @@ mod tests {
         };
         assert!(answers(&OpAnswer::Force { expected: id() }, &force));
         assert!(!answers(&OpAnswer::Force { expected: "b".repeat(40) }, &force), "a lease of what was seen only");
-        let publish = OpAnswer::Publish { to: PublishTo::Address { address: "https://h/o/r".into() } };
-        assert!(answers(&publish, &OpNeed::Publish) && !answers(&publish, &host));
         assert!(answers(&OpAnswer::Yes, &OpNeed::RemoteDelete { remote: "o".into(), name: "x".into() }));
+        assert!(!answers(&OpAnswer::Yes, &host));
     }
 
     #[test]
     fn what_reaches_a_remote_signs_in_as_a_network_run() {
-        for op in [GitOp::Fetch { remote: None }, GitOp::Pull, GitOp::Push, GitOp::Publish, GitOp::ForcePush] {
+        for op in [GitOp::Fetch { remote: None }, GitOp::Pull, GitOp::Push, GitOp::ForcePush] {
             assert_eq!(op.process_use(), ProcessUse::Network, "{op:?}");
         }
         assert_eq!(

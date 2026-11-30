@@ -1,4 +1,4 @@
-//! A repository's open pull requests, and the hosts it can be published to.
+//! A repository's open pull requests.
 //!
 //! The list is of the remote the branch follows, else `origin`, else the only remote, and of a
 //! second remote called `upstream` on a connected host. It is asked of a host only through the
@@ -17,13 +17,12 @@ use monolith_core::{GitHost, GitHostId, HostKind, Timestamp};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::{Checkout, Git};
 use monolith_hosts::HostError;
-use monolith_hosts::create;
 use monolith_hosts::pulls::{self, Pull, PullState, Repo};
 use monolith_store::path_key;
 use tauri::State;
 
 use super::registry::{GitView, Opened};
-use super::views::{PrItem, PrItemState, PrLabel, PrList, PrState, PublishHost, PublishOptions};
+use super::views::{PrItem, PrItemState, PrLabel, PrList, PrState};
 use super::{blocking, lock};
 use crate::git_profiles::hosts::HostApi;
 use crate::runtime::{CommandError, Runtime};
@@ -283,71 +282,4 @@ pub async fn git_prs(
         Ok(list(&rt, &o, refresh))
     })
     .await
-}
-
-// ---- Publish ----
-
-/// The hosts of the repository's profile that may make it, with who may own it there.
-fn publish_hosts(rt: &Runtime, git: &Git, c: &Checkout) -> Vec<PublishHost> {
-    let hosts = rt.git_identities.who(git, c).act.map(|a| a.hosts).unwrap_or_default();
-    let usable = |h: &GitHost| {
-        h.method != monolith_core::SignInMethod::SshKey
-            && h.state == monolith_core::HostState::Connected
-            && h.api != monolith_core::ApiAccess::GitOnly
-    };
-    hosts
-        .iter()
-        .filter(|h| usable(h))
-        .map(|h| {
-            let login = h.username.clone().unwrap_or_default();
-            let found = rt.git_identities.api(git, &h.id, |api| match api {
-                HostApi::Https { client, auth, .. } => {
-                    create::owners(client, h.kind, &h.address, &login, &auth).map_err(|e| e.to_string())
-                }
-                HostApi::Cli { cli, host } => {
-                    let path = create::owners_request(h.kind).ok_or_else(|| "no owners".to_string())?;
-                    let body = cli.api(&host, &path).map_err(|e| e.line())?;
-                    let json = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-                    Ok(create::parse_owners(h.kind, &login, &json))
-                }
-            });
-            let owners = match found {
-                Ok(Ok(owners)) => owners,
-                // The account itself can own it, whatever else is not known.
-                _ => {
-                    tracing::info!(host = %h.id, "who may own a new repository was not read");
-                    create::parse_owners(h.kind, &login, &serde_json::Value::Null)
-                }
-            };
-            PublishHost { host_id: h.id.clone(), name: h.name(), login, owners }
-        })
-        .filter(|h| !h.owners.is_empty())
-        .collect()
-}
-
-/// Where the repository can be published, and its name there.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_publish_options(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-) -> Result<PublishOptions, CommandError> {
-    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || {
-        let o = view.open(&rt, &repo)?;
-        Ok(options(&rt, &o))
-    })
-    .await
-}
-
-/// Where a checkout can be published, and the name a new repository of it gets: its folder's,
-/// as the hosts take names.
-pub fn options(rt: &Runtime, o: &Opened) -> PublishOptions {
-    let name: String = crate::projects::folder_name(o.dir())
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
-        .collect();
-    let name = name.trim_matches(['.', '-']).to_string();
-    PublishOptions { hosts: publish_hosts(rt, &o.git, &o.checkout), name }
 }

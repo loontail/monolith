@@ -595,9 +595,13 @@ fn the_host_is_asked_about_an_authors_pushed_commit_not_one_only_here() {
     assert!(question.body.contains(&local), "{}", question.body);
 }
 
+/// Publish (Add a remote on "New repository" with the push ticked): the repository is made on the
+/// profile's host, added, and the branch pushed there with an upstream; a name the host has is
+/// refused and adds nothing.
 #[test]
 fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
-    use crate::git::views::{GitOp, OpAnswer, OpNeed, OpResult, PublishTo};
+    use crate::git::hosted;
+    use crate::git::views::{GitOp, NewRemote, OpResult, RepoVisibility};
     let Some(h) = Hosted::new() else { return };
     h.app_asks_the_fixture();
     let work = h.profile("work", false);
@@ -608,12 +612,8 @@ fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
     h.f.git(&h.f.repo, &["remote", "remove", "origin"]);
     let id = h.f.root_id();
     let o = h.f.open(&id).unwrap();
-    // Where it can go: the host, its account first.
-    let options = crate::git::prs::options(&h.f.rt, &o);
-    assert_eq!(options.name, "proj");
-    let host = options.hosts.first().cloned().unwrap();
+    let host = hosted::hosts(&h.f.rt, &o).hosts.first().cloned().unwrap();
     assert_eq!((host.name.as_str(), host.login.as_str()), ("GitHub", "sam"));
-    assert_eq!(host.owners, ["sam", "acme"]);
     // The new repository's address leads to a repository on disk here, never to the host.
     let bare = h.f.tmp.path().join("made.git");
     h.f.git(h.f.tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
@@ -632,28 +632,31 @@ fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
             headers: Vec::new(),
         },
     );
-    let run = |answer: Option<OpAnswer>| match answer {
-        Some(answer) => h.f.answer(&id, GitOp::Publish, answer),
-        None => h.f.op(&id, GitOp::Publish),
+    let publish = |owner: &str| GitOp::RemoteCreate {
+        to: NewRemote {
+            host_id: host.host_id.clone(),
+            owner: owner.into(),
+            name: "proj".into(),
+            description: String::new(),
+            visibility: Some(RepoVisibility::Private),
+            remote: "origin".into(),
+            ssh: false,
+            push: true,
+        },
     };
-    let publish = |owner: &str| OpAnswer::Publish {
-        to: PublishTo::Host { host_id: host.host_id.clone(), owner: owner.into(), name: "proj".into(), private: true },
-    };
-    assert!(matches!(run(None).unwrap(), OpResult::Need { need: OpNeed::Publish }));
-    let taken = run(Some(publish("sam"))).unwrap();
+    let taken = h.f.op(&id, publish("sam")).unwrap();
     let OpResult::Failed { failure, .. } = taken else { panic!("{taken:?}") };
     assert_eq!(failure.code, "repoExists");
     assert_eq!(h.f.git(&h.f.repo, &["remote"]), "", "nothing is added when nothing was made");
-    assert!(matches!(run(None).unwrap(), OpResult::Need { need: OpNeed::Publish }));
-    let done = run(Some(publish("acme"))).unwrap();
+    let done = h.f.op(&id, publish("acme")).unwrap();
     assert!(matches!(done, OpResult::Done { .. }), "{done:?}");
     assert_eq!(h.f.git(&h.f.repo, &["config", "remote.origin.url"]), "https://github.com/acme/proj.git");
+    assert_eq!(h.f.git(&h.f.repo, &["config", "branch.main.remote"]), "origin", "it follows what it pushed");
     assert_eq!(h.f.git(&bare, &["rev-parse", "main"]), h.f.head());
     let asked = h.fixture.seen().into_iter().find(|s| s.path == "/orgs/acme/repos").unwrap();
     assert_eq!(asked.authorization.as_deref(), Some("Bearer fake-sam-91"));
     assert!(asked.body.contains(r#""private":true"#));
 }
-
 /// Add a remote: the profile's host, the repositories its sign-in reaches (asked once in two
 /// minutes), and Create and add, which pushes nothing unless asked.
 #[test]
@@ -722,11 +725,12 @@ fn add_a_remote_lists_the_hosts_repositories_and_creates_one() {
     assert!(sent.body.contains(r#""description":"Desktop cockpit""#), "{}", sent.body);
 }
 
-/// The push of a Publish signs in at the address that was just made, as the profile: its sign-in
-/// is of that remote, which was not there when the operation began.
+/// The push after Create and add signs in at the address that was just made, as the profile: its
+/// sign-in is of that remote, which was not there when the operation began.
 #[test]
 fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
-    use crate::git::views::{GitOp, OpAnswer, OpResult, PublishTo};
+    use crate::git::hosted;
+    use crate::git::views::{GitOp, NewRemote, OpResult};
     let Some(h) = Hosted::new() else { return };
     h.app_asks_the_fixture();
     let work = h.profile("work", false);
@@ -736,7 +740,7 @@ fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
     h.pick(&work);
     h.f.git(&h.f.repo, &["remote", "remove", "origin"]);
     let id = h.f.root_id();
-    let host = crate::git::prs::options(&h.f.rt, &h.f.open(&id).unwrap()).hosts.first().cloned().unwrap();
+    let host = hosted::hosts(&h.f.rt, &h.f.open(&id).unwrap()).hosts.first().cloned().unwrap();
     // Git reaches no host here: every request of it goes to a proxy that is not there.
     let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let config = h.f.tmp.path().join("gitconfig");
@@ -744,10 +748,18 @@ fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
     std::fs::write(&config, own).unwrap();
     let made = r#"{"clone_url":"https://github.com/sam/proj.git","ssh_url":"git@github.com:sam/proj.git"}"#;
     h.fixture.route("/user/repos", Route::Answer { status: 201, body: made.into(), headers: Vec::new() });
-    h.f.op(&id, GitOp::Publish).unwrap();
-    let to = PublishTo::Host { host_id: host.host_id, owner: "sam".into(), name: "proj".into(), private: true };
+    let to = NewRemote {
+        host_id: host.host_id,
+        owner: "sam".into(),
+        name: "proj".into(),
+        description: String::new(),
+        visibility: None,
+        remote: "origin".into(),
+        ssh: false,
+        push: true,
+    };
     let mut result = None;
-    let started = h.f.runs.started_of(|| result = Some(h.f.answer(&id, GitOp::Publish, OpAnswer::Publish { to })));
+    let started = h.f.runs.started_of(|| result = Some(h.f.op(&id, GitOp::RemoteCreate { to })));
     let result = result.unwrap().unwrap();
     assert!(matches!(result, OpResult::Failed { .. }), "{result:?}");
     assert_eq!(h.f.git(&h.f.repo, &["config", "remote.origin.url"]), "https://github.com/sam/proj.git");
@@ -757,7 +769,6 @@ fn publish_pushes_with_the_profiles_sign_in_at_the_new_address() {
     assert!(keys.contains(&"credential.https://github.com.helper"), "{keys:?}");
     assert!(keys.contains(&"credential.https://github.com.namespace"), "{keys:?}");
 }
-
 /// A profile has a host of a kind at an address once: another way to it is refused before any
 /// program starts, and is "Sign in again" with that way, which keeps the row.
 #[test]

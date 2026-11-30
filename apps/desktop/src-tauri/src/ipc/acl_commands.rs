@@ -278,7 +278,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_conflict",
     "git_locate",
     "git_prs",
-    "git_publish_options",
     "git_remote_hosts",
     "git_remote_repos",
     "git_remote_parent",
