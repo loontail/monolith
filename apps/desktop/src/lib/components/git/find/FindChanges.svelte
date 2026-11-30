@@ -76,6 +76,11 @@
               })
             : t('git.find.changesDone', { n: figure(search.hits.length), total: figure(search.total) })}
         </span>
+        {#if search.more}
+          <span class="text-label text-faint tabular-nums">
+            {t('git.find.changesMore', { total: figure(search.total) })}
+          </span>
+        {/if}
       {/if}
     </div>
     {#if search.hits.length > 0}

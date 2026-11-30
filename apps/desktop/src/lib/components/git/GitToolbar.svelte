@@ -23,6 +23,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
   import { kindsOf } from '$lib/git/find';
+  import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import BranchMenu from './BranchMenu.svelte';
@@ -274,7 +275,11 @@
         id="find"
         icon={filtered > 0 ? ListFilter : Search}
         label={t(filtered > 0 ? 'git.find.filtered' : 'git.find.tool')}
-        tip={t('git.find.toolTip')}
+        tip={filtered > 0
+          ? t('git.find.filteredTip', {
+              what: summaryOf(repo.find.conditions, repo.focus, repo.find.search !== null),
+            })
+          : t('git.find.toolTip')}
         keys={['Ctrl', 'F']}
         on={repo.find.shown === 'open'}
         badge={filtered}

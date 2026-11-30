@@ -43,6 +43,8 @@ export interface ChangesSearch {
   readonly total: number;
   readonly hits: readonly ChangeHit[];
   readonly stopped: boolean;
+  /** The history has more commits than are looked into. */
+  readonly more: boolean;
   readonly error: GitError | null;
 }
 
@@ -317,7 +319,16 @@ export class FindState {
     const text = c.text.trim();
     if (!c.changes || text === '') return;
     const read = ++this.#searchRead;
-    this.search = { text, running: true, done: 0, total: 0, hits: [], stopped: false, error: null };
+    this.search = {
+      text,
+      running: true,
+      done: 0,
+      total: 0,
+      hits: [],
+      stopped: false,
+      more: false,
+      error: null,
+    };
     this.#save();
     const channel = this.#deps.channel<ChangesChunk>();
     channel.onmessage = (chunk) => {
@@ -342,6 +353,7 @@ export class FindState {
           done: r.data.done,
           total: r.data.total,
           stopped: r.data.stopped,
+          more: r.data.more,
         };
       else
         this.search = {
