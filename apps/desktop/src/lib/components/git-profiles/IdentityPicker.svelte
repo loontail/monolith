@@ -65,6 +65,7 @@
         label: p.label,
         letters: p.initials,
         color: p.color,
+        email: p.authorEmail,
         detail: `${p.authorName}, ${p.authorEmail}`,
         tone: 'faint' as const,
       })),
