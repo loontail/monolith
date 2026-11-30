@@ -28,7 +28,10 @@ const until = async (check: () => boolean, what: string) => {
 const button = (inside: string | HTMLElement, name: string) => {
   const root = typeof inside === 'string' ? $(inside) : inside;
   const found = [...root.querySelectorAll<HTMLElement>('button')].find(
-    (b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name,
+    // Its words without the keys it shows, or its name.
+    (b) =>
+      b.textContent?.trim().replace(/\s*(Ctrl )?Enter$/u, '') === name ||
+      b.getAttribute('aria-label') === name,
   );
   if (!found) throw new Error(`no button ${name}`);
   return found;

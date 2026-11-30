@@ -119,8 +119,10 @@
   }
 </script>
 
-<Dialog {open} title={t('settings.projects.worktree.copy')} size="lg" {busy} onclose={() => onclose()}>
+<Dialog {open} title={t('settings.projects.worktree.copy')} {busy} onclose={() => onclose()}>
   <form id={form} class="grid gap-1.5" onsubmit={submit} novalidate>
+    <!-- The file the patterns are, over the field as a label is. -->
+    <p id="{form}-caption" class="mono text-label font-medium text-muted">.worktreeinclude</p>
     <!-- Five lines, growing to ten, then it scrolls itself: what is under it stays in view. -->
     <Textarea
       bind:value={() => text, (next) => ((text = next), (refused = null))}
@@ -134,7 +136,6 @@
       onkeydown={keydown}
       data-copy-files
     />
-    <p id="{form}-caption" class="text-label text-faint">.worktreeinclude</p>
     {#if error}<p class="text-label wrap-anywhere text-error" role="alert">{error}</p>{/if}
     {#if changed}
       <p class="text-label text-attention" role="alert" data-copy-files-changed>
@@ -145,12 +146,12 @@
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={() => onclose()}>{t('ui.cancel')}</Button>
     {#if changed}
-      <Button variant="ghost" onclick={() => void useNew()}>{t('settings.projects.copy.useNew')}</Button>
+      <Button variant="quiet" onclick={() => void useNew()}>{t('settings.projects.copy.useNew')}</Button>
       <Button variant="primary" {busy} onclick={() => void saveAnyway()}>
         {t('settings.projects.copy.saveAnyway')}
       </Button>
     {:else}
-      <Button type="submit" {form} variant="primary" {busy} disabled={problem !== null}>
+      <Button type="submit" {form} variant="primary" {busy} disabled={problem !== null} hint="Ctrl Enter">
         {t('common.save')}
       </Button>
     {/if}

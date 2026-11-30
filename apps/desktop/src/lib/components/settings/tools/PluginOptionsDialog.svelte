@@ -28,7 +28,6 @@
   <Dialog
     open
     title={t('tools.options.title', { name })}
-    size="md"
     busy={flow.phase === 'saving'}
     initialFocus={flow.phase === 'form' ? 'first' : 'safe'}
     onclose={() => tools.closeOptions()}
@@ -93,7 +92,8 @@
         <Button
           variant="primary"
           busy={flow.phase === 'saving'}
-          disabled={Object.keys(values).length === 0 || !flow.gate.armed}
+          why={flow.gate.armed && Object.keys(values).length === 0 ? t('tools.options.waits') : undefined}
+          disabled={!flow.gate.armed}
           onclick={(e: MouseEvent) => void tools.saveOptions(values, e)}
           data-tools-options-save
         >

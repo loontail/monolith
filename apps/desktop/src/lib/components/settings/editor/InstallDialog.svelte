@@ -63,6 +63,6 @@
   {/if}
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
-    <Button variant="primary" onclick={install}>{t('settings.editor.install')}</Button>
+    <Button variant="primary" hint="Enter" onclick={install}>{t('settings.editor.install')}</Button>
   {/snippet}
 </Dialog>

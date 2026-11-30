@@ -347,7 +347,7 @@ describe('Settings › Browser profiles', () => {
     ] as const) {
       await pick('w', item);
       expect(text('[role="alertdialog"] [role="heading"]')).toEqual([title]);
-      expect(text('[role="alertdialog"] p')).toEqual([
+      expect(text('[role="alertdialog"] [data-dialog-description]')).toEqual([
         'Its pages close. Sign-ins, storage and site answers are deleted.',
       ]);
       // Cancel has the focus: a key alone deletes nothing.
