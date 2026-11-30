@@ -8,19 +8,70 @@ export const context = area(['ctx.'], {
 
   // The pages, and "‹" back to one.
   'ctx.page.home': 'Context',
-  'ctx.page.usage': 'Usage',
+  'ctx.page.usage': 'Everything by size',
   'ctx.page.loaded': 'Loaded',
   'ctx.page.log': 'Log',
   'ctx.page.session': 'Session',
   'ctx.back': 'Back to {page}',
   'ctx.page.ofWindow': '{share} of the window',
   'ctx.page.tokens': 'tokens',
-  'ctx.page.listed': 'In the list',
   'ctx.open': 'Open {name}',
 
-  // The home.
-  'ctx.home.usage': '{used} of {window} · compacts at {at}',
-  'ctx.home.usagePlain': '{used} of {window}',
+  // The home: how full the context is, in three plain parts. Plain words only: the CLI's own names
+  // for its kinds stay out of it.
+  'ctx.space.of': 'of {window} used',
+  'ctx.space.usedPlain': 'used',
+  'ctx.space.compactsHere': 'compacts here',
+  'ctx.space.conversation': 'Conversation',
+  'ctx.space.conversationNote': 'shrinks when you compact',
+  'ctx.space.builtIn': 'Built in',
+  'ctx.space.builtInNote': 'the CLI’s own tools',
+  'ctx.space.added': 'Added by you',
+  'ctx.space.addedNote': 'files, servers, skills',
+  'ctx.space.everything': 'See everything by size',
+  'ctx.space.left': '{left} left before it compacts on its own',
+  'ctx.space.leftFull': '{left} left before the context is full',
+  'ctx.space.compactsNext': 'It compacts with the next message',
+  'ctx.space.full': 'The context is full',
+  'ctx.space.compactNow': 'Compact now…',
+  'ctx.space.noAnswer': 'The CLI did not say what the context holds',
+
+  // The home: what needs the user, a line each with its button.
+  'ctx.needs.title': 'Needs you',
+  'ctx.needs.signIn': 'needs you to sign in',
+  'ctx.needs.stopped': 'server stopped',
+  'ctx.needs.stoppedCode': 'server stopped, exit code {code}',
+  'ctx.needs.hook': 'hook failed',
+  'ctx.needs.plugin': 'plugin did not load',
+  'ctx.needs.file': 'settings file could not be read',
+  'ctx.show': 'Show',
+
+  // Everything by size.
+  'ctx.size.sub': '{used} of {window} · {left} left before it compacts',
+  'ctx.size.subFull': '{used} of {window} · {left} left',
+  'ctx.size.conversationNote': 'Messages, answers, tool results',
+  'ctx.size.tools': 'Built-in tools',
+  'ctx.size.toolsNote': 'The CLI’s own, the same in every chat',
+  'ctx.size.prompt': 'Built-in instructions',
+  'ctx.size.promptNote': 'The CLI’s system prompt',
+  'ctx.size.otherNote': 'Counted by the CLI',
+  'ctx.size.file': 'Instruction file · {where}',
+  'ctx.size.files': 'Instruction files',
+  'ctx.size.filesNote': 'Read for this chat',
+  'ctx.size.skillsNote': 'Their names and descriptions',
+  'ctx.size.server': 'Server',
+  'ctx.size.serverTools': 'Server tools',
+  'ctx.size.serverToolsNote': 'Tools of your servers',
+  'ctx.size.serverNotes': 'Server notes',
+  'ctx.size.serverNotesNote': 'What your servers tell the model',
+  'ctx.size.agent': 'Agent',
+  'ctx.size.agentsNote': 'Their names and descriptions',
+  'ctx.size.compact': 'Compact…',
+  'ctx.size.free': 'Free before it compacts',
+  'ctx.size.freePlain': 'Free',
+  'ctx.size.kept': 'Kept for compacting',
+
+  // Counts.
   'ctx.home.servers.one': '1 server',
   'ctx.home.servers.many': '{count} servers',
   'ctx.home.skills.one': '1 skill',
@@ -29,75 +80,16 @@ export const context = area(['ctx.'], {
   'ctx.home.files.many': '{count} files',
   'ctx.home.hooks.one': '1 hook',
   'ctx.home.hooks.many': '{count} hooks',
-  'ctx.home.nothingLoaded': 'Nothing loaded',
-  'ctx.home.entries.one': '1 entry, last at {time}',
-  'ctx.home.entries.many': '{count} entries, last at {time}',
-  'ctx.home.problems.one': '1 problem',
-  'ctx.home.problems.many': '{count} problems',
-  'ctx.home.attention': 'Needs attention',
-  'ctx.home.kind.server': 'MCP server',
-  'ctx.home.kind.hook': '{event} hook',
-  'ctx.home.kind.plugin': 'Plugin',
-  'ctx.home.kind.file': 'Settings file',
-  'ctx.home.needsSignIn': 'needs sign-in',
 
-  // What the tokens of a consumer's page are.
-  'ctx.about.messages':
-    'What the conversation holds: your messages, the answers, every tool’s call and result, and what {program} attaches. Compact now shortens it.',
-  'ctx.about.systemTools':
-    'What {program}’s own tools cost in every request: each tool’s name, description and arguments. {program} counts them together, not one by one.',
-  'ctx.about.systemPrompt': 'The instructions {program} gives the model before anything else.',
-  'ctx.about.instructions':
-    'The instruction files {program} read for this chat (CLAUDE.md and the like), each whole.',
+  // The Skills page.
   'ctx.about.skills':
-    'What each skill’s entry in the list costs: its name and description. A skill’s full text comes into Messages when it is used.',
-  'ctx.about.mcpTools':
-    'What the tools of MCP servers cost: each tool’s name, description and arguments. A server that is off or signed out adds nothing.',
-  'ctx.about.mcpNotes': 'What MCP servers tell the model about themselves and how to use them.',
-  'ctx.about.agents':
-    'What each agent’s entry in the list costs: its name and description. An agent’s own context is its own.',
-
-  // Messages.
-  'ctx.messages.kinds': 'By kind',
-  'ctx.messages.estimated': 'estimated',
-  'ctx.messages.user': 'Your messages',
-  'ctx.messages.answers': 'Answers',
-  'ctx.messages.calls': 'Tool calls',
-  'ctx.messages.results': 'Tool results',
-  'ctx.messages.attachments': 'Attachments',
-  'ctx.messages.redirected': 'Redirected context',
-  'ctx.messages.unattributed': 'Not attributed',
-  'ctx.messages.apart': '{program} estimates these on its own; they need not add up to the {total} above.',
-  'ctx.messages.none': '{program} did not say what they are made of',
-  'ctx.messages.tools': 'By tool',
-  'ctx.messages.toolTitle': 'calls {call}, results {result}',
-  'ctx.messages.attached': 'Attachments by type',
-  'ctx.messages.attachedHint': 'as {program} names them',
-
-  // System tools and the system prompt.
-  'ctx.tools.list': 'Tools of this chat',
-  'ctx.tools.count.one': '1 tool',
-  'ctx.tools.count.many': '{count} tools',
-  'ctx.tools.deferred': 'Not in the context',
-  'ctx.tools.deferredText': 'Deferred tools, loaded when Claude looks one up',
-  'ctx.prompt.hidden': '{program} does not show its system prompt’s text, only how many tokens it takes.',
-  'ctx.prompt.apart': 'Counted on their own',
-  'ctx.prompt.known': 'Known',
-  'ctx.prompt.style': 'Output style',
-  'ctx.prompt.model': 'Model',
-
-  // Skills, instruction files, MCP tools and notes, agents.
+    'What each skill’s entry in the list costs: its name and description. A skill’s full text comes into the conversation when it is used.',
   'ctx.skills.listed': 'In the list',
   'ctx.skills.unlisted': 'Not in the list',
   'ctx.skills.count.one': '1 skill in the list',
   'ctx.skills.count.many': '{count} skills in the list',
-  'ctx.files.list': 'Files',
-  'ctx.mcp.byServer': 'By server',
-  'ctx.mcp.deferred': 'Deferred',
-  'ctx.mcp.deferredNote': 'In no request until Claude looks one of them up.',
-  'ctx.mcp.outside': 'Not in the context',
-  'ctx.agents.count.one': '1 agent',
-  'ctx.agents.count.many': '{count} agents',
+  'ctx.tools.count.one': '1 tool',
+  'ctx.tools.count.many': '{count} tools',
 
   // Loaded: groups.
   'ctx.group.mcp': 'MCP servers',
@@ -254,29 +246,14 @@ export const context = area(['ctx.'], {
   'ctx.session.id': 'Session',
   'ctx.session.copy': 'Copy the whole session id',
 
-  // Usage.
-  'ctx.usage.used': 'Used',
+  // How full the context is, and compacting it.
   'ctx.usage.title': '{used} of {window}, compacts at {at}',
   'ctx.usage.titlePlain': '{used} of {window}',
-  'ctx.usage.share': '{percent}% of {window} · compacts at {at}',
-  'ctx.usage.sharePlain': '{percent}% of {window}',
   'ctx.usage.compacting': 'Compacting',
-  'ctx.usage.where': 'Where it goes',
-  'ctx.usage.models': 'Tokens by model',
-  'ctx.usage.noAnswers': 'No answers yet',
   'ctx.usage.noAnswer': '{program} did not answer',
-  'ctx.usage.modelTitle': 'input {input}, output {output}, cache read {cacheRead}, cache write {cacheWrite}',
   'ctx.usage.compact': 'Compact now',
   'ctx.usage.compactBusy': 'Wait until the turn ends',
   'ctx.usage.compactEmpty': 'The chat has no messages yet',
-  'ctx.cat.messages': 'Messages',
-  'ctx.cat.systemTools': 'System tools',
-  'ctx.cat.systemPrompt': 'System prompt',
-  'ctx.cat.instructions': 'Instructions',
-  'ctx.cat.skills': 'Skills',
-  'ctx.cat.mcpTools': 'MCP tools',
-  'ctx.cat.mcpNotes': 'MCP notes',
-  'ctx.cat.agents': 'Agents',
 
   // The Compact dialog.
   'ctx.compact.title': 'Compact the conversation',

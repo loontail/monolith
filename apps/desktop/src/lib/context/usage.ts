@@ -1,14 +1,11 @@
-// What the Context panel's Usage page shows: how full the context is, where
-// it goes and the tokens by model; and the composer's figure of it. Pure; the words come from the
-// caller's `t`.
+// How full the context is: what the Context panel's bar says, and the composer's figure of it with
+// its tooltip. Pure; the words come from the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
-import { modelName } from '$lib/chat/models';
 import { CONTEXT_LOW, contextLeft } from '$lib/chat/usage';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
-import { kTokens, kTokens1, type ModelUsage, type Usage } from '$lib/usage/tokens';
+import { kTokens, kTokens1, type Usage } from '$lib/usage/tokens';
 import { share, type Translate } from './format';
-import { CONSUMER_NAME, isConsumer } from './pages';
 
 export interface ContextUse {
   used: number;
@@ -42,8 +39,8 @@ export function contextUse(
   return { used, window, percent, autoCompactAt: auto, left, low: left !== null && left <= CONTEXT_LOW };
 }
 
-/** The bar's tooltip: "42k of 200k, compacts at 167k". */
-export function useTitle(use: ContextUse, t: Translate): string {
+/** What the bar says in words: "42k of 200k, compacts at 167k". */
+export function useTitle(use: Pick<ContextUse, 'used' | 'window' | 'autoCompactAt'>, t: Translate): string {
   const used = share(use.used);
   if (use.window === null) return used;
   const window = share(use.window);
@@ -147,51 +144,4 @@ export function meterTip(card: MeterCard, t: Translate): string {
     [card.figure, card.compacts].filter(Boolean).join(' · '),
     ...card.tokens.map((row) => `${row.name}: ${row.value}`),
   ].join('\n');
-}
-
-export interface BarLine {
-  key: string;
-  name: string;
-  /** 1 to 100; null: no bar. */
-  percent: number;
-  value: string;
-  title?: string;
-}
-
-/** "Where it goes": the used kinds, most tokens first; free space, the buffer and deferred tools not. */
-export function whereRows(report: ContextReport | null, t: Translate): BarLine[] {
-  const rows = (report?.categories ?? []).filter((c) => c.kind === 'used' && c.tokens > 0);
-  const total =
-    report && report.totalTokens > 0 ? report.totalTokens : rows.reduce((n, c) => n + c.tokens, 0);
-  return rows
-    .sort((a, b) => b.tokens - a.tokens)
-    .map((c) => {
-      const key = isConsumer(c.id) ? CONSUMER_NAME[c.id] : undefined;
-      return {
-        key: c.id ?? c.name,
-        name: key ? t(key) : c.name,
-        percent: Math.max(1, Math.min(100, Math.round((c.tokens / Math.max(1, total)) * 100))),
-        value: share(c.tokens),
-      };
-    });
-}
-
-/** "Tokens by model": each model of the conversation, its share of the sum. */
-export function modelRows(
-  models: readonly { model: string; tokens: number; usage: Omit<ModelUsage, 'model'> }[],
-  t: Translate,
-): BarLine[] {
-  const total = models.reduce((n, m) => n + m.tokens, 0);
-  return models.map((m) => ({
-    key: m.model,
-    name: modelName(m.model) ?? m.model,
-    percent: Math.max(1, Math.round((m.tokens / Math.max(1, total)) * 100)),
-    value: kTokens(m.tokens),
-    title: t('ctx.usage.modelTitle', {
-      input: kTokens1(m.usage.input),
-      output: kTokens1(m.usage.output),
-      cacheRead: kTokens1(m.usage.cacheRead),
-      cacheWrite: kTokens1(m.usage.cacheWrite),
-    }),
-  }));
 }

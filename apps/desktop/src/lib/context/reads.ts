@@ -2,13 +2,13 @@
 // schedule for its pages. Nothing while the panel is closed, the window hidden, or on the Log and
 // Session pages. The settings files (no process involved) are read when the panel opens, the window
 // comes back, the chat's process changes, or Monolith changed one of the chat's account or project
-// (`tools-changed`, from Tools and Permissions). A page that shows the servers (the home, Loaded,
-// MCP tools) asks `mcp_status` once when it opens, the chat or its process changes, the window
-// comes back or a turn ends, then only the follow-ups the runtime's answer asks for (`nextInMs`,
-// while a server is pending). A page that shows the context breakdown (the home, Usage and its
-// consumers' pages) or what it lists (Loaded: its skills and instruction files) asks for it when it
-// opens and once per finished turn. Moving between pages
-// that show the same thing asks nothing again. The runtime bounds every request again.
+// (`tools-changed`, from Tools and Permissions). A page that shows the servers (the home, Loaded)
+// asks `mcp_status` once when it opens, the chat or its process changes, the window comes back or
+// a turn ends, then only the follow-ups the runtime's answer asks for (`nextInMs`, while a server
+// is pending). A page that shows the context breakdown (the home, Everything by size and its
+// Skills page) or what it lists (Loaded: its skills and instruction files) asks for it when it
+// opens and once per finished turn. Moving between pages that show the same thing asks nothing
+// again. The runtime bounds every request again.
 
 import type { McpRead } from '$lib/runtime';
 import type { ContextPage } from './pages';
@@ -18,7 +18,6 @@ export function pageReads(page: ContextPage): { mcp: boolean; usage: boolean } {
   switch (page) {
     case 'home':
     case 'loaded':
-    case 'usage:mcp_tools':
       return { mcp: true, usage: true };
     case 'log':
     case 'session':

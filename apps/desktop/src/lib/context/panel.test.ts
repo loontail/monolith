@@ -1,6 +1,6 @@
 // The Context panel as it renders: every group's loading, empty and
 // error states in place, the process line with Start, a server's detail with its safe arguments,
-// the Usage page, the Log; and the words it uses.
+// the home and Everything by size, the Log; and the words it uses.
 
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
@@ -9,8 +9,8 @@ import { serverViewOf } from '$lib/chat/events/extensions';
 import { chatEvent } from '$lib/chat/events';
 import LoadedPage from '$lib/components/context/LoadedPage.svelte';
 import LogPage from '$lib/components/context/LogPage.svelte';
-import UsagePage from '$lib/components/context/UsagePage.svelte';
 import ContextActions from '$lib/components/context/ContextActions.svelte';
+import ContextView from '$lib/components/context/ContextView.svelte';
 import SessionPage from '$lib/components/context/SessionPage.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { en } from '$lib/i18n/en';
@@ -19,6 +19,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { layout, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat as listItem } from '$lib/testing';
+import type { ContextPage } from './pages';
 import { ContextReads } from './reads';
 
 /** The value, or the test fails here. */
@@ -38,8 +39,7 @@ const words = (html: string) =>
     .replace(/\s+/gu, ' ')
     .trim();
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
-/** The pages' moves, which these tests do not take. */
-const onopen = () => {};
+/** The pages' move back, which these tests do not take. */
 const onback = () => {};
 
 let seq = 0;
@@ -298,51 +298,97 @@ describe('Loaded (2.1)', () => {
   });
 });
 
-describe('Usage (2.5)', () => {
-  it('Used, where it goes and the tokens by model; Compact now waits for a turn', () => {
+/** The panel at a page, as the window shows it. */
+const panelAt = (s: LiveSession, page: ContextPage): string => {
+  layout.setContext({ page });
+  try {
+    return show(ContextView, { context: { projectId: 'p1', chat: listItem('s1', 'p1'), session: s } });
+  } finally {
+    layout.setContext({ page: 'home' });
+  }
+};
+
+/** A context report of 42k of 200k, compacting at 167k. */
+const report42 = () =>
+  must(
+    chatEvent(
+      ev('contextUsageReported', {
+        totalTokens: 42_000,
+        maxTokens: 200_000,
+        autoCompactThreshold: 167_000,
+        autoCompactEnabled: true,
+        categories: [
+          { id: 'messages', name: 'Messages', tokens: 22_100, kind: 'used' },
+          { id: 'system_tools', name: 'System tools', tokens: 12_000, kind: 'used' },
+          { id: 'system_prompt', name: 'System prompt', tokens: 3_100, kind: 'used' },
+          { id: 'memory_files', name: 'Memory files', tokens: 1_500, kind: 'used' },
+          { id: 'custom_agents', name: 'Custom agents', tokens: 400, kind: 'used' },
+          { id: 'free_space', name: 'Free space', tokens: 125_000, kind: 'free' },
+          { id: 'autocompact_buffer', name: 'Buffer', tokens: 33_000, kind: 'buffer' },
+        ],
+        memoryFiles: [{ path: 'C:\\src\\atlas\\CLAUDE.md', type: 'Project', tokens: 1_500 }],
+        agents: [{ agentType: 'reviewer', source: 'projectSettings', tokens: 400 }],
+      }),
+    ),
+  );
+
+describe('the home and Everything by size (review 4-1 item 1)', () => {
+  it('the home: how much is used, the bar of three plain parts, and quiet links; nothing amber', () => {
     const s = session();
-    s.init = {
-      model: null,
-      permissionMode: null,
-      cwd: null,
-      commands: [],
-      tools: [],
-      mcpServers: [],
-      effort: null,
-    };
-    s.timeline.apply([
-      must(
-        chatEvent(
-          ev('contextUsageReported', {
-            totalTokens: 42_000,
-            maxTokens: 200_000,
-            autoCompactThreshold: 167_000,
-            autoCompactEnabled: true,
-            categories: [
-              { id: 'messages', name: 'Messages', tokens: 22_100, kind: 'used' },
-              { id: 'custom_agents', name: 'Custom agents', tokens: 400, kind: 'used' },
-              { id: 'free_space', name: 'Free space', tokens: 125_000, kind: 'free' },
-              { id: 'autocompact_buffer', name: 'Buffer', tokens: 33_000, kind: 'buffer' },
-            ],
-          }),
-        ),
-      ),
-    ]);
-    const html = show(UsagePage, { session: s, onopen, onback });
+    s.timeline.apply([report42()]);
+    const html = panelAt(s, 'home');
     const text = words(html);
-    expect(text).toMatch(/^Context Usage 42k 21% of 200k · compacts at 167k Used 21%/u);
-    expect(text).toContain('Used 21%');
-    expect(text).toContain('Messages 22.1k');
-    expect(text).toContain('Agents 0.4k');
-    expect(text).not.toContain('Free space');
-    expect(text).toContain('No answers yet');
-    // Messages hold almost all of it: a share, not a warning (only Used has the attention tone).
-    expect(html).not.toContain('bg-attention-fill');
-    // The consumers' rows open their pages; Compact now is the panel header's, and says why it
-    // cannot be pressed yet: nothing to compact.
-    expect(html).toContain('data-opens="usage:messages"');
-    expect(html).toContain('data-opens="usage:custom_agents"');
-    expect(html).not.toContain('data-compact-now');
+    expect(text).toMatch(
+      /^42k of 200k used compacts here Conversation shrinks when you compact 22.1k Built in the CLI’s own tools 15.1k Added by you files, servers, skills 1.9k See everything by size/u,
+    );
+    expect(text).toMatch(/Loaded Log Session$/u);
+    // No problems: no "Needs you"; far from the limit: no amber and no Compact now… of its own.
+    expect(text).not.toContain('Needs you');
+    expect(html).not.toContain('text-attention');
+    expect(html).not.toContain('data-space-compact');
+    expect(html).toContain('aria-valuetext="42k of 200k, compacts at 167k"');
+    // The CLI's own names for its kinds stay out of it.
+    expect(text).not.toMatch(/System tools|System prompt|Messages|Memory files|Claude Code/u);
+  });
+
+  it('near the limit: the figure in amber, what is left before it compacts, and Compact now…', () => {
+    const s = session();
+    s.timeline.apply([report42()]);
+    // A turn after the report.
+    s.timeline.usage = {
+      ...s.timeline.usage,
+      contextTokens: 155_000,
+      contextWindow: 200_000,
+      contextAt: 1e15,
+    };
+    const html = panelAt(s, 'home');
+    expect(words(html)).toMatch(
+      /^155k of 200k used compacts here 12k left before it compacts on its own Compact now…/u,
+    );
+    expect(html).toMatch(/text-page[^"]*text-attention/u);
+    // The conversation took what the turn added since the report.
+    expect(words(html)).toContain('Conversation shrinks when you compact 138k');
+    // Nothing to compact yet: the button says why.
+    expect(html).toMatch(
+      /data-space-compact[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-space-compact/u,
+    );
+  });
+
+  it('Everything by size: one list by size, Compact… on the conversation, then free and kept', () => {
+    const s = session();
+    s.timeline.apply([report42()]);
+    const html = panelAt(s, 'usage');
+    const text = words(html);
+    expect(text).toMatch(/^Context Everything by size 42k of 200k · 125k left before it compacts/u);
+    expect(text).toContain(
+      'Conversation Messages, answers, tool results 22.1k Compact… ' +
+        'Built-in tools The CLI’s own, the same in every chat 12k ' +
+        'Built-in instructions The CLI’s system prompt 3.1k ' +
+        'CLAUDE.md Instruction file · project 1.5k ' +
+        'reviewer Agent · project 0.4k',
+    );
+    expect(text).toMatch(/Free before it compacts 125k Kept for compacting 33k$/u);
+    // Compact now is also the panel header's, and says why it cannot be pressed yet.
     const header = show(ContextActions, {
       context: { projectId: 'p1', chat: listItem('s1', 'p1'), session: s },
     });
@@ -351,27 +397,38 @@ describe('Usage (2.5)', () => {
     );
   });
 
-  it('before any answer: not reported; a read that failed offers Try again', () => {
-    const s = session(false);
-    expect(words(show(UsagePage, { session: s, onopen, onback }))).toContain('Not reported yet');
-    // Running, the read on its way: Reading; Claude Code did not answer it: why, and Try again.
+  it('before any answer: not reported; while reading, Reading; a read that failed offers Try again', () => {
+    expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet See everything by size/u);
+    expect(words(panelAt(session(false), 'usage'))).toContain('Not reported yet');
+    // Running, the read on its way: Reading; the CLI did not answer it: why, and Try again.
     const running = session();
     sessions.usage.viewing.add('s1');
     try {
-      expect(words(show(UsagePage, { session: running, onopen, onback }))).toMatch(
-        /Usage Reading Where it goes Reading/u,
-      );
+      expect(words(panelAt(running, 'home'))).toMatch(/^Reading See everything by size/u);
     } finally {
       sessions.usage.viewing.delete('s1');
     }
     sessions.usage.viewErrors.set('s1', { kind: 'refused', code: 'controlRequestRefused', message: 'no' });
     try {
-      const text = words(show(UsagePage, { session: running, onopen, onback }));
-      expect(text).toMatch(/Where it goes Claude Code did not answer Try again/u);
-      expect(text).not.toContain('Reading');
+      for (const page of ['home', 'usage'] as const) {
+        const text = words(panelAt(running, page));
+        expect(text, page).toContain('The CLI did not say what the context holds Try again');
+        expect(text, page).not.toContain('Reading');
+      }
     } finally {
       sessions.usage.viewErrors.delete('s1');
     }
+    // A turn told how full it is, before a report: the figure and one part of the bar, calmly.
+    const turned = session();
+    turned.timeline.usage = {
+      ...turned.timeline.usage,
+      contextTokens: 30_000,
+      contextWindow: 200_000,
+      contextAt: 1,
+    };
+    const html = panelAt(turned, 'home');
+    expect(words(html)).toMatch(/^30k of 200k used See everything by size/u);
+    expect(html).toContain('data-part="used"');
   });
 });
 

@@ -159,6 +159,7 @@ const refused = new Set<string>();
 export const usage: MockArea = {
   flags: {
     'usage-high': "m1's context is at 92% of its window (Used turns amber)",
+    'usage-near': "m1's context is 12k short of where it compacts (the Context panel's home turns amber)",
     'usage-refuse': 'Claude Code answers the Context panel’s read of the context with an error',
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
     'acc-limits-none': 'no plan windows were reported',
@@ -181,6 +182,8 @@ export const usage: MockArea = {
     if (f.has('usage-high')) {
       s.add('usageUpdated', { contextTokens: 184_300, model: 'claude-opus-5-5' }, 10);
     }
+    // The panel's read reports about what the turn counted: 155k, 12k before 167k.
+    if (f.has('usage-near')) s.add('usageUpdated', { contextTokens: 155_300, model: 'claude-opus-5-5' }, 10);
     if (f.has('usage-capped')) {
       m1.options = { ...m1.options, effort: 'max' };
       s.add('settingsReported', { effort: 'high', ultracode: false }, 10);

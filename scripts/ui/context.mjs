@@ -1,5 +1,5 @@
-// Scenes of the Context panel: its home, Usage and the pages of the context's consumers under it,
-// Loaded, Log and Session.
+// Scenes of the Context panel: its home (how full, Needs you, near the limit), Everything by size
+// with the Skills page under it, Loaded, Log and Session.
 
 import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
@@ -25,11 +25,13 @@ const DETAIL = {
 };
 const USAGE = {
   'Compact now': { at: '[data-compact-now]', h: 26 },
-  'a bar row': { at: '[data-where]', h: 36, pad: '0px 13px' },
+  'a row of the list': { at: '[data-size]', h: 44, pad: '0px 6px' },
 };
-/** The home's rows that open its pages. */
+/** The home: a part of the bar's legend, the row to Everything by size, a line of Needs you. */
 const HOME = {
-  'a row of the home': { at: '[data-panel="context"] [data-opens="log"]', h: 58 },
+  'a part': { at: '[data-panel="context"] [data-space-part]', h: 30, pad: '0px 6px' },
+  'Everything by size': { at: '[data-panel="context"] [data-opens="usage"]', h: 36, pad: '0px 6px' },
+  'a line of Needs you': { at: '[data-panel="context"] [data-attention]', h: 38, pad: '0px 6px' },
 };
 const LOG = {
   'the filter': { at: '[data-log-filter] [role="radiogroup"]', h: 22 },
@@ -175,7 +177,9 @@ export const scenes = {
     if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
       throw new Error('the focus is not on the safe button');
   }),
-  'ctx-usage': mock('demo,open:m1,panel:context=usage', (page) => pause(page, 900)),
+  // Everything by size: one list by size, the conversation's Compact…, then free and kept.
+  'ctx-usage': { ...mock('demo,open:m1,panel:context=usage', (page) => pause(page, 900)), sizes: USAGE },
+  'ctx-usage-light': mock('demo,theme:light,open:m1,panel:context=usage', (page) => pause(page, 900)),
   'ctx-usage-high': mock('demo,usage-high,open:m1,panel:context=usage', (page) => pause(page, 900)),
   'ctx-compact': mock('demo,open:m1,panel:context=usage', async (page) => {
     await pause(page, 900);
@@ -203,10 +207,14 @@ export const scenes = {
     });
     if (gap < 0 || gap > 24) throw new Error(`the log does not follow the bottom (${gap} px from it)`);
   }),
-  // Claude Code refuses the read of the context: the card says so and offers Try again.
+  // The CLI refuses the read of the context: the home and the page say so and offer Try again.
   'ctx-usage-refused': mock('demo,usage-refuse,open:m1,panel:context=usage', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-group="where"]').getByRole('button', { name: 'Try again' }).waitFor();
+    await page.locator('[data-panel="context"]').getByRole('button', { name: 'Try again' }).waitFor();
+  }),
+  'ctx-home-refused': mock('demo,usage-refuse,open:m1,panel:context', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-panel="context"]').getByRole('button', { name: 'Try again' }).waitFor();
   }),
   'ctx-log-long': mock('demo,ext,ctx-log-long,open:m1,panel:context=log', async (page) => {
     await pause(page, 1500);
@@ -240,40 +248,46 @@ export const scenes = {
     if (!(await page.evaluate(() => document.activeElement?.getAttribute('data-opens') === 'loaded')))
       throw new Error('the focus is not on the row that opened Loaded');
   }),
-  // The home: how full the context is, what is loaded with its problems' mark, the Log's entries and
-  // problems, the session; under them what needs attention.
+  // The home: how much of the window is used, the bar of three plain parts with where it compacts,
+  // "See everything by size", then "Needs you" a line each with its button; Loaded, Log and Session
+  // at the bottom. In both themes; near the limit the figure is amber with Compact now… under it.
   'ctx-home': { ...mock('demo,ext,open:m1,panel:context', (page) => pause(page, 1200)), sizes: HOME },
-  // A failed hook of "Needs attention" opens in Loaded with its detail; a server that needs a
-  // sign-in offers it in place.
+  'ctx-home-light': mock('demo,ext,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
+  'ctx-home-low': mock('demo,usage-near,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
+  }),
+  'ctx-home-low-light': mock('demo,usage-near,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
+  // Past where it compacts: it does so with the next message.
+  'ctx-home-past':mock('demo,usage-high,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
+  }),
+  // A failed hook's Show opens it in Loaded with its detail; a server that needs a sign-in offers
+  // it in place.
   'ctx-attention': mock('demo,ext,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-attention-sign-in]').first().waitFor();
-    await page.locator('[data-attention^="hook:"]').first().click();
+    await page.locator('[data-attention^="hook:"] [data-attention-show]').first().click();
     await page.locator('[data-panel="context"] [data-detail^="hook:"]').waitFor();
     await pause(page, 300);
   }),
   'ctx-session': mock('demo,ext,open:m1,panel:context=session', (page) => pause(page, 900)),
-  // The pages of the context's consumers, opened from Usage ("‹ Usage").
-  'ctx-usage-open': mock('demo,open:m1,panel:context=usage', async (page) => {
+  // The skills' row of Everything by size opens their page ("‹ Everything by size"); Esc goes back.
+  'ctx-usage-open': mock('demo,ext,open:m1,panel:context=usage', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-opens="usage:messages"]').click();
-    await page.locator('[data-panel="context"] [data-kind]').first().waitFor();
-    if ((await page.locator('[data-context-back]').innerText()).trim() !== 'Usage')
-      throw new Error('the page does not lead back to Usage');
+    await page.locator('[data-opens="usage:skills"]').click();
+    await page.locator('[data-panel="context"] [data-group="listed"]').waitFor();
+    if ((await page.locator('[data-context-back]').innerText()).trim() !== 'Everything by size')
+      throw new Error('the page does not lead back to Everything by size');
     await page.keyboard.press('Escape');
     await pause(page, 200);
-    if ((await pageOf(page)) !== 'usage') throw new Error('Esc did not go back to Usage');
+    if ((await pageOf(page)) !== 'usage') throw new Error('Esc did not go back to Everything by size');
   }),
-  'ctx-usage-messages': mock('demo,open:m1,panel:context=usage:messages', (page) => pause(page, 900)),
   'ctx-usage-skills': mock('demo,ext,open:m1,panel:context=usage:skills', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-panel="context"] [data-group="listed"] [data-item]').first().click();
     await page.locator('[data-panel="context"] [data-detail]').waitFor();
     await pause(page, 300);
   }),
-  'ctx-usage-prompt': mock('demo,ext,open:m1,panel:context=usage:system_prompt', (page) => pause(page, 900)),
-  'ctx-usage-tools': mock('demo,ext,open:m1,panel:context=usage:system_tools', (page) => pause(page, 900)),
-  'ctx-usage-mcp': mock('demo,ext,open:m1,panel:context=usage:mcp_tools', (page) => pause(page, 1200)),
-  'ctx-usage-files': mock('demo,open:m1,panel:context=usage:memory_files', (page) => pause(page, 900)),
-  'ctx-usage-agents': mock('demo,open:m1,panel:context=usage:custom_agents', (page) => pause(page, 900)),
 };

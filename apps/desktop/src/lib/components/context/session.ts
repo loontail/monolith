@@ -1,6 +1,6 @@
 // The facts of a chat's session the Context panel shows: its account, model, effort, permissions,
-// folders, Claude Code's version, when it started and where its settings came from. The Session page
-// lists them; the home's Session row says the first four in one line.
+// folders, Claude Code's version, when it started and where its settings came from, as the Session
+// page lists them.
 
 import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
 import { isEffort, modelLabel } from '$lib/chat/models';
@@ -15,8 +15,6 @@ export interface SessionFact {
   key: string;
   name: string;
   value: string;
-  /** The value in the home's line, where it is shorter there (the account without its plan). */
-  short?: string;
 }
 
 /** The session's facts, in the Session page's order. */
@@ -32,7 +30,6 @@ export function sessionFacts(session: LiveSession, chat: SessionListItem, t: Tra
       key: 'account',
       name: t('ctx.session.account'),
       value: plan ? t('ctx.session.accountPlan', { label, plan }) : label,
-      short: label,
     });
   }
   rows.push({
@@ -57,7 +54,6 @@ export function sessionFacts(session: LiveSession, chat: SessionListItem, t: Tra
           key: 'effort',
           name: t('ctx.session.effort'),
           value: t('ctx.session.capped', { applied: word(gap.level), picked: word(picked) }),
-          short: word(gap.level),
         }
       : { key: 'effort', name: t('ctx.session.effort'), value: word(effective?.effort ?? picked) },
   );
@@ -101,12 +97,4 @@ export function sessionFacts(session: LiveSession, chat: SessionListItem, t: Tra
     });
   }
   return rows;
-}
-
-/** The home's Session line: "Claude Personal · Opus 5.5 · Medium · Ask first". */
-export function sessionLine(facts: readonly SessionFact[]): string {
-  return facts
-    .filter((f) => f.key === 'account' || f.key === 'model' || f.key === 'effort' || f.key === 'mode')
-    .map((f) => f.short ?? f.value)
-    .join(' · ');
 }

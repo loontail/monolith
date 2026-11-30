@@ -180,12 +180,11 @@ describe('the Context panel’s reads (2.4)', () => {
 });
 
 describe('the pages of the Context panel (32a)', () => {
-  it('say what they ask for: the home and Loaded both, Usage and its pages the breakdown', () => {
+  it('say what they ask for: the home and Loaded both, Everything by size and Skills the breakdown', () => {
     expect(pageReads('home')).toEqual({ mcp: true, usage: true });
     expect(pageReads('loaded')).toEqual({ mcp: true, usage: true });
     expect(pageReads('usage')).toEqual({ mcp: false, usage: true });
     expect(pageReads('usage:skills')).toEqual({ mcp: false, usage: true });
-    expect(pageReads('usage:mcp_tools')).toEqual({ mcp: true, usage: true });
     expect(pageReads('log')).toEqual({ mcp: false, usage: false });
     expect(pageReads('session')).toEqual({ mcp: false, usage: false });
   });
@@ -241,9 +240,10 @@ describe('who calls the runtime (C4)', () => {
       './reads.svelte.ts',
     ]);
     expect(calls('usage.viewReads(')).toEqual([
-      '../components/context/ConsumerPage.svelte',
+      '../components/context/ContextHome.svelte',
       '../components/context/LoadedPage.svelte',
-      '../components/context/UsagePage.svelte',
+      '../components/context/SizePage.svelte',
+      '../components/context/SkillsPage.svelte',
       './reads.svelte.ts',
     ]);
     expect(calls('context.readFiles(')).toEqual([
@@ -262,7 +262,10 @@ describe('who calls the runtime (C4)', () => {
           '../components/context/SkillDetail.svelte',
         ],
       ],
-      ['extensions.reconnect(', ['../components/context/ServerDetail.svelte']],
+      [
+        'extensions.reconnect(',
+        ['../components/context/ContextHome.svelte', '../components/context/ServerDetail.svelte'],
+      ],
       ['extensions.enable(', ['../components/context/ServerDetail.svelte']],
       [
         'extensions.signIn(',

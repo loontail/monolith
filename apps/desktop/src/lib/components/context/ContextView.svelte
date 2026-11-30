@@ -1,34 +1,33 @@
 <script lang="ts">
-  // The Context panel of the chat of the first tab: a home whose rows open its pages (Usage, Loaded,
-  // Log, Session), and under Usage a page for each consumer of the context. Each page goes back
-  // with "‹" at its top or Esc; the focus goes to the row that opened it and the page stands where
-  // it was scrolled. The open groups stay with the window (`layout.context`), the page while the
-  // panel is open: an open of the panel shows its home. `ui.openContext(page, item)` opens a page,
-  // or the item's page, group and item. While it shows, `ContextReads` is the one thing that asks
-  // the chat's CLI for anything.
+  // The Context panel of the chat of the first tab: a home that says how full the context is and
+  // what needs the user, whose rows open its pages (Everything by size with the Skills page under
+  // it; Loaded, Log and Session at its foot). Each page goes back with "‹" at its top or Esc; the
+  // focus goes to the row that opened it and the page stands where it was scrolled. The open groups
+  // stay with the window (`layout.context`), the page while the panel is open: an open of the panel
+  // shows its home. `ui.openContext(page, item)` opens a page, or the item's page, group and item.
+  // While it shows, `ContextReads` is the one thing that asks the chat's CLI for anything.
   import { tick, untrack } from 'svelte';
   import { EmptyState, LoadingState, PanelBody } from '$lib/components/ui';
-  import { consumerOf, parentOf, type ContextPage } from '$lib/context/pages';
+  import { parentOf, type ContextPage } from '$lib/context/pages';
   import { trackContextReads } from '$lib/context/reads.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import type { PanelContext } from '../shell/registry';
-  import ConsumerPage from './ConsumerPage.svelte';
   import ContextHome from './ContextHome.svelte';
   import LoadedPage from './LoadedPage.svelte';
   import { loadedView } from './loaded.svelte';
   import LogPage from './LogPage.svelte';
   import { showDetail } from './refocus';
   import SessionPage from './SessionPage.svelte';
-  import UsagePage from './UsagePage.svelte';
+  import SizePage from './SizePage.svelte';
+  import SkillsPage from './SkillsPage.svelte';
 
   let { context }: { context: PanelContext } = $props();
   const t = i18n.t;
 
   let session = $derived(context.chat ? context.session : null);
   let page = $derived(layout.context.page);
-  let consumer = $derived(consumerOf(page));
   let body: HTMLElement | null = $state(null);
 
   const reads = trackContextReads(() => ({ session, chat: context.chat, open: true, page }));
@@ -127,16 +126,15 @@
     {#if !session}
       <LoadingState scale="row" text={t('ctx.reading')} />
     {:else if page === 'usage'}
-      <UsagePage {session} onopen={(next) => void open(next)} onback={() => void back()} />
-    {:else if consumer}
-      <ConsumerPage
+      <SizePage
         {session}
         {loaded}
-        {consumer}
         onopen={(next) => void open(next)}
         onreveal={revealHere}
         onback={() => void back()}
       />
+    {:else if page === 'usage:skills'}
+      <SkillsPage {session} {loaded} onback={() => void back()} />
     {:else if page === 'loaded'}
       <LoadedPage {session} chat={context.chat} {reads} {loaded} onback={() => void back()} />
     {:else if page === 'log'}
@@ -144,13 +142,7 @@
     {:else if page === 'session'}
       <SessionPage {session} chat={context.chat} onback={() => void back()} />
     {:else}
-      <ContextHome
-        {session}
-        chat={context.chat}
-        {loaded}
-        onopen={(next) => void open(next)}
-        onreveal={revealHere}
-      />
+      <ContextHome {session} {loaded} {reads} onopen={(next) => void open(next)} onreveal={revealHere} />
     {/if}
   </PanelBody>
 {/if}

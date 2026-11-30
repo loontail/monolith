@@ -6,17 +6,13 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions } from '$lib/stores';
   import type { PanelContext } from '../shell/registry';
+  import { compactWhy } from './compact';
 
   let { context }: { context: PanelContext } = $props();
   const t = i18n.t;
 
   let session = $derived(context.chat ? context.session : null);
-  let why = $derived.by(() => {
-    if (!session) return undefined;
-    if (session.parts.context.compacting) return t('ctx.usage.compacting');
-    if (session.working) return t('ctx.usage.compactBusy');
-    return session.timeline.items.some((i) => i.kind === 'user') ? undefined : t('ctx.usage.compactEmpty');
-  });
+  let why = $derived(session ? compactWhy(session, t) : undefined);
 </script>
 
 {#if session}

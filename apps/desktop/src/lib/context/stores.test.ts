@@ -1,6 +1,6 @@
 // The Context panel's stores: the chat's choices ("Turn off here"), the sign-in in place, Start,
-// opening a file, the own-setup question once per account, the hook runs' cap; and the Usage
-// tab's figures.
+// opening a file, the own-setup question once per account, the hook runs' cap; and how full the
+// context is.
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, EMPTY_CHOICES, type ContextReport } from '$lib/chat/events';
@@ -15,7 +15,7 @@ import { UsageStore } from '$lib/stores/usage.svelte';
 import type { SessionsContext } from '$lib/stores/sessionParts';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
-import { contextUse, modelRows, useTitle, whereRows } from './usage';
+import { contextUse, useTitle } from './usage';
 
 /** The value, or the test fails here. */
 const must = <T>(value: T | null | undefined): T => {
@@ -356,38 +356,6 @@ describe('Usage figures (2.5)', () => {
     ).toBe(true);
     expect(contextUse({ contextTokens: null, contextWindow: null, contextAt: null }, null)).toBeNull();
     expect(useTitle(must(contextUse(usage, report(42_000, 9))), t)).toBe('42k of 200k, compacts at 167k');
-  });
-
-  it('where it goes: used kinds by tokens, the CLI’s own name for one it does not know', () => {
-    expect(whereRows(report(42_000, 1).report, t).map((r) => [r.name, r.value, r.percent])).toEqual([
-      ['Messages', '22.1k', 53],
-      ['System tools', '12k', 29],
-      ['MCP notes', '0.1k', 1],
-      ['Something new', '0.1k', 1],
-    ]);
-  });
-
-  it('tokens by model: each model’s share, with its parts in the title', () => {
-    const rows = modelRows(
-      [
-        {
-          model: 'claude-opus-5-5',
-          tokens: 125_000,
-          usage: { input: 1_000, output: 4_000, cacheRead: 90_000, cacheWrite: 120_000 },
-        },
-        {
-          model: 'claude-haiku-5-5',
-          tokens: 10_000,
-          usage: { input: 10_000, output: 0, cacheRead: 0, cacheWrite: 0 },
-        },
-      ],
-      t,
-    );
-    expect(rows.map((r) => [r.name, r.value, r.percent])).toEqual([
-      ['Opus 5.5', '125k', 93],
-      ['Haiku 5.5', '10k', 7],
-    ]);
-    expect(rows[0]?.title).toBe('input 1k, output 4k, cache read 90k, cache write 120k');
   });
 });
 

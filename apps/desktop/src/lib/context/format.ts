@@ -37,7 +37,7 @@ export function hookTime(ms: number): string {
   return ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : seconds(ms);
 }
 
-/** "Where it goes": `0`, `0.4k`, `3.1k`, `12k`, `22.1k`, `125k`, `1.2M`. */
+/** Tokens in the context: `0`, `0.4k`, `3.1k`, `12k`, `22.1k`, `125k`, `1.2M`. */
 export function share(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '0';
   if (n < 1000) return `${Math.max(1, Math.round(n / 100)) / 10}k`;
