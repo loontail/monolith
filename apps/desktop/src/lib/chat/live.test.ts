@@ -116,7 +116,7 @@ describe('the live line', () => {
     expect(say(timeline, { waiting: true })).toBeNull();
   });
 
-  it('says what a running read, edit or page acts on; an agent alone is "Started agents"', () => {
+  it('says what a running read, edit or page acts on; an agent alone says nothing more than its window', () => {
     const { timeline } = manual();
     timeline.apply(
       events(
@@ -156,18 +156,16 @@ describe('the live line', () => {
       ),
     );
     expect(say(timeline)).toBeNull();
-    // While only agents run the turn shows nothing but "Started agents".
+    // While only agents run their windows say it: no live line.
     const rows = viewRows({
       items: timeline.items,
       running: true,
       open: { has: () => false },
-      held: () => false,
       card: () => undefined,
       confirmed: () => false,
       live: () => null,
-      waiting: () => false,
     });
-    expect(rows.map((r) => r.kind)).toEqual(['user', 'agents']);
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'tool', 'tool', 'tool']);
     // A provisional edit says it is written; another provisional call only that it works.
     timeline.apply(
       events(
@@ -358,11 +356,9 @@ describe('a message sent while text streams (CU-06)', () => {
           last: false,
           running: false,
           open: { has: () => false },
-          held: () => false,
           card: () => undefined,
           confirmed: () => false,
           live: () => null,
-          waiting: () => false,
         })
       : [];
     expect(rows.map((r) => r.kind)).toEqual(['user', 'text']);

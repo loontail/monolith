@@ -1,21 +1,20 @@
 // "Show all" goes with its own click: the keys go to what it opened, never to the page. A long
-// message has one. What the user opened shows whole, without one: a command's output, a Read's
-// excerpt and an edit's diff in a box that scrolls; and so does a code block of an answer, as long
-// as it is.
+// message has one. A call's window cuts a long output or diff inside it and shows it whole on its own
+// "Show all"; a Read's excerpt in a box comes in pieces; a code block of an answer shows as long as it
+// is.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DIFF_ROW_CAP } from '$lib/cards/diff';
 import { EXCERPT_LINES, type ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import { stepsOf, type WorkItem } from '$lib/chat/steps';
 import { ChatTimeline, UserItem } from '$lib/chat/timeline.svelte';
+import { windowStep } from '$lib/chat/turns';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import CodeFence from '$lib/components/markdown/CodeFence.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import ReadCard from './cards/ReadCard.svelte';
-import StepDetails from './StepDetails.svelte';
+import ToolWindow from './ToolWindow.svelte';
 import UserBubble from './UserBubble.svelte';
 
 /** happy-dom lays nothing out: boxes are measured at once, and say how high their content is. */
@@ -85,8 +84,15 @@ describe('Show all', () => {
   });
 });
 
-describe('What the user opened shows whole', { timeout: 20_000 }, () => {
-  it('a command’s output, in a box that scrolls and is a tab stop', async () => {
+describe('A window shows its content whole on its own "Show all"', { timeout: 20_000 }, () => {
+  const windowOf = (t: ChatTimeline, key: string) => {
+    const item = t.get(key);
+    const step = item ? windowStep(item) : null;
+    if (!step) throw new Error('no window');
+    return step;
+  };
+
+  it('a command’s output: its first lines, then all of it', async () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       [
@@ -96,19 +102,19 @@ describe('What the user opened shows whole', { timeout: 20_000 }, () => {
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
     );
-    const work = t.items.filter((i): i is WorkItem => i.kind === 'tool');
-    const [step] = stepsOf(work);
-    if (!step) throw new Error('no step');
-    mount(StepDetails, { step, cwd: 'C:\\p' });
+    mount(ToolWindow, { step: windowOf(t, 'c1'), cwd: 'C:\\p', open: false, onToggle: () => {} });
     await settle();
-    const output = $('[data-tool-output]');
-    expect(output.textContent).toContain('line 1\n');
-    expect(output.textContent?.endsWith('line 400')).toBe(true);
-    expect(document.querySelector('[data-show-all]')).toBeNull();
-    expect(output.getAttribute('tabindex')).toBe('0');
+    expect($('[data-tool-output]').textContent).toContain('line 12');
+    expect($('[data-tool-output]').textContent).not.toContain('line 13');
+    expect($('[data-window-more]').textContent).toContain('388 more lines');
+    await cleanup();
+    mount(ToolWindow, { step: windowOf(t, 'c1'), cwd: 'C:\\p', open: true, onToggle: () => {} });
+    await settle();
+    expect($('[data-tool-output]').textContent?.endsWith('line 400')).toBe(true);
+    expect($('[data-window-more]').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('a big Write’s diff, its rows piece by piece', async () => {
+  it('a big Write’s diff: its first rows, then all of them piece by piece', async () => {
     const path = 'C:\\p\\src\\a.rs';
     const before = 300;
     const after = 320;
@@ -146,22 +152,16 @@ describe('What the user opened shows whole', { timeout: 20_000 }, () => {
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
     );
-    const work = t.items.filter((i): i is WorkItem => i.kind === 'tool');
-    const [step] = stepsOf(work);
-    if (!step) throw new Error('no step');
-    mount(StepDetails, { step, cwd: 'C:\\p' });
-    // More rows than a permission card shows before its "Show all" (the first hunk has no head).
+    const list = () => $('[data-window-body="diff"] [role="group"] > div');
+    mount(ToolWindow, { step: windowOf(t, 'w1'), cwd: 'C:\\p', open: false, onToggle: () => {} });
+    await settle();
+    expect(list().childElementCount).toBe(12);
+    expect($('[data-window-more]').textContent).toContain(`${before + after - 12} more lines`);
+    await cleanup();
+    mount(ToolWindow, { step: windowOf(t, 'w1'), cwd: 'C:\\p', open: true, onToggle: () => {} });
     const rows = before + after;
-    expect(rows).toBeGreaterThan(DIFF_ROW_CAP);
-    // The first opened step loads the diff view.
-    await vi.waitFor(
-      () => expect($('[data-diff-block]').getAttribute('data-diff-block')).toBe(String(rows)),
-      { timeout: 10_000 },
-    );
-    const list = () => $('[data-diff-block] [role="group"] > div');
     await vi.waitFor(() => expect(list().childElementCount).toBe(rows), { timeout: 10_000 });
     expect(list().lastElementChild?.textContent).toContain(`new ${after}`);
-    expect(document.body.textContent).not.toContain('Show all');
   });
 
   it('a Read’s excerpt, its first lines at once and the rest in the frames after them', async () => {

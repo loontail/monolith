@@ -84,6 +84,8 @@ export type ConversationEvent =
       report: AnswerReport | null;
       /** The code of an error this is the CLI's own sentence about: not an answer. */
       apiError: string | null;
+      /** Its entry in the CLI's transcript, which a fork from it resumes at. */
+      uuid: string | null;
     }
   | {
       type: 'thinking';
@@ -95,6 +97,8 @@ export type ConversationEvent =
       /** When the block began and how long it took (its `content_block_start`). */
       startedAt: number | null;
       durationMs: number | null;
+      /** The CLI's last token estimate of the block while it streamed (`thinking_tokens`). */
+      estimatedTokens: number | null;
     }
   | {
       type: 'turnCompleted';
@@ -265,6 +269,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     interrupted: p.interrupted === true,
     report: parent === null ? answerReportOf(p) : null,
     apiError: str(p.apiError) || null,
+    uuid: str(p.uuid),
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -276,6 +281,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     parent,
     startedAt: num(p.startedAt),
     durationMs: num(p.durationMs),
+    estimatedTokens: num(p.estimatedTokens),
   }),
   turnCompleted: ({ p, base }) => {
     const u = usageOf(p.usage) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };

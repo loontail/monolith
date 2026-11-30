@@ -16,7 +16,7 @@ import AgentList from '$lib/components/agents/AgentList.svelte';
 import AgentView from '$lib/components/agents/AgentView.svelte';
 import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
 import { Gate } from '$lib/gate.svelte';
-import StepRow from '$lib/components/chat/rows/StepRow.svelte';
+import ToolWindow from '$lib/components/chat/rows/ToolWindow.svelte';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -395,7 +395,7 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
       emit([ev('taskProgress', { taskId: 'w1', usage: { tokens: 9100, toolUses: 3, durationMs: 31_000 } })]);
       const row = (key: string) =>
         textOf(
-          render(StepRow, {
+          render(ToolWindow, {
             props: {
               step: { kind: 'call', key, item: session.timeline.get(key) as ToolItem },
               cwd: null,
@@ -405,7 +405,7 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
           }).body,
         );
       // What came of it in a word; the counts are the Agents panel's.
-      expect(row('wf1')).toMatch(/Started workflow audit-routes running/u);
+      expect(row('wf1')).toMatch(/^Started workflow audit-routes .*running$/u);
       expect(row('wf1')).not.toContain('tokens');
       expect(row('c1')).toContain(`next ${formatClock(NOW + 300_000)}`);
       emit([ev('taskEnded', { taskId: 'w1', toolUseId: 'wf1', status: 'completed', summary: 'done' })]);

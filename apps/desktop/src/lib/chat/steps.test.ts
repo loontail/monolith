@@ -116,11 +116,9 @@ const work = (t: ChatTimeline): WorkItem[] =>
 const words = (step: Step, cwd: string | null = null) => stepWords(step, i18n.t, cwd);
 const facts = {
   open: { has: () => false },
-  held: () => false,
   card: () => undefined,
   confirmed: () => false,
   live: () => null,
-  waiting: () => false,
 };
 const view = (name: string, kind: string, input: Record<string, Value>, extra: Partial<ToolLike> = {}) =>
   toolView(
@@ -421,9 +419,10 @@ describe('a reply the CLI withdrew', () => {
     const rows = splitTurns(t.items).flatMap((turn) =>
       turnRows(turn, { ...facts, last: true, running: false }),
     );
-    expect(rows.map((r) => r.kind)).toEqual(['user', 'withdrawn', 'text', 'foot']);
-    const foot = rows.at(-1);
-    expect(foot?.kind === 'foot' && foot.answer.map((a) => a.text)).toEqual(['Here it is']);
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'withdrawn', 'text']);
+    // Copy of the answer copies the answer, not the withdrawn one.
+    const answer = rows.at(-1);
+    expect(answer?.kind === 'text' && answer.item.text).toBe('Here it is');
   });
 });
 

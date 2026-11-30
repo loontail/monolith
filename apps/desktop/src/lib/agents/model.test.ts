@@ -9,7 +9,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from '$lib/chat/timeline.svelte';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import WorkLine from '$lib/components/chat/rows/WorkLine.svelte';
+import OriginLine from '$lib/components/chat/rows/OriginLine.svelte';
 import AgentList from '$lib/components/agents/AgentList.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
@@ -1085,13 +1085,13 @@ phase('Clean')`;
   });
 });
 
-describe('turns the CLI started say why on their work line (G13)', () => {
+describe('turns the CLI started say why where they begin (G13)', () => {
   it('names a finished task, a scheduled run, or that it went on by itself; not the user', async () => {
     const { session } = await opened();
     const says = (kind: string, runId: string | null = null) =>
       textOf(
-        render(WorkLine, {
-          props: { word: { origin: { kind, runId } }, open: false, opens: true, onToggle: () => {} },
+        render(OriginLine, {
+          props: { origin: { kind, runId } as Parameters<typeof OriginLine>[1]['origin'] },
         }).body,
       );
     // A task the chats know is named by it; this one ran in no chat the app holds.
@@ -1101,10 +1101,6 @@ describe('turns the CLI started say why on their work line (G13)', () => {
     expect(says('wakeup')).toBe('Ran on schedule');
     expect(says('cron')).toBe('Ran on schedule');
     expect(says('peer')).toBe('Continued by itself');
-    const worked = render(WorkLine, {
-      props: { word: 'worked', open: false, opens: false, onToggle: () => {} },
-    });
-    expect(textOf(worked.body)).toBe('Worked');
   });
 });
 

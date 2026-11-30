@@ -218,16 +218,7 @@
                 aria-hidden="true"
               ></span>
             {/if}
-            <LiveLine
-              {session}
-              live={{ kind: 'working' }}
-              {cwd}
-              open={false}
-              opens={false}
-              movable={null}
-              word={liveWord}
-              onToggle={() => {}}
-            />
+            <LiveLine live={{ kind: 'working' }} {cwd} word={liveWord} />
           </div>
         {/if}
         {#if unsent}

@@ -1,8 +1,8 @@
 // The lineage view of a branch: each parent's history up to its fork point,
 // by reference (the runtime reads the parent's stored events, so the parent's retention applies), and
 // under it the divider "Forked from …". Parent rows are read-only: no card of theirs is shown, no
-// line of theirs acts and no foot of theirs copies or opens anything, and their keys carry the
-// parent's id, so they never collide with the branch's own rows.
+// line of theirs acts, no message of theirs is the chat's last (whose actions always show) or forks,
+// and their keys carry the parent's id, so they never collide with the branch's own rows.
 
 import type { ForkOrigin } from '$lib/ipc/bindings';
 import type { LineageLink } from '$lib/runtime/types';
@@ -44,17 +44,20 @@ export function lineageRows(
       items,
       running: false,
       open,
-      held: () => false,
       card: () => undefined,
       confirmed: () => false,
       live: () => null,
-      waiting: () => false,
       cache,
     });
     for (const row of rows) {
-      if (row.kind === 'foot') continue;
       const own = { ...row, key: `parent:${link.sessionId}:${row.key}`, space: spaceIn(out, row) };
-      out.push(own.kind === 'line' ? { ...own, last: false } : own);
+      out.push(
+        own.kind === 'line' || own.kind === 'thought'
+          ? { ...own, last: false }
+          : own.kind === 'text'
+            ? { ...own, last: false, end: null }
+            : own,
+      );
     }
     if (loading || error !== null)
       out.push({
@@ -85,9 +88,10 @@ const spaceIn = (out: readonly ViewRow[], row: ViewRow): ViewRow['space'] =>
   row.space === 'none' && out.length > 0 ? 'block' : row.space;
 
 /**
- * The bubble that offers Fork from here: the chat's latest user message, once the
- * runtime confirmed it and nothing runs or waits after it. An earlier message would need a
- * truncating resume (a hidden CLI flag, not verified yet).
+ * The bubble that offers Fork from here: the chat's latest user message, once the runtime confirmed
+ * it and nothing runs or waits after it; its fork takes the whole conversation. Null while anything
+ * runs or waits: no answer forks then either (an earlier answer's fork resumes at that answer, the
+ * CLI's `--resume-session-at`).
  */
 export function branchPoint(
   items: readonly ChatItem[],
