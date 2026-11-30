@@ -72,6 +72,35 @@ export function readTip(el: HTMLElement): TipText | null {
   };
 }
 
+/** Words as they are compared: one space between them, no case, no closing ellipsis. */
+const plain = (text: string): string =>
+  text
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/\s*(?:…|\.\.\.)$/u, '')
+    .toLocaleLowerCase();
+
+/** The element, or something in it, shows less of its text than it holds. */
+function cut(el: HTMLElement): boolean {
+  for (const part of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
+    if (part.scrollWidth <= part.clientWidth + 1 && part.scrollHeight <= part.clientHeight + 1) continue;
+    const style = getComputedStyle(part);
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return true;
+  }
+  return false;
+}
+
+/**
+ * The tooltip says only what its element shows, whole: its name repeated. Keys or a note add
+ * something; an element that is cut is said whole by it.
+ */
+export function repeats(el: HTMLElement, tip: TipText): boolean {
+  if (tip.note !== '' || tip.keys.length > 0) return false;
+  // What is rendered, not what is hidden in it (`innerText`; a page without layout has none).
+  const seen = plain(el.innerText ?? el.textContent);
+  return seen !== '' && seen === plain(tip.text) && !cut(el);
+}
+
 export interface Box {
   x: number;
   y: number;

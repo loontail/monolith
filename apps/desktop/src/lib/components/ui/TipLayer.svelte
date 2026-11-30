@@ -4,12 +4,13 @@
   // Focus that a closing menu or dialog hands back opens none. It goes with a press, a click, Esc
   // (which still reaches whatever it closes), a scroll, the window's focus, or the element. One that
   // an element flashes (`flashTip`: "Copied") opens at once, stays wherever the pointer goes, and
-  // goes by itself after its time.
+  // goes by itself after its time. A tooltip that only says what its element shows whole adds
+  // nothing and opens none; one whose element is cut opens to say it whole.
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
   import { overlay } from '$lib/overlays.svelte';
   import Keys from './Keys.svelte';
-  import { FLASH, placeTip, readTip, type Flash, type TipText } from './tip';
+  import { FLASH, placeTip, readTip, repeats, type Flash, type TipText } from './tip';
 
   const RADIUS = 6;
   const REST_MS = 300;
@@ -39,9 +40,15 @@
   const tipOf = (target: EventTarget | null): HTMLElement | null =>
     target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
 
+  /** What the element's tooltip says, while it says more than the element shows. */
+  const textOf = (el: HTMLElement): TipText | null => {
+    const text = readTip(el);
+    return text && !repeats(el, text) ? text : null;
+  };
+
   function show(el: HTMLElement, by: 'pointer' | 'focus'): void {
     clearTimeout(timer);
-    const text = el.isConnected ? readTip(el) : null;
+    const text = el.isConnected ? textOf(el) : null;
     if (!text) return;
     clearTimeout(left);
     leaving = null;
@@ -137,7 +144,7 @@
     const words = new MutationObserver(() => {
       // A flashed one says what was done, not what the element's tooltip says.
       if (shown?.by === 'flash') return;
-      const text = readTip(el);
+      const text = textOf(el);
       if (!text) hide();
       else if (shown) shown = { ...shown, tip: text };
     });
