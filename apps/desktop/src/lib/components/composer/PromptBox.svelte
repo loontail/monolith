@@ -2,7 +2,9 @@
   // The message box of New chat and of a chat: on top the field, the draft's files over its text,
   // both from the field's inset, the text growing to ten lines, and the caller's end (Stop, Send);
   // under it, apart, the row: Attach, the caller's plates (the model with its effort and Ultracode,
-  // the mode) and at its right the caller's aside (the context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
+  // the mode) and at its right the caller's aside (the context). With a `head` (New chat's: where
+  // the chat starts and its account) it is one card: the head over a line, the text, taller, and
+  // the row inside the card at its foot, the end after the aside. Send and New line are the keymap's; Up in an empty box edits the last queued message.
   // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
   // click.
@@ -63,6 +65,7 @@
     onSend,
     onEditQueued,
     onFocused,
+    head,
     chips,
     aside,
     end,
@@ -93,11 +96,13 @@
     onEditQueued?: () => void;
     /** The focus request was taken: the caller lets it go. */
     onFocused?: () => void;
+    /** The card's head row over the text; with it the composer is one card. */
+    head?: Snippet;
     /** The row under the field: its plates. */
     chips?: Snippet;
-    /** The row's right end: the context figure. */
+    /** The row's right end: the context figure, New chat's keys. */
     aside?: Snippet;
-    /** The field's right end: Stop, Send. */
+    /** The field's right end, in a card the row's: Stop, Send. */
     end?: Snippet;
   } = $props();
 
@@ -376,6 +381,63 @@
     'image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,application/json,.md,.txt,.json,.jsonl,.csv,.tsv,.log,.yaml,.yml,.toml,.xml,.rs,.ts,.tsx,.js,.py,.go,.java,.cs,.c,.cpp,.h,.sh,.ps1,.sql,.html,.css';
 </script>
 
+<!-- The draft's files over its text, which grows to ten lines from `min` px. -->
+{#snippet text(min: number)}
+  {#if files.length > 0}
+    <DraftFiles {files} {disabled} onremove={onRemoveFile} />
+  {/if}
+  <Textarea
+    bind:ref={box}
+    bare
+    {value}
+    {placeholder}
+    aria-label={label}
+    spellcheck="true"
+    {disabled}
+    minHeight={min}
+    maxHeight={203}
+    {oninput}
+    {onkeydown}
+    {onpaste}
+    onkeyup={where}
+    onclick={where}
+    onselect={where}
+    {onblur}
+    {@attach slash.field}
+    {@attach at.field}
+  />
+{/snippet}
+
+<!-- A drag: "Drop to attach" in place of what the field holds. -->
+{#snippet drop()}
+  <div
+    class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
+    aria-hidden="true"
+    data-drop
+  >
+    {t('composer.drop')}
+  </div>
+{/snippet}
+
+{#snippet row()}
+  <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
+    {#snippet children({ open })}
+      <IconButton
+        size="sm"
+        label={t('composer.attach')}
+        icon={Paperclip}
+        {disabled}
+        tip="top"
+        onclick={open}
+        data-attach
+      />
+    {/snippet}
+  </FilePick>
+  {@render chips?.()}
+  <span class="min-w-2 flex-1"></span>
+  {@render aside?.()}
+{/snippet}
+
 <div
   bind:this={root}
   bind:contentRect={rect}
@@ -388,75 +450,58 @@
   {ondragleave}
   {ondrop}
 >
-  <div
-    bind:this={card}
-    class={cn(
-      // The app's main field: a field's edge. The draft and Send are in it, the draft from the
-      // field's own inset; Attach and the settings are the row under it.
-      'relative flex min-w-0 items-end gap-1 rounded-xl border border-edge surface-card p-[7px] transition-colors',
-      // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
-      // attach" in place of what the field holds.
-      dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
-    )}
-    data-composer
-    data-measure="composer-field"
-  >
-    <div class={['grid min-w-0 flex-1 gap-2 py-1.5 pr-1 pl-[5px]', dragging && 'opacity-0']}>
-      {#if files.length > 0}
-        <DraftFiles {files} {disabled} onremove={onRemoveFile} />
-      {/if}
-      <Textarea
-        bind:ref={box}
-        bare
-        {value}
-        {placeholder}
-        aria-label={label}
-        spellcheck="true"
-        {disabled}
-        minHeight={20}
-        maxHeight={203}
-        {oninput}
-        {onkeydown}
-        {onpaste}
-        onkeyup={where}
-        onclick={where}
-        onselect={where}
-        {onblur}
-        {@attach slash.field}
-        {@attach at.field}
-      />
-    </div>
-    {#if end}
-      <div class={['flex shrink-0 items-center gap-1.5', dragging && 'opacity-0']}>{@render end()}</div>
-    {/if}
-    {#if dragging}
-      <div
-        class="pointer-events-none absolute inset-0 grid place-items-center text-fg"
-        aria-hidden="true"
-        data-drop
-      >
-        {t('composer.drop')}
+  {#if head}
+    <!-- One card: its edge lights while the text has the focus, not while a plate of it has. -->
+    <div
+      bind:this={card}
+      class={cn(
+        'relative min-w-0 rounded-xl border border-edge surface-card transition-colors',
+        dragging ? 'border-dashed veil-hover' : 'has-[textarea:focus]:border-focus',
+      )}
+      data-composer
+      data-composer-card
+      data-measure="composer-field"
+    >
+      <div class="flex h-11 min-w-0 items-center border-b border-line pr-2 pl-[9px]" data-composer-head>
+        {@render head()}
       </div>
-    {/if}
-  </div>
-  <div class="flex h-7 min-w-0 items-center gap-1" data-composer-row>
-    <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
-      {#snippet children({ open })}
-        <IconButton
-          size="sm"
-          label={t('composer.attach')}
-          icon={Paperclip}
-          {disabled}
-          tip="top"
-          onclick={open}
-          data-attach
-        />
-      {/snippet}
-    </FilePick>
-    {@render chips?.()}
-    <span class="min-w-2 flex-1"></span>
-    {@render aside?.()}
-  </div>
+      <div class="relative">
+        <div class={['grid min-w-0 gap-2.5 px-[17px] pt-3.5 pb-2', dragging && 'opacity-0']}>
+          {@render text(82)}
+        </div>
+        {#if dragging}{@render drop()}{/if}
+      </div>
+      <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px]" data-composer-row>
+        {@render row()}
+        {#if end}<div class="flex shrink-0 items-center gap-1.5">{@render end()}</div>{/if}
+      </div>
+    </div>
+  {:else}
+    <div
+      bind:this={card}
+      class={cn(
+        // The app's main field: a field's edge. The draft and Send are in it, the draft from the
+        // field's own inset; Attach and the settings are the row under it.
+        'relative flex min-w-0 items-end gap-1 rounded-xl border border-edge surface-card p-[7px] transition-colors',
+        // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
+        // attach" in place of what the field holds.
+        dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
+      )}
+      data-composer
+      data-measure="composer-field"
+    >
+      <div class={['grid min-w-0 flex-1 gap-2 py-1.5 pr-1 pl-[5px]', dragging && 'opacity-0']}>
+        {@render text(20)}
+      </div>
+      {#if end}
+        <div class={['flex shrink-0 items-center gap-1.5', dragging && 'opacity-0']}>{@render end()}</div>
+      {/if}
+      {#if dragging}{@render drop()}{/if}
+    </div>
+    <div class="flex h-7 min-w-0 items-center gap-1" data-composer-row>
+      {@render row()}
+    </div>
+  {/if}
 </div>
 
 <Popover.Root bind:open={() => slashOpen, (open) => !open && (slashDone = slashWord)}>

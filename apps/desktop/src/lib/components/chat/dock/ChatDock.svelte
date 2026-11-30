@@ -10,6 +10,7 @@
   import { app, chatActions, sessions, ui, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import CardDock from '../../cards/CardDock.svelte';
+  import { arrive } from '../../home/arrival';
   import ChatComposer from '../ChatComposer.svelte';
   import ComposerBar, { barOf, type BarKind } from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
@@ -143,6 +144,7 @@
     {@const kind = bar}
     <ComposerBar {kind} busy={chatActions.busy.has(session.id)} onaction={() => act(kind)} />
   {:else}
-    <div><ChatComposer {session} autofocus={takesFocus} /></div>
+    <!-- Started from New chat a moment ago: it comes down from the card's place. -->
+    <div {@attach arrive(session.id)}><ChatComposer {session} autofocus={takesFocus} /></div>
   {/if}
 </div>

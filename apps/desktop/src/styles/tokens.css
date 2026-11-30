@@ -707,6 +707,7 @@
   --fs-dialog: 19px;
   --fs-page: 21px;
   --fs-hero: 29px;
+  --fs-display: calc(var(--fs-hero) * 40 / 29);
   --fs-code: 12.5px;
   --lh-code: 21px;
 }

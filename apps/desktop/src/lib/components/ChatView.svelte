@@ -16,6 +16,7 @@
   import { provideRowSources } from './chat/rows/sources';
   import StopDialog from './chat/StopDialog.svelte';
   import Transcript from './chat/Transcript.svelte';
+  import { fadeIn } from './home/arrival';
 
   // `visible`: its tab is the one on screen (a hidden chat stays mounted).
   let { chat, visible = true }: { chat: SessionListItem; visible?: boolean } = $props();
@@ -85,7 +86,8 @@
   {onkeydown}
   data-chat-column
 >
-  <div class="relative min-h-0 flex-1">
+  <!-- Started from New chat a moment ago: the conversation fades in as the composer comes down. -->
+  <div class="relative min-h-0 flex-1" {@attach fadeIn(id)}>
     {#if session}
       <Transcript
         bind:this={transcript}

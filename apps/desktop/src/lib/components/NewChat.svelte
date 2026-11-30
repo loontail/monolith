@@ -1,13 +1,15 @@
 <script lang="ts">
-  // New chat: a chat before its first message. Its header says where it starts and
-  // under which account ("New chat in" the project and the branch, the account at the right, where a
-  // chat has its own); the middle the heading and what is missing before a chat can start; the foot,
-  // where a chat's composer is, a notice when the last Send did not start one and the composer with
-  // the model with its effort, permission and Ultracode, as in a chat. The project's Files stands
-  // beside it from the start (Changes on its button), so a file opens before anything is written, in
-  // a tab of the project's set; nothing starts a chat but Send, which starts it and sends its first
-  // message, text, files or both, as the result of that one click (hard constraint 4). The draft
-  // lives in its store and is there again when the tab comes back.
+  // New chat: a chat before its first message. Its header has its name and the panels'
+  // buttons; the page one group in its optical centre over the field of signs (home/GlyphField): the
+  // heading, what is missing before a chat can start and a notice when the last Send did not start
+  // one, then the composer as one card as wide as a chat's. The card's head says where the chat
+  // starts (the project / the branch or worktree) and under which account; under it the task, and at
+  // its foot Attach, the model with its effort, permission and Ultracode, the `@` and `/` keys and
+  // Send. The project's Files stands beside it from the start (Changes on its button), so a file
+  // opens before anything is written, in a tab of the project's set; nothing starts a chat but Send,
+  // which starts it and sends its first message, text, files or both, as the result of that one
+  // click (hard constraint 4); the chat's composer then comes down from the card's place
+  // (home/arrival.ts). The draft lives in its store and is there again when the tab comes back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -54,6 +56,9 @@
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import { handOver } from './home/arrival';
+  import GlyphField from './home/GlyphField.svelte';
+  import { holeAround, type Hole } from './home/glyphs';
   import FirstSteps from './shell/FirstSteps.svelte';
   import HeaderBar from './shell/HeaderBar.svelte';
   import { addProject } from './shell/actions';
@@ -73,8 +78,8 @@
   /** Git found no repository in the project's folder (its menu read it): no worktree can be made. */
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
-  // The branch of the project's folder, for the header: its repository is watched while New chat
-  // shows (reads only). What the reads change is no reason to read again.
+  // The branch of the project's folder, for the card's head: its repository is watched while New
+  // chat shows (reads only). What the reads change is no reason to read again.
   let usable = $derived(project !== null && !project.missing);
   $effect(() => {
     const id = projectId;
@@ -187,15 +192,6 @@
     }
     return null;
   });
-  /** The line under the heading, its `@` and `/` apart: they show as code. */
-  const CODES: Readonly<Record<string, string>> = { '{at}': '@', '{slash}': '/' };
-  let hint = $derived(
-    t('home.hint')
-      .split(/(\{at\}|\{slash\})/u)
-      .map((part) =>
-        Object.hasOwn(CODES, part) ? { code: true, text: CODES[part] } : { code: false, text: part },
-      ),
-  );
   // `@` lists the folder the chat will run in: the picked worktree's, else the project's.
   let mentions = $derived(
     worktree ? worktreeMentions(worktree.id) : projectId ? projectMentions(projectId) : null,
@@ -217,12 +213,41 @@
   );
   let canSend = $derived(why === null && signedIn && home.sendable && !starting);
 
+  /** The page: the card's place is handed over to the chat it starts. */
+  let page = $state<HTMLElement | null>(null);
+
   /** The user's Send: the chat starts, then its first message goes (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
     const id = project.id;
-    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.chatStarted(chat, id)));
+    const at = page;
+    void sessions.start(
+      home.draftRequest(id, profile.id, mode, (chat) => {
+        handOver(chat, at?.querySelector('[data-composer]') ?? null);
+        ui.chatStarted(chat, id);
+      }),
+    );
   }
+
+  // ---- The field of signs keeps away from the heading and the card ----
+
+  let stage = $state<HTMLElement | null>(null);
+  let group = $state<HTMLElement | null>(null);
+  let hole = $state.raw<Hole | null>(null);
+  /** Where the group stands in the page: when either changes size, and when a short window scrolls. */
+  function measureHole(): void {
+    if (!stage || !group) return;
+    const [o, i] = [stage.getBoundingClientRect(), group.getBoundingClientRect()];
+    hole = holeAround({ x: i.left - o.left, y: i.top - o.top, width: i.width, height: i.height });
+  }
+  $effect(() => {
+    const [outer, inner] = [stage, group];
+    if (!outer || !inner || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureHole());
+    watch.observe(outer);
+    watch.observe(inner);
+    return () => watch.disconnect();
+  });
 
   // ---- A missing folder ----
 
@@ -307,7 +332,27 @@
   />
 {/snippet}
 
+<!-- The card's head: the project / where in it at the left, the account across at the right. -->
+{#snippet where()}
+  {#if project}
+    <!-- The plates give way down to the first characters of their names (ProjectMenu). -->
+    <span class="flex min-w-0 items-center">
+      {@render place('project', project)}
+      {#if usable && (head !== null || projectWorktrees.length > 0 || worktree !== null)}
+        <span class="mx-px shrink-0 text-faint" aria-hidden="true">/</span>
+        {@render place('start', project)}
+      {/if}
+    </span>
+  {/if}
+  <!-- The room the head has to spare: the account's words, which give way first, measure it. -->
+  <span class="min-w-0 flex-1" data-head-room></span>
+  {#if account}
+    <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+  {/if}
+{/snippet}
+
 <section
+  bind:this={page}
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col surface-ground"
   aria-labelledby="new-chat-title"
   data-new-chat
@@ -315,155 +360,156 @@
   <!-- The project's panels have nothing to show before there is a project. -->
   <HeaderBar panels={project !== null}>
     <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
-    {#if project}
-      <span class="shrink-0 text-faint">{t('home.in')}</span>
-      <!-- The plates give way down to the first characters of their names (ProjectMenu). -->
-      <span class="-ml-1 flex items-center gap-0.5">
-        {@render place('project', project)}
-        {#if usable && (head !== null || projectWorktrees.length > 0 || worktree !== null)}
-          {@render place('start', project)}
-        {/if}
-      </span>
-    {/if}
-    {#snippet end()}
-      {#if account}
-        <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
-      {/if}
-    {/snippet}
   </HeaderBar>
 
-  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
-    <div class="mx-auto my-auto flex w-full max-w-[700px] flex-col items-center gap-2.5 py-8">
-      <h1 id="new-chat-title" class="text-center text-hero text-fg">{t('home.title')}</h1>
-      <p class="text-center text-muted" data-new-chat-hint>
-        {#each hint as part, i (i)}
-          {#if part.code}<CodeText>{part.text}</CodeText>{:else}{part.text}{/if}
-        {/each}
-      </p>
-      <div class="mt-3.5 w-full empty:hidden"><FirstSteps /></div>
-    </div>
-  </div>
-
-  <!-- Where a chat's composer is, as wide. -->
-  <div
-    class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
-    data-dock
-  >
-    {#if notice?.kind === 'refusal' && sessions.startError}
-      <RefusalNotice
-        error={sessions.startError}
-        account={refusedAccount}
-        busy={starting}
-        idle={() => sessions.idleChats(home.refused?.profileId ?? '')}
-        onsignin={signInRefused}
-        onretry={() => {
-          const request = home.refused;
-          sessions.dismissStartError();
-          if (request) void sessions.start(request);
-        }}
-        onprogram={() => void programPage()}
-        onstopidle={(ids) => void sessions.stopIdleAndStart(ids)}
-        onnewchat={() => sessions.dismissStartError()}
-        onclose={() => sessions.dismissStartError()}
-      />
-    {:else if notice?.kind === 'dropped'}
-      <Notice icon={Info} onclose={() => (home.modelDropped = null)}>
-        {t('home.modelDropped', { account: notice.account, model: notice.model })}
-      </Notice>
-    {:else if notice?.kind === 'file'}
-      <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>{notice.text}</Notice>
-    {:else if notice?.kind === 'missing'}
-      {@const id = notice.id}
-      <Notice
-        icon={Folder}
-        tone="attention"
-        action={{ label: t('home.locate'), busy: locating, onclick: () => void locate(id) }}
-      >
-        {t('home.missing', { project: notice.name })}
-      </Notice>
-    {:else if notice?.kind === 'notLocated'}
-      <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)}>
-        {t('home.notLocated', { reason: notice.reason })}
-      </Notice>
-    {/if}
-
-    <PromptBox
-      value={home.draft}
-      files={home.attachments}
-      placeholder={t('home.placeholder')}
-      label={t('home.composer')}
-      disabled={starting}
-      autofocus
-      {commands}
-      {mentions}
-      onInput={(text) => home.editDraft(text)}
-      onAttach={(added) => home.addAttachments(added)}
-      onRemoveFile={(id) => home.removeAttachment(id)}
-      onProblem={(text) => (problem = { text })}
-      onSend={start}
+  <!-- The page over the field of signs, which follows the pointer anywhere on it. -->
+  <div bind:this={stage} class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
+    <GlyphField {hole} />
+    <div
+      class="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 @max-[420px]/chat:px-4"
+      onscroll={measureHole}
     >
-      {#snippet chips()}
-        <ModelMenu
-          {catalog}
-          model={options.model}
-          loading={catalogState === 'loading'}
-          failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
-          disabled={starting || !profile}
-          effort={options.effort}
-          ultracode={options.ultracode === true}
-          onpick={pickModel}
-          onpickEffort={(effort) => {
-            home.pickEffort(effort, options.ultracode === true);
-            remember();
-          }}
-          onpickUltracode={(ultracode) => {
-            home.pickEffort(options.effort, ultracode);
-            remember();
-          }}
-          onretry={() => profile && void sessions.checkProfileModels(profile.id)}
-          onload={() => profile && void sessions.checkProfileModels(profile.id)}
-        />
-        <PermissionMenu
-          {mode}
-          model={info}
-          {autoPolicy}
-          {bypass}
-          off={modeOff}
-          disabled={starting}
-          onpick={(permissionMode) => home.pickMode(permissionMode)}
-          onbypass={() => {
-            const [project, account] = [projectId, profileId];
-            if (project && account) sessions.bypass.askDraft(() => home.pickBypass(project, account));
-          }}
-        />
-      {/snippet}
-      {#snippet end()}
-        {#if account && !signedIn && sessions.available}
-          <Button
-            variant="primary"
-            data-send-action
-            onclick={() => void accounts.signInAgain(account.profile.id)}
-          >
-            {t('account.signIn.action')}
-          </Button>
-        {:else}
-          <IconButton
-            variant="primary"
-            size="lg"
-            round
-            icon={ArrowUp}
-            label={t('home.send')}
-            tip="top"
-            why={why ?? undefined}
-            disabled={why === null && !canSend && !starting}
-            busy={starting}
-            data-send
-            data-measure="send"
-            onclick={start}
-          />
-        {/if}
-      {/snippet}
-    </PromptBox>
+      <!-- One group, its centre 30 px over the middle: the heading and the card as wide as a chat's
+           composer. -->
+      <div class="m-auto w-full max-w-[700px] pt-8 pb-[92px]">
+        <div bind:this={group} class="flex flex-col items-center gap-[30px]" data-new-group>
+          <h1 id="new-chat-title" class="text-center text-display text-balance text-fg">
+            {t('home.title')}
+          </h1>
+          <div class="grid w-full grid-cols-[minmax(0,1fr)] gap-2" data-dock>
+            <div class="mb-1.5 w-full empty:hidden"><FirstSteps /></div>
+            {#if notice?.kind === 'refusal' && sessions.startError}
+              <RefusalNotice
+                error={sessions.startError}
+                account={refusedAccount}
+                busy={starting}
+                idle={() => sessions.idleChats(home.refused?.profileId ?? '')}
+                onsignin={signInRefused}
+                onretry={() => {
+                  const request = home.refused;
+                  sessions.dismissStartError();
+                  if (request) void sessions.start(request);
+                }}
+                onprogram={() => void programPage()}
+                onstopidle={(ids) => void sessions.stopIdleAndStart(ids)}
+                onnewchat={() => sessions.dismissStartError()}
+                onclose={() => sessions.dismissStartError()}
+              />
+            {:else if notice?.kind === 'dropped'}
+              <Notice icon={Info} onclose={() => (home.modelDropped = null)}>
+                {t('home.modelDropped', { account: notice.account, model: notice.model })}
+              </Notice>
+            {:else if notice?.kind === 'file'}
+              <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>
+                {notice.text}
+              </Notice>
+            {:else if notice?.kind === 'missing'}
+              {@const id = notice.id}
+              <Notice
+                icon={Folder}
+                tone="attention"
+                action={{ label: t('home.locate'), busy: locating, onclick: () => void locate(id) }}
+              >
+                {t('home.missing', { project: notice.name })}
+              </Notice>
+            {:else if notice?.kind === 'notLocated'}
+              <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)}>
+                {t('home.notLocated', { reason: notice.reason })}
+              </Notice>
+            {/if}
+
+            <PromptBox
+              value={home.draft}
+              files={home.attachments}
+              placeholder={t('home.placeholder')}
+              label={t('home.composer')}
+              disabled={starting}
+              autofocus
+              {commands}
+              {mentions}
+              onInput={(text) => home.editDraft(text)}
+              onAttach={(added) => home.addAttachments(added)}
+              onRemoveFile={(id) => home.removeAttachment(id)}
+              onProblem={(text) => (problem = { text })}
+              onSend={start}
+              head={where}
+            >
+              {#snippet chips()}
+                <ModelMenu
+                  {catalog}
+                  model={options.model}
+                  loading={catalogState === 'loading'}
+                  failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
+                  disabled={starting || !profile}
+                  effort={options.effort}
+                  ultracode={options.ultracode === true}
+                  onpick={pickModel}
+                  onpickEffort={(effort) => {
+                    home.pickEffort(effort, options.ultracode === true);
+                    remember();
+                  }}
+                  onpickUltracode={(ultracode) => {
+                    home.pickEffort(options.effort, ultracode);
+                    remember();
+                  }}
+                  onretry={() => profile && void sessions.checkProfileModels(profile.id)}
+                  onload={() => profile && void sessions.checkProfileModels(profile.id)}
+                />
+                <PermissionMenu
+                  {mode}
+                  model={info}
+                  {autoPolicy}
+                  {bypass}
+                  off={modeOff}
+                  disabled={starting}
+                  onpick={(permissionMode) => home.pickMode(permissionMode)}
+                  onbypass={() => {
+                    const [project, account] = [projectId, profileId];
+                    if (project && account) sessions.bypass.askDraft(() => home.pickBypass(project, account));
+                  }}
+                />
+              {/snippet}
+              {#snippet aside()}
+                <!-- What `@` and `/` do; a narrow card leaves its plates the room. -->
+                <span
+                  class="mr-2.5 flex shrink-0 items-center gap-[5px] text-caption whitespace-nowrap text-faint @max-[560px]/composer:hidden"
+                  data-new-chat-keys
+                >
+                  <CodeText>@</CodeText><span class="mr-1.5">{t('home.keys.file')}</span>
+                  <CodeText>/</CodeText><span>{t('home.keys.command')}</span>
+                </span>
+              {/snippet}
+              {#snippet end()}
+                {#if account && !signedIn && sessions.available}
+                  <Button
+                    variant="primary"
+                    data-send-action
+                    onclick={() => void accounts.signInAgain(account.profile.id)}
+                  >
+                    {t('account.signIn.action')}
+                  </Button>
+                {:else}
+                  <IconButton
+                    variant="primary"
+                    size="lg"
+                    round
+                    icon={ArrowUp}
+                    label={t('home.send')}
+                    tip="top"
+                    why={why ?? undefined}
+                    disabled={why === null && !canSend && !starting}
+                    busy={starting}
+                    data-send
+                    data-measure="send"
+                    onclick={start}
+                  />
+                {/if}
+              {/snippet}
+            </PromptBox>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 

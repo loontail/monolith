@@ -307,8 +307,11 @@ export const scenes = {
     await shootMenu(page, tools, 'menus-tree', row);
   }),
 
-  // A pick list in a popover (New chat's project): its rows, its label and its rows that add.
+  // A pick list in a popover (New chat's project): its rows, its label and its rows that add. The
+  // plate stands in the card mid-page: a window tall enough for all of its rows under it.
   'menus-project': checked('menus-project', NEW_CHAT, async (page, tools) => {
+    await tools.resize(1280, 960);
+    await pause(page, 400);
     const chip = page.getByRole('button', { name: /^Project:/ });
     await chip.click();
     await page.locator('[data-overlay="popover"] [data-pick-row]').first().waitFor();

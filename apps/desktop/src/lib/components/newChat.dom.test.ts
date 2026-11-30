@@ -1,5 +1,5 @@
-// New chat: its header says where and who ("New chat in" the
-// project and where it starts, the account at its end); a project whose folder is missing says so,
+// New chat: the head of its card says where and who (the project / where it starts, the account
+// across), its header only its name and the panels; a project whose folder is missing says so,
 // "Locate" moves the project to the folder the user picks, and a move that was refused says why; `@`
 // lists the folder the chat will run in.
 
@@ -127,8 +127,9 @@ describe('New chat’s `@` list', () => {
   });
 });
 
-describe('New chat’s header', () => {
+describe('New chat’s header and the head of its card', () => {
   const header = () => $('[data-new-chat] [data-header]');
+  const cardHead = () => $('[data-new-chat] [data-composer-card] [data-composer-head]');
   const plate = (part: 'project' | 'start') =>
     document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
   const buttons = () => all('[data-new-chat] [data-panel-button]').map((b) => b.dataset.panelButton);
@@ -161,24 +162,27 @@ describe('New chat’s header', () => {
       ui.composerProjectId = ATLAS;
     });
 
-    it('says New chat in the project, where it starts, and the account at its end', async () => {
+    it('names the project and where it starts in its card, the account across, the panels in the header', async () => {
       // A narrow window: Files does not open by itself, its buttons are in the header.
       layout.floating = true;
       show(NewChat, {});
       await until(() => plate('start') !== null);
-      const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-      expect(words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas main`)).toBe(true);
+      expect(header().textContent?.trim()).toBe(t('shell.tab.new'));
+      expect(buttons()).toEqual(['changes', 'files']);
+      const words = cardHead().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+      expect(words.startsWith('atlas / main')).toBe(true);
       expect(plate('project')?.getAttribute('aria-label')).toBe(t('home.project.chip', { project: 'atlas' }));
       expect(plate('start')?.getAttribute('aria-label')).toBe(t('home.start.chip', { place: 'main' }));
-      // The account stands after the header's room, where a chat has its own; the panels after it.
-      const parts = [...header().children];
-      const room = parts.findIndex((el) => el.matches('[data-header-room]'));
+      // The account stands after the head's room, across from where the chat starts.
+      const parts = [...cardHead().children];
+      const room = parts.findIndex((el) => el.matches('[data-head-room]'));
       const account = parts.findIndex((el) => el.querySelector('[data-draft-account]') !== null);
       expect(room).toBeGreaterThan(0);
       expect(account).toBe(room + 1);
-      expect(buttons()).toEqual(['changes', 'files']);
-      // The line under the heading shows `@` and `/` as code.
-      expect(all('[data-new-chat-hint] code').map((c) => c.textContent)).toEqual(['@', '/']);
+      // At the card's foot, before Send: `@` and `/` as code.
+      expect(all('[data-new-chat-keys] code').map((c) => c.textContent)).toEqual(['@', '/']);
+      const foot = $('[data-new-chat] [data-composer-card] [data-composer-row]');
+      expect(foot.querySelector('[data-send]')).not.toBeNull();
     });
 
     it('offers Bypass for the chat its Send starts, behind its own dialog', async () => {

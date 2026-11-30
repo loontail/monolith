@@ -26,14 +26,14 @@ import { checkComposer } from './sizes.mjs';
 /** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
- * New chat (round two, 11 C and 12 C): where a chat has its composer, a chat's field of 700 x 48 with
- * one line and under it the row of plates (a hidden chat's composer is on the page too); the
- * project's and the branch's plates in the header.
+ * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 190 high
+ * while empty: its head (the project's and the branch's plates, the account across) over a line,
+ * the task, and at its foot the row of plates and Send (a hidden chat's composer is on the page too).
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 48.25, radius: 14 },
-  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 82.25 },
+  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 190, radius: 14 },
+  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 190 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
   'project-plate': { h: 26, text: true },
   'start-plate': { h: 26, text: true },
@@ -124,7 +124,10 @@ const menuBoxes = (page, within) =>
     };
     const root = scope ? document.querySelector(scope) : document;
     const plate = [...(root?.querySelectorAll('[data-chip="model"]') ?? [])].find((el) => el.offsetParent);
-    const field = plate?.closest('[data-composer-row]')?.parentElement?.querySelector('[data-composer]');
+    // New chat's card holds its row; a chat's field stands over it.
+    const field =
+      plate?.closest('[data-composer]') ??
+      plate?.closest('[data-composer-row]')?.parentElement?.querySelector('[data-composer]');
     return {
       menu: box(document.querySelector('[role="menu"][data-state="open"]')),
       hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
@@ -338,7 +341,25 @@ export const scenes = {
     await pickChip(page, 'Model', /^Fable/);
     await pause(page, 500);
   }),
-  'new-project-menu': mock(NEW_CHAT, (page) => openChip(page, 'Project')),
+  // Under the plate in the card, mid-page: where the window leaves it less room than its rows take,
+  // the list ends at a row's foot over Add project (the rest scroll); no row is cut.
+  'new-project-menu': checked('new-project-menu', NEW_CHAT, async (page) => {
+    await openChip(page, 'Project');
+    const cut = await page.evaluate(() => {
+      const list = document.querySelector('[data-overlay="popover"] [role="listbox"]');
+      if (!list) return ['no list'];
+      const adds = [...list.querySelectorAll('[data-pick-add]')];
+      const end =
+        list.getBoundingClientRect().bottom - adds.reduce((sum, a) => sum + a.getBoundingClientRect().height, 0);
+      return [...list.querySelectorAll('[data-pick-row]:not([data-pick-add])')]
+        .filter((row) => {
+          const box = row.getBoundingClientRect();
+          return box.top < end - 0.5 && box.bottom > end + 0.5;
+        })
+        .map((row) => row.textContent?.trim());
+    });
+    same('rows cut at the list’s end', cut, []);
+  }),
   'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
   // Downwards under the plate, or where that has no room over the field: never on it.
   'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
@@ -642,8 +663,8 @@ export const scenes = {
     await pause(page, 700);
     same('beside the chat', await shown(), 'agents');
   }),
-  // A common window with Files beside: the plates keep their names, the account gives way to its mark
-  // first; wider, its words come back.
+  // A common window with Files beside: the card's head keeps the plates' names and the account's
+  // words; its foot leaves the keys out and the model plate its level. Wider, they come back.
   'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator('[data-files-panel]').waitFor();
@@ -655,17 +676,23 @@ export const scenes = {
           all.map((el) => (el.scrollWidth <= el.clientWidth + 1 ? el.textContent?.trim() : 'cut')),
         );
     const words = () => page.locator('[data-new-chat] [data-account-words]').count();
+    const keys = () => page.locator('[data-new-chat] [data-new-chat-keys]').isVisible();
+    const model = () => page.locator('[data-new-chat] [data-chip="model"]').textContent();
     same('the plates', await names(), ['atlas', 'main']);
-    same('the account', await words(), 0);
-    await shot('new-1120-mark');
+    same('the account', await words(), 1);
+    same('the keys', await keys(), false);
+    same('the model plate', plateWords(await model()), 'Opus 5.5');
+    await shot('new-1120-narrow');
     await resize(1440, 900);
     await pause(page, 600);
     same('wide, the plates', await names(), ['atlas', 'main']);
     same('wide, the account', await words(), 1);
+    same('wide, the keys', await keys(), true);
+    same('wide, the model plate', plateWords(await model()), 'Opus 5.5 · Medium');
   }),
-  // The least room Files leaves the header (the panel at its widest beside the narrowest window that
-  // has it beside): each plate keeps the first characters of its name, and nothing goes past the
-  // header's end.
+  // The least room Files leaves the card (the panel at its widest beside the narrowest window that
+  // has it beside): the account gives way to its mark first, each plate keeps the first characters of
+  // its name, and nothing goes past the head's end.
   'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
     await resize(1100, 700);
     await page.locator('[data-files-panel]').waitFor();
@@ -680,10 +707,11 @@ export const scenes = {
       .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
       .evaluateAll((all) => all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)));
     same('the plates keep their first characters', kept, kept.map(() => true));
+    same('the account', await page.locator('[data-new-chat] [data-account-words]').count(), 0);
     same(
-      'within the header',
+      'within the head',
       await page
-        .locator('[data-new-chat] [data-header]')
+        .locator('[data-new-chat] [data-composer-head]')
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
@@ -757,6 +785,105 @@ export const scenes = {
     await pause(page, 900);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
     await pause(page, 1200);
+  }),
+
+  // The card while a task is written (24.2 A, its second state): a worktree to start in, a file over
+  // the text, a file named with `@`, Plan; the card grows with the text and Send is lit. Nothing is
+  // sent until the user sends.
+  'new-typing': checked('new-typing', 'worktree', async (page) => {
+    await openChip(page, 'Starts in');
+    await page.getByRole('option', { name: /cedar-3f2/u }).click();
+    await pause(page, 400);
+    await attachImage(page);
+    await homeBox(page).click();
+    await page.keyboard.type(
+      'Explain how @crates/runtime/src/session.rs hands a turn to lifecycle.rs, then find why the attached trace shows two resizes for one drag.',
+    );
+    await pickChip(page, 'Permission mode', /^Plan/u);
+    await homeBox(page).click();
+    await page.keyboard.press('End');
+    await pause(page, 400);
+    const card = await page.locator(`${IN_NEW} [data-composer-card]`).boundingBox();
+    same('the card grew', (card?.height ?? 0) > 190, true);
+    same('Send', await page.locator(`${IN_NEW} [data-send]`).isEnabled(), true);
+    same('nothing was sent', await page.locator(IN_NEW).count(), 1);
+  }),
+  // The field of signs under the page: near the pointer the signs brighten, change and step aside,
+  // and its way fades behind it. The canvas takes no input: what is over it, and the page around the
+  // card, keep the pointer.
+  'new-glyphs': checked('new-glyphs', NEW_CHAT, async (page) => {
+    await pause(page, 600);
+    const stage = await page.locator('[data-new-stage]').boundingBox();
+    const [x0, y0] = [stage.x + stage.width * 0.06, stage.y + stage.height * 0.86];
+    await page.mouse.move(x0, y0);
+    for (let i = 1; i <= 14; i++) {
+      await page.mouse.move(x0 + i * 20, y0 - i * 7);
+      await pause(page, 35);
+    }
+    await pause(page, 150);
+    same('the field', await page.locator('[data-glyph-field]').count(), 1);
+    same(
+      'what the pointer is over',
+      await page.evaluate(
+        ([x, y]) => {
+          const card = document.querySelector('[data-new-chat] [data-composer-card]');
+          const box = card?.getBoundingClientRect();
+          const inCard = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return [inCard?.closest('[data-composer-card]') === card, document.elementFromPoint(x, y)?.tagName];
+        },
+        [x0, y0],
+      ),
+      [true, 'DIV'],
+    );
+  }),
+  // Less motion: the field is one still frame, which the pointer does not change.
+  'new-still': checked('new-still', NEW_CHAT, async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await pause(page, 500);
+    const field = page.locator('[data-glyph-field]');
+    const stage = await page.locator('[data-new-stage]').boundingBox();
+    // Under the card, at the left: the field alone.
+    const clip = { x: stage.x + 8, y: stage.y + stage.height - 200, width: 320, height: 180 };
+    const first = await page.screenshot({ clip });
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.move(clip.x + 20 + i * 30, clip.y + 90);
+      await pause(page, 60);
+    }
+    await pause(page, 400);
+    same('the frame stays', first.equals(await page.screenshot({ clip })), true);
+    await field.evaluate((c) => (c.style.visibility = 'hidden'));
+    const bare = await page.screenshot({ clip });
+    await field.evaluate((c) => (c.style.visibility = ''));
+    same('it is drawn', first.equals(bare), false);
+    await page.emulateMedia({ reducedMotion: null });
+  }),
+  // Send: the chat comes in New chat's place; its composer comes down from the card's place to the
+  // foot (a short move) as the conversation fades in.
+  'new-handoff': checked('new-handoff', NEW_CHAT, async (page, { shot }) => {
+    await homeBox(page).click();
+    await page.keyboard.type('Map the session runtime');
+    await page.keyboard.press('Enter');
+    // Looked at in the frame the chat comes in: the move is short.
+    const moving = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const look = () => {
+            if (document.querySelector('[data-new-chat]')) return requestAnimationFrame(look);
+            const moves = document.getAnimations().filter((a) => {
+              const [first] = a.effect?.getKeyframes?.() ?? [];
+              return a.effect?.target?.closest?.('[data-dock]') && String(first?.transform).startsWith('translate');
+            });
+            done(moves.length);
+          };
+          look();
+        }),
+    );
+    await shot('new-handoff-moving');
+    same('the composer comes down', moving, 1);
+    await pause(page, 700);
+    const dock = await page.locator('[data-center-view="chat"]:visible [data-dock]').boundingBox();
+    const view = await page.locator('[data-center-view="chat"]:visible').boundingBox();
+    same('at the foot', Math.round(view.y + view.height - (dock.y + dock.height)), 0);
   }),
 
   // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
