@@ -57,7 +57,7 @@ describe('Blame of a text (2.7)', () => {
         expect(contrast(steps[i] as Rgb, steps[i - 1] as Rgb), `${theme} ${i}`).toBeGreaterThanOrEqual(1.1);
       }
       // The oldest is still a bar, not the placeholder's grey.
-      expect(contrast(steps[4] as Rgb, rgb(t['selected-base'])), theme).toBeGreaterThanOrEqual(1.1);
+      expect(contrast(steps[4] as Rgb, rgb(t['selected-ground'])), theme).toBeGreaterThanOrEqual(1.1);
     }
   });
 

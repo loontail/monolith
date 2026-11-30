@@ -11,30 +11,51 @@ export interface Tokens {
   readonly ground: string;
   readonly side: string;
   readonly card: string;
-  readonly 'selected-base': string;
+  readonly control: string;
+  readonly 'control-edge': string;
+  readonly detail: string;
+  readonly 'selected-ground': string;
   readonly 'selected-side': string;
   readonly hover: string;
   readonly pressed: string;
   readonly line: string;
   readonly 'line-strong': string;
   readonly edge: string;
+  readonly focus: string;
   readonly fg: string;
   readonly 'fg-nav': string;
   readonly 'fg-muted': string;
   readonly 'fg-faint': string;
+  readonly 'fg-disabled': string;
+  readonly 'fill-disabled': string;
   readonly primary: string;
   readonly 'primary-hover': string;
   readonly 'on-primary': string;
   readonly 'attention-text': string;
   readonly 'attention-fill': string;
   readonly 'edge-attention': string;
+  readonly 'attention-soft': string;
   readonly 'ok-text': string;
   readonly 'ok-fill': string;
   readonly 'edge-ok': string;
+  readonly 'ok-soft': string;
   readonly 'error-text': string;
   readonly 'error-fill': string;
+  readonly 'error-soft': string;
+  readonly 'info-text': string;
+  readonly 'info-fill': string;
+  readonly 'info-soft': string;
+  readonly 'change-mod': string;
+  readonly 'change-add': string;
+  readonly 'change-del': string;
+  readonly 'diff-add': string;
+  readonly 'diff-del': string;
+  readonly 'diff-add-strong': string;
+  readonly 'diff-del-strong': string;
   readonly thumb: string;
   readonly 'thumb-hover': string;
+  readonly 'terminal-selection': string;
+  readonly 'terminal-selection-inactive': string;
   readonly 'syn-keyword': string;
   readonly 'syn-string': string;
   readonly 'syn-number': string;
@@ -45,72 +66,114 @@ export interface Tokens {
 
 export const TOKENS: Readonly<Record<Theme, Tokens>> = {
   dark: {
-    ground: '#000000',
-    side: '#0a0a0a',
-    card: '#101010',
-    'selected-base': '#1c1c1c',
-    'selected-side': '#1c1c1c',
+    ground: '#1a1c1f',
+    side: '#111316',
+    card: '#212428',
+    control: '#2c2f34',
+    'control-edge': 'transparent',
+    detail: '#26292d',
+    'selected-ground': '#2e333a',
+    'selected-side': '#272c32',
     hover: 'rgb(255 255 255 / 6%)',
     pressed: 'rgb(255 255 255 / 10%)',
-    line: '#232323',
-    'line-strong': '#3a3a3a',
-    edge: '#6b6b6b',
-    fg: '#f5f5f5',
-    'fg-nav': '#d4d4d4',
-    'fg-muted': '#b0b0b0',
-    'fg-faint': '#8c8c8c',
-    primary: '#f5f5f5',
-    'primary-hover': '#d8d8d8',
-    'on-primary': '#000000',
-    'attention-text': '#f0b03f',
-    'attention-fill': '#f0b03f',
+    line: '#34373b',
+    'line-strong': '#494d53',
+    edge: '#7b8187',
+    focus: '#a0a5ac',
+    fg: '#f2f4f6',
+    'fg-nav': '#d7dbe0',
+    'fg-muted': '#b7bdc4',
+    'fg-faint': '#999fa7',
+    'fg-disabled': '#62676d',
+    'fill-disabled': '#1e2124',
+    primary: '#e8ebef',
+    'primary-hover': '#cdd1d6',
+    'on-primary': '#141619',
+    'attention-text': '#f6b84d',
+    'attention-fill': '#f5ae39',
     'edge-attention': 'transparent',
-    'ok-text': '#4cc38a',
-    'ok-fill': '#4cc38a',
+    'attention-soft': '#3f372a',
+    'ok-text': '#63d18f',
+    'ok-fill': '#4bc680',
     'edge-ok': 'transparent',
-    'error-text': '#f2776c',
-    'error-fill': '#f2776c',
+    'ok-soft': '#273b34',
+    'error-text': '#fb817a',
+    'error-fill': '#ef6661',
+    'error-soft': '#3e2d30',
+    'info-text': '#73b6fa',
+    'info-fill': '#58a2f2',
+    'info-soft': '#293644',
+    'change-mod': '#73b6fa',
+    'change-add': '#63d18f',
+    'change-del': '#fb817a',
+    'diff-add': '#16362a',
+    'diff-del': '#3d2124',
+    'diff-add-strong': '#135034',
+    'diff-del-strong': '#61272a',
     thumb: 'rgb(255 255 255 / 18%)',
     'thumb-hover': 'rgb(255 255 255 / 30%)',
+    'terminal-selection': 'rgb(255 255 255 / 20%)',
+    'terminal-selection-inactive': 'rgb(255 255 255 / 12%)',
     'syn-keyword': '#c4a7ff',
     'syn-string': '#8fd9b0',
     'syn-number': '#f0c27a',
-    'syn-comment': '#8c8c8c',
-    'editor-selection': 'rgb(255 255 255 / 14%)',
+    'syn-comment': '#999fa7',
+    'editor-selection': 'rgb(255 255 255 / 10%)',
     'blame-heat': '#5b9dff',
   },
   light: {
-    ground: '#eef0f2',
-    side: '#e2e6e9',
-    card: '#f8f9fa',
-    'selected-base': '#dde2e6',
-    'selected-side': '#d0d7dd',
+    ground: '#f5f7f9',
+    side: '#e8ebef',
+    card: '#ffffff',
+    control: '#dce0e6',
+    'control-edge': 'transparent',
+    detail: '#eceff2',
+    'selected-ground': '#dce2ea',
+    'selected-side': '#cdd3dc',
     hover: 'rgb(0 0 0 / 5%)',
-    pressed: 'rgb(0 0 0 / 9%)',
-    line: '#d0d6db',
-    'line-strong': '#adb6bf',
-    edge: '#6e7882',
-    fg: '#14181c',
-    'fg-nav': '#2a3138',
-    'fg-muted': '#48515a',
-    'fg-faint': '#525c66',
-    primary: '#14181c',
-    'primary-hover': '#33363a',
-    'on-primary': '#eef0f2',
-    'attention-text': '#825200',
-    'attention-fill': '#e8a51f',
-    'edge-attention': '#b0770e',
-    'ok-text': '#156b39',
-    'ok-fill': '#2c9a5c',
-    'edge-ok': '#1f8049',
-    'error-text': '#b02a19',
-    'error-fill': '#b02a19',
+    pressed: 'rgb(0 0 0 / 8%)',
+    line: '#d2d6dc',
+    'line-strong': '#b5bbc2',
+    edge: '#707780',
+    focus: '#585e67',
+    fg: '#15191e',
+    'fg-nav': '#2c3137',
+    'fg-muted': '#3b424a',
+    'fg-faint': '#545a62',
+    'fg-disabled': '#9399a0',
+    'fill-disabled': '#dee2e7',
+    primary: '#1d2228',
+    'primary-hover': '#33383f',
+    'on-primary': '#ffffff',
+    'attention-text': '#874c02',
+    'attention-fill': '#f5a420',
+    'edge-attention': '#b97515',
+    'attention-soft': '#fef2e0',
+    'ok-text': '#166837',
+    'ok-fill': '#259f56',
+    'edge-ok': '#227c45',
+    'ok-soft': '#e0f2e7',
+    'error-text': '#ad2724',
+    'error-fill': '#c9302d',
+    'error-soft': '#f7e2e2',
+    'info-text': '#115aae',
+    'info-fill': '#2072d5',
+    'info-soft': '#e0ebf9',
+    'change-mod': '#115aae',
+    'change-add': '#166837',
+    'change-del': '#ad2724',
+    'diff-add': '#cbe5d8',
+    'diff-del': '#f0d3d3',
+    'diff-add-strong': '#a2d4b8',
+    'diff-del-strong': '#ebafad',
     thumb: 'rgb(0 0 0 / 20%)',
     'thumb-hover': 'rgb(0 0 0 / 34%)',
+    'terminal-selection': 'rgb(0 0 0 / 12%)',
+    'terminal-selection-inactive': 'rgb(0 0 0 / 8%)',
     'syn-keyword': '#6d35c9',
-    'syn-string': '#036a34',
-    'syn-number': '#805202',
-    'syn-comment': '#525c66',
+    'syn-string': '#026933',
+    'syn-number': '#7f5101',
+    'syn-comment': '#545a62',
     'editor-selection': 'rgb(0 0 0 / 11%)',
     'blame-heat': '#0c5fd1',
   },
@@ -177,22 +240,30 @@ export const HOST_TONES: Readonly<Record<Theme, Readonly<Record<'gitlab' | 'bitb
 
 // ---- The terminal ----
 
-/** xterm.js's colours for a theme: the ground of the side surfaces, the text colour as cursor. */
+/** A translucent token, `rgb(r g b / n%)`, as xterm.js reads it: `rgba(r, g, b, a)`. */
+export function xtermColor(token: string): string {
+  const m = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)%\)$/.exec(token);
+  if (!m) return token;
+  return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${Number(m[4]) / 100})`;
+}
+
+/**
+ * xterm.js's colours for a theme: the ground of the side surfaces, the text colour as cursor, the
+ * terminal's selection and the scroll bars' thumb.
+ */
 export function terminalTheme(theme: Theme): ITheme {
   const t = TOKENS[theme];
   const a = ANSI[theme] as string[];
-  const white = theme === 'dark';
-  const veil = (percent: number) => (white ? `rgba(255, 255, 255, ${percent})` : `rgba(0, 0, 0, ${percent})`);
   return {
     background: t.side,
     foreground: t.fg,
     cursor: t.fg,
     cursorAccent: t.side,
-    selectionBackground: veil(white ? 0.2 : 0.12),
-    selectionInactiveBackground: veil(white ? 0.12 : 0.08),
-    scrollbarSliderBackground: veil(white ? 0.18 : 0.2),
-    scrollbarSliderHoverBackground: veil(white ? 0.3 : 0.34),
-    scrollbarSliderActiveBackground: veil(white ? 0.3 : 0.34),
+    selectionBackground: xtermColor(t['terminal-selection']),
+    selectionInactiveBackground: xtermColor(t['terminal-selection-inactive']),
+    scrollbarSliderBackground: xtermColor(t.thumb),
+    scrollbarSliderHoverBackground: xtermColor(t['thumb-hover']),
+    scrollbarSliderActiveBackground: xtermColor(t['thumb-hover']),
     black: a[0],
     red: a[1],
     green: a[2],

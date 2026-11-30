@@ -500,7 +500,7 @@ const theme = EditorView.theme({
   '.cm-tooltip-lint': { padding: '2px 0', fontSize: SMALL, fontFamily: 'var(--font-sans)' },
   '.cm-diagnosticSource': { fontSize: SMALL, color: 'var(--fg-muted)', opacity: '1' },
   '.cm-diagnosticAction': {
-    backgroundColor: 'var(--selected-base)',
+    backgroundColor: 'var(--selected-ground)',
     color: 'var(--fg)',
     borderRadius: '6px',
     padding: '2px 8px',

@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { TOKENS } from './palette';
 
 const src = fileURLToPath(new URL('../', import.meta.url));
 const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));
@@ -332,9 +333,13 @@ describe('what the styles define', () => {
   it('is used: a rule nobody draws is a rule nobody sees broken', () => {
     const text = sources.map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
-    // The lanes and the terminal's sixteen are built from a number. `bg-(--field)` is a use too.
+    // The lanes and the terminal's sixteen are built from a number. `bg-(--field)` is a use too, and
+    // so is a token JavaScript reads by its name from lib/palette.ts (the terminal's selection).
+    const read = new Set(Object.keys(TOKENS.dark));
     expect(
-      [...new Set(tokens)].filter((n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`(--${n})`)),
+      [...new Set(tokens)].filter(
+        (n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`(--${n})`) && !read.has(n),
+      ),
     ).toEqual([]);
     const classes = sources
       .filter((f) => !f.path.startsWith('styles/'))

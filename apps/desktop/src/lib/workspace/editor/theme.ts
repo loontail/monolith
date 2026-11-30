@@ -206,7 +206,7 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li + li': { marginTop: '2px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--selected-base)',
+    backgroundColor: 'var(--selected-ground)',
     color: 'var(--fg)',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section': {

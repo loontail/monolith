@@ -42,14 +42,17 @@ describe('account colours', () => {
 });
 
 describe('rings', () => {
-  it('stand out on every surface of both themes', () => {
+  // Browser profiles are squares of the colour: at one of the stops of their diagonal, they stand
+  // out on the surfaces they stand on (the ring of a Git profile or an author has its own test).
+  it('and squares of their colours stand out on the surfaces of both themes', () => {
     for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
+      const stops = identityMark(color).fill.map(rgb);
       for (const theme of ['dark', 'light'] as const) {
         const t = TOKENS[theme];
-        const solid = [t.ground, t.side, t.card, t['selected-base'], t['selected-side']].map(rgb);
-        const hovered = [t.ground, t.side, t.card].map((g) => over(t.hover, rgb(g)));
-        for (const ground of [...solid, ...hovered])
-          expect(contrast(rgb(color), ground), `${color} in ${theme}`).toBeGreaterThanOrEqual(3);
+        for (const ground of [t.ground, t.side, t.card].map(rgb)) {
+          const best = Math.max(...stops.map((stop) => contrast(stop, ground)));
+          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(3);
+        }
       }
     }
   });
@@ -149,7 +152,7 @@ describe('identity marks', () => {
       const ends = identityMark(color).ring.map(rgb);
       for (const theme of themes) {
         const t = TOKENS[theme];
-        const solid = [t.ground, t.side, t.card, t['selected-base'], t['selected-side']].map(rgb);
+        const solid = [t.ground, t.side, t.card, t['selected-ground'], t['selected-side']].map(rgb);
         const hovered = [t.ground, t.side, t.card].map((g) => over(t.hover, rgb(g)));
         for (const ground of [...solid, ...hovered]) {
           const best = Math.max(...ends.map((end) => contrast(end, ground)));
@@ -163,13 +166,13 @@ describe('identity marks', () => {
     expect(identityMark('#8457c9')).toEqual({
       fill: ['#ab51b4', '#8457c9', '#6446ad'],
       ring: ['#bd62c6', '#704ec0'],
-      inside: { dark: { ground: '#2a2039', ink: '#e6ddf4' }, light: { ground: '#e8e2f3', ink: '#5c3d8d' } },
+      inside: { dark: { ground: '#372f4b', ink: '#e6ddf4' }, light: { ground: '#eee7f7', ink: '#5c3d8d' } },
     });
     // The rings' teal, on which white does not read: its middle is deepened.
     expect(identityMark('#12877d')).toEqual({
       fill: ['#078293', '#12847b', '#016e60'],
       ring: ['#359cad', '#087b6b'],
-      inside: { dark: { ground: '#102a28', ink: '#d0e7e5' }, light: { ground: '#d8e9e9', ink: '#0d5f58' } },
+      inside: { dark: { ground: '#1e3a3b', ink: '#d0e7e5' }, light: { ground: '#deeeed', ink: '#0d5f58' } },
     });
     expect(identityMark('#2f6fd0')).toBe(identityMark('#2f6fd0'));
   });

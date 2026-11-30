@@ -16,7 +16,7 @@ import {
 } from './theme.svelte';
 import SCRIPT from '../../src-tauri/src/look.js?raw';
 
-const GROUNDS = { dark: '#000000', light: '#eef0f2' };
+const GROUNDS = { dark: '#1a1c1f', light: '#f5f7f9' };
 
 /** Runs the script as look.rs calls it (the arguments' shape is pinned there). */
 function start(chosen: LookSettings): void {
@@ -56,7 +56,7 @@ describe('the window’s start script', () => {
       theme: 'light',
       textSize: 'large',
       codeFont: codeFamily('consolas'),
-      ground: expect.stringMatching(/^(#eef0f2|rgb\(238, 240, 242\))$/u),
+      ground: expect.stringMatching(/^(#f5f7f9|rgb\(245, 247, 249\))$/u),
     });
   });
 

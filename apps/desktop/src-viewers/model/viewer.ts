@@ -33,8 +33,8 @@ import type { ModelViewState } from './wire';
 
 const FOV = 40;
 const COLORS: Readonly<Record<'light' | 'dark', { back: number; grid: number; main: number }>> = {
-  dark: { back: 0x000000, grid: 0x232323, main: 0x3a3a3a },
-  light: { back: 0xeef0f2, grid: 0xd0d6db, main: 0xadb6bf },
+  dark: { back: 0x1a1c1f, grid: 0x34373b, main: 0x494d53 },
+  light: { back: 0xf5f7f9, grid: 0xd2d6dc, main: 0xb5bbc2 },
 };
 /** A view that has not moved for this long rests. */
 const STILL_MS = 400;
