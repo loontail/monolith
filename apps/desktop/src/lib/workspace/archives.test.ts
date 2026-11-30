@@ -41,7 +41,12 @@ describe('archives', () => {
   });
 
   it('counts files and the folders their paths imply', () => {
-    const entries = [entry(0, 'src/'), entry(1, 'src/lib/a.rs'), entry(2, 'README.md'), entry(3, 'docs/x/y.md')];
+    const entries = [
+      entry(0, 'src/'),
+      entry(1, 'src/lib/a.rs'),
+      entry(2, 'README.md'),
+      entry(3, 'docs/x/y.md'),
+    ];
     expect(archiveCounts(entries)).toEqual({ files: 3, folders: 4 });
   });
 
@@ -64,13 +69,23 @@ describe('archives', () => {
   });
 
   it('turns dragged rows into entries and the folder part left off', () => {
-    const entries = [entry(0, 'src/'), entry(1, 'src/lib/'), entry(2, 'src/lib/x.rs'), entry(3, 'src/main.rs'), entry(4, 'README.md')];
+    const entries = [
+      entry(0, 'src/'),
+      entry(1, 'src/lib/'),
+      entry(2, 'src/lib/x.rs'),
+      entry(3, 'src/main.rs'),
+      entry(4, 'README.md'),
+    ];
     const tree = archiveTree(entries);
     const src = tree.children.find((n) => n.name === 'src');
     const lib = src?.children.find((n) => n.name === 'lib');
     const main = src?.children.find((n) => n.name === 'main.rs');
     if (!src || !lib || !main) throw new Error('no tree');
-    expect(dragPick([lib, main], entries)).toEqual({ entries: [1, 2, 3], strip: 'src', names: ['lib', 'main.rs'] });
+    expect(dragPick([lib, main], entries)).toEqual({
+      entries: [1, 2, 3],
+      strip: 'src',
+      names: ['lib', 'main.rs'],
+    });
     expect(dragPick([src], entries).strip).toBe('');
     expect(commonFolder(['a/b/c', 'a/b/d/e', 'a/x'])).toBe('a');
   });
