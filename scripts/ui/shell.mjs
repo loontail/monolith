@@ -234,6 +234,51 @@ export const scenes = {
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
   }),
+  // A project added: Open a folder… takes the system's picker (the mocks answer at once), then the
+  // new project's card over its New chat; the pencil on its square opens its icon's dialog over it.
+  'side-project-added': checked('side-project-added', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    same('three ways to add one', await page.locator('[data-switch-adds] [data-pick-add]').count(), 3);
+    await page.locator('[data-pick-add][data-value="add-project"]').click();
+    await pause(page, 700);
+    same('its card', await page.locator('[data-added-project]').count(), 1);
+    same('named as its folder', await page.locator('[data-added-name]').inputValue(), 'picked');
+    same('the side bar shows it', await page.locator('[data-side-bar] [data-project-name]').innerText(), 'picked');
+    await shot('side-project-added-card');
+    await page.locator('[data-added-icon]').click();
+    await pause(page, 600);
+    same('the icon over the card', await page.locator('[data-project-look]').count(), 1);
+    await shot('side-project-added-icon');
+  }),
+  // New folder…: beside the project shown, a name; Create makes it, shows it and its card.
+  'side-new-folder': checked('side-new-folder', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    await page.locator('[data-pick-add][data-value="new-folder"]').click();
+    await pause(page, 500);
+    await page.locator('[data-new-folder-name]').fill('beacon');
+    await pause(page, 200);
+    same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
+    await shot('side-new-folder-form');
+    await page.locator('[data-new-folder-name]').press('Enter');
+    await pause(page, 700);
+    same('its card', await page.locator('[data-added-name]').inputValue(), 'beacon');
+  }),
+  // Clone a repository…: an address, the folder beside the project shown, the Git profile.
+  'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    await page.locator('[data-pick-add][data-value="clone"]').click();
+    await pause(page, 500);
+    await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
+    await pause(page, 400);
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Into C:\\src\\lighthouse');
+    await shot('side-clone-form');
+  }),
   // The menu of the project, on the switcher and on a row of its list, and of a chat.
   'side-menus': mock('ref,open:done', async (page, { shot }) => {
     await pause(page, 900);

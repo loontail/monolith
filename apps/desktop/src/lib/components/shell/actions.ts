@@ -11,6 +11,7 @@ import { files } from '$lib/workspace/files';
 import { filesPanel, stepResult } from '$lib/workspace/filesPanel.svelte';
 import { handInto } from './focus';
 import { draftChat, focusPanelButton } from './panel';
+import { side } from './sideState.svelte';
 
 /**
  * Git of the project in view; else the + menu at Git, where the user picks a project, or sees that
@@ -71,12 +72,18 @@ export function newChat(projectId?: ProjectId): void {
   handInto(layout.active.id);
 }
 
-/** The folder picker; New chat on screen takes the new project. */
+/** The folder picker, then a new project's card; New chat on screen takes the new project. */
 export async function addProject(): Promise<ProjectItem | null> {
-  const added = await projects.addFromPicker();
+  const added = await projects.addFromPicker(false, true);
   if (!added) return null;
   if (layout.active.kind === 'new') ui.composerProjectId = added.id;
   return added;
+}
+
+/** A project made in a dialog comes on screen: its chats in the side bar, its tabs. */
+export function showProject(id: ProjectId): void {
+  side.show(id);
+  ui.openProject(id);
 }
 
 /** The folder of the app's log files, in Explorer. */

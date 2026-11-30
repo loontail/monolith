@@ -455,7 +455,7 @@ export interface ProjectMarkProps extends Root {
   letters: string;
   /** #rrggbb; null: no colour. */
   color: string | null;
-  size?: 16 | 20 | 24 | 28 | 32 | 40;
+  size?: 16 | 20 | 24 | 28 | 32 | 40 | 44;
   badge?: ProjectBadge | null;
   /** Without it the mark is decoration: the name stands beside it. */
   label?: string;
@@ -901,6 +901,8 @@ export interface PickAddProps {
   disabled?: boolean;
   /** Why it is disabled: its tooltip. */
   why?: string;
+  /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
+  icon?: IconComponent;
   onselect: () => void;
 }
 

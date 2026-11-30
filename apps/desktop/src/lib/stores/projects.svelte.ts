@@ -1,6 +1,6 @@
 // Project actions shared by the sidebar, the home screen, Settings and Search. Each reports its
-// outcome as a notice; a removal says what is wrong in its own dialog. The project list itself
-// lives in AppStore.
+// outcome as a notice; a removal, a new folder and a clone say what is wrong in their own dialogs.
+// The project list itself lives in AppStore.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Api, ProjectId, ProjectItem } from '$lib/ipc/client';
@@ -8,8 +8,23 @@ import type { NoticeStore } from './notices.svelte';
 
 export type ProjectApi = Pick<
   Api,
-  'pickFolder' | 'projectAdd' | 'projectRename' | 'projectRemove' | 'projectRunning' | 'projectReveal'
+  | 'pickFolder'
+  | 'projectAdd'
+  | 'projectCreate'
+  | 'projectRename'
+  | 'projectRemove'
+  | 'projectRunning'
+  | 'projectReveal'
 >;
+
+/**
+ * A dialog that makes a project (the project switcher's New folder… and Clone a repository…);
+ * `near`: the project in whose folder's parent it starts.
+ */
+export interface Making {
+  readonly kind: 'folder' | 'clone';
+  readonly near: ProjectId | null;
+}
 
 /** Why a project was not removed: chats of it run (the core's notion), or another reason. */
 export type NotRemoved = { readonly running: true } | { readonly running: false; readonly reason: string };
@@ -32,6 +47,10 @@ export class ProjectActions {
   renaming = $state<ProjectId | null>(null);
   /** The project whose removal is asked about (RemoveProjectDialog). */
   removing = $state<ProjectId | null>(null);
+  /** The dialog that makes a project, open. */
+  making = $state<Making | null>(null);
+  /** The project just added whose card asks for its name, look and defaults (AddedProjectDialog). */
+  added = $state<ProjectId | null>(null);
 
   readonly #api: ProjectApi;
   readonly #list: ProjectList;
@@ -45,27 +64,50 @@ export class ProjectActions {
     this.#t = t;
   }
 
-  /** Shows the native folder picker and adds the chosen folder (`quiet`: one that is there is shown). */
-  async addFromPicker(quiet = false): Promise<ProjectItem | null> {
+  /**
+   * Shows the native folder picker and adds the chosen folder (`quiet`: one that is there is shown;
+   * `card`: a new one's card follows, where it is named and given its look).
+   */
+  async addFromPicker(quiet = false, card = false): Promise<ProjectItem | null> {
     if (this.busy) return null;
     this.busy = true;
     try {
       const picked = await this.#call(() => this.#api.pickFolder(), 'project.error.picker');
       if (!picked) return null;
-      return await this.#add(picked, quiet);
+      return await this.#add(picked, quiet, card);
     } finally {
       this.busy = false;
     }
   }
 
-  async #add(path: string, quiet: boolean): Promise<ProjectItem | null> {
+  async #add(path: string, quiet: boolean, card: boolean): Promise<ProjectItem | null> {
     const known = this.#list.projects.map((p) => p.id);
     const added = await this.#call(() => this.#api.projectAdd(path), 'project.error.add');
     if (!added) return null;
     await this.#list.reloadProjects();
-    if (known.includes(added.id) && !quiet)
-      this.#notices.push('info', this.#t('project.alreadyAdded', { name: added.name }));
+    if (known.includes(added.id)) {
+      if (!quiet) this.#notices.push('info', this.#t('project.alreadyAdded', { name: added.name }));
+    } else if (card) this.added = added.id;
     return added;
+  }
+
+  /** The native folder picker for the folder a new project goes in: its path, or null. */
+  async pickPlace(): Promise<string | null> {
+    if (this.busy) return null;
+    this.busy = true;
+    try {
+      return (await this.#call(() => this.#api.pickFolder(), 'project.error.picker')) ?? null;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Makes the folder `name` in `parent` and adds it: the project, or why not (its dialog says it). */
+  async create(parent: string, name: string): Promise<{ project: ProjectItem } | { error: string }> {
+    const result = await this.#invoke(() => this.#api.projectCreate(parent, name));
+    if (result.status === 'error') return { error: result.error.message };
+    await this.#list.reloadProjects();
+    return { project: result.data };
   }
 
   /** Null, or why it was not renamed (`quiet`: where it was asked for says it). */

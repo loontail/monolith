@@ -116,6 +116,7 @@ function projectFixture(initial: ProjectItem[] = []) {
   const api = {
     pickFolder: vi.fn<ProjectApi['pickFolder']>(async () => ok('C:\\src\\app')),
     projectAdd: vi.fn<ProjectApi['projectAdd']>(async () => ok(project('new', 'app'))),
+    projectCreate: vi.fn<ProjectApi['projectCreate']>(async (_parent, name) => ok(project('made', name))),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
     projectRunning: vi.fn<ProjectApi['projectRunning']>(async () => ok(0)),
@@ -169,6 +170,29 @@ describe('ProjectActions', () => {
     const { actions, notices } = projectFixture([project('new', 'app')]);
     expect((await actions.addFromPicker(true))?.id).toBe('new');
     expect(notices.items).toEqual([]);
+  });
+
+  it('opens the card of a new project where it is asked to, never of one that is there', async () => {
+    const fresh = projectFixture();
+    await fresh.actions.addFromPicker();
+    expect(fresh.actions.added).toBeNull();
+    await fresh.actions.addFromPicker(false, true);
+    expect(fresh.actions.added).toBe('new');
+    const there = projectFixture([project('new', 'app')]);
+    await there.actions.addFromPicker(false, true);
+    expect(there.actions.added).toBeNull();
+  });
+
+  it('makes a new folder a project, and says why not in the dialog only', async () => {
+    const { actions, api, list, notices, err } = projectFixture();
+    expect(await actions.create('C:\\src', 'atlas')).toEqual({ project: project('made', 'atlas') });
+    expect(api.projectCreate).toHaveBeenCalledWith('C:\\src', 'atlas');
+    expect(list.reloadProjects).toHaveBeenCalledOnce();
+    api.projectCreate.mockResolvedValueOnce(err({ kind: 'invalidValue', message: 'taken' }));
+    expect(await actions.create('C:\\src', 'atlas')).toEqual({ error: 'taken' });
+    expect(notices.items).toEqual([]);
+    // Where it goes is picked in the system's folder picker.
+    expect(await actions.pickPlace()).toBe('C:\\src\\app');
   });
 
   it('removes a project, with its chats when that was said, and says why not', async () => {
