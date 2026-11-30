@@ -386,8 +386,9 @@ describe('contrast', () => {
       ['strong line to ground', of('line-strong', 'ground'), 1.5, 1.95],
       ['a field’s edge to card', of('edge', 'card'), 2, 2.6],
       ['a field’s edge to ground', of('edge', 'ground'), 2, 2.6],
-      ['a disabled button to side', of('fill-disabled', 'side'), 1.05, 1.45],
-      ['its words', of('fg-disabled', 'fill-disabled'), 2.2, 3.8],
+      ['a disabled button to card', of('fill-disabled', 'card'), 1.1, 1.35],
+      ['a disabled button to ground', of('fill-disabled', 'ground'), 1.15, 1.45],
+      ['its words', of('fg-disabled', 'fill-disabled'), 2.5, 3.3],
       ['amber words on side', of('attention-text', 'side'), 4.5],
       ['amber words on their ground', of('attention-text', 'attention-soft'), 4.5],
       ['the letter M on card', of('change-mod', 'card'), 4.5],
@@ -402,13 +403,15 @@ describe('contrast', () => {
     expect(off).toEqual([]);
   });
 
-  it('a disabled control is a quiet one, not a slab: its ground near the panel’s, its words dim', () => {
+  it('a disabled button is seen and quiet: its ground a step off the panel’s, its words dim', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];
-      for (const surface of ['side', 'card', 'ground'] as const)
-        expect(contrast(rgb(t['fill-disabled']), rgb(t[surface])), `${surface} (${theme})`).toBeLessThan(
-          1.45,
-        );
+      for (const surface of ['side', 'card', 'ground'] as const) {
+        const step = contrast(rgb(t['fill-disabled']), rgb(t[surface]));
+        // Not a slab, and not gone either: a dialog's Create stands on the card, Send on the ground.
+        expect(step, `${surface} (${theme})`).toBeLessThan(1.45);
+        if (surface !== 'side') expect(step, `${surface} (${theme})`).toBeGreaterThanOrEqual(1.1);
+      }
       // Dimmer than any text that can be read, so it is not taken for one.
       expect(contrast(rgb(t['fg-disabled']), rgb(t.card))).toBeLessThan(
         contrast(rgb(t['fg-faint']), rgb(t.card)),

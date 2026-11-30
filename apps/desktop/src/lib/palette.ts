@@ -142,7 +142,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'fg-nav': '#2c3137',
     'fg-muted': '#3b424a',
     'fg-faint': '#545a62',
-    'fg-disabled': '#9399a0',
+    'fg-disabled': '#848990',
     'fill-disabled': '#dee2e7',
     primary: '#1d2228',
     'primary-hover': '#33383f',

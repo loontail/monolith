@@ -38,7 +38,9 @@
   --fg-nav: #dadada;
   --fg-muted: #b9b9b9;
   --fg-faint: #9e9e9e;
-  /* What cannot be used now: its words and icons, and the ground of a button that has one. */
+  /* What cannot be used now: its words and icons (2.5 to 3.2:1 on its fill, under any text that
+     reads), and the ground of a button that has one, a step off the card's (about 1.15:1), so the
+     button is seen as one and not taken for one that acts. */
   --fg-disabled: #6b6b6b;
   --fill-disabled: #2d2d2d;
   --primary: #ededed;
@@ -157,7 +159,7 @@
   --fg-nav: #2c3137;
   --fg-muted: #3b424a;
   --fg-faint: #545a62;
-  --fg-disabled: #9399a0;
+  --fg-disabled: #848990;
   --fill-disabled: #dee2e7;
   --primary: #1d2228;
   --primary-hover: #33383f;
