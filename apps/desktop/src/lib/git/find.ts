@@ -1,6 +1,7 @@
 // What the Find window of the Git tab filters a repository's graph by: the text and where it is
 // looked for, the time, the authors, the paths and the merges; how they become the core's filter;
-// the marks of the found words; and the words that can be typed for them (`author:kim since:7d`).
+// the marks of the found words; the bars of the time histogram; and the words that can be typed for
+// them (`author:kim since:7d`).
 // Conditions of different kinds hold together, several values of one kind any of them. The
 // branches are Solo (`solo.ts`), beside. Days are the user's local ones. Pure.
 
@@ -249,4 +250,26 @@ export function takeWords(
 /** Whether `when` is the range of one day, and which. */
 export function oneDay(when: When): number | null {
   return when.kind === 'range' && when.from !== null && when.from === when.to ? when.from : null;
+}
+
+// ---- The bars of the time histogram ----
+
+/** The histogram of the whole history: `count` bars of `days` days each, the last ending today. */
+export interface Bars {
+  readonly counts: readonly number[];
+  readonly days: number;
+}
+
+/** The days a bar of the histogram holds, its first and its last, on `now`'s day. */
+export function barDays(bars: Bars, i: number, now: number): { from: number; to: number } {
+  const after = bars.counts.length - i;
+  return { from: daysAfter(now, 1 - after * bars.days), to: daysAfter(now, (1 - after) * bars.days) };
+}
+
+/** Whether a bar holds a day of a time (an open time holds every bar). */
+export function barIn(bars: Bars, i: number, when: When, now: number): boolean {
+  if (when.kind === 'any') return false;
+  const { since, until } = rangeOf(when, now);
+  const { from, to } = barDays(bars, i, now);
+  return (since === null || daysAfter(to, 1) > since) && (until === null || from < until);
 }

@@ -204,7 +204,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
         });
       return ok({ total: rows ? 1 : 0, more: false, ordered: true });
     },
-    gitFilter: () => ok({ matched: 0, total: 0, more: false, authors: [], days: [] }),
+    gitFilter: () => ok({ matched: 0, total: 0, more: false, authors: [], days: [], barDays: 1 }),
     gitSearchChanges: () => ok({ done: 0, total: 0, found: 0, more: false, stopped: false }),
     gitSearchStop: () => ok(null),
     gitCommitView: (_repo, id) => (id === OID ? ok(commitView()) : refused('gone')),

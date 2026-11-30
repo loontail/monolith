@@ -301,7 +301,7 @@ export const git = area(['git.'], {
   'git.find.from': 'From',
   'git.find.to': 'To',
   'git.find.dayOf': '{day}: {n} commits',
-  'git.find.whenStrip': 'Commits of each of the last {n} days',
+  'git.find.whenStrip': 'The commits of the whole history over time',
   'git.find.anyone': 'Anyone',
   'git.find.more': '{n} more',
   'git.find.fewer': 'Fewer',

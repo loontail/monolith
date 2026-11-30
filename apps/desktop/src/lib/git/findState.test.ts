@@ -41,16 +41,22 @@ describe('Find of a checkout', () => {
         total: 9,
         more: false,
         authors: [{ name: 'Kim', email: 'kim@x', key: 'kim@x', count: 2 }],
-        days: Array.from({ length: 30 }, () => 0),
+        days: Array.from({ length: 30 }, (_, i) => i),
+        barDays: 4,
       });
     });
     const { find, storage } = findWith({ gitFilter });
     find.set({ text: 'resize' });
     find.follow(['t1']);
     expect(gitFilter).toHaveBeenCalledTimes(1);
+    // The bars of the whole history, the last one ending with today.
+    const tomorrow = new Date();
+    tomorrow.setHours(24, 0, 0, 0);
+    expect(gitFilter.mock.calls[0]?.[3]).toEqual({ end: tomorrow.getTime(), count: 30 });
     await vi.runAllTimersAsync();
     expect([...(find.lit ?? [])]).toEqual(['k1', 'k2']);
     expect([find.count, find.total, find.authors[0]?.key]).toEqual([2, 9, 'kim@x']);
+    expect([find.bars.counts.length, find.bars.days]).toEqual([30, 4]);
     // The same again reads nothing; another text, once typing stops.
     find.follow(['t1']);
     find.set({ text: 'resiz' });

@@ -1136,7 +1136,7 @@ export const commands = {
 	gitRefs: (repo: string, options?: InvokeOptions) => typedError<RefsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_refs", { repo }, options)),
 	/**  The commits from `tips`, newest first, streamed while git prints. */
 	gitGraph: (repo: string, tips: string[], skip: number, limit: number, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, onChunk }, options)),
-	/**  The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts. */
+	/**  The commits from `tips` a filter keeps, streamed; with the authors' and the bars' counts. */
 	gitFilter: (repo: string, tips: string[], filter: GraphFilter_Deserialize, days: DayRange | null, onChunk: Channel<FilterChunk>, options?: InvokeOptions) => typedError<FilterEnd, CommandError_Serialize>(__TAURI_INVOKE("git_filter", { repo, tips, filter, days, onChunk }, options)),
 	/**  The commits from `tips` a filter keeps whose changes hold a text, as they are found. */
 	gitSearchChanges: (repo: string, tips: string[], filter: GraphFilter_Deserialize, query: ChangesQuery, onChunk: Channel<ChangesChunk>, options?: InvokeOptions) => typedError<ChangesEnd, CommandError_Serialize>(__TAURI_INVOKE("git_search_changes", { repo, tips, filter, query, onChunk }, options)),
@@ -3118,9 +3118,12 @@ export type DataTables_Serialize = {
 	createdBy: string | null,
 };
 
-/**  The days the When strip counts: `count` of them from `from`. */
+/**
+ *  The bars of the When histogram: `count` of them over the whole history, the last one ending at
+ *  `end` (the end of the user's today).
+ */
 export type DayRange = {
-	from: Timestamp,
+	end: Timestamp,
 	count: number,
 };
 
@@ -4005,8 +4008,13 @@ export type FilterEnd = {
 	more: boolean,
 	/**  Most commits first. */
 	authors: AuthorCount[],
-	/**  The commits of each asked-for day the conditions other than time keep. */
+	/**
+	 *  The commits of each bar of the asked-for histogram the conditions other than time keep, the
+	 *  oldest bar first.
+	 */
 	days: number[],
+	/**  The days each bar holds. */
+	barDays: number,
 };
 
 /**  Find in page. */

@@ -1,6 +1,7 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
 // until they are cleared or the app starts again; the commits the conditions keep, read again when
-// they or the tips change; each author's and each recent day's commits; and the look into what
+// they or the tips change; each author's commits and the whole history's as the bars of a
+// histogram; and the look into what
 // commits changed, which runs on Enter, says how far it got and stops on Stop; whether the window
 // is open, a chip, or closed. Only Dim or Hide is kept, for every checkout (`GitStorage`).
 
@@ -16,12 +17,21 @@ import {
   type GitError,
 } from './api';
 import { errorOf } from './errors';
-import { authorKey, dayOf, daysAfter, filterOf, filters, NO_CONDITIONS, type Conditions } from './find';
+import {
+  authorKey,
+  dayOf,
+  daysAfter,
+  filterOf,
+  filters,
+  NO_CONDITIONS,
+  type Bars,
+  type Conditions,
+} from './find';
 import type { Focus } from './solo';
 import type { GitStorage } from './storage';
 
-/** Days the When strip shows, today the last. */
-export const STRIP_DAYS = 30;
+/** Bars of the time histogram, today in the last. */
+export const BARS = 30;
 /** How long typing may pause before the commits are read again, ms. */
 export const WAIT_MS = 200;
 
@@ -49,6 +59,7 @@ export interface FindDeps {
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
+const NO_BARS: Bars = { counts: [], days: 1 };
 
 export class FindState {
   #conditions = $state.raw<Conditions>(NO_CONDITIONS);
@@ -65,10 +76,8 @@ export class FindState {
   more = $state(false);
   /** Each author's commits the other conditions keep. */
   authors = $state.raw<readonly AuthorCount[]>([]);
-  /** The commits of each of the strip's days the conditions other than time keep. */
-  days = $state.raw<readonly number[]>([]);
-  /** The strip's first day. */
-  daysFrom = $state(0);
+  /** The whole history's commits the conditions other than time keep, as bars. */
+  bars = $state.raw<Bars>(NO_BARS);
   busy = $state(false);
   error = $state.raw<GitError | null>(null);
   search = $state.raw<ChangesSearch | null>(null);
@@ -234,16 +243,16 @@ export class FindState {
         return;
       }
       const now = Date.now();
-      const from = daysAfter(now, 1 - STRIP_DAYS);
+      const end = daysAfter(now, 1);
       const filter = filterOf(conditions, now);
-      const asked = JSON.stringify([[...tips].sort(), filter, from]);
+      const asked = JSON.stringify([[...tips].sort(), filter, end]);
       if (asked === this.#asked) return;
       const quick = this.#asked === '';
       this.#asked = asked;
       if (this.#timer !== null) clearTimeout(this.#timer);
       const run = () => {
         this.#timer = null;
-        void this.#run(tips, filter, from, wanted);
+        void this.#run(tips, filter, end, wanted);
       };
       if (quick) run();
       else this.#timer = setTimeout(run, WAIT_MS);
@@ -253,7 +262,7 @@ export class FindState {
   async #run(
     tips: readonly string[],
     filter: ReturnType<typeof filterOf>,
-    from: number,
+    end: number,
     wanted: boolean,
   ): Promise<void> {
     const read = ++this.#read;
@@ -264,13 +273,7 @@ export class FindState {
       if (read === this.#read) ids.push(...chunk.ids);
     };
     try {
-      const r = await this.#deps.api.gitFilter(
-        this.#repo,
-        [...tips],
-        filter,
-        { from, count: STRIP_DAYS },
-        channel,
-      );
+      const r = await this.#deps.api.gitFilter(this.#repo, [...tips], filter, { end, count: BARS }, channel);
       if (read !== this.#read) return;
       if (r.status === 'ok') {
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
@@ -280,8 +283,7 @@ export class FindState {
         this.total = r.data.total;
         this.more = r.data.more;
         this.authors = r.data.authors;
-        this.days = r.data.days;
-        this.daysFrom = from;
+        this.bars = { counts: r.data.days, days: Math.max(1, r.data.barDays) };
         this.error = null;
       } else if (r.error.code !== 'cancelled') {
         this.error = r.error;

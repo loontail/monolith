@@ -1,10 +1,10 @@
 <script lang="ts">
-  // When in the Find window: the commits of each of the last days (under the other conditions) as
-  // bars, the chosen days lit, a click on one keeps that day; Any, Today, 7 days, 30 days, or a
-  // range of days typed in.
+  // When in the Find window: the whole history as bars (the commits of each, under the other
+  // conditions), the chosen days lit, a click on a bar keeps its days; Any, Today, 7 days, 30 days,
+  // or a range of days typed in.
   import { Chips, Input } from '$lib/components/ui';
-  import { dayIn, daysAfter, rangeOf, type When } from '$lib/git/find';
-  import { STRIP_DAYS } from '$lib/git/find.svelte';
+  import { barDays, barIn, dayIn, type When } from '$lib/git/find';
+  import { BARS } from '$lib/git/find.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { dayWords } from './words';
@@ -22,17 +22,16 @@
   let ranging = $state(false);
   let showRange = $derived(ranging || preset === 'range');
 
-  let days = $derived(
-    find.days.length === STRIP_DAYS ? find.days : Array.from({ length: STRIP_DAYS }, () => 0),
+  let now = $state(Date.now());
+  let bars = $derived(
+    find.bars.counts.length > 0 ? find.bars : { counts: Array.from({ length: BARS }, () => 0), days: 1 },
   );
-  let from = $derived(find.daysFrom || daysAfter(Date.now(), 1 - STRIP_DAYS));
-  let top = $derived(Math.max(1, ...days));
-  let range = $derived(rangeOf(when, Date.now()));
-  const dayAt = (i: number) => daysAfter(from, i);
-  const lit = (i: number) => {
-    const at = dayAt(i);
-    return (range.since === null || at >= range.since) && (range.until === null || at < range.until);
-  };
+  let top = $derived(Math.max(1, ...bars.counts));
+  /** "Nov 3 – Nov 5", "Nov 29": the days of a bar. */
+  function barWords(i: number): string {
+    const { from, to } = barDays(bars, i, now);
+    return from === to ? dayWords(from) : `${dayWords(from)} – ${dayWords(to)}`;
+  }
 
   function choose(value: Preset) {
     ranging = value === 'range';
@@ -61,20 +60,22 @@
     find.set({ when: next.from === null && next.to === null ? { kind: 'any' } : next });
   }
 
-  /** A bar's click: that day alone. */
+  /** A bar's click: its days. */
   function pick(event: MouseEvent & { currentTarget: SVGSVGElement }) {
     const box = event.currentTarget.getBoundingClientRect();
-    const i = Math.floor(((event.clientX - box.left) / box.width) * STRIP_DAYS);
-    if (i < 0 || i >= STRIP_DAYS) return;
-    const day = dayAt(i);
+    const count = bars.counts.length;
+    const i = Math.floor(((event.clientX - box.left) / box.width) * count);
+    if (i < 0 || i >= count) return;
+    now = Date.now();
+    const { from, to } = barDays(bars, i, now);
     ranging = false;
-    find.set({ when: { kind: 'range', from: day, to: day } });
+    find.set({ when: { kind: 'range', from, to } });
   }
 
   const W = 288;
   const H = 34;
   const GAP = 2;
-  let bar = $derived((W - GAP * (STRIP_DAYS - 1)) / STRIP_DAYS);
+  let bar = $derived((W - GAP * (bars.counts.length - 1)) / bars.counts.length);
 </script>
 
 <div class="grid gap-1.5" data-find-when>
@@ -84,27 +85,27 @@
     viewBox="0 0 {W} {H}"
     preserveAspectRatio="none"
     role="img"
-    aria-label={t('git.find.whenStrip', { n: STRIP_DAYS })}
+    aria-label={t('git.find.whenStrip')}
     onclick={pick}
   >
-    {#each days as n, i (i)}
+    {#each bars.counts as n, i (i)}
       {@const h = n === 0 ? 1.5 : Math.max(3, (n / top) * H)}
       <rect
-        class={lit(i) && when.kind !== 'any' ? 'on' : 'off'}
+        class={barIn(bars, i, when, now) ? 'on' : 'off'}
         x={i * (bar + GAP)}
         y={H - h}
         width={bar}
         height={h}
         rx="1"
       >
-        <title>{t('git.find.dayOf', { day: dayWords(dayAt(i)), n })}</title>
+        <title>{t('git.find.dayOf', { day: barWords(i), n })}</title>
       </rect>
     {/each}
   </svg>
   <div class="flex justify-between text-caption text-faint tabular-nums">
-    <span>{dayWords(dayAt(0))}</span>
-    <span>{dayWords(dayAt(Math.floor(STRIP_DAYS / 2)))}</span>
-    <span>{dayWords(dayAt(STRIP_DAYS - 1))}</span>
+    <span>{dayWords(barDays(bars, 0, now).from)}</span>
+    <span>{dayWords(barDays(bars, Math.floor(bars.counts.length / 2), now).from)}</span>
+    <span>{dayWords(barDays(bars, bars.counts.length - 1, now).to)}</span>
   </div>
   <Chips
     label={t('git.find.when')}

@@ -1,5 +1,5 @@
 // DEV ONLY. The filter of the graph and the look into changes over the mocks' commits, as the
-// core answers them: the same conditions, counts and days; changes "hold" a text that their
+// core answers them: the same conditions, counts and bars; changes "hold" a text that their
 // commit's message or files name, with a made-up line of code.
 
 import type { AuthorCount, ChangeHit, ChangesQuery, DayRange, FilterEnd, GraphFilter } from '$lib/git/api';
@@ -74,7 +74,9 @@ export function filterCommits(
   const paths = filter.paths.map(pathTest);
   const authors = new Set(filter.authors.map((a) => a.toLowerCase()));
   const counts = new Map<string, AuthorCount>();
-  const bins: number[] = Array.from({ length: days?.count ?? 0 }, () => 0);
+  /** The commits of each day before the histogram's end, and the oldest day of any. */
+  const perDay = new Map<number, number>();
+  let oldest = 0;
   const ids: string[] = [];
   for (const c of commits) {
     const merge = c.parents.length > 1;
@@ -95,11 +97,19 @@ export function filterCommits(
       const known = counts.get(key) ?? { ...c.author, key, count: 0 };
       counts.set(key, { ...known, count: known.count + 1 });
     }
-    if (days && merges && words && who && c.at >= days.from) {
-      const day = Math.floor((c.at - days.from) / DAY);
-      if (day < bins.length) bins[day] = (bins[day] ?? 0) + 1;
+    if (days && c.at > 0) {
+      const back = Math.floor(Math.max(0, days.end - 1 - c.at) / DAY);
+      oldest = Math.max(oldest, back);
+      if (merges && words && who) perDay.set(back, (perDay.get(back) ?? 0) + 1);
     }
     if (merges && words && when && who) ids.push(c.id);
+  }
+  const count = days ? Math.max(1, days.count) : 0;
+  const span = Math.floor(oldest / Math.max(1, count)) + 1;
+  const bars: number[] = Array.from({ length: count }, () => 0);
+  for (const [back, n] of perDay) {
+    const bar = count - 1 - Math.floor(back / span);
+    if (bar >= 0) bars[bar] = (bars[bar] ?? 0) + n;
   }
   return {
     ids,
@@ -108,7 +118,8 @@ export function filterCommits(
       total: commits.length,
       more: false,
       authors: [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-      days: bins,
+      days: bars,
+      barDays: days ? span : 1,
     },
   };
 }
