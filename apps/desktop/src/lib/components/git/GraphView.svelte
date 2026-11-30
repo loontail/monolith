@@ -4,20 +4,19 @@
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
   // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint, and a
-  // strip over the table says which and ends it.
+  // strip over the table says which and ends it. So do the commits Find does not keep, the found
+  // words of a message marked; F3 and the arrows of Find go from one kept commit to the next.
   import { tick, untrack } from 'svelte';
   import {
     ColumnHeads,
     ColumnWidths,
     ContextMenu,
     ErrorState,
-    IconButton,
     LoadingState,
-    SearchField,
     Spinner,
   } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
   import type { StashRef, Tip } from '$lib/git/api';
+  import { marksOf } from '$lib/git/find';
   import type { CellRow } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
@@ -26,7 +25,7 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dimmedOf, tipsOf } from '$lib/git/solo';
+  import { dimmedOf, faintOf, scopeOf, tipsOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
@@ -94,15 +93,66 @@
 
   // ---- Solo and Hide ----
 
-  let dimmed = $derived(
-    dimmedOf(
-      repo.focus,
-      { commits: graph.commits, cells: graph.cells, indexOf: (id) => graph.indexOf(id) },
-      repo.refs?.tips ?? [],
-      repo.refs?.locals ?? [],
-      graph.head,
-    ),
+  let rows = $derived({
+    commits: graph.commits,
+    cells: graph.cells,
+    indexOf: (id: string) => graph.indexOf(id),
+  });
+  /** What Solo or Hide makes faint: the strip over the table says which branches. */
+  let focused = $derived(
+    dimmedOf(repo.focus, rows, repo.refs?.tips ?? [], repo.refs?.locals ?? [], graph.head),
   );
+
+  // ---- Find ----
+
+  let find = $derived(repo.find);
+  /** The commits Find keeps; null: no filter of it. */
+  let lit = $derived(find.lit);
+  /** What is faint: what Solo or Hide makes faint, and what Find does not keep with the changes and the stashes. */
+  let dimmed = $derived.by(() => {
+    if (!lit) return focused;
+    const off = focused?.rows;
+    const faint = faintOf(
+      rows,
+      (c) => Boolean(c.stash) || !lit.has(c.id) || (off?.has(c.id) ?? false),
+      true,
+      graph.head,
+    );
+    return { names: focused?.names ?? [], work: true, ...faint };
+  });
+  // Find reads the commits it keeps from where the branches' focus says, while the graph shows.
+  $effect(() => {
+    const refs = repo.refs;
+    if (!visible || !refs) return;
+    find.follow(scopeOf(repo.focus, refs.tips, refs.locals, graph.head));
+  });
+  /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
+  async function stepFind(by: 1 | -1) {
+    if (!lit) return;
+    for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
+      const commit = commitAt(row);
+      if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
+        go(row);
+        return;
+      }
+    }
+    if (by < 0) return;
+    // Older than every row that was read: the first of them git kept.
+    const next = find.order.find((id) => graph.indexOf(id) < 0);
+    if (next === undefined) return;
+    const row = await graph.ensure(next);
+    await tick();
+    if (row >= 0) go(row + lead);
+  }
+  $effect(() => {
+    const own = (by: 1 | -1) => void (lit ? stepFind(by) : step(by));
+    find.stepper = own;
+    return () => {
+      if (find.stepper === own) find.stepper = null;
+    };
+  });
+  /** The places of the found words in a row's subject. */
+  const marksAt = (subject: string) => marksOf(subject, find.conditions);
   /** The row of the uncommitted changes: its line is faint with it. */
   let workFaint = $derived(dimmed?.work ? new Set(first.pieces) : undefined);
   /** The colour of a branch's line in Solo: that of its tip's row, where it was read. */
@@ -113,10 +163,10 @@
   }
   /** The previous or the next commit the branches in Solo reach, from the selected row. */
   function step(by: 1 | -1) {
-    if (!dimmed) return;
+    if (!focused) return;
     for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
-      if (commit && !commit.stash && !dimmed.rows.has(commit.id)) {
+      if (commit && !commit.stash && !focused.rows.has(commit.id)) {
         go(row);
         return;
       }
@@ -356,72 +406,6 @@
     column?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')?.focus();
   }
 
-  // ---- Finding a commit ----
-
-  let finding = $state(false);
-  let wanted = $state('');
-  let field = $state<HTMLInputElement | null>(null);
-  let searching = $state(false);
-  let nothing = $state(false);
-  let hits = $derived(finding ? graph.find(wanted) : []);
-  let tinted = $derived(new Set(hits));
-
-  /** Ctrl+F. */
-  export function find() {
-    finding = true;
-    void tick().then(() => {
-      field?.focus();
-      field?.select();
-    });
-  }
-
-  function close() {
-    finding = false;
-    wanted = '';
-    box?.focus({ preventScroll: true });
-  }
-
-  function show(index: number) {
-    if (!graph.commits[index]) return;
-    select(index + lead);
-    see(index + lead, true);
-  }
-
-  async function next(step: 1 | -1) {
-    if (hits.length > 0) {
-      const here = onRow ? at - lead : -1;
-      const found =
-        step === 1
-          ? (hits.find((i) => i > here) ?? hits[0])
-          : (hits.findLast((i) => i < here) ?? hits.at(-1));
-      if (found !== undefined) show(found);
-      return;
-    }
-    if (wanted.trim() === '' || searching) return;
-    searching = true;
-    const asked = wanted;
-    const id = await graph.findFurther(asked);
-    const row = id === null ? -1 : await graph.ensure(id);
-    searching = false;
-    if (asked !== wanted) return;
-    nothing = row < 0;
-    if (row >= 0) show(row);
-  }
-
-  function onfindkey(event: KeyboardEvent) {
-    if (event.key === 'Enter') void next(event.shiftKey ? -1 : 1);
-    else if (event.key === 'Escape') {
-      event.stopPropagation();
-      close();
-    } else return;
-    event.preventDefault();
-  }
-
-  $effect(() => {
-    void wanted;
-    nothing = false;
-  });
-
   // ---- The menus ----
 
   let menu = $state.raw<
@@ -467,40 +451,23 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
-  {#if dimmed}
-    <GraphFocus {repo} names={dimmed.names} {hueOf} onstep={step} />
+  {#if focused}
+    <GraphFocus {repo} names={focused.names} {hueOf} onstep={step} />
   {/if}
-  {#if finding}
-    <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-1.5" data-git-find>
-      <SearchField
-        bind:ref={field}
-        bind:value={wanted}
-        placeholder={t('git.graph.find')}
-        busy={searching}
-        class="flex-1"
-        onkeydown={onfindkey}
-      />
-      {#if nothing}<span class="shrink-0 text-label text-faint" role="status">
-          {t('git.graph.findNone')}
-        </span>{/if}
-      <IconButton label={t('git.graph.findClose')} icon={X} size="sm" onclick={close} />
-    </div>
-  {:else}
-    <ColumnHeads
-      {columns}
-      heads={[
-        { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
-        { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
-        { id: 'message', label: t('git.graph.message'), class: 'px-2' },
-        { id: 'when', label: t('git.graph.when'), class: 'px-2' },
-      ]}
-      data-measure="git-graph-head"
-    >
-      {#snippet cell(id)}
-        {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
-      {/snippet}
-    </ColumnHeads>
-  {/if}
+  <ColumnHeads
+    {columns}
+    heads={[
+      { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
+      { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
+      { id: 'message', label: t('git.graph.message'), class: 'px-2' },
+      { id: 'when', label: t('git.graph.when'), class: 'px-2' },
+    ]}
+    data-measure="git-graph-head"
+  >
+    {#snippet cell(id)}
+      {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
+    {/snippet}
+  </ColumnHeads>
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -540,7 +507,7 @@
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
-                    hit={row >= lead && tinted.has(row - lead)}
+                    marks={commit && !commit.stash ? marksAt(commit.subject) : undefined}
                     faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
                     faintPieces={row < lead ? workFaint : dimmed?.pieces}
                     {dirty}

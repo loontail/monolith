@@ -1,10 +1,12 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
   // muted) and when. Without `commit` it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
-  // A faint row (Solo, Hide) has its names, message and when faint, its mark and lines too.
+  // A faint row (Solo, Hide, what Find does not keep) has its names, message and when faint, its mark
+  // and lines too; the words Find found in its message are marked.
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
+  import { piecesOf } from '$lib/git/find';
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
@@ -31,8 +33,8 @@
     /** The remotes' names: a remote branch's name is told from its remote's by them. */
     remotes?: readonly string[];
     selected: boolean;
-    /** It is one of what was searched for. */
-    hit?: boolean;
+    /** Where the words Find looks for are in the subject. */
+    marks?: readonly (readonly [number, number])[];
     /** Its commit is faint: the branches in Solo do not reach it, or only hidden ones do. */
     faint?: boolean;
     /** The pieces of its lines drawn faint. */
@@ -63,7 +65,7 @@
     tips = [],
     remotes = [],
     selected,
-    hit = false,
+    marks,
     faint = false,
     faintPieces,
     dirty = false,
@@ -109,7 +111,6 @@
   class={cn(
     'flex h-8 min-w-0 items-center text-row',
     selected ? 'bg-selected' : 'over:bg-hover',
-    !selected && hit && 'bg-hover',
     faint && 'faint',
   )}
   {onclick}
@@ -139,7 +140,15 @@
       use:fullText
       data-git-subject
     >
-      {visibleText(commit.subject)}
+      {#if marks && marks.length > 0}
+        {#each piecesOf(commit.subject, marks) as piece, i (i)}
+          {#if piece.hit}<mark class="hit">{visibleText(piece.text)}</mark>{:else}{visibleText(
+              piece.text,
+            )}{/if}
+        {/each}
+      {:else}
+        {visibleText(commit.subject)}
+      {/if}
     </span>
     <!-- Left out (0 px) where the table is too narrow. -->
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
@@ -165,5 +174,17 @@
   /* A faint row: its names, message and when; the lanes' cell draws its own. */
   .faint > :global(:not([data-git-graph-cell])) {
     opacity: 0.4;
+  }
+  /* A word Find found: the find colour of the editor under it. */
+  .hit {
+    border-radius: 2px;
+    background: var(--editor-find);
+    color: inherit;
+  }
+  @media (forced-colors: active) {
+    .hit {
+      background: Mark;
+      color: MarkText;
+    }
   }
 </style>

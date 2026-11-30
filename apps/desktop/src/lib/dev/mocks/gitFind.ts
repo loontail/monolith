@@ -49,6 +49,15 @@ function pathTest(spec: string): (path: string) => boolean {
   return (path) => re.test(path);
 }
 
+/** Nothing to keep out: the core sends no ids then, only the counts. */
+export const keepsAll = (f: GraphFilter) =>
+  (f.text.trim() === '' || !(f.lookIn.messages || f.lookIn.hashes || f.lookIn.authors)) &&
+  f.authors.length === 0 &&
+  f.since == null &&
+  f.until == null &&
+  f.paths.length === 0 &&
+  f.merges === 'all';
+
 export type Filtered = { ids: string[]; end: FilterEnd } | { error: string };
 
 /** What `gitFilter` answers for commits that are newest first. */

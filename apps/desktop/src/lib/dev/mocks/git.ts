@@ -44,7 +44,7 @@ import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
-import { changesOf, filterCommits } from './gitFind';
+import { changesOf, filterCommits, keepsAll } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
@@ -1913,7 +1913,7 @@ class MockGit {
           days,
         );
         if ('error' in found) return refused('invalid', found.error);
-        if (found.ids.length > 0) channel.onmessage({ ids: found.ids });
+        if (found.ids.length > 0 && !keepsAll(filter)) channel.onmessage({ ids: found.ids });
         return ok(found.end);
       },
       gitSearchChanges: async (id, tips, filter, query, channel) => {
@@ -2229,6 +2229,8 @@ export const git: MockArea = {
     'git-slow': 'operations take a second and a half, as over a slow network, and go well',
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
+    'git-filter-slow': 'Find’s filter of the commits does not answer',
+    'git-search-slow': 'the look into the changes stops a third of the way and stays there',
     'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
     'git-big': '20 000 commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',

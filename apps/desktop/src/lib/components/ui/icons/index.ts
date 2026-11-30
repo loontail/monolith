@@ -165,6 +165,7 @@ export { default as MessageSquarePlus } from '@lucide/svelte/icons/message-squar
 export { default as MessageSquareText } from '@lucide/svelte/icons/message-square-text';
 export { default as Mic } from '@lucide/svelte/icons/mic';
 export { default as Minimize } from '@lucide/svelte/icons/minimize';
+export { default as Minimize2 } from '@lucide/svelte/icons/minimize-2';
 export { default as Minus } from '@lucide/svelte/icons/minus';
 export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Package } from '@lucide/svelte/icons/package';

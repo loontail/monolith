@@ -1,7 +1,9 @@
 // Solo and Hide of branches in the graph. Nothing moves and nothing is read again: in Solo what the
 // picked branches do not reach is drawn faint, in Hide what only the hidden branches reach. A
 // branch is named as its row of the refs is (`local main`, `remote origin/main`); a local branch
-// brings its upstream along where that stands at another commit (one pill, two tips). Pure.
+// brings its upstream along where that stands at another commit (one pill, two tips). The faint
+// rows' lines are found the same way for Find (`faintOf`), whose filter starts where the focus
+// says (`scopeOf`). Pure.
 
 import type { LocalRef, Tip } from './api';
 import type { CellRow, Piece } from './graph/layout';
@@ -141,13 +143,35 @@ export function dimmedOf(
     faint = (id) => gone.has(id) && !kept.has(id);
     work = head !== null && faint(head);
   }
+  const base = (c: FocusRows['commits'][number]) => (c.stash ? c.parents[0] : c.id);
+  const off = faintOf(
+    rows,
+    (c) => {
+      const at = base(c);
+      return at === undefined ? true : faint(at);
+    },
+    work,
+    head,
+  );
+  return { names: [...picked.keys()], rows: off.rows, work, pieces: off.pieces };
+}
+
+/**
+ * The rows `faint` says are faint (by their commit), and the pieces of the lines from them; `work`:
+ * the row of the uncommitted changes is faint, `head` the commit its line goes to.
+ */
+export function faintOf(
+  rows: FocusRows,
+  faint: (commit: FocusRows['commits'][number]) => boolean,
+  work: boolean,
+  head: string | null,
+): { rows: Set<string>; pieces: Set<Piece> } {
   const dim = new Set<string>();
   const pieces = new Set<Piece>();
   /** Whether the line in each lane comes from a faint commit: lane 0 from the changes to HEAD. */
   let lanes: boolean[] = head === null ? [] : [work];
   rows.commits.forEach((commit, i) => {
-    const base = commit.stash ? commit.parents[0] : commit.id;
-    const off = base === undefined ? true : faint(base);
+    const off = faint(commit);
     if (off) dim.add(commit.id);
     const next: boolean[] = [];
     for (const piece of rows.cells[i]?.pieces ?? []) {
@@ -158,5 +182,27 @@ export function dimmedOf(
     }
     lanes = next;
   });
-  return { names: [...picked.keys()], rows: dim, work, pieces };
+  return { rows: dim, pieces };
+}
+
+/**
+ * The commits a filter of Find starts from under a focus: those of the branches in Solo, or every
+ * name's but the hidden ones' (HEAD's too, unless it is one of them); all names' without one.
+ */
+export function scopeOf(
+  focus: Focus | null,
+  tips: readonly Tip[],
+  locals: readonly LocalRef[],
+  head: string | null,
+): string[] {
+  const all = () => [...new Set(tips.map((t) => t.oid))];
+  if (!focus) return all();
+  const picked = tipsOf(focus.names, tips, locals);
+  if (picked.size === 0) return all();
+  const seeds = [...new Set([...picked.values()].flat())];
+  if (focus.mode === 'solo') return seeds;
+  const hidden = new Set(focus.names.flatMap((n) => keysOf(n, locals)));
+  const others = tips.filter((t) => !hidden.has(keyOfTip(t) ?? '')).map((t) => t.oid);
+  const headHidden = head !== null && seeds.includes(head);
+  return [...new Set(headHidden || head === null ? others : [...others, head])];
 }

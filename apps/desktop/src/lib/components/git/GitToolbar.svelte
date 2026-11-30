@@ -1,15 +1,18 @@
 <script lang="ts">
   // The Git tab's toolbar: Repository and Branch over the refs, the
-  // tools centred over the graph, nothing over the commit column; as wide as the tab gives them.
+  // tools centred over the graph, Find last (Filtered, with how many kinds of condition, while it
+  // filters), nothing over the commit column; as wide as the tab gives them.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
     Branch,
     ChevronDown,
+    ListFilter,
     Pop,
     Redo2,
     RotateCw,
+    Search,
     Stash,
     Undo2,
   } from '$lib/components/ui/icons';
@@ -19,6 +22,7 @@
   import type { OpClass, RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
+  import { kindsOf } from '$lib/git/find';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import BranchMenu from './BranchMenu.svelte';
@@ -116,6 +120,20 @@
     else if (tool === 'publish') repo.publish();
     else if (tool === 'stash') repo.stash();
     else void repo.pop();
+  }
+
+  /** Kinds of condition Find filters by, the branches' focus and a look into the changes among them. */
+  let filtered = $derived(
+    repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) + (repo.find.search ? 1 : 0) : 0,
+  );
+
+  function toggleFind() {
+    if (!repo) return;
+    if (repo.find.shown === 'open') repo.find.fold();
+    else {
+      repo.centre = null;
+      repo.find.open();
+    }
   }
 
   function cancelOf(run: RunningOp | null): (() => void) | undefined {
@@ -251,6 +269,17 @@
           />
         {/if}
       {/each}
+      <Divider vertical />
+      <ToolButton
+        id="find"
+        icon={filtered > 0 ? ListFilter : Search}
+        label={t(filtered > 0 ? 'git.find.filtered' : 'git.find.tool')}
+        tip={t('git.find.toolTip')}
+        keys={['Ctrl', 'F']}
+        on={repo.find.shown === 'open'}
+        badge={filtered}
+        onclick={toggleFind}
+      />
     </div>
   {/if}
   <div class="w-(--git-column,364px) shrink-0 @max-[860px]/content:hidden"></div>

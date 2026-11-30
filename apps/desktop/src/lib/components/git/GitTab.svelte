@@ -2,6 +2,7 @@
   // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
+  // Find floats over them (Ctrl+F; Ctrl+Shift+F in the changes; F3 to the next commit it keeps).
   import { tick, untrack } from 'svelte';
   import { ResizeHandle } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -12,6 +13,7 @@
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
   import CommitColumn from './CommitColumn.svelte';
+  import FindFloat from './find/FindFloat.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
   import GraphView from './GraphView.svelte';
@@ -48,7 +50,6 @@
   });
 
   let root = $state<HTMLElement>();
-  let graph = $state<ReturnType<typeof GraphView>>();
   let widths = $derived(
     gitColumns(layout.contentWidth, {
       refs: layout.paneWidth('gitRefs'),
@@ -88,11 +89,12 @@
     all[here < 0 ? 0 : (here + step + all.length) % all.length]?.focus();
   }
 
-  async function find() {
+  /** Find opens, its text field with the focus; `changes`: the text is looked for in the changes. */
+  function find(changes: boolean) {
     if (!repo) return;
     repo.centre = null;
-    await tick();
-    graph?.find();
+    if (changes) repo.find.set({ changes: true });
+    repo.find.open();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -103,7 +105,9 @@
     else if (event.key === 'F5' && plain) {
       void repo.refresh(true);
       void git.rescan(projectId);
-    } else if (ctrl && !event.shiftKey && event.code === 'KeyF') void find();
+    } else if (ctrl && event.code === 'KeyF') find(event.shiftKey);
+    else if (event.key === 'F3' && !event.ctrlKey && !event.altKey && !event.metaKey)
+      repo.find.step(event.shiftKey ? -1 : 1);
     else if (inField(event)) return;
     else if (event.key === 'Escape') {
       if (!repo.back()) return;
@@ -138,7 +142,7 @@
 >
   {#if repo}
     <GitToolbar {projectId} {repo} />
-    <div class="flex min-h-0 flex-1 @max-[560px]/content:flex-col">
+    <div class="relative flex min-h-0 flex-1 @max-[560px]/content:flex-col">
       <RefsColumn {projectId} {repo} />
       <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
         <ResizeHandle
@@ -160,7 +164,7 @@
         {#if repo.centre}
           <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
         {:else}
-          <GraphView bind:this={graph} {projectId} {repo} {visible} />
+          <GraphView {projectId} {repo} {visible} />
         {/if}
         <OpStatus {projectId} {repo} look="card" />
       </div>
@@ -181,6 +185,7 @@
         />
       </div>
       <CommitColumn {projectId} {repo} />
+      <FindFloat {projectId} {repo} />
     </div>
     {#if request}
       {@const asked = request}

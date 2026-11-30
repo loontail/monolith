@@ -32,6 +32,7 @@ import {
 } from './api';
 import { groupsOf, withMoves, type Move } from './changes';
 import { errorOf, isStale } from './errors';
+import { FindState } from './find.svelte';
 import { GraphStore } from './graph/store.svelte';
 import {
   classOf,
@@ -118,6 +119,8 @@ export interface RepoDeps {
 export class RepoState implements OpTarget {
   readonly id: string;
   readonly graph: GraphStore;
+  /** What the graph is filtered by, and the Find window. */
+  readonly find: FindState;
   view = $state.raw<RepoView>() as RepoView;
   detail = $state.raw<RepoDetail | null>(null);
   loading = $state(false);
@@ -132,8 +135,6 @@ export class RepoState implements OpTarget {
   centre = $state.raw<Centre | null>(null);
   /** The commit the graph is asked to go to. */
   reveal = $state.raw<{ readonly id: string } | null>(null);
-  /** The branches in Solo, or hidden: the graph draws the rest, or them, faint. */
-  focus = $state.raw<Focus | null>(null);
   running = $state.raw<readonly RunningOp[]>([]);
   failure = $state.raw<{ readonly failure: GitFailure; readonly op: GitOp } | null>(null);
   note = $state.raw<OpNote | null>(null);
@@ -202,11 +203,21 @@ export class RepoState implements OpTarget {
       now: deps.now ?? Date.now,
     };
     this.graph = new GraphStore(view.id, { api: this.#deps.api, channel: gitChannel });
+    this.find = new FindState(view.id, view.key, { api: this.#deps.api, storage: this.#deps.storage });
     this.#draft = this.#deps.storage.draft(view.key);
     this.#pushes = this.#deps.storage.pushes(view.key);
   }
 
   // ---- What the views show ----
+
+  /** The branches in Solo, or hidden: the graph draws the rest, or them, faint. Kept with Find. */
+  get focus(): Focus | null {
+    return this.find.focus;
+  }
+
+  set focus(next: Focus | null) {
+    this.find.focus = next;
+  }
 
   /** The changed files, with what is on its way already there. */
   readonly files = $derived.by(() => withMoves(this.detail?.files ?? [], this.#moves));
@@ -904,6 +915,7 @@ export class RepoState implements OpTarget {
   /** The checkout is not listed any more. */
   stop(): void {
     this.graph.stop();
+    this.find.stop();
     if (this.#lost !== null) clearInterval(this.#lost);
     this.#lost = null;
     this.#told(null);
@@ -915,6 +927,7 @@ export class RepoState implements OpTarget {
     const { key } = this.view;
     this.view = view;
     if (key === view.key) return;
+    this.find.rekey(view.key);
     this.#draft = this.#deps.storage.draft(view.key);
     this.#pushes = this.#deps.storage.pushes(view.key);
   }

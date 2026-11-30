@@ -620,12 +620,71 @@ export const scenes = {
     await pause(page, 400);
     same('the old side put back', await old(), half);
   }),
+  // Find over the refs: Kim's commits of the last 7 days lit, the rest faint; Enter goes to the
+  // next of them.
   'git-find': tab('', async (page) => {
-    await row(page, 2).click();
+    await settled(page);
+    await row(page, 0).click();
     await press(page, 'Control+KeyF');
-    await page.keyboard.type('merge');
-    await press(page, 'Enter', 'Enter');
+    const window = page.locator('[data-find-window]');
+    await window.waitFor();
+    await window.locator('[data-find-author="k.kim@work.example"] [role="checkbox"]').click();
+    await window.getByRole('radio', { name: '7 days' }).click();
+    await pause(page, 600);
+    same('lit', await page.locator('[data-git-row]:not([data-git-faint])').count(), 5);
+    same('the count', await window.locator('[data-find-count]').textContent(), '5 of 17');
+    await window.locator('[data-find-text]').click();
+    await press(page, 'Enter');
+    same(
+      'the next of them',
+      await page.locator('[aria-selected="true"] [data-git-subject]').textContent(),
+      'Stage by hunk in the Git panel',
+    );
+    same('the toolbar', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
+  }),
+  // A word in the messages: the commits that have it, the word marked under it.
+  'git-find-text': tab('', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+KeyF');
+    await page.keyboard.type('resize');
+    await pause(page, 700);
+    same('marked', await page.locator('[data-git-subject] mark').count(), 2);
+    same('lit', await page.locator('[data-git-row]:not([data-git-faint])').count(), 2);
+  }),
+  // Folded with a filter: a chip in the same place, the toolbar's Find says Filtered.
+  'git-filter': tab('', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+KeyF');
+    await page.keyboard.type('author:kim ');
+    await pause(page, 500);
+    same('taken as an author', await page.locator('[data-find-author] [aria-checked="true"]').count(), 1);
+    await press(page, 'Escape', 'Escape');
+    await page.locator('[data-find-chip]').waitFor();
+    same('the chip', await page.locator('[data-find-chip] [data-find-count]').textContent(), '5 of 17');
+    same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Filtered');
+    same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
+  }),
+  // The look into the changes, held while it runs; then what it found, with its lines.
+  'git-find-changes': tab('git-search-slow', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+Shift+KeyF');
+    await page.keyboard.type('clamp(');
+    await press(page, 'Enter');
+    await page.locator('[data-find-changes-stop]').waitFor();
+    await pause(page, 900);
+  }),
+  'git-find-changes-done': tab('', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+Shift+KeyF');
+    await page.keyboard.type('clamp(');
+    await press(page, 'Enter');
+    await page.locator('[data-find-changes-done]').waitFor({ timeout: 10_000 });
     await pause(page, 300);
+    same('found', await page.locator('[data-find-hit]').count(), 1);
   }),
   'git-narrow': mock(`${TABS},narrow`, (page) => pause(page, 1200)),
   // Without changes the graph starts at HEAD: no row of them, no line from it.
