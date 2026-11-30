@@ -8,8 +8,8 @@
   // Send. The project's Files stands beside it from the start (Changes on its button), so a file
   // opens before anything is written, in a tab of the project's set; nothing starts a chat but Send,
   // which starts it and sends its first message, text, files or both, as the result of that one
-  // click (hard constraint 4). The draft lives in its store and is there again when the tab comes
-  // back.
+  // click (hard constraint 4); the chat's composer then comes down from the card's place
+  // (home/arrival.ts). The draft lives in its store and is there again when the tab comes back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -56,6 +56,7 @@
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import { handOver } from './home/arrival';
   import GlyphField from './home/GlyphField.svelte';
   import { holeAround, type Hole } from './home/glyphs';
   import FirstSteps from './shell/FirstSteps.svelte';
@@ -212,11 +213,20 @@
   );
   let canSend = $derived(why === null && signedIn && home.sendable && !starting);
 
+  /** The page: the card's place is handed over to the chat it starts. */
+  let page = $state<HTMLElement | null>(null);
+
   /** The user's Send: the chat starts, then its first message goes (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
     const id = project.id;
-    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.chatStarted(chat, id)));
+    const at = page;
+    void sessions.start(
+      home.draftRequest(id, profile.id, mode, (chat) => {
+        handOver(chat, at?.querySelector('[data-composer]') ?? null);
+        ui.chatStarted(chat, id);
+      }),
+    );
   }
 
   // ---- The field of signs keeps away from the heading and the card ----
@@ -341,6 +351,7 @@
 {/snippet}
 
 <section
+  bind:this={page}
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col surface-ground"
   aria-labelledby="new-chat-title"
   data-new-chat

@@ -857,6 +857,34 @@ export const scenes = {
     same('it is drawn', first.equals(bare), false);
     await page.emulateMedia({ reducedMotion: null });
   }),
+  // Send: the chat comes in New chat's place; its composer comes down from the card's place to the
+  // foot (a short move) as the conversation fades in.
+  'new-handoff': checked('new-handoff', NEW_CHAT, async (page, { shot }) => {
+    await homeBox(page).click();
+    await page.keyboard.type('Map the session runtime');
+    await page.keyboard.press('Enter');
+    // Looked at in the frame the chat comes in: the move is short.
+    const moving = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const look = () => {
+            if (document.querySelector('[data-new-chat]')) return requestAnimationFrame(look);
+            const moves = document.getAnimations().filter((a) => {
+              const [first] = a.effect?.getKeyframes?.() ?? [];
+              return a.effect?.target?.closest?.('[data-dock]') && String(first?.transform).startsWith('translate');
+            });
+            done(moves.length);
+          };
+          look();
+        }),
+    );
+    await shot('new-handoff-moving');
+    same('the composer comes down', moving, 1);
+    await pause(page, 700);
+    const dock = await page.locator('[data-center-view="chat"]:visible [data-dock]').boundingBox();
+    const view = await page.locator('[data-center-view="chat"]:visible').boundingBox();
+    same('at the foot', Math.round(view.y + view.height - (dock.y + dock.height)), 0);
+  }),
 
   // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
   // every plate whole; Send and Stop stay.
