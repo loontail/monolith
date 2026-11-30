@@ -19,10 +19,13 @@
 //!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
 //!   copied packed); compressed tars are written again whole (the plan says how large); signed
 //!   packages never.
+//! - **Changes inside an archive** (moves, renames, deletes, new folders; `archive_edit.rs` plans
+//!   a batch of them) write it again the same way, its entries copied packed under their new
+//!   names; a move onto files of the same name asks first, folders merge.
 //! - **Passwords**: a 7z's AES and a zip's ZipCrypto or WinZip AES open with the password the
 //!   user typed in the window ([`Workspace::archive_unlock`] checks it first). It is kept in
 //!   memory per archive, never written or logged, until [`Workspace::archive_lock`] (its tab
-//!   closed) or its project goes; previews, extraction and adding use it. Without it an
+//!   closed) or its project goes; previews, extraction, adding and changes use it. Without it an
 //!   encrypted header, an extraction of encrypted entries or an add to an encrypted archive is
 //!   `Encrypted`; an add keeps the archive encrypted with the same password. A new archive can
 //!   get a password ([`Workspace::archive_create`]; zip: AES-256, 7z: AES-256 and its names), and
@@ -53,7 +56,8 @@ use std::time::{Duration, Instant};
 use monolith_archive::{ArchiveError, Kind, Lock, safe_relative, unique_name};
 use monolith_core::RootId;
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped, UndoDone, UndoKind,
+    ArchiveDone, ArchiveEdit, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped,
+    UndoDone, UndoKind,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::{FileVersion, FsErrorCode};
@@ -1117,6 +1121,7 @@ impl Workspace {
         };
         let needed = match password {
             Need::Always => listing.encrypted,
+            Need::SevenZ => listing.encrypted && kind == Kind::SevenZ,
         };
         if needed {
             let Some(secret) = secret.as_ref() else { return Err(FsErrorCode::Encrypted) };
@@ -1130,7 +1135,7 @@ impl Workspace {
         {
             return Err(FsErrorCode::TooLarge);
         }
-        Ok(Rewriting { f, tag, size, secret, listing, kind })
+        Ok(Rewriting { f, name, tag, size, secret, listing, kind })
     }
 
     /// Writes the archive `rel` of root `id` again beside itself (`write` fills the new one from
@@ -1458,6 +1463,88 @@ impl Workspace {
         })
     }
 
+    /// Changes inside an archive: moves, renames, deletes and new folders, in one rewrite (see
+    /// `archive_edit.rs`). With [`Clash::Ask`], a move onto files of the same name brings the plan
+    /// back and nothing is written; with [`Clash::Replace`] those files leave the archive.
+    #[allow(clippy::too_many_arguments)]
+    pub fn archive_edit(
+        &self,
+        id: &RootId,
+        rel: &str,
+        edits: &[ArchiveEdit],
+        clash: Clash,
+        op: u32,
+        stop: &AtomicBool,
+        on: Events<'_>,
+    ) -> FsResult<ArchiveRun> {
+        let (root, _) = self.find(id)?;
+        write::target_parts(&self.rules(), &root, rel)?;
+        if edits.is_empty() {
+            return Err(FsErrorCode::Invalid);
+        }
+        let mut at = self.open_rewrite(id, rel, Need::SevenZ)?;
+        let kind = at.kind;
+        // The stored names, in order.
+        let mut names = Names(Vec::new());
+        let caps = reader::Caps { entries: monolith_archive::write::COPY_ENTRIES, bytes: EXTRACT_STREAM };
+        let (name, secret) = (at.name.clone(), at.secret.clone());
+        let complete = monolith_preview::guarded(|| reader::each(&mut at.f, &name, caps, secret.as_ref(), &mut names))?;
+        if !complete || names.0.len() != at.listing.entries.len() {
+            return Err(FsErrorCode::TooLarge);
+        }
+        let plan = crate::archive_edit::plan(&names.0, edits)?;
+        if plan.changed == 0 && plan.folders.is_empty() {
+            return Err(FsErrorCode::Invalid);
+        }
+        let rewrite = kind.compressed().then_some(at.size);
+        if clash == Clash::Ask && !plan.replaced.is_empty() {
+            return Ok(ArchiveRun::Ask {
+                plan: ArchivePlan {
+                    files: plan.changed,
+                    bytes: 0,
+                    clashes: plan.replaced.iter().take(LISTED).cloned().collect(),
+                    clash_count: plan.replaced.len() as u32,
+                    kept: Vec::new(),
+                    large: Vec::new(),
+                    rewrite,
+                },
+            });
+        }
+        let folders: Vec<Packed> = plan
+            .folders
+            .iter()
+            .map(|f| Packed { name: f.clone(), path: String::new(), size: 0, mtime_ms: None, dir: true })
+            .collect();
+        let (_, undo) = self.rewrite(id, rel, &mut at, op, false, |out, f| {
+            // An entry that stays where it is keeps its name as the writer reads it (a zip's in
+            // its own code page).
+            let mut keep = |i: usize, stored: &str| match (plan.names.get(i), names.0.get(i)) {
+                (Some(Some(new)), Some(was)) if *new == was.name => Some(stored.to_string()),
+                (Some(new), _) => new.clone(),
+                (None, _) => None,
+            };
+            let old = Old { file: f, secret: secret.as_ref(), recode: false, keep: &mut keep };
+            self.pack(kind, out, None, id, &folders, Some(old), stop, on)
+        })?;
+        drop(at);
+        self.forget_entries(id, rel);
+        tracing::debug!(root = %root.id, changed = plan.changed, "an archive was changed");
+        Ok(ArchiveRun::Done {
+            done: ArchiveDone {
+                op,
+                files: plan.changed.saturating_sub(plan.replaced.len() as u32),
+                replaced: plan.replaced.len() as u32,
+                renamed: 0,
+                skipped: Vec::new(),
+                skipped_count: 0,
+                top: vec![rel.to_string()],
+                bytes: 0,
+                undo,
+                complete: true,
+            },
+        })
+    }
+
     /// The version `rel` has now, as a save names it.
     fn version_now(&self, id: &RootId, rel: &str) -> Option<FileVersion> {
         match self.stat(id, &[rel.to_string()]).ok()?.pop()? {
@@ -1552,16 +1639,34 @@ impl Workspace {
     }
 }
 
+/// Collects every entry's stored name, in order.
+struct Names(Vec<crate::archive_edit::Named>);
+
+impl Visitor for Names {
+    fn wants(&mut self, item: &Item<'_>) -> Want {
+        self.0.push(crate::archive_edit::Named { name: item.name.to_string(), dir: item.kind == ItemKind::Dir });
+        Want::Skip
+    }
+
+    fn take(&mut self, _: &Item<'_>, _: &mut dyn Read) -> monolith_preview::Result<()> {
+        Ok(())
+    }
+}
+
 /// When writing an archive again needs its password.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Need {
     /// Wherever it is encrypted (what is added is encrypted with it; every entry is unpacked).
     Always,
+    /// Only for a 7z: its blocks may be unpacked, its header may need it. A zip's entries are
+    /// moved and left out as they are packed.
+    SevenZ,
 }
 
 /// An archive opened to be written again ([`Workspace::open_rewrite`]).
 struct Rewriting {
     f: File,
+    name: String,
     /// The version that was read.
     tag: String,
     size: u64,

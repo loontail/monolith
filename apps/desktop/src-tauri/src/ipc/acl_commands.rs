@@ -226,6 +226,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "archive_add",
     "archive_create",
     "archive_password",
+    "archive_edit",
     "archive_unlock",
     "archive_lock",
     "archive_stop",

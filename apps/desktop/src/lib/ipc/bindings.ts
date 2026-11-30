@@ -985,6 +985,13 @@ export const commands = {
 	 */
 	archivePassword: (root: RootId, path: string, password: string | null, names: boolean, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_password", { root, path, password, names, events }, options)),
 	/**
+	 *  Changes inside the archive `path`, the user's own (a drag in its tree, Rename, Delete, New
+	 *  Folder), written in one rewrite. With `clash` = `ask`, a move onto files of the same name brings
+	 *  the plan back (with the archive's size when it is written again whole) and nothing is written;
+	 *  with `replace` those files leave the archive. Folders merge.
+	 */
+	archiveEdit: (root: RootId, path: string, edits: ArchiveEdit[], clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_edit", { root, path, edits, clash, events }, options)),
+	/**
 	 *  The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES, a
 	 *  zip's ZipCrypto or WinZip AES):
 	 *  checked against the archive, and when right kept in memory for it until `archive_lock` (its
@@ -1700,6 +1707,21 @@ export type ArchiveDone = {
 	/**  The archive's end was reached (not a cap, not a broken archive). */
 	complete: boolean,
 };
+
+/**
+ *  One change inside an archive, the user's own (a drag in its tree, Rename, Delete, New Folder).
+ *  Paths are as the listing shows them, a folder's without its `/`; "" is the archive's top.
+ */
+export type ArchiveEdit = 
+/**
+ *  Entries and folders into the folder `into`. A folder merges with one of its name there;
+ *  a file takes the place of one of its name (after a yes).
+ */
+{ kind: "move"; paths: string[]; into: string } | 
+/**  An entry or a folder gets the name `name` in its folder. */
+{ kind: "rename"; path: string; name: string } | 
+/**  Entries and folders (with all they hold) leave the archive. */
+{ kind: "delete"; paths: string[] } | { kind: "newFolder"; path: string };
 
 export type ArchiveEntry = ArchiveEntry_Serialize | ArchiveEntry_Deserialize;
 

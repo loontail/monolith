@@ -1,10 +1,11 @@
 //! The archive commands: extracting entries into a project folder, adding files to an
-//! archive, compressing files into a new one (with a password, for a zip or a 7z), setting,
-//! changing or removing an archive's password, Stop and Undo. Each runs only from the user's own
-//! action in the window (a drop, a menu item, a button) and through `monolith-workspace`, whose
-//! write path refuses protected and view-only names, never follows a link, asks before it
-//! replaces (`Clash::Ask` brings the plan back) and sends a replaced file to the Recycle Bin.
-//! Progress goes over the call's channel; its first event names the operation for Stop. An encrypted archive's password (a 7z's, a zip's), typed in
+//! archive, compressing files into a new one (with a password, for a zip or a 7z), changes inside
+//! an archive (moves, renames, deletes, new folders), setting, changing or removing its password,
+//! Stop and Undo. Each runs only from the user's own action in the window (a drop, a menu item, a
+//! button) and through `monolith-workspace`, whose write path refuses protected and view-only
+//! names, never follows a link, asks before it replaces (`Clash::Ask` brings the plan back) and
+//! sends a replaced file to the Recycle Bin. Progress goes over the call's channel; its first event
+//! names the operation for Stop. An encrypted archive's password (a 7z's, a zip's), typed in
 //! Monolith's own dialog, is checked and kept in the core's memory until the archive's tab closes
 //! (`archive_unlock`, `archive_lock`); a new one comes with the call that sets it. Nothing here
 //! writes to a chat (hard constraint 4).
@@ -13,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use monolith_core::RootId;
-use monolith_core::archive::{ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, UndoDone};
+use monolith_core::archive::{ArchiveDone, ArchiveEdit, ArchiveEvent, ArchiveRun, Clash, CreateFormat, UndoDone};
 use monolith_core::workspace::RootInfo;
 use monolith_workspace::Workspace;
 use monolith_workspace::archive::{AddRequest, ExtractRequest, Secret};
@@ -191,6 +192,26 @@ pub async fn archive_password(
     let password = password.map(Secret::new);
     run(&ws, events, move |ws, op, stop, on| {
         ws.archive_password(&root, &path, password, names, op, stop, on).map_err(fs_error)
+    })
+    .await
+}
+
+/// Changes inside the archive `path`, the user's own (a drag in its tree, Rename, Delete, New
+/// Folder), written in one rewrite. With `clash` = `ask`, a move onto files of the same name brings
+/// the plan back (with the archive's size when it is written again whole) and nothing is written;
+/// with `replace` those files leave the archive. Folders merge.
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_edit(
+    ws: Ws<'_>,
+    root: RootId,
+    path: String,
+    edits: Vec<ArchiveEdit>,
+    clash: Clash,
+    events: Channel<ArchiveEvent>,
+) -> Result<ArchiveRun, CommandError> {
+    run(&ws, events, move |ws, op, stop, on| {
+        ws.archive_edit(&root, &path, &edits, clash, op, stop, on).map_err(fs_error)
     })
     .await
 }

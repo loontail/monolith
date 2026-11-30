@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Corpus, SECRET, corpus, write};
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
+    ArchiveDone, ArchiveEdit, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::FsErrorCode;
@@ -604,6 +604,116 @@ fn a_new_archive_gets_a_password_and_an_archive_changes_and_loses_it() {
     let p = secret("x");
     let tgz = c.ws.archive_create(r, &["sub".to_string()], CreateFormat::TarGz, Some((&p, false)), op, &stop, &|_| {});
     assert_eq!(tgz.err(), Some(FsErrorCode::Unsupported));
+    no_temps(&c);
+}
+
+fn edit(c: &Corpus, rel: &str, edits: &[ArchiveEdit], clash: Clash) -> FsResultRun {
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    c.ws.archive_edit(&c.root.id, rel, edits, clash, op, &stop, &|_| {})
+}
+
+fn mv(paths: &[&str], into: &str) -> ArchiveEdit {
+    ArchiveEdit::Move { paths: paths.iter().map(|p| p.to_string()).collect(), into: into.to_string() }
+}
+
+#[test]
+fn entries_move_rename_and_go_inside_an_archive_in_one_rewrite() {
+    let c = corpus();
+    let parts: &[(&str, &[u8])] = &[
+        ("a/", b""),
+        ("a/x/", b""),
+        ("a/x/1.txt", b"one"),
+        ("a/x/2.txt", b"two"),
+        ("b/", b""),
+        ("b/x/", b""),
+        ("b/x/1.txt", b"old"),
+        ("top.txt", b"top"),
+    ];
+    put(&c, "e.zip", &zip(parts));
+    put(&c, "e.7z", &seven(parts));
+    let mut tar = tar::Builder::new(Vec::new());
+    for (name, body) in parts {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(body.len() as u64);
+        h.set_entry_type(if name.ends_with('/') { tar::EntryType::Directory } else { tar::EntryType::Regular });
+        h.set_cksum();
+        tar.append_data(&mut h, name, *body).unwrap();
+    }
+    let tar = tar.into_inner().unwrap();
+    put(&c, "e.tar", &tar);
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(&tar).unwrap();
+    put(&c, "e.tar.gz", &gz.finish().unwrap());
+    for rel in ["e.zip", "e.7z", "e.tar", "e.tar.gz"] {
+        let before = std::fs::read(c.proj.join(rel)).unwrap();
+        let batch = [
+            mv(&["a/x"], "b"),
+            ArchiveEdit::Rename { path: "top.txt".into(), name: "renamed.txt".into() },
+            ArchiveEdit::NewFolder { path: "new".into() },
+            mv(&["renamed.txt"], "new"),
+        ];
+        // The merge replaces b/x/1.txt: asked first.
+        let Ok(ArchiveRun::Ask { plan }) = edit(&c, rel, &batch, Clash::Ask) else { panic!("{rel}") };
+        assert_eq!(plan.clashes, ["b/x/1.txt"], "{rel}");
+        assert_eq!(plan.rewrite.is_some(), rel == "e.tar.gz");
+        assert_eq!(std::fs::read(c.proj.join(rel)).unwrap(), before);
+        let d = done(edit(&c, rel, &batch, Clash::Replace));
+        assert_eq!((d.replaced, d.undo), (1, UndoKind::Full), "{rel}");
+        let files: Vec<(String, Vec<u8>)> = listed(&c, rel).into_iter().filter(|(_, b)| !b.is_empty()).collect();
+        assert_eq!(
+            files,
+            [
+                ("b/x/1.txt".to_string(), b"one".to_vec()),
+                ("b/x/2.txt".to_string(), b"two".to_vec()),
+                ("new/renamed.txt".to_string(), b"top".to_vec()),
+            ],
+            "{rel}"
+        );
+        // The merged folder went; `a` stays, emptied; `new` is there.
+        let folders = |c: &Corpus| -> Vec<String> {
+            let l = c.ws.preview_archive(&c.root.id, rel).unwrap();
+            let mut f: Vec<String> =
+                l.entries.iter().filter(|e| e.is_dir).map(|e| e.path.trim_end_matches('/').to_string()).collect();
+            f.sort();
+            f
+        };
+        assert_eq!(folders(&c), ["a", "b", "b/x", "new"], "{rel}");
+        // Deleted with what it holds.
+        done(edit(&c, rel, &[ArchiveEdit::Delete { paths: vec!["b".into()] }], Clash::Ask));
+        assert_eq!(folders(&c), ["a", "new"], "{rel}");
+        assert_eq!(listed(&c, rel).into_iter().filter(|(_, b)| !b.is_empty()).count(), 1, "{rel}");
+        // Undo of the first change brings the archive back as it was.
+        assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().kept, 1, "{rel}: changed since");
+    }
+    // A taken name is refused; a signed package is never changed.
+    let r = edit(&c, "e.zip", &[ArchiveEdit::Rename { path: "a".into(), name: "new".into() }], Clash::Ask);
+    assert_eq!(r.err(), Some(FsErrorCode::Exists));
+    put(&c, "app.jar", &zip(&[("a.txt", b"x")]));
+    let r = edit(&c, "app.jar", &[ArchiveEdit::Delete { paths: vec!["a.txt".into()] }], Clash::Ask);
+    assert_eq!(r.err(), Some(FsErrorCode::Unsupported));
+    no_temps(&c);
+}
+
+#[test]
+fn an_encrypted_archive_stays_encrypted_when_it_changes() {
+    let c = corpus();
+    let r = &c.root.id;
+    put(&c, "l.zip", &locked_zip(&[("d/", b""), ("d/a.txt", b"alpha\n")], "pw", true));
+    // A zip's entries move without the password, still encrypted.
+    done(edit(&c, "l.zip", &[mv(&["d/a.txt"], "")], Clash::Ask));
+    let got = zip_bodies(&c, "l.zip", Some("pw"));
+    assert!(got.iter().any(|(n, b, e)| n == "a.txt" && b == b"alpha\n" && *e), "{got:?}");
+    // A 7z's need it (its blocks may be packed again), and stay encrypted with it.
+    put(&c, "l.7z", &locked_7z(&[("a.txt", b"alpha\n"), ("b.txt", b"beta\n")], "pw", true));
+    let gone = [ArchiveEdit::Delete { paths: vec!["a.txt".into()] }];
+    assert_eq!(edit(&c, "l.7z", &gone, Clash::Ask).err(), Some(FsErrorCode::Encrypted));
+    assert_eq!(c.ws.archive_unlock(r, "l.7z", "pw".into()), Ok(true));
+    done(edit(&c, "l.7z", &gone, Clash::Ask));
+    c.ws.archive_lock(r, "l.7z");
+    assert_eq!(c.ws.preview_archive(r, "l.7z").err(), Some(FsErrorCode::Encrypted));
+    assert_eq!(c.ws.archive_unlock(r, "l.7z", "pw".into()), Ok(true));
+    assert_eq!(listed(&c, "l.7z"), [("b.txt".to_string(), b"beta\n".to_vec())]);
     no_temps(&c);
 }
 
