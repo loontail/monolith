@@ -115,6 +115,7 @@
         {t('settings.about.name', { version: app.info?.version ?? '' })}
       </div>
       <div class="text-muted" data-about-notice>{t('settings.about.notice')}</div>
+      <div class="text-muted" data-about-marks>{t('settings.about.hostMarks')}</div>
       {#if app.info?.debug}<div class="text-muted">{t('settings.about.development')}</div>{/if}
       <div
         class={['min-w-0 wrap-anywhere', noAnswer === null ? 'text-muted' : 'text-error']}

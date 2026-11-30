@@ -485,6 +485,30 @@ export interface HostBadgeProps extends Root {
   label?: string;
 }
 
+export interface HostLogoProps extends Root {
+  /** The host's kind (`github`, `gitea`, …). */
+  kind: string;
+  /** What the server calls itself: `Forgejo` has its own mark. */
+  flavour?: string | null;
+  size?: 10 | 12 | 14 | 16 | 18;
+  /** Its name where no words beside it say it; else it is not read out. */
+  label?: string;
+}
+
+export interface HostAccountProps extends Root {
+  /** The account's or the owner's name: its first letter where there is no picture. */
+  name: string;
+  /** A `data:` address of its picture. */
+  picture?: string | null;
+  /** The host whose mark stands at its corner; none: no mark. */
+  kind?: string | null;
+  flavour?: string | null;
+  size?: 18 | 22 | 40;
+  /** An organization or a group: a rounded square. */
+  square?: boolean;
+  label?: string;
+}
+
 export interface IconBadgeProps extends Root {
   icon: IconComponent;
   /** What it means, where the words around it do not say it; else it is not read out. */

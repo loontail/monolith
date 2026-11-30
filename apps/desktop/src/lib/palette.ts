@@ -162,6 +162,14 @@ export const LANES: Readonly<Record<Theme, readonly string[]>> = {
   light: ['#0c5fd1', '#8d5901', '#037439', '#8441c7', '#bc2e27', '#01716b'],
 };
 
+/** The marks of Git hosts in their own colours (`--host-*`): GitHub's is the text's. */
+export const HOST_TONES: Readonly<
+  Record<Theme, Readonly<Record<'gitlab' | 'gitea' | 'forgejo' | 'bitbucket', string>>>
+> = {
+  dark: { gitlab: '#fc6d26', gitea: '#609926', forgejo: '#fb923c', bitbucket: '#2684ff' },
+  light: { gitlab: '#e24329', gitea: '#4a7a1a', forgejo: '#c2410c', bitbucket: '#0052cc' },
+};
+
 /** The grounds of ref pills, the same in both themes, under white text. */
 export const REFS = { head: '#2a5ea8', local: '#7a5310', worktree: '#1d6a45', ink: '#ffffff' } as const;
 

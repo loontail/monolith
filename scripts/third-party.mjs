@@ -3,8 +3,8 @@
 // (`cargo metadata`, the Windows target, without build and development dependencies), the npm
 // packages of the UI and the viewer pages with their fonts (`pnpm licenses`), what the viewer pages
 // carry besides (src-viewers/THIRD-PARTY.md and its licence files), the files the UI serves as they
-// are with their licences (apps/desktop/static, the file-type icons), and the bundled console host.
-// A text several packages share stands once.
+// are with their licences (apps/desktop/static, the file-type icons), the credit of the Git hosts'
+// marks the UI draws, and the bundled console host. A text several packages share stands once.
 //
 // Usage: node scripts/third-party.mjs [--out <file>] [--pnpm <path>]
 // It writes apps/desktop/src-tauri/native/THIRD-PARTY.txt, which tauri.bundle.conf.json puts beside
@@ -25,6 +25,16 @@ const SHIPPED = ['monolith-desktop', 'monolith-relay'];
 const TARGET = process.env.TAURI_ENV_TARGET_TRIPLE || 'x86_64-pc-windows-msvc';
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying|copyright|notice|unlicense)(?:[-_.].*)?$/i;
+
+/** The Git hosts' marks the UI draws (apps/desktop/src/lib/components/ui/icons/hosts.ts). */
+export const HOST_MARKS = [
+  'The GitHub, GitLab, Gitea and Bitbucket logos are the shapes of Simple Icons',
+  '(https://github.com/simple-icons/simple-icons), CC0 1.0 Universal: no rights reserved.',
+  "The Forgejo logo is the Forgejo authors' (https://codeberg.org/forgejo/meta), as Simple Icons",
+  'carries it, under Creative Commons Attribution-ShareAlike 4.0 International',
+  '(https://creativecommons.org/licenses/by-sa/4.0/). The marks only name the hosts an integration',
+  'connects to; their owners neither made nor endorse Monolith.',
+].join('\n');
 
 /** The licence files of a folder: their texts, in order of their names. */
 export function licenseTexts(folder) {
@@ -240,7 +250,10 @@ function main(argv) {
         })),
       },
     ],
-    [{ title: 'What the viewer pages carry', text: readFileSync(join(viewers, 'THIRD-PARTY.md'), 'utf8') }],
+    [
+      { title: 'What the viewer pages carry', text: readFileSync(join(viewers, 'THIRD-PARTY.md'), 'utf8') },
+      { title: 'Marks of Git hosts', text: HOST_MARKS },
+    ],
   );
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, text);
