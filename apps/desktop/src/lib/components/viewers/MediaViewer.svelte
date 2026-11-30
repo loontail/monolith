@@ -365,7 +365,12 @@
             {src}
             {loop}
             preload="metadata"
-            class={cn('block max-w-none', !fullscreen && 'rounded-sm', natural.w === 0 && 'invisible')}
+            class={cn(
+              'block max-w-none',
+              !fullscreen && 'rounded-sm',
+              natural.w === 0 && 'invisible',
+              away && 'cursor-none',
+            )}
             style:width={size.w > 0 ? `${size.w}px` : undefined}
             style:height={size.h > 0 ? `${size.h}px` : undefined}
             data-preview-video
@@ -374,6 +379,7 @@
             onprogress={readBuffered}
             onclick={toggle}
             ondblclick={() => void toggleFullscreen()}
+            data-press
             onerror={() => (failed = true)}
           ></video>
         </div>

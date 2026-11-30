@@ -250,13 +250,14 @@
                     {#snippet children({ props: link })}
                       <span
                         {...link}
-                        class="relative min-w-0 cursor-pointer truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
+                        class="relative min-w-0 truncate font-mono text-caption text-muted underline-offset-3 hover:underline"
                         use:fullText
                         onclick={openFile}
                         onauxclick={(e) => {
                           if (e.button === 1) openFile(e);
                         }}
                         data-path-link="step"
+                        data-press
                       >
                         <VisibleText text={words.target} />
                       </span>

@@ -25,6 +25,7 @@
     onclose(e);
   }}
   data-tab-dirty-mark={dirty || undefined}
+  data-press
 >
   {#if dirty}
     <span class="size-[7px] rounded-full bg-current group-hover/tab:hidden"></span>
