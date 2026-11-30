@@ -1,15 +1,18 @@
 // The archive operation the user started (one at a time): extracting entries into a folder,
-// adding files to an archive, compressing files (with a password), an archive's password. It runs
-// in the core; this keeps what the window shows of it: the card in a corner (its progress, Stop,
-// then how it ended, with Undo or Open), the folder it writes into (a spinner in its row), and the
-// question when files of the same name are there (Replace) or an entry needs a yes. An encrypted
-// archive's password is asked for first where the core needs it (archiveLocks). Everything here
-// starts from a user's drop, menu item or button; the questions wait for the user's answer, nothing
-// answers them for them. A new password the user typed passes through here to the core in the call
-// that sets it, and is not kept.
+// adding files to an archive, compressing files (with a password), changes inside an archive
+// (moves, renames, deletes, new folders) and its password. It runs in the core; this keeps what the
+// window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
+// Open), the folder it writes into (a spinner in its row), and the question when files of the same
+// name are there (Replace) or an entry needs a yes. An encrypted archive's password is asked for
+// first where the core needs it (archiveLocks). Changes inside an archive made while one of its
+// rewrites runs wait, and go together in the next one. Everything here starts from a user's drop,
+// menu item, key or button; the questions wait for the user's answer, nothing answers them for them.
+// A new password the user typed passes through here to the core in the call that sets it, and is
+// not kept.
 
 import type {
   ArchiveDone,
+  ArchiveEdit,
   ArchiveEvent,
   ArchivePlan_Serialize,
   CreateFormat,
@@ -25,7 +28,7 @@ import { files } from './files';
 export type Place = { kind: 'files'; base: string } | { kind: 'archive'; key: string };
 
 /** `lock`, `relock`, `unlock`: an archive's password set, changed, removed. */
-export type What = 'extract' | 'add' | 'create' | 'lock' | 'relock' | 'unlock';
+export type What = 'extract' | 'add' | 'create' | 'edit' | 'lock' | 'relock' | 'unlock';
 
 export type Card =
   | {
@@ -76,6 +79,9 @@ export class ArchiveOps {
   /** The archive's password is being asked for. */
   #locked = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** The archive (its key) whose changes are being written, and those that wait for the next write. */
+  #editing: string | null = null;
+  #waiting: ArchiveEdit[] = [];
 
   get running(): boolean {
     return this.card?.kind === 'running' || this.question !== null || this.#locked;
@@ -256,6 +262,47 @@ export class ArchiveOps {
       const size = r?.status === 'ok' ? (r.data[0]?.stat?.size ?? null) : null;
       if (this.card?.kind === 'done' && this.card.done === done)
         this.#show({ ...this.card, target: made.slice(made.lastIndexOf('/') + 1), size });
+    }
+    return done;
+  }
+
+  /**
+   * Changes inside an archive (its tree's drag, Rename, Delete, New folder), in one rewrite. While
+   * one of the same archive's rewrites runs they wait and go together in the next; while another
+   * operation runs, they are refused (false: the caller says so). A move onto files of the same name
+   * asks first. Null where it did not end done (also when it waits).
+   */
+  async edit(o: {
+    archive: Archive;
+    edits: readonly ArchiveEdit[];
+    /** The archive's name, as its card names it. */
+    target: string;
+  }): Promise<ArchiveDone | null | false> {
+    const key = archiveKey(o.archive.root, o.archive.path);
+    if (this.running) {
+      if (this.#editing !== key) return false;
+      this.#waiting.push(...o.edits);
+      return null;
+    }
+    const place: Place = { kind: 'archive', key };
+    let edits = [...o.edits];
+    let done: ArchiveDone | null = null;
+    while (edits.length > 0) {
+      this.#editing = key;
+      const batch = edits;
+      try {
+        done = await this.#run('edit', o.target, place, '', null, o.archive, (a) => ({
+          kind: 'edit',
+          root: o.archive.root.id,
+          path: o.archive.path,
+          edits: batch,
+          clash: a ? 'replace' : 'ask',
+        }));
+      } finally {
+        this.#editing = null;
+      }
+      edits = done ? this.#waiting : [];
+      this.#waiting = [];
     }
     return done;
   }

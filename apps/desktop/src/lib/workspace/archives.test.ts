@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ArchiveEntry } from '$lib/ipc/bindings';
 import {
+  afterEdits,
   archiveCounts,
   archiveStem,
+  canMoveWithin,
   commonFolder,
   dragPick,
   formatLabel,
@@ -10,6 +12,7 @@ import {
   namesWords,
   newest,
   readmeOf,
+  topmostIn,
   writable,
 } from './archives';
 import { archiveTree } from './previewData';
@@ -103,5 +106,25 @@ describe('archives', () => {
       false,
     ]);
     expect(newest([entry(0, 'a'), entry(5, 'b')])).toBe(1_700_000_000_005);
+  });
+
+  it('tells where entries may move inside their archive, and where a path is after changes', () => {
+    expect(canMoveWithin(['src/a.rs'], 'docs')).toBe(true);
+    expect(canMoveWithin(['src'], 'src')).toBe(false);
+    expect(canMoveWithin(['src'], 'src/lib')).toBe(false);
+    expect(canMoveWithin(['src/a.rs'], 'src')).toBe(false);
+    // Names compare exactly, as archives store them.
+    expect(canMoveWithin(['src/a.rs'], 'SRC')).toBe(true);
+    expect(canMoveWithin([], 'docs')).toBe(false);
+    expect(topmostIn(['a/b', 'a', 'c', 'a/b/c', 'c'])).toEqual(['a', 'c']);
+    const edits = [
+      { kind: 'rename' as const, path: 'src', name: 'lib' },
+      { kind: 'move' as const, paths: ['lib/x'], into: 'docs' },
+      { kind: 'delete' as const, paths: ['old'] },
+    ];
+    expect(afterEdits('src/x/y.rs', edits)).toBe('docs/x/y.rs');
+    expect(afterEdits('src/a.rs', edits)).toBe('lib/a.rs');
+    expect(afterEdits('old/keep.txt', edits)).toBeNull();
+    expect(afterEdits('other', edits)).toBe('other');
   });
 });

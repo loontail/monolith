@@ -1,8 +1,9 @@
 <script lang="ts">
   // The question an archive operation asks before it writes: "Replace N files?" (ReplaceFilesDialog)
-  // where files of the same name are there (extracting: the old files go to the Recycle Bin; adding:
-  // the old entries are left out of the archive), and the files that stay as they are (unsaved
-  // edits, protected). Folders merge. With it, the entries that unpack to far more than they take up
+  // where files of the same name are there (extracting: the old files go to the Recycle Bin; adding,
+  // or moving entries inside an archive: the old entries are left out of it), and the files that
+  // stay as they are (unsaved edits, protected). Folders merge. With it, the entries that unpack to
+  // far more than they take up
   // (they come only when ticked) and, for a compressed archive, that all of it is written again;
   // where no name is taken those are the whole question. Only the user's click answers; Escape or
   // Cancel writes nothing.
@@ -19,7 +20,7 @@
   let large = $state(false);
   let plan = $derived(question.plan);
   let taken = $derived(plan.clashCount);
-  let inArchive = $derived(question.what === 'add');
+  let inArchive = $derived(question.what === 'add' || question.what === 'edit');
 
   /** A path as shown below the folder the files go into. */
   const below = (path: string): string => {

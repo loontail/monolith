@@ -11,18 +11,25 @@
   // for a zip or a 7z Set, Change or Remove password (the archive written again, in Monolith's own
   // dialogs: a new password typed twice, a removal confirmed). Entries dragged onto a folder of the
   // Files panel are extracted there; files dragged from the Files panel onto a folder of this tree
-  // are added to the archive (zip and tar; a compressed tar is written again whole). Nothing is
-  // extracted or written except by the user's own gesture. A new version on disk is listed again
-  // with the same folders open. An encrypted 7z or zip asks for its password in Monolith's own dialog
-  // (a 7z's header when the archive opens, entries when one is opened); the core keeps it in memory
-  // while the tab is open, and the tree shows its entries then.
-  import { type Snippet, untrack } from 'svelte';
+  // are added to the archive (zip and tar; a compressed tar is written again whole).
+  //
+  // An archive that takes files also changes inside: its entries and folders move by a drag within
+  // the tree (the folder a drop goes into ringed, the tree scrolling at its edges, Esc ends it; a
+  // folder merges with one of its name, files of the same name are asked about), and Rename (F2,
+  // in place), Delete (Del, after a question) and New folder are in the rows' menu. Each change
+  // writes the archive again once (changes made meanwhile go together in the next write), with
+  // Undo; an encrypted archive stays encrypted with its password. Nothing is extracted or written
+  // except by the user's own gesture. A new version on disk is listed again with the same folders
+  // open. An encrypted 7z or zip asks for its password in Monolith's own dialog (a 7z's header when
+  // the archive opens, entries when one is opened); the core keeps it in memory while the tab is
+  // open, and the tree shows its entries then.
+  import { type Snippet, tick, untrack } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
-  import { visibleText } from '$lib/cards/visibleText';
   import {
     Button,
     ConfirmDialog,
+    ContextMenu,
     CopyButton,
     EmptyState,
     IconButton,
@@ -32,18 +39,41 @@
     Tag,
     TreeRow,
   } from '$lib/components/ui';
+  import { visibleText } from '$lib/cards/visibleText';
   import { ChevronDown, ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
-  import type { ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
+  import type { ArchiveEdit, ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { notices } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
   import { archiveLocks } from '$lib/workspace/archiveLocks.svelte';
   import { archiveKey, archiveOps, shownAt } from '$lib/workspace/archiveOps.svelte';
-  import { dragPick, formatLabel, writable } from '$lib/workspace/archives';
+  import {
+    afterEdits,
+    canMoveWithin,
+    dragPick,
+    formatLabel,
+    topmostIn,
+    writable,
+  } from '$lib/workspace/archives';
+  import { copyText } from '$lib/workspace/external';
   import { filesPanel, trees } from '$lib/workspace/filesPanel.svelte';
-  import { archiveRows, archiveTree, noteKey, type ArchiveRow } from '$lib/workspace/previewData';
+  import {
+    archiveRows,
+    archiveTree,
+    noteKey,
+    type ArchiveNode,
+    type ArchiveRow,
+  } from '$lib/workspace/previewData';
+  import { nameProblem } from '$lib/workspace/tree';
   import ArchiveCard from '../files/ArchiveCard.svelte';
   import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
+  import ArchiveTreeMenu, {
+    type ArchiveMenuActions,
+    type ArchiveMenuTarget,
+  } from '../files/ArchiveTreeMenu.svelte';
+  import DragLabel from '../files/DragLabel.svelte';
+  import NameBox from '../files/NameBox.svelte';
   import NewPasswordDialog from '../files/NewPasswordDialog.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import ArchiveEntryView from './ArchiveEntryView.svelte';
@@ -61,6 +91,13 @@
   const VIEW = 320;
   let most = $derived(across > 0 ? across - VIEW : Infinity);
   const ROW = 28;
+  /** A drag starts this far from its press. */
+  const DRAG_PX = 6;
+  /** The edge band where a drag scrolls the tree, and how long a closed folder waits to open. */
+  const EDGE_PX = 28;
+  const OPEN_MS = 600;
+  /** The row of a new folder's name. */
+  const NEW_ID = '\u0000new';
 
   let listing = $state.raw<ArchiveListing | null>(null);
   let problem = $state<string | null>(null);
@@ -125,11 +162,28 @@
     };
   });
 
+  // ---- Naming in place: a rename, or a new folder ----
+
+  type Naming = { mode: 'rename'; node: ArchiveNode } | { mode: 'newFolder'; parent: string };
+  let naming = $state.raw<Naming | null>(null);
+  let nameValue = $state('');
+  let nameError = $state<string | null>(null);
+
   let tree = $derived(archiveTree(listing?.entries ?? []));
-  let rows = $derived(archiveRows(tree, open, filter));
+  let shownRows = $derived(archiveRows(tree, open, filter));
+  /** The rows, with a new folder's name box at the top of its folder. */
+  let rows = $derived.by((): ArchiveRow[] => {
+    const n = naming;
+    if (n?.mode !== 'newFolder') return shownRows;
+    const at =
+      n.parent === '' ? 0 : shownRows.findIndex((r) => !r.node.entry && r.node.path === n.parent) + 1;
+    const depth = at === 0 ? 0 : (shownRows[at - 1]?.depth ?? -1) + 1;
+    const node: ArchiveNode = { id: NEW_ID, path: n.parent, name: '', entry: null, children: [] };
+    return [...shownRows.slice(0, at), { node, depth, open: false }, ...shownRows.slice(at)];
+  });
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
   let to = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + 8));
-  let shownRows = $derived(rows.slice(from, to));
+  let windowRows = $derived(rows.slice(from, to));
   /** The column shows entries: it is a tree, and has the keys. */
   let entries = $derived(!!listing && rows.length > 0);
   /** A row's element id: its node's id, which is unique where paths are not. */
@@ -267,6 +321,155 @@
     if (done) showIn(root.path, into, done.top[0]);
   }
 
+  /** Entries and folders of the tree (by their paths) beside the archive. */
+  async function extractPaths(paths: readonly string[]): Promise<void> {
+    const l = listing;
+    if (!l) return;
+    const nodes = rows.map((r) => r.node).filter((n) => n.id !== NEW_ID && paths.includes(n.path));
+    if (nodes.length === 0) return;
+    const pick = dragPick(nodes, l.entries);
+    const into = parentOf(target.path);
+    const done = await archiveOps.extract({
+      archive: { root, path: target.path },
+      entries: pick.entries,
+      strip: pick.strip,
+      to: root,
+      into,
+      place,
+      target: into || root.name,
+    });
+    if (done) showIn(root.path, into, done.top[0]);
+  }
+
+  // ---- Changes inside the archive ----
+
+  /** Writes changes into the archive; folders open before stay open where they went. */
+  async function change(edits: ArchiveEdit[]): Promise<void> {
+    const done = await archiveOps.edit({ archive: { root, path: target.path }, edits, target: name });
+    if (done === false) {
+      notices.push('info', t('files.archive.busy'));
+      return;
+    }
+    if (!done) return;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
+    const next = new Set<string>();
+    for (const p of open) {
+      const at = afterEdits(p, edits);
+      if (at !== null) next.add(at);
+    }
+    for (const e of edits) if (e.kind === 'move' && e.into) next.add(e.into);
+    open = next;
+  }
+
+  /** Moves dragged entries and folders into `into` ("" the top). */
+  function moveInto(paths: readonly string[], into: string): void {
+    const moving = topmostIn(paths);
+    if (!canMoveWithin(moving, into)) return;
+    void change([{ kind: 'move', paths: moving, into }]);
+  }
+
+  /** The paths of the rows picked with Ctrl, or the focused one. */
+  function targets(): string[] {
+    if (chosen.size > 0) return topmostIn(rows.filter((r) => chosen.has(r.node.id)).map((r) => r.node.path));
+    const row = rows[focus];
+    return row && row.node.id !== NEW_ID ? [row.node.path] : [];
+  }
+
+  async function startNew(parent: string): Promise<void> {
+    if (!takes) return;
+    if (parent && !open.has(parent)) toggle(parent, true);
+    filter = '';
+    naming = { mode: 'newFolder', parent };
+    nameValue = '';
+    nameError = null;
+    await tick();
+    scrollToNode(NEW_ID);
+  }
+
+  async function startRename(path: string): Promise<void> {
+    const node = rows.find((r) => r.node.id !== NEW_ID && r.node.path === path)?.node;
+    if (!takes || !node) return;
+    naming = { mode: 'rename', node };
+    nameValue = node.name;
+    nameError = null;
+    await tick();
+    scrollToNode(node.id);
+  }
+
+  /** The names in a folder of the tree now. */
+  function namesIn(folder: string): Set<string> {
+    const at = (path: string, node: ArchiveNode): ArchiveNode | null => {
+      if (node.path === path && node.entry === null) return node;
+      for (const child of node.children)
+        if (child.entry === null && (path === child.path || path.startsWith(`${child.path}/`)))
+          return at(path, child);
+      return null;
+    };
+    return new Set((at(folder, tree)?.children ?? []).map((c) => c.name));
+  }
+
+  function commitName(raw: string, leaving: boolean): void {
+    const n = naming;
+    if (!n) return;
+    const value = raw.trim();
+    if (n.mode === 'rename' && value === n.node.name) {
+      naming = null;
+      return;
+    }
+    const wrong = nameProblem(value);
+    if (wrong === 'empty' || (wrong && leaving)) {
+      cancelName();
+      return;
+    }
+    if (wrong) {
+      nameError = t('files.nameInvalid');
+      return;
+    }
+    const folder = n.mode === 'rename' ? parentOf(n.node.path) : n.parent;
+    if (namesIn(folder).has(value)) {
+      if (leaving) cancelName();
+      else nameError = t('files.exists');
+      return;
+    }
+    naming = null;
+    nameError = null;
+    void change(
+      n.mode === 'rename'
+        ? [{ kind: 'rename', path: n.node.path, name: value }]
+        : [{ kind: 'newFolder', path: join(n.parent, value) }],
+    );
+    list?.focus();
+  }
+
+  function cancelName(): void {
+    naming = null;
+    nameError = null;
+    list?.focus();
+  }
+
+  // Delete: a question first.
+  let deleting = $state.raw<string[] | null>(null);
+
+  function askDelete(paths: readonly string[] = targets()): void {
+    if (!takes || paths.length === 0) return;
+    deleting = topmostIn(paths);
+  }
+
+  function confirmDelete(): void {
+    const paths = deleting;
+    deleting = null;
+    if (!paths) return;
+    chosen = new Set();
+    if (picked && paths.some((p) => picked?.path === p || picked?.path.startsWith(`${p}/`))) picked = null;
+    void change([{ kind: 'delete', paths }]);
+  }
+
+  let deleteText = $derived(
+    deleting?.length === 1
+      ? t('preview.archive.deleteText', { what: visibleText(deleting[0]?.split('/').pop() ?? '') })
+      : t('preview.archive.deleteText', { what: t('files.deleteMany', { count: deleting?.length ?? 0 }) }),
+  );
+
   // ---- The password ----
 
   /** Its dialog: a password set or changed, or a removal asked about. */
@@ -296,9 +499,11 @@
     });
   }
 
+  // ---- Rows ----
+
   /** A folder opens or closes; a file is shown. Ctrl adds a row to (or takes it from) a drag. */
   function press(row: ArchiveRow, at: number, event?: MouseEvent): void {
-    if (dragged) return;
+    if (dragged || row.node.id === NEW_ID) return;
     focus = at;
     if (event?.ctrlKey || event?.metaKey) {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
@@ -329,7 +534,18 @@
     open = next;
   }
 
-  /** The tree's keys (Files' tree): up, down, Home, End, Left, Right, Enter, Escape. */
+  function scrollToNode(id: string): void {
+    const at = rows.findIndex((r) => r.node.id === id);
+    if (at < 0 || !list) return;
+    const top = at * ROW;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW > list.scrollTop + height) list.scrollTop = top + ROW - height;
+  }
+
+  /**
+   * The tree's keys (Files' tree): up, down, Home, End, Left, Right, Enter, Escape; where the archive
+   * takes changes F2 renames and Delete deletes.
+   */
   function keys(event: KeyboardEvent): void {
     const row = rows[focus];
     let next = focus;
@@ -363,6 +579,14 @@
         if (!picked) return;
         picked = null;
         break;
+      case 'F2':
+        if (!takes || !row || row.node.id === NEW_ID) return;
+        void startRename(row.node.path);
+        break;
+      case 'Delete':
+        if (!takes) return;
+        askDelete();
+        break;
       default:
         return;
     }
@@ -375,29 +599,74 @@
     }
   }
 
-  // ---- Dragging entries to the Files panel ----
+  // ---- Dragging entries: to the Files panel (extracted), or within the tree (moved) ----
 
-  let pressed: { row: ArchiveRow; x: number; y: number; active: boolean } | null = null;
+  let pressed: { row: ArchiveRow; x: number; y: number; active: boolean; px: number; py: number } | null =
+    null;
   /** A click right after a drag is not a click. */
   let dragged = false;
+  /** A drag within the tree: what moves, the folder under the pointer ("" the top), and whether it may go there. */
+  let inner = $state.raw<{ paths: string[]; over: string | null; can: boolean } | null>(null);
+  let resting: { folder: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let frameId = 0;
+
+  /** Where a move would go now, or null. */
+  let moveTo = $derived(inner?.can ? inner.over : null);
+  const isMoving = (path: string): boolean =>
+    !!inner && inner.paths.some((p) => path === p || path.startsWith(`${p}/`));
+  const insideMove = (path: string): boolean =>
+    moveTo !== null && moveTo !== '' && path.startsWith(`${moveTo}/`);
 
   function onpointerdown(event: PointerEvent, row: ArchiveRow): void {
-    if (event.button !== 0 || !listing) return;
+    if (event.button !== 0 || !listing || naming || row.node.id === NEW_ID) return;
     dragged = false;
-    pressed = { row, x: event.clientX, y: event.clientY, active: false };
+    pressed = {
+      row,
+      x: event.clientX,
+      y: event.clientY,
+      active: false,
+      px: event.clientX,
+      py: event.clientY,
+    };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  /** The folder of this tree under a point ("" its top), or null outside it. */
+  function folderAt(x: number, y: number): string | null {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const zone = el.closest<HTMLElement>('[data-archive-drop]');
+      if (!zone) continue;
+      if (zone.dataset.archiveDrop !== key) return null;
+      const node = el.closest<HTMLElement>('[data-archive-node]');
+      if (!node) return '';
+      const row = rows.find((r) => r.node.id === node.dataset.archiveNode);
+      if (!row || row.node.id === NEW_ID) return '';
+      return row.node.entry ? parentOf(row.node.path) : row.node.path;
+    }
+    return null;
   }
 
   function onpointermove(event: PointerEvent): void {
     const p = pressed;
     if (!p || !listing) return;
-    if (!p.active && Math.hypot(event.clientX - p.x, event.clientY - p.y) < 6) return;
+    if (!p.active && Math.hypot(event.clientX - p.x, event.clientY - p.y) < DRAG_PX) return;
+    if (!p.active) window.addEventListener('keydown', ondragkey, true);
     p.active = true;
     dragged = true;
+    p.px = event.clientX;
+    p.py = event.clientY;
+    aim(p);
+    edgeScroll();
+  }
+
+  /** What is under the pointer: the Files panel (an extraction), or a folder of this tree (a move). */
+  function aim(p: NonNullable<typeof pressed>): void {
+    const l = listing;
+    if (!l) return;
     const nodes = chosen.has(p.row.node.id)
       ? rows.filter((r) => chosen.has(r.node.id)).map((r) => r.node)
       : [p.row.node];
-    const pick = dragPick(nodes, listing.entries);
+    const pick = dragPick(nodes, l.entries);
     archiveDrag.move(
       {
         kind: 'archive',
@@ -408,18 +677,124 @@
         strip: pick.strip,
         names: pick.names,
       },
-      event.clientX,
-      event.clientY,
+      p.px,
+      p.py,
     );
+    const over = takes ? folderAt(p.px, p.py) : null;
+    const paths = topmostIn(nodes.map((n) => n.path));
+    const can = over !== null && canMoveWithin(paths, over);
+    inner = over === null ? null : { paths, over, can };
+    archiveDrag.within(can ? over : null, over !== null);
+    // A closed folder it rests on opens.
+    const onFolder = can && over && !open.has(over) ? over : null;
+    if (resting?.folder !== onFolder) {
+      if (resting) clearTimeout(resting.timer);
+      resting = null;
+      if (onFolder !== null) {
+        const folder = onFolder;
+        resting = {
+          folder,
+          timer: setTimeout(() => {
+            if (pressed?.active && resting?.folder === folder) toggle(folder, true);
+          }, OPEN_MS),
+        };
+      }
+    }
   }
+
+  /** The rows scroll a frame at a time while the pointer is near the tree's top or bottom edge. */
+  function edgeScroll(): void {
+    if (frameId) return;
+    const step = () => {
+      frameId = 0;
+      const p = pressed;
+      if (!p?.active || !list || inner === null) return;
+      const box = list.getBoundingClientRect();
+      const up = p.py - box.top;
+      const down = box.bottom - p.py;
+      const speed =
+        up < EDGE_PX
+          ? -Math.min(12, Math.ceil((EDGE_PX - up) / 3))
+          : down < EDGE_PX
+            ? Math.min(12, Math.ceil((EDGE_PX - down) / 3))
+            : 0;
+      const before = list.scrollTop;
+      if (speed !== 0) list.scrollTop += speed;
+      if (list.scrollTop === before) return;
+      aim(p);
+      frameId = requestAnimationFrame(step);
+    };
+    frameId = requestAnimationFrame(step);
+  }
+
+  /** The drag ends with nothing done. */
+  function endDrag(): void {
+    pressed = null;
+    inner = null;
+    if (resting) clearTimeout(resting.timer);
+    resting = null;
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    window.removeEventListener('keydown', ondragkey, true);
+  }
+
+  function ondragkey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !pressed?.active) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (archiveDrag.current?.source.kind === 'archive') archiveDrag.cancel();
+    endDrag();
+  }
+
+  $effect(() => () => endDrag());
 
   function onpointerup(): void {
     const p = pressed;
-    pressed = null;
-    if (p?.active && archiveDrag.current?.source.kind === 'archive') void archiveDrag.drop();
+    const move = inner;
+    endDrag();
+    if (p?.active && move?.can && move.over !== null) {
+      if (archiveDrag.current?.source.kind === 'archive') archiveDrag.cancel();
+      moveInto(move.paths, move.over);
+    } else if (p?.active && archiveDrag.current?.source.kind === 'archive') void archiveDrag.drop();
     else if (archiveDrag.current?.source.kind === 'archive') archiveDrag.cancel();
     setTimeout(() => (dragged = false), 0);
   }
+
+  // ---- The rows' menu ----
+
+  let menuFor = $state.raw<ArchiveMenuTarget | null>(null);
+
+  function oncontextmenu(event: MouseEvent): void {
+    const el = (event.target as Element | null)?.closest<HTMLElement>('[data-archive-node]');
+    const at = el ? rows.findIndex((r) => r.node.id === el.dataset.archiveNode) : -1;
+    const row = rows[at];
+    if (!row || row.node.id === NEW_ID) {
+      menuFor = { kind: 'empty' };
+      return;
+    }
+    focus = at;
+    if (chosen.size > 1 && chosen.has(row.node.id)) {
+      menuFor = { kind: 'several', paths: targets() };
+      return;
+    }
+    // The row the menu is for shows picked, as in the Files tree.
+    if (!chosen.has(row.node.id)) chosen = new Set([row.node.id]);
+    menuFor = row.node.entry
+      ? { kind: 'file', path: row.node.path }
+      : { kind: 'folder', path: row.node.path };
+  }
+
+  let actions = $derived<ArchiveMenuActions>({
+    extract: (paths) => void extractPaths(paths),
+    copyPath: (path) => void copyText(path),
+    edit: takes
+      ? {
+          newFolder: (parent) => void startNew(parent),
+          rename: (path) => void startRename(path),
+          remove: (paths) => askDelete(paths),
+        }
+      : null,
+  });
 
   function mark(entry: ArchiveEntry): string | null {
     if (entry.unsafePath) return t('preview.archive.unsafe');
@@ -495,6 +870,73 @@
   </span>
 {/snippet}
 
+{#snippet rowView(row: ArchiveRow, at: number)}
+  {@const entry = row.node.entry}
+  {@const link = entry && entry.link !== null && entry.link !== undefined}
+  {@const named = row.node.id === NEW_ID || (naming?.mode === 'rename' && naming.node.id === row.node.id)}
+  {#if named}
+    <TreeRow
+      id={domId(row)}
+      class="absolute inset-x-0"
+      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      depth={row.depth}
+      kind={entry ? 'file' : 'folder'}
+      name={nameValue}
+      onclick={() => {}}
+      data-archive-edit
+    >
+      {#snippet edit()}
+        <NameBox
+          bind:value={nameValue}
+          problem={nameError}
+          oncommit={(n, leaving) => commitName(n, leaving)}
+          oncancel={cancelName}
+          oninput={() => (nameError = null)}
+        />
+      {/snippet}
+    </TreeRow>
+  {:else}
+    <TreeRow
+      id={domId(row)}
+      class="absolute inset-x-0"
+      style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+      depth={row.depth}
+      kind={entry ? 'file' : 'folder'}
+      open={row.open}
+      name={row.node.name}
+      status={entry?.unsafePath ? '!' : null}
+      ignored={!!entry?.encrypted && !entry.previewable}
+      icon={entry?.encrypted ? Lock : link ? Link2 : undefined}
+      selected={(entry !== null && picked?.index === entry.index) ||
+        chosen.has(row.node.id) ||
+        (dropFolder !== null && dropFolder !== '' && !entry && dropFolder === row.node.path) ||
+        (!entry && moveTo !== null && moveTo === row.node.path)}
+      drop={!entry && moveTo !== null && moveTo === row.node.path
+        ? 'target'
+        : isMoving(row.node.path)
+          ? 'moving'
+          : insideMove(row.node.path)
+            ? 'inside'
+            : null}
+      focused={keyed && at === focus}
+      onclick={(e: MouseEvent) => press(row, at, e)}
+      onpointerdown={(e: PointerEvent) => onpointerdown(e, row)}
+      {onpointermove}
+      {onpointerup}
+      onpointercancel={onpointerup}
+      data-archive-entry={row.node.path}
+      data-archive-node={row.node.id}
+      data-archive-folder={entry ? parentOf(row.node.path) : row.node.path}
+    >
+      {#snippet trailing()}
+        {#if link && entry?.link}
+          <span class="max-w-[45%] shrink-0 truncate text-label text-faint">{entry.link}</span>
+        {/if}
+      {/snippet}
+    </TreeRow>
+  {/if}
+{/snippet}
+
 {#if problem === 'encrypted'}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer="locked">
     <CannotShow
@@ -527,69 +969,60 @@
             />
           </div>
         {/if}
-        <!-- A tree, with the keys, while it shows entries; while it says why it has none it is neither
-             (a tree holds its items only). -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
-        <div
-          bind:this={list}
-          bind:clientHeight={height}
-          class="relative min-h-0 flex-1 overflow-auto rounded-sm px-1.5 focus-inset {dropFolder === ''
-            ? 'bg-selected'
-            : ''}"
-          onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-          onkeydown={keys}
-          onfocusin={(e) => (keyed = e.target === list)}
-          onfocusout={() => (keyed = false)}
-          tabindex={entries ? 0 : undefined}
-          role={entries ? 'tree' : undefined}
-          aria-label={entries ? target.path : undefined}
-          aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
-          data-row-ring
-          data-archive-tree
-          data-archive-drop={key}
-          data-archive-writable={takes ? 'yes' : 'no'}
-        >
-          {#if !listing}
-            <LoadingState scale="row" />
-          {:else if rows.length === 0}
-            <EmptyState scale="row" text={t('preview.archive.noMatch')} />
-          {:else}
-            <div class="relative" style:height="{rows.length * ROW + 72}px">
-              {#each shownRows as row, k (row.node.id)}
-                {@const entry = row.node.entry}
-                {@const at = from + k}
-                {@const link = entry && entry.link !== null && entry.link !== undefined}
-                <TreeRow
-                  id={domId(row)}
-                  class="absolute inset-x-0"
-                  style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
-                  depth={row.depth}
-                  kind={entry ? 'file' : 'folder'}
-                  open={row.open}
-                  name={row.node.name}
-                  status={entry?.unsafePath ? '!' : null}
-                  ignored={!!entry?.encrypted && !entry.previewable}
-                  icon={entry?.encrypted ? Lock : link ? Link2 : undefined}
-                  selected={(entry !== null && picked?.index === entry.index) ||
-                    chosen.has(row.node.id) ||
-                    (dropFolder !== null && dropFolder !== '' && !entry && dropFolder === row.node.path)}
-                  focused={keyed && at === focus}
-                  onclick={(e: MouseEvent) => press(row, at, e)}
-                  onpointerdown={(e: PointerEvent) => onpointerdown(e, row)}
-                  {onpointermove}
-                  {onpointerup}
-                  onpointercancel={onpointerup}
-                  data-archive-entry={row.node.path}
-                  data-archive-folder={entry ? parentOf(row.node.path) : row.node.path}
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <ContextMenu.Root>
+            <ContextMenu.Trigger>
+              {#snippet child({ props: menu })}
+                <!-- A tree, with the keys, while it shows entries; while it says why it has none it is
+                     neither (a tree holds its items only). -->
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
+                <div
+                  {...menu}
+                  bind:this={list}
+                  bind:clientHeight={height}
+                  class="relative min-h-0 flex-1 overflow-auto rounded-sm px-1.5 focus-inset {dropFolder ===
+                  ''
+                    ? 'bg-selected'
+                    : ''}"
+                  style:cursor={inner ? (inner.can ? 'grabbing' : 'no-drop') : undefined}
+                  onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+                  onkeydown={keys}
+                  onfocusin={(e) => (keyed = e.target === list)}
+                  onfocusout={() => (keyed = false)}
+                  oncontextmenucapture={oncontextmenu}
+                  tabindex={entries ? 0 : undefined}
+                  role={entries ? 'tree' : undefined}
+                  aria-label={entries ? target.path : undefined}
+                  aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
+                  data-row-ring
+                  data-archive-tree
+                  data-archive-drop={key}
+                  data-archive-writable={takes ? 'yes' : 'no'}
                 >
-                  {#snippet trailing()}
-                    {#if link && entry?.link}
-                      <span class="max-w-[45%] shrink-0 truncate text-label text-faint">{entry.link}</span>
-                    {/if}
-                  {/snippet}
-                </TreeRow>
-              {/each}
-            </div>
+                  {#if !listing}
+                    <LoadingState scale="row" />
+                  {:else if rows.length === 0}
+                    <EmptyState scale="row" text={t('preview.archive.noMatch')} />
+                  {:else}
+                    <div class="relative" style:height="{rows.length * ROW + 72}px">
+                      {#each windowRows as row, k (row.node.id)}
+                        {@render rowView(row, from + k)}
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {/snippet}
+            </ContextMenu.Trigger>
+            {#if listing}
+              <ArchiveTreeMenu target={menuFor} {actions} />
+            {/if}
+          </ContextMenu.Root>
+          {#if moveTo === ''}
+            <div
+              class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-edge ring-inset"
+              aria-hidden="true"
+              data-archive-drop-top
+            ></div>
           {/if}
         </div>
       </div>
@@ -679,6 +1112,19 @@
     <ViewerNote {notes} />
   </div>
 {/if}
+
+{#if inner && archiveDrag.current?.home}
+  <DragLabel drag={archiveDrag.current} />
+{/if}
+
+<ConfirmDialog
+  open={deleting !== null}
+  title={t('preview.archive.deleteTitle')}
+  text={deleteText}
+  confirm={{ label: t('preview.archive.deleteConfirm'), danger: true }}
+  onconfirm={confirmDelete}
+  oncancel={() => (deleting = null)}
+/>
 
 <NewPasswordDialog
   open={locking !== null}

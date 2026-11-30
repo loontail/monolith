@@ -64,11 +64,15 @@ export const documents = area(
     'preview.archive.note.single': 'One compressed file: it can be extracted; nothing is added to it',
     'preview.archive.note.readOnly':
       'Monolith does not write this format: entries can be extracted; nothing is added here',
-    'preview.archive.note.rewrite': 'Adding a file writes the whole archive again',
+    'preview.archive.note.rewrite': 'Adding, moving or deleting a file writes the whole archive again',
     'preview.archive.extractEntry': 'Extract beside the archive',
+    'preview.archive.menu': 'Entry menu',
     'preview.archive.setPassword': 'Set password…',
     'preview.archive.changePassword': 'Change password…',
     'preview.archive.removePassword': 'Remove password…',
+    'preview.archive.deleteTitle': 'Delete from the archive?',
+    'preview.archive.deleteText': '{what} leaves the archive; the archive is written again without it.',
+    'preview.archive.deleteConfirm': 'Delete',
     'preview.archive.copyPath': 'Copy its path in the archive',
     'preview.archive.needsFile': 'This view needs the file on disk. Extract it to open it.',
     'preview.archive.tooLarge':

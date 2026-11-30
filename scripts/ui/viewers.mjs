@@ -66,6 +66,17 @@ const dragEntry = async (page, entry, row) => {
   await pause(page, 200);
 };
 
+/** Presses an entry of the archive's tree and moves it over another row of the same tree (not dropped). */
+const dragWithin = async (page, entry, over) => {
+  const from = await page.locator(`[data-archive-entry="${entry}"]`).boundingBox();
+  const to = await page.locator(`[data-archive-entry="${over}"]`).boundingBox();
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 50, from.y + from.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 10 });
+  await pause(page, 250);
+};
+
 /** The menu beside Extract all in the archive's header. */
 const headMenu = async (page) => {
   await page.locator('[data-file-head-action] button').nth(1).click();
@@ -421,7 +432,10 @@ export const scenes = {
       await headMenu(page);
       await page.locator('[data-archive-lock="set"]').click();
       await newPassword(page, 'correct horse', 'correct hors');
-      await page.locator('[data-new-password]').getByText('The two passwords differ.').waitFor({ timeout: 5000 });
+      await page
+        .locator('[data-new-password]')
+        .getByText('The two passwords differ.')
+        .waitFor({ timeout: 5000 });
       await page.locator('[data-new-password-names]').waitFor({ timeout: 5000 });
     }),
   ),
@@ -435,6 +449,74 @@ export const scenes = {
       await pause(page, 400);
       await headMenu(page);
       await page.locator('[data-archive-lock="remove"]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  // Inside an archive that takes files: the rows' menu, Rename in place (F2), a new folder, a drag
+  // that moves (the folder ringed, "Move into …"), Replace N files? where names are taken, and
+  // Delete asks first.
+  ...both(
+    'viewer-archive-menu',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="src"]').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename' }).waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-rename',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="Cargo.toml"]').click();
+      await page.keyboard.press('F2');
+      await page.locator('[data-archive-edit] input').waitFor({ timeout: 5000 });
+      await page.keyboard.press('End');
+      await page.keyboard.type('.bak');
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-new-folder',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="src"]').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'New folder' }).click();
+      await page.locator('[data-archive-edit] input').waitFor({ timeout: 5000 });
+      await page.keyboard.type('notes');
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-move',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'Cargo.toml', 'src');
+      await page.locator('[data-archive-drag]').getByText('Move into src').waitFor({ timeout: 5000 });
+      await page.locator('[data-archive-entry="src"][data-drop="target"]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-archive-moved',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'Cargo.toml', 'src');
+      await page.mouse.up();
+      await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await page.locator('[data-archive-entry="src/Cargo.toml"]').waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-move-clash',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'README.md', 'docs');
+      await page.mouse.up();
+      await page.locator('[data-clash-dialog] [data-clash-names]').waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-delete',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="Cargo.toml"]').click();
+      await page.keyboard.press('Delete');
+      await page.getByText('Delete from the archive?').waitFor({ timeout: 5000 });
+      await pause(page, 300);
     }),
   ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.

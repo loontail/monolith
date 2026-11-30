@@ -2,6 +2,7 @@
 // folder of the project are extracted there, files of the project dropped on a folder of a
 // writable archive are added to it. The tree the press started in follows the pointer and asks
 // here what lies under it; the drop starts the operation (archiveOps), on the user's own gesture.
+// Entries dragged within their own archive's tree move there: that tree says where (`within`).
 //
 // Drop places are marked in the page: an archive's tree is `data-archive-drop` (its key) with
 // folder rows `data-archive-folder`; a Files tree is `data-tree-base` (its folder) with rows
@@ -45,6 +46,9 @@ export interface Drag {
   over: DropTarget | null;
   /** Under the pointer, but refused: why (an archive that takes no entries). */
   refused: ArchiveWrite | null;
+  /** Over its own archive's tree (which shows the label then): the folder a move goes into ("" its top), or null. */
+  inside?: string | null;
+  home?: boolean;
 }
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
@@ -97,6 +101,12 @@ export class ArchiveDrag {
   move(source: DragSource, x: number, y: number): void {
     const { over, refused } = this.placeAt(x, y, source);
     this.current = { source, x, y, over, refused };
+  }
+
+  /** Over its own archive's tree (`home`): the folder a move would go into (null: none). */
+  within(folder: string | null, home: boolean): void {
+    const d = this.current;
+    if (d && (d.inside !== folder || d.home !== home)) this.current = { ...d, inside: folder, home };
   }
 
   /** The drag ended without a drop. */

@@ -3,10 +3,13 @@
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
 // extension, and a database of many tables (`billing`). A 7z named `vault` has an encrypted header
 // and `sealed` encrypted entries, a zip named `secret` encrypted entries; any password but `wrong`
-// opens them. An archive's password set, changed or removed lives on in memory for the run. Placeholders only; nothing here reads a file,
+// opens them. Changes inside an archive (moves, renames, deletes, new folders) and its password set,
+// changed or removed live on in memory for the run. Placeholders only; nothing here reads a file,
 // and no process starts.
 
 import type {
+  ArchiveEdit,
+  ArchiveEntry,
   ArchiveListing,
   DataPage,
   DataTables,
@@ -231,7 +234,7 @@ const entry = (index: number, path: string, size: number, extra: object = {}) =>
 
 const ARCHIVE: ArchiveListing = {
   format: 'zip',
-  total: 14,
+  total: 15,
   unpacked: 4_295_015_000,
   notes: [
     { code: 'unsafePaths', count: 1 },
@@ -255,6 +258,7 @@ const ARCHIVE: ArchiveListing = {
     entry(11, 'latest', 12, { link: 'src/main.rs', previewable: false }),
     entry(12, '../../evil.dll', 40_960, { unsafePath: true }),
     entry(13, 'docs/report.xlsx', 18_000),
+    entry(14, 'docs/README.md', 640, { packed: 330 }),
   ],
 } as ArchiveListing;
 
@@ -301,6 +305,8 @@ const SEVEN: ArchiveListing = {
 const unlocked = new Set<string>();
 /** Archives whose password the mocks set (`header`: its names too), or removed (null), by path. */
 const relocked = new Map<string, 'header' | 'entries' | null>();
+/** The entries of archives changed inside, by path. */
+const edited = new Map<string, ArchiveEntry[]>();
 
 /** An encrypted mock: its header too (a 7z `vault`), or its entries (a 7z `sealed`, a zip `secret`). */
 const lockOf = (path: string): 'header' | 'entries' | null => {
@@ -316,7 +322,7 @@ const lockOf = (path: string): 'header' | 'entries' | null => {
 export function mockArchive(path: string): ArchiveListing {
   const ext = extensionOf(path);
   const base = ext === '7z' ? SEVEN : ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
-  const entries = base.entries;
+  const entries = edited.get(path) ?? base.entries;
   const lock = lockOf(path);
   if (!lock) return { ...base, entries, encrypted: false, namesEncrypted: false };
   const open = unlocked.has(path);
@@ -340,14 +346,111 @@ export function mockRelock(path: string, lock: { names: boolean } | null): void 
 
 /** What an archive mock is now, to bring it back (Undo of a change or of its password). */
 export function mockSnapshot(path: string): () => void {
+  const entries = edited.get(path);
   const lock = relocked.get(path);
   const open = unlocked.has(path);
   return () => {
+    if (entries) edited.set(path, entries);
+    else edited.delete(path);
     if (lock === undefined) relocked.delete(path);
     else relocked.set(path, lock);
     if (open) unlocked.add(path);
     else unlocked.delete(path);
   };
+}
+
+const cleanPath = (p: string) => p.replace(/\/+$/u, '');
+const parentPathOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const nameOfPath = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+const joinPaths = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+
+/**
+ * Changes inside an archive, as the core plans them: a move onto files of the same name brings them
+ * back (unless `replace`), a folder merges, a taken name of a rename or a new folder is `exists`.
+ */
+export function mockEdit(
+  path: string,
+  edits: readonly ArchiveEdit[],
+  replace: boolean,
+  commit = true,
+): { clashes: string[] } | { changed: number; replaced: number } | { code: string } {
+  // The entries as they are stored, before a password's marks.
+  const ext = extensionOf(path);
+  const stored =
+    edited.get(path) ?? (ext === '7z' ? SEVEN : ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE).entries;
+  const all = stored.map((e) => ({ ...e }));
+  const isFile = (p: string) => all.some((e) => !e.isDir && cleanPath(e.path) === p);
+  const isDir = (p: string) =>
+    p === '' ||
+    all.some((e) => (e.isDir && cleanPath(e.path) === p) || cleanPath(e.path).startsWith(`${p}/`));
+  const clashes: string[] = [];
+  let changed = 0;
+  const shift = (from: string, to: string) => {
+    for (const e of all) {
+      const p = cleanPath(e.path);
+      if (p !== from && !p.startsWith(`${from}/`)) continue;
+      e.path = to + p.slice(from.length) + (e.isDir && e.path.endsWith('/') ? '/' : '');
+      changed += 1;
+    }
+  };
+  for (const edit of edits) {
+    if (edit.kind === 'delete') {
+      for (const p of edit.paths) {
+        const before = all.length;
+        for (let i = all.length - 1; i >= 0; i--) {
+          const q = cleanPath(all[i]?.path ?? '');
+          if (q === p || q.startsWith(`${p}/`)) all.splice(i, 1);
+        }
+        changed += before - all.length;
+      }
+    } else if (edit.kind === 'newFolder') {
+      if (isFile(edit.path) || isDir(edit.path)) return { code: 'exists' };
+      const like = all[0] ?? ARCHIVE.entries[0];
+      all.push({
+        ...like,
+        index: all.length,
+        path: edit.path,
+        isDir: true,
+        size: 0,
+        packed: 0,
+      } as ArchiveEntry);
+    } else if (edit.kind === 'rename') {
+      const to = joinPaths(parentPathOf(edit.path), edit.name);
+      if (isFile(to) || isDir(to)) return { code: 'exists' };
+      shift(edit.path, to);
+    } else {
+      for (const p of edit.paths) {
+        const to = joinPaths(edit.into, nameOfPath(p));
+        if (isFile(p) && isFile(to)) clashes.push(to);
+        for (const e of all) {
+          const q = cleanPath(e.path);
+          const there = joinPaths(to, q.slice(p.length + 1));
+          if (!e.isDir && q.startsWith(`${p}/`) && isFile(there)) clashes.push(there);
+        }
+      }
+      if (clashes.length > 0 && !replace) continue;
+      for (const c of clashes) {
+        const at = all.findIndex((e) => !e.isDir && cleanPath(e.path) === c);
+        if (at >= 0) all.splice(at, 1);
+      }
+      for (const p of edit.paths) shift(p, joinPaths(edit.into, nameOfPath(p)));
+    }
+  }
+  if (clashes.length > 0 && !replace) return { clashes };
+  // A folder twice after a merge stays once; the places are the listing's order again.
+  const seen = new Set<string>();
+  const kept = all.filter((e) => {
+    const k = `${e.isDir ? 'd' : 'f'}${cleanPath(e.path)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (!commit) return { changed, replaced: clashes.length };
+  edited.set(
+    path,
+    kept.map((e, index) => ({ ...e, index })),
+  );
+  return { changed, replaced: clashes.length };
 }
 
 const README = `# source

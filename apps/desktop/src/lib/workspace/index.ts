@@ -10,13 +10,14 @@
 // (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
 // click with its undo, in files or in a text the editor holds.
 //
-// Archives on the user's action: extract, add, compress (with a password) and an archive's
-// password, with their progress over a channel (`runArchive`), Stop, Undo, and the folder dialog
-// of Extract to….
+// Archives on the user's action: extract, add, compress (with a password), changes inside an
+// archive and its password, with their progress over a channel (`runArchive`), Stop, Undo, and the
+// folder dialog of Extract to….
 
 import { Channel } from '@tauri-apps/api/core';
 import {
   type ArchiveDone,
+  type ArchiveEdit,
   type ArchiveEvent,
   type ArchiveRun_Serialize,
   type Clash,
@@ -125,6 +126,7 @@ export type ArchiveJob =
   | { kind: 'extract'; spec: ExtractSpec }
   | { kind: 'add'; root: RootId; path: string; from: RootId; sources: string[]; into: string; clash: Clash }
   | { kind: 'create'; root: RootId; paths: string[]; format: CreateFormat; lock: NewLock | null }
+  | { kind: 'edit'; root: RootId; path: string; edits: ArchiveEdit[]; clash: Clash }
   /** A password set or changed (`password`), or removed (null). */
   | { kind: 'password'; root: RootId; path: string; password: string | null; names: boolean };
 
@@ -147,7 +149,9 @@ async function runArchive(job: ArchiveJob, onEvent: (event: ArchiveEvent) => voi
   const r =
     job.kind === 'extract'
       ? await commands.archiveExtract(job.spec, channel)
-      : await commands.archiveAdd(job.root, job.path, job.from, job.sources, job.into, job.clash, channel);
+      : job.kind === 'edit'
+        ? await commands.archiveEdit(job.root, job.path, job.edits, job.clash, channel)
+        : await commands.archiveAdd(job.root, job.path, job.from, job.sources, job.into, job.clash, channel);
   return r.status === 'ok' ? { ok: true, run: r.data } : fail(r.error);
 }
 

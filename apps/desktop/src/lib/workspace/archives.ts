@@ -1,8 +1,9 @@
 // Archives on this side: the names a new archive gets, an archive's figures and what to look at
-// first, the README it carries, the entries a dragged part of its tree stands for, and the
-// formats Compress offers. Plain data in and out (tested without a page); the work is the core's.
+// first, the README it carries, the entries a dragged part of its tree stands for, where its
+// entries may move inside it and where a path is after such changes, and the formats Compress
+// offers. Plain data in and out (tested without a page); the work is the core's.
 
-import type { ArchiveEntry, ArchiveFormat, ArchiveWrite, CreateFormat } from '$lib/ipc/bindings';
+import type { ArchiveEdit, ArchiveEntry, ArchiveFormat, ArchiveWrite, CreateFormat } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/en';
 import type { ArchiveNode } from './previewData';
 
@@ -156,6 +157,42 @@ export function dragPick(
     strip: commonFolder(nodes.map((n) => n.path)),
     names: nodes.map((n) => n.name),
   };
+}
+
+/**
+ * Whether entries at `paths` may move into `folder` of their own archive ("" its top): never into
+ * themselves, below themselves, or where they are. Names compare exactly, as archives store them.
+ */
+export function canMoveWithin(paths: readonly string[], folder: string): boolean {
+  return (
+    paths.length > 0 &&
+    paths.every((p) => folder !== p && !folder.startsWith(`${p}/`) && parentOf(p) !== folder)
+  );
+}
+
+/** The paths no other one of them holds (moving or deleting a folder takes what is in it). */
+export function topmostIn(paths: readonly string[]): string[] {
+  const all = [...new Set(paths)];
+  return all.filter((p) => !all.some((q) => q !== p && p.startsWith(`${q}/`)));
+}
+
+/**
+ * Where `path` is after `edits` were made in its archive (a moved or renamed folder takes what it
+ * holds with it), or null when it went.
+ */
+export function afterEdits(path: string, edits: readonly ArchiveEdit[]): string | null {
+  let at: string | null = path;
+  const shift = (from: string, to: string) => {
+    if (at === from) at = to;
+    else if (at?.startsWith(`${from}/`)) at = to + at.slice(from.length);
+  };
+  for (const e of edits) {
+    if (at === null) break;
+    if (e.kind === 'move') for (const p of e.paths) shift(p, e.into ? `${e.into}/${nameOf(p)}` : nameOf(p));
+    else if (e.kind === 'rename') shift(e.path, parentOf(e.path) ? `${parentOf(e.path)}/${e.name}` : e.name);
+    else if (e.kind === 'delete' && e.paths.some((p) => at === p || at?.startsWith(`${p}/`))) at = null;
+  }
+  return at;
 }
 
 /** "src and README.md", "src, lib and 3 more". */

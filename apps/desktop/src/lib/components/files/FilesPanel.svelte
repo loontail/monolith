@@ -285,7 +285,7 @@
   {/if}
 </div>
 
-{#if archiveDrag.current && (archiveDrag.current.over || archiveDrag.current.refused || archiveDrag.current.source.kind === 'archive')}
+{#if archiveDrag.current && !archiveDrag.current.home && (archiveDrag.current.over || archiveDrag.current.refused || archiveDrag.current.source.kind === 'archive')}
   <DragLabel drag={archiveDrag.current} />
 {/if}
 

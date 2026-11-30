@@ -1,7 +1,7 @@
 <script lang="ts">
   // What a drag between an archive's tree and the Files tree carries, beside the pointer: the names,
-  // and what a drop there does ("Extract into crates/runtime", "Add to src in source.zip"), or why
-  // it does nothing (an archive that takes no files).
+  // and what a drop there does ("Extract into crates/runtime", "Add to src in source.zip", "Move into
+  // docs" within the archive), or why it does nothing (an archive that takes no files).
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { ArrowDownToLine, Ban } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -22,6 +22,10 @@
   let words = $derived.by(() => {
     if (drag.refused)
       return drag.refused === 'signed' ? t('files.archive.drag.signed') : t('files.archive.drag.readOnly');
+    if (drag.inside !== null && drag.inside !== undefined && drag.source.kind === 'archive') {
+      const own = archiveDrag.zones.get(drag.source.key)?.name ?? '';
+      return t('files.archive.drag.move', { folder: drag.inside ? nameOf(drag.inside) : own });
+    }
     const over = drag.over;
     if (!over) return null;
     if (over.kind === 'files') {
