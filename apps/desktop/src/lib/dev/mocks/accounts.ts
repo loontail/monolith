@@ -99,7 +99,7 @@ export function baseViews(
       wrongKind: true,
       message: 'the CLI reports sign-in method "api_key"',
     }),
-    mockView(mockProfile('mockgone', 'Retired', '#3d4450', false, now), 'signedOut', now, { removed: true }),
+    mockView(mockProfile('mockgone', 'Retired', '#677181', false, now), 'signedOut', now, { removed: true }),
   ];
 }
 

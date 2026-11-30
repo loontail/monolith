@@ -9,7 +9,8 @@ import type { Theme } from './theme.svelte';
 
 /**
  * The palette of AI accounts, browser profiles and projects, in the order of their hues (the core's
- * `mark::COLORS`): what the icon editor offers. White letters read on each at 4.5:1. What each kind
+ * `mark::COLORS`): what the icon editor offers. White letters read on each at 4.5:1; all have about
+ * one lightness, so each stands at 3:1 on the ground of both themes. What each kind
  * takes when it is new is a list of its own, below.
  */
 export const IDENTITY_COLORS: readonly { readonly id: string; readonly value: string }[] = [
@@ -31,12 +32,12 @@ export const IDENTITY_COLORS: readonly { readonly id: string; readonly value: st
   { id: 'purple', value: '#9b55bc' },
   { id: 'orchid', value: '#a950a8' },
   { id: 'magenta', value: '#b03f8e' },
-  { id: 'plum', value: '#9c3f6f' },
+  { id: 'plum', value: '#aa4c7b' },
   { id: 'rose', value: '#c2476e' },
-  { id: 'stone', value: '#6c6156' },
-  { id: 'mauve', value: '#67576a' },
-  { id: 'graphite', value: '#4c4d4f' },
-  { id: 'slate', value: '#3d4450' },
+  { id: 'stone', value: '#796e63' },
+  { id: 'mauve', value: '#7a6a7d' },
+  { id: 'graphite', value: '#6f7072' },
+  { id: 'slate', value: '#677181' },
 ];
 
 /** The palette's colour of a name it has (`slate`, `blue`); a name it has not is a mistake. */
@@ -55,11 +56,11 @@ export const AVATAR_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue
   '#108178', // teal
-  '#3d4450', // slate
+  '#677181', // slate
   '#b03f8e', // magenta
   '#5a5fd0', // indigo
   '#4a7193', // steel
-  '#9c3f6f', // plum
+  '#aa4c7b', // plum
 ];
 
 /** Git profiles, as rings, and browser profiles, as rounded squares. */
@@ -100,7 +101,7 @@ export function safeColor(value: string, fallback = 'var(--fg-faint)'): string {
 }
 
 /** The colour of a stored account, slate for anything unusable. */
-export const identityColor = (stored: string): string => safeColor(stored, '#3d4450');
+export const identityColor = (stored: string): string => safeColor(stored, '#677181');
 
 /**
  * The signs an AI account, a browser profile or a project can show on its colour instead of its
@@ -312,7 +313,7 @@ const identityMarks = new Map<string, IdentityMark>();
 export function identityMark(color: string): IdentityMark {
   const known = identityMarks.get(color);
   if (known) return known;
-  const rgb = parseHex(identityColor(color)) ?? [61, 68, 80];
+  const rgb = parseHex(identityColor(color)) ?? [103, 113, 129];
   const [lightness, chroma, hue] = toOklch(rgb);
   const fill = [
     underWhite(lightness, 0.06, chroma, hue + 25),
@@ -552,7 +553,7 @@ export function identityPicture(email: string, color: string): IdentityPicture {
   const known = pictures.get(id);
   if (known) return known;
   const seed = hash(key);
-  const tones = pictureTones(parseHex(identityColor(color)) ?? [61, 68, 80], seed & 1 ? 1 : -1);
+  const tones = pictureTones(parseHex(identityColor(color)) ?? [103, 113, 129], seed & 1 ? 1 : -1);
   let picture = layOut(stream(seed), tones);
   for (let attempt = 1; attempt < 8; attempt++) {
     const seen = shares(picture.shapes);

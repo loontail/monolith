@@ -106,11 +106,11 @@ describe('the look of a project', () => {
     });
     // The made look is nothing kept; anything else is kept as it is.
     expect(lookToStore(atlas, editorLook(atlas, null))).toBeNull();
-    expect(lookToStore(atlas, { glyph: 'initial', emoji: 'fox', letters: null, color: '#3d4450' })).toEqual({
+    expect(lookToStore(atlas, { glyph: 'initial', emoji: 'fox', letters: null, color: '#677181' })).toEqual({
       glyph: 'initial',
       emoji: 'fox',
       letters: null,
-      color: '#3d4450',
+      color: '#677181',
     });
   });
 });
