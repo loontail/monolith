@@ -253,8 +253,13 @@ export const scenes = {
   // at the bottom. In both themes; near the limit the figure is amber with Compact now… under it.
   'ctx-home': { ...mock('demo,ext,open:m1,panel:context', (page) => pause(page, 1200)), sizes: HOME },
   'ctx-home-light': mock('demo,ext,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
+  'ctx-home-low': mock('demo,usage-near,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
+  }),
+  'ctx-home-low-light': mock('demo,usage-near,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
   // Past where it compacts: it does so with the next message.
-  'ctx-home-past': mock('demo,usage-high,open:m1,panel:context', async (page) => {
+  'ctx-home-past':mock('demo,usage-high,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
   }),
