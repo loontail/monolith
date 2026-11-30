@@ -203,14 +203,14 @@ export class RepoState implements OpTarget {
       now: deps.now ?? Date.now,
     };
     this.graph = new GraphStore(view.id, { api: this.#deps.api, channel: gitChannel });
-    this.find = new FindState(view.id, view.key, { api: this.#deps.api, storage: this.#deps.storage });
+    this.find = new FindState(view.id, { api: this.#deps.api, storage: this.#deps.storage });
     this.#draft = this.#deps.storage.draft(view.key);
     this.#pushes = this.#deps.storage.pushes(view.key);
   }
 
   // ---- What the views show ----
 
-  /** The branches in Solo, or hidden: the graph draws the rest, or them, faint. Kept with Find. */
+  /** The branches in Solo, or hidden: the graph draws the rest, or them, faint. Find's, for the run. */
   get focus(): Focus | null {
     return this.find.focus;
   }
@@ -927,7 +927,6 @@ export class RepoState implements OpTarget {
     const { key } = this.view;
     this.view = view;
     if (key === view.key) return;
-    this.find.rekey(view.key);
     this.#draft = this.#deps.storage.draft(view.key);
     this.#pushes = this.#deps.storage.pushes(view.key);
   }

@@ -1,8 +1,8 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
-// kept for the checkout until they are cleared; the commits the conditions keep, read again when
+// until they are cleared or the app starts again; the commits the conditions keep, read again when
 // they or the tips change; each author's and each recent day's commits; and the look into what
-// commits changed, which runs on Enter, says how far it got and stops on Stop. Whether the window
-// is open, a chip, or closed is kept too: a filter that stays shows.
+// commits changed, which runs on Enter, says how far it got and stops on Stop; whether the window
+// is open, a chip, or closed. Only Dim or Hide is kept, for every checkout (`GitStorage`).
 
 import { untrack } from 'svelte';
 import {
@@ -16,16 +16,7 @@ import {
   type GitError,
 } from './api';
 import { errorOf } from './errors';
-import {
-  authorKey,
-  dayOf,
-  daysAfter,
-  filterOf,
-  filters,
-  NO_CONDITIONS,
-  readConditions,
-  type Conditions,
-} from './find';
+import { authorKey, dayOf, daysAfter, filterOf, filters, NO_CONDITIONS, type Conditions } from './find';
 import type { Focus } from './solo';
 import type { GitStorage } from './storage';
 
@@ -88,21 +79,19 @@ export class FindState {
 
   readonly #repo: string;
   readonly #deps: FindDeps;
-  #key: string;
   #asked = '';
   #read = 0;
   #searchRead = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #tips: readonly string[] = [];
 
-  constructor(repo: string, key: string, deps: Pick<FindDeps, 'storage'> & Partial<FindDeps>) {
+  constructor(repo: string, deps: Pick<FindDeps, 'storage'> & Partial<FindDeps>) {
     this.#repo = repo;
-    this.#key = key;
     this.#deps = { api: deps.api ?? gitApi, storage: deps.storage, channel: deps.channel ?? gitChannel };
-    this.#load();
+    this.#hide = deps.storage.findHide();
   }
 
-  // ---- What is kept ----
+  // ---- What filters ----
 
   get conditions(): Conditions {
     return this.#conditions;
@@ -118,7 +107,6 @@ export class FindState {
       (before.text !== next.text || before.changes !== next.changes || !sameStructure(before, next))
     )
       this.#dropSearch();
-    this.#save();
   }
 
   /** The conditions with some others. */
@@ -133,7 +121,6 @@ export class FindState {
 
   set focus(next: Focus | null) {
     this.#focus = next;
-    this.#save();
   }
 
   get shown(): FindShown {
@@ -142,17 +129,16 @@ export class FindState {
 
   set shown(next: FindShown) {
     this.#shown = next;
-    this.#save();
   }
 
-  /** What is not kept is hidden, with a row for each run of it, instead of faint. */
+  /** What is not kept is hidden, with a row for each run of it, instead of faint (kept). */
   get hide(): boolean {
     return this.#hide;
   }
 
   set hide(on: boolean) {
     this.#hide = on;
-    this.#save();
+    this.#deps.storage.setFindHide(on);
   }
 
   /** Some condition filters the graph, or a look into the changes was made. */
@@ -329,7 +315,6 @@ export class FindState {
       more: false,
       error: null,
     };
-    this.#save();
     const channel = this.#deps.channel<ChangesChunk>();
     channel.onmessage = (chunk) => {
       const now = this.search;
@@ -380,43 +365,12 @@ export class FindState {
     this.search = null;
   }
 
-  // ---- Kept ----
-
-  /** The same checkout under another key (another list has it). */
-  rekey(key: string): void {
-    if (key === this.#key) return;
-    this.#key = key;
-    this.#load();
-  }
-
   /** The checkout is not listed any more. */
   stop(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#read++;
     this.stopChanges();
-  }
-
-  #load(): void {
-    const kept = this.#deps.storage.find(this.#key);
-    const v = (typeof kept === 'object' && kept !== null ? kept : {}) as Record<string, unknown>;
-    this.#conditions = readConditions(v.conditions) ?? NO_CONDITIONS;
-    this.#focus = focusOf(v.focus);
-    this.#hide = v.hide === true;
-    // A filter that stays shows; the window opens when it is asked for.
-    this.#shown = filters(this.#conditions) ? 'chip' : 'closed';
-    this.matched = null;
-    this.order = [];
-    this.#asked = '';
-  }
-
-  #save(): void {
-    const c = this.#conditions;
-    const any = filters(c) || this.#focus !== null || this.#hide || c.text !== '' || c.changes;
-    this.#deps.storage.setFind(
-      this.#key,
-      any ? { conditions: c, focus: this.#focus, hide: this.#hide } : null,
-    );
   }
 }
 
@@ -427,10 +381,4 @@ function sameStructure(a: Conditions, b: Conditions): boolean {
     a.merges === b.merges &&
     JSON.stringify([a.when, a.authors, a.paths]) === JSON.stringify([b.when, b.authors, b.paths])
   );
-}
-
-function focusOf(value: unknown): Focus | null {
-  const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
-  const names = Array.isArray(v.names) ? v.names.filter((n): n is string => typeof n === 'string') : [];
-  return (v.mode === 'solo' || v.mode === 'hide') && names.length > 0 ? { mode: v.mode, names } : null;
 }

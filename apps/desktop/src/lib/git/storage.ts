@@ -1,7 +1,8 @@
 // What the Git views keep in the webview's storage: the repository
 // picked in each project, the commit messages that were not used yet, the checkouts whose commit
 // button also pushes, whether diffs show split and whether the files of a commit show as a tree,
-// what each checkout's graph is filtered by (Find, Solo) and where the Find window stands.
+// whether Find dims or hides what it does not keep and where its window stands. What Find filters
+// by is not kept: a new start shows every commit.
 // One record, written 300 ms after the last change; the entries that were used last are kept.
 
 export const GIT_KEY = 'monolith.git.v1';
@@ -37,7 +38,7 @@ export class GitStorage {
   readonly #picked: Map<string, string>;
   readonly #drafts: Map<string, string>;
   readonly #pushes: Map<string, string>;
-  readonly #finds: Map<string, string>;
+  #findHide: boolean;
   #findAt: { x: number; y: number } | null;
   #split: boolean;
   #tree: boolean;
@@ -49,7 +50,7 @@ export class GitStorage {
     this.#picked = texts(record.picked);
     this.#drafts = texts(record.drafts);
     this.#pushes = texts(record.pushes);
-    this.#finds = texts(record.finds);
+    this.#findHide = record.findHide === true;
     this.#findAt = placeOf(record.findAt);
     this.#split = record.split === true;
     this.#tree = record.tree === true;
@@ -103,20 +104,13 @@ export class GitStorage {
     this.#save();
   }
 
-  /** What a checkout's graph is filtered by, as `find.svelte.ts` keeps it; null: nothing. */
-  find(key: string): unknown {
-    const text = this.#finds.get(key);
-    if (text === undefined) return null;
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      return null;
-    }
+  /** Find hides what it does not keep, a row for each run of it, instead of drawing it faint. */
+  findHide(): boolean {
+    return this.#findHide;
   }
 
-  /** null forgets it. */
-  setFind(key: string, value: unknown): void {
-    put(this.#finds, key, value === null ? '' : JSON.stringify(value));
+  setFindHide(on: boolean): void {
+    this.#findHide = on;
     this.#save();
   }
 
@@ -165,7 +159,7 @@ export class GitStorage {
       picked: Object.fromEntries(this.#picked),
       drafts: Object.fromEntries(this.#drafts),
       pushes: Object.fromEntries(this.#pushes),
-      finds: Object.fromEntries(this.#finds),
+      findHide: this.#findHide,
       findAt: this.#findAt,
       split: this.#split,
       tree: this.#tree,

@@ -6,8 +6,6 @@ import { NO_CONDITIONS } from './find';
 import { FindState, WAIT_MS } from './find.svelte';
 import { GitStorage } from './storage';
 
-const KEY = 'c:\\src\\atlas\\.git';
-
 function memory() {
   const data = new Map<string, string>();
   return new GitStorage({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
@@ -18,7 +16,7 @@ const channel = <T>() => ({ onmessage: () => {} }) as unknown as Channel<T>;
 
 function findWith(over: Partial<GitApi>, storage = memory()) {
   const api = fakeGitApi(over);
-  return { find: new FindState('atlas', KEY, { api, storage, channel }), storage, api };
+  return { find: new FindState('atlas', { api, storage, channel }), storage, api };
 }
 
 afterEach(() => {
@@ -63,10 +61,16 @@ describe('Find of a checkout', () => {
     await vi.advanceTimersByTimeAsync(WAIT_MS + 10);
     expect(gitFilter).toHaveBeenCalledTimes(2);
     expect(gitFilter.mock.calls[1]?.[2].text).toBe('resize2');
-    // Kept for the checkout; another Find of it reads it back, folded into its chip.
+    // A new start shows every commit again; only Dim or Hide is kept.
+    find.hide = true;
     storage.flush();
-    const again = new FindState('atlas', KEY, { api: fakeGitApi({ gitFilter }), storage, channel });
-    expect([again.conditions.text, again.shown]).toEqual(['resize2', 'chip']);
+    const again = new FindState('atlas', { api: fakeGitApi({ gitFilter }), storage, channel });
+    expect([again.conditions, again.focus, again.shown, again.hide]).toEqual([
+      NO_CONDITIONS,
+      null,
+      'closed',
+      true,
+    ]);
   });
 
   it('looks into the changes on demand, lights what it finds, and stops', async () => {
@@ -103,14 +107,13 @@ describe('Find of a checkout', () => {
   });
 
   it('clears every condition and the branches, and its chip goes', () => {
-    const { find, storage } = findWith({});
+    const { find } = findWith({});
     find.set({ authors: [{ key: 'k', name: 'K' }] });
     find.focus = { mode: 'solo', names: ['local main'] };
     find.fold();
     expect(find.shown).toBe('chip');
     find.clear();
     expect([find.conditions, find.focus, find.shown]).toEqual([NO_CONDITIONS, null, 'closed']);
-    expect(storage.find(KEY)).toBeNull();
     // Solo alone: its strip says so; the window folds away.
     find.focus = { mode: 'solo', names: ['local main'] };
     find.open();

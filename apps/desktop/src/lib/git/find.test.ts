@@ -11,7 +11,6 @@ import {
   oneDay,
   piecesOf,
   rangeOf,
-  readConditions,
   takeWords,
   type Conditions,
 } from './find';
@@ -124,18 +123,5 @@ describe('the conditions of Find', () => {
     // An author nobody counted is kept as typed; a word that means nothing stays in the text.
     expect(takeWords('author:Ann ', c(), NOW, false)?.set.authors).toEqual([{ key: 'ann', name: 'Ann' }]);
     expect(takeWords('since:soon x', c(), NOW, true)).toBeNull();
-  });
-
-  it('are kept and read back, what is no condition left out', () => {
-    const kept = c({ text: 'x', authors: [{ key: 'k', name: 'K' }], when: { kind: 'days', days: 7 } });
-    expect(readConditions(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
-    expect(
-      readConditions({ look: ['messages', 'bogus'], merges: 'some', when: { kind: 'days' } }),
-    ).toMatchObject({
-      look: ['messages'],
-      merges: 'all',
-      when: { kind: 'any' },
-    });
-    expect(readConditions(null)).toBeNull();
   });
 });

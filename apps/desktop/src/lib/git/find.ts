@@ -1,8 +1,8 @@
-// What the Find window of the Git tab keeps of a repository: the text and where it is looked for,
-// the time, the authors, the paths and the merges; how they become the core's filter; what a chip
-// says of them; and the words that can be typed for them (`author:kim since:7d`). Conditions of
-// different kinds hold together, several values of one kind any of them. The branches are Solo
-// (`solo.ts`), kept beside. Days are the user's local ones. Pure.
+// What the Find window of the Git tab filters a repository's graph by: the text and where it is
+// looked for, the time, the authors, the paths and the merges; how they become the core's filter;
+// the marks of the found words; and the words that can be typed for them (`author:kim since:7d`).
+// Conditions of different kinds hold together, several values of one kind any of them. The
+// branches are Solo (`solo.ts`), beside. Days are the user's local ones. Pure.
 
 import type { GraphFilter } from './api';
 
@@ -244,44 +244,6 @@ export function takeWords(
   );
   if (!took) return null;
   return { text: rest.replace(/\s{2,}/gu, ' ').trimStart(), set, branches };
-}
-
-// ---- Kept ----
-
-/** The conditions as they are kept, or null for what is not one. */
-export function readConditions(value: unknown): Conditions | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const v = value as Record<string, unknown>;
-  const strings = (x: unknown) =>
-    Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [];
-  const look = strings(v.look).filter((l): l is Look => (LOOKS as readonly string[]).includes(l));
-  const authors = Array.isArray(v.authors)
-    ? v.authors.flatMap((a: unknown) => {
-        const o = a as Record<string, unknown> | null;
-        return typeof o?.key === 'string' && typeof o.name === 'string' ? [{ key: o.key, name: o.name }] : [];
-      })
-    : [];
-  const merges = v.merges === 'only' || v.merges === 'without' ? v.merges : 'all';
-  return {
-    text: typeof v.text === 'string' ? v.text.slice(0, 400) : '',
-    look: look.length > 0 || Array.isArray(v.look) ? look : LOOKS,
-    changes: v.changes === true,
-    cased: v.cased === true,
-    regex: v.regex === true,
-    when: readWhen(v.when),
-    authors,
-    paths: strings(v.paths),
-    merges,
-  };
-}
-
-function readWhen(value: unknown): When {
-  const w = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
-  const at = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
-  if (w.kind === 'today') return { kind: 'today' };
-  if (w.kind === 'days' && typeof w.days === 'number' && w.days > 0) return { kind: 'days', days: w.days };
-  if (w.kind === 'range') return { kind: 'range', from: at(w.from), to: at(w.to) };
-  return { kind: 'any' };
 }
 
 /** Whether `when` is the range of one day, and which. */
