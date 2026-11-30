@@ -503,16 +503,19 @@ export interface ProjectMarkProps extends Root {
   letters: string;
   /** #rrggbb; null: no colour. */
   color: string | null;
-  size?: 16 | 20 | 24 | 28 | 32 | 40;
+  size?: 16 | 20 | 24 | 28 | 32 | 40 | 44;
   badge?: ProjectBadge | null;
   /** Without it the mark is decoration: the name stands beside it. */
   label?: string;
 }
 
 export interface ProfileRingProps extends Root {
+  /** Its letters where it has no picture. */
   initials: string;
   color: string;
-  size?: 18 | 20 | 22 | 24 | 28 | 44;
+  /** The e-mail whose made picture it holds (`identityPicture`); without one, or a colour, its letters. */
+  picture?: string | null;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }
 
@@ -950,6 +953,8 @@ export interface PickAddProps {
   disabled?: boolean;
   /** Why it is disabled: its tooltip. */
   why?: string;
+  /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
+  icon?: IconComponent;
   onselect: () => void;
 }
 

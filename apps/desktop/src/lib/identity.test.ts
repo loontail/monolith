@@ -6,11 +6,14 @@ import {
   hostLetter,
   identityColor,
   identityMark,
+  identityPicture,
   initials,
   MARK_GLYPHS,
+  PICTURE_BOX,
   RING_COLORS,
   ringColor,
   safeColor,
+  type IdentityPicture,
 } from './identity';
 import { contrast, luminance, over, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
 
@@ -192,5 +195,89 @@ describe('colours from the database', () => {
     expect(safeColor('url(x)', '#000000')).toBe('#000000');
     expect(safeColor('#12345')).toBe('var(--fg-faint)');
     expect(safeColor('#1234567')).toBe('var(--fg-faint)');
+  });
+});
+
+describe('pictures made from an e-mail', () => {
+  const people = Array.from({ length: 60 }, (_, i) => `person${i}@example.test`);
+  const colours = (p: IdentityPicture) => [p.ground, ...p.shapes.map((s) => s.fill)];
+  /** Degrees between two hues. */
+  const gap = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
+  it('are the same every time, whatever the case of the address', () => {
+    const one = identityPicture('Sam@Home.Example', RING_COLORS[0] as string);
+    expect(identityPicture(' sam@home.example ', RING_COLORS[0] as string)).toEqual(one);
+    expect(identityPicture('sam@home.example', RING_COLORS[1] as string)).not.toEqual(one);
+  });
+
+  it('differ between two people of one colour', () => {
+    const drawn = new Set(
+      people.map((p) => JSON.stringify(identityPicture(p, RING_COLORS[1] as string).shapes)),
+    );
+    expect(drawn.size).toBe(people.length);
+  });
+
+  it('are a ground and three shapes in four different tones, nothing but #rrggbb', () => {
+    for (const color of [...RING_COLORS, ...AUTHOR_RINGS, 'url(x)']) {
+      const picture = identityPicture('k.kim@work.example', color);
+      expect(picture.shapes).toHaveLength(3);
+      expect(picture.shapes.map((s) => s.kind)).toEqual(expect.arrayContaining(['circle', 'square']));
+      expect(colours(picture).every((c) => /^#[0-9a-f]{6}$/u.test(c))).toBe(true);
+      expect(new Set(colours(picture)).size).toBe(4);
+    }
+  });
+
+  it('keep their tones within 60° of the colour, the far ones away from the hues of the states', () => {
+    const states = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
+      (token) => toOklch(rgb(TOKENS.dark[token]))[2],
+    );
+    for (const color of RING_COLORS) {
+      const hue = toOklch(rgb(color))[2];
+      for (const person of people.slice(0, 12))
+        for (const [, chroma, tone] of colours(identityPicture(person, color)).map((c) => toOklch(rgb(c)))) {
+          // A grey has no hue to speak of.
+          if (chroma < 0.03) continue;
+          expect(gap(tone, hue)).toBeLessThanOrEqual(60);
+          if (chroma >= 0.08 && gap(tone, hue) > 40)
+            expect(Math.min(...states.map((s) => gap(tone, s)))).toBeGreaterThanOrEqual(15);
+        }
+    }
+  });
+
+  it('leave the ground and every shape seen in a round avatar, nearly always', () => {
+    const turn = (x: number, y: number, cx: number, cy: number, angle: number) => {
+      const a = (-angle * Math.PI) / 180;
+      return [
+        (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a),
+        (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a),
+      ];
+    };
+    const middle = PICTURE_BOX / 2;
+    const shown = (p: IdentityPicture) => {
+      const counts = [0, 0, 0, 0];
+      for (let i = 0; i < 20; i++)
+        for (let j = 0; j < 20; j++) {
+          const x = (i + 0.5) * (PICTURE_BOX / 20);
+          const y = (j + 0.5) * (PICTURE_BOX / 20);
+          if ((x - middle) ** 2 + (y - middle) ** 2 > middle ** 2) continue;
+          let top = 0;
+          p.shapes.forEach((s, k) => {
+            let inside: boolean;
+            if (s.kind === 'circle') inside = (x - s.cx) ** 2 + (y - s.cy) ** 2 <= s.r ** 2;
+            else if (s.kind === 'square') {
+              const [dx = 0, dy = 0] = turn(x, y, s.cx, s.cy, s.angle);
+              inside = Math.abs(dx) <= s.side / 2 && Math.abs(dy) <= s.side / 2;
+            } else {
+              const [, dy = 0] = turn(x, y, middle, middle, s.angle);
+              inside = dy + middle >= s.y && dy + middle <= s.y + s.height;
+            }
+            if (inside) top = k + 1;
+          });
+          counts[top] = (counts[top] ?? 0) + 1;
+        }
+      return counts.every((n) => n > 0);
+    };
+    const seen = people.filter((p) => shown(identityPicture(p, RING_COLORS[0] as string)));
+    expect(seen.length).toBeGreaterThanOrEqual(people.length - 2);
   });
 });

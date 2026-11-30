@@ -4,10 +4,11 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AVATAR_COLORS, identityMark, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
+import { AVATAR_COLORS, identityMark, identityPicture, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
 import {
   AccountAvatar,
   AvatarRing,
+  ProjectMark,
   BrandMark,
   BrowserProfileMark,
   CodeText,
@@ -27,10 +28,12 @@ import {
   Tip,
   type MarkState,
 } from '.';
-import { GLYPH_ICONS, glyphIcon } from './glyphs';
+import { GLYPH_ICONS, glyphIcon, glyphNudge, glyphWeight } from './glyphs';
 import * as icons from './icons';
 import { fileIcons } from './icons/files/load.svelte';
 import { letterWidth } from './letters';
+
+const PROJECT_COLOR = '#4a7193';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -104,7 +107,7 @@ describe('identity', () => {
       '--fill-mid': mid,
       '--fill-to': to,
     });
-    // A circle at every size; a browser profile is a tab.
+    // A circle at every size; a browser profile and a project are rounded squares.
     const big = tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 }));
     expect(big.class).toContain('rounded-full');
     expect(big.style).not.toMatch(/radius/u);
@@ -163,14 +166,47 @@ describe('identity', () => {
       '--fill-to': to,
     });
     expect(tag(plain).style).toContain('width: 24px');
-    // A half circle at the top, nearly square at the foot: neither an account's circle, a ring nor a
-    // project's rounded square.
+    // A place, as a project: a rounded square, never an account's circle or a ring.
     expect(tag(plain).class).not.toContain('rounded-full');
-    expect(tag(plain).style).toContain('border-radius: 12px 12px 4px 4px');
+    expect(tag(plain).style).toContain('border-radius: 7px');
     // Its name stands beside it, but where it stands alone.
     expect([tag(plain)['aria-hidden'], tag(plain).role]).toEqual(['true', undefined]);
     const alone = mark('Work', { alone: true });
     expect([alone.role, alone['aria-label'], alone['data-tip']]).toEqual(['img', 'Work', 'Work']);
+  });
+
+  it('weighs a sign by its mark: an even box on whole pixels, a line that grows slower', () => {
+    const steps = [16, 20, 26, 34, 44].map((size) => [glyphWeight(size).box, glyphWeight(size).line]);
+    expect(steps).toEqual([
+      [12, 1.25],
+      [14, 1.4],
+      [18, 1.5],
+      [22, 1.75],
+      [28, 2],
+    ]);
+    for (let size = 10; size <= 64; size++) expect(glyphWeight(size).box % 2, `${size}`).toBe(0);
+    expect([16, 20, 34, 44].map((size) => glyphWeight(size).letter)).toEqual([12, 12, 17, 21]);
+    // A sign whose weight is off its square's middle stands moved towards it; others stand still.
+    expect(glyphNudge('briefcase', 24)).toBe('0px 0.9px');
+    expect(glyphNudge('user', 24)).toBeUndefined();
+    expect(glyphNudge('__proto__', 24)).toBeUndefined();
+    const avatar = tag(
+      show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], glyph: 'heart', size: 16 }),
+    );
+    expect(avatar.style).toContain('--glyph-line: 1.25px');
+    expect(avatar.style).toContain('font-size: 12px');
+  });
+
+  it('a project is a square with round corners, filled as an account is; neutral without a colour', () => {
+    const color = PROJECT_COLOR;
+    const filled = tag(show(ProjectMark, { glyph: 'map', letters: 'A', color, size: 20 }));
+    expect(filled.class).toContain('identity-fill');
+    expect(filled.style).toContain('border-radius: 6px');
+    const [from, mid, to] = identityMark(color).fill;
+    expect(shades(filled.style ?? '')).toEqual({ '--fill-from': from, '--fill-mid': mid, '--fill-to': to });
+    const plain = tag(show(ProjectMark, { glyph: 'initial', letters: 'A', color: null, size: 20 }));
+    expect(plain.class).not.toContain('identity-fill');
+    expect(plain.style).not.toContain('--fill');
   });
 
   it('a Git profile draws its initials in a ring of its colour around a tint of it, by theme', () => {
@@ -186,7 +222,21 @@ describe('identity', () => {
       '--rim-light': inside.light.ground,
       '--rim-ink-light': inside.light.ink,
     });
-    // Without a colour: the neutral ring, and no colour of its own.
+    // With an e-mail: the picture it makes in the ring's colour instead of the letters.
+    const pictured = show(ProfileRing, {
+      initials: 'Pe',
+      color: RING_COLORS[2],
+      picture: 'Sam@Home.example',
+      size: 24,
+    });
+    expect(tag(pictured)['data-letters']).toBeUndefined();
+    expect(tag(pictured).class).not.toContain('before:content');
+    expect(pictured).toContain('data-identity-picture');
+    expect(pictured).toContain(
+      `fill="${identityPicture('sam@home.example', RING_COLORS[2] as string).ground}"`,
+    );
+    // Without a colour: the neutral ring, its letters, and no colour of its own.
+    expect(tag(show(ProfileRing, { initials: 'Pe', color: '', picture: 'x@y.z' }))['data-letters']).toBe('P');
     const neutral = tag(show(ProfileRing, { initials: 'Pe', color: '', size: 20 }));
     expect(neutral.class).not.toContain('identity-ring');
     expect(neutral.class).toContain('border-line-strong');
@@ -209,8 +259,12 @@ describe('identity', () => {
   it('shows whole characters, and a question mark for nothing', () => {
     expect(tag(show(AccountAvatar, { letter: '😀x', color: AVATAR_COLORS[0] }))['data-letters']).toBe('😀');
     expect(tag(show(AccountAvatar, { letter: '', color: AVATAR_COLORS[0] }))['data-letters']).toBe('?');
+    expect(
+      tag(show(ProfileRing, { initials: 'Personal', color: AVATAR_COLORS[0], size: 24 }))['data-letters'],
+    ).toBe('Pe');
+    // A small ring holds one letter.
     expect(tag(show(ProfileRing, { initials: 'Personal', color: AVATAR_COLORS[0] }))['data-letters']).toBe(
-      'Pe',
+      'P',
     );
     expect(tag(show(HostBadge, { letter: 'GitHub' }))['data-letters']).toBe('G');
   });
@@ -218,10 +272,16 @@ describe('identity', () => {
   it('narrows two wide letters to their ring, and no others', () => {
     const fit = (initials: string, size: number) =>
       tag(show(ProfileRing, { initials, color: AVATAR_COLORS[0], size })).style?.includes('--fit');
-    expect([fit('Pe', 18), fit('OS', 20), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
+    expect([fit('Pe', 24), fit('OS', 24), fit('MW', 22), fit('MW', 44), fit('MW', 18)]).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
     // Also where the letters are not Latin: Йё and Éé are as wide as without their accents.
-    expect(['МШ', 'ЖШ', 'ЩЩ', 'ЮФ', '王明', '한국'].map((two) => fit(two, 20))).toEqual(Array(6).fill(true));
-    expect(['ИІ', 'Йё', 'Éé', 'СК', 'ΟΑ'].map((two) => fit(two, 20))).toEqual(Array(5).fill(false));
+    expect(['МШ', 'ЖШ', 'ЩЩ', 'ЮЖ', '王明', '한국'].map((two) => fit(two, 22))).toEqual(Array(6).fill(true));
+    expect(['ИІ', 'Йё', 'Éé', 'СК', 'ΟΑ'].map((two) => fit(two, 22))).toEqual(Array(5).fill(false));
   });
 
   it('knows about how wide a letter is, in any script', () => {

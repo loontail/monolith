@@ -5,12 +5,14 @@
   // need the user (in words), else the strongest mark of its chats, a check on the project the side
   // bar shows and, while nothing is typed, the digit that picks it: 1 to 9 for the first nine rows
   // (Ctrl with a digit stays the tabs'). The right click opens the project's menu, which pins it;
-  // Alt with Up or Down moves the pinned project the keys are on among the pinned ones. Add a
-  // project… at the foot. Picking a project shows its chats, never changes the tabs.
+  // Alt with Up or Down moves the pinned project the keys are on among the pinned ones. At the foot
+  // the three ways to add one: Open a folder… (the system's folder picker, then the new project's
+  // card), New folder… and Clone a repository… (their dialogs). Picking a project shows its chats,
+  // never changes the tabs.
   import { chatMark } from '$lib/attention/marks';
   import { matchRanges } from '$lib/chat/composer';
   import { ContextMenu, PickControl, PickList, ProjectMark, StateMark } from '$lib/components/ui';
-  import { Check } from '$lib/components/ui/icons';
+  import { Check, FolderOpen, FolderPlus, GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
@@ -60,6 +62,12 @@
     if (added) onpick(added.id);
   }
 
+  /** New folder… or Clone a repository…: its dialog, starting beside the project shown. */
+  function make(kind: 'folder' | 'clone'): void {
+    close();
+    projects.making = { kind, near: shown };
+  }
+
   const plain = (e: KeyboardEvent) => !(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey);
 
   /** A digit picks its row while nothing is typed; Alt with Up or Down moves a pinned project. */
@@ -101,7 +109,7 @@
       menuFor = project;
       return;
     }
-    // "Add a project…" and the words between the rows have none.
+    // The rows that add a project and the words between the rows have none.
     event.preventDefault();
     event.stopPropagation();
   }
@@ -151,7 +159,7 @@
     <ContextMenu.Trigger>
       {#snippet child({ props })}
         <div {...props} class="flex min-h-0 flex-1 flex-col" oncontextmenucapture={oncontextmenu}>
-          <PickList.List max={PickList.listPx({ rows: 11, labels: 2, adds: 1 })}>
+          <PickList.List max={PickList.listPx({ rows: 11, labels: 2, adds: 3 })}>
             {#if listed.pinned.length > 0}
               <PickList.Group label={t('shell.side.pinned')}>
                 {#each listed.pinned as project, at (project.id)}{@render row(project, at)}{/each}
@@ -167,12 +175,28 @@
               {#each listed.recent as project, at (project.id)}{@render row(project, at)}{/each}
             {/if}
             {#if order.length === 0 && app.projects.length > 0}<PickList.Empty shown />{/if}
-            <PickList.Add
-              value="add-project"
-              label={t('shell.side.addProjectMore')}
-              disabled={projects.busy}
-              onselect={() => void add()}
-            />
+            <!-- One block that stays in view while the projects scroll under it. -->
+            <div class="sticky bottom-0 z-sticky" data-switch-adds>
+              <PickList.Add
+                value="add-project"
+                icon={FolderOpen}
+                label={t('shell.side.openFolder')}
+                disabled={projects.busy}
+                onselect={() => void add()}
+              />
+              <PickList.Add
+                value="new-folder"
+                icon={FolderPlus}
+                label={t('shell.side.newFolder')}
+                onselect={() => make('folder')}
+              />
+              <PickList.Add
+                value="clone"
+                icon={GitFork}
+                label={t('shell.side.clone')}
+                onselect={() => make('clone')}
+              />
+            </div>
           </PickList.List>
         </div>
       {/snippet}

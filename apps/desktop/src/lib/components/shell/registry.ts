@@ -24,11 +24,11 @@ import {
   Globe,
   Inbox,
   MessageSquare,
+  MessageSquarePlus,
   PanelAgents,
   PanelChanges,
   PanelContext as ContextIcon,
   PanelFiles,
-  SquarePen,
 } from '$lib/components/ui/icons';
 import AgentsPanel from '../agents/AgentsPanel.svelte';
 import AgentsStopAll from '../agents/AgentsStopAll.svelte';
@@ -92,13 +92,13 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
       return chat ? chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id)) : null;
     },
     title: (tab) => chatTitle(chatOf(tab)),
-    // The head is only a mark: its tooltip is its name.
+    // Its tooltip is its name, which a long one cuts short; what its mark says goes after it.
     tip: (tab) => chatTitle(chatOf(tab)),
   },
   new: {
     view: NewTab,
-    // As the side bar's New chat.
-    icon: () => SquarePen,
+    // A chat to be: the chat's icon with a plus.
+    icon: () => MessageSquarePlus,
     panels: hasPanels('new'),
     keep: 'never',
     title: () => i18n.t('shell.tab.new'),

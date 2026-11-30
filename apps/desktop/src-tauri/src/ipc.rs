@@ -190,6 +190,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- Projects (projects.rs) ----
             crate::projects::projects_list,
             crate::projects::project_add,
+            crate::projects::project_create,
             crate::projects::project_rename,
             crate::projects::project_reveal,
             crate::project_settings::project_settings_get,

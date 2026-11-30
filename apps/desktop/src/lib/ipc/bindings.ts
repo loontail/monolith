@@ -38,6 +38,12 @@ export const commands = {
 	 *  canonicalized; Monolith's own data folders are refused.
 	 */
 	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
+	/**
+	 *  Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… in the
+	 *  project switcher). The parent is checked as `project_add` checks a folder; the name is one folder
+	 *  name (`new_folder_name`); an existing folder of that name is refused, never taken.
+	 */
+	projectCreate: (parent: string, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_create", { parent, name }, options)),
 	/**  Renames a project; the name is trimmed and checked. */
 	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
 	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */

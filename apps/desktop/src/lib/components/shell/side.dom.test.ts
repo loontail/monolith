@@ -145,7 +145,7 @@ describe('the switcher', () => {
     ui.openChat('a', 'p1');
     await settle();
     await click(head());
-    expect(rows()).toEqual(['p1', 'p2', 'add-project']);
+    expect(rows()).toEqual(['p1', 'p2', 'add-project', 'new-folder', 'clone']);
     // The project shown is checked, and lit.
     expect(document.querySelector('[data-project-switch] [data-switch-current]')).not.toBeNull();
     expect($('[data-project-switch] [aria-selected="true"]').dataset.value).toBe('p1');
@@ -183,7 +183,7 @@ describe('the switcher', () => {
     (field as HTMLInputElement).value = 'web';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect([rows(), keys()]).toEqual([['p3', 'add-project'], []]);
+    expect([rows(), keys()]).toEqual([['p3', 'add-project', 'new-folder', 'clone'], []]);
     expect((await press('2')).defaultPrevented).toBe(false);
     (field as HTMLInputElement).value = '';
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -215,7 +215,7 @@ describe('the switcher', () => {
         (el) => el.textContent?.trim(),
       );
     // Without a pinned one, no group says "Recent"; no row has buttons of its own.
-    expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project']]);
+    expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project', 'new-folder', 'clone']]);
     expect(document.querySelectorAll('[data-project-switch] [data-pick-row] button')).toHaveLength(0);
     await press('Escape');
     await projectMeta.pin(app.projects, 'p1', true);

@@ -19,6 +19,7 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- Projects (projects.rs) ----
     "projects_list",
     "project_add",
+    "project_create",
     "project_rename",
     "project_reveal",
     "project_settings_get",

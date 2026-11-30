@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The last row, under a line: it makes another thing ("New file"). It stays in view while the rows
-  // scroll under it. Several in a row stand under one line (keep them in one sticky block). One that
+  // The last row, under a line: it makes another thing ("New file"), a plus or what it makes by. It
+  // stays in view while the rows scroll under it. Several in a row stand under one line (keep them in
+  // one sticky block). One that
   // cannot be had now is disabled, with the reason as its tooltip. The line and the row are a menu's:
   // the line and the ground that hides the rows are the option's, the light is its inner box's. The
   // space over the line is its own too, so the rows that scroll under it never show there.
@@ -12,7 +13,14 @@
   import { tipProps } from './tip';
   import type { PickAddProps } from './types';
 
-  let { value = 'ui.add', label, disabled = false, why, onselect }: PickAddProps = $props();
+  let {
+    value = 'ui.add',
+    label,
+    disabled = false,
+    why,
+    icon: Icon = Plus,
+    onselect,
+  }: PickAddProps = $props();
 
   const { control } = pickOf();
   const id = $props.id();
@@ -56,7 +64,7 @@
         : 'group-hover:bg-hover group-aria-selected:bg-selected',
     )}
   >
-    <Plus size={16} class="shrink-0" />
+    <Icon size={16} class="shrink-0" />
     <span class="truncate" use:fullText>{label}</span>
   </span>
 </div>

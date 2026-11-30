@@ -161,9 +161,12 @@
   background-color: var(--error-fill);
 }
 
-/* An AI account or a browser profile: a diagonal of two tones of its colour, its letter or sign
-   white. `identityMark` (lib/identity.ts) gives the three stops as #rrggbb, the same in both themes;
-   white reads on each, so on all the fill. Under forced colours: an outline. */
+/* An AI account, a browser profile or a project: a diagonal of two tones of its colour, its letter
+   or sign white. `identityMark` (lib/identity.ts) gives the three stops as #rrggbb, the same in both
+   themes; white reads on each, so on all the fill. The sign's line is the mark's size's
+   (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's; a sign
+   whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
+   Under forced colours: an outline. */
 @utility identity-fill {
   /* Where the mark's style gives none: neutral. */
   --fill-from: var(--edge);
@@ -172,8 +175,9 @@
   background-color: var(--fill-mid);
   background-image: linear-gradient(135deg, var(--fill-from), var(--fill-mid) 50%, var(--fill-to));
   color: white;
-  & svg {
-    stroke-width: 2.1;
+  & > svg {
+    stroke-width: var(--glyph-line, 1.25px);
+    translate: var(--glyph-nudge, none);
   }
   @media (forced-colors: active) {
     forced-color-adjust: none;
@@ -183,9 +187,10 @@
   }
 }
 
-/* A Git profile or an author: a ring of 2 px of the same diagonal around a tint of its colour, the
-   initials in a shade of it. `identityMark` gives the ring's ends, and each theme's tint and shade.
-   A picture inside covers the tint. */
+/* A Git profile or an author: a ring of the same diagonal around a tint of its colour, the initials
+   in a shade of it; the ring is 2 px, or what the mark's style gives (`--rim-width`: thinner in small
+   rings). `identityMark` gives the ring's ends, and each theme's tint and shade. A picture inside
+   covers the tint. */
 @utility identity-ring {
   /* Where the mark's style gives none: neutral. */
   --rim-from: var(--line-strong);
@@ -195,7 +200,7 @@
   --rim-ink-dark: var(--fg);
   --rim-ink-light: var(--fg);
   --rim-inside: light-dark(var(--rim-light), var(--rim-dark));
-  border: 2px solid transparent;
+  border: var(--rim-width, 2px) solid transparent;
   background:
     linear-gradient(var(--rim-inside), var(--rim-inside)) padding-box,
     linear-gradient(135deg, var(--rim-from), var(--rim-to)) border-box;
