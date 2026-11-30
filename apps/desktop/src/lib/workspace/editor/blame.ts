@@ -23,7 +23,7 @@ import {
 import { EditorView, gutter, GutterMarker } from '@codemirror/view';
 import { shortAge } from '$lib/age';
 import type { BlameCommit } from '$lib/git/api';
-import { HEAT_SHARES, heatOf, nameOf } from '$lib/git/blame';
+import { HEAT_STEPS, heatOf, nameOf } from '$lib/git/blame';
 import { EDGE_PX } from './theme';
 
 /** The column's width, told or not: room for "Sam 12 min"; a longer name ends in "…". */
@@ -228,9 +228,9 @@ const theme = EditorView.theme({
   '.cm-blameBar': { position: 'absolute', top: '0', right: '0', bottom: '0', width: `${BAR_PX}px` },
   '.cm-blameMark[data-parted] .cm-blameBar': { top: '2px' },
   ...Object.fromEntries(
-    HEAT_SHARES.map((share, step) => [
+    Array.from({ length: HEAT_STEPS }, (_, step) => [
       `.cm-blameMark[data-heat="${step}"] .cm-blameBar`,
-      { backgroundColor: `color-mix(in srgb, var(--blame-heat) ${share}%, var(--line))` },
+      { backgroundColor: `var(--blame-heat-${step})` },
     ]),
   ),
   '.cm-blameWait': { cursor: 'default' },

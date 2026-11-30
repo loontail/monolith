@@ -101,8 +101,8 @@
     </span>
     {#if diff?.replaceAll}<span class="shrink-0 text-attention">{t('work.replaceAll')}</span>{/if}
     <span class="shrink-0 whitespace-nowrap tabular-nums">
-      {#if counts.added}<span class="text-ok">+{counts.added}</span>{/if}
-      {#if counts.removed}<span class="text-error">−{counts.removed}</span>{/if}
+      {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
+      {#if counts.removed}<span class="text-change-del">−{counts.removed}</span>{/if}
     </span>
     {#if finished && paths}
       <!-- The head is 30 px and the block clips: the ring is drawn inside. -->

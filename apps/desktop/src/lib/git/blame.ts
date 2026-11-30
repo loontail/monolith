@@ -23,10 +23,10 @@ export function nameOf(commit: BlameCommit): string {
 const HEAT_UNTIL: readonly number[] = [HOUR, DAY, WEEK, MONTH];
 
 /**
- * How much of `--blame-heat` each step's bar has over `--line`, in percent: from a change of the
- * last hour to one older than a month.
+ * The steps of a line's bar, from a change of the last hour to one older than a month: each has its
+ * colour, `--blame-heat-<step>` (styles/tokens.css), less of `--blame-heat` over `--line` each.
  */
-export const HEAT_SHARES: readonly number[] = [100, 82, 65, 45, 30];
+export const HEAT_STEPS = HEAT_UNTIL.length + 1;
 
 /** The step of a change made at `at`: 0 under an hour ago (or ahead of `now`), 4 over a month. */
 export function heatOf(at: number, now: number): number {

@@ -6,6 +6,7 @@
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { editBlock, takeBlock, type PlacedBlock } from '$lib/git/conflict/editor';
+  import { laneSoft } from '$lib/git/graph/paths';
   import { i18n } from '$lib/i18n/index.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
 
@@ -22,7 +23,7 @@
   const t = i18n.t;
 
   let base = $state(false);
-  const tint = (lane: number) => `background-color: color-mix(in srgb, var(--lane-${lane}) 12%, transparent)`;
+  const tint = (lane: number) => `background-color: ${laneSoft(lane)}`;
 </script>
 
 {#snippet lines(text: readonly string[], lane: number | null)}

@@ -245,7 +245,9 @@
         ? 'attention'
         : strip?.kind === 'done'
           ? 'ok'
-          : 'muted',
+          : strip?.kind === 'running'
+            ? 'info'
+            : 'muted',
   );
   let closes = $derived(
     strip !== null && ['failed', 'waiting', 'keptOut', 'submodules', 'done'].includes(strip.kind),

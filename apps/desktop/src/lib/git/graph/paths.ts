@@ -80,6 +80,9 @@ export type GraphNode =
 /** The colour of a line's hue: there are `HUES`. */
 export const laneColor = (hue: number): string => `var(--lane-${hue % HUES})`;
 
+/** The soft ground of a line's hue, which text reads on: what belongs to that line. */
+export const laneSoft = (hue: number): string => `var(--lane-${hue % HUES}-soft)`;
+
 /**
  * The lane a line belongs to, whose colour it has: the one it runs down in. A line into a node came
  * down its upper lane (a branch that starts at its parent has the branch's colour); a line out of a

@@ -14,6 +14,7 @@
     attention: 'text-attention',
     ok: 'text-ok',
     error: 'text-error',
+    info: 'text-info',
   };
 </script>
 

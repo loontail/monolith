@@ -114,6 +114,9 @@ describe('the copy of the tokens', () => {
         expect(THEMES[theme][`host-${host}`], `--host-${host} (${theme})`).toBe(value);
       expect(ANSI[theme]).toHaveLength(16);
       expect(LANES[theme]).toHaveLength(6);
+      LANES[theme].forEach((_, n) =>
+        expect(THEMES[theme][`lane-${n}-soft`], `--lane-${n}-soft`).toBeDefined(),
+      );
       for (const kind of ['head', 'local', 'worktree'] as const)
         expect(THEMES[theme][`ref-${kind}`], `--ref-${kind} (${theme})`).toBe(REFS[theme][kind]);
     }
@@ -216,6 +219,16 @@ describe('contrast', () => {
         expect(contrast(rgb(t[text]), rgb(t[soft])), `${text} on ${soft} (${theme})`).toBeGreaterThanOrEqual(
           4.5,
         );
+      // What belongs to a line of the graph (a side of a conflict, a branch's chip) is written on its
+      // soft ground; the line's own colour edges it.
+      LANES[theme].forEach((lane, n) => {
+        const soft = rgb(THEMES[theme][`lane-${n}-soft`] as string);
+        expect(contrast(rgb(t.fg), soft), `fg on lane ${n} (${theme})`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(rgb(t['fg-muted']), soft), `muted on lane ${n} (${theme})`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(contrast(rgb(lane), soft), `lane ${n} on its ground (${theme})`).toBeGreaterThanOrEqual(2);
+      });
       expect(contrast(rgb(t['on-primary']), rgb(t.primary))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(rgb(t['on-primary']), rgb(t['primary-hover']))).toBeGreaterThanOrEqual(4.5);
       expect(

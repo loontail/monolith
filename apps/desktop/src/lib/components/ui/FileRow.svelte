@@ -63,8 +63,8 @@
     </span>
     {#if !binary && (added || removed)}
       <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
-        {#if added}<span class="text-ok">+{added}</span>{/if}
-        {#if removed}<span class="text-error">−{removed}</span>{/if}
+        {#if added}<span class="text-change-add">+{added}</span>{/if}
+        {#if removed}<span class="text-change-del">−{removed}</span>{/if}
       </span>
     {/if}
   </Pressable>

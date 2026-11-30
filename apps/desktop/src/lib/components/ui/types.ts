@@ -19,7 +19,8 @@ import type { ColumnWidths } from './columns.svelte';
 import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
-export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error';
+/** What a colour of words says: plain, second, asks for the user, done, failed, or tells without asking. */
+export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error' | 'info';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 export type Align = 'start' | 'center' | 'end';
 /** A mark means one thing. */

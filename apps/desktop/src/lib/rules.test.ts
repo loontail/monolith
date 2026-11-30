@@ -321,7 +321,7 @@ describe('names from before the redesign', () => {
       const name = r.split(': ')[1] as string;
       // Tailwind's and bits-ui's own, the numbered ones that are built from a number, and the widths
       // of a table's columns, built from their ids (`ColumnWidths`).
-      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-|col-)/.test(name);
+      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-|blame-heat-|col-)/.test(name);
     });
     expect(unknown).toEqual([]);
   });
@@ -333,12 +333,16 @@ describe('what the styles define', () => {
   it('is used: a rule nobody draws is a rule nobody sees broken', () => {
     const text = sources.map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
-    // The lanes and the terminal's sixteen are built from a number. `bg-(--field)` is a use too, and
-    // so is a token JavaScript reads by its name from lib/palette.ts (the terminal's selection).
+    // The lanes, their soft grounds, blame's steps and the terminal's sixteen are built from a number.
+    // `bg-(--field)` is a use too, and so is a token JavaScript reads by its name from lib/palette.ts
+    // (the terminal's selection).
     const read = new Set(Object.keys(TOKENS.dark));
     expect(
       [...new Set(tokens)].filter(
-        (n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`(--${n})`) && !read.has(n),
+        (n) =>
+          !/^(?:lane-\d+(?:-soft)?|ansi-\d+|blame-heat-\d+)$/.test(n) &&
+          !text.includes(`(--${n})`) &&
+          !read.has(n),
       ),
     ).toEqual([]);
     const classes = sources

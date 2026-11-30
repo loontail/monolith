@@ -104,7 +104,7 @@ export function valueHasHidden(value: unknown, depth = 0): boolean {
 }
 
 /** How a token of a hidden character is drawn in a code block's runs (as `VisibleText` draws it). */
-export const HIDDEN_RUN = 'mx-px rounded-xs bg-attention-fill/15 px-0.5 text-attention';
+export const HIDDEN_RUN = 'mx-px rounded-xs bg-attention-soft px-0.5 text-attention';
 
 /**
  * The lines of a text as a code block's runs, every hidden character a marked token: a request's

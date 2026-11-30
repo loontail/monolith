@@ -86,13 +86,20 @@
   --editor-selection: rgb(255 255 255 / 10%);
 
   /* The lines of the commit graph: blue, orange, aqua, red, violet, green. One lightness and
-     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). */
+     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). Each
+     has a soft ground of its own (text reads on it) for what belongs to its line. */
   --lane-0: #4895f3;
   --lane-1: #de721e;
   --lane-2: #05ab96;
   --lane-3: #e56660;
   --lane-4: #9c7cea;
   --lane-5: #58ab45;
+  --lane-0-soft: #233449;
+  --lane-1-soft: #412d1f;
+  --lane-2-soft: #163937;
+  --lane-3-soft: #432b2c;
+  --lane-4-soft: #342f48;
+  --lane-5-soft: #263927;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
   --ref-head: #1762b6;
@@ -196,6 +203,12 @@
   --lane-3: #c04442;
   --lane-4: #7d5cc7;
   --lane-5: #378a21;
+  --lane-0-soft: #d4e2f2;
+  --lane-1-soft: #ebddd1;
+  --lane-2-soft: #cee5e4;
+  --lane-3-soft: #eddadc;
+  --lane-4-soft: #e2def1;
+  --lane-5-soft: #d7e6d6;
 
   --ref-head: #0961bb;
   --ref-local: #4d535b;
@@ -246,16 +259,27 @@
   --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
   --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
   --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
+  /* The ring of a meter that is nearly full (`PieMeter`): amber, under its wedge. */
+  --attention-ring: color-mix(in srgb, var(--attention-fill) 60%, transparent);
   /* A spinner's track on the primary button. */
   --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
+  /* Blame's bars by age, from a change within the hour to one older than a month
+     (lib/git/blame.ts `HEAT_STEPS`). */
+  --blame-heat-0: var(--blame-heat);
+  --blame-heat-1: color-mix(in srgb, var(--blame-heat) 82%, var(--line));
+  --blame-heat-2: color-mix(in srgb, var(--blame-heat) 65%, var(--line));
+  --blame-heat-3: color-mix(in srgb, var(--blame-heat) 45%, var(--line));
+  --blame-heat-4: color-mix(in srgb, var(--blame-heat) 30%, var(--line));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);
   /* Letters and signs on an identity's colour (lib/identity.ts: white reads on each). */
   --on-identity: #ffffff;
-  /* The window's close button under the pointer, as Windows draws it. */
+  /* The window's close button under the pointer, as Windows draws it, and pressed. */
   --window-close: #c42b1c;
   --on-window-close: #ffffff;
+  --window-close-pressed: color-mix(in srgb, var(--window-close) 90%, transparent);
+  --on-window-close-pressed: color-mix(in srgb, var(--on-window-close) 70%, transparent);
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
 }

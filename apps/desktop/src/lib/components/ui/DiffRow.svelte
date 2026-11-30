@@ -25,8 +25,8 @@
   /** A token's colour; a comment on a tint is muted, its own colour is too faint there. */
   const tokenClass = (token: string) => (token === 'comment' ? 'text-muted' : `syn-${token}`);
   const SIGN = {
-    add: 'w-2 shrink-0 text-ok select-none',
-    del: 'w-2 shrink-0 text-error select-none',
+    add: 'w-2 shrink-0 text-change-add select-none',
+    del: 'w-2 shrink-0 text-change-del select-none',
     context: 'w-2 shrink-0 select-none',
   };
 </script>

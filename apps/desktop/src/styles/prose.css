@@ -188,10 +188,10 @@
   font-weight: 600;
 }
 .syn-addition {
-  color: var(--ok-text);
+  color: var(--change-add);
 }
 .syn-deletion {
-  color: var(--error-text);
+  color: var(--change-del);
 }
 
 /* Running work: the verb shimmers softly (text stays readable without the motion). */

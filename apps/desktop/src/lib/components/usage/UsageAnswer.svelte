@@ -47,7 +47,7 @@
     </p>
     <div class="overflow-x-auto rounded-md border border-line">
       <table class="w-full border-collapse">
-        <thead class="border-b border-line bg-hover/40">
+        <thead class="border-b border-line bg-hover">
           <tr>
             <th class={th}>{t('usage.report.category')}</th>
             <th class={cn(th, 'text-right')}>{t('usage.report.tokens')}</th>
@@ -74,7 +74,7 @@
     {#if r.memoryFiles.length > 0}
       <div class="overflow-x-auto rounded-md border border-line">
         <table class="w-full border-collapse">
-          <thead class="border-b border-line bg-hover/40">
+          <thead class="border-b border-line bg-hover">
             <tr>
               <th class={th}>{t('usage.files')}</th>
               <th class={cn(th, 'text-right')}>{t('usage.report.tokens')}</th>
@@ -130,7 +130,7 @@
     {:else}
       <div class="overflow-x-auto rounded-md border border-line">
         <table class="w-full border-collapse">
-          <thead class="border-b border-line bg-hover/40">
+          <thead class="border-b border-line bg-hover">
             <tr>
               <th class={th}>{t('usage.report.meter')}</th>
               <th class={cn(th, 'text-right')}>{t('usage.report.used')}</th>

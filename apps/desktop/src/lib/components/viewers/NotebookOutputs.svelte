@@ -42,7 +42,7 @@
   <pre
     class={[
       'overflow-x-auto rounded-sm px-3 py-2 font-mono text-code whitespace-pre select-text',
-      error ? 'bg-error-fill/10 text-fg' : 'text-fg',
+      error ? 'bg-error-soft text-fg' : 'text-fg',
     ]}>{#each ansi(value) as line, l (l)}{#each line as run, r (r)}{@const ink = ansiInk(
           run,
           look.theme,

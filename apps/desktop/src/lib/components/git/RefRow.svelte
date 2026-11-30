@@ -49,7 +49,7 @@
   /** It says why the pull requests are not there. */
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
-  const TONES = { attention: 'text-attention', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
+  const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->

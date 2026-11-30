@@ -154,8 +154,8 @@
           {#snippet trailing()}
             {#if entry && !entry.binary && (entry.added || entry.removed)}
               <span class="flex shrink-0 gap-1 text-label whitespace-nowrap tabular-nums">
-                {#if entry.added}<span class="text-ok">+{entry.added}</span>{/if}
-                {#if entry.removed}<span class="text-error">−{entry.removed}</span>{/if}
+                {#if entry.added}<span class="text-change-add">+{entry.added}</span>{/if}
+                {#if entry.removed}<span class="text-change-del">−{entry.removed}</span>{/if}
               </span>
             {/if}
           {/snippet}

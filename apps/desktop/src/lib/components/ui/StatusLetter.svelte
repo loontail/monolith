@@ -2,15 +2,16 @@
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import type { FileStatus } from './types';
 
-  // Git's letters. An untracked file is shown as the added one it will be.
+  // Git's letters, in the colours of what changed (never a state's: a modified file does not ask for
+  // the user). An untracked file is shown as the added one it will be; a conflict is an error.
   const LOOK: Readonly<Record<FileStatus, { shows: string; color: string; name: MessageKey }>> = {
-    M: { shows: 'M', color: 'text-attention', name: 'ui.status.modified' },
-    T: { shows: 'T', color: 'text-attention', name: 'ui.status.typeChanged' },
-    A: { shows: 'A', color: 'text-ok', name: 'ui.status.added' },
-    '?': { shows: 'A', color: 'text-ok', name: 'ui.status.untracked' },
-    D: { shows: 'D', color: 'text-error', name: 'ui.status.deleted' },
-    R: { shows: 'R', color: 'text-attention', name: 'ui.status.renamed' },
-    C: { shows: 'C', color: 'text-attention', name: 'ui.status.copied' },
+    M: { shows: 'M', color: 'text-change-mod', name: 'ui.status.modified' },
+    T: { shows: 'T', color: 'text-change-mod', name: 'ui.status.typeChanged' },
+    A: { shows: 'A', color: 'text-change-add', name: 'ui.status.added' },
+    '?': { shows: 'A', color: 'text-change-add', name: 'ui.status.untracked' },
+    D: { shows: 'D', color: 'text-change-del', name: 'ui.status.deleted' },
+    R: { shows: 'R', color: 'text-change-mod', name: 'ui.status.renamed' },
+    C: { shows: 'C', color: 'text-change-mod', name: 'ui.status.copied' },
     '!': { shows: '!', color: 'text-error', name: 'ui.status.conflict' },
   };
 </script>

@@ -8,7 +8,7 @@
 </script>
 
 {#each parts as part, i (i)}{#if part.hidden}<span
-      class="mx-px rounded-xs bg-attention-fill/15 mono px-0.5 text-attention"
+      class="mx-px rounded-xs bg-attention-soft mono px-0.5 text-attention"
       data-hidden-char
     >
       {part.text}

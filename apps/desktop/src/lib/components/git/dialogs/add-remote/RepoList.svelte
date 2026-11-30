@@ -130,7 +130,7 @@
   {/each}
   {#each skipped as { host, list } (host.hostId)}
     <div
-      class="mx-1.5 mt-1.5 mb-0.5 flex items-center gap-2 rounded-sm bg-attention-fill/10 px-2.5 py-[7px] text-label text-attention"
+      class="mx-1.5 mt-1.5 mb-0.5 flex items-center gap-2 rounded-sm bg-attention-soft px-2.5 py-[7px] text-label text-attention"
       data-remote-skipped={host.hostId}
     >
       <HostLogo kind={host.kind} size={14} />

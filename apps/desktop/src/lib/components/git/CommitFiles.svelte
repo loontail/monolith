@@ -143,8 +143,8 @@
   </span>
   {#if added || removed}
     <span aria-hidden="true">·</span>
-    {#if added}<span class="text-ok tabular-nums">+{added}</span>{/if}
-    {#if removed}<span class="text-error tabular-nums">−{removed}</span>{/if}
+    {#if added}<span class="text-change-add tabular-nums">+{added}</span>{/if}
+    {#if removed}<span class="text-change-del tabular-nums">−{removed}</span>{/if}
   {/if}
   {#if against !== null}
     <span class="min-w-0 truncate text-faint" data-git-files-against>

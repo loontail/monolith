@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
 import { contrast, mix, parseHex, TOKENS, type Rgb } from '$lib/palette';
 import type { BlameCommit } from './api';
-import { commitsOf, gitLinesOf, HEAT_SHARES, heatOf, keptLines, nameOf } from './blame';
+import { commitsOf, gitLinesOf, HEAT_STEPS, heatOf, keptLines, nameOf } from './blame';
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
   id: id.repeat(40),
   author: { name, email: `${name.toLowerCase().replace(/\s/gu, '')}@example.invalid` },
@@ -40,15 +41,27 @@ describe('Blame of a text (2.7)', () => {
     expect(ages.map((age) => heatOf(now - age, now))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
     // A commit dated after the clock (another machine's) is new.
     expect(heatOf(now + DAY, now)).toBe(0);
-    expect(HEAT_SHARES).toHaveLength(5);
+    expect(HEAT_STEPS).toBe(5);
   });
 
   it('draws the steps apart on the editor’s ground, the newest seen as a mark', () => {
+    // Each step's colour in styles/tokens.css: the newest is `--blame-heat`, the rest a share of it
+    // over `--line`.
+    const css = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
+    const shares = Array.from({ length: HEAT_STEPS }, (_, step) => {
+      const value = new RegExp(String.raw`--blame-heat-${step}: ([^;]+);`).exec(css)?.[1];
+      if (value === 'var(--blame-heat)') return 100;
+      const share = /^color-mix\(in srgb, var\(--blame-heat\) (\d+)%, var\(--line\)\)$/.exec(
+        value ?? '',
+      )?.[1];
+      expect(share, `--blame-heat-${step}`).toBeDefined();
+      return Number(share);
+    });
     const rgb = (color: string): Rgb => parseHex(color) ?? [0, 0, 0];
     for (const theme of ['dark', 'light'] as const) {
       const t = TOKENS[theme];
       const ground = rgb(t.ground);
-      const steps = HEAT_SHARES.map((share) => mix(rgb(t.line), rgb(t['blame-heat']), share / 100));
+      const steps = shares.map((share) => mix(rgb(t.line), rgb(t['blame-heat']), share / 100));
       const seen = steps.map((step) => contrast(step, ground));
       // A bar the colour says something with has 3:1 at its newest; each older one fades more.
       expect(seen[0], theme).toBeGreaterThanOrEqual(3);
