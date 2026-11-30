@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Where New chat's chat starts, as plates in its header after "New chat in". The
+  // Where New chat's chat starts, as plates in the head of its card ("project / branch"). The
   // project's plate opens the projects (with a field to find one from nine on; a project shows the
   // strongest mark of its chats, as the side bar does), under a line where the chat starts in the
   // picked one, then "Add project" under another; the branch's plate opens where it starts alone.
@@ -106,30 +106,52 @@
   /**
    * `{@attach endAtRow}` on the list: it ends at a row's foot, its rows of two lines and the words
    * and line between its groups whatever they are. Over Add project `ROWS` show; while a name is
-   * typed, or in the branch's list, one more row takes Add project's room.
+   * typed, or in the branch's list, one more row takes Add project's room. Fewer show where the
+   * window leaves the popover less room (the plates stand in New chat's card, mid-page): no row is
+   * cut.
    */
   const endAtRow: Attachment<HTMLElement> = (list) => {
+    const panel = list.closest<HTMLElement>('[data-overlay="popover"]');
     const fit = () => {
       const adds = [...list.querySelectorAll<HTMLElement>('[data-pick-add]')];
       const rows = [...list.querySelectorAll<HTMLElement>('[data-pick-row]:not([data-pick-add])')];
-      const last = rows[adds.length > 0 ? ROWS - 1 : ROWS];
-      if (!last || rows.length <= ROWS + (adds.length > 0 ? 0 : 1)) {
-        listPx = null;
-        return;
-      }
       // The popover comes in scaled: what is on screen, back to the list's own size.
       const box = list.getBoundingClientRect();
       const scale = box.height / parseFloat(getComputedStyle(list).height) || 1;
-      const foot = (last.getBoundingClientRect().bottom - box.top) / scale + list.scrollTop;
+      const footOf = (row: HTMLElement) =>
+        (row.getBoundingClientRect().bottom - box.top) / scale + list.scrollTop;
       const under = adds.reduce((sum, add) => sum + add.getBoundingClientRect().height / scale, 0);
+      let shown = Math.min(rows.length, ROWS + (adds.length > 0 ? 0 : 1));
+      // The room the window leaves the popover (its placement's), less what is not the list.
+      const room = panel
+        ? parseFloat(getComputedStyle(panel).getPropertyValue('--bits-popover-content-available-height'))
+        : Number.NaN;
+      if (panel && Number.isFinite(room)) {
+        const others = panel.offsetHeight - list.offsetHeight;
+        while (shown > 1 && footOf(rows[shown - 1] as HTMLElement) + under > room - others) shown--;
+      }
+      const last = rows[shown - 1];
+      if (!last || shown === rows.length) {
+        listPx = null;
+        return;
+      }
+      const foot = footOf(last);
       // Nothing is laid out (no window): the list keeps its rows.
       listPx = foot > 0 ? foot + under : null;
     };
     fit();
-    // Rows come and go as a name is typed and the worktrees are read.
+    // Rows come and go as a name is typed and the worktrees are read; the popover's room comes once
+    // it is placed, and changes with the window.
     const watch = new MutationObserver(fit);
     watch.observe(list, { childList: true, subtree: true });
-    return () => watch.disconnect();
+    const sized = typeof ResizeObserver === 'undefined' || !panel ? null : new ResizeObserver(fit);
+    sized?.observe(panel as HTMLElement);
+    window.addEventListener('resize', fit);
+    return () => {
+      watch.disconnect();
+      sized?.disconnect();
+      window.removeEventListener('resize', fit);
+    };
   };
   /** The name is longer than the plate's room: it is in the tooltip. */
   const cut = new Cut();
