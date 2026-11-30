@@ -215,9 +215,9 @@ export interface RadioProps<V extends string> extends RootButton {
 export interface ChoiceTilesProps<V extends string> extends Root {
   value?: V | null;
   label: string;
-  /** With a `preview` the tile is a picture over its name. */
-  items: readonly (Choice<V> & { preview?: Snippet })[];
-  columns?: 1 | 2 | 3;
+  /** With a `preview` the tile is a picture over its name; the picture is given the tile's value. */
+  items: readonly (Choice<V> & { preview?: Snippet<[V]> })[];
+  columns?: 1 | 2 | 3 | 4;
   onchange?: (value: V) => void;
 }
 

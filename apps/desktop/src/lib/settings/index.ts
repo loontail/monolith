@@ -60,6 +60,12 @@ const ROWS: readonly SettingsHit[] = [
     ...(r.words ? { words: r.words } : {}),
   })),
   { section: 'appearance', row: 'theme', label: 'settings.look.theme', words: 'black fog dark light' },
+  {
+    section: 'appearance',
+    row: 'palette',
+    label: 'settings.look.palette',
+    words: 'colours zinc ember midnight dusk pine indigo contrast',
+  },
   { section: 'appearance', row: 'text-size', label: 'settings.look.size', words: 'text font' },
   { section: 'appearance', row: 'code-font', label: 'settings.look.font', words: 'mono' },
   ...BINDABLE_ACTIONS.map((action): SettingsHit => ({
