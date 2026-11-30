@@ -265,7 +265,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_repo",
     "git_refs",
     "git_graph",
-    "git_find",
     "git_filter",
     "git_search_changes",
     "git_search_stop",

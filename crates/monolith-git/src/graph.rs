@@ -1,4 +1,4 @@
-//! The commits of the graph, streamed while git prints, and finding one of them.
+//! The commits of the graph, streamed while git prints (a filter of them is [`crate::filter`]).
 
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
@@ -51,8 +51,6 @@ const MAX_TIPS: usize = 20_000;
 /// The longest subject and name handed on, in characters.
 pub(crate) const MAX_SUBJECT: usize = 400;
 pub(crate) const MAX_NAME: usize = 200;
-/// Commits one search names.
-pub const MAX_FOUND: usize = 200;
 /// A remote's newest commits looked through for its authors' commits.
 pub const REMOTE_AUTHORS_DEPTH: u32 = 5_000;
 
@@ -179,52 +177,6 @@ impl Git {
             Err(GitError::Cancelled { .. }) => Ok(GraphRead { stopped: true, more: true, ..read }),
             Err(e) => Err(e),
         }
-    }
-
-    /// Commits reachable from `tips` whose message or author holds `text` (case aside), newest
-    /// first, at most [`MAX_FOUND`].
-    pub fn find_commits(&self, dir: &Path, tips: &[String], text: &str) -> Result<Vec<String>, GitError> {
-        let text = text.trim();
-        if text.is_empty() || text.len() > 400 || text.contains(['\0', '\n']) {
-            return Err(GitError::Invalid("not a text to look for".into()));
-        }
-        if tips.is_empty() {
-            return Ok(Vec::new());
-        }
-        let count = format!("--max-count={MAX_FOUND}");
-        let search = |what: String| -> Result<Vec<(i64, String)>, GitError> {
-            let args = [
-                "log",
-                "-z",
-                "--no-decorate",
-                "--no-notes",
-                "-i",
-                "--fixed-strings",
-                &what,
-                &count,
-                "--format=%ct %H",
-                "--ignore-missing",
-                "--stdin",
-            ];
-            let spec = self.read_spec(dir, &args).stdin(tips_input(tips)?).long();
-            let out = self.execute(spec)?.ok()?;
-            Ok(String::from_utf8_lossy(&out.stdout)
-                .split('\0')
-                .filter_map(|r| r.trim().split_once(' '))
-                .map(|(t, id)| (t.parse().unwrap_or(0), id.to_string()))
-                .collect())
-        };
-        let mut found = search(format!("--grep={text}"))?;
-        found.extend(search(format!("--author={text}"))?);
-        found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
-        let mut out: Vec<String> = Vec::new();
-        for (_, id) in found {
-            if !out.contains(&id) {
-                out.push(id);
-            }
-        }
-        out.truncate(MAX_FOUND);
-        Ok(out)
     }
 
     /// The newest commit of each of `emails` (case aside) among the newest `depth` commits of
@@ -388,31 +340,16 @@ mod tests {
     }
 
     #[test]
-    fn finding_looks_at_messages_and_authors() {
+    fn the_subjects_one_commit_has_and_another_not() {
         let Some(git) = git() else { return };
         let tmp = tempfile::tempdir().unwrap();
         let repo = init_repo(&git, &tmp.path().join("repo"));
-        for (i, message) in ["Fix the Parser", "docs\n\nabout the parser too", "a.*b literally"].iter().enumerate() {
-            std::fs::write(repo.join("n.txt"), format!("{i}\n")).unwrap();
-            commit_all(&git, &repo, message);
+        for message in ["one", "two", "three"] {
+            git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", message]);
         }
-        git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "--author=Ann Lee <ann@x.invalid>", "-m", "other"]);
-        let tips = vec![head(&git, &repo)];
-        let subjects = |text: &str| -> Vec<String> {
-            let found = git.find_commits(&repo, &tips, text).unwrap();
-            found.iter().map(|id| git_ok(&git, &repo, &["log", "-1", "--format=%s", id])).collect()
-        };
-        let mut parser = subjects("parser");
-        parser.sort();
-        assert_eq!(parser, ["Fix the Parser", "docs"]);
-        assert_eq!(subjects("ann lee"), ["other"]);
-        assert_eq!(subjects("a.*b"), ["a.*b literally"], "a text, not a pattern");
-        assert!(subjects("nothing like it").is_empty());
-        assert!(git.find_commits(&repo, &tips, " ").is_err());
-        assert!(git.find_commits(&repo, &[], "x").unwrap().is_empty());
-        let first = git_ok(&git, &repo, &["rev-parse", "HEAD~4"]);
-        assert_eq!(git.subjects_between(&repo, &first, &tips[0], 2).unwrap(), ["other", "a.*b literally"]);
-        assert!(git.subjects_between(&repo, "HEAD", &tips[0], 2).is_err());
+        let (first, last) = (git_ok(&git, &repo, &["rev-parse", "HEAD~3"]), head(&git, &repo));
+        assert_eq!(git.subjects_between(&repo, &first, &last, 2).unwrap(), ["three", "two"]);
+        assert!(git.subjects_between(&repo, "HEAD", &last, 2).is_err());
     }
 
     #[test]

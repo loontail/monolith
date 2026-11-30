@@ -1956,13 +1956,6 @@ class MockGit {
         if (search) search.stopped = true;
         return ok(null);
       },
-      gitFind: async (id, text) =>
-        at(id, (repo) =>
-          repo.content.commits
-            .filter((x) => x.subject.toLowerCase().includes(text.toLowerCase()))
-            .map((x) => x.id)
-            .slice(0, 200),
-        ),
       gitCommitView: async (id, commit) => {
         await wait(25);
         const repo = this.find(id);

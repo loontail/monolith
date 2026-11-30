@@ -53,7 +53,6 @@ export type GitApi = Pick<
   | 'gitRepo'
   | 'gitRefs'
   | 'gitGraph'
-  | 'gitFind'
   | 'gitFilter'
   | 'gitSearchChanges'
   | 'gitSearchStop'

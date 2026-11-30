@@ -1095,8 +1095,6 @@ export const commands = {
 	gitRefs: (repo: string, options?: InvokeOptions) => typedError<RefsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_refs", { repo }, options)),
 	/**  The commits from `tips`, newest first, streamed while git prints. */
 	gitGraph: (repo: string, tips: string[], skip: number, limit: number, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, onChunk }, options)),
-	/**  Commits whose subject, body or author holds `text`, or whose id starts with it. */
-	gitFind: (repo: string, text: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_find", { repo, text }, options)),
 	/**  The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts. */
 	gitFilter: (repo: string, tips: string[], filter: GraphFilter_Deserialize, days: DayRange | null, onChunk: Channel<FilterChunk>, options?: InvokeOptions) => typedError<FilterEnd, CommandError_Serialize>(__TAURI_INVOKE("git_filter", { repo, tips, filter, days, onChunk }, options)),
 	/**  The commits from `tips` a filter keeps whose changes hold a text, as they are found. */

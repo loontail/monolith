@@ -5,10 +5,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::git::lock;
 use crate::git::registry::{list, read_for_views};
 use crate::git::views::{BlobSide, DiffSource, FolderState, GitEvent, RepoChange};
 use crate::git::watch::{Sink, page_gone, unwatch, watch};
-use crate::git::{git_error, lock};
 
 /// What one view was told.
 #[derive(Clone, Default)]
@@ -315,7 +315,7 @@ fn every_read_ends_with_the_last_view() {
     let path = "src/lib.rs";
     type Read<'a> = Box<dyn Fn() -> Option<String> + Sync + 'a>;
     let reads: [(&str, Read<'_>); 8] = [
-        ("log", Box::new(|| code(read_for_views(&f.view, &o, |o| read::find(o, "x").map_err(git_error))))),
+        ("log", Box::new(|| code(super::find::texts(&o.for_views(&f.view), &tips, "x")))),
         ("log", Box::new(|| code(read_for_views(&f.view, &o, |o| read::commit_view(o, &head))))),
         ("log", Box::new(|| code(read::history(&f.rt, &f.view, &id, path, None, 0)))),
         ("log", Box::new(|| code(read::graph(&f.rt, &o.for_views(&f.view), &tips, 1, 9, &mut |_| true)))),
@@ -344,7 +344,7 @@ fn a_newer_search_ends_the_older_one_and_a_newer_graph_its_pages() {
     let id = f.root_id();
     let o = f.open(&id).unwrap();
     let tips = vec![f.head()];
-    let find = || code(read::find(&o, "words").map_err(git_error));
+    let find = || code(super::find::texts(&o, &tips, "words"));
     let page = |skip: u32| code(read::graph(&f.rt, &o, &tips, skip, 9, &mut |_| true));
     for (older, newer) in
         [(&find as &(dyn Fn() -> Option<String> + Sync), &find as &(dyn Fn() -> _ + Sync)), (&|| page(1), &|| page(0))]

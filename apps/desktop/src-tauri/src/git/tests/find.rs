@@ -4,6 +4,16 @@ use super::*;
 use crate::git::find;
 use crate::git::views::{ChangesChunk, ChangesQuery, DayRange, FilterEnd, GraphFilter, MergesFilter, TextIn};
 
+/// The commits from `tips` whose message, id or author holds `text`, through the command's read.
+pub(super) fn texts(o: &Opened, tips: &[String], text: &str) -> Result<Vec<String>, CommandError> {
+    let mut ids = Vec::new();
+    find::filter(o, tips, &GraphFilter { text: text.into(), ..any() }, None, &mut |chunk| {
+        ids.extend(chunk.ids);
+        true
+    })?;
+    Ok(ids)
+}
+
 /// A filter that keeps everything.
 pub(super) fn any() -> GraphFilter {
     GraphFilter {
