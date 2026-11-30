@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::signin::{LeftLink, SignInCheck, SignInVerdict};
+use monolith_core::mark::Sign;
 use monolith_core::{PolicyEffect, Profile};
 use serde::Serialize;
 use tauri::State;
@@ -85,8 +86,8 @@ struct Link {
     id: String,
     /// Not stored.
     profile: Profile,
-    /// The sign chosen for it, kept with the account (`None`: its letter).
-    glyph: Option<String>,
+    /// The sign chosen for it, kept with the account (nothing chosen: its letter).
+    sign: Sign,
     /// Which sign-in of the link; a later one's end is not an earlier one's.
     attempt: u64,
     phase: LinkPhase,
@@ -248,14 +249,14 @@ impl Running {
 struct Reserved<'a>(&'a Links);
 
 impl Reserved<'_> {
-    fn take(self, profile: Profile, glyph: Option<String>) -> String {
+    fn take(self, profile: Profile, sign: Sign) -> String {
         let mut inner = self.0.lock();
         inner.made += 1;
         let id = format!("link-{}", inner.made);
         inner.link = Some(Link {
             id: id.clone(),
             profile,
-            glyph,
+            sign,
             attempt: 0,
             phase: LinkPhase::Browser,
             terminal: None,
@@ -292,16 +293,16 @@ async fn program(rt: &Runtime) -> Result<(), CommandError> {
 
 /// The folder of a new link (blocking), in the look the user chose; without one, the next colour
 /// and the letter. The sign comes back to wait with the link.
-fn create(rt: &Runtime, label: &str, look: Option<&AccountLook>) -> Result<(Profile, Option<String>), CommandError> {
+fn create(rt: &Runtime, label: &str, look: Option<&AccountLook>) -> Result<(Profile, Sign), CommandError> {
     let label = accounts::free_label(rt, label, None)?;
-    let (color, glyph) = match look {
+    let (color, sign) = match look {
         Some(look) => look.checked()?,
         None => {
             let live = rt.db()?.list_profiles()?.into_iter().filter(|p| !profiles::is_removed(rt, &p.id));
-            (accounts::next_color(&live.map(|p| p.color).collect::<Vec<_>>()), None)
+            (accounts::next_color(&live.map(|p| p.color).collect::<Vec<_>>()), Sign::default())
         }
     };
-    Ok((rt.adapter.new_profile(&label, color, now())?, glyph))
+    Ok((rt.adapter.new_profile(&label, color, now())?, sign))
 }
 
 async fn start(
@@ -316,14 +317,14 @@ async fn start(
     rt.check_not_ending()?;
     let reserved = rt.links.reserve()?;
     program(&rt).await?;
-    let (made, glyph) = {
+    let (made, sign) = {
         let rt = Arc::clone(&rt);
         tauri::async_runtime::spawn_blocking(move || create(&rt, &label, look.as_ref()))
             .await
             .map_err(CommandError::join)??
     };
     tracing::info!(profile = %made.id, "linking an account");
-    let link_id = reserved.take(made.clone(), glyph);
+    let link_id = reserved.take(made.clone(), sign);
     match sign_in(&rt, &link_id, mode, size, channels).await {
         Ok(terminal_id) => Ok(LinkStarted { link_id, terminal_id }),
         Err(e) => {
@@ -455,7 +456,7 @@ fn verdict(profile: &Profile, check: &SignInCheck, enforced: bool) -> Verdict {
 /// then it is no link any more. What the check said of the account (its e-mail, its organization)
 /// is kept in memory as a check of its own sign-in keeps it (profiles.rs), so that its page has it
 /// without asking the CLI again.
-fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, glyph: Option<String>) -> Result<(), CommandError> {
+fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, sign: Sign) -> Result<(), CommandError> {
     let at = now();
     let state = ProfileState {
         sign_in: Some(SignInState::SignedIn),
@@ -466,7 +467,7 @@ fn store(rt: &Runtime, profile: &Profile, check: &SignInCheck, glyph: Option<Str
     let json = |e: serde_json::Error| CommandError::invalid(e.to_string());
     let mut settings = vec![(profiles::state_key(&profile.id), serde_json::to_value(&state).map_err(json)?)];
     let plan = check.status.plan.as_deref().and_then(|word| AccountMeta::of_word(word, at));
-    if let Some(meta) = accounts::first_meta(plan, glyph) {
+    if let Some(meta) = accounts::first_meta(plan, sign) {
         settings.push((accounts::meta_key(&profile.id), serde_json::to_value(&meta).map_err(json)?));
     }
     rt.db()?.insert_profile(profile, &settings)?;
@@ -523,7 +524,7 @@ async fn settle(rt: &Arc<Runtime>, link_id: &str, profile: &Profile) -> Result<S
             // Under the lock: after a cancel nothing is stored, and a cancel after this finds no link.
             let mut inner = rt.links.lock();
             match inner.link.as_ref().filter(|l| l.id == id) {
-                Some(link) if !link.cancelled => store(&rt, &usable, &check, link.glyph.clone())?,
+                Some(link) if !link.cancelled => store(&rt, &usable, &check, link.sign.clone())?,
                 _ => return Ok(Settled::Cancelled),
             }
             inner.link = None;
@@ -599,7 +600,7 @@ async fn finish_left(rt: &Arc<Runtime>, left: LeftLink) -> Result<bool, CommandE
     tauri::async_runtime::spawn_blocking(move || {
         usable.label = accounts::numbered_label(&rt, &usable.label, &usable.id)?;
         // The sign waited with the link of that run: the account shows its letter.
-        store(&rt, &usable, &check, None)?;
+        store(&rt, &usable, &check, Sign::default())?;
         Ok(true)
     })
     .await

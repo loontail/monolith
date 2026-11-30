@@ -13,7 +13,8 @@ use std::sync::Arc;
 use monolith_adapter_claude::session::now;
 use monolith_browser::BrowserClick;
 use monolith_core::browser_profile::{self, BrowserProfile, LabelProblem, MAX_LABEL};
-use monolith_core::{BrowserProfileId, ProjectId, mark};
+use monolith_core::mark::{Sign, SignProblem};
+use monolith_core::{BrowserProfileId, ProjectId};
 use monolith_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -77,25 +78,41 @@ pub struct BrowserProfileView {
     pub label: String,
     /// #rrggbb
     pub color: String,
-    /// What it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letter).
+    /// The drawing it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letters, or
+    /// its emoji).
     pub glyph: String,
+    /// The emoji it shows instead (`monolith_core::mark::check_emoji`).
+    pub emoji: Option<String>,
+    /// One or two letters of its own; none: the first of its name.
+    pub letters: Option<String>,
     /// "Stay signed in".
     pub keep_data: bool,
 }
 
 impl From<BrowserProfile> for BrowserProfileView {
     fn from(p: BrowserProfile) -> BrowserProfileView {
-        BrowserProfileView { id: p.id, label: p.label, color: p.color, glyph: p.glyph, keep_data: p.keep_data }
+        BrowserProfileView {
+            id: p.id,
+            label: p.label,
+            color: p.color,
+            glyph: p.sign.glyph_name().to_string(),
+            emoji: p.sign.emoji,
+            letters: p.sign.letters,
+            keep_data: p.keep_data,
+        }
     }
 }
 
-/// What of a profile changes; what is left out stays.
+/// What of a profile changes; what is left out stays. Its sign changes as a whole: with `glyph`,
+/// `emoji` and `letters` are the new ones too (none: none).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BrowserProfileChange {
     pub label: Option<String>,
     pub color: Option<String>,
     pub glyph: Option<String>,
+    pub emoji: Option<String>,
+    pub letters: Option<String>,
     pub keep_data: Option<bool>,
 }
 
@@ -128,8 +145,14 @@ fn color(text: &str) -> Result<String, CommandError> {
     found.map(str::to_string).ok_or_else(|| CommandError::invalid("no colour of a browser profile"))
 }
 
-fn glyph(text: &str) -> Result<String, CommandError> {
-    mark::check_glyph(text).map(str::to_string).ok_or_else(|| CommandError::invalid("no sign of a browser profile"))
+fn sign(glyph: &str, emoji: Option<&str>, letters: Option<&str>) -> Result<Sign, CommandError> {
+    Sign::check(glyph, emoji, letters).map_err(|problem| {
+        CommandError::invalid(match problem {
+            SignProblem::Glyph => "no sign of a browser profile",
+            SignProblem::Emoji => "no emoji of the set",
+            SignProblem::Letters => "the letters of a profile are one or two letters or digits",
+        })
+    })
 }
 
 /// A label no other of `profiles` has.
@@ -176,7 +199,7 @@ impl BrowserState {
         _click: &BrowserClick,
         label: &str,
         of_color: &str,
-        of_glyph: &str,
+        of_sign: (&str, Option<&str>, Option<&str>),
     ) -> Result<BrowserProfileView, CommandError> {
         // One change after the other: what is checked is still so when it is stored.
         let _turn = lock(&self.listing);
@@ -185,7 +208,7 @@ impl BrowserState {
             id: new_id(),
             label,
             color: color(of_color)?,
-            glyph: glyph(of_glyph)?,
+            sign: sign(of_sign.0, of_sign.1, of_sign.2)?,
             // Off before the user says so.
             keep_data: false,
             created_at: now(),
@@ -207,11 +230,12 @@ impl BrowserState {
         if let Some(text) = &change.label {
             profile.label = free_label(text, &profiles, Some(id))?;
         }
-        if let Some(text) = &change.color {
+        // The colour it has stays one, also where no list has it any more.
+        if let Some(text) = change.color.as_ref().filter(|c| **c != profile.color) {
             profile.color = color(text)?;
         }
         if let Some(text) = &change.glyph {
-            profile.glyph = glyph(text)?;
+            profile.sign = sign(text, change.emoji.as_deref(), change.letters.as_deref())?;
         }
         if let Some(keep) = change.keep_data {
             profile.keep_data = keep;
@@ -270,7 +294,8 @@ fn changed(app: &AppHandle) {
     }
 }
 
-/// A new profile, the last of the list, with its colour and its sign (`initial`: its letter).
+/// A new profile, the last of the list, with its colour and its sign (`initial`: its letter, or the
+/// letters given), or an emoji.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_profile_create(
@@ -279,11 +304,13 @@ pub async fn browser_profile_create(
     label: String,
     color: String,
     glyph: String,
+    emoji: Option<String>,
+    letters: Option<String>,
 ) -> Result<BrowserProfileView, CommandError> {
     let click = BrowserClick::clicked("browser_profile_create");
     let browser = Arc::clone(&browser);
     blocking(move || {
-        let made = browser.create_profile(&click, &label, &color, &glyph)?;
+        let made = browser.create_profile(&click, &label, &color, (&glyph, emoji.as_deref(), letters.as_deref()))?;
         changed(&app);
         Ok(made)
     })

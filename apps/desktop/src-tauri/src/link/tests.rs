@@ -134,8 +134,8 @@ impl World {
     /// The same, in a look the user chose.
     fn link_as(&self, label: &str, look: Option<&AccountLook>) -> (String, Profile, u64, Arc<Terminal>) {
         let reserved = self.rt.links.reserve().unwrap();
-        let (profile, glyph) = create(&self.rt, label, look).unwrap();
-        let id = reserved.take(profile.clone(), glyph);
+        let (profile, sign) = create(&self.rt, label, look).unwrap();
+        let id = reserved.take(profile.clone(), sign);
         let (attempt, terminal) = self.attempt(&id);
         (id, profile, attempt, terminal)
     }
@@ -249,7 +249,8 @@ fn an_account_is_stored_only_after_the_sign_in_worked() {
 #[test]
 fn a_linked_account_has_the_look_chosen_for_it() {
     let w = world();
-    let look = |color: &str, glyph: &str| AccountLook { color: color.into(), glyph: glyph.into() };
+    let look =
+        |color: &str, glyph: &str| AccountLook { color: color.into(), glyph: glyph.into(), emoji: None, letters: None };
     assert_eq!(code(create(&w.rt, "Claude Work", Some(&look("#123456", "rocket")))), "lookInvalid");
     assert_eq!(code(create(&w.rt, "Claude Work", Some(&look(accounts::COLORS[2], "logo")))), "lookInvalid");
     assert!(w.stored().is_empty() && w.rt.adapter.pending_links().is_empty(), "no folder was made");

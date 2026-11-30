@@ -10,6 +10,7 @@ use monolith_browser::{
     PromptId, SearchEngine, SiteFeature, SiteOrigin, SiteRule,
 };
 use monolith_core::browser_profile::{BrowserProfile, COLORS};
+use monolith_core::mark::Sign;
 use monolith_core::{BrowserProfileId, Project, ProjectId, Timestamp};
 use monolith_store::StoreError;
 use serde_json::json;
@@ -181,6 +182,9 @@ fn click() -> BrowserClick {
     BrowserClick::clicked("test")
 }
 
+/// The sign of a new profile that shows its letter.
+const PLAIN: (&str, Option<&str>, Option<&str>) = ("initial", None, None);
+
 /// The list of a test.
 #[derive(Default)]
 struct Profiles {
@@ -198,7 +202,7 @@ impl Profiles {
             id: BrowserProfileId::new(id),
             label: id.to_string(),
             color: COLORS[0].to_string(),
-            glyph: "initial".to_string(),
+            sign: Sign::default(),
             keep_data: false,
             created_at: Timestamp(0),
         };
@@ -540,7 +544,7 @@ fn what_is_not_known_is_left_alone() {
         let refused = state.open(|| panic!("the engine was asked for"), profile("kept1234"), blank());
         assert_eq!(refused.unwrap_err().kind, CommandErrorKind::Storage);
         assert_eq!(
-            state.create_profile(&click(), "Work", COLORS[0], "initial").unwrap_err().kind,
+            state.create_profile(&click(), "Work", COLORS[0], PLAIN).unwrap_err().kind,
             CommandErrorKind::Storage
         );
     }
@@ -600,14 +604,14 @@ fn the_list_is_the_users() {
     start().first_profile();
     assert_eq!(shown(&state), [one("Default", 0, false)], "not a second one");
 
-    let work = state.create_profile(&click(), "  Work ", COLORS[1], "initial").unwrap();
+    let work = state.create_profile(&click(), "  Work ", COLORS[1], PLAIN).unwrap();
     assert_eq!((work.label.as_str(), work.keep_data), ("Work", false));
     assert!(work.id.is_valid());
-    let home = state.create_profile(&click(), "Home", COLORS[1], "initial").unwrap();
+    let home = state.create_profile(&click(), "Home", COLORS[1], PLAIN).unwrap();
     assert_ne!(home.id, work.id);
     assert_eq!(shown(&state), [one("Default", 0, false), one("Work", 1, false), one("Home", 1, false)]);
     let code = |refused: Result<(), CommandError>| refused.unwrap_err().code;
-    let make = |label: &str, color: &str| state.create_profile(&click(), label, color, "initial").map(drop);
+    let make = |label: &str, color: &str| state.create_profile(&click(), label, color, PLAIN).map(drop);
     let too_long = "x".repeat(41);
     for (label, why) in [
         ("", "profileLabel"),
@@ -625,7 +629,7 @@ fn the_list_is_the_users() {
         assert_eq!(code(make(label, COLORS[0])).as_deref(), Some(why), "{label:?}");
     }
     // A name of emoji is a name.
-    let coder = state.create_profile(&click(), "\u{1f469}\u{200d}\u{1f4bb} Code", COLORS[2], "initial").unwrap();
+    let coder = state.create_profile(&click(), "\u{1f469}\u{200d}\u{1f4bb} Code", COLORS[2], PLAIN).unwrap();
     assert_eq!(coder.label, "\u{1f469}\u{200d}\u{1f4bb} Code");
     state.take_off(&click(), &coder.id).unwrap();
     for color in ["", "#000000", "red", "url(x)"] {
@@ -636,8 +640,8 @@ fn the_list_is_the_users() {
     let change = |label: Option<&str>, color: Option<&str>, keep_data| BrowserProfileChange {
         label: label.map(str::to_string),
         color: color.map(str::to_string),
-        glyph: None,
         keep_data,
+        ..BrowserProfileChange::default()
     };
     let update = |id: &BrowserProfileId, c: BrowserProfileChange| state.change_profile(&click(), id, &c);
     update(&work.id, change(None, None, Some(true))).unwrap();
@@ -679,12 +683,20 @@ fn a_profile_shows_the_sign_chosen_for_it() {
     let signs =
         |state: &BrowserState| -> Vec<String> { state.profile_views().unwrap().into_iter().map(|v| v.glyph).collect() };
     state.first_profile();
-    let work = state.create_profile(&click(), "Work", COLORS[1], "briefcase").unwrap();
+    let work = state.create_profile(&click(), "Work", COLORS[1], ("briefcase", None, None)).unwrap();
     assert_eq!(work.glyph, "briefcase");
-    for bad in ["", "Briefcase", "logo", "url(x)"] {
+    for bad in [("", None, None), ("Briefcase", None, None), ("logo", None, None), ("url(x)", None, None)]
+        .into_iter()
+        .chain([("initial", Some("logo"), None), ("initial", None, Some("abc"))])
+    {
         let made = state.create_profile(&click(), "New", COLORS[0], bad);
         assert_eq!(made.unwrap_err().kind, CommandErrorKind::InvalidValue, "{bad:?}");
-        let change = BrowserProfileChange { glyph: Some(bad.into()), ..BrowserProfileChange::default() };
+        let change = BrowserProfileChange {
+            glyph: Some(bad.0.into()),
+            emoji: bad.1.map(Into::into),
+            letters: bad.2.map(Into::into),
+            ..BrowserProfileChange::default()
+        };
         assert_eq!(state.change_profile(&click(), &work.id, &change).unwrap_err().kind, CommandErrorKind::InvalidValue);
     }
     assert_eq!(signs(&state), ["initial", "briefcase"]);
@@ -694,6 +706,38 @@ fn a_profile_shows_the_sign_chosen_for_it() {
     let renamed = BrowserProfileChange { label: Some("Job".into()), ..BrowserProfileChange::default() };
     state.change_profile(&click(), &work.id, &renamed).unwrap();
     assert_eq!(signs(&start()), ["initial", "moon"]);
+
+    // An emoji, then letters of its own: each instead of the sign, and the next start finds it.
+    let emoji = BrowserProfileChange {
+        glyph: Some("moon".into()),
+        emoji: Some("waving_hand-medium".into()),
+        ..BrowserProfileChange::default()
+    };
+    state.change_profile(&click(), &work.id, &emoji).unwrap();
+    let view = start().profile_views().unwrap().remove(1);
+    assert_eq!(
+        (view.glyph.as_str(), view.emoji.as_deref(), view.letters),
+        ("initial", Some("waving_hand-medium"), None)
+    );
+    let letters = BrowserProfileChange {
+        glyph: Some("initial".into()),
+        letters: Some("jb".into()),
+        ..BrowserProfileChange::default()
+    };
+    state.change_profile(&click(), &work.id, &letters).unwrap();
+    let view = start().profile_views().unwrap().remove(1);
+    assert_eq!((view.emoji, view.letters.as_deref()), (None, Some("JB")));
+    let made = state.create_profile(&click(), "Fox", COLORS[2], ("initial", Some("fox"), None)).unwrap();
+    assert_eq!(made.emoji.as_deref(), Some("fox"));
+
+    // The colour it has stays one; another must be of the palette, or of the list.
+    let legacy = BrowserProfileChange { color: Some(COLORS[2].into()), ..BrowserProfileChange::default() };
+    state.change_profile(&click(), &made.id, &legacy).unwrap();
+    for color in ["#c7454f", "#C2476E"] {
+        let other = BrowserProfileChange { color: Some(color.into()), ..BrowserProfileChange::default() };
+        state.change_profile(&click(), &made.id, &other).unwrap();
+    }
+    assert_eq!(start().profile_views().unwrap().remove(2).color, "#c2476e");
 }
 
 /// The wire: what is left out of a change stays, and a window hears of changes by one event.
@@ -711,12 +755,23 @@ fn the_profiles_wire_is_the_documented_one() {
         label: "Work".into(),
         color: COLORS[1].into(),
         glyph: "rocket".into(),
+        emoji: None,
+        letters: None,
         keep_data: true,
     };
-    let wire = json!({ "id": "ab12cd34", "label": "Work", "color": COLORS[1], "glyph": "rocket", "keepData": true });
+    let wire = json!({
+        "id": "ab12cd34", "label": "Work", "color": COLORS[1], "glyph": "rocket", "emoji": null, "letters": null,
+        "keepData": true,
+    });
     assert_eq!(serde_json::to_value(view).unwrap(), wire);
     let signed = BrowserProfileChange { glyph: Some("moon".into()), ..BrowserProfileChange::default() };
     assert_eq!(change(json!({ "glyph": "moon" })), signed);
+    let emoji = BrowserProfileChange {
+        glyph: Some("initial".into()),
+        emoji: Some("fox".into()),
+        ..BrowserProfileChange::default()
+    };
+    assert_eq!(change(json!({ "glyph": "initial", "emoji": "fox", "letters": null })), emoji);
 }
 
 /// The colours are the design system's rings, in its order.
@@ -742,7 +797,7 @@ fn a_project_has_a_profile_of_its_own() {
     };
     let (one, two) = (project("p1"), project("p2"));
     let [work, home] =
-        ["Work", "Home"].map(|label| state.create_profile(&click(), label, COLORS[0], "initial").unwrap().id);
+        ["Work", "Home"].map(|label| state.create_profile(&click(), label, COLORS[0], PLAIN).unwrap().id);
     let chosen = || -> Vec<(String, BrowserProfileId)> {
         state.project_profiles().unwrap().into_iter().map(|c| (c.project.0, c.profile)).collect()
     };
@@ -827,7 +882,7 @@ fn a_removal_that_is_cut_off_is_done_by_the_next_start() {
     let state = start();
     state.first_profile();
     let [work, home] = ["Work", "Home"]
-        .map(|label| Identity::Profile(state.create_profile(&click(), label, COLORS[0], "initial").unwrap().id));
+        .map(|label| Identity::Profile(state.create_profile(&click(), label, COLORS[0], PLAIN).unwrap().id));
     let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
     for identity in [&work, &home] {
         fill(&dir(identity));
@@ -849,7 +904,7 @@ fn a_removal_that_is_cut_off_is_done_by_the_next_start() {
     assert!(dir(&home).join(COOKIES).exists());
     assert_eq!(next.profile_views().unwrap().len(), 2);
     // An id that nobody has is used: the folder of a new profile is empty.
-    let new = next.create_profile(&click(), "Work", COLORS[0], "initial").unwrap();
+    let new = next.create_profile(&click(), "Work", COLORS[0], PLAIN).unwrap();
     assert!(!dir(&Identity::Profile(new.id)).exists());
 }
 
