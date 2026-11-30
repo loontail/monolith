@@ -375,6 +375,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::ops::fs_rename,
             crate::workspace::ops::fs_copy,
             crate::workspace::ops::fs_trash,
+            crate::workspace::ops::fs_remove_emptied,
             crate::workspace::ops::ws_save_as,
             crate::workspace::drafts::draft_put,
             crate::workspace::drafts::draft_list,

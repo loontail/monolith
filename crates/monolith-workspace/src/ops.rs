@@ -175,6 +175,49 @@ impl Workspace {
         Ok(())
     }
 
+    /// Removes the folders a move emptied (Files' merge: a dropped folder whose contents all went
+    /// into the folder of its name there), deepest first: each must be one of `moved` (the paths
+    /// that were dropped) or lie below one, never a root or a link, and goes only while it is
+    /// empty (`remove_dir` refuses a folder that holds anything, which then stays). Nothing goes to
+    /// the Recycle Bin: an empty folder holds nothing to bring back. How many went.
+    pub fn remove_emptied(&self, id: &RootId, moved: &[String], folders: &[String]) -> FsResult<u32> {
+        if folders.len() > TRASH_CAP {
+            return Err(FsErrorCode::Invalid);
+        }
+        let (root, siblings) = self.find(id)?;
+        let rules = self.rules();
+        let tops: Vec<String> =
+            moved.iter().map(|m| paths::fold(m.trim_matches('/'))).filter(|m| !m.is_empty()).collect();
+        let mut order: Vec<&String> = folders.iter().collect();
+        order.sort_by_key(|f| std::cmp::Reverse(f.len()));
+        let mut gone = 0u32;
+        for rel in order {
+            let folded = paths::fold(rel.trim_matches('/'));
+            if !tops.iter().any(|t| folded == *t || folded.starts_with(&format!("{t}/"))) {
+                return Err(FsErrorCode::Invalid);
+            }
+            let parts = target_parts(&rules, &root, rel)?;
+            let (dir, name) = split(&parts);
+            let chain = hold_chain(&root, &dir)?;
+            let target = chain.child(name);
+            check_place(&rules, &root, &siblings, &target)?;
+            let Some(found) = write::existing(&rules, &target)? else { continue };
+            if found.link || !found.info.is_dir() {
+                return Err(FsErrorCode::Invalid);
+            }
+            match ww::remove_dir(&target) {
+                Ok(()) => gone += 1,
+                // Not empty (145): something stayed in it, so it stays too.
+                Err(e) if e.raw_os_error() == Some(145) => {}
+                Err(e) => return Err(guard::io_code(&e)),
+            }
+        }
+        if gone > 0 {
+            tracing::debug!(root = %root.id, count = gone, "emptied folders were removed");
+        }
+        Ok(gone)
+    }
+
     /// Moves files and folders to the Recycle Bin in one shell operation, after checking
     /// every one of them; `owner` is the window the shell's own dialogs belong to (0: none).
     pub fn trash(&self, id: &RootId, rels: &[String], owner: isize) -> FsResult<()> {

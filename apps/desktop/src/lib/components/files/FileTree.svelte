@@ -1018,12 +1018,11 @@
       followMove(step.from, step.to);
       moved.push(step.to);
     }
-    // A folder whose contents all went goes too (to the Recycle Bin, empty), deepest first.
-    for (const dir of [...plan.merged].sort((a, b) => b.length - a.length)) {
-      await tree.list(dir, true);
-      const listed = tree.folders.get(dir);
-      if (listed?.status === 'ok' && listed.entries.length === 0) await workspace.fsTrash(root.id, [dir]);
-    }
+    // A folder whose contents all went goes too: removed by the core while it is empty (an empty
+    // folder holds nothing the Recycle Bin could bring back), deepest first; one that kept anything
+    // stays.
+    if (plan.merged.length > 0)
+      await workspace.fsRemoveEmptied(root.id, plan.paths, plan.merged).catch(() => null);
     if (failed.length > 0) {
       const why = errorText(failed[0]?.code);
       notices.push(

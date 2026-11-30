@@ -170,6 +170,22 @@ pub async fn fs_trash(
     blocking(move || ws.trash(&root, &paths, owner).map_err(fs_error)).await
 }
 
+/// After a drop in the Files tree merged folders: removes those of `folders` it emptied, deepest
+/// first, each one of the dropped `moved` paths or below one, never a root or a link, and only
+/// while empty (one that holds anything stays). Not to the Recycle Bin: an empty folder holds
+/// nothing to bring back. How many went.
+#[tauri::command]
+#[specta::specta]
+pub async fn fs_remove_emptied(
+    ws: State<'_, Arc<Workspace>>,
+    root: RootId,
+    moved: Vec<String>,
+    folders: Vec<String>,
+) -> Result<u32, CommandError> {
+    let ws = Arc::clone(&ws);
+    blocking(move || ws.remove_emptied(&root, &moved, &folders).map_err(fs_error)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

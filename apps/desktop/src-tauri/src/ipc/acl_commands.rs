@@ -197,6 +197,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    "fs_remove_emptied",
     "ws_save_as",
     "draft_put",
     "draft_list",

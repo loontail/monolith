@@ -62,6 +62,8 @@ export type WorkspaceApi = Pick<
   | 'fsRename'
   | 'fsCopy'
   | 'fsTrash'
+  // The folders a merge emptied, removed while empty.
+  | 'fsRemoveEmptied'
   | 'wsQuickOpen'
   | 'wsSearchCancel'
   | 'wsReplace'

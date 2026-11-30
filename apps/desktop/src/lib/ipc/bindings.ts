@@ -875,6 +875,13 @@ export const commands = {
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
 	/**
+	 *  After a drop in the Files tree merged folders: removes those of `folders` it emptied, deepest
+	 *  first, each one of the dropped `moved` paths or below one, never a root or a link, and only
+	 *  while empty (one that holds anything stays). Not to the Recycle Bin: an empty folder holds
+	 *  nothing to bring back. How many went.
+	 */
+	fsRemoveEmptied: (root: RootId, moved: string[], folders: string[], options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("fs_remove_emptied", { root, moved, folders }, options)),
+	/**
 	 *  Saves an unsaved new file: the system's save dialog, modal to the
 	 *  window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
 	 *  before it replaces a file. The place must lie in a writable folder of the project

@@ -485,6 +485,36 @@ fn bytes_are_written_as_they_are_and_their_folders_made() {
 }
 
 #[test]
+fn a_folder_a_merge_emptied_is_removed_only_while_empty_and_only_inside_what_moved() {
+    let c = corpus();
+    let r = &c.root.id;
+    // Nothing goes to the bin here.
+    c.ws.use_bin(|_| panic!("the Recycle Bin was used"));
+    std::fs::create_dir_all(c.proj.join("drop/inner/deep")).unwrap();
+    write(&c.proj.join("drop/kept/still.txt"), "still\n");
+    std::fs::create_dir_all(c.proj.join("other")).unwrap();
+    let moved = ["drop".to_string()];
+    let folders =
+        ["drop".to_string(), "drop/inner".to_string(), "drop/inner/deep".to_string(), "drop/kept".to_string()];
+    // Deepest first: `deep`, then `inner` (empty once `deep` went); `kept` holds a file, so it and
+    // `drop` stay.
+    assert_eq!(c.ws.remove_emptied(r, &moved, &folders), Ok(2));
+    assert!(!c.proj.join("drop/inner").exists());
+    assert_eq!(std::fs::read_to_string(c.proj.join("drop/kept/still.txt")).unwrap(), "still\n");
+    // Outside what moved, or the root itself: refused, nothing removed.
+    assert_eq!(c.ws.remove_emptied(r, &moved, &["other".to_string()]), Err(FsErrorCode::Invalid));
+    assert_eq!(c.ws.remove_emptied(r, &[String::new()], &[String::new()]), Err(FsErrorCode::Invalid));
+    assert_eq!(c.ws.remove_emptied(r, &["other".to_string()], &["other".to_string()]), Ok(1));
+    assert!(!c.proj.join("other").exists());
+    // A file is not a folder; a link is never removed.
+    assert_eq!(c.ws.remove_emptied(r, &["ok.txt".to_string()], &["ok.txt".to_string()]), Err(FsErrorCode::Invalid));
+    std::fs::create_dir_all(c.proj.join("target-dir")).unwrap();
+    mklink_j(&c.proj.join("junction"), &c.proj.join("target-dir"));
+    assert_eq!(c.ws.remove_emptied(r, &["junction".to_string()], &["junction".to_string()]), Err(FsErrorCode::Invalid));
+    assert!(c.proj.join("junction").exists() && c.proj.join("target-dir").is_dir());
+}
+
+#[test]
 fn a_bin_of_the_callers_takes_what_passed_every_check() {
     let c = corpus();
     let r = &c.root.id;

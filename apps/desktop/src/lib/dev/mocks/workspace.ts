@@ -990,6 +990,20 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
       return okData(null) as never;
     },
+    // The folders a merge emptied: each inside what moved, removed only while it holds nothing.
+    fsRemoveEmptied: async (root: string, moved: string[], folders: string[]) => {
+      const tree = treeOf(root);
+      const inside = (f: string) => moved.some((m) => f === m || f.startsWith(`${m}/`));
+      if (folders.some((f) => !f || !inside(f))) return fail('invalid');
+      let gone = 0;
+      for (const f of [...folders].sort((a, b) => b.length - a.length)) {
+        if (tree[f] !== null || Object.keys(tree).some((k) => k.startsWith(`${f}/`))) continue;
+        Reflect.deleteProperty(tree, f);
+        queueMicrotask(() => changed(root, f, 'removed'));
+        gone += 1;
+      }
+      return okData(gone) as never;
+    },
     watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
       const id = nextWatch++;
       watchers.set(id, { root, on });
