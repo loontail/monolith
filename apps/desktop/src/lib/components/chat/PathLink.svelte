@@ -1,8 +1,8 @@
 <script lang="ts">
   // A path in a chat: plain text until the core found it in the chat's roots
-  // (batched with the other paths on screen), then a link. A click opens a preview tab at its line,
-  // Ctrl+click keeps the tab, a middle click opens it without switching, a right click (or Shift+F10)
-  // opens the path menu. A path outside the roots, a share and a missing file never become links.
+  // (batched with the other paths on screen), then a link. A click opens its file in its tab at its
+  // line, a middle click opens it without switching, a right click (or Shift+F10) opens the path
+  // menu. A path outside the roots, a share and a missing file never become links.
   import { Pressable, Tip } from '$lib/components/ui';
   import { chatPaths, clickOptions } from './paths';
   import { resolvedPath } from './resolved.svelte';

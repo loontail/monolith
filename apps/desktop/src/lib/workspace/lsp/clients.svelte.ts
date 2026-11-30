@@ -679,7 +679,6 @@ export class LspClients {
     }
     openFile(r.target, null, {
       mode: 'edit',
-      keep: true,
       background: !focus,
       focus: focus ? 'editor' : 'none',
     });

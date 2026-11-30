@@ -717,14 +717,14 @@ describe('a file in the centre (2.7)', () => {
     });
     await settle();
     await click($('[data-git-centre="blame"]'));
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'blame', preview: false });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'blame' });
     expect(layout.active.target?.path).toBe('session.rs');
     await click($('[data-git-centre="edit"]'));
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     // History too; the file's diff stays where it was.
     await click($('[data-git-centre="history"]'));
     await settle();
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'history', preview: false });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'history' });
     expect(layout.active.target?.path).toBe('session.rs');
     expect(repo.centre).toMatchObject({ mode: 'diff', source: { kind: 'unstaged', path: 'session.rs' } });
     expect(all('[data-git-history]')).toHaveLength(0);

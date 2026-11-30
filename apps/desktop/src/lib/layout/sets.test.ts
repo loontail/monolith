@@ -55,7 +55,6 @@ const doc = (chatId: string): TabRef => ({
   projectId: projectOf(chatId),
   chatId,
 });
-const keep = { keep: true };
 
 /** Opens chat `id` in its project's set. */
 const chat = (sets: TabSets, id: string, options?: { stay?: boolean }) =>
@@ -66,7 +65,7 @@ const names = (sets: TabSets) => tabsOf(sets.shown).map((t) => t.title || t.kind
 const opened = (sets: TabSets, ...tabs: TabRef[]): TabSets =>
   withShown(
     sets,
-    tabs.reduce((s, t) => openTab(s, t, keep), sets.shown),
+    tabs.reduce((s, t) => openTab(s, t), sets.shown),
   );
 /** What the model promises about all sets. */
 function sound(sets: TabSets): TabSets {
@@ -232,16 +231,14 @@ describe('a project that is gone', () => {
 
 describe('merging sets', () => {
   it('the leading set keeps its head, its order and its tab on screen; each tab is there once', () => {
-    let into = openTab(openTab(emptyStrip(P), file('a.rs'), keep), file('p.rs'));
+    let into = openTab(openTab(emptyStrip(P), file('a.rs')), file('p.rs'));
     into = { ...into, chatId: 'm1', active: CHAT_TAB, recent: [CHAT_TAB, file('p.rs').id, file('a.rs').id] };
-    let from = openTab(openTab(openTab(emptyStrip(P), file('b.rs'), keep), file('a.rs'), keep), file('q.rs'));
-    from = closeTabs(openTab(from, file('c.rs'), keep), [file('c.rs').id]);
+    let from = openTab(openTab(openTab(emptyStrip(P), file('b.rs')), file('a.rs')), file('q.rs'));
+    from = closeTabs(openTab(from, file('c.rs')), [file('c.rs').id]);
     const merged = mergeSets(into, from);
     expect(tabsOf(merged).map((t) => t.title || t.kind)).toEqual(['chat', 'a.rs', 'p.rs', 'b.rs', 'q.rs']);
     expect(merged.chatId).toBe('m1');
     expect(merged.active).toBe(CHAT_TAB);
-    // One preview: the leading set's.
-    expect(merged.open.filter((t) => t.preview).map((t) => t.title)).toEqual(['p.rs']);
     expect(new Set(merged.recent)).toEqual(new Set(tabsOf(merged).map((t) => t.id)));
     expect(merged.recent).toHaveLength(5);
     expect(merged.closed.map((t) => t.title)).toEqual(['c.rs']);

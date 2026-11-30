@@ -165,8 +165,9 @@
                     {/snippet}
                   </NavRow>
                 {:else if row.kind === 'label'}
+                  <!-- Its words 6 px over its first row, where the side bar's icons stand. -->
                   <div
-                    class="flex h-[26px] items-end px-2.5 pb-1 text-caption text-faint"
+                    class="flex h-[22px] items-end px-2.5 pb-1 text-caption text-faint"
                     data-side-label={row.label}
                   >
                     {t(LABELS[row.label])}

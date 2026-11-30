@@ -52,7 +52,7 @@
   /** A kept tab; an HTML file is a page, offline. */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
-    openFile(target, null, { keep: true, line, background });
+    openFile(target, null, { line, background });
   }
 
   /** An unsaved new file, with the caret in its one empty line. */

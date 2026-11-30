@@ -236,7 +236,7 @@ export const rules = new RulesStore({
   openFile: ({ root, path }, id) => {
     void import('$lib/workspace/open').then(({ openFile }) => {
       // The settings file's text (it opens in Edit).
-      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit', keep: true });
+      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, { mode: 'edit' });
       ui.closeSettings();
     });
   },
@@ -302,7 +302,7 @@ export const tools = new ToolsStore({
           file.root.kind === 'account'
             ? accountFile(scope, file.root, file.path)
             : { scope, base: file.root.path, path: file.path };
-        openFile(target, null, { mode: 'edit', keep: true });
+        openFile(target, null, { mode: 'edit' });
         ui.closeSettings();
       },
     );

@@ -85,7 +85,8 @@
     // The second click of a double click: the first one did its part, the double click opens the file.
     else if (event.detail > 1) return;
     else if (!entry.folder && shows(entry)) {
-      // The file that shows, again: its diff goes (a kept tab stays, with what it showed before).
+      // The file that shows, again: its diff goes (a tab the row opened closes, another stays with
+      // what it showed before).
       picked.clear();
       if (where === 'tab') repo.centre = null;
       else closeDiff();
@@ -108,7 +109,7 @@
       ? {
           label: t('git.files.edit'),
           icon: Pencil,
-          onclick: () => void openTab(target, null, { mode: 'edit', keep: true, focus: 'editor' }),
+          onclick: () => void openTab(target, null, { mode: 'edit', focus: 'editor' }),
         }
       : undefined;
   };

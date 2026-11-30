@@ -2,8 +2,8 @@
   // The results of find in files, in place of the tree while the field has text:
   // names first, then the text results by path, one windowed list of fixed row heights. A batch that
   // arrives never moves what is under the pointer or the focus: that row stays where it is, else the
-  // first row in view once the list is scrolled. A click opens a result as a preview tab and leaves
-  // the focus here; a double click or Ctrl Enter keeps it and goes to its text. Replace and Dismiss
+  // first row in view once the list is scrolled. A click opens a result in its tab and leaves the
+  // focus here; a double click or Ctrl Enter goes to its text. Replace and Dismiss
   // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
   import { ContextMenu, ErrorState, Spinner } from '$lib/components/ui';
@@ -267,9 +267,8 @@
     const target = s.target(item.path);
     if (!target) return;
     openFile(target, null, {
-      keep: how !== 'preview',
       background: how === 'background',
-      focus: how === 'keep' ? 'editor' : 'none',
+      focus: how === 'go' ? 'editor' : 'none',
     });
     s.remember();
   }
@@ -365,8 +364,8 @@
       if (file) {
         if (row.kind === 'line') void focusRow(`f:${pathKey(file.path)}`);
         s.toggle(file.path);
-      } else activate(row, 'preview');
-    } else if (event.key === 'Enter' && row) activate(row, ctrl ? 'keep' : 'preview');
+      } else activate(row, 'stay');
+    } else if (event.key === 'Enter' && row) activate(row, ctrl ? 'go' : 'stay');
     else if (event.key === 'Delete' && row) dismiss(row);
     else if (event.key === 'Escape') onquery();
     else if (event.key.length === 1 && !ctrl && !event.altKey) onquery(event.key);
@@ -475,11 +474,11 @@
                   onclick={() => {
                     if (!stop) return;
                     s.current = row.key;
-                    activate(row, 'preview');
+                    activate(row, 'stay');
                     void focusRow(row.key);
                   }}
                   ondblclick={() => {
-                    if (row.kind === 'line' || row.kind === 'name') activate(row, 'keep');
+                    if (row.kind === 'line' || row.kind === 'name') activate(row, 'go');
                   }}
                   onauxclick={(e) => {
                     if (e.button === 1 && (row.kind === 'line' || row.kind === 'name'))
@@ -515,11 +514,11 @@
       <ContextMenu.Content label={t('find.results')}>
         {#if menuFor && (menuFor.kind === 'line' || menuFor.kind === 'name')}
           {@const row = menuFor}
-          <ContextMenu.Item keys="Enter" onselect={() => activate(row, 'preview')}>
+          <ContextMenu.Item keys="Enter" onselect={() => activate(row, 'stay')}>
             {t('find.open')}
           </ContextMenu.Item>
-          <ContextMenu.Item keys="Ctrl Enter" onselect={() => activate(row, 'keep')}>
-            {t('find.openKeep')}
+          <ContextMenu.Item keys="Ctrl Enter" onselect={() => activate(row, 'go')}>
+            {t('find.openGo')}
           </ContextMenu.Item>
         {/if}
         {#if menuFor && (menuFor.kind === 'line' || menuFor.kind === 'file')}

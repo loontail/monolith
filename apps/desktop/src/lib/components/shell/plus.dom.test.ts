@@ -224,7 +224,6 @@ describe('File', () => {
       kind: 'file',
       title: 'session.rs',
       reveal: { line: 42 },
-      preview: false,
       projectId: 'p1',
     });
     expect(step()).toBeNull();
@@ -253,20 +252,17 @@ describe('File', () => {
     await type('a');
     await press('Enter', { ctrlKey: true });
     expect(layout.active.kind).toBe('chat');
-    expect(layout.tabs.at(-1)).toMatchObject({ title: 'a.rs', preview: false });
+    expect(layout.tabs.at(-1)).toMatchObject({ title: 'a.rs' });
     expect(step()).toBe('file');
   });
 
   it('goes to a line of the file on screen', async () => {
-    layout.open(
-      {
-        id: 'file:x',
-        kind: 'file',
-        title: 'x.rs',
-        target: { scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path: 'x.rs' },
-      },
-      { keep: true },
-    );
+    layout.open({
+      id: 'file:x',
+      kind: 'file',
+      title: 'x.rs',
+      target: { scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path: 'x.rs' },
+    });
     ui.openPlus('file', null, ':7');
     await settle();
     expect(rows()).toEqual(['Go to line 7 x.rs']);

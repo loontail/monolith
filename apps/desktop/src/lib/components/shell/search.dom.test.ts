@@ -342,7 +342,6 @@ describe('files', () => {
       reveal: { line: 42 },
       projectId: 'p1',
     });
-    expect(layout.active.preview).toBeFalsy();
   });
 
   it('the last row finds the text in the files', async () => {

@@ -108,7 +108,6 @@
       mode: 'edit',
       line: item.line,
       columns: [item.col - 1, item.col - 1],
-      keep: true,
     });
     if (!quickFix || !id) return;
     // The editor of the file, once it shows the place: its quick fixes there.
@@ -197,13 +196,13 @@
     return texts[key]?.[item.line - 1] ?? null;
   }
 
-  function openReference(item: ReferenceItem, keep: boolean): void {
+  /** `go`: the keys go to the file's text; else they stay in the list. */
+  function openReference(item: ReferenceItem, go: boolean): void {
     openFile(item.target, null, {
       mode: 'edit',
       line: item.line,
       columns: item.columns,
-      keep,
-      focus: keep ? 'editor' : 'none',
+      focus: go ? 'editor' : 'none',
     });
   }
 </script>

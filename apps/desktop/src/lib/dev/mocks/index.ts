@@ -46,7 +46,7 @@ function openTab(world: MockWorld, kind: string, arg: string): void {
   else if (kind === 'untitled') layout.openUntitled(arg);
   else {
     const target = fileOf(world, arg);
-    if (kind === 'file' && target) openFile(target, null, { keep: true, focus: 'none' });
+    if (kind === 'file' && target) openFile(target, null, { focus: 'none' });
     // An HTML file of a project, as a page.
     if (kind === 'page' && target) browser.openFile(target, nameOf(target));
   }

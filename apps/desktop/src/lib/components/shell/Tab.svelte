@@ -4,13 +4,13 @@
   // chat's icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner,
   // amber or red) where the icon is; New chat its icon and its name. A document (a file, Git, a
   // page, a chat's plan, Inbox) has its file type's icon or its kind's. Its tooltip names it, with
-  // what its status says after it on the head. Filled while it shows and under the pointer. What
-  // can be closed has a close mark at its end, on its own fill: the tab on screen keeps the mark's
-  // room, and so does one with unsaved edits, whose dot stands in the mark's place, and New chat at
-  // the head; another tab shows the mark only under the pointer, and its name then ends before it,
-  // so nothing moves. It is `role="tab"`, so it never drags the window; the strip hears its clicks
-  // and keys. The chat is renamed in its header (F2 on the head while the chat shows, which the
-  // header hears) and on its tile.
+  // what its status says after it on the head. Filled while it shows and under the pointer. Every
+  // tab that can be closed has its close mark at its end, at rest too, in a room of its own that the
+  // name never runs into, so nothing moves under the pointer; one with unsaved edits has a dot in
+  // its place until the pointer is over the tab. The chat at the head never closes and has none. It
+  // is `role="tab"`, so it never drags the window; the strip hears its clicks and keys. The chat is
+  // renamed in its header (F2 on the head while the chat shows, which the header hears) and on its
+  // tile.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markText, MARK_NAME } from '$lib/attention/marks';
@@ -43,8 +43,6 @@
   let title = $derived(tabTitle(tab));
   let closable = $derived(layout.closable(tab.id));
   let dirty = $derived(files.isDirty(tab.id));
-  /** The close mark has its room and shows; else it shows only under the pointer. */
-  let room = $derived(closable && (active || dirty || head));
   let chat = $derived(tab.kind === 'chat' && tab.chatId ? app.chat(tab.chatId) : undefined);
   /** What its mark says (a limit's until when, by the clock). */
   let said = $derived(mark ? (chat ? markText(mark, chat, t, minute.now) : t(MARK_NAME[mark])) : '');
@@ -61,7 +59,7 @@
 
 <!-- Its name, the hint after it giving way first. -->
 {#snippet named()}
-  <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
+  <span class="min-w-0 truncate">{title}</span>
   {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
 {/snippet}
 
@@ -75,12 +73,13 @@
       aria-label={name}
       aria-keyshortcuts={closable ? 'Delete' : undefined}
       class={cn(
-        'group/tab relative flex h-[30px] max-w-[200px] min-w-[84px] items-center gap-2 self-center rounded-sm pr-[11px] pl-2 font-medium whitespace-nowrap focus-inset select-none',
+        'group/tab relative flex h-[30px] max-w-[200px] min-w-[84px] items-center gap-2 self-center rounded-sm pl-2 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
         // The document on screen keeps its width. The head gives way too, a quarter as readily as the
         // row of documents, so a narrow window still shows a good part of the chat's title.
         head ? 'shrink-[0.25]' : active ? 'shrink-0' : 'shrink',
-        room && 'pr-[29px]',
+        // The close mark ends 5 px before the tab's edge; without one the name ends 11 px before it.
+        closable ? 'pr-[5px]' : 'pr-[11px]',
       )}
       data-measure={head ? 'tab-head' : 'tab'}
       data-tab-id={tab.id}
@@ -98,27 +97,10 @@
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
-      <!-- The hidden copy keeps the tab as wide as its name; the one shown ends before the close
-           mark when that shows under the pointer. -->
-      <span class="relative flex min-w-0 items-center">
-        <span class="invisible flex min-w-0 gap-2" aria-hidden="true">{@render named()}</span>
-        <span
-          class={cn(
-            'absolute inset-0 flex items-center gap-2',
-            closable && !room && 'group-hover/tab:right-[18px]',
-          )}
-          data-tab-name
-        >
-          {@render named()}
-        </span>
-      </span>
+      <span class="flex min-w-0 items-center gap-2" data-tab-name>{@render named()}</span>
       {#if closable}
-        <TabClose
-          {dirty}
-          class={cn('absolute top-[5px] right-[5px]', !room && 'hidden group-hover/tab:inline-grid')}
-          onclose={() => layout.close(tab.id)}
-          data-tab-close
-        />
+        <!-- 6 px after the name. -->
+        <TabClose {dirty} class="-ml-0.5" onclose={() => layout.close(tab.id)} data-tab-close />
       {/if}
     </div>
   {/snippet}

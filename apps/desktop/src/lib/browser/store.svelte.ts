@@ -418,14 +418,14 @@ export class BrowserStore {
       // Unless the user entered something else meanwhile, or nothing after all.
       if (entered !== null && page.pending === entered) void this.go(id, entered);
     });
-    this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
+    this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null });
     return id;
   }
 
   /** An HTML file as a local page: its own tab, offline. */
   openFile(target: TabTarget, title: string): string {
     const id = targetId('browser', target);
-    this.#deps.layout.open({ id, kind: 'browser', title, target }, { keep: true });
+    this.#deps.layout.open({ id, kind: 'browser', title, target });
     const page = this.pages.get(id);
     // It ended or failed before: the user asked again.
     if (page && page.tab === null && !page.busy) void this.#startFile(page);
@@ -827,7 +827,7 @@ export class BrowserStore {
       const popup = this.#create(id, info.identity, null);
       popup.tab = info.id;
       this.#update(popup, info);
-      this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
+      this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null });
       return;
     }
     if (this.#opening > 0) this.#unclaimed.set(info.id, info);

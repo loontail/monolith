@@ -218,7 +218,7 @@ export const files = area(['files.', 'find.', 'list.'], {
   'find.recentNot': 'not {globs}',
   'find.clearRecent': 'Clear recent',
   'find.open': 'Open',
-  'find.openKeep': 'Open and keep',
+  'find.openGo': 'Open and go to it',
   'find.dismiss': 'Dismiss',
   'find.replaceHere': 'Replace here',
   'find.replaceFile': 'Replace in file',

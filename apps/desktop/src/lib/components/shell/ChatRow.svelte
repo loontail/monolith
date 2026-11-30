@@ -1,8 +1,8 @@
 <script lang="ts">
   // A chat's tile in the side bar: its status (a spinner while it works, an amber dot for news for
-  // the user, a red one when it failed or a limit stopped it, which says until when; at rest there
-  // is none and the title starts where the side bar's icons do), its title and, at its end, its
-  // account, on every tile. Only a chat that needs the user, or stopped, says why on a second line;
+  // the user, a red one when it failed or a limit stopped it, which says until when; at rest its
+  // place stays empty, so every title starts where New chat's words do), its title and, at its end,
+  // its account, on every tile. Only a chat that needs the user, or stopped, says why on a second line;
   // answering is the chat's own, the line is words only. A fork stands right under the chat it
   // continues, the fork's sign before its title. Under the pointer ⋯, its menu (Pin is there), comes
   // before the account; the list's right click opens the same menu. A double click on the tile, F2 or
@@ -94,9 +94,8 @@
   /** The tile's room and lines, as a button and while it is renamed. */
   let box = $derived(
     cn(
-      'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 text-left',
-      // At rest the title stands where New chat's icon does; a status comes before it.
-      status ? 'pl-1' : 'pl-2.5',
+      // The status's 24 px, then the title where New chat's words stand (43 px into the side bar).
+      'flex w-full min-w-0 gap-[7px] rounded-sm pr-2 pl-1 text-left',
       row.reason ? 'h-[46px] items-start pt-[3px]' : 'h-[30px] items-center',
     ),
   );
@@ -135,12 +134,18 @@
       });
   });
 
+  /** The focus the tile takes back after a rename: it does not draw the menu's button. */
+  let returning = false;
+
   /** The edit ended; after Enter or Esc the tile has the keys again. */
   async function renamed(by: 'keys' | 'leaving'): Promise<void> {
     renaming = false;
     if (by !== 'keys') return;
     await tick();
+    focused = false;
+    returning = true;
     tile?.querySelector<HTMLElement>('[data-chat-row]')?.focus();
+    returning = false;
   }
 
   /** F2: the title is renamed in place. */
@@ -153,10 +158,10 @@
 
 <!-- What the tile draws, as a button and while its title is renamed. -->
 {#snippet inside()}
-  <!-- Only a status takes room: where the side bar's icons stand. -->
-  {#if status}
-    <span class="grid size-6 shrink-0 place-items-center"><StateMark state={status} label={name} /></span>
-  {/if}
+  <!-- The status where the side bar's icons stand; its room stays without one. -->
+  <span class="grid size-6 shrink-0 place-items-center">
+    {#if status}<StateMark state={status} label={name} />{/if}
+  </span>
   <span
     class="grid min-w-0 flex-1"
     style:margin-left={lineage > 0 ? `${lineage}px` : undefined}
@@ -214,7 +219,7 @@
   class="group/tile relative"
   onpointerenter={() => (hover = true)}
   onpointerleave={() => (hover = false)}
-  onfocusin={() => (focused = true)}
+  onfocusin={() => (focused = !returning)}
   onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   data-chat-tile={id}
 >

@@ -31,7 +31,7 @@ export interface ChatPaths {
   resolve(path: string): Promise<Resolved | null>;
   /** What is known about `path` without asking (undefined: not asked yet). */
   peek(path: string): Resolved | null | undefined;
-  /** Opens a resolved file in a tab: a preview, or kept (Ctrl+click), at `line`. */
+  /** Opens a resolved file in its tab, at `line`. */
   open(resolved: Resolved, line: number | null, options: OpenOptions): void;
   /** The path's menu at the pointer (a right click, Shift+F10). */
   menu(event: MouseEvent | KeyboardEvent, item: PathMenuItem): void;
@@ -47,9 +47,9 @@ export function chatPaths(): ChatPaths | undefined {
   return getContext<ChatPaths | undefined>(KEY);
 }
 
-/** A click's options: Ctrl keeps the tab, a middle click opens it without switching. */
-export function clickOptions(event: MouseEvent): { keep: boolean; background: boolean } {
-  return { keep: event.ctrlKey || event.metaKey, background: event.button === 1 };
+/** A click's options: a middle click opens the file without switching. */
+export function clickOptions(event: MouseEvent): { background: boolean } {
+  return { background: event.button === 1 };
 }
 
 /**

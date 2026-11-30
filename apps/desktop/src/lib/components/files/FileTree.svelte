@@ -1,7 +1,7 @@
 <script lang="ts">
   // The tree of the Files panel: a folder of the project as a lazy, windowed
-  // tree with Git's marks. Folders fold, a click opens a file as a preview tab and leaves the focus
-  // here, a double click or Enter keeps it and goes to its text. The file of the active tab shows
+  // tree with Git's marks. Folders fold, a click opens a file in its tab and leaves the focus here, a
+  // double click or Enter goes to its text. The file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;
   // protected files are never listed (the core leaves them out). The rows are what the disk lists:
   // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
@@ -133,6 +133,76 @@
     return () => clearTimeout(timer);
   });
 
+  // ---- The first showing ----
+  // Until the first listing is in (the top and the open folders that show) and the folders of the
+  // active file (or of one asked for) are open, the rows wait unseen in their place; then they come
+  // scrolled once: where they were left, and to that file where it is out of that view. A slow
+  // folder holds them no longer than `SETTLE_MS`, and says it is read meanwhile.
+
+  /** The rows wait for their first listing at most this long, ms. */
+  const SETTLE_MS = 600;
+  let settled = $state(false);
+  /** `SLOW_MS` and `SETTLE_MS` since the tree came. */
+  let waiting = $state({ slow: false, late: false });
+  $effect(() => {
+    const slowly = setTimeout(() => (waiting = { ...waiting, slow: true }), SLOW_MS);
+    const late = setTimeout(() => (waiting = { ...waiting, late: true }), SETTLE_MS);
+    return () => {
+      clearTimeout(slowly);
+      clearTimeout(late);
+    };
+  });
+  /** Folders opening for the active file or an ask, which the first showing waits for. */
+  let opening = $state(0);
+  /** The row the first showing brings in view; null once it did. */
+  let wanted: string | null = null;
+  let listed = $derived(
+    top !== undefined &&
+      top.status !== 'loading' &&
+      !rows.some((r) => r.kind === 'note' && r.note === 'loading'),
+  );
+  let settling = false;
+  $effect(() => {
+    if (settled || settling || !(waiting.late || (listed && opening === 0))) return;
+    settling = true;
+    void tick().then(() => {
+      const el = scroller;
+      if (el) {
+        el.scrollTop = tree.scrollTop;
+        scrollTop = el.scrollTop;
+      }
+      if (el && wanted !== null && rows.some((r) => r.path === wanted)) {
+        scrollToRow(wanted);
+        wanted = null;
+      }
+      settled = true;
+    });
+  });
+
+  /**
+   * The folders of `path` open; the first showing waits for them. Then `scroll` brings its row in
+   * view, unless the first showing does (or did).
+   */
+  async function opened(path: string): Promise<{ scroll: () => void }> {
+    const mine = settled;
+    if (!mine) {
+      wanted = path;
+      opening++;
+    }
+    try {
+      await tree.reveal(path);
+    } finally {
+      if (!mine) opening--;
+    }
+    return {
+      scroll: () => {
+        if (!mine && !(settled && wanted === path)) return;
+        wanted = null;
+        scrollToRow(path);
+      },
+    };
+  }
+
   // ---- Windowing ----
 
   let frame: HTMLElement | null = $state(null);
@@ -150,11 +220,12 @@
     return out;
   });
 
-  // The scroll it had comes back with it.
+  // The scroll it had comes back with it (the first showing scrolls once it is settled).
   $effect(() => {
     const el = scroller;
     if (!el) return;
     untrack(() => {
+      if (!settled) return;
       el.scrollTop = tree.scrollTop;
       scrollTop = el.scrollTop;
     });
@@ -174,10 +245,10 @@
     else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW - el.clientHeight;
   }
 
-  /** The DOM focus follows the tree's. */
-  async function focusRow(path: string): Promise<void> {
+  /** The DOM focus follows the tree's; `scroll` brings the row in view. */
+  async function focusRow(path: string, scroll = () => scrollToRow(path)): Promise<void> {
     tree.focused = path;
-    scrollToRow(path);
+    scroll();
     await tick();
     scroller
       ?.querySelector<HTMLElement>(`[data-file-row="${CSS.escape(path)}"]`)
@@ -199,13 +270,13 @@
         (filesPanel.revealing && here(filesPanel.revealing.base))
       )
         return;
-      void tree.reveal(path).then(async () => {
+      void opened(path).then(async (row) => {
         tree.selected.clear();
         tree.selected.add(path);
         tree.anchor = path;
         tree.focused = path;
         await tick();
-        scrollToRow(path);
+        row.scroll();
       });
     });
   });
@@ -226,13 +297,13 @@
         tree.scrolled(0);
         return;
       }
-      void tree.reveal(path).then(async () => {
+      void opened(path).then(async (row) => {
         if (asked.folder) tree.expand(path);
         tree.selected.clear();
         tree.selected.add(path);
         tree.anchor = path;
         await tick();
-        await focusRow(path);
+        await focusRow(path, row.scroll);
       });
     });
   });
@@ -308,11 +379,11 @@
     return entry ? { kind: entry.kind, size: entry.size } : null;
   }
 
-  function open(path: string, how: 'preview' | 'keep' | 'background'): void {
+  /** `stay`: the keys stay in the tree; `go`: they go to the file's text. */
+  function open(path: string, how: 'stay' | 'go' | 'background'): void {
     openFile(targetOf(path), statOf(path), {
-      keep: how !== 'preview',
       background: how === 'background',
-      focus: how === 'keep' ? 'editor' : 'none',
+      focus: how === 'go' ? 'editor' : 'none',
     });
   }
 
@@ -354,7 +425,7 @@
     select(row.path, event);
     if (event.ctrlKey || event.shiftKey || event.metaKey) return;
     if (row.entry.isDir) tree.toggle(row.path);
-    else open(row.path, 'preview');
+    else open(row.path, 'stay');
   }
 
   // ---- Keys ----
@@ -391,10 +462,10 @@
       }
     } else if (event.key === 'Enter' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
-      else open(row.path, 'keep');
+      else open(row.path, 'go');
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
-      else open(row.path, 'preview');
+      else open(row.path, 'stay');
     } else if (event.key === 'F2' && row) {
       if (!isViewOnly(row.path)) void startRename(row.path);
     } else if (event.key === 'Delete') askDelete();
@@ -547,7 +618,7 @@
       editing = null;
       await tree.list(edit.parent, true);
       select(path, null);
-      if (edit.mode === 'newFile') open(path, 'keep');
+      if (edit.mode === 'newFile') open(path, 'go');
       else void focusRow(path);
     } finally {
       committing = false;
@@ -1089,9 +1160,9 @@
   }
 
   let actions = $derived<TreeMenuActions>({
-    open: (path) => open(path, 'keep'),
+    open: (path) => open(path, 'go'),
     openAsText: (path) => {
-      const id = openFile(targetOf(path), statOf(path), { mode: 'edit', keep: true });
+      const id = openFile(targetOf(path), statOf(path), { mode: 'edit' });
       if (id) editorFocus.request(id);
     },
     newEntry: (mode, parent) => void startNew(mode, parent),
@@ -1185,7 +1256,7 @@
           tabindex={tree.focused === row.path ? 0 : -1}
           onclick={(e) => onrowclick(e, row)}
           ondblclick={() => {
-            if (!entry.isDir) open(row.path, 'keep');
+            if (!entry.isDir) open(row.path, 'go');
           }}
           onauxclick={(e: MouseEvent) => {
             if (e.button === 1 && !entry.isDir) open(row.path, 'background');
@@ -1215,6 +1286,12 @@
   {/if}
 {/snippet}
 
+{#snippet reading()}
+  <div class="flex h-7 items-center gap-[9px] pl-2 text-row text-muted" role="status" data-tree-reading>
+    <Spinner size={16} />{t('files.reading')}
+  </div>
+{/snippet}
+
 <div
   bind:this={frame}
   class="relative flex min-h-0 flex-1 flex-col"
@@ -1228,11 +1305,7 @@
       actions={[{ label: t('ui.tryAgain'), onclick: () => void tree.list('') }]}
     />
   {:else if !top || (top.status === 'loading' && top.entries.length === 0)}
-    {#if slow}
-      <div class="flex h-7 items-center gap-[9px] pl-2 text-row text-muted" role="status" data-tree-reading>
-        <Spinner size={16} />{t('files.reading')}
-      </div>
-    {/if}
+    {#if slow}{@render reading()}{/if}
   {:else if top.status === 'ok' && top.entries.length === 0 && !editing}
     <EmptyState
       text={t('files.empty')}
@@ -1246,7 +1319,12 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
-            class="relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region"
+            class={[
+              'relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region',
+              !settled && 'pointer-events-none opacity-0',
+            ]}
+            aria-busy={!settled || undefined}
+            data-tree-settled={settled || undefined}
             style:cursor={drag?.active ? (drag.can ? 'grabbing' : 'no-drop') : undefined}
             role="tree"
             tabindex={tree.focused && entries.some((r) => r.path === tree.focused) ? -1 : 0}
@@ -1278,6 +1356,9 @@
       </ContextMenu.Trigger>
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
+    {#if !settled && waiting.slow}
+      <div class="absolute inset-x-0 top-0">{@render reading()}</div>
+    {/if}
     {#if marked === ''}
       <div
         class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-edge ring-inset"

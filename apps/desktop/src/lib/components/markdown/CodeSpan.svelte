@@ -1,9 +1,9 @@
 <script lang="ts">
-  // An inline code span. Inside a chat, one that names a file is a link: a click opens
-  // it in a preview tab, Ctrl+click keeps the tab, a middle click opens it without switching. The span
-  // asks the core where the file is as soon as it shows (batched with the rest of the screen) and
-  // becomes a link only once it is found in the chat's roots; a path outside them, a share or a
-  // missing file stays code. A right click opens the path menu.
+  // An inline code span. Inside a chat, one that names a file is a link: a click opens it in its
+  // tab, a middle click opens it without switching. The span asks the core where the file is as
+  // soon as it shows (batched with the rest of the screen) and becomes a link only once it is found
+  // in the chat's roots; a path outside them, a share or a missing file stays code. A right click
+  // opens the path menu.
   import { CodeText, Pressable, Tip } from '$lib/components/ui';
   import { pathCandidate } from '$lib/workspace/links';
   import { chatPaths, clickOptions } from '../chat/paths';

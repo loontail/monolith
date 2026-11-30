@@ -12,7 +12,6 @@
   import { tabDiff } from '$lib/git/open';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { layout } from '$lib/stores';
   import { files } from '$lib/workspace/files';
   import { openFile } from '$lib/workspace/open';
   import DiffView from '../git/DiffView.svelte';
@@ -57,8 +56,7 @@
   });
 
   function edit(line: number): void {
-    if (tab.target)
-      openFile(tab.target, null, { mode: 'edit', line, keep: !layout.active.preview, focus: 'editor' });
+    if (tab.target) openFile(tab.target, null, { mode: 'edit', line, focus: 'editor' });
   }
 
   const conflictView = () => import('../git/ConflictView.svelte');

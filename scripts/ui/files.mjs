@@ -309,6 +309,56 @@ export const scenes = {
     await row(page, 'README.md').waitFor({ timeout: 10_000 });
     same('it left the top', await row(page, 'Cargo.toml').count(), 0);
   }),
+  // Opening the panel is calm: the field stands where it will from the first frame, the tree comes
+  // once, scrolled once, with the file on screen in view, also from a slow disk.
+  'files-opening': checked(
+    'files-opening',
+    'ref,open:done,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs,files-slow',
+    async (page) => {
+      await pause(page, 900);
+      // Every frame from the click on: where the field stands, whether the rows show, their scroll.
+      await page.evaluate(() => {
+        const frames = [];
+        window.__frames = frames;
+        const start = performance.now();
+        const look = () => {
+          const field = document.querySelector(
+            '[data-files-panel] [data-measure="find-field"], [data-files-panel] [data-files-waiting]',
+          );
+          const tree = document.querySelector('[data-files-panel] [data-tree-top]');
+          frames.push({
+            panel: document.querySelector('[data-files-panel]') !== null,
+            field: field ? Math.round(field.getBoundingClientRect().y) : null,
+            shown:
+              tree !== null &&
+              getComputedStyle(tree).opacity !== '0' &&
+              tree.querySelector('[data-file-row]') !== null,
+            top: tree ? Math.round(tree.scrollTop) : null,
+            rows: tree ? tree.querySelectorAll('[data-file-row]').length : 0,
+          });
+          if (performance.now() - start < 1500) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await page.locator('[data-panel-button="files"]:visible').first().click();
+      await pause(page, 1800);
+      const frames = await page.evaluate(() => window.__frames);
+      const fields = [...new Set(frames.map((f) => f.field).filter((y) => y !== null))];
+      same('the field from the panel’s first frame', frames.filter((f) => f.panel && f.field === null).length, 0);
+      same('the field never moves', fields.length, 1);
+      const shown = frames.filter((f) => f.shown);
+      if (shown.length === 0) throw new Error('the rows never showed');
+      same('the rows show once', frames.findIndex((f) => f.shown) + shown.length, frames.length);
+      same('scrolled once, before they show', [...new Set(shown.map((f) => f.top))].length, 1);
+      same('no rows come after they show', [...new Set(shown.map((f) => f.rows))].length, 1);
+      const file = row(page, 'crates/runtime/src/session.rs');
+      same('the file on screen is selected', await file.getAttribute('aria-selected'), 'true');
+      const tree = await page.locator(`${PANEL} [data-tree-top]`).boundingBox();
+      const at = await file.boundingBox();
+      if (!tree || !at || at.y < tree.y || at.y + at.height > tree.y + tree.height)
+        throw new Error('the file on screen is out of view');
+    },
+  ),
   'files-empty': mock(`${SCREEN},files-empty`, (page) => pause(page, 900)),
   'files-failed': mock(`${SCREEN},files-fail`, (page) => pause(page, 900)),
 
