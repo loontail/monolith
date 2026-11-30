@@ -1,6 +1,7 @@
-// The pages of the Context panel in a DOM (32a C, 32b B): the home's rows open Usage, Loaded, Log
-// and Session; a consumer's row in Usage opens its page; "‹" and Esc go back to the row that opened
-// the page, where it was scrolled; "Needs attention" opens its thing in Loaded with its detail.
+// The pages of the Context panel in a DOM (review 4-1 item 1, A): the home opens Everything by size,
+// and at its foot Loaded, Log and Session; the skills' row of Everything by size opens their page;
+// "‹" and Esc go back to the row that opened the page, where it was scrolled; a line of "Needs you"
+// shows its thing in Loaded with its detail.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
@@ -113,7 +114,7 @@ function open(s: LiveSession): void {
 const page = () => $('[data-context-page]').getAttribute('data-context-page');
 
 describe('the home and its pages', () => {
-  it('Usage, then Messages; back with "‹" and Esc to the row that opened each', async () => {
+  it('Everything by size, then Skills; back with "‹" and Esc to the row that opened each', async () => {
     layout.setContext({ page: 'home' });
     open(stopped());
     expect(all('[data-opens]').map((d) => d.getAttribute('data-opens'))).toEqual([
@@ -122,25 +123,18 @@ describe('the home and its pages', () => {
       'log',
       'session',
     ]);
-    expect($('[data-opens="usage"]').textContent).toContain('42k of 200k · compacts at 167k');
+    expect($('[data-space-used]').textContent).toMatch(/42k\s*of 200k used/u);
     await click('[data-opens="usage"]');
     expect(page()).toBe('usage');
     expect(focused()).toBe('Back to Context');
-    await click('[data-opens="usage:messages"]');
-    expect(page()).toBe('usage:messages');
-    expect($('[data-page-head]').textContent).toContain('Messages');
-    expect(all('[data-kind]').map((r) => r.getAttribute('data-kind'))).toEqual([
-      'results',
-      'answers',
-      'calls',
-      'user',
-      'attachments',
-    ]);
-    expect($('[data-tool="Read"]').textContent).toContain('8.6k');
-    expect($('[data-attachment="skill_listing"]')).toBeTruthy();
+    expect(all('[data-size]').map((r) => r.getAttribute('data-size'))).toEqual(['messages', 'skills']);
+    await click('[data-opens="usage:skills"]');
+    expect(page()).toBe('usage:skills');
+    expect($('[data-page-head]').textContent).toContain('Skills');
+    expect($('[data-context-back]').textContent).toContain('Everything by size');
     await press('Escape');
     expect(page()).toBe('usage');
-    expect(document.activeElement?.getAttribute('data-opens')).toBe('usage:messages');
+    expect(document.activeElement?.getAttribute('data-opens')).toBe('usage:skills');
     await click('[data-context-back]');
     expect(page()).toBe('home');
     expect(document.activeElement?.getAttribute('data-opens')).toBe('usage');
@@ -159,13 +153,12 @@ describe('the home and its pages', () => {
     expect($('[data-skill-open]').textContent).toContain('Open SKILL.md');
   });
 
-  it('"Needs attention" opens a failed hook in Loaded, with its detail', async () => {
+  it('"Needs you": a failed hook’s Show opens it in Loaded, with its detail', async () => {
     layout.setContext({ page: 'home' });
     open(stopped());
-    expect($('[data-attention="hook:h-format"]').textContent).toContain(
-      'PostToolUse hook · Failed, exit code 1',
-    );
-    await click('[data-attention="hook:h-format"]');
+    expect($('[data-group="attention"]').textContent).toMatch(/Needs you\s*1/u);
+    expect($('[data-attention="hook:h-format"]').textContent).toMatch(/format\.ps1\s*hook failed\s*Show/u);
+    await click('[data-attention="hook:h-format"] [data-attention-show]');
     expect(page()).toBe('loaded');
     expect($('[data-detail="hook:h-format"]')).toBeTruthy();
     expect(layout.context.open).toContain('hooks');

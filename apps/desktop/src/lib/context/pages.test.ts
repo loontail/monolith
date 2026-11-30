@@ -1,46 +1,21 @@
-// The pages of the Context panel (32a, 32b): which page leads back to which, the head of a
-// consumer's page, and what each consumer's page lists from the CLI's context report (the
-// Messages breakdown as 2.1.331's b1 reported it; MCP tools by server; the built-in tools' names).
+// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, the
+// head of the Skills page, bars of a list of tokens, MCP tools by server, and Loaded's summary.
 
 import { describe, expect, it } from 'vitest';
-import { contextReportOf, type ContextReport, type MessageBreakdown } from '$lib/chat/events';
+import { contextReportOf, type ContextReport } from '$lib/chat/events';
 import { i18n } from '$lib/i18n/index.svelte';
 import {
-  attachmentLines,
-  builtInTools,
-  consumerHead,
-  consumerOf,
   isContextPage,
-  kindsTotal,
   loadedSummary,
   mcpByServer,
-  messageKinds,
   parentOf,
+  skillsHead,
   tokenLines,
   toolName,
-  toolUseLines,
   windowShare,
 } from './pages';
 
 const t = i18n.t;
-
-/** b1-main's `messageBreakdown`, as the adapter keeps it (usage_events.rs). */
-const B1: MessageBreakdown = {
-  toolCallTokens: 49,
-  toolResultTokens: 29,
-  attachmentTokens: 33_518,
-  assistantMessageTokens: 354,
-  userMessageTokens: 27,
-  redirectedContextTokens: 0,
-  unattributedTokens: 0,
-  toolCallsByType: [{ name: 'Read', callTokens: 49, resultTokens: 29 }],
-  attachmentsByType: [
-    { name: 'prompt_snapshot', tokens: 25_442 },
-    { name: 'skill_listing', tokens: 4_743 },
-    { name: 'deferred_tools_delta', tokens: 1_384 },
-    { name: 'date', tokens: 9 },
-  ],
-};
 
 const report = (over: Record<string, unknown> = {}): ContextReport => {
   const r = contextReportOf({
@@ -59,80 +34,37 @@ const report = (over: Record<string, unknown> = {}): ContextReport => {
 };
 
 describe('the pages and their way back', () => {
-  it('home opens Usage, Loaded, Log and Session; a consumer’s page is under Usage', () => {
-    for (const page of ['home', 'usage', 'loaded', 'log', 'session', 'usage:skills', 'usage:memory_files'])
+  it('home opens Everything by size, Loaded, Log and Session; Skills is under Everything by size', () => {
+    for (const page of ['home', 'usage', 'loaded', 'log', 'session', 'usage:skills'])
       expect(isContextPage(page), page).toBe(true);
-    for (const junk of ['tabs', 'usage:', 'usage:free_space', 'loaded:mcp', 7, null])
+    for (const junk of ['tabs', 'usage:', 'usage:messages', 'usage:free_space', 'loaded:mcp', 7, null])
       expect(isContextPage(junk), String(junk)).toBe(false);
-    expect([parentOf('home'), parentOf('usage'), parentOf('log'), parentOf('usage:messages')]).toEqual([
+    expect([parentOf('home'), parentOf('usage'), parentOf('log'), parentOf('usage:skills')]).toEqual([
       null,
       'home',
       'home',
       'usage',
     ]);
-    expect([consumerOf('usage:mcp_tools'), consumerOf('usage'), consumerOf('loaded')]).toEqual([
-      'mcp_tools',
-      null,
-      null,
-    ]);
   });
 });
 
-describe('the head of a consumer’s page', () => {
-  it('its tokens, its share of the window (tenths below one per cent) and what they are', () => {
+describe('the head of the Skills page', () => {
+  it('its tokens, its share of the window (tenths below one per cent) and how many are listed', () => {
     expect([windowShare(3_526, 1_000_000), windowShare(110_000, 1_000_000), windowShare(1, null)]).toEqual([
       '0.4%',
       '11%',
       null,
     ]);
     expect(windowShare(10, 1_000_000)).toBe('0.1%');
-    const head = consumerHead('skills', report(), t, '29 skills in the list');
-    expect(head).toEqual({
-      title: 'Skills',
+    expect(skillsHead(report({ skills: { included: 29, items: [] } }), t)).toEqual({
       value: '5.8k',
       share: '0.6% of the window · 29 skills in the list',
-      about: expect.stringContaining('A skill’s full text comes into Messages when it is used'),
     });
-    // The system prompt's text is not the CLI's to give: the page counts it, no more.
-    expect(consumerHead('system_prompt', report(), t).about).toBe(
-      'The instructions Claude Code gives the model before anything else.',
-    );
-    // A kind the report does not name: no tokens, no share.
-    expect(consumerHead('custom_agents', report(), t)).toMatchObject({ value: null, share: null });
-  });
-});
-
-describe('Messages (32b)', () => {
-  it('lists b1’s kinds most first, its one tool and its attachments by the CLI’s names', () => {
-    expect(messageKinds(B1, t).map((l) => [l.name, l.value])).toEqual([
-      ['Attachments', '33.5k'],
-      ['Answers', '0.4k'],
-      ['Tool calls', '0.1k'],
-      ['Tool results', '0.1k'],
-      ['Your messages', '0.1k'],
-    ]);
-    // The estimates add up to more than the Messages row (11.2k): the bars stand against their sum.
-    expect(kindsTotal(B1)).toBe(33_977);
-    expect(messageKinds(B1, t)[0]?.percent).toBe(99);
-    expect(toolUseLines(B1, t)).toEqual([
-      {
-        key: 'Read',
-        name: 'Read',
-        tokens: 78,
-        percent: 100,
-        value: '0.1k',
-        title: 'calls 0.1k, results 0.1k',
-      },
-    ]);
-    expect(attachmentLines(B1).map((l) => [l.name, l.value, l.percent])).toEqual([
-      ['prompt_snapshot', '25.4k', 81],
-      ['skill_listing', '4.7k', 15],
-      ['deferred_tools_delta', '1.4k', 4],
-      ['date', '0.1k', 1],
-    ]);
+    // Before a report: nothing to say.
+    expect(skillsHead(null, t)).toEqual({ value: null, share: null });
   });
 
-  it('bars stand against the consumer’s tokens, or the rows’ sum where that is more', () => {
+  it('bars stand against the kind’s tokens, or the rows’ sum where that is more', () => {
     const rows = [
       { key: 'a', name: 'a', tokens: 600 },
       { key: 'b', name: 'b', tokens: 300 },
@@ -143,16 +75,8 @@ describe('Messages (32b)', () => {
   });
 });
 
-describe('System tools and MCP tools (32b)', () => {
-  it('the built-in tools are the init’s names without a server’s', () => {
-    expect(builtInTools(['Bash', 'mcp__issue-tracker__search_issues', 'Read', 'Agent'])).toEqual([
-      'Bash',
-      'Read',
-      'Agent',
-    ]);
-  });
-
-  it('MCP tools by server, loaded and deferred apart, most tokens first', () => {
+describe('MCP tools (32b)', () => {
+  it('by server, loaded and deferred apart, most tokens first', () => {
     const r = report({
       mcpTools: [
         { name: 'mcp__issue-tracker__search_issues', serverName: 'issue-tracker', tokens: 520, loaded: true },
@@ -179,8 +103,8 @@ describe('System tools and MCP tools (32b)', () => {
   });
 });
 
-describe('the home', () => {
-  it('the Loaded row counts what the chat loaded, the kinds it has', () => {
+describe('Loaded', () => {
+  it('its summary counts what the chat loaded, the kinds it has', () => {
     expect(loadedSummary({ servers: 5, skills: 6, files: 2, hooks: 3 }, t)).toBe(
       '5 servers · 6 skills · 2 files · 3 hooks',
     );

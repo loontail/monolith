@@ -1,106 +1,90 @@
 <script lang="ts">
-  // The Context panel's home: four rows that open its pages (Usage with how full the context is,
-  // Loaded with what the chat loaded and the mark of its problems, Log with its entries and
-  // problems, Session with its account, model, effort and permissions), and "Needs attention": what
-  // failed or needs a sign-in, each opening its thing in Loaded. A server that needs a sign-in
-  // offers it in place; the sign-in runs in the server's detail, which opens with it.
-  import { Button, CardList, ItemRow, PageRow, type MarkState } from '$lib/components/ui';
-  import { Gauge, Info, Layers, ScrollText } from '$lib/components/ui/icons';
-  import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
-  import { baseName, logClock, share } from '$lib/context/format';
-  import { isProblem } from '$lib/context/log';
+  // The Context panel's home, read like a phone's storage: how much of the window is used ("41.7k of
+  // 200k used"), one bar of three plain parts with where it compacts, the parts with their tokens,
+  // and "See everything by size". Near the limit the figure and the bar turn amber and Compact now…
+  // stands under them. Then "Needs you": what failed or needs a sign-in, a line each with its action
+  // (Sign in, Restart, Show); none, no block. Loaded, Log and Session wait quietly at the bottom.
+  // What is not known yet says so in one calm line; every action waits for its click.
   import {
-    groupMark,
-    hookDetail,
-    needsProcess,
-    problemText,
-    serverButtons,
-    serverDetail,
-    type ServerItem,
-  } from '$lib/context/model';
-  import { counted, loadedSummary, type ContextPage } from '$lib/context/pages';
-  import { contextUse } from '$lib/context/usage';
+    Button,
+    EmptyState,
+    ErrorState,
+    fullText,
+    LoadingState,
+    Pressable,
+    Spinner,
+    StateMark,
+    StickyFoot,
+    type MarkState,
+  } from '$lib/components/ui';
+  import { ChevronRight } from '$lib/components/ui/icons';
+  import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
+  import { baseName, share } from '$lib/context/format';
+  import { needsProcess, serverButtons, type ServerItem } from '$lib/context/model';
+  import type { ContextPage } from '$lib/context/pages';
+  import type { ContextReads } from '$lib/context/reads';
+  import { spaceOf, type SpaceGroup } from '$lib/context/space';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
-  import { links, sessions } from '$lib/stores';
+  import { chatActions, links, sessions } from '$lib/stores';
+  import { serverKey } from '$lib/stores/extensions.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import { compactWhy } from './compact';
   import type { LoadedView } from './loaded.svelte';
-  import { sessionFacts, sessionLine } from './session';
+  import SpaceBar from './SpaceBar.svelte';
+  import Swatch from './Swatch.svelte';
 
   interface Props {
     session: LiveSession;
-    chat: SessionListItem;
     loaded: LoadedView;
+    reads: ContextReads;
     onopen: (page: ContextPage) => void;
     /** Opens a thing of Loaded (`server:<name>`, `hook:<id>`, `plugin:<id>`, `problem:<file>`). */
     onreveal: (item: string) => void;
   }
 
-  let { session, chat, loaded, onopen, onreveal }: Props = $props();
+  let { session, loaded, reads, onopen, onreveal }: Props = $props();
   const t = i18n.t;
 
-  // ---- Usage ----
+  // ---- How full ----
 
-  let use = $derived(contextUse(session.timeline.usage, session.timeline.contextReport));
-  let usageReading = $derived(
+  let space = $derived(spaceOf(session.timeline.usage, session.timeline.contextReport));
+  let reading = $derived(
     sessions.usage.viewing.has(session.id) || (session.running && session.state === 'starting'),
   );
-  let usageLine = $derived.by(() => {
-    if (!use) return usageReading ? t('ctx.reading') : t('ctx.notReported');
-    if (use.window === null) return share(use.used);
-    const words = { used: share(use.used), window: share(use.window) };
-    return use.autoCompactAt === null
-      ? t('ctx.home.usagePlain', words)
-      : t('ctx.home.usage', { ...words, at: share(use.autoCompactAt) });
+  let error = $derived(space?.parts ? null : (sessions.usage.viewErrors.get(session.id) ?? null));
+  let compacting = $derived(session.parts.context.compacting);
+  let why = $derived(compactWhy(session, t));
+  const retry = () => void sessions.usage.viewReads(session.id, true);
+
+  const PARTS: readonly {
+    group: SpaceGroup;
+    name: Parameters<typeof t>[0];
+    note: Parameters<typeof t>[0];
+  }[] = [
+    { group: 'conversation', name: 'ctx.space.conversation', note: 'ctx.space.conversationNote' },
+    { group: 'builtIn', name: 'ctx.space.builtIn', note: 'ctx.space.builtInNote' },
+    { group: 'added', name: 'ctx.space.added', note: 'ctx.space.addedNote' },
+  ];
+
+  /** What is left before it compacts on its own, or before the window is full. */
+  let leftLine = $derived.by(() => {
+    if (!space || space.left === null) return null;
+    const auto = space.compactAt !== null;
+    if (space.left <= 0) return auto ? t('ctx.space.compactsNext') : t('ctx.space.full');
+    const left = share(space.left);
+    return auto ? t('ctx.space.left', { left }) : t('ctx.space.leftFull', { left });
   });
 
-  // ---- Loaded ----
-
-  let loadedLine = $derived(
-    loadedSummary(
-      {
-        servers: loaded.servers.length,
-        skills: loaded.skills.length,
-        files: loaded.files?.length ?? 0,
-        hooks: loaded.hooks.length,
-      },
-      t,
-    ) ??
-      (loaded.mcpReading || loaded.reportReading
-        ? t('ctx.reading')
-        : loaded.mcpKnown || loaded.reportKnown
-          ? t('ctx.home.nothingLoaded')
-          : t('ctx.notReported')),
-  );
-  let loadedMark = $derived(groupMark([...loaded.servers, ...loaded.hooks, ...loaded.plugins]));
-
-  // ---- Log ----
-
-  let log = $derived(session.parts.context.log);
-  let logLine = $derived.by(() => {
-    const last = log.at(-1);
-    if (!last) return t('ctx.log.empty');
-    const time = logClock(last.ts);
-    return log.length === 1
-      ? t('ctx.home.entries.one', { time })
-      : t('ctx.home.entries.many', { count: log.length, time });
-  });
-  let logProblems = $derived(log.filter(isProblem).length);
-
-  // ---- Session ----
-
-  let sessionText = $derived(sessionLine(sessionFacts(session, chat, t)));
-
-  // ---- Needs attention ----
+  // ---- Needs you ----
 
   interface Problem {
     item: string;
     mark: MarkState;
-    title: string;
-    source: string | null;
-    detail: string;
-    /** A server whose sign-in this row offers. */
-    signIn: ServerItem | null;
+    name: string;
+    text: string;
+    /** What its button does; a server's actions need the chat's process. */
+    action: 'signIn' | 'restart' | 'show';
+    server: ServerItem | null;
   }
 
   let running = $derived(session.running);
@@ -114,50 +98,52 @@
       out.push({
         item: s.key,
         mark: 'needsYou',
-        title: s.name,
-        source: s.source,
-        detail: `${t('ctx.home.kind.server')} · ${t('ctx.home.needsSignIn')}`,
-        signIn: offered ? s : null,
+        name: s.name,
+        text: t('ctx.needs.signIn'),
+        action: offered ? 'signIn' : 'show',
+        server: s,
       });
     }
     for (const s of loaded.servers)
-      if (s.state === 'failed')
+      if (s.state === 'failed') {
+        const code = s.view?.failure?.exitCode ?? null;
         out.push({
           item: s.key,
           mark: 'failed',
-          title: s.name,
-          source: s.source,
-          detail: `${t('ctx.home.kind.server')} · ${serverDetail(s, t)[0]?.value ?? t('ctx.server.failed')}`,
-          signIn: null,
+          name: s.name,
+          text: code === null ? t('ctx.needs.stopped') : t('ctx.needs.stoppedCode', { code }),
+          action: running ? 'restart' : 'show',
+          server: s,
         });
+      }
     for (const h of loaded.hooks)
       if (h.state === 'failed')
         out.push({
           item: h.key,
           mark: 'failed',
-          title: h.name,
-          source: null,
-          detail: `${t('ctx.home.kind.hook', { event: h.event })} · ${hookDetail(h, null, t)[0]?.value ?? ''}`,
-          signIn: null,
+          name: h.name,
+          text: t('ctx.needs.hook'),
+          action: 'show',
+          server: null,
         });
     for (const p of loaded.plugins)
       if (p.state === 'failed')
         out.push({
           item: p.key,
           mark: 'failed',
-          title: p.name,
-          source: null,
-          detail: `${t('ctx.home.kind.plugin')} · ${p.why ?? t('ctx.plugin.failed')}`,
-          signIn: null,
+          name: p.name,
+          text: t('ctx.needs.plugin'),
+          action: 'show',
+          server: null,
         });
     for (const problem of loaded.problems)
       out.push({
         item: `problem:${problem.file}`,
         mark: 'failed',
-        title: baseName(problem.file),
-        source: null,
-        detail: `${t('ctx.home.kind.file')} · ${problemText(problem, t)}`,
-        signIn: null,
+        name: baseName(problem.file),
+        text: t('ctx.needs.file'),
+        action: 'show',
+        server: null,
       });
     return out;
   });
@@ -171,60 +157,104 @@
     onreveal(item.key);
     await sessions.extensions.signIn(session, item.server);
   }
+
+  async function restart(item: ServerItem): Promise<void> {
+    reads.after(await sessions.extensions.reconnect(session, item.server));
+  }
+
+  const FOOT: readonly { page: ContextPage; label: Parameters<typeof t>[0] }[] = [
+    { page: 'loaded', label: 'ctx.page.loaded' },
+    { page: 'log', label: 'ctx.page.log' },
+    { page: 'session', label: 'ctx.page.session' },
+  ];
 </script>
 
-<CardList data-group="doors">
-  <PageRow
-    icon={Gauge}
-    label={t('ctx.page.usage')}
-    detail={usageLine}
-    meter={use && use.percent !== null ? { value: use.percent, tone: use.low ? 'attention' : 'muted' } : null}
-    value={use && use.percent !== null ? `${use.percent}%` : undefined}
+<div class="flex min-w-0 flex-col" data-group="space">
+  {#if space}
+    <p class="mt-1 flex min-w-0 items-baseline gap-[7px]" data-space-used>
+      <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
+      <span class="truncate text-muted">
+        {space.window === null
+          ? t('ctx.space.usedPlain')
+          : t('ctx.space.of', { window: share(space.window) })}
+      </span>
+    </p>
+    <SpaceBar {space} class="mt-3" />
+    {#if compacting}
+      <p class="mt-2 flex min-h-7 items-center gap-2 text-row text-muted" role="status" data-compacting>
+        <Spinner />{t('ctx.usage.compacting')}
+      </p>
+    {:else if space.low && leftLine}
+      {@const id = session.id}
+      <div class="mt-2 mb-1.5 flex min-w-0 items-center gap-2.5 text-row" data-space-low>
+        <span class="min-w-0 flex-1 text-attention">{leftLine}</span>
+        <Button
+          variant="primary"
+          size="sm"
+          {why}
+          onclick={() => chatActions.askCompact(id)}
+          data-space-compact
+        >
+          {t('ctx.space.compactNow')}
+        </Button>
+      </div>
+    {/if}
+    {#if space.parts}
+      {@const parts = space.parts}
+      <div class="mt-2 -mx-1.5 flex flex-col" data-space-parts>
+        {#each PARTS as row (row.group)}
+          <div class="flex h-[30px] min-w-0 items-center gap-[9px] px-1.5" data-space-part={row.group}>
+            <Swatch group={row.group} low={space.low} />
+            <span class="shrink-0 text-row">{t(row.name)}</span>
+            <span class="min-w-0 flex-1 truncate text-label text-faint" use:fullText>{t(row.note)}</span>
+            <span class="shrink-0 text-row text-muted tabular-nums">{share(parts[row.group])}</span>
+          </div>
+        {/each}
+      </div>
+    {:else if error}
+      <ErrorState
+        scale="row"
+        text={t('ctx.space.noAnswer')}
+        actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
+      />
+    {:else if reading}
+      <LoadingState scale="row" text={t('ctx.reading')} />
+    {/if}
+  {:else if error}
+    <ErrorState
+      scale="row"
+      text={t('ctx.space.noAnswer')}
+      actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
+    />
+  {:else if reading}
+    <LoadingState scale="row" text={t('ctx.reading')} />
+  {:else}
+    <EmptyState scale="row" text={t('ctx.notReported')} />
+  {/if}
+
+  <Pressable
+    inset
+    class="mt-0.5 -mx-1.5 flex h-9 min-w-0 items-center gap-[9px] rounded-md px-1.5 text-left text-row over:bg-hover"
     onclick={() => onopen('usage')}
     data-opens="usage"
-  />
-  <PageRow
-    icon={Layers}
-    label={t('ctx.page.loaded')}
-    detail={loadedLine}
-    mark={loadedMark}
-    onclick={() => onopen('loaded')}
-    data-opens="loaded"
-  />
-  <PageRow
-    icon={ScrollText}
-    label={t('ctx.page.log')}
-    detail={logLine}
-    value={logProblems > 0
-      ? counted(logProblems, 'ctx.home.problems.one', 'ctx.home.problems.many', t)
-      : undefined}
-    valueTone="error"
-    onclick={() => onopen('log')}
-    data-opens="log"
-  />
-  <PageRow
-    icon={Info}
-    label={t('ctx.page.session')}
-    detail={sessionText}
-    onclick={() => onopen('session')}
-    data-opens="session"
-  />
-</CardList>
+  >
+    <span class="min-w-0 flex-1 truncate">{t('ctx.space.everything')}</span>
+    <ChevronRight size={14} class="shrink-0 text-faint" />
+  </Pressable>
 
-{#if problems.length > 0}
-  <CardList label={t('ctx.home.attention')} data-group="attention">
-    {#each problems as p (p.item)}
-      {#if p.signIn}
-        {@const server = p.signIn}
-        <ItemRow
-          size="two"
-          mark={p.mark}
-          title={p.title}
-          source={p.source ?? undefined}
-          detail={p.detail}
-          data-attention={p.item}
-        >
-          {#snippet trailing()}
+  {#if problems.length > 0}
+    <h3 class="mt-6 flex items-baseline text-row font-semibold" data-group="attention">
+      {t('ctx.needs.title')}<span class="ml-2 font-normal text-muted tabular-nums">{problems.length}</span>
+    </h3>
+    <div class="mt-1.5 -mx-1.5 flex flex-col">
+      {#each problems as p (p.item)}
+        <div class="flex h-[38px] min-w-0 items-center gap-2 px-1.5" data-attention={p.item}>
+          <StateMark state={p.mark} />
+          <span class="min-w-0 flex-1 truncate text-row text-muted" use:fullText>
+            <span class="mr-1.5 font-medium text-fg">{p.name}</span>{p.text}
+          </span>
+          {#if p.action === 'signIn' && p.server}
+            {@const server = p.server}
             <Button
               size="sm"
               class="shrink-0"
@@ -232,22 +262,38 @@
               onclick={() => void signIn(server)}
               data-attention-sign-in
             >
-              {t('ctx.word.signInAgain')}
+              {t('ctx.signIn')}
             </Button>
-          {/snippet}
-        </ItemRow>
-      {:else}
-        <ItemRow
-          size="two"
-          mark={p.mark}
-          title={p.title}
-          source={p.source ?? undefined}
-          detail={p.detail}
-          chevron="right"
-          onclick={() => onreveal(p.item)}
-          data-attention={p.item}
-        />
-      {/if}
+          {:else if p.action === 'restart' && p.server}
+            {@const server = p.server}
+            <Button
+              size="sm"
+              class="shrink-0"
+              why={server.locked ? t('ctx.org') : undefined}
+              busy={session.parts.extensions.busy.has(serverKey(server.server))}
+              onclick={() => void restart(server)}
+              data-attention-restart
+            >
+              {t('ctx.restart')}
+            </Button>
+          {:else}
+            {@const item = p.item}
+            <Button size="sm" class="shrink-0" onclick={() => onreveal(item)} data-attention-show>
+              {t('ctx.show')}
+            </Button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<StickyFoot>
+  <nav class="-mx-3.5 flex gap-0.5 border-t border-line px-2 pt-2.5" aria-label={t('ctx.page.home')}>
+    {#each FOOT as f (f.page)}
+      <Button variant="ghost" size="sm" onclick={() => onopen(f.page)} data-opens={f.page}>
+        {t(f.label)}
+      </Button>
     {/each}
-  </CardList>
-{/if}
+  </nav>
+</StickyFoot>
