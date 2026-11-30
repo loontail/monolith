@@ -1281,22 +1281,25 @@ export const scenes = {
     same('Commit is off', await page.locator('[data-git-tab] [data-git-commit]').isDisabled(), true);
     await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
     await pause(page, 300);
-    // A commit empties the box and stands first in the graph.
+    // A commit empties the box and stands first in the graph: a clean work tree has no row of its
+    // own over HEAD.
+    const changes = async () => (await row(page, 0).innerText()).startsWith('Uncommitted changes');
     const box = page.locator('[data-git-tab] textarea[data-git-message]');
     await box.fill('Commit from the scene');
     await box.press('Control+Enter');
     await pause(page, 600);
     same('the box', await box.inputValue(), '');
-    same('the graph', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
-    same('the first row', (await row(page, 0).innerText()).startsWith('No changes'), true);
+    same('the graph', (await row(page, 0).innerText()).includes('Commit from the scene'), true);
+    same('no row of changes', await changes(), false);
     // Undo takes it back, with its message, and Redo does it again.
     await tool(page, 'undo').click();
     await pause(page, 500);
-    same('undone', (await row(page, 1).innerText()).includes('Commit from the scene'), false);
+    same('undone', await changes(), true);
+    same('the commit is gone', (await row(page, 1).innerText()).includes('Commit from the scene'), false);
     same('its message', await box.inputValue(), 'Commit from the scene');
     await tool(page, 'redo').click();
     await pause(page, 500);
-    same('redone', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
+    same('redone', (await row(page, 0).innerText()).includes('Commit from the scene'), true);
     same('the box after Redo', await box.inputValue(), '');
     // A branch is made and checked out.
     await tool(page, 'branch').click();
@@ -1316,7 +1319,7 @@ export const scenes = {
     same('popped', (await names('Changes')).length + (await names('Staged')).length > 0, true);
     await tool(page, 'stash').click();
     await pause(page, 500);
-    same('stashed', (await row(page, 0).innerText()).startsWith('No changes'), true);
+    same('stashed', await changes(), false);
     // Push has nothing left to send.
     await tool(page, 'push').click();
     await pause(page, 500);
