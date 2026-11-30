@@ -3,8 +3,9 @@
   // of at most 1 MiB, so seeking a large file reads only what it shows. The controls are the app's:
   // the viewers' floating bar under the picture with play, the time and the line of it (what is read
   // already, the time under the pointer), the volume, the speed, a loop, Fit or 1:1, what is known of
-  // the file (Info) and full screen. In full screen the bar lies over the picture and goes while the
-  // video plays and the pointer rests. Keys where the player has the focus: Space plays and pauses,
+  // the file (Info) and full screen. Full screen is the element's: the window follows it and covers
+  // its monitor, then goes back to where it was (the webview host does that). In full screen the bar
+  // lies over the picture and goes while the video plays and the pointer rests. Keys where the player has the focus: Space plays and pauses,
   // Left and Right go 5 s, Up and Down the volume, M mutes, F is full screen. Containers the player
   // may not take (MKV, AVI, WMV) are tried, with a note; nothing plays until the user presses play;
   // one that does not play offers its bytes and Show in Explorer. Duration and dimensions go to the

@@ -252,3 +252,39 @@ describe('the pane of an engine without holes', () => {
     expect(pane.frozen).toContain('data:image');
   });
 });
+
+describe('the pane beside an element in full screen', () => {
+  /** What the document says fills the screen, until the returned function is called. */
+  function fullscreen(el: Element | null): () => void {
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => el });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    return () => {
+      Reflect.deleteProperty(document, 'fullscreenElement');
+      document.dispatchEvent(new Event('fullscreenchange'));
+    };
+  }
+
+  it('hides under a video in full screen, and its tab still counts as shown', async () => {
+    const video = document.body.appendChild(document.createElement('div'));
+    const leave = fullscreen(video);
+    await settle();
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    expect(shown.at(-1)).toBe(7);
+    expect(captures).toBe(0);
+    leave();
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    video.remove();
+  });
+
+  it('stays where the element in full screen holds its slot', async () => {
+    const around = document.body.appendChild(document.createElement('div'));
+    around.appendChild(slot);
+    const leave = fullscreen(around);
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    leave();
+    document.body.appendChild(slot);
+    around.remove();
+  });
+});
