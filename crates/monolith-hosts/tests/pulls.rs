@@ -198,6 +198,23 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         &auth,
     );
     assert_eq!(refused, Err(CreateError::CannotCreate));
+    // Bitbucket: in a workspace, under its slug; a token that may not administer repositories is
+    // refused.
+    let bb = r#"{"links":{"clone":[{"name":"https","href":"https://sam@bitbucket.org/acme/atlas.git"}]}}"#;
+    f.route("/2.0/repositories/acme/atlas", Route::Answer { status: 200, body: bb.into(), headers: Vec::new() });
+    let made = create::create(
+        &c,
+        HostKind::Bitbucket,
+        "bitbucket.org",
+        "sam",
+        &NewRepo { owner: "acme", name: "Atlas", visibility: Visibility::Private, description: "" },
+        &auth,
+    )
+    .unwrap();
+    assert_eq!(made.https, "https://bitbucket.org/acme/atlas.git");
+    let asked = f.seen().into_iter().find(|s| s.path == "/2.0/repositories/acme/atlas").unwrap();
+    assert!(asked.body.contains(r#""is_private":true"#) && asked.body.contains(r#""scm":"git""#), "{}", asked.body);
+    f.route("/2.0/repositories/sam/atlas", Route::status(403));
     assert_eq!(
         create::create(
             &c,

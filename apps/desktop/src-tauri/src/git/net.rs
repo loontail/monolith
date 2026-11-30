@@ -434,7 +434,7 @@ fn create_by_cli(
     } else {
         None
     };
-    let request = create::create_request(kind, login, new, namespace).ok_or(CreateError::CannotCreate)?;
+    let request = create::create_request(kind, at, login, new, namespace).ok_or(CreateError::CannotCreate)?;
     let body = serde_json::to_vec(&request.body.unwrap_or_default()).map_err(|_| HostError::Invalid)?;
     let (took, answer) = cli.post(at, &request.path, &body).map_err(|_| HostError::Unreachable)?;
     let said = String::from_utf8_lossy(&answer).into_owned();
