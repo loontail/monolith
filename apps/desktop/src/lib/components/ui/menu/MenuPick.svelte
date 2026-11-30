@@ -14,7 +14,7 @@
     busy = false,
     stay = false,
     beside = false,
-    attention = false,
+    iconAttention = false,
     detail,
     leading,
     onselect,
@@ -36,8 +36,8 @@
   onSelect={select}
 >
   {#snippet child({ props, checked })}
-    <MenuRowFrame {props} tall={Boolean(detail) && !beside} {attention} {why} {dim} {busy}>
-      <MenuRow {...content} {detail} {beside} {attention} {leading} {busy} {checked} />
+    <MenuRowFrame {props} tall={Boolean(detail) && !beside} {why} {dim} {busy}>
+      <MenuRow {...content} {detail} {beside} {iconAttention} {leading} {busy} {checked} />
     </MenuRowFrame>
   {/snippet}
 </DropdownMenu.RadioItem>

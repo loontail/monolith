@@ -780,8 +780,8 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   stay?: boolean;
   /** The second line stands beside the name, on the row's one line (32 high): it is cut first. */
   beside?: boolean;
-  /** A setting that never asks (Bypass): its words, icon and check in the calm amber. */
-  attention?: boolean;
+  /** Its icon in the calm amber, its words not: a setting that never asks (Bypass). */
+  iconAttention?: boolean;
 }
 
 export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {

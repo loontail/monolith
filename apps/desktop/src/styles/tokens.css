@@ -57,7 +57,6 @@
   --attention-fill: #f5ae39;
   --edge-attention: transparent;
   --attention-soft: #3d3427;
-  --attention-soft-strong: #4c3f29;
   --ok-text: #63d08f;
   --ok-fill: #59bb81;
   --edge-ok: transparent;
@@ -174,7 +173,6 @@
   --attention-fill: #f5a420;
   --edge-attention: #b97515;
   --attention-soft: #fef2e0;
-  --attention-soft-strong: #fde4bc;
   --ok-text: #166837;
   --ok-fill: #259f56;
   --edge-ok: #227c45;
@@ -281,7 +279,6 @@
   --attention-text: #f3b65c;
   --attention-fill: #f0aa3e;
   --attention-soft: #3f3221;
-  --attention-soft-strong: #4d3c25;
   --ok-text: #93d18c;
   --ok-fill: #84bc7e;
   --ok-soft: #283629;
@@ -341,7 +338,6 @@
   --attention-text: #f5be5f;
   --attention-fill: #f2ae3d;
   --attention-soft: #33301f;
-  --attention-soft-strong: #433b24;
   --ok-text: #62d6a4;
   --ok-fill: #58c194;
   --ok-soft: #123332;
@@ -407,7 +403,6 @@
   --attention-text: #e8b868;
   --attention-fill: #d79c38;
   --attention-soft: #423c30;
-  --attention-soft-strong: #4d4433;
   --ok-text: #86ce9f;
   --ok-fill: #79b98f;
   --ok-soft: #2f4039;
@@ -474,7 +469,6 @@
   --attention-text: #f3bc60;
   --attention-fill: #f0ac3d;
   --attention-soft: #33321f;
-  --attention-soft-strong: #433e25;
   --ok-text: #8ad98a;
   --ok-fill: #7cc37c;
   --ok-soft: #1f3a26;
@@ -540,7 +534,6 @@
   --attention-text: #f6bd65;
   --attention-fill: #f2ae3f;
   --attention-soft: #382f2c;
-  --attention-soft-strong: #473a2e;
   --ok-text: #70d69d;
   --ok-fill: #65c18d;
   --ok-soft: #213431;
@@ -608,7 +601,6 @@
   --attention-text: #ffc561;
   --attention-fill: #ffb938;
   --attention-soft: #3a2c12;
-  --attention-soft-strong: #4a3714;
   --ok-text: #72eaa4;
   --ok-fill: #67d394;
   --ok-soft: #0f3020;

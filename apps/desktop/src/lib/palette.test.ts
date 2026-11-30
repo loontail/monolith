@@ -211,10 +211,9 @@ describe('contrast', () => {
         expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${palette})`);
       for (const name of ['diff-add-strong', 'diff-del-strong'] as const)
         expect(contrast(rgb(t.fg), rgb(t[name])), `fg on ${name} (${palette})`).toBeGreaterThanOrEqual(4.5);
-      // A state's words on its own soft ground; amber also on the stronger one of an open plate.
+      // A state's words on its own soft ground.
       for (const [text, soft] of [
         ['attention-text', 'attention-soft'],
-        ['attention-text', 'attention-soft-strong'],
         ['ok-text', 'ok-soft'],
         ['error-text', 'error-soft'],
         ['info-text', 'info-soft'],

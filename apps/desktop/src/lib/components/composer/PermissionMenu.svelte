@@ -3,7 +3,8 @@
   // does, and Bypass in a group of its own, "This chat only". A mode that cannot be had stays in the
   // menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is
   // not opted in opens the dialog with it, and so does New chat, for the chat its Send starts. While
-  // it is on, the plate is a calm amber, as its row is in the menu (its sign, name, line and check).
+  // it is on, the plate's words stay calm and its shield-off sign is amber, as its row's sign is in
+  // the menu.
   import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
   import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
@@ -136,14 +137,13 @@
       {#if bypass}
         <Menu.Divider />
         <Menu.Label>{t('mode.thisChat')}</Menu.Label>
-        <!-- Amber, its sign and name as its line: the mode that never asks. -->
+        <!-- Its sign in amber, its words calm: the mode that never asks. -->
         <Menu.Pick
           value={BYPASS_MODE}
           icon={ShieldOff}
-          attention
+          iconAttention
           why={bypass.kind === 'off' ? t(BLOCK_TEXT[bypass.reason]) : undefined}
           detail={t(bypass.kind === 'setup' ? 'mode.bypass.setup' : 'mode.bypass.hint')}
-          tone="attention"
         >
           {t('mode.bypass')}
         </Menu.Pick>

@@ -36,7 +36,6 @@ export interface Tokens {
   readonly 'attention-fill': string;
   readonly 'edge-attention': string;
   readonly 'attention-soft': string;
-  readonly 'attention-soft-strong': string;
   readonly 'ok-text': string;
   readonly 'ok-fill': string;
   readonly 'edge-ok': string;
@@ -96,7 +95,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f5ae39',
     'edge-attention': 'transparent',
     'attention-soft': '#3d3427',
-    'attention-soft-strong': '#4c3f29',
     'ok-text': '#63d08f',
     'ok-fill': '#59bb81',
     'edge-ok': 'transparent',
@@ -154,7 +152,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f0aa3e',
     'edge-attention': 'transparent',
     'attention-soft': '#3f3221',
-    'attention-soft-strong': '#4d3c25',
     'ok-text': '#93d18c',
     'ok-fill': '#84bc7e',
     'edge-ok': 'transparent',
@@ -212,7 +209,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f2ae3d',
     'edge-attention': 'transparent',
     'attention-soft': '#33301f',
-    'attention-soft-strong': '#433b24',
     'ok-text': '#62d6a4',
     'ok-fill': '#58c194',
     'edge-ok': 'transparent',
@@ -270,7 +266,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#d79c38',
     'edge-attention': 'transparent',
     'attention-soft': '#423c30',
-    'attention-soft-strong': '#4d4433',
     'ok-text': '#86ce9f',
     'ok-fill': '#79b98f',
     'edge-ok': 'transparent',
@@ -328,7 +323,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f0ac3d',
     'edge-attention': 'transparent',
     'attention-soft': '#33321f',
-    'attention-soft-strong': '#433e25',
     'ok-text': '#8ad98a',
     'ok-fill': '#7cc37c',
     'edge-ok': 'transparent',
@@ -386,7 +380,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f2ae3f',
     'edge-attention': 'transparent',
     'attention-soft': '#382f2c',
-    'attention-soft-strong': '#473a2e',
     'ok-text': '#70d69d',
     'ok-fill': '#65c18d',
     'edge-ok': 'transparent',
@@ -444,7 +437,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#ffb938',
     'edge-attention': 'transparent',
     'attention-soft': '#3a2c12',
-    'attention-soft-strong': '#4a3714',
     'ok-text': '#72eaa4',
     'ok-fill': '#67d394',
     'edge-ok': 'transparent',
@@ -502,7 +494,6 @@ export const TOKENS: Readonly<Record<Palette, Tokens>> = {
     'attention-fill': '#f5a420',
     'edge-attention': '#b97515',
     'attention-soft': '#fef2e0',
-    'attention-soft-strong': '#fde4bc',
     'ok-text': '#166837',
     'ok-fill': '#259f56',
     'edge-ok': '#227c45',
