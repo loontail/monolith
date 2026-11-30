@@ -6,7 +6,6 @@ import type { LocalRef, RefsView, Tip, WorktreeRef } from './api';
 import {
   chatsIn,
   PILL_LEAST,
-  pillOfTip,
   refLabels,
   rowNames,
   rowOfTip,
@@ -75,8 +74,8 @@ const remote = (name: string): Tip => ({ oid: at, kind: 'remote', name, full: `r
 const tag = (name: string): Tip => ({ oid: at, kind: 'tag', name, full: `refs/tags/${name}` });
 const REMOTES = ['origin', 'team/fork'];
 
-const labelsOf = (tips: Tip[]) =>
-  refLabels(tipsByCommit(tips).get(at) ?? [], REMOTES).map((l) => ({
+const labelsOf = (tips: Tip[], locals: LocalRef[] = []) =>
+  refLabels(tipsByCommit(tips).get(at) ?? [], REMOTES, locals).map((l) => ({
     kind: l.kind,
     name: l.name,
     current: l.current,
@@ -86,16 +85,38 @@ const labelsOf = (tips: Tip[]) =>
   }));
 
 describe('the pills of a commit', () => {
-  it('make one of a branch here and on its remotes', () => {
-    expect(labelsOf([remote('origin/main'), local('main', 'head'), remote('team/fork/main')])).toEqual([
+  it("make one of a branch here and its remote's at this commit, one of each other remote's", () => {
+    expect(labelsOf([remote('team/fork/main'), local('main', 'head'), remote('origin/main')])).toEqual([
       {
         kind: 'branch',
         name: 'main',
         current: true,
         local: true,
-        remotes: ['origin', 'team/fork'],
+        remotes: ['origin'],
         first: 'refs/heads/main',
       },
+      // Never two clouds on one pill: the other remote's branch is a pill of its own, its name without
+      // the remote's.
+      {
+        kind: 'branch',
+        name: 'main',
+        current: false,
+        local: false,
+        remotes: ['team/fork'],
+        first: 'refs/remotes/team/fork/main',
+      },
+    ]);
+    // A branch that follows the fork's takes that one in.
+    const follows = [branch('main', { current: true, upstream: 'team/fork/main' })];
+    expect(
+      labelsOf([remote('origin/main'), local('main', 'head'), remote('team/fork/main')], follows).map((l) => [
+        l.name,
+        l.local,
+        l.remotes,
+      ]),
+    ).toEqual([
+      ['main', true, ['team/fork']],
+      ['main', false, ['origin']],
     ]);
   });
 
@@ -200,13 +221,6 @@ describe('the pills of a commit', () => {
       'C:\\r\\.claude\\worktrees\\agent-a1',
     );
     expect(worktreeOfTip(local('main', 'head'), refs.worktrees)).toBeNull();
-    expect([
-      pillOfTip(remote('origin/main')),
-      pillOfTip({ oid: at, kind: 'head', name: 'x', full: 'HEAD' }),
-    ]).toEqual([
-      { kind: 'remote', name: 'origin/main' },
-      { kind: 'head', name: 'HEAD' },
-    ]);
   });
 
   it('find the chats in a worktree: made for it, or of a project that is its folder', () => {

@@ -419,7 +419,7 @@ describe('a pill of several names', () => {
     return $('[data-git-row] [data-tip]');
   };
 
-  it('makes one of a branch here and on a remote, says how it stands with it, and counts the others', async () => {
+  it("makes one of a branch here and its remote's at one commit, its tooltip says how it stands, and counts the others", async () => {
     const at = 'a'.repeat(40);
     const main: LocalRef = {
       name: 'main',
@@ -450,21 +450,17 @@ describe('a pill of several names', () => {
     show(GraphRow, props);
     const pills = all('[data-git-row] [data-ref]');
     expect(pills.map((p) => [p.dataset.ref, p.textContent?.trim()])).toEqual([['head', 'main']]);
-    // One mark of its kind, and at its end where it stands: at one with origin.
-    expect(all('[data-git-row] [data-ref] svg')).toHaveLength(2);
-    const sync = $('[data-git-row] [data-ref-sync]');
-    expect([sync.dataset.refSync, sync.getAttribute('aria-label')]).toEqual([
-      'even',
-      'In sync with origin/main',
-    ]);
+    // A check before its name, a computer and a cloud after it: here and on origin, at one commit.
+    expect($('[data-git-row] [data-ref] [role="img"]').getAttribute('aria-label')).toBe('Checked out');
+    expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('local remote');
+    expect(pills[0]?.dataset.tip).toBe('main\nIn sync with origin/main');
     expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
-    // Ahead and behind: what there is to push and to pull.
+    // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them.
     await cleanup();
     show(GraphRow, { ...props, tips: tips.slice(1), locals: [{ ...main, ahead: 2, behind: 3 }] });
-    expect($('[data-git-row] [data-ref-sync]').textContent?.replace(/\s/gu, '')).toBe('↑2↓3');
-    expect($('[data-git-row] [data-ref-sync]').getAttribute('aria-label')).toBe(
-      '2 to push to origin/main, 3 to pull',
-    );
+    expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('local');
+    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('main');
+    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('main\n2 to push to origin/main, 3 to pull');
     await cleanup();
     show(GraphRow, props);
     // The author stands on the lane, named; there is no column of authors.
@@ -476,7 +472,7 @@ describe('a pill of several names', () => {
     expect(all('[data-author-profile]')).toHaveLength(0);
   });
 
-  it('draws a merge as a dot, and a remote pill names its remote', async () => {
+  it("draws a merge as a ring, and a remote's pill by its name and a cloud, its remote in the tooltip", async () => {
     const at = 'b'.repeat(40);
     show(GraphRow, {
       id: 'r',
@@ -497,8 +493,9 @@ describe('a pill of several names', () => {
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
     // A merge's message is muted, as a stash's.
     expect($('[data-git-subject]').className).toContain('text-muted');
-    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('origin/task/x');
-    expect(all('[data-git-row] [data-ref-sync]')).toHaveLength(0);
+    expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
+    expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('remote');
+    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('origin/task/x');
     // Whole already, it has nothing more to show under the pointer.
     await point();
     expect(all('[data-git-refs-all]')).toHaveLength(0);
@@ -510,7 +507,7 @@ describe('a pill of several names', () => {
     await settle();
   }
 
-  it('shows them all whole under the pointer, each a pill of its own that acts on its name', async () => {
+  it('shows them all whole under the pointer, each pill as in the row, that acts on its name', async () => {
     const at = 'a'.repeat(40);
     const done: string[] = [];
     show(GraphRow, {
@@ -521,6 +518,7 @@ describe('a pill of several names', () => {
       tips: [
         { oid: at, kind: 'head', name: 'main', full: 'refs/heads/main' },
         { oid: at, kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
+        { oid: at, kind: 'remote', name: 'origin/fix', full: 'refs/remotes/origin/fix' },
         { oid: at, kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
       ],
       remotes: ['origin'],
@@ -532,19 +530,20 @@ describe('a pill of several names', () => {
     expect(all('[data-git-refs-all]')).toHaveLength(0);
     await point();
     const whole = all('[data-git-refs-all] [data-ref]');
+    // main and origin/main at one commit are one row, as in the graph.
     expect(whole.map((p) => [p.dataset.ref, p.textContent?.trim(), p.dataset.gitRef])).toEqual([
       ['head', 'main', 'refs/heads/main'],
-      ['remote', 'origin/main', 'refs/remotes/origin/main'],
+      ['remote', 'fix', 'refs/remotes/origin/fix'],
       ['tag', 'v1', 'refs/tags/v1'],
     ]);
     // The row's own pill and its count stay as they were: the list stands over them.
     expect([
       $('[data-git-row] [data-ref]').textContent?.trim(),
       $('[data-ref-more]').textContent?.trim(),
-    ]).toEqual(['main', '+1']);
+    ]).toEqual(['main', '+2']);
     whole[1]?.click();
     whole[1]?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(done).toEqual(['row', 'pill refs/remotes/origin/main', 'open refs/remotes/origin/main']);
+    expect(done).toEqual(['row', 'pill refs/remotes/origin/fix', 'open refs/remotes/origin/fix']);
     $('[data-git-refs-all]').dispatchEvent(new PointerEvent('pointerleave'));
     await settle();
     expect(all('[data-git-refs-all]')).toHaveLength(0);

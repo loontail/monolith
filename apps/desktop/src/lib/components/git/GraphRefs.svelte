@@ -1,17 +1,16 @@
 <script lang="ts">
-  // The names at a commit, in the graph's first column: the first of them as a pill (a branch here
-  // and on its remotes is one, ending in how it stands with its upstream), a chip that counts the
-  // others, and after a worktree's pill the chats that work in it. The pill keeps room for a few
+  // The names at a commit, in the graph's first column: the first of them as a pill (a local branch
+  // and its remote's at this commit are one, with a computer and a cloud after the name), a chip that
+  // counts the others, and after a worktree's pill the chats that work in it. The pill keeps room for a few
   // letters of its name: in a narrow column the chats give way first (to one avatar, then none),
   // the chip last. Under the pointer a pill whose name is cut, one of several names, or one whose
-  // chats are not all beside it shows them whole over the lanes, each name a pill of its own with
-  // its kind's mark and its chats, without moving a thing. On a pill a click goes to its name among the
+  // chats are not all beside it shows them whole over the lanes, each pill as in the row (a pair is
+  // one) with its chats, without moving a thing. On a pill a click goes to its name among the
   // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click opens
   // its menu (the graph reads `data-git-ref`).
   import { RefPill } from '$lib/components/ui';
-  import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
-  import { chatsIn, pillOfTip, refLabels, rowNames, worktreeOfTip } from '$lib/git/refs';
+  import { chatsIn, refLabels, rowNames, worktreeOfTip } from '$lib/git/refs';
   import { refPill } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
@@ -54,16 +53,16 @@
   }: Props = $props();
   const t = i18n.t;
 
-  let labels = $derived(refLabels(tips, remotes));
+  let labels = $derived(refLabels(tips, remotes, locals));
   let first = $derived(labels[0]);
   let entries = $derived(
-    tips.map((tip) => {
-      const worktree = worktreeOfTip(tip, worktrees);
-      const label = tip.kind === 'remote' ? undefined : labels.find((l) => l.tips.includes(tip));
+    labels.map((label) => {
+      const tip = label.tips[0];
+      const worktree = tip ? worktreeOfTip(tip, worktrees) : null;
       return {
         tip,
-        ...pillOfTip(tip),
-        sync: label ? refPill(label, locals).sync : undefined,
+        key: tip?.full ?? label.name,
+        pill: refPill(label, locals),
         chats: worktree ? chatsIn(worktree, app.sessions) : [],
       };
     }),
@@ -161,17 +160,16 @@
       onpointerleave={hide}
       data-git-refs-all
     >
-      {#each entries as entry (entry.tip.full)}
+      {#each entries as entry (entry.key)}
         <span class="flex min-w-0 items-center gap-1">
           <RefPill
             class="max-w-none shrink"
-            kind={entry.kind}
-            name={visibleText(entry.name)}
-            detached={entry.tip.full === 'HEAD'}
-            sync={entry.sync}
+            {...entry.pill}
             onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
-            ondblclick={() => onopen?.(entry.tip)}
-            data-git-ref={entry.tip.full}
+            ondblclick={() => {
+              if (entry.tip) onopen?.(entry.tip);
+            }}
+            data-git-ref={entry.tip?.full}
           />
           {#if entry.chats.length > 0}<WorktreeChats chats={entry.chats} />{/if}
         </span>

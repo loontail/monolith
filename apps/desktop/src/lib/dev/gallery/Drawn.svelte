@@ -267,9 +267,9 @@
     ]}
     data-measure="drawn-chips"
   />
-  <RefPill kind="head" name="main" data-measure="drawn-ref-head" />
-  <RefPill kind="local" name="task/git-hunks" data-measure="drawn-ref-local" />
-  <RefPill kind="remote" name="origin/main" data-measure="drawn-ref-remote" />
+  <RefPill kind="head" name="main" current places={{ local: true }} data-measure="drawn-ref-head" />
+  <RefPill kind="local" name="task/git-hunks" places={{ local: true }} data-measure="drawn-ref-local" />
+  <RefPill kind="remote" name="main" places={{ remote: true }} data-measure="drawn-ref-remote" />
   <RefPill kind="tag" name="v0.4.0" data-measure="drawn-ref-tag" />
   <SearchField value="" placeholder="Filter" class="w-[207px]" data-measure="drawn-filter" />
 </Row>

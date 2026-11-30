@@ -144,7 +144,13 @@ describe('the branch popup', () => {
     const repo = await atlas('ref,git-refs-many');
     await repo.needRefs();
     const locals = repo.refs?.locals.length ?? 0;
-    const remotes = repo.refs?.remotes.reduce((n, group) => n + group.branches.length, 0) ?? 0;
+    // The remotes' group has what is not here too.
+    const here = new Set(repo.refs?.locals.map((b) => b.name));
+    const remotes =
+      repo.refs?.remotes.reduce(
+        (n, group) => n + group.branches.filter((b) => !here.has(b.name)).length,
+        0,
+      ) ?? 0;
     show(BranchMenu, { repo, mode: 'switch', open: true, onpick: () => {} });
     await settle();
     expect(drawn()).toEqual({ local: 40, remote: 0 });
@@ -152,9 +158,9 @@ describe('the branch popup', () => {
       near();
       await settle();
     }
-    // Every one of them, past the 300 a group had at most before.
+    // Every one of them, past the 300 the list had at most before.
     expect(drawn()).toEqual({ local: locals, remote: remotes });
-    expect(remotes).toBeGreaterThan(300);
+    expect(locals + remotes).toBeGreaterThan(300);
     expect(all('[data-git-branches-more]')).toHaveLength(0);
   });
 });
