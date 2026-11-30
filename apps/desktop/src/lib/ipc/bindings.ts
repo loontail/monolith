@@ -2734,6 +2734,8 @@ export type CommitView_Deserialize = {
 	/**  Against the first parent. */
 	files: ChangeEntry_Deserialize[],
 	filesTruncated: boolean,
+	/**  Of a merge: the commits it brought in (its other parents reach them, its first does not). */
+	broughtIn?: number | null,
 	/**  HEAD contains it. */
 	inHead: boolean,
 	/**  A remote branch contains it. */
@@ -2757,6 +2759,8 @@ export type CommitView_Serialize = {
 	/**  Against the first parent. */
 	files: ChangeEntry_Serialize[],
 	filesTruncated: boolean,
+	/**  Of a merge: the commits it brought in (its other parents reach them, its first does not). */
+	broughtIn: number | null,
 	/**  HEAD contains it. */
 	inHead: boolean,
 	/**  A remote branch contains it. */

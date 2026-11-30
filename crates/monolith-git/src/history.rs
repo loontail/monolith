@@ -69,6 +69,9 @@ pub struct CommitRead {
     pub refs: Vec<String>,
     pub files: Vec<CommitFile>,
     pub files_truncated: bool,
+    /// Of a merge: the commits it brought in, that its other parents reach and its first does not;
+    /// `None` for a commit of one parent, or where that could not be counted (a parent not here).
+    pub brought_in: Option<u32>,
     /// HEAD contains it.
     pub in_head: bool,
 }
@@ -235,6 +238,12 @@ impl Git {
             list.extend(files(self.files_between(dir, None, &third.id)?, true));
         }
         let (list, files_truncated) = self.listed(dir, list)?;
+        let brought_in = match parents.split_first() {
+            Some((first, others)) if !others.is_empty() && known(&first) && others.iter().all(|p| known(&p)) => {
+                self.brought_in(dir, &first.id, others).ok()
+            }
+            _ => None,
+        };
         let (subject, body) = split_message(&own[MESSAGE]);
         let time = |text: &str| text.trim().parse().unwrap_or(0);
         let in_head = self.run(dir, &["merge-base", "--is-ancestor", id, "HEAD"], Kind::Read)?.success();
@@ -253,8 +262,20 @@ impl Git {
             refs: decorations(&own[8]),
             files: list,
             files_truncated,
+            brought_in,
             in_head,
         })
+    }
+
+    /// How many commits a merge brought in: those its other parents reach and its first does not.
+    fn brought_in(&self, dir: &Path, first: &str, others: &[ParentCommit]) -> Result<u32, GitError> {
+        let not = format!("^{first}");
+        let mut args = vec!["rev-list", "--count", not.as_str()];
+        args.extend(others.iter().map(|p| p.id.as_str()));
+        args.push("--");
+        let out = self.read(dir, &args)?;
+        let text = String::from_utf8_lossy(&out);
+        text.trim().parse().map_err(|_| GitError::Parse { command: "rev-list".into(), detail: text.trim().to_string() })
     }
 
     /// The files a run of commits changed together: `newest` against the first parent of
@@ -661,6 +682,30 @@ mod tests {
         let d = git.commit_read(&repo, &head(&git, &repo)).unwrap();
         assert_eq!(d.parents.iter().map(|p| p.subject.as_str()).collect::<Vec<_>>(), ["main work", "side work"]);
         assert_eq!(d.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["s.txt"]);
+        // It brought in the side's one commit; a commit of one parent brought in nothing.
+        assert_eq!(d.brought_in, Some(1));
+        assert_eq!(git.commit_read(&repo, &side).unwrap().brought_in, None);
+    }
+
+    #[test]
+    fn a_merge_counts_what_it_brought_in_past_what_was_merged_before() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["branch", "side"]);
+        let merged = |commits: std::ops::RangeInclusive<u32>| {
+            git_ok(&git, &repo, &["switch", "-q", "side"]);
+            for n in commits {
+                std::fs::write(repo.join("s.txt"), n.to_string()).unwrap();
+                commit_all(&git, &repo, &format!("side {n}"));
+            }
+            git_ok(&git, &repo, &["switch", "-q", "main"]);
+            git_ok(&git, &repo, &["merge", "-q", "--no-ff", "-m", "Merge branch 'side': more", "side"]);
+            git.commit_read(&repo, &head(&git, &repo)).unwrap().brought_in
+        };
+        assert_eq!(merged(1..=3), Some(3));
+        // Merged again: only what came since.
+        assert_eq!(merged(4..=5), Some(2));
     }
 
     #[test]

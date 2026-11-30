@@ -1970,6 +1970,8 @@ class MockGit {
         const found = c?.commits.find((x) => x.id === commit);
         if (!repo || !c || (!found && !stash)) return refused('gone', 'this commit is not here');
         const byId = new Map(c.commits.map((x) => [x.id, x]));
+        const [first = null, ...others] = found?.parents ?? [];
+        const before = this.#reach(c, [first]);
         const view: CommitView = {
           id: commit,
           parents: (found?.parents ?? []).map((p) => ({ id: p, subject: byId.get(p)?.subject ?? '' })),
@@ -1982,6 +1984,8 @@ class MockGit {
           committedAt: found?.at ?? 0,
           files: found?.files ?? stash?.files ?? [],
           filesTruncated: false,
+          broughtIn:
+            others.length === 0 ? null : [...this.#reach(c, others)].filter((x) => !before.has(x)).length,
           inHead: this.#reach(c, [c.head]).has(commit),
           pushed: this.#reach(
             c,

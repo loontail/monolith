@@ -153,6 +153,7 @@ export const commitView = (over: Partial<CommitView> = {}): CommitView => ({
   committedAt: 0,
   files: [],
   filesTruncated: false,
+  broughtIn: null,
   inHead: true,
   pushed: false,
   refs: ['refs/heads/main'],
