@@ -139,7 +139,7 @@
     >
       {t('ui.cancel')}
     </Button>
-    <Button type="submit" {form} variant="primary" busy={progress !== null} disabled={!valid}>
+    <Button type="submit" {form} variant="primary" hint="Enter" busy={progress !== null} disabled={!valid}>
       {t('git.dialog.cloneDo')}
     </Button>
   {/snippet}
