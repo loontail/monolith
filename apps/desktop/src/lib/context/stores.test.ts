@@ -397,7 +397,7 @@ describe('the panel’s reads that Claude Code did not answer (2.5)', () => {
     error: { kind: 'refused' as const, code: 'controlRequestRefused', message: 'not available' },
   };
 
-  it('a breakdown it refused is the Usage tab’s error; Try again asks once more, and clears it', async () => {
+  it('a breakdown it refused is the Usage page’s error; Try again asks once more, and clears it', async () => {
     const answers = [
       ok({ asked: ['get_context_usage', 'get_settings'], failed: [refusedRead] }),
       ok({ asked: ['get_context_usage'], failed: [] }),

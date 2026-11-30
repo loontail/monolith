@@ -2,8 +2,8 @@
   // How full the chat's context is, at the right end of the row under the composer's field, once a
   // turn or a context report told it: a small pie and "38k / 200k". From a fifth or less left of
   // where the CLI compacts on its own (else of the window) both take the attention tone; not while
-  // it compacts. A click opens the Context panel on its Usage, which says what the context holds; a
-  // second click while it shows closes it. Its tooltip says the figures: how full it is (what is
+  // it compacts. A click opens the Context panel at its Usage page (not its home), which says what
+  // the context holds; a second click while Usage shows closes it. Its tooltip says the figures: how full it is (what is
   // left, while it is low), where it compacts once a report said it, and the chat's tokens and what
   // they are made of. In a narrow composer the figure is the share used only. The figures are the
   // ones that came; it asks the CLI nothing.
@@ -23,11 +23,11 @@
   let short = $derived(width() < NARROW.context);
   let tokens = $derived(session.timeline.tokens);
   /** The panel shows the Usage now: the figure stands pressed. */
-  let shown = $derived(layout.panel === 'context' && layout.context.tab === 'usage');
+  let shown = $derived(layout.panel === 'context' && layout.context.page === 'usage');
 
   function usage(): void {
     if (shown) layout.closePanel();
-    else layout.openPanel('context', { tab: 'usage' });
+    else layout.openPanel('context', { page: 'usage' });
   }
 </script>
 

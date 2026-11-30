@@ -8,8 +8,13 @@
   import { hookItems } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import PageHead from './PageHead.svelte';
 
-  let { session, scroller }: { session: LiveSession; scroller: HTMLElement | null } = $props();
+  let {
+    session,
+    scroller,
+    onback,
+  }: { session: LiveSession; scroller: HTMLElement | null; onback: () => void } = $props();
   const t = i18n.t;
   /** From here on the rows are drawn in chunks the browser skips while they are off screen. */
   const VIRTUAL_FROM = 200;
@@ -78,8 +83,11 @@
   <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
 {/snippet}
 
-<!-- Sticky under the tabs: a 2 px band of the panel's colour under the chips covers the rows that
-     pass below, and takes no room, so the card starts 18 px under the chips as drawn. -->
+<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.log')} />
+
+<!-- Sticky at the top of the panel once the head scrolled away: a band of the panel's colour over
+     and 2 px under the chips covers the rows that pass below, and takes no room, so the chips stand
+     18 px under the head and the card 18 px under the chips. -->
 <div
   class="sticky -top-3.5 z-sticky -mx-3.5 -mt-3.5 -mb-0.5 surface-own px-3.5 pt-3.5 pb-0.5"
   data-log-filter

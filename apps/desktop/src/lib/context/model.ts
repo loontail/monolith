@@ -1,4 +1,4 @@
-// What the Context panel's Loaded tab shows: pure functions over
+// What the Context panel's Loaded page shows: pure functions over
 // what the chat's CLI reported (init, `mcp_status`, the context report, hook runs), what the
 // settings files say (`ContextFiles`) and what the chat turned off. Nothing here acts or reaches the
 // runtime; the words come from the caller's `t`.
@@ -380,6 +380,8 @@ export interface SkillItem extends Row {
   tokens: number | null;
   /** `skillOverrides` reaches it: not a plugin's, not a synced one. */
   switchable: boolean;
+  /** Built into Claude Code: it has no file of its own. */
+  builtIn: boolean;
 }
 
 export interface SkillInput {
@@ -462,6 +464,7 @@ export function skillItems(input: SkillInput, t: Translate): SkillItem[] {
       path: entry?.path ?? null,
       tokens: entry ? entry.tokens : null,
       switchable: source !== 'plugin' && source !== 'synced',
+      builtIn: source === 'built-in' || source === 'builtin' || source === 'bundled',
       rank: state === 'loaded' ? 0 : state === 'available' ? (RANK[source] ?? 5) : 9,
     });
   }
@@ -497,7 +500,16 @@ export function skillDetail(item: SkillItem, t: Translate): KeyValue[] {
     offSettings: 'ctx.skill.offSettings',
   };
   const out: KeyValue[] = [{ key: t('ctx.key.state'), value: t(STATE[item.state]) }];
+  if (item.source) out.push({ key: t('ctx.key.from'), value: item.source });
+  // The CLI names the file of a skill that has one, where it answers on its own stdio; a built-in
+  // skill has none.
   if (item.path) out.push({ key: t('ctx.key.file'), value: item.path, mono: true, open: item.path });
+  else if (item.builtIn)
+    out.push({
+      key: t('ctx.key.file'),
+      value: t('ctx.skill.noFile', { program: t('ctx.program') }),
+      tone: 'muted',
+    });
   if (item.tokens !== null) out.push({ key: t('ctx.key.list'), value: share(item.tokens) });
   return out;
 }

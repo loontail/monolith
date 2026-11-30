@@ -1,10 +1,10 @@
 //! Context usage of a chat and plan limits of an account.
 //!
 //! - `session_usage_view` is the call of a view the user opened and that is on screen (the
-//!   Context panel's Usage and Loaded tabs, and their Try again): on open, and at most once after
-//!   each finished turn while it stays open. The proof of it ([`ViewOpen`]) is made here and
-//!   nowhere else; the runtime bounds what it yields (one request of each kind per turn), so a
-//!   repeated call writes nothing. A chat that is not open in this run is not started.
+//!   Context panel's pages that show the breakdown, and their Try again): on open, and at most
+//!   once after each finished turn while it stays open. The proof of it ([`ViewOpen`]) is made
+//!   here and nowhere else; the runtime bounds what it yields (one request of each kind per
+//!   turn), so a repeated call writes nothing. A chat that is not open in this run is not started.
 //! - An account's record (`profile.limits.<id>`) follows its chats' `rateLimitUpdated` and
 //!   `planUsageReported` events: per window the latest observation wins. `profiles_limits` reads
 //!   it; a change is told with `limits-changed`.

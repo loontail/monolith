@@ -8,7 +8,7 @@ import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import LogTab from './LogTab.svelte';
+import LogPage from './LogPage.svelte';
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -65,7 +65,7 @@ describe('Log while it shows', () => {
   it('draws the lines that arrive, also under Problems and in Copy', async () => {
     const s = chat();
     push(s, 'processStarted', { cliVersion: '2.1.330' });
-    show(SlotHarness, { component: LogTab, props: { session: s, scroller: null } });
+    show(SlotHarness, { component: LogPage, props: { session: s, scroller: null, onback: () => {} } });
     expect(all('[data-log-row]')).toHaveLength(1);
 
     push(s, 'hookRun', failedHook);
@@ -98,7 +98,7 @@ describe('Log while it shows', () => {
     const s = chat();
     for (let i = 0; i < 6; i++) push(s, 'processStarted', { cliVersion: '2.1.330' });
     const el = scroller();
-    show(SlotHarness, { component: LogTab, props: { session: s, scroller: el } });
+    show(SlotHarness, { component: LogPage, props: { session: s, scroller: el, onback: () => {} } });
     await settle();
     expect(el.scrollTop).toBe(6 * 30 - 120);
 

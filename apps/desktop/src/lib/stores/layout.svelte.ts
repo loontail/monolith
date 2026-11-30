@@ -6,6 +6,7 @@
 // Nothing loads before its tab shows: a restored strip is only names until a tab is activated.
 
 import { besideState } from '$lib/browser/split';
+import type { ContextPage } from '$lib/context/pages';
 import type { ProjectId, WorktreeId, WsScope } from '$lib/ipc/bindings';
 import {
   allTabs,
@@ -99,15 +100,17 @@ export interface PanelFocus {
   replace?: boolean;
   /** Files: the list it shows. */
   list?: 'tree' | 'problems' | 'references';
-  /** Context: its tab, and one thing in it (`server:<name>`, `skill:<name>`, `hook:<id>`...). */
-  tab?: ContextTab;
+  /** Context: its page, and one thing in it (`server:<name>`, `skill:<name>`, `hook:<id>`...). */
+  page?: ContextPage;
   item?: string;
 }
 
-export type ContextTab = 'loaded' | 'usage' | 'log';
-/** The Context panel's remembered tab and open groups. */
+/**
+ * The Context panel's page and its open groups. The groups stay with the window; the page does
+ * not: an open of the panel shows its home.
+ */
 export interface ContextLayout {
-  tab: ContextTab;
+  page: ContextPage;
   open: readonly string[];
 }
 
@@ -115,7 +118,7 @@ export const PANEL_WIDTH = { min: 340, max: 640, default: 392 } as const;
 export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 /** The terminal panel takes at most this share of the centre's height. */
 export const TERMINAL_SHARE = 0.6;
-export const DEFAULT_CONTEXT: ContextLayout = { tab: 'loaded', open: ['mcp', 'skills', 'hooks'] };
+export const DEFAULT_CONTEXT: ContextLayout = { page: 'home', open: ['mcp', 'skills', 'hooks'] };
 
 /** The least and most width of a part of a view, and the one a double click on its edge puts back. */
 export interface PaneBounds {
@@ -156,7 +159,6 @@ export const LAYOUT_KEY = 'monolith.layout';
 export const SAVE_MS = 200;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const CONTEXT_TABS: readonly ContextTab[] = ['loaded', 'usage', 'log'];
 
 /** A height the terminal panel may take under a centre `centre` tall. */
 export function clampTerminal(height: number, centre: number): number {
@@ -741,6 +743,8 @@ export class LayoutStore {
   }
 
   #setPanel(id: PanelId | null): void {
+    // The Context panel opens on its home.
+    if (id === 'context' && this.panel !== 'context') this.context = { ...this.context, page: 'home' };
     this.panel = id;
     if (id !== null) this.lastPanel = id;
     this.#save();
@@ -786,7 +790,7 @@ export class LayoutStore {
     }
     if (this.chatId === null && isProjectPanel(id)) this.#setNewPanel(id);
     else this.#setPanel(id);
-    if (id === 'context' && focus.tab) this.setContext({ tab: focus.tab });
+    if (id === 'context' && focus.page) this.setContext({ page: focus.page });
     this.#focus = Object.keys(focus).length > 0 ? { panel: id, focus } : null;
   }
 
@@ -913,11 +917,10 @@ export class LayoutStore {
     if (typeof raw.projectId === 'string') this.#lastProject = raw.projectId;
     const context = raw.context as Raw | null | undefined;
     if (context && typeof context === 'object') {
-      const tab = CONTEXT_TABS.find((x) => x === context.tab) ?? DEFAULT_CONTEXT.tab;
       const open = Array.isArray(context.open)
         ? context.open.filter((x): x is string => typeof x === 'string' && x.length <= 40).slice(0, 20)
         : DEFAULT_CONTEXT.open;
-      this.context = { tab, open };
+      this.context = { page: DEFAULT_CONTEXT.page, open };
     }
   }
 
@@ -1038,7 +1041,7 @@ export class LayoutStore {
       terminalHeight: this.terminalHeight,
       panes: this.panes,
       split: this.split,
-      context: this.context,
+      context: { open: this.context.open },
     };
     try {
       this.#deps.storage?.setItem(LAYOUT_KEY, JSON.stringify(record));

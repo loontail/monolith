@@ -18,14 +18,14 @@ export function processReady(session: LiveSession | null | undefined): boolean {
 
 /**
  * Call while the panel's view initializes; `view` says which chat it shows (its live state and its
- * row), whether it is open, and its tab.
+ * row), whether it is open, and its page.
  */
 export function trackContextReads(
   view: () => {
     session: LiveSession | null | undefined;
     chat: SessionListItem | null;
     open: boolean;
-    tab: ContextView['tab'];
+    page: ContextView['page'];
   },
 ): ContextReads {
   const reads = new ContextReads({
@@ -37,7 +37,7 @@ export function trackContextReads(
   let focus = 0;
   let focused = win.focused;
   $effect(() => {
-    const { session, chat, open, tab } = view();
+    const { session, chat, open, page } = view();
     const now = win.focused;
     if (now && !focused) focus += 1;
     focused = now;
@@ -46,7 +46,7 @@ export function trackContextReads(
       profileId: chat?.session.profileId ?? null,
       projectId: chat?.session.projectId ?? null,
       open: open && win.visible,
-      tab,
+      page,
       ready: processReady(session),
       process: session?.parts.context.starts ?? 0,
       turns: session?.timeline.usage.turns ?? 0,

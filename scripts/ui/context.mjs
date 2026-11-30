@@ -1,12 +1,13 @@
-// Scenes of the Context panel (Loaded, Usage, Log).
+// Scenes of the Context panel: its home, Usage and the pages of the context's consumers under it,
+// Loaded, Log and Session.
 
 import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
-/** What the panel must measure: its frame, the tabs, a group's label, a row. */
+/** What the panel must measure: its frame, the "‹" of a page, a group's label, a row. */
 const FRAME = {
   panel: { w: 392, h: 856 },
   'panel-header': { h: 46 },
-  'the tabs': { at: '[data-panel="context"] [role="tablist"]', h: 41 },
+  'the back link': { at: '[data-panel="context"] [data-context-back]', h: 26 },
 };
 const PANEL = {
   ...FRAME,
@@ -26,6 +27,10 @@ const USAGE = {
   'Compact now': { at: '[data-compact-now]', h: 26 },
   'a bar row': { at: '[data-where]', h: 36, pad: '0px 13px' },
 };
+/** The home's rows that open its pages. */
+const HOME = {
+  'a row of the home': { at: '[data-panel="context"] [data-opens="log"]', h: 58 },
+};
 const LOG = {
   'the filter': { at: '[data-log-filter] [role="radiogroup"]', h: 22 },
   'a log row': { at: '[data-log-row]', pad: '7px 13px' },
@@ -44,6 +49,9 @@ const filesRead = async (page) => {
     .waitFor({ timeout: 15_000 });
   await pause(page, 200);
 };
+
+/** The page the Context panel shows. */
+const pageOf = (page) => page.locator('[data-context-page]').getAttribute('data-context-page');
 
 export const scenes = {
   // The Context panel against the approved pictures, in
@@ -74,8 +82,10 @@ export const scenes = {
   'ctx-stopped': mock('demo,ext,ctx-exited,open:m1,panel:context=loaded', async (page) => {
     await pause(page, 900);
     const panel = page.locator('[data-panel="context"]');
-    if (await panel.getByText(/not running/u).count()) throw new Error('the panel says the chat does not run');
-    if (await panel.locator('[data-process]').count()) throw new Error('the panel has a line about the process');
+    if (await panel.getByText(/not running/u).count())
+      throw new Error('the panel says the chat does not run');
+    if (await panel.locator('[data-process]').count())
+      throw new Error('the panel has a line about the process');
   }),
   'ctx-starting': mock('demo,starting,open:m1,panel:context=loaded', async (page) => {
     await pause(page, 900);
@@ -188,7 +198,7 @@ export const scenes = {
       timeout: 15_000,
     });
     const gap = await page.evaluate(() => {
-      const body = document.querySelector('[data-context-tab]');
+      const body = document.querySelector('[data-context-page]');
       return body ? body.scrollHeight - body.scrollTop - body.clientHeight : -1;
     });
     if (gap < 0 || gap > 24) throw new Error(`the log does not follow the bottom (${gap} px from it)`);
@@ -204,17 +214,16 @@ export const scenes = {
     if (rows !== 2000) throw new Error(`the log keeps ${rows} rows`);
     await page.locator('[data-log-dropped]').waitFor({ state: 'attached' });
   }),
-  // Keys only: arrows between the tabs, Tab to a group, Enter folds it, Tab and Enter open a row.
-  'ctx-keys': mock('demo,ext,open:m1,panel:context=loaded', async (page) => {
+  // Keys only: Enter on the home's Loaded opens it with the focus on "‹"; Tab to a group, Enter
+  // folds it, Tab and Enter open a row; Esc goes back home, to the row that opened Loaded.
+  'ctx-keys': mock('demo,ext,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
-    await page.getByRole('tab', { name: 'Loaded', exact: true }).focus();
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
+    await page.locator('[data-opens="loaded"]').focus();
+    await page.keyboard.press('Enter');
     await pause(page, 200);
-    if ((await page.locator('[data-context-tab]').getAttribute('data-context-tab')) !== 'log')
-      throw new Error('the arrows did not reach Log');
-    await page.keyboard.press('Home');
-    await pause(page, 200);
+    if ((await pageOf(page)) !== 'loaded') throw new Error('Enter did not open Loaded');
+    if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-context-back') ?? false)))
+      throw new Error('the focus is not on the back link');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await pause(page, 200);
@@ -225,5 +234,46 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await page.locator('[data-detail]').waitFor();
     await pause(page, 200);
+    await page.keyboard.press('Escape');
+    await pause(page, 200);
+    if ((await pageOf(page)) !== 'home') throw new Error('Esc did not go back home');
+    if (!(await page.evaluate(() => document.activeElement?.getAttribute('data-opens') === 'loaded')))
+      throw new Error('the focus is not on the row that opened Loaded');
   }),
+  // The home: how full the context is, what is loaded with its problems' mark, the Log's entries and
+  // problems, the session; under them what needs attention.
+  'ctx-home': { ...mock('demo,ext,open:m1,panel:context', (page) => pause(page, 1200)), sizes: HOME },
+  // A failed hook of "Needs attention" opens in Loaded with its detail; a server that needs a
+  // sign-in offers it in place.
+  'ctx-attention': mock('demo,ext,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-attention-sign-in]').first().waitFor();
+    await page.locator('[data-attention^="hook:"]').first().click();
+    await page.locator('[data-panel="context"] [data-detail^="hook:"]').waitFor();
+    await pause(page, 300);
+  }),
+  'ctx-session': mock('demo,ext,open:m1,panel:context=session', (page) => pause(page, 900)),
+  // The pages of the context's consumers, opened from Usage ("‹ Usage").
+  'ctx-usage-open': mock('demo,open:m1,panel:context=usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-opens="usage:messages"]').click();
+    await page.locator('[data-panel="context"] [data-kind]').first().waitFor();
+    if ((await page.locator('[data-context-back]').innerText()).trim() !== 'Usage')
+      throw new Error('the page does not lead back to Usage');
+    await page.keyboard.press('Escape');
+    await pause(page, 200);
+    if ((await pageOf(page)) !== 'usage') throw new Error('Esc did not go back to Usage');
+  }),
+  'ctx-usage-messages': mock('demo,open:m1,panel:context=usage:messages', (page) => pause(page, 900)),
+  'ctx-usage-skills': mock('demo,ext,open:m1,panel:context=usage:skills', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-panel="context"] [data-group="listed"] [data-item]').first().click();
+    await page.locator('[data-panel="context"] [data-detail]').waitFor();
+    await pause(page, 300);
+  }),
+  'ctx-usage-prompt': mock('demo,ext,open:m1,panel:context=usage:system_prompt', (page) => pause(page, 900)),
+  'ctx-usage-tools': mock('demo,ext,open:m1,panel:context=usage:system_tools', (page) => pause(page, 900)),
+  'ctx-usage-mcp': mock('demo,ext,open:m1,panel:context=usage:mcp_tools', (page) => pause(page, 1200)),
+  'ctx-usage-files': mock('demo,open:m1,panel:context=usage:memory_files', (page) => pause(page, 900)),
+  'ctx-usage-agents': mock('demo,open:m1,panel:context=usage:custom_agents', (page) => pause(page, 900)),
 };

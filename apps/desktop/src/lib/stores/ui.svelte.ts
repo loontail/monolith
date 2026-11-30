@@ -3,10 +3,11 @@
 // New chat, Inbox, a panel).
 
 import { SvelteSet } from 'svelte/reactivity';
+import type { ContextPage } from '$lib/context/pages';
 import type { ProjectId } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
 import { isSection, type SettingsFocus, type SettingsSection } from '$lib/settings/sections';
-import { LayoutStore, type ContextTab } from './layout.svelte';
+import { LayoutStore } from './layout.svelte';
 
 export interface SettingsView {
   open: boolean;
@@ -245,9 +246,9 @@ export class UiStore {
     this.agentsAsked = null;
   }
 
-  /** The Context panel, at a tab and at one thing in it. */
-  openContext(tab?: ContextTab, item?: string): void {
-    this.#layout.openPanel('context', { ...(tab ? { tab } : {}), ...(item ? { item } : {}) });
+  /** The Context panel, at a page and at one thing in it. */
+  openContext(page?: ContextPage, item?: string): void {
+    this.#layout.openPanel('context', { ...(page ? { page } : {}), ...(item ? { item } : {}) });
   }
 
   /** A chat finished an answer (a live `turnCompleted`): marked unless the user looks at it. */

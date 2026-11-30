@@ -1,4 +1,4 @@
-// What the Context panel's Usage tab shows: how full the context is, where
+// What the Context panel's Usage page shows: how full the context is, where
 // it goes and the tokens by model; and the composer's figure of it. Pure; the words come from the
 // caller's `t`.
 
@@ -8,6 +8,7 @@ import { CONTEXT_LOW, contextLeft } from '$lib/chat/usage';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
 import { kTokens, kTokens1, type ModelUsage, type Usage } from '$lib/usage/tokens';
 import { share, type Translate } from './format';
+import { CONSUMER_NAME, isConsumer } from './pages';
 
 export interface ContextUse {
   used: number;
@@ -148,17 +149,6 @@ export function meterTip(card: MeterCard, t: Translate): string {
   ].join('\n');
 }
 
-const CATEGORY: Readonly<Record<string, Parameters<Translate>[0]>> = {
-  messages: 'ctx.cat.messages',
-  system_tools: 'ctx.cat.systemTools',
-  system_prompt: 'ctx.cat.systemPrompt',
-  memory_files: 'ctx.cat.instructions',
-  skills: 'ctx.cat.skills',
-  mcp_tools: 'ctx.cat.mcpTools',
-  mcp_instructions: 'ctx.cat.mcpNotes',
-  custom_agents: 'ctx.cat.agents',
-};
-
 export interface BarLine {
   key: string;
   name: string;
@@ -176,7 +166,7 @@ export function whereRows(report: ContextReport | null, t: Translate): BarLine[]
   return rows
     .sort((a, b) => b.tokens - a.tokens)
     .map((c) => {
-      const key = c.id ? CATEGORY[c.id] : undefined;
+      const key = isConsumer(c.id) ? CONSUMER_NAME[c.id] : undefined;
       return {
         key: c.id ?? c.name,
         name: key ? t(key) : c.name,

@@ -13,7 +13,7 @@ import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { layout } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
-import LoadedTab from './LoadedTab.svelte';
+import LoadedPage from './LoadedPage.svelte';
 
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
 
@@ -78,7 +78,10 @@ function failedSignIn(): LiveSession {
   s.parts.extensions.signIn = { server: 'docs', phase: 'failed', exitCode: 1, error: null };
   s.parts.context.openItem = 'server:docs';
   layout.setContext({ open: ['mcp'] });
-  show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+  show(SlotHarness, {
+    component: LoadedPage,
+    props: { session: s, chat: chat('s1', 'p1'), reads, onback: () => {} },
+  });
   return s;
 }
 

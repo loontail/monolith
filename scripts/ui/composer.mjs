@@ -815,7 +815,7 @@ export const scenes = {
     const meter = page.locator('[data-context-meter]');
     await meter.click();
     await pause(page, 900);
-    same('the Usage tab', await page.locator('[data-group="context"]').count() > 0, true);
+    same('the Usage page', await page.locator('[data-group="context"]').count() > 0, true);
     same('the figure', await meter.getAttribute('aria-pressed'), 'true');
     await page.mouse.move(0, 0);
     await pause(page, 300);
