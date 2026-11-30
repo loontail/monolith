@@ -139,7 +139,7 @@
         />
         <span class="min-w-0 flex-1"></span>
         {#if repo.detail && !remotes}
-          {@render tool('publish', t('git.panel.publish'), repo.runs('publish'), () => repo.publish())}
+          {@render tool('publish', t('git.panel.publish'), repo.runs('remoteCreate'), () => repo.publish())}
         {:else if repo.detail}
           {@render tool('pull', t('git.panel.pull'), repo.runs('pull'), () => repo.pull())}
           {@render tool('push', t('git.panel.push'), repo.runs('push', 'forcePush'), () => repo.push())}

@@ -5,7 +5,8 @@ import type { GitOp, StashRef } from './api';
 import type { RepoState } from './repo.svelte';
 
 export type GitDialog =
-  | { kind: 'addRemote'; repo: RepoState }
+  /** publish: Publish, on New repository with the push ticked. */
+  | { kind: 'addRemote'; repo: RepoState; publish?: boolean }
   | { kind: 'editAddress'; repo: RepoState; remote: string; address: string }
   | { kind: 'renameRemote'; repo: RepoState; remote: string }
   | { kind: 'removeRemote'; repo: RepoState; remote: string }

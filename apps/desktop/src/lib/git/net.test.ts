@@ -1,9 +1,10 @@
 // What reaches a remote, as the views see it: what SSH
-// asks waits in its own queue and goes to the core only on the user's answer, a name the host has asks the
-// Publish dialog again with what was chosen, and the pull requests' group says how they could not be listed.
+// asks waits in its own queue and goes to the core only on the user's answer, Publish opens Add a remote
+// on New repository, and the pull requests' group says how they could not be listed.
 
 import { describe, expect, it } from 'vitest';
-import type { GitApi, OpEvent, OpResult, PrList, RefsView } from './api';
+import type { OpEvent, OpResult, PrList, RefsView } from './api';
+import { freeName } from './addRemote';
 import { fakeGitApi, ok, repoDetail, repoView } from './fake';
 import { validRepoName } from './names';
 import { GitOps } from './ops.svelte';
@@ -105,36 +106,27 @@ describe('what SSH asks', () => {
 });
 
 describe('publishing on a host', () => {
-  it('asks again with the choice when the host has the name, and the strip stays quiet', async () => {
-    const sent: (string | null)[] = [];
-    const api: Partial<GitApi> = {
-      gitOp: (_, __, answer) => {
-        sent.push(answer?.kind ?? null);
-        if (answer === null) return ok<OpResult>({ kind: 'need', need: { kind: 'publish' } });
-        return ok<OpResult>({
-          kind: 'failed',
-          failure: { code: 'repoExists', subject: null, files: [], line: 'taken', output: false, op: 1 },
-          detail: null,
-        });
-      },
-    };
-    const full = fakeGitApi(api);
-    const ops = new GitOps({ api: full });
-    const repo = new RepoState(repoView(), { api: full, ops, storage: memory() });
-    void repo.act({ op: 'publish' });
+  it('opens Add a remote on New repository: Publish is no operation of its own', async () => {
+    const asked: string[] = [];
+    const ops = new GitOps({ api: fakeGitApi({}) });
+    const repo = new RepoState(repoView(), {
+      api: fakeGitApi({}),
+      ops,
+      storage: memory(),
+      askPublish: (r) => asked.push(r.id),
+    });
+    repo.publish();
     await settle();
-    expect(ops.ask?.need.kind).toBe('publish');
-    expect(ops.ask?.tried ?? null).toBeNull();
-    const to = { kind: 'host' as const, hostId: 'h-1', owner: 'sreed', name: 'atlas', private: true };
-    ops.answer({ kind: 'publish', to });
-    await settle();
-    await settle();
-    expect(ops.ask?.tried).toEqual({ to, problem: 'repoExists' });
-    expect(repo.failure).toBeNull();
-    expect(sent).toEqual([null, 'publish', null]);
-    ops.dismiss();
+    expect(asked).toEqual([repo.id]);
+    expect(ops.ask).toBeNull();
   });
 
+  it('offers the next name where the host has one', () => {
+    expect(freeName('atlas')).toBe('atlas-2');
+    expect(freeName('atlas-2')).toBe('atlas-3');
+    expect(freeName('atlas-v2.0')).toBe('atlas-v2.0-2');
+    expect(freeName('x'.repeat(100))).toHaveLength(100);
+  });
   it('takes the names the hosts take', () => {
     for (const name of ['atlas', 'atlas-2.0_x', 'a']) expect(validRepoName(name), name).toBe(true);
     for (const name of ['', '.x', '-x', 'a b', 'a/b', 'x.git', 'x'.repeat(101)])

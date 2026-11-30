@@ -11,7 +11,6 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import ChooseRemote from './ChooseRemote.svelte';
   import NameList from './NameList.svelte';
-  import PublishDialog from './PublishDialog.svelte';
 
   let { ask, open }: { ask: Ask; open: boolean } = $props();
   const t = i18n.t;
@@ -158,14 +157,6 @@
     {open}
     remotes={need.remotes}
     onpick={(remote) => answer({ kind: 'remote', name: remote })}
-    onclose={dismiss}
-  />
-{:else if need.kind === 'publish'}
-  <PublishDialog
-    {open}
-    {repo}
-    tried={ask.tried}
-    onpublish={(to) => answer({ kind: 'publish', to })}
     onclose={dismiss}
   />
 {:else if need.kind === 'unmerged'}

@@ -5,7 +5,7 @@
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
-import { git } from '$lib/git';
+import { git, gitDialogs } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
 import { change, fakeGitApi, fileDiff, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
@@ -368,7 +368,10 @@ describe('the commit (2.1)', () => {
     await settle();
     expect(commitText()).toBe('Commit and publish');
     await click('[data-git-commit]');
-    expect(ops.map((o) => o.op)).toEqual(['commit', 'publish']);
+    // Publish is Add a remote on New repository: it opens after the commit.
+    expect(ops.map((o) => o.op)).toEqual(['commit']);
+    expect(gitDialogs.shown).toMatchObject({ kind: 'addRemote', publish: true });
+    gitDialogs.close();
   });
 
   it('skips the hooks of one commit, and says so on the button', async () => {

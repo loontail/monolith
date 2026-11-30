@@ -113,7 +113,7 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
           `rust-analyzer: the workspace could not be loaded (${i}): cargo metadata failed`,
         );
     }),
-  /** `git-error:behind`: every operation fails so; `git-need:publish`: it asks; `git-prs:error`. */
+  /** `git-error:behind`: every operation fails so; `git-need:chooseRemote`: it asks; `git-prs:error`. */
   'git-error': (code) => {
     gitMockValues.error = code;
   },
@@ -125,13 +125,11 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   },
   /** `draft:atlas/<path>`: edits of that file kept from last time; `draft:atlas/untitled`: Untitled's text. */
   draft: (value, world) => seedDraft(world, value),
-  /** `git-prompt:host`: SSH asks that of what reaches a remote; `git-publish:none`. */
+  /** `git-prompt:host`: SSH asks that of what reaches a remote. */
   'git-prompt': (kind) => {
     gitMockValues.prompt = kind;
   },
-  'git-publish': (state) => {
-    gitMockValues.publish = state;
-  },
+
   /** `git-remotes:none|failed|cut|slow`: what Add a remote finds (dev/mocks/remotes.ts). */
   'git-remotes': (state) => {
     gitMockValues.remotes = state;

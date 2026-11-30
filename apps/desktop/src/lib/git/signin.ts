@@ -43,7 +43,7 @@ export function signIn(
   });
 }
 
-/** "Connect a host" where no host of the profile can take a new repository (Publish). */
+/** "Connect an integration" of Add a remote (and Publish): the Connect dialog for the repository's profile. */
 export function connectHost(repo: RepoState): void {
   gitProfiles.signIn(gitProfiles.identityOf(repo)?.profileId ?? null, {});
 }

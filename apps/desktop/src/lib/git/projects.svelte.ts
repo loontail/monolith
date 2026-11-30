@@ -151,6 +151,8 @@ export interface ProjectsDeps {
   /** Opens the dialog of a new worktree, and the one that removes a worktree. */
   askWorktree: (request: WorktreeRequest) => void;
   askRemoval: (target: { worktreeId: string } | { repoId: string; path: string }) => void;
+  /** Opens Publish of a repository: Add a remote on New repository, the push ticked. */
+  askPublish: (repo: RepoState) => void;
   /** The root that holds a tab's file. */
   rootOf: (target: TabTarget) => Promise<{ id: string } | null>;
 }
@@ -177,6 +179,7 @@ export class GitProjects {
       now: deps.now ?? Date.now,
       askWorktree: deps.askWorktree ?? (() => {}),
       askRemoval: deps.askRemoval ?? (() => {}),
+      askPublish: deps.askPublish ?? (() => {}),
       rootOf: deps.rootOf ?? (async () => null),
     };
   }
@@ -409,8 +412,8 @@ export class GitProjects {
       return found;
     }
     if (!repo) {
-      const { api, ops, storage, now } = this.#deps;
-      repo = new RepoState(view, { api, ops, storage, now, onstale: () => this.#stale(view.id) });
+      const { api, ops, storage, now, askPublish } = this.#deps;
+      repo = new RepoState(view, { api, ops, storage, now, askPublish, onstale: () => this.#stale(view.id) });
       this.#repos.set(view.id, repo);
     }
     return repo;
@@ -680,7 +683,7 @@ export class GitProjects {
 
   /** A checkout no project lists: it is read while a view looks at it, and never watched. */
   #locatedState(id: string): RepoState {
-    const { api, ops, storage, now } = this.#deps;
+    const { api, ops, storage, now, askPublish } = this.#deps;
     const view: RepoView = {
       id,
       key: id,
@@ -694,7 +697,14 @@ export class GitProjects {
       brief: null,
       problem: null,
     };
-    const repo = new RepoState(view, { api, ops, storage, now, onstale: () => this.#located.delete(id) });
+    const repo = new RepoState(view, {
+      api,
+      ops,
+      storage,
+      now,
+      askPublish,
+      onstale: () => this.#located.delete(id),
+    });
     this.#located.set(id, repo);
     return repo;
   }
