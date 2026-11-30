@@ -218,7 +218,7 @@ mod tests {
         let store = StoreHandle::memory(false);
         let fresh = all_settings(&store).unwrap();
         assert_eq!(fresh.get(&SettingKey::ChatChecklist), Some(&Value::Bool(true)));
-        assert_eq!(fresh.get(&SettingKey::ChatThinkingSummaries), Some(&Value::Bool(false)));
+        assert_eq!(fresh.get(&SettingKey::ChatThinkingSummaries), Some(&Value::Bool(true)));
         assert!(!fresh.contains_key(&SettingKey::UiTheme));
         store.setting_set("ui.theme", &Value::from("light")).unwrap();
         store.setting_set("ui.textSize", &Value::from("huge")).unwrap();

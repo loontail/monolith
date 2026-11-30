@@ -41,7 +41,7 @@ setting_keys! {
     /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
     /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
     ChatDefaultPermission = "chat.defaultPermission",
-    /// "Thinking summaries": `false` (the default) or `true`. Chats pass
+    /// "Thinking summaries": `true` (the default) or `false`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     ChatThinkingSummaries = "chat.thinkingSummaries",
@@ -155,12 +155,12 @@ impl SettingKey {
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {
-            SettingKey::ChatChecklist
+            SettingKey::ChatThinkingSummaries
+            | SettingKey::ChatChecklist
             | SettingKey::EditorAutosave
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::ChatThinkingSummaries
-            | SettingKey::GitBackgroundFetch
+            SettingKey::GitBackgroundFetch
             | SettingKey::EditorFormatOnSave
             | SettingKey::EditorWrapLines
             | SettingKey::EditorShowSpaces
@@ -539,8 +539,7 @@ mod tests {
         assert!(tray_noticed(&store));
     }
 
-    /// Both are read from the store at start, and again when one changes; unset, thinking summaries
-    /// are off and the checklist is on.
+    /// Both are read from the store at start, and again when one changes; unset, both are on.
     #[test]
     fn chats_take_thinking_summaries_and_the_checklist_from_the_settings() {
         let tmp = tempfile::tempdir().unwrap();
@@ -551,12 +550,12 @@ mod tests {
             hand_to_chats(&store, &rt.adapter);
             (rt.adapter.thinking_summaries(), rt.adapter.checklist())
         };
-        assert_eq!(taken(), (false, true));
-        store.setting_set("chat.thinkingSummaries", &Value::Bool(true)).unwrap();
+        assert_eq!(taken(), (true, true));
+        store.setting_set("chat.thinkingSummaries", &Value::Bool(false)).unwrap();
         store.setting_set("chat.checklist", &Value::Bool(false)).unwrap();
-        assert_eq!(taken(), (true, false));
+        assert_eq!(taken(), (false, false));
         store.setting_set("chat.thinkingSummaries", &Value::from("nope")).unwrap();
         store.setting_set("chat.checklist", &Value::from(0)).unwrap();
-        assert_eq!(taken(), (false, true), "an invalid value reads as the default");
+        assert_eq!(taken(), (true, true), "an invalid value reads as the default");
     }
 }

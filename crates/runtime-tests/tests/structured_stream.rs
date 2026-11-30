@@ -57,8 +57,9 @@ async fn tools_subagents_and_todos_are_mapped_and_nested() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking() {
-    // The omitted display is 2.1.330's default (Opus 5.5).
+    // The omitted display is 2.1.330's default (Opus 5.5): "Thinking summaries" off.
     let h = Harness::new(Options::default()).await;
+    h.adapter.set_thinking_summaries(false);
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let from = rec.mark();

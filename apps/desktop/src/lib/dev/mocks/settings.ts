@@ -168,7 +168,7 @@ export const settings: MockArea = {
   api: (world) => {
     const values: Partial<Record<SettingKey, Value>> = {
       // What the core sends for the switches nobody set (settings.rs `default_flag`).
-      'chat.thinkingSummaries': false,
+      'chat.thinkingSummaries': true,
       'chat.checklist': !world.flags.has('wf-off'),
       'git.backgroundFetch': false,
       'editor.autosave': !world.flags.has('autosave-off'),

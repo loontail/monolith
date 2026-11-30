@@ -9490,7 +9490,7 @@ export type SettingKey =
  */
 "chat.defaultPermission" | 
 /**
- *  "Thinking summaries": `false` (the default) or `true`. Chats pass
+ *  "Thinking summaries": `true` (the default) or `false`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */

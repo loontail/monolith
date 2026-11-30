@@ -309,8 +309,9 @@ pub struct ClaudeAdapter {
     pub(crate) cli_locks: Arc<CliLocks>,
     /// Each profile's last reported CLI version and capabilities ([`crate::reports`]).
     pub(crate) cli_reports: CliReports,
-    /// The "Thinking summaries" setting ([`thinking_display_args`]). Read at every launch, so a
-    /// change applies from a chat's next start; the app hands both over at its own.
+    /// The "Thinking summaries" setting ([`thinking_display_args`]), on until the app hands over
+    /// the stored value. Read at every launch, so a change applies from a chat's next start; the
+    /// app hands both over at its own.
     thinking_summaries: AtomicBool,
     /// The "Checklist" setting, for every account: structured launches carry
     /// [`plugin::CHECKLIST_ENV`] in the settings env while it is on.
@@ -366,7 +367,7 @@ impl ClaudeAdapter {
             locks,
             cli_locks: Arc::new(CliLocks::default()),
             cli_reports: CliReports::default(),
-            thinking_summaries: AtomicBool::new(false),
+            thinking_summaries: AtomicBool::new(true),
             checklist: AtomicBool::new(false),
             tools_epochs: std::sync::Mutex::default(),
             project_folders: RwLock::new(None),
@@ -1074,8 +1075,11 @@ pub fn fork_args(source: &str, own: &str) -> Vec<String> {
 /// it needs. There is no control-request fallback.
 pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = true;
 
-/// `--thinking-display summarized` while the setting "Thinking summaries" is on, once
-/// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise.
+/// `--thinking-display summarized` while the setting "Thinking summaries" is on (the default), once
+/// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise. The flag is the
+/// only way: the documented settings key `showThinkingSummaries` is read by interactive sessions
+/// only, while print mode with stream-json (every Monolith chat) honours just this flag, the one
+/// the Agent SDK passes.
 pub fn thinking_display_args(show_summaries: bool) -> Vec<String> {
     thinking_display_args_if(THINKING_DISPLAY_FLAG_VERIFIED, show_summaries)
 }
