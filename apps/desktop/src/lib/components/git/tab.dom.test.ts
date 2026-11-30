@@ -457,7 +457,8 @@ describe('a pill of several names', () => {
     // A check before its name, a computer and a cloud after it: here and on origin, at one commit.
     expect($('[data-git-row] [data-ref] [role="img"]').getAttribute('aria-label')).toBe('Checked out');
     expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('local remote');
-    expect(pills[0]?.dataset.tip).toBe('main\nIn sync with origin/main');
+    // At one with the cloud on it: the pill says all, so no tooltip repeats its name.
+    expect(pills[0]?.hasAttribute('data-tip')).toBe(false);
     expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
     // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them.
     await cleanup();
