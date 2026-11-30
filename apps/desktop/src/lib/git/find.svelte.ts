@@ -175,9 +175,9 @@ export class FindState {
     if (text) this.focusAsked++;
   }
 
-  /** Folds the window: into its chip while something filters, else away. */
+  /** Folds the window: into its chip while something filters, else away (Solo has its strip). */
   fold(): void {
-    this.shown = this.active || this.#focus !== null ? 'chip' : 'closed';
+    this.shown = this.active ? 'chip' : 'closed';
   }
 
   /** Every condition and the branches' focus go; the window stays as it is. */
@@ -404,7 +404,7 @@ export class FindState {
     this.#focus = focusOf(v.focus);
     this.#hide = v.hide === true;
     // A filter that stays shows; the window opens when it is asked for.
-    this.#shown = filters(this.#conditions) || this.#focus !== null ? 'chip' : 'closed';
+    this.#shown = filters(this.#conditions) ? 'chip' : 'closed';
     this.matched = null;
     this.order = [];
     this.#asked = '';

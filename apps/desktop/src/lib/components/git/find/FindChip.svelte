@@ -1,6 +1,7 @@
 <script lang="ts">
   // Find folded while something filters: what is filtered, how many are kept, the previous and the
-  // next of them, open the window again, clear. It does not go while the filter stays.
+  // next of them, open the window again, clear. It does not go while the filter stays. The branches
+  // in Solo are said by the strip over the graph, not again here.
   import { Divider, IconButton } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, GripVertical, ListFilter, Maximize2, X } from '$lib/components/ui/icons';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -11,7 +12,7 @@
   const t = i18n.t;
 
   let find = $derived(repo.find);
-  let what = $derived(summaryOf(find.conditions, find.focus, find.search !== null));
+  let what = $derived(summaryOf(find.conditions, null, find.search !== null));
   let count = $derived(countWords(find));
 </script>
 

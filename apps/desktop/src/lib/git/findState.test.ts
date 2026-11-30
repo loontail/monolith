@@ -111,6 +111,11 @@ describe('Find of a checkout', () => {
     find.clear();
     expect([find.conditions, find.focus, find.shown]).toEqual([NO_CONDITIONS, null, 'closed']);
     expect(storage.find(KEY)).toBeNull();
+    // Solo alone: its strip says so; the window folds away.
+    find.focus = { mode: 'solo', names: ['local main'] };
+    find.open();
+    find.fold();
+    expect(find.shown).toBe('closed');
   });
 
   it('takes what a menu asks for and opens', () => {
