@@ -185,4 +185,65 @@ describe('the archive operation', () => {
     expect(ops.card?.kind).toBe('undone');
     expect(workspace.runArchive).toBeDefined();
   });
+
+  it('writes changes inside an archive in one rewrite, and those made meanwhile in the next', async () => {
+    const jobs: ArchiveJob[] = [];
+    const finishes: ((o: ArchiveOutcome) => void)[] = [];
+    useWorkspace({
+      ...workspaceBindings,
+      runArchive: (job: ArchiveJob, on: (e: ArchiveEvent) => void) => {
+        jobs.push(job);
+        on({ kind: 'started', op: jobs.length });
+        return new Promise<ArchiveOutcome>((resolve) => finishes.push(resolve));
+      },
+    });
+    const ops = new ArchiveOps();
+    const archive = { root, path: 'a.zip' };
+    const first = ops.edit({ archive, edits: [{ kind: 'delete', paths: ['a.txt'] }], target: 'a.zip' });
+    await new Promise((r) => setTimeout(r, 0));
+    // Two more while it runs: they wait, and go together.
+    expect(
+      await ops.edit({ archive, edits: [{ kind: 'newFolder', path: 'n' }], target: 'a.zip' }),
+    ).toBeNull();
+    expect(
+      await ops.edit({ archive, edits: [{ kind: 'rename', path: 'b.txt', name: 'c.txt' }], target: 'a.zip' }),
+    ).toBeNull();
+    // Another archive's change is refused meanwhile.
+    expect(
+      await ops.edit({
+        archive: { root, path: 'b.zip' },
+        edits: [{ kind: 'delete', paths: ['x'] }],
+        target: 'b.zip',
+      }),
+    ).toBe(false);
+    finishes[0]?.({ ok: true, run: { kind: 'done', done: done() } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(jobs.length).toBe(2);
+    expect(jobs[1]).toMatchObject({
+      kind: 'edit',
+      edits: [
+        { kind: 'newFolder', path: 'n' },
+        { kind: 'rename', path: 'b.txt', name: 'c.txt' },
+      ],
+      clash: 'ask',
+    });
+    finishes[1]?.({ ok: true, run: { kind: 'done', done: done({ files: 2 }) } });
+    expect(((await first) || null)?.files).toBe(2);
+    expect(ops.card).toMatchObject({ kind: 'done', what: 'edit' });
+  });
+
+  it('sets, changes and removes the password of an archive', async () => {
+    const { jobs } = fake([
+      { ok: true, run: { kind: 'done', done: done() } },
+      { ok: true, run: { kind: 'done', done: done() } },
+    ]);
+    const ops = new ArchiveOps();
+    const archive = { root, path: 'a.7z' };
+    await ops.password({ archive, password: 'new', names: true, had: false, target: 'a.7z' });
+    expect(jobs[0]).toEqual({ kind: 'password', root: 'r1', path: 'a.7z', password: 'new', names: true });
+    expect(ops.card).toMatchObject({ kind: 'done', what: 'lock' });
+    await ops.password({ archive, password: null, names: false, had: true, target: 'a.7z' });
+    expect(jobs[1]).toMatchObject({ password: null });
+    expect(ops.card).toMatchObject({ kind: 'done', what: 'unlock' });
+  });
 });

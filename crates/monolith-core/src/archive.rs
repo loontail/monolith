@@ -181,6 +181,32 @@ impl CreateFormat {
     }
 }
 
+/// One change inside an archive, the user's own (a drag in its tree, Rename, Delete, New Folder).
+/// Paths are as the listing shows them, a folder's without its `/`; "" is the archive's top.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ArchiveEdit {
+    /// Entries and folders into the folder `into`. A folder merges with one of its name there;
+    /// a file takes the place of one of its name (after a yes).
+    Move {
+        paths: Vec<String>,
+        into: String,
+    },
+    /// An entry or a folder gets the name `name` in its folder.
+    Rename {
+        path: String,
+        name: String,
+    },
+    /// Entries and folders (with all they hold) leave the archive.
+    Delete {
+        paths: Vec<String>,
+    },
+    NewFolder {
+        path: String,
+    },
+}
+
 /// What Undo did.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

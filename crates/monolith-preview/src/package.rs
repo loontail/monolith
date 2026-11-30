@@ -70,7 +70,8 @@ impl Package {
     pub fn part(&self, name: &str, cap: u64) -> Result<Option<Vec<u8>>> {
         let Some(&i) = self.by_name.get(&key(name)) else { return Ok(None) };
         let limit = cap.min(self.left.load(Ordering::Relaxed));
-        let (body, more) = zip::read_entry(&mut Cursor::new(&self.bytes[..]), &self.dir, &self.dir.entries[i], limit)?;
+        let (body, more) =
+            zip::read_entry(&mut Cursor::new(&self.bytes[..]), &self.dir, &self.dir.entries[i], limit, None)?;
         if more {
             return Err(FsErrorCode::TooLarge);
         }

@@ -41,7 +41,7 @@ import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { type ArchiveJob, type ArchiveOutcome, openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { mockMediaUrl } from './previewMedia';
-import { mockArchive, mockLocked, PREVIEW_DOCS } from './previewDocs';
+import { mockArchive, mockEdit, mockLocked, mockRelock, mockSnapshot, PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
@@ -477,6 +477,8 @@ function finder(world: MockWorld, root: string): ReturnType<typeof mockFind> {
 /** Stop flags and what Undo takes away, by operation. */
 const archiveStops = new Map<number, boolean>();
 const archiveMade = new Map<number, { root: string; paths: string[] }>();
+/** What brings an archive back as it was before a change inside it or of its password, by operation. */
+const archiveBefore = new Map<number, () => void>();
 let nextArchiveOp = 1;
 
 const parentPath = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -577,6 +579,73 @@ async function runArchiveMock(
       renamed: 0,
       top: [path],
       bytes,
+      undo: 'full',
+      complete: true,
+    });
+  }
+  if (job.kind === 'edit') {
+    const listing = mockArchive(job.path);
+    if (listing.write !== 'inPlace' && listing.write !== 'rewrite') return { ok: false, code: 'unsupported' };
+    // A 7z's blocks may be packed again: its password first. A zip's entries move as they are.
+    if (job.path.endsWith('.7z') && mockLocked(job.path)) return { ok: false, code: 'encrypted' };
+    const plan = mockEdit(job.path, job.edits, job.clash === 'replace', false);
+    if ('code' in plan) return { ok: false, code: plan.code };
+    if ('clashes' in plan)
+      return {
+        ok: true,
+        run: {
+          kind: 'ask',
+          plan: {
+            files: plan.changed,
+            bytes: 0,
+            clashes: plan.clashes,
+            clashCount: plan.clashes.length,
+            kept: plan.kept,
+            large: [],
+            rewrite: listing.write === 'rewrite' ? 124_000_000 : null,
+          },
+        },
+      };
+    if (!(await steps(world, op, [], on, 0))) return { ok: false, code: 'stopped' };
+    const before = mockSnapshot(job.path);
+    const made = mockEdit(job.path, job.edits, job.clash === 'replace');
+    if (!('replaced' in made)) return { ok: false, code: 'other' };
+    archiveBefore.set(op, before);
+    put(job.root, job.path, treeOf(job.root)[job.path] ?? '');
+    return ok({
+      op,
+      files: made.changed - made.replaced,
+      replaced: made.replaced,
+      renamed: 0,
+      top: [job.path],
+      bytes: 0,
+      undo: 'full',
+      complete: true,
+    });
+  }
+  if (job.kind === 'password') {
+    if (mockLocked(job.path)) return { ok: false, code: 'encrypted' };
+    const files = mockArchive(job.path).entries.filter((e) => !e.isDir);
+    if (
+      !(await steps(
+        world,
+        op,
+        files.map((e) => e.path),
+        on,
+        0,
+      ))
+    )
+      return { ok: false, code: 'stopped' };
+    archiveBefore.set(op, mockSnapshot(job.path));
+    mockRelock(job.path, job.password === null ? null : { names: job.names });
+    put(job.root, job.path, treeOf(job.root)[job.path] ?? '');
+    return ok({
+      op,
+      files: files.length,
+      replaced: 0,
+      renamed: 0,
+      top: [job.path],
+      bytes: 0,
       undo: 'full',
       complete: true,
     });
@@ -732,6 +801,12 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       return okData(null) as never;
     },
     archiveUndo: async (op: number) => {
+      const back = archiveBefore.get(op);
+      if (back) {
+        archiveBefore.delete(op);
+        back();
+        return okData({ removed: 0, restored: 1, kept: 0 }) as never;
+      }
       const made = archiveMade.get(op);
       if (!made) return fail('notFound');
       archiveMade.delete(op);
@@ -989,6 +1064,20 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
           if (key === p || key.startsWith(`${p}/`)) Reflect.deleteProperty(tree, key);
       queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
       return okData(null) as never;
+    },
+    // The folders a merge emptied: each inside what moved, removed only while it holds nothing.
+    fsRemoveEmptied: async (root: string, moved: string[], folders: string[]) => {
+      const tree = treeOf(root);
+      const inside = (f: string) => moved.some((m) => f === m || f.startsWith(`${m}/`));
+      if (folders.some((f) => !f || !inside(f))) return fail('invalid');
+      let gone = 0;
+      for (const f of [...folders].sort((a, b) => b.length - a.length)) {
+        if (tree[f] !== null || Object.keys(tree).some((k) => k.startsWith(`${f}/`))) continue;
+        Reflect.deleteProperty(tree, f);
+        queueMicrotask(() => changed(root, f, 'removed'));
+        gone += 1;
+      }
+      return okData(gone) as never;
     },
     watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
       const id = nextWatch++;

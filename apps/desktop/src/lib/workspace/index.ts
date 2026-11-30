@@ -10,12 +10,14 @@
 // (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
 // click with its undo, in files or in a text the editor holds.
 //
-// Archives on the user's action: extract, add and compress with their progress over a channel
-// (`runArchive`), Stop, Undo, and the folder dialog of Extract to….
+// Archives on the user's action: extract, add, compress (with a password), changes inside an
+// archive and its password, with their progress over a channel (`runArchive`), Stop, Undo, and the
+// folder dialog of Extract to….
 
 import { Channel } from '@tauri-apps/api/core';
 import {
   type ArchiveDone,
+  type ArchiveEdit,
   type ArchiveEvent,
   type ArchiveRun_Serialize,
   type Clash,
@@ -25,6 +27,7 @@ import {
   type FileAccess,
   type FileVersion,
   type FsChangeBatch,
+  type NewLock,
   type RootId,
   type RootInfo,
   type SearchEvent_Serialize,
@@ -62,6 +65,8 @@ export type WorkspaceApi = Pick<
   | 'fsRename'
   | 'fsCopy'
   | 'fsTrash'
+  // The folders a merge emptied, removed while empty.
+  | 'fsRemoveEmptied'
   | 'wsQuickOpen'
   | 'wsSearchCancel'
   | 'wsReplace'
@@ -120,7 +125,10 @@ export type WorkspaceApi = Pick<
 export type ArchiveJob =
   | { kind: 'extract'; spec: ExtractSpec }
   | { kind: 'add'; root: RootId; path: string; from: RootId; sources: string[]; into: string; clash: Clash }
-  | { kind: 'create'; root: RootId; paths: string[]; format: CreateFormat };
+  | { kind: 'create'; root: RootId; paths: string[]; format: CreateFormat; lock: NewLock | null }
+  | { kind: 'edit'; root: RootId; path: string; edits: ArchiveEdit[]; clash: Clash }
+  /** A password set or changed (`password`), or removed (null). */
+  | { kind: 'password'; root: RootId; path: string; password: string | null; names: boolean };
 
 /** How an archive operation ended: its run (a plan to ask about, or what it did), or an error code. */
 export type ArchiveOutcome = { ok: true; run: ArchiveRun_Serialize } | { ok: false; code: string };
@@ -129,8 +137,11 @@ async function runArchive(job: ArchiveJob, onEvent: (event: ArchiveEvent) => voi
   const channel = new Channel<ArchiveEvent>();
   channel.onmessage = onEvent;
   const fail = (e: { code: string | null; kind: string }) => ({ ok: false as const, code: e.code ?? e.kind });
-  if (job.kind === 'create') {
-    const r = await commands.archiveCreate(job.root, job.paths, job.format, channel);
+  if (job.kind === 'create' || job.kind === 'password') {
+    const r =
+      job.kind === 'create'
+        ? await commands.archiveCreate(job.root, job.paths, job.format, job.lock, channel)
+        : await commands.archivePassword(job.root, job.path, job.password, job.names, channel);
     return r.status === 'ok'
       ? { ok: true, run: { kind: 'done', done: r.data as ArchiveDone } }
       : fail(r.error);
@@ -138,7 +149,9 @@ async function runArchive(job: ArchiveJob, onEvent: (event: ArchiveEvent) => voi
   const r =
     job.kind === 'extract'
       ? await commands.archiveExtract(job.spec, channel)
-      : await commands.archiveAdd(job.root, job.path, job.from, job.sources, job.into, job.clash, channel);
+      : job.kind === 'edit'
+        ? await commands.archiveEdit(job.root, job.path, job.edits, job.clash, channel)
+        : await commands.archiveAdd(job.root, job.path, job.from, job.sources, job.into, job.clash, channel);
   return r.status === 'ok' ? { ok: true, run: r.data } : fail(r.error);
 }
 

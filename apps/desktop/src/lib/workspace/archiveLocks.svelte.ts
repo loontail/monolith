@@ -1,6 +1,7 @@
-// The passwords of encrypted archives (a 7z's AES). Monolith's own dialog asks for one when an
-// archive needs it (its listing, an entry, an extraction, an add); the core checks it and keeps it in
-// its memory for that archive while its tab is open. Nothing on this side keeps it: the dialog's field
+// The passwords of encrypted archives (a 7z's AES, a zip's ZipCrypto or WinZip AES). Monolith's own
+// dialog asks for one when an archive needs it (its listing, an entry, an extraction, an add, a
+// change inside it or of its password); the core checks it and keeps it in its memory for that
+// archive while its tab is open. Nothing on this side keeps it: the dialog's field
 // is cleared as it closes, and only the keys of the archives the core holds a password for are
 // remembered here, to tell the core to forget it when the tab closes. Only the user's typing and click
 // give a password.
@@ -71,6 +72,11 @@ export class ArchiveLocks {
     this.ask = null;
     this.#answer = null;
     answer?.(unlocked);
+  }
+
+  /** The core took a new password for the archive (one the user set): forgotten with its tab. */
+  kept(root: Pick<RootInfo, 'id'>, path: string): void {
+    this.#held.add(keyOf(root, path));
   }
 
   /** The core holds the archive's password. */

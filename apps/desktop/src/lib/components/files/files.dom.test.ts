@@ -454,6 +454,7 @@ describe('the tree’s drag', () => {
   function treeOf(disk: Record<string, string[]>, open: string[] = []) {
     const renamed: string[][] = [];
     const trashed: string[][] = [];
+    const emptied: { moved: string[]; folders: string[] }[] = [];
     const take = (path: string) => {
       const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
       const name = path.slice(parent.length ? parent.length + 1 : 0);
@@ -476,6 +477,16 @@ describe('the tree’s drag', () => {
         for (const p of paths) take(p);
         return { status: 'ok', data: null };
       },
+      fsRemoveEmptied: async (_root: string, moved: string[], folders: string[]) => {
+        emptied.push({ moved, folders });
+        let gone = 0;
+        for (const f of [...folders].sort((a, b) => b.length - a.length))
+          if ((disk[f] ?? []).length === 0) {
+            take(f);
+            gone += 1;
+          }
+        return { status: 'ok', data: gone };
+      },
     } as unknown as WorkspaceApi);
     const tree = new TreeState(
       ROOT.path,
@@ -493,7 +504,7 @@ describe('the tree’s drag', () => {
     for (const p of open) tree.open.add(p);
     tree.show(ROOT);
     show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
-    return { tree, renamed, trashed };
+    return { tree, renamed, trashed, emptied };
   }
 
   const realPoint = document.elementsFromPoint;
@@ -648,7 +659,7 @@ describe('the tree’s drag', () => {
   });
 
   it('merges a folder into the one of its name, and the emptied one goes', async () => {
-    const { renamed, trashed } = treeOf(
+    const { renamed, trashed, emptied, tree } = treeOf(
       {
         '': ['in/', 'out/'],
         in: ['lib/'],
@@ -666,8 +677,11 @@ describe('the tree’s drag', () => {
       ['in/lib/new.rs', 'out/lib/new.rs'],
       ['in/lib/x.rs', 'out/lib/x.rs'],
     ]);
-    // The old file, then the folder whose contents all went; never the folder that was there.
-    expect(trashed).toEqual([['out/lib/x.rs'], ['in/lib']]);
+    // The old file to the Recycle Bin; the folder whose contents all went is removed by the core
+    // while it is empty (never the folder that was there, never to the bin).
+    expect(trashed).toEqual([['out/lib/x.rs']]);
+    expect(emptied).toEqual([{ moved: ['in/lib'], folders: ['in/lib'] }]);
+    expect(tree.folders.get('in')?.entries.map((e) => e.name)).toEqual([]);
   });
 
   it('keeps where it is what cannot replace what is there', async () => {

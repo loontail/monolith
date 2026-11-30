@@ -19,12 +19,19 @@
 //!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
 //!   copied packed); compressed tars are written again whole (the plan says how large); signed
 //!   packages never.
-//! - **Passwords**: a 7z's AES opens with the password the user typed in the window
-//!   ([`Workspace::archive_unlock`] checks it first). It is kept in memory per archive, never
-//!   written or logged, until [`Workspace::archive_lock`] (its tab closed) or its project goes;
-//!   previews, extraction and adding use it. Without it an encrypted header, an extraction of
-//!   encrypted entries or an add to an encrypted 7z is `Encrypted`; an add keeps the archive
-//!   encrypted with the same password.
+//! - **Changes inside an archive** (moves, renames, deletes, new folders; `archive_edit.rs` plans
+//!   a batch of them) write it again the same way, its entries copied packed under their new
+//!   names; a move onto files of the same name asks first, folders merge.
+//! - **Passwords**: a 7z's AES and a zip's ZipCrypto or WinZip AES open with the password the
+//!   user typed in the window ([`Workspace::archive_unlock`] checks it first). It is kept in
+//!   memory per archive, never written or logged, until [`Workspace::archive_lock`] (its tab
+//!   closed) or its project goes; previews, extraction, adding and changes use it. Without it an
+//!   encrypted header, an extraction of encrypted entries or an add to an encrypted archive is
+//!   `Encrypted`; an add keeps the archive encrypted with the same password. A new archive can
+//!   get a password ([`Workspace::archive_create`]; zip: AES-256, 7z: AES-256 and its names), and
+//!   an archive's password is set, changed or removed by writing it again with every entry
+//!   unpacked and packed again ([`Workspace::archive_password`]); the passwords for that come with
+//!   the call and are dropped (wiped) when it ends, the new one kept like a typed one.
 //! - **Compressing** takes the chosen files and folders as they are on disk, what `.gitignore`
 //!   ignores, `.git` and `node_modules` too (adding to an archive takes them the same way). Only
 //!   links (never entered; named in the result), protected names, what the deny list refuses and
@@ -33,7 +40,9 @@
 //!   free name.
 //! - **Undo** keeps, per operation, what it created and the old bytes of what it replaced (up to
 //!   [`UNDO_KEEP`] in memory): created files go to the Recycle Bin, replaced files are written
-//!   back, but only where they are still what the operation left (another change is kept).
+//!   back, but only where they are still what the operation left (another change is kept). An
+//!   archive whose password changed comes back with its old one: the password kept for it is
+//!   forgotten, so it is asked for again.
 //!
 //! Nothing here logs a path or a name.
 
@@ -44,14 +53,17 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use monolith_archive::{ArchiveError, Kind, safe_relative, unique_name};
+use monolith_archive::{ArchiveError, Kind, Lock, safe_relative, unique_name};
 use monolith_core::RootId;
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped, UndoDone, UndoKind,
+    ArchiveDone, ArchiveEdit, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped,
+    UndoDone, UndoKind,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::{FileVersion, FsErrorCode};
-use monolith_preview::archive::{self as reader, Item, ItemKind, Secret, Visitor, Want};
+/// A password the user typed, as the operations take it.
+pub use monolith_preview::archive::Secret;
+use monolith_preview::archive::{self as reader, Item, ItemKind, Visitor, Want};
 
 use crate::roots::Root;
 use crate::walk::{Found, Walk};
@@ -118,8 +130,8 @@ pub struct AddRequest<'a> {
 enum Record {
     /// Files and folders an extraction or a compress created, and files it replaced.
     Files { root: RootId, created: Vec<(String, String)>, folders: Vec<String>, replaced: Vec<Replaced> },
-    /// An archive written again.
-    Archive { root: RootId, path: String, old: Option<Vec<u8>>, tag: String },
+    /// An archive written again; `relock`: its password changed.
+    Archive { root: RootId, path: String, old: Option<Vec<u8>>, tag: String, relock: bool },
 }
 
 struct Replaced {
@@ -991,14 +1003,15 @@ impl Workspace {
         Ok(out)
     }
 
-    /// Writes `items` (and, with `old`, the old archive's kept entries first) into `out`; the
-    /// archive, and the files left out because they were gone or held by another program by the
-    /// time their turn came.
+    /// Writes `items` (and, with `old`, the old archive's kept entries first) into `out`, its
+    /// files encrypted with `lock`; the archive, and the files left out because they were gone or
+    /// held by another program by the time their turn came.
     #[allow(clippy::too_many_arguments)]
     fn pack(
         &self,
         kind: Kind,
         out: File,
+        lock: Option<Lock<'_>>,
         from: &RootId,
         items: &[Packed],
         old: Option<Old<'_>>,
@@ -1026,9 +1039,14 @@ impl Workspace {
         // A panic of a writer (copying a hostile old archive) is a damaged archive, logged by its
         // place only.
         let written = monolith_preview::guarded(|| {
-            Ok(monolith_archive::write(kind, out, stop, &progress, |sink| {
-                if let Some((old, password, keep)) = old {
-                    sink.copy(old, password.map(Secret::text), &mut |n| keep(n))?;
+            Ok(monolith_archive::write(kind, out, lock, stop, &progress, |sink| {
+                if let Some(old) = old {
+                    let source = monolith_archive::Old {
+                        data: old.file,
+                        password: old.secret.map(Secret::text),
+                        recode: old.recode,
+                    };
+                    sink.copy(source, old.keep)?;
                 }
                 for p in items {
                     if p.dir {
@@ -1085,6 +1103,99 @@ impl Workspace {
         }
     }
 
+    /// The archive `rel` of root `id` opened to be written again: its listing must be complete
+    /// (every name known) and of a kind written here. Where it is encrypted and `password` says
+    /// the write needs its password (adding, which encrypts with it; a 7z, whose blocks may be
+    /// unpacked), the one kept must still open it (`Encrypted` otherwise: it is asked for).
+    fn open_rewrite(&self, id: &RootId, rel: &str, password: Need) -> FsResult<Rewriting> {
+        let (mut f, name, tag, size) = self.open_archive(id, rel)?;
+        let secret = self.archive_secret(id, rel);
+        let listing = monolith_preview::guarded(|| reader::list(&mut f, &name, secret.as_ref()))?;
+        let kind = match (listing.write, listing.format) {
+            (ArchiveWrite::InPlace, ArchiveFormat::Zip) => Kind::Zip,
+            (ArchiveWrite::InPlace, ArchiveFormat::Tar) => Kind::Tar,
+            (ArchiveWrite::InPlace, ArchiveFormat::SevenZ) => Kind::SevenZ,
+            (ArchiveWrite::Rewrite, ArchiveFormat::TarGz) => Kind::TarGz,
+            (ArchiveWrite::Rewrite, ArchiveFormat::TarZst) => Kind::TarZst,
+            _ => return Err(FsErrorCode::Unsupported),
+        };
+        let needed = match password {
+            Need::Always => listing.encrypted,
+            Need::SevenZ => listing.encrypted && kind == Kind::SevenZ,
+        };
+        if needed {
+            let Some(secret) = secret.as_ref() else { return Err(FsErrorCode::Encrypted) };
+            if !monolith_preview::guarded(|| reader::check_password(&mut f, secret))? {
+                return Err(FsErrorCode::Encrypted);
+            }
+        }
+        // Every name must be known to tell what is taken.
+        if listing.total as usize > listing.entries.len()
+            || listing.notes.iter().any(|n| n.code == monolith_core::preview::PreviewNoteCode::Truncated)
+        {
+            return Err(FsErrorCode::TooLarge);
+        }
+        Ok(Rewriting { f, name, tag, size, secret, listing, kind })
+    }
+
+    /// Writes the archive `rel` of root `id` again beside itself (`write` fills the new one from
+    /// the old) and puts it in its place, once the old one is still the version `at` read; its old
+    /// bytes are kept for Undo where they fit. The files `write` left out, and Undo's reach.
+    fn rewrite(
+        &self,
+        id: &RootId,
+        rel: &str,
+        at: &mut Rewriting,
+        op: u32,
+        relock: bool,
+        write: impl FnOnce(File, &mut File) -> FsResult<(File, Vec<String>)>,
+    ) -> FsResult<(Vec<String>, UndoKind)> {
+        let (root, siblings) = self.find(id)?;
+        let rules = self.rules();
+        let parts = write::target_parts(&rules, &root, rel)?;
+        // The old bytes for Undo, while they fit.
+        let old = if at.size <= UNDO_KEEP {
+            let mut bytes = Vec::with_capacity(usize::try_from(at.size).unwrap_or(0));
+            at.f.rewind().map_err(|e| guard::io_code(&e))?;
+            Read::by_ref(&mut at.f).take(UNDO_KEEP + 1).read_to_end(&mut bytes).map_err(|e| guard::io_code(&e))?;
+            (bytes.len() as u64 <= UNDO_KEEP).then_some(bytes)
+        } else {
+            None
+        };
+        // The new archive beside the old one.
+        let (dir, own) = parts.split_at(parts.len() - 1);
+        let chain = hold_chain(&root, dir).map_err(FsErrorCode::from)?;
+        let target = chain.child(own[0]);
+        write::check_place(&rules, &root, &siblings, &target)?;
+        let tmp = chain.child(&write::temp_name(own[0])?);
+        let out = ww::create_new(&tmp).map_err(|e| guard::io_code(&e))?;
+        let (file, left_out) = match write(out, &mut at.f) {
+            Ok(packed) => packed,
+            Err(code) => {
+                let _ = ww::delete_file(&tmp);
+                return Err(code);
+            }
+        };
+        let synced = file.sync_all().map_err(|e| guard::io_code(&e));
+        drop(file);
+        // Still the version that was read, then in its place.
+        let still = write::existing(&rules, &target)?.map(|e| version_tag(e.info.size, e.info.write_time));
+        let swapped = synced.and_then(|()| {
+            if still.as_deref() != Some(at.tag.as_str()) {
+                return Err(FsErrorCode::Conflict);
+            }
+            write::retry(|| ww::replace_file(&target, &tmp))
+        });
+        if let Err(code) = swapped {
+            let _ = ww::delete_file(&tmp);
+            return Err(code);
+        }
+        let after = tag_at(&target).unwrap_or_default();
+        let undo = if old.is_some() { UndoKind::Full } else { UndoKind::None };
+        self.archives.keep(op, Record::Archive { root: id.clone(), path: rel.to_string(), old, tag: after, relock });
+        Ok((left_out, undo))
+    }
+
     /// Adds files and folders to an archive (see the module docs).
     pub fn archive_add(
         &self,
@@ -1094,38 +1205,18 @@ impl Workspace {
         stop: &AtomicBool,
         on: Events<'_>,
     ) -> FsResult<ArchiveRun> {
-        let (root, siblings) = self.find(id)?;
+        let (root, _) = self.find(id)?;
         let (from, _) = self.find(req.from)?;
         if from.scope != root.scope {
             return Err(FsErrorCode::Invalid);
         }
         let rules = self.rules();
-        let parts = write::target_parts(&rules, &root, req.archive)?;
-        let (mut f, name, tag, size) = self.open_archive(id, req.archive)?;
-        let secret = self.archive_secret(id, req.archive);
-        let listing = monolith_preview::guarded(|| reader::list(&mut f, &name, secret.as_ref()))?;
-        // An encrypted 7z takes files only with its password (they are encrypted with it too):
-        // the one kept must still open it.
-        if listing.format == ArchiveFormat::SevenZ && listing.entries.iter().any(|e| e.encrypted) {
-            let Some(secret) = secret.as_ref() else { return Err(FsErrorCode::Encrypted) };
-            if !monolith_preview::guarded(|| reader::check_password(&mut f, secret))? {
-                return Err(FsErrorCode::Encrypted);
-            }
-        }
-        let kind = match (listing.write, listing.format) {
-            (ArchiveWrite::InPlace, ArchiveFormat::Zip) => Kind::Zip,
-            (ArchiveWrite::InPlace, ArchiveFormat::Tar) => Kind::Tar,
-            (ArchiveWrite::InPlace, ArchiveFormat::SevenZ) => Kind::SevenZ,
-            (ArchiveWrite::Rewrite, ArchiveFormat::TarGz) => Kind::TarGz,
-            (ArchiveWrite::Rewrite, ArchiveFormat::TarZst) => Kind::TarZst,
-            _ => return Err(FsErrorCode::Unsupported),
-        };
-        // Every name must be known to tell what is taken.
-        if listing.total as usize > listing.entries.len()
-            || listing.notes.iter().any(|n| n.code == monolith_core::preview::PreviewNoteCode::Truncated)
-        {
-            return Err(FsErrorCode::TooLarge);
-        }
+        write::target_parts(&rules, &root, req.archive)?;
+        // An encrypted archive takes files only with its password (they are encrypted with it
+        // too): the one kept must still open it.
+        let mut at = self.open_rewrite(id, req.archive, Need::Always)?;
+        let (kind, size) = (at.kind, at.size);
+        let listing = &at.listing;
         let into = req.into.trim_matches('/');
         let into = if into.is_empty() { String::new() } else { safe_relative(into).ok_or(FsErrorCode::Invalid)? };
         let mut skipped = Vec::new();
@@ -1180,53 +1271,18 @@ impl Workspace {
         });
         let replace: HashSet<String> = taken.into_iter().collect();
         let replaced = replace.len() as u32;
-        // The old bytes for Undo, while they fit.
-        let old = if size <= UNDO_KEEP {
-            let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-            f.rewind().map_err(|e| guard::io_code(&e))?;
-            Read::by_ref(&mut f).take(UNDO_KEEP + 1).read_to_end(&mut bytes).map_err(|e| guard::io_code(&e))?;
-            (bytes.len() as u64 <= UNDO_KEEP).then_some(bytes)
-        } else {
-            None
-        };
-        // The new archive beside the old one.
-        let (dir, own) = parts.split_at(parts.len() - 1);
-        let chain = hold_chain(&root, dir).map_err(FsErrorCode::from)?;
-        let target = chain.child(own[0]);
-        write::check_place(&rules, &root, &siblings, &target)?;
-        let tmp = chain.child(&write::temp_name(own[0])?);
-        let out = ww::create_new(&tmp).map_err(|e| guard::io_code(&e))?;
-        let keep = |n: &str| !replace.contains(n.replace('\\', "/").trim_end_matches('/'));
-        let packed = self.pack(kind, out, req.from, &items, Some((&mut f, secret.as_ref(), &keep)), stop, on);
-        drop(f);
-        let (file, left_out) = match packed {
-            Ok(packed) => packed,
-            Err(code) => {
-                let _ = ww::delete_file(&tmp);
-                return Err(code);
-            }
-        };
+        let secret = at.secret.clone();
+        let (left_out, undo) = self.rewrite(id, req.archive, &mut at, op, false, |out, f| {
+            let mut keep = |_: usize, n: &str| {
+                (!replace.contains(n.replace('\\', "/").trim_end_matches('/'))).then(|| n.to_string())
+            };
+            let old = Old { file: f, secret: secret.as_ref(), recode: false, keep: &mut keep };
+            self.pack(kind, out, None, req.from, &items, Some(old), stop, on)
+        })?;
         for path in &left_out {
             push_skip(&mut skipped, &mut skipped_count, path, SkipReason::Failed);
         }
-        let synced = file.sync_all().map_err(|e| guard::io_code(&e));
-        drop(file);
-        // Still the version that was read, then in its place.
-        let still = write::existing(&rules, &target)?.map(|e| version_tag(e.info.size, e.info.write_time));
-        let swapped = synced.and_then(|()| {
-            if still.as_deref() != Some(tag.as_str()) {
-                return Err(FsErrorCode::Conflict);
-            }
-            write::retry(|| ww::replace_file(&target, &tmp))
-        });
-        if let Err(code) = swapped {
-            let _ = ww::delete_file(&tmp);
-            return Err(code);
-        }
-        let after = tag_at(&target).unwrap_or_default();
         let files = (items.iter().filter(|p| !p.dir).count() - left_out.len()) as u32;
-        let undo = if old.is_some() { UndoKind::Full } else { UndoKind::None };
-        self.archives.keep(op, Record::Archive { root: id.clone(), path: req.archive.to_string(), old, tag: after });
         tracing::debug!(root = %root.id, files, "files were added to an archive");
         Ok(ArchiveRun::Done {
             done: ArchiveDone {
@@ -1245,16 +1301,24 @@ impl Workspace {
     }
 
     /// Compresses files and folders of one folder into a new archive beside them, named after
-    /// the one file or folder (several: after their folder), with the next free name.
+    /// the one file or folder (several: after their folder), with the next free name. With
+    /// `lock` (a zip or a 7z) its files are encrypted with the password the user typed (AES-256),
+    /// a 7z's names too when it says so; the password goes when the call ends.
+    #[allow(clippy::too_many_arguments)]
     pub fn archive_create(
         &self,
         id: &RootId,
         sources: &[String],
         format: CreateFormat,
+        lock: Option<(&Secret, bool)>,
         op: u32,
         stop: &AtomicBool,
         on: Events<'_>,
     ) -> FsResult<ArchiveDone> {
+        let lock = lock.filter(|(s, _)| !s.is_empty()).map(|(s, names)| Lock { password: s.text(), names });
+        if lock.is_some() && !matches!(format, CreateFormat::Zip | CreateFormat::SevenZ) {
+            return Err(FsErrorCode::Unsupported);
+        }
         let (root, siblings) = self.find(id)?;
         let rules = self.rules();
         let first = sources.first().ok_or(FsErrorCode::Invalid)?;
@@ -1291,7 +1355,7 @@ impl Workspace {
             CreateFormat::TarZst => Kind::TarZst,
             CreateFormat::SevenZ => Kind::SevenZ,
         };
-        let packed = self.pack(kind, out, id, &items, None, stop, on);
+        let packed = self.pack(kind, out, lock, id, &items, None, stop, on);
         let (file, left_out) = match packed {
             Ok(packed) => packed,
             Err(code) => {
@@ -1337,6 +1401,150 @@ impl Workspace {
             bytes,
             undo: UndoKind::Full,
             complete: true,
+        })
+    }
+
+    /// Sets, changes or removes the password of the zip or 7z `rel` of root `id`: the archive is
+    /// written again with every entry unpacked (with the password kept for it, where it is
+    /// encrypted) and packed again under `password` (zip: AES-256; 7z: AES-256, its names too with
+    /// `names`), or none. The new password is kept for the archive as a typed one is; the one it
+    /// takes the place of goes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn archive_password(
+        &self,
+        id: &RootId,
+        rel: &str,
+        password: Option<Secret>,
+        names: bool,
+        op: u32,
+        stop: &AtomicBool,
+        on: Events<'_>,
+    ) -> FsResult<ArchiveDone> {
+        let (root, _) = self.find(id)?;
+        write::target_parts(&self.rules(), &root, rel)?;
+        let password = password.filter(|p| !p.is_empty());
+        let mut at = self.open_rewrite(id, rel, Need::Always)?;
+        let kind = at.kind;
+        if !matches!(kind, Kind::Zip | Kind::SevenZ) {
+            return Err(FsErrorCode::Unsupported);
+        }
+        let lock = password.as_ref().map(|p| Lock { password: p.text(), names: names && kind == Kind::SevenZ });
+        let files = at.listing.entries.iter().filter(|e| !e.is_dir).count() as u32;
+        let bytes = at.listing.unpacked;
+        let secret = at.secret.clone();
+        let (_, undo) = self.rewrite(id, rel, &mut at, op, true, |out, f| {
+            let mut keep = |_: usize, n: &str| Some(n.to_string());
+            let old = Old { file: f, secret: secret.as_ref(), recode: true, keep: &mut keep };
+            self.pack(kind, out, lock, id, &[], Some(old), stop, on)
+        })?;
+        drop(at);
+        let key = (id.clone(), paths::fold(rel.trim_matches('/')));
+        match password {
+            Some(p) => {
+                self.archives.secrets().insert(key, p);
+            }
+            None => {
+                self.archives.secrets().remove(&key);
+            }
+        }
+        self.forget_entries(id, rel);
+        tracing::debug!(root = %root.id, "an archive's password was changed");
+        Ok(ArchiveDone {
+            op,
+            files,
+            replaced: 0,
+            renamed: 0,
+            skipped: Vec::new(),
+            skipped_count: 0,
+            top: vec![rel.to_string()],
+            bytes,
+            undo,
+            complete: true,
+        })
+    }
+
+    /// Changes inside an archive: moves, renames, deletes and new folders, in one rewrite (see
+    /// `archive_edit.rs`). With [`Clash::Ask`], a move onto files of the same name brings the plan
+    /// back and nothing is written; with [`Clash::Replace`] those files leave the archive.
+    #[allow(clippy::too_many_arguments)]
+    pub fn archive_edit(
+        &self,
+        id: &RootId,
+        rel: &str,
+        edits: &[ArchiveEdit],
+        clash: Clash,
+        op: u32,
+        stop: &AtomicBool,
+        on: Events<'_>,
+    ) -> FsResult<ArchiveRun> {
+        let (root, _) = self.find(id)?;
+        write::target_parts(&self.rules(), &root, rel)?;
+        if edits.is_empty() {
+            return Err(FsErrorCode::Invalid);
+        }
+        let mut at = self.open_rewrite(id, rel, Need::SevenZ)?;
+        let kind = at.kind;
+        // The stored names, in order.
+        let mut names = Names(Vec::new());
+        let caps = reader::Caps { entries: monolith_archive::write::COPY_ENTRIES, bytes: EXTRACT_STREAM };
+        let (name, secret) = (at.name.clone(), at.secret.clone());
+        let complete = monolith_preview::guarded(|| reader::each(&mut at.f, &name, caps, secret.as_ref(), &mut names))?;
+        if !complete || names.0.len() != at.listing.entries.len() {
+            return Err(FsErrorCode::TooLarge);
+        }
+        let plan = crate::archive_edit::plan(&names.0, edits)?;
+        let moving = plan.changed.saturating_sub(plan.replaced.len() as u32);
+        // Files of the same name to replace, or what stays where it is (a file and a folder of one
+        // name): asked about, or said, first. Where nothing would move the question says why.
+        let rewrite = kind.compressed().then_some(at.size);
+        if clash == Clash::Ask && (!plan.replaced.is_empty() || !plan.kept.is_empty()) {
+            return Ok(ArchiveRun::Ask {
+                plan: ArchivePlan {
+                    files: moving,
+                    bytes: 0,
+                    clashes: plan.replaced.iter().take(LISTED).cloned().collect(),
+                    clash_count: plan.replaced.len() as u32,
+                    kept: plan.kept.iter().take(LISTED).cloned().collect(),
+                    large: Vec::new(),
+                    rewrite,
+                },
+            });
+        }
+        if plan.changed == 0 && plan.folders.is_empty() {
+            return Err(FsErrorCode::Invalid);
+        }
+        let folders: Vec<Packed> = plan
+            .folders
+            .iter()
+            .map(|f| Packed { name: f.clone(), path: String::new(), size: 0, mtime_ms: None, dir: true })
+            .collect();
+        let (_, undo) = self.rewrite(id, rel, &mut at, op, false, |out, f| {
+            // An entry that stays where it is keeps its name as the writer reads it (a zip's in
+            // its own code page).
+            let mut keep = |i: usize, stored: &str| match (plan.names.get(i), names.0.get(i)) {
+                (Some(Some(new)), Some(was)) if *new == was.name => Some(stored.to_string()),
+                (Some(new), _) => new.clone(),
+                (None, _) => None,
+            };
+            let old = Old { file: f, secret: secret.as_ref(), recode: false, keep: &mut keep };
+            self.pack(kind, out, None, id, &folders, Some(old), stop, on)
+        })?;
+        drop(at);
+        self.forget_entries(id, rel);
+        tracing::debug!(root = %root.id, changed = plan.changed, "an archive was changed");
+        Ok(ArchiveRun::Done {
+            done: ArchiveDone {
+                op,
+                files: plan.changed.saturating_sub(plan.replaced.len() as u32),
+                replaced: plan.replaced.len() as u32,
+                renamed: 0,
+                skipped: Vec::new(),
+                skipped_count: 0,
+                top: vec![rel.to_string()],
+                bytes: 0,
+                undo,
+                complete: true,
+            },
         })
     }
 
@@ -1388,7 +1596,7 @@ impl Workspace {
                 }
                 self.remove_empty_tree(&r, &all);
             }
-            Record::Archive { root, path, old, tag } => {
+            Record::Archive { root, path, old, tag, relock } => {
                 let Some(now) = self.version_now(&root, &path) else { return Err(FsErrorCode::NotFound) };
                 if now.tag != tag {
                     out.kept += 1;
@@ -1397,6 +1605,11 @@ impl Workspace {
                 let bytes = old.ok_or(FsErrorCode::Unsupported)?;
                 self.write_bytes(&root, &path, &bytes, Some(&now), true)?;
                 out.restored += 1;
+                // Its old password opens it again: the one kept goes, and is asked for anew.
+                if relock {
+                    self.archives.secrets().remove(&(root.clone(), paths::fold(path.trim_matches('/'))));
+                }
+                self.forget_entries(&root, &path);
             }
         }
         Ok(out)
@@ -1429,9 +1642,50 @@ impl Workspace {
     }
 }
 
-/// An archive being written again, the password that opens it, and which of its entries stay
-/// (by stored name).
-type Old<'a> = (&'a mut File, Option<&'a Secret>, &'a dyn Fn(&str) -> bool);
+/// Collects every entry's stored name, in order.
+struct Names(Vec<crate::archive_edit::Named>);
+
+impl Visitor for Names {
+    fn wants(&mut self, item: &Item<'_>) -> Want {
+        self.0.push(crate::archive_edit::Named { name: item.name.to_string(), dir: item.kind == ItemKind::Dir });
+        Want::Skip
+    }
+
+    fn take(&mut self, _: &Item<'_>, _: &mut dyn Read) -> monolith_preview::Result<()> {
+        Ok(())
+    }
+}
+
+/// When writing an archive again needs its password.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Need {
+    /// Wherever it is encrypted (what is added is encrypted with it; every entry is unpacked).
+    Always,
+    /// Only for a 7z: its blocks may be unpacked, its header may need it. A zip's entries are
+    /// moved and left out as they are packed.
+    SevenZ,
+}
+
+/// An archive opened to be written again ([`Workspace::open_rewrite`]).
+struct Rewriting {
+    f: File,
+    name: String,
+    /// The version that was read.
+    tag: String,
+    size: u64,
+    secret: Option<Secret>,
+    listing: monolith_core::preview::ArchiveListing,
+    kind: Kind,
+}
+
+/// An archive being written again: the password that opens it, whether every entry is packed
+/// again (its password changes), and which of its entries stay under which names.
+struct Old<'a> {
+    file: &'a mut File,
+    secret: Option<&'a Secret>,
+    recode: bool,
+    keep: monolith_archive::Keep<'a>,
+}
 
 /// A file or folder that goes into an archive.
 struct Packed {

@@ -41,6 +41,7 @@ pub mod tree;
 pub mod xls;
 pub mod xml;
 pub mod zip;
+mod zipcrypt;
 
 use std::cell::Cell;
 

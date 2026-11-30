@@ -165,6 +165,10 @@ pub struct ArchiveListing {
     pub notes: Vec<PreviewNote>,
     /// Whether files can be added to it.
     pub write: ArchiveWrite,
+    /// A password protects it: some of its entries (a zip's, a 7z's), or a 7z's header.
+    pub encrypted: bool,
+    /// Its names need the password too (a 7z's encrypted header).
+    pub names_encrypted: bool,
 }
 
 /// Whether an archive takes new entries.

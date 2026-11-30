@@ -66,6 +66,32 @@ const dragEntry = async (page, entry, row) => {
   await pause(page, 200);
 };
 
+/** Presses an entry of the archive's tree and moves it over another row of the same tree (not dropped). */
+const dragWithin = async (page, entry, over) => {
+  const from = await page.locator(`[data-archive-entry="${entry}"]`).boundingBox();
+  const to = await page.locator(`[data-archive-entry="${over}"]`).boundingBox();
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 50, from.y + from.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 10 });
+  await pause(page, 250);
+};
+
+/** The menu beside Extract all in the archive's header. */
+const headMenu = async (page) => {
+  await page.locator('[data-file-head-action] button').nth(1).click();
+  await pause(page, 300);
+};
+
+/** A new password typed twice in its dialog, and submitted where `submit`. */
+const newPassword = async (page, first, second = first, submit = true) => {
+  await page.locator('[data-new-password-field]').waitFor({ timeout: 5000 });
+  await page.locator('[data-new-password-field]').fill(first);
+  await page.locator('[data-new-password-again]').fill(second);
+  if (submit) await page.locator('[data-new-password] button[type="submit"]').click();
+  await pause(page, 300);
+};
+
 /** Extract all, from the archive's header. */
 const extractAll = async (page) => {
   await page.locator('[data-file-head-action] button').first().click();
@@ -385,6 +411,125 @@ export const scenes = {
         'backup/src/main.rs',
         '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
       );
+    }),
+  ),
+  // A zip of encrypted entries asks for its password as one is opened; a wrong one says so.
+  ...both(
+    'viewer-archive-zip-password',
+    open('secret.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="README.md"]').click();
+      await page.locator('[data-archive-password-field]').waitFor({ timeout: 5000 });
+      await page.locator('[data-archive-password-field]').fill('wrong');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-archive-password]').getByText('Wrong password').waitFor({ timeout: 5000 });
+    }),
+  ),
+  // Set password, from the header's menu: typed twice (two that differ say so); a 7z can hide its
+  // names too. Then the card, and the menu offers Change and Remove.
+  ...both(
+    'viewer-archive-lock',
+    open('backup.7z', '[data-archive-entry]', async (page) => {
+      await headMenu(page);
+      await page.locator('[data-archive-lock="set"]').click();
+      await newPassword(page, 'correct horse', 'correct hors');
+      await page
+        .locator('[data-new-password]')
+        .getByText('The two passwords differ.')
+        .waitFor({ timeout: 5000 });
+      await page.locator('[data-new-password-names]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-archive-locked',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await headMenu(page);
+      await page.locator('[data-archive-lock="set"]').click();
+      await newPassword(page, 'correct horse');
+      await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await pause(page, 400);
+      await headMenu(page);
+      await page.locator('[data-archive-lock="remove"]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  // Inside an archive that takes files: the rows' menu, Rename in place (F2), a new folder, a drag
+  // that moves (the folder ringed, "Move into …"), Replace N files? where names are taken, and
+  // Delete asks first.
+  ...both(
+    'viewer-archive-menu',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="src"]').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename' }).waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-rename',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="Cargo.toml"]').click();
+      await page.keyboard.press('F2');
+      await page.locator('[data-archive-edit] input').waitFor({ timeout: 5000 });
+      await page.keyboard.press('End');
+      await page.keyboard.type('.bak');
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-new-folder',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="src"]').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'New folder' }).click();
+      await page.locator('[data-archive-edit] input').waitFor({ timeout: 5000 });
+      await page.keyboard.type('notes');
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-move',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'Cargo.toml', 'src');
+      await page.locator('[data-archive-drag]').getByText('Move into src').waitFor({ timeout: 5000 });
+      await page.locator('[data-archive-entry="src"][data-drop="target"]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-archive-moved',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'Cargo.toml', 'src');
+      await page.mouse.up();
+      await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await page.locator('[data-archive-entry="src/Cargo.toml"]').waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-move-clash',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await dragWithin(page, 'README.md', 'docs');
+      await page.mouse.up();
+      await page.locator('[data-clash-dialog] [data-clash-names]').waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+    }),
+  ),
+  // A folder dropped where a file of its name is stays where it is, and the question says why.
+  ...both(
+    'viewer-archive-move-kept',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="assets"]').click();
+      await dragWithin(page, 'data', 'assets');
+      await page.mouse.up();
+      await page.locator('[data-clash-dialog] [data-clash-kept]').waitFor({ timeout: 10_000 });
+      const move = page.locator('[data-clash-dialog] [data-clash-confirm]');
+      if (!(await move.isDisabled())) throw new Error('Move is on with nothing to move');
+      await pause(page, 300);
+    }),
+  ),
+  ...both(
+    'viewer-archive-delete',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="Cargo.toml"]').click();
+      await page.keyboard.press('Delete');
+      await page.getByText('Delete from the archive?').waitFor({ timeout: 5000 });
+      await pause(page, 300);
     }),
   ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.

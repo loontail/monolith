@@ -1,16 +1,22 @@
 // The archive operation the user started (one at a time): extracting entries into a folder,
-// adding files to an archive, compressing files. It runs in the core; this keeps what the
+// adding files to an archive, compressing files (with a password), changes inside an archive
+// (moves, renames, deletes, new folders) and its password. It runs in the core; this keeps what the
 // window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
 // Open), the folder it writes into (a spinner in its row), and the question when files of the same
 // name are there (Replace) or an entry needs a yes. An encrypted archive's password is asked for
-// first where the core needs it (archiveLocks). Everything here starts from a user's drop, menu
-// item or button; the questions wait for the user's answer, nothing answers them for them.
+// first where the core needs it (archiveLocks). Changes inside an archive made while one of its
+// rewrites runs wait, and go together in the next one. Everything here starts from a user's drop,
+// menu item, key or button; the questions wait for the user's answer, nothing answers them for them.
+// A new password the user typed passes through here to the core in the call that sets it, and is
+// not kept.
 
 import type {
   ArchiveDone,
+  ArchiveEdit,
   ArchiveEvent,
   ArchivePlan_Serialize,
   CreateFormat,
+  NewLock,
   RootInfo,
   UndoDone,
 } from '$lib/ipc/bindings';
@@ -21,7 +27,8 @@ import { files } from './files';
 /** Where a card or a question shows: the Files panel, or an archive's tab (by its key). */
 export type Place = { kind: 'files'; base: string } | { kind: 'archive'; key: string };
 
-export type What = 'extract' | 'add' | 'create';
+/** `lock`, `relock`, `unlock`: an archive's password set, changed, removed. */
+export type What = 'extract' | 'add' | 'create' | 'edit' | 'lock' | 'relock' | 'unlock';
 
 export type Card =
   | {
@@ -72,6 +79,9 @@ export class ArchiveOps {
   /** The archive's password is being asked for. */
   #locked = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** The archive (its key) whose changes are being written, and those that wait for the next write. */
+  #editing: string | null = null;
+  #waiting: ArchiveEdit[] = [];
 
   get running(): boolean {
     return this.card?.kind === 'running' || this.question !== null || this.#locked;
@@ -225,13 +235,17 @@ export class ArchiveOps {
     }));
   }
 
-  /** Compresses files and folders of one folder into a new archive beside them. */
+  /**
+   * Compresses files and folders of one folder into a new archive beside them; with `lock` (a zip or
+   * a 7z) its files are encrypted with the password the user typed.
+   */
   async create(o: {
     root: RootInfo;
     paths: readonly string[];
     format: CreateFormat;
     /** The name it will most likely get. */
     target: string;
+    lock?: NewLock | null;
   }): Promise<ArchiveDone | null> {
     const place: Place = { kind: 'files', base: o.root.path };
     const done = await this.#run('create', o.target, place, '', null, null, () => ({
@@ -239,6 +253,7 @@ export class ArchiveOps {
       root: o.root.id,
       paths: [...o.paths],
       format: o.format,
+      lock: o.lock ?? null,
     }));
     const made = done?.top[0];
     if (done && made) {
@@ -248,6 +263,74 @@ export class ArchiveOps {
       if (this.card?.kind === 'done' && this.card.done === done)
         this.#show({ ...this.card, target: made.slice(made.lastIndexOf('/') + 1), size });
     }
+    return done;
+  }
+
+  /**
+   * Changes inside an archive (its tree's drag, Rename, Delete, New folder), in one rewrite. While
+   * one of the same archive's rewrites runs they wait and go together in the next; while another
+   * operation runs, they are refused (false: the caller says so). A move onto files of the same name
+   * asks first. Null where it did not end done (also when it waits).
+   */
+  async edit(o: {
+    archive: Archive;
+    edits: readonly ArchiveEdit[];
+    /** The archive's name, as its card names it. */
+    target: string;
+  }): Promise<ArchiveDone | null | false> {
+    const key = archiveKey(o.archive.root, o.archive.path);
+    if (this.running) {
+      if (this.#editing !== key) return false;
+      this.#waiting.push(...o.edits);
+      return null;
+    }
+    const place: Place = { kind: 'archive', key };
+    let edits = [...o.edits];
+    let done: ArchiveDone | null = null;
+    while (edits.length > 0) {
+      this.#editing = key;
+      const batch = edits;
+      try {
+        done = await this.#run('edit', o.target, place, '', null, o.archive, (a) => ({
+          kind: 'edit',
+          root: o.archive.root.id,
+          path: o.archive.path,
+          edits: batch,
+          clash: a ? 'replace' : 'ask',
+        }));
+      } finally {
+        this.#editing = null;
+      }
+      edits = done ? this.#waiting : [];
+      this.#waiting = [];
+    }
+    return done;
+  }
+
+  /**
+   * Sets or changes the password of a zip or a 7z (`password`, typed twice in Monolith's own dialog),
+   * or removes it (null). The archive's password is asked for first where the core holds none.
+   */
+  async password(o: {
+    archive: Archive;
+    password: string | null;
+    /** A 7z's names too. */
+    names: boolean;
+    /** Whether the archive has one now (a change) or not (it is set). */
+    had: boolean;
+    target: string;
+  }): Promise<ArchiveDone | null> {
+    const place: Place = { kind: 'archive', key: archiveKey(o.archive.root, o.archive.path) };
+    const what: What = o.password === null ? 'unlock' : o.had ? 'relock' : 'lock';
+    const done = await this.#run(what, o.target, place, '', null, o.archive, () => ({
+      kind: 'password',
+      root: o.archive.root.id,
+      path: o.archive.path,
+      password: o.password,
+      names: o.names,
+    }));
+    // The core keeps the new one for the archive: it forgets it when the archive's tab closes.
+    if (done && o.password !== null) archiveLocks.kept(o.archive.root, o.archive.path);
     return done;
   }
 

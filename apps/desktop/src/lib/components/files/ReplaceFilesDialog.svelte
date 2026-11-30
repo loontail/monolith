@@ -25,14 +25,28 @@
     /** Where nothing is replaced, what it asks instead, and its answer. */
     title?: string;
     confirm?: string;
+    /** Nothing would be done: the answer is off and the question only says why. */
+    blocked?: boolean;
     /** More of the question under the names (a choice, a line about the archive). */
     children?: Snippet;
     onreplace: () => void;
     oncancel: () => void;
   }
 
-  let { open, names, count, where, note, kept, title, confirm, children, onreplace, oncancel }: Props =
-    $props();
+  let {
+    open,
+    names,
+    count,
+    where,
+    note,
+    kept,
+    title,
+    confirm,
+    blocked = false,
+    children,
+    onreplace,
+    oncancel,
+  }: Props = $props();
   const t = i18n.t;
 
   let heading = $derived(
@@ -71,7 +85,7 @@
   {@render children?.()}
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
-    <Button variant="primary" onclick={onreplace} data-clash-confirm>
+    <Button variant="primary" disabled={blocked} onclick={onreplace} data-clash-confirm>
       {confirm ?? t('files.replace')}
     </Button>
   {/snippet}

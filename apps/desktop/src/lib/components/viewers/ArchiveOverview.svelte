@@ -122,7 +122,7 @@
                       packed: formatBytes(w.packed),
                     })}
                   {:else if w.kind === 'encrypted'}
-                    {listing.format === 'sevenZ'
+                    {listing.format === 'sevenZ' || listing.format === 'zip'
                       ? t('preview.archive.warn.locked')
                       : t('preview.archive.warn.encrypted')}
                   {:else}

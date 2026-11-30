@@ -875,6 +875,13 @@ export const commands = {
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
 	/**
+	 *  After a drop in the Files tree merged folders: removes those of `folders` it emptied, deepest
+	 *  first, each one of the dropped `moved` paths or below one, never a root or a link, and only
+	 *  while empty (one that holds anything stays). Not to the Recycle Bin: an empty folder holds
+	 *  nothing to bring back. How many went.
+	 */
+	fsRemoveEmptied: (root: RootId, moved: string[], folders: string[], options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("fs_remove_emptied", { root, moved, folders }, options)),
+	/**
 	 *  Saves an unsaved new file: the system's save dialog, modal to the
 	 *  window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
 	 *  before it replaces a file. The place must lie in a writable folder of the project
@@ -973,11 +980,27 @@ export const commands = {
 	/**
 	 *  Compresses files and folders of one folder into a new archive beside them (the next free
 	 *  name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
-	 *  protected files and links stay out.
+	 *  protected files and links stay out. With `lock` (a zip or a 7z; a tar takes none:
+	 *  `unsupported`) its files are encrypted with the password the user typed.
 	 */
-	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
+	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, lock: NewLock | null, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, lock, events }, options)),
 	/**
-	 *  The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES):
+	 *  Sets, changes or removes the password of the zip or 7z `path` (null: removed), typed twice in
+	 *  Monolith's own dialog: the archive is written again with every entry packed again under it
+	 *  (the password kept for it opens the old entries; `encrypted` when none is). The new password is
+	 *  kept in the core's memory for the archive until its tab closes, never written or logged.
+	 */
+	archivePassword: (root: RootId, path: string, password: string | null, names: boolean, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_password", { root, path, password, names, events }, options)),
+	/**
+	 *  Changes inside the archive `path`, the user's own (a drag in its tree, Rename, Delete, New
+	 *  Folder), written in one rewrite. With `clash` = `ask`, a move onto files of the same name brings
+	 *  the plan back (with the archive's size when it is written again whole) and nothing is written;
+	 *  with `replace` those files leave the archive. Folders merge.
+	 */
+	archiveEdit: (root: RootId, path: string, edits: ArchiveEdit[], clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_edit", { root, path, edits, clash, events }, options)),
+	/**
+	 *  The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES, a
+	 *  zip's ZipCrypto or WinZip AES):
 	 *  checked against the archive, and when right kept in memory for it until `archive_lock` (its
 	 *  tab closed). Never written, never logged. False for a wrong one; `unsupported` for an archive
 	 *  whose passwords are not read here.
@@ -1692,6 +1715,21 @@ export type ArchiveDone = {
 	complete: boolean,
 };
 
+/**
+ *  One change inside an archive, the user's own (a drag in its tree, Rename, Delete, New Folder).
+ *  Paths are as the listing shows them, a folder's without its `/`; "" is the archive's top.
+ */
+export type ArchiveEdit = 
+/**
+ *  Entries and folders into the folder `into`. A folder merges with one of its name there;
+ *  a file takes the place of one of its name (after a yes).
+ */
+{ kind: "move"; paths: string[]; into: string } | 
+/**  An entry or a folder gets the name `name` in its folder. */
+{ kind: "rename"; path: string; name: string } | 
+/**  Entries and folders (with all they hold) leave the archive. */
+{ kind: "delete"; paths: string[] } | { kind: "newFolder"; path: string };
+
 export type ArchiveEntry = ArchiveEntry_Serialize | ArchiveEntry_Deserialize;
 
 export type ArchiveEntry_Deserialize = {
@@ -1766,6 +1804,10 @@ export type ArchiveListing_Deserialize = {
 	notes: PreviewNote[],
 	/**  Whether files can be added to it. */
 	write: ArchiveWrite,
+	/**  A password protects it: some of its entries (a zip's, a 7z's), or a 7z's header. */
+	encrypted: boolean,
+	/**  Its names need the password too (a 7z's encrypted header). */
+	namesEncrypted: boolean,
 };
 
 export type ArchiveListing_Serialize = {
@@ -1779,6 +1821,10 @@ export type ArchiveListing_Serialize = {
 	notes: PreviewNote[],
 	/**  Whether files can be added to it. */
 	write: ArchiveWrite,
+	/**  A password protects it: some of its entries (a zip's, a 7z's), or a 7z's header. */
+	encrypted: boolean,
+	/**  Its names need the password too (a 7z's encrypted header). */
+	namesEncrypted: boolean,
 };
 
 /**  What an operation would do, before anything is written: what the user is asked about. */
@@ -6523,6 +6569,16 @@ export type Need = {
 	program: string,
 	min: string,
 	page: string,
+};
+
+/**
+ *  A password the user typed (twice) in Monolith's own dialog for a new archive: its files are
+ *  encrypted with it (AES-256), a 7z's names too with `names`. It goes into the core's memory for
+ *  the call only, never written or logged.
+ */
+export type NewLock = {
+	password: string,
+	names: boolean,
 };
 
 /**  A new repository on a host of the repository's profile, added here as a remote. */

@@ -2,10 +2,14 @@
 // database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
 // extension, and a database of many tables (`billing`). A 7z named `vault` has an encrypted header
-// and `sealed` encrypted entries; any password but `wrong` opens them. Placeholders only; nothing
-// here reads a file, and no process starts.
+// and `sealed` encrypted entries, a zip named `secret` encrypted entries; any password but `wrong`
+// opens them. Changes inside an archive (moves, renames, deletes, new folders) and its password set,
+// changed or removed live on in memory for the run. Placeholders only; nothing here reads a file,
+// and no process starts.
 
 import type {
+  ArchiveEdit,
+  ArchiveEntry,
   ArchiveListing,
   DataPage,
   DataTables,
@@ -230,13 +234,15 @@ const entry = (index: number, path: string, size: number, extra: object = {}) =>
 
 const ARCHIVE: ArchiveListing = {
   format: 'zip',
-  total: 14,
+  total: 16,
   unpacked: 4_295_015_000,
   notes: [
     { code: 'unsafePaths', count: 1 },
     { code: 'highRatio', count: 1 },
   ],
   write: 'inPlace',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'README.md', 1280, { packed: 610 }),
     entry(1, 'src/main.rs', 5230, { packed: 1940 }),
@@ -252,6 +258,8 @@ const ARCHIVE: ArchiveListing = {
     entry(11, 'latest', 12, { link: 'src/main.rs', previewable: false }),
     entry(12, '../../evil.dll', 40_960, { unsafePath: true }),
     entry(13, 'docs/report.xlsx', 18_000),
+    entry(14, 'docs/README.md', 640, { packed: 330 }),
+    entry(15, 'assets/data', 120, { packed: 90 }),
   ],
 } as ArchiveListing;
 
@@ -262,6 +270,8 @@ const PACKAGE: ArchiveListing = {
   unpacked: 41_200_000,
   notes: [],
   write: 'signed',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'AndroidManifest.xml', 4100),
     entry(1, 'classes.dex', 8_200_000),
@@ -279,6 +289,8 @@ const SEVEN: ArchiveListing = {
   unpacked: 3_412_000,
   notes: [],
   write: 'inPlace',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'backup', 0, { isDir: true, packed: 0, previewable: false }),
     entry(1, 'backup/notes.md', 1280, { packed: 300 }),
@@ -290,35 +302,171 @@ const SEVEN: ArchiveListing = {
   ],
 } as ArchiveListing;
 
-/** Encrypted 7z mocks the user gave the password of, by path. */
+/** Encrypted mocks the user gave the password of, by path. */
 const unlocked = new Set<string>();
+/** Archives whose password the mocks set (`header`: its names too), or removed (null), by path. */
+const relocked = new Map<string, 'header' | 'entries' | null>();
+/** The entries of archives changed inside, by path. */
+const edited = new Map<string, ArchiveEntry[]>();
 
-/** An encrypted 7z mock: its header too (`vault`), or its entries only (`sealed`). */
-const lockOf = (path: string): 'header' | 'entries' | null =>
-  extensionOf(path) !== '7z'
-    ? null
-    : path.includes('vault')
-      ? 'header'
-      : path.includes('sealed')
-        ? 'entries'
-        : null;
+/** An encrypted mock: its header too (a 7z `vault`), or its entries (a 7z `sealed`, a zip `secret`). */
+const lockOf = (path: string): 'header' | 'entries' | null => {
+  const changed = relocked.get(path);
+  if (changed !== undefined) return changed;
+  const ext = extensionOf(path);
+  if (ext === 'zip') return path.includes('secret') ? 'entries' : null;
+  if (ext !== '7z') return null;
+  return path.includes('vault') ? 'header' : path.includes('sealed') ? 'entries' : null;
+};
 
 /** The listing the mocks answer for an archive, by its name. */
 export function mockArchive(path: string): ArchiveListing {
   const ext = extensionOf(path);
-  if (ext === '7z') {
-    if (!lockOf(path)) return SEVEN;
-    const open = unlocked.has(path);
-    return {
-      ...SEVEN,
-      entries: SEVEN.entries.map((e) => (e.isDir ? e : { ...e, encrypted: true, previewable: open })),
-    };
-  }
-  return ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
+  const base = ext === '7z' ? SEVEN : ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
+  const entries = edited.get(path) ?? base.entries;
+  const lock = lockOf(path);
+  if (!lock) return { ...base, entries, encrypted: false, namesEncrypted: false };
+  const open = unlocked.has(path);
+  return {
+    ...base,
+    encrypted: true,
+    namesEncrypted: lock === 'header',
+    entries: entries.map((e) => (e.isDir ? e : { ...e, encrypted: true, previewable: open })),
+  };
 }
 
 /** The archive needs its password (an encrypted header, or entries to read). */
 export const mockLocked = (path: string): boolean => !!lockOf(path) && !unlocked.has(path);
+
+/** A password set or changed (`names`: a 7z's names too), or removed (null); the new one is kept. */
+export function mockRelock(path: string, lock: { names: boolean } | null): void {
+  relocked.set(path, lock ? (lock.names && extensionOf(path) === '7z' ? 'header' : 'entries') : null);
+  if (lock) unlocked.add(path);
+  else unlocked.delete(path);
+}
+
+/** What an archive mock is now, to bring it back (Undo of a change or of its password). */
+export function mockSnapshot(path: string): () => void {
+  const entries = edited.get(path);
+  const lock = relocked.get(path);
+  const open = unlocked.has(path);
+  return () => {
+    if (entries) edited.set(path, entries);
+    else edited.delete(path);
+    if (lock === undefined) relocked.delete(path);
+    else relocked.set(path, lock);
+    if (open) unlocked.add(path);
+    else unlocked.delete(path);
+  };
+}
+
+const cleanPath = (p: string) => p.replace(/\/+$/u, '');
+const parentPathOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const nameOfPath = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+const joinPaths = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+
+/**
+ * Changes inside an archive, as the core plans them: a move onto files of the same name brings them
+ * back (unless `replace`), a folder merges, a taken name of a rename or a new folder is `exists`.
+ */
+export function mockEdit(
+  path: string,
+  edits: readonly ArchiveEdit[],
+  replace: boolean,
+  commit = true,
+):
+  | { clashes: string[]; kept: string[]; changed: number }
+  | { changed: number; replaced: number }
+  | { code: string } {
+  // The entries as they are stored, before a password's marks.
+  const ext = extensionOf(path);
+  const stored =
+    edited.get(path) ?? (ext === '7z' ? SEVEN : ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE).entries;
+  const all = stored.map((e) => ({ ...e }));
+  const isFile = (p: string) => all.some((e) => !e.isDir && cleanPath(e.path) === p);
+  const isDir = (p: string) =>
+    p === '' ||
+    all.some((e) => (e.isDir && cleanPath(e.path) === p) || cleanPath(e.path).startsWith(`${p}/`));
+  const clashes: string[] = [];
+  /** A file and a folder of one name are never merged: what would meet the other kind stays. */
+  const stayed: string[] = [];
+  let changed = 0;
+  const shift = (from: string, to: string) => {
+    for (const e of all) {
+      const p = cleanPath(e.path);
+      if (p !== from && !p.startsWith(`${from}/`)) continue;
+      e.path = to + p.slice(from.length) + (e.isDir && e.path.endsWith('/') ? '/' : '');
+      changed += 1;
+    }
+  };
+  for (const edit of edits) {
+    if (edit.kind === 'delete') {
+      for (const p of edit.paths) {
+        const before = all.length;
+        for (let i = all.length - 1; i >= 0; i--) {
+          const q = cleanPath(all[i]?.path ?? '');
+          if (q === p || q.startsWith(`${p}/`)) all.splice(i, 1);
+        }
+        changed += before - all.length;
+      }
+    } else if (edit.kind === 'newFolder') {
+      if (isFile(edit.path) || isDir(edit.path)) return { code: 'exists' };
+      const like = all[0] ?? ARCHIVE.entries[0];
+      all.push({
+        ...like,
+        index: all.length,
+        path: edit.path,
+        isDir: true,
+        size: 0,
+        packed: 0,
+      } as ArchiveEntry);
+    } else if (edit.kind === 'rename') {
+      const to = joinPaths(parentPathOf(edit.path), edit.name);
+      if (isFile(to) || isDir(to)) return { code: 'exists' };
+      shift(edit.path, to);
+    } else {
+      const moves = edit.paths.filter((p) => {
+        const to = joinPaths(edit.into, nameOfPath(p));
+        const stays = isFile(p) ? isDir(to) : isFile(to);
+        if (stays) stayed.push(p);
+        return !stays;
+      });
+      for (const p of moves) {
+        const to = joinPaths(edit.into, nameOfPath(p));
+        if (isFile(p) && isFile(to)) clashes.push(to);
+        for (const e of all) {
+          const q = cleanPath(e.path);
+          const there = joinPaths(to, q.slice(p.length + 1));
+          if (!e.isDir && q.startsWith(`${p}/`) && isFile(there)) clashes.push(there);
+        }
+      }
+      if ((clashes.length > 0 || stayed.length > 0) && !replace) continue;
+      for (const c of clashes) {
+        const at = all.findIndex((e) => !e.isDir && cleanPath(e.path) === c);
+        if (at >= 0) all.splice(at, 1);
+      }
+      for (const p of moves) shift(p, joinPaths(edit.into, nameOfPath(p)));
+    }
+  }
+  if ((clashes.length > 0 || stayed.length > 0) && !replace) {
+    const moved = edits.flatMap((e) => (e.kind === 'move' ? e.paths : [])).length - stayed.length;
+    return { clashes, kept: stayed, changed: Math.max(0, moved) };
+  }
+  // A folder twice after a merge stays once; the places are the listing's order again.
+  const seen = new Set<string>();
+  const kept = all.filter((e) => {
+    const k = `${e.isDir ? 'd' : 'f'}${cleanPath(e.path)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (!commit) return { changed, replaced: clashes.length };
+  edited.set(
+    path,
+    kept.map((e, index) => ({ ...e, index })),
+  );
+  return { changed, replaced: clashes.length };
+}
 
 const README = `# source
 
@@ -667,7 +815,7 @@ export const PREVIEW_DOCS: Mocked = {
   previewTree: async () => okData(JSON.stringify(TREE)) as never,
   previewRelease: async () => okData(null) as never,
   archiveUnlock: async (_root, path, password) => {
-    if (!lockOf(path)) return fail('unsupported');
+    if (!lockOf(path) && !['zip', '7z'].includes(extensionOf(path))) return fail('unsupported');
     if (password === 'wrong') return okData(false) as never;
     unlocked.add(path);
     return okData(true) as never;

@@ -6,7 +6,7 @@
 //! | module | what |
 //! |---|---|
 //! | [`names`] | [`safe_relative`] (what a stored name may become on disk), [`unique_name`] (`a (1).zip`) |
-//! | [`write`] | zip, tar, tar.gz, tar.zst and 7z writers; copying an archive's entries into a new one |
+//! | [`write`] | zip, tar, tar.gz, tar.zst and 7z writers; copying an archive's entries into a new one, under new names, or unpacked and packed again under a new password ([`Lock`]) |
 //!
 //! Every input is hostile: an old archive's entries are copied without being unpacked (zip, a 7z's
 //! blocks) or byte for byte with their headers (tar), under an entry cap; nothing is allocated
@@ -17,7 +17,7 @@ mod seven;
 pub mod write;
 
 pub use names::{safe_relative, unique_name};
-pub use write::{Kind, Sink, write};
+pub use write::{Keep, Kind, Lock, Old, Sink, write};
 
 /// Why writing an archive failed.
 #[derive(Debug)]

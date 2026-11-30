@@ -200,6 +200,28 @@ export const scenes = {
     await row(page, 'crates/runtime.zip').waitFor({ timeout: 5000 });
     await pause(page, 500);
   }),
+  // Compress with a password: a zip or a 7z (its names hidden too), the password typed twice.
+  'files-compress-locked': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="locked"]').click();
+    const dialog = page.locator('[data-new-password]');
+    await dialog.waitFor({ timeout: 5000 });
+    await dialog.getByText('runtime.7z').click();
+    await page.locator('[data-new-password-field]').fill('correct horse');
+    await page.locator('[data-new-password-again]').fill('correct horse');
+    await page.locator('[data-new-password-names]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'files-compressed-locked': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="locked"]').click();
+    await page.locator('[data-new-password-field]').fill('correct horse');
+    await page.locator('[data-new-password-again]').fill('correct horse');
+    await page.locator('[data-new-password] button[type="submit"]').click();
+    await page.locator(`${PANEL} [data-archive-card="done"]`).waitFor({ timeout: 10_000 });
+    await row(page, 'crates/runtime.zip').waitFor({ timeout: 5000 });
+    await pause(page, 500);
+  }),
   'files-compressing': mock(`${SCREEN},archive-slow`, async (page) => {
     await compressMenu(page);
     await page.locator('[data-compress="tarGz"]').click();
