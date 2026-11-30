@@ -32,7 +32,7 @@ import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 import type { FindValue } from './editor/find';
 import type { EolKind } from './eol';
 import { DEFAULT_INDENT, type Indentation } from './indent';
-import type { ViewerFact } from './fileFacts';
+import type { ViewerFact, ViewerHead } from './fileFacts';
 import type { OutlineItem } from './outline';
 import { pickedRoot } from './roots';
 
@@ -128,6 +128,8 @@ export class FileDoc implements AutosaveTarget {
   touched = $state(0);
   /** What the preview's viewer knows of the file, for the popover. */
   facts = $state.raw<readonly ViewerFact[]>([]);
+  /** What the preview's viewer puts in the tab's header. */
+  head = $state.raw<ViewerHead | null>(null);
   /** Unsaved edits. */
   isDirty = $state(false);
   saving = $state(false);

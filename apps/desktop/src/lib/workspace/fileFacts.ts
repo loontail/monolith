@@ -16,6 +16,23 @@ export interface ViewerFact {
   value: string;
 }
 
+/**
+ * What a preview's viewer puts in its tab's header: quiet words after the folders (an archive's
+ * format, files and sizes), a badge ("Read-only"), and one button with a menu of more ways.
+ */
+export interface ViewerHead {
+  text: string;
+  badge: string | null;
+  action: {
+    label: string;
+    busy: boolean;
+    onclick: () => void;
+    /** The menu beside it: its name, and its items. */
+    moreLabel: string;
+    more: readonly { label: string; onclick: () => void }[];
+  } | null;
+}
+
 /** The folder a file is in, as its header names it: relative to its root. */
 export function folderOf(target: TabTarget, root: Pick<RootInfo, 'kind' | 'name'> | null): string {
   // A picked file is its own root: the whole folder.

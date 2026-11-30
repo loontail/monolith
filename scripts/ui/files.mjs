@@ -136,6 +136,15 @@ const caretOn = async (page, line, word) => {
   await pause(page, 200);
 };
 
+/** The tree's menu on crates/runtime, at Compress. */
+const compressMenu = async (page) => {
+  await unfold(page, ['crates', 'crates/runtime']);
+  await row(page, 'crates/runtime').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Compress' }).hover();
+  await page.locator('[data-compress="zip"]').waitFor({ timeout: 5000 });
+  await pause(page, 500);
+};
+
 /** The tree as the pictures `files` and `term` draw it: those folders open, nothing selected. */
 const drawn = async (page) => {
   await unfold(page);
@@ -168,6 +177,24 @@ export const scenes = {
     await row(page, 'README.md').click();
     await row(page, 'README.md').press('Delete');
     await pause(page, 500);
+  }),
+  // Compress: the formats with the names the new archives get; then the new one selected, with its
+  // card (Open), or the card while it is written.
+  'files-compress': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+  }),
+  'files-compressed': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="zip"]').click();
+    await page.locator(`${PANEL} [data-archive-card="done"]`).waitFor({ timeout: 10_000 });
+    await row(page, 'crates/runtime.zip').waitFor({ timeout: 5000 });
+    await pause(page, 500);
+  }),
+  'files-compressing': mock(`${SCREEN},archive-slow`, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="tarGz"]').click();
+    await page.locator(`${PANEL} [data-archive-card="running"]`).waitFor({ timeout: 10_000 });
+    await pause(page, 3200);
   }),
   'files-empty': mock(`${SCREEN},files-empty`, (page) => pause(page, 900)),
   'files-failed': mock(`${SCREEN},files-fail`, (page) => pause(page, 900)),

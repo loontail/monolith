@@ -14,8 +14,14 @@
 //
 // Guarded files written only with the user's own save, the save of an unsaved new file (the
 // suggested name in the project's folder, as if the dialog took it), and drafts in memory.
+//
+// Archive operations on the same tree: extracting the mock archive's entries (taken names and
+// entries that unpack to far more than they take up are asked about), adding, compressing, Stop and
+// Undo, with progress events a few at a time.
 
 import type {
+  ArchiveDone,
+  ArchiveEvent,
   Draft,
   DraftPut,
   FileAccess,
@@ -32,9 +38,9 @@ import type {
   WsScope,
 } from '$lib/ipc/bindings';
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
-import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
+import { type ArchiveJob, type ArchiveOutcome, openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
-import { PREVIEW_DOCS } from './previewDocs';
+import { mockArchive, PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
@@ -465,8 +471,276 @@ function finder(world: MockWorld, root: string): ReturnType<typeof mockFind> {
   return f;
 }
 
+// ---- Archive operations ----
+
+/** Stop flags and what Undo takes away, by operation. */
+const archiveStops = new Map<number, boolean>();
+const archiveMade = new Map<number, { root: string; paths: string[] }>();
+let nextArchiveOp = 1;
+
+const parentPath = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+
+/** `name`, or the next free `name (n).ext` in a folder of the tree. */
+function freeName(tree: Record<string, string | null>, dir: string, name: string): string {
+  if (!(joinPath(dir, name) in tree)) return name;
+  const m = /^(.*?)((?:\.tar)?\.[^.]+)?$/u.exec(name);
+  const stem = m?.[1] ?? name;
+  const ext = m?.[2] ?? '';
+  for (let n = 1; ; n++) if (!(joinPath(dir, `${stem} (${n})${ext}`) in tree)) return `${stem} (${n})${ext}`;
+}
+
+/** Writes `path` with its folders, as the core's write does. */
+function put(root: string, path: string, text: string): void {
+  const tree = treeOf(root);
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const dir = parts.slice(0, i).join('/');
+    if (!(dir in tree)) {
+      tree[dir] = null;
+      changed(root, dir, 'created');
+    }
+  }
+  const created = !(path in tree);
+  tree[path] = text;
+  versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+  changed(root, path, created ? 'created' : 'changed');
+}
+
+/** Progress in steps, a few hundred milliseconds each; false when stopped. */
+async function steps(
+  world: MockWorld,
+  op: number,
+  names: string[],
+  on: (e: ArchiveEvent) => void,
+  bytes: number,
+) {
+  const total = names.length;
+  const n = Math.max(3, Math.min(total, 8));
+  const wait = world.flags.has('archive-slow') ? 1500 : 160;
+  for (let i = 0; i <= n; i++) {
+    if (archiveStops.get(op)) return false;
+    const done = Math.round((total * i) / n);
+    on({
+      kind: 'progress',
+      done,
+      total,
+      bytes: Math.round((bytes * i) / n),
+      totalBytes: bytes,
+      name: names[Math.max(0, done - 1)] ?? '',
+    });
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  return !archiveStops.get(op);
+}
+
+const ok = (done: Omit<ArchiveDone, 'skipped' | 'skippedCount'> & Partial<ArchiveDone>): ArchiveOutcome => ({
+  ok: true,
+  run: { kind: 'done', done: { skipped: [], skippedCount: 0, ...done } },
+});
+
+async function runArchiveMock(
+  world: MockWorld,
+  job: ArchiveJob,
+  on: (e: ArchiveEvent) => void,
+): Promise<ArchiveOutcome> {
+  const op = nextArchiveOp++;
+  archiveStops.set(op, false);
+  on({ kind: 'started', op });
+  if (world.flags.has('archive-fails')) return { ok: false, code: 'inUse' };
+  if (job.kind === 'create') {
+    const tree = treeOf(job.root);
+    const first = job.paths[0] ?? '';
+    const dir = parentPath(first);
+    const own = first.slice(first.lastIndexOf('/') + 1);
+    const isDir = tree[first] === null;
+    const stem =
+      job.paths.length > 1
+        ? dir.slice(dir.lastIndexOf('/') + 1) || 'project'
+        : !isDir && own.lastIndexOf('.') > 0
+          ? own.slice(0, own.lastIndexOf('.'))
+          : own;
+    const ext = { zip: 'zip', tarGz: 'tar.gz', tarZst: 'tar.zst' }[job.format];
+    const inside = Object.keys(tree).filter(
+      (p) => job.paths.some((s) => p === s || p.startsWith(`${s}/`)) && tree[p] !== null,
+    );
+    const bytes = inside.reduce((n, p) => n + (tree[p]?.length ?? 0), 0);
+    if (!(await steps(world, op, inside, on, bytes))) return { ok: false, code: 'stopped' };
+    const path = joinPath(dir, freeName(tree, dir, `${stem}.${ext}`));
+    put(job.root, path, 'PK mock archive'.padEnd(Math.max(16, Math.round(bytes / 3)), ' '));
+    archiveMade.set(op, { root: job.root, paths: [path] });
+    return ok({
+      op,
+      files: inside.length,
+      replaced: 0,
+      renamed: 0,
+      top: [path],
+      bytes,
+      undo: 'full',
+      complete: true,
+    });
+  }
+  if (job.kind === 'add') {
+    const listing = mockArchive(job.path);
+    if (listing.write !== 'inPlace' && listing.write !== 'rewrite') return { ok: false, code: 'unsupported' };
+    const held = new Set(listing.entries.map((e) => e.path));
+    const names = job.sources.map((s) => joinPath(job.into, s.slice(s.lastIndexOf('/') + 1)));
+    const taken = names.filter((n) => held.has(n));
+    if (job.clash === 'ask' && taken.length > 0)
+      return {
+        ok: true,
+        run: {
+          kind: 'ask',
+          plan: {
+            files: names.length,
+            bytes: 0,
+            clashes: taken,
+            clashCount: taken.length,
+            large: [],
+            rewrite: listing.write === 'rewrite' ? 124_000_000 : null,
+          },
+        },
+      };
+    if (!(await steps(world, op, names, on, 0))) return { ok: false, code: 'stopped' };
+    return ok({
+      op,
+      files: job.clash === 'skip' ? names.length - taken.length : names.length,
+      replaced: job.clash === 'replace' ? taken.length : 0,
+      renamed: job.clash === 'keepBoth' ? taken.length : 0,
+      top: [job.path],
+      bytes: 0,
+      undo: 'full',
+      complete: true,
+    });
+  }
+  // Extract.
+  const { spec } = job;
+  const tree = treeOf(spec.to);
+  const listing = mockArchive(spec.path);
+  let into = spec.into;
+  if (spec.fresh && into)
+    into = joinPath(
+      parentPath(into),
+      freeName(tree, parentPath(into), into.slice(into.lastIndexOf('/') + 1)),
+    );
+  const wanted = spec.entries.length ? new Set(spec.entries) : null;
+  const skipped: ArchiveDone['skipped'] = [];
+  const targets: { rel: string; path: string; size: number }[] = [];
+  const large: string[] = [];
+  for (const e of listing.entries) {
+    if (wanted && !wanted.has(e.index)) continue;
+    if (e.isDir) continue;
+    if (e.unsafePath) skipped.push({ path: e.path, why: 'unsafePath' });
+    else if (e.encrypted) skipped.push({ path: e.path, why: 'encrypted' });
+    else if (e.link !== null && e.link !== undefined) skipped.push({ path: e.path, why: 'link' });
+    else if (e.packed > 0 && e.size > 10 << 20 && e.size / e.packed > 200) {
+      large.push(e.path);
+      if (!spec.large) skipped.push({ path: e.path, why: 'large' });
+      else targets.push({ rel: '', path: e.path, size: e.size });
+    } else targets.push({ rel: '', path: e.path, size: e.size });
+  }
+  for (const t of targets) {
+    const rest =
+      spec.strip && t.path.startsWith(`${spec.strip}/`) ? t.path.slice(spec.strip.length + 1) : t.path;
+    t.rel = joinPath(into, rest);
+  }
+  const taken = targets.filter((t) => typeof tree[t.rel] === 'string');
+  if (spec.clash === 'ask' && (taken.length > 0 || (large.length > 0 && !spec.large)))
+    return {
+      ok: true,
+      run: {
+        kind: 'ask',
+        plan: {
+          files: targets.length,
+          bytes: targets.reduce((n, t) => n + t.size, 0),
+          clashes: taken.map((t) => t.rel),
+          clashCount: taken.length,
+          large,
+          rewrite: null,
+        },
+      },
+    };
+  const bytes = targets.reduce((n, t) => n + Math.min(t.size, 1 << 20), 0);
+  if (
+    !(await steps(
+      world,
+      op,
+      targets.map((t) => (into && t.rel.startsWith(`${into}/`) ? t.rel.slice(into.length + 1) : t.rel)),
+      on,
+      bytes,
+    ))
+  )
+    return { ok: false, code: 'stopped' };
+  const made: string[] = [];
+  let renamed = 0;
+  let files = 0;
+  for (const t of targets) {
+    let rel = t.rel;
+    if (typeof tree[rel] === 'string') {
+      if (spec.clash === 'skip') {
+        skipped.push({ path: rel, why: 'taken' });
+        continue;
+      }
+      if (spec.clash === 'keepBoth') {
+        rel = joinPath(parentPath(rel), freeName(tree, parentPath(rel), rel.slice(rel.lastIndexOf('/') + 1)));
+        renamed += 1;
+      }
+    } else made.push(rel);
+    put(spec.to, rel, `// ${t.path}, extracted from the archive\n`);
+    files += 1;
+  }
+  archiveMade.set(op, { root: spec.to, paths: made });
+  const top = [
+    ...new Set(
+      targets.map((t) =>
+        joinPath(
+          into,
+          (spec.strip && t.path.startsWith(`${spec.strip}/`)
+            ? t.path.slice(spec.strip.length + 1)
+            : t.path
+          ).split('/')[0] ?? '',
+        ),
+      ),
+    ),
+  ];
+  return ok({
+    op,
+    files,
+    replaced: spec.clash === 'replace' ? taken.length : 0,
+    renamed,
+    skipped,
+    skippedCount: skipped.length,
+    top,
+    bytes,
+    undo: 'full',
+    complete: true,
+  });
+}
+
 function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
   return {
+    runArchive: (job: ArchiveJob, on: (e: ArchiveEvent) => void) => runArchiveMock(world, job, on),
+    archiveStop: async (op: number) => {
+      archiveStops.set(op, true);
+      return okData(null) as never;
+    },
+    archiveUndo: async (op: number) => {
+      const made = archiveMade.get(op);
+      if (!made) return fail('notFound');
+      archiveMade.delete(op);
+      const tree = treeOf(made.root);
+      for (const p of made.paths) {
+        Reflect.deleteProperty(tree, p);
+        changed(made.root, p, 'removed');
+      }
+      return okData({ removed: made.paths.length, restored: 0, kept: 0 }) as never;
+    },
+    archivePickFolder: async (near: string) => {
+      if (world.flags.has('archive-pick-cancel')) return okData(null) as never;
+      const project = near.replace(/^root-/u, '');
+      const root = rootOf(world, project);
+      return root ? (okData({ root, path: 'docs' }) as never) : fail('outside');
+    },
     wsQuickOpen: async (root: string, query: string, limit: number, dirs: boolean) =>
       okData({
         items: quickMatches(root, query, limit, dirs),
@@ -749,6 +1023,9 @@ export const workspace: MockArea = {
     'find-large': 'find in files skips the .log files as too large',
     'find-many': 'the reference project has a trace of 25,000 lines that match "resize"',
     'find-perf': 'find in files streams 20,000 lines in 2,000 files, as the core does on 200,000 files',
+    'archive-slow': 'archive operations take about ten seconds (their card shows how far they are)',
+    'archive-fails': 'archive operations fail (another program holds a file)',
+    'archive-pick-cancel': 'the folder dialog of Extract to… is cancelled',
   },
   // Each load is a fresh start: no draft of another world comes back.
   init: () => {

@@ -9,10 +9,19 @@
 // Quick open over the root's file index, find in files streamed over a channel
 // (`searchRoot`, with the unsaved text of open editors), its cancel, and replace on the user's
 // click with its undo, in files or in a text the editor holds.
+//
+// Archives on the user's action: extract, add and compress with their progress over a channel
+// (`runArchive`), Stop, Undo, and the folder dialog of Extract to….
 
 import { Channel } from '@tauri-apps/api/core';
 import {
+  type ArchiveDone,
+  type ArchiveEvent,
+  type ArchiveRun_Serialize,
+  type Clash,
   commands,
+  type CreateFormat,
+  type ExtractSpec,
   type FileAccess,
   type FileVersion,
   type FsChangeBatch,
@@ -79,7 +88,16 @@ export type WorkspaceApi = Pick<
   | 'officeStatus'
   | 'officeConvert'
   | 'officeDiscard'
+  // Archive operations: Stop, Undo, and the folder dialog of Extract to….
+  | 'archiveStop'
+  | 'archiveUndo'
+  | 'archivePickFolder'
 > & {
+  /**
+   * An archive operation with its progress: `onEvent` hears `started` (the id Stop takes) and
+   * the progress. The result, or the error's code.
+   */
+  runArchive(job: ArchiveJob, onEvent: (event: ArchiveEvent) => void): Promise<ArchiveOutcome>;
   /** `ws_watch` with its channel: `onBatch` hears the root's changes; the watch id, or null. */
   watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null>;
   /**
@@ -94,6 +112,32 @@ export type WorkspaceApi = Pick<
     onEvent: (event: SearchEvent_Serialize) => void,
   ): Promise<{ id: number } | { error: string; reason: string }>;
 };
+
+/** What an archive operation does. */
+export type ArchiveJob =
+  | { kind: 'extract'; spec: ExtractSpec }
+  | { kind: 'add'; root: RootId; path: string; from: RootId; sources: string[]; into: string; clash: Clash }
+  | { kind: 'create'; root: RootId; paths: string[]; format: CreateFormat };
+
+/** How an archive operation ended: its run (a plan to ask about, or what it did), or an error code. */
+export type ArchiveOutcome = { ok: true; run: ArchiveRun_Serialize } | { ok: false; code: string };
+
+async function runArchive(job: ArchiveJob, onEvent: (event: ArchiveEvent) => void): Promise<ArchiveOutcome> {
+  const channel = new Channel<ArchiveEvent>();
+  channel.onmessage = onEvent;
+  const fail = (e: { code: string | null; kind: string }) => ({ ok: false as const, code: e.code ?? e.kind });
+  if (job.kind === 'create') {
+    const r = await commands.archiveCreate(job.root, job.paths, job.format, channel);
+    return r.status === 'ok'
+      ? { ok: true, run: { kind: 'done', done: r.data as ArchiveDone } }
+      : fail(r.error);
+  }
+  const r =
+    job.kind === 'extract'
+      ? await commands.archiveExtract(job.spec, channel)
+      : await commands.archiveAdd(job.root, job.path, job.from, job.sources, job.into, job.clash, channel);
+  return r.status === 'ok' ? { ok: true, run: r.data } : fail(r.error);
+}
 
 async function watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null> {
   const channel = new Channel<FsChangeBatch>();
@@ -149,7 +193,7 @@ export function openedTextBody(file: OpenedText): ArrayBuffer {
 }
 
 /** The bindings themselves. */
-export const workspaceBindings: WorkspaceApi = { ...commands, watchRoot, searchRoot };
+export const workspaceBindings: WorkspaceApi = { ...commands, watchRoot, searchRoot, runArchive };
 
 let target: WorkspaceApi = workspaceBindings;
 

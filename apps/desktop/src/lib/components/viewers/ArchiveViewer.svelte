@@ -1,67 +1,65 @@
 <script lang="ts">
-  // Archives: the zip family, tar, tar.gz, tar.xz, tar.zst, and single
-  // gz, xz and zst files. Listed only, as a tree in a 220 px column (rows of 28, the keys of the
-  // Files tree); the bar filters it by name. An entry is unpacked into the core's memory under a cap
-  // and shown as text, a picture or bytes; nothing is written, so a path that climbs out of its
-  // folder has nowhere to go and is marked. Entries, the unpacked size and the format go to the file
-  // popover. A new version on disk is listed again with the same folders open.
+  // Archives: the zip family, tar, tar.gz, tar.xz, tar.zst, and single gz, xz and zst files. On the
+  // left the archive's tree as the Files panel draws it (rows of 28, the icons of each type, a
+  // filter on top, the keys of the Files tree), each entry's marks at its end: a lock (a password),
+  // a link's target, "!" for a path that leads out of the folder. On the right the picked entry in
+  // the app's own viewer for its type (ArchiveEntryView), with its path, sizes and date above it;
+  // with nothing picked, the archive's figures, what to look at first and its README.
+  //
+  // The header says the format, the files and the sizes, Read-only for an archive that takes no
+  // files, and Extract all (into a new folder beside the archive) with Extract to… in its menu.
+  // Entries dragged onto a folder of the Files panel are extracted there; files dragged from the
+  // Files panel onto a folder of this tree are added to the archive (zip and tar; a compressed tar
+  // is written again whole). Nothing is extracted or written except by the user's own gesture. A new
+  // version on disk is listed again with the same folders open.
   import { untrack } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
-  import CodeFence from '$lib/components/markdown/CodeFence.svelte';
-  import { EmptyState, Input, LoadingState, TreeRow } from '$lib/components/ui';
-  import { Link2, Lock, Search } from '$lib/components/ui/icons';
+  import { formatDateTime } from '$lib/chat/format';
+  import { CopyButton, EmptyState, IconButton, LoadingState, SearchField, TreeRow } from '$lib/components/ui';
+  import { ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
   import type { ArchiveEntry, ArchiveListing } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
-  import { extensionOf } from '$lib/workspace/preview';
-  import {
-    archiveRows,
-    archiveTree,
-    hexDump,
-    noteKey,
-    pictureBlob,
-    problemKey,
-    unframeEntry,
-    type ArchiveRow,
-    type EntryHeader,
-  } from '$lib/workspace/previewData';
+  import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
+  import { archiveKey, archiveOps, shownAt } from '$lib/workspace/archiveOps.svelte';
+  import { dragPick, formatLabel, writable } from '$lib/workspace/archives';
+  import { filesPanel, trees } from '$lib/workspace/filesPanel.svelte';
+  import { archiveRows, archiveTree, noteKey, type ArchiveRow } from '$lib/workspace/previewData';
+  import ArchiveCard from '../files/ArchiveCard.svelte';
+  import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import ArchiveEntryView from './ArchiveEntryView.svelte';
+  import ArchiveOverview from './ArchiveOverview.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
-  import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat, onfacts } = $derived(props);
+  let { root, target, stat, visible, onfacts, onhead } = $derived(props);
   const t = i18n.t;
   /** The row the side stands in, and what it leaves the view at least. */
   let across = $state(0);
   const VIEW = 320;
   let most = $derived(across > 0 ? across - VIEW : Infinity);
   const ROW = 28;
-  /** Above this a text entry is plain (no colours). */
-  const COLOR_MAX = 200_000;
-
-  type Shown =
-    | { kind: 'loading' }
-    | { kind: 'failed'; code: string | null }
-    | { kind: 'text'; text: string; header: EntryHeader }
-    | { kind: 'image'; url: string; header: EntryHeader }
-    | { kind: 'hex'; text: string; header: EntryHeader };
 
   let listing = $state.raw<ArchiveListing | null>(null);
   let problem = $state<string | null>(null);
   let filter = $state('');
   let open = $state.raw<ReadonlySet<string>>(new Set());
-  let picked = $state<ArchiveEntry | null>(null);
+  let picked = $state.raw<ArchiveEntry | null>(null);
+  /** Rows picked with Ctrl (by their node's id), for a drag of several. */
+  let chosen = $state.raw<ReadonlySet<string>>(new Set());
   let focus = $state(0);
-  let shown = $state.raw<Shown | null>(null);
   let scrollTop = $state(0);
   let height = $state(400);
   let list = $state<HTMLElement | undefined>();
   /** The tree has the keyboard's focus: its row of the keys shows. */
   let keyed = $state(false);
-  let run = 0;
+
+  let name = $derived(target.path.split('/').pop() || target.base);
+  let key = $derived(archiveKey(root, target.path));
+  let place = $derived({ kind: 'archive' as const, key });
 
   $effect(() => {
     const id = root.id;
@@ -80,17 +78,15 @@
         listing = r.data as ArchiveListing;
         // What was picked is shown again from the new version, where it is still there (the same
         // place in the listing first: a path may be there twice).
-        const again = untrack(() => {
+        untrack(() => {
           const was = picked;
           const entries = listing?.entries ?? [];
-          if (!was) return null;
-          return (
-            entries.find((e) => e.index === was.index && e.path === was.path) ??
-            entries.find((e) => e.path === was.path)
-          );
+          picked = was
+            ? (entries.find((e) => e.index === was.index && e.path === was.path) ??
+              entries.find((e) => e.path === was.path) ??
+              null)
+            : null;
         });
-        if (again) void pick(again);
-        else untrack(() => clearPick());
       })
       .catch(() => {
         if (alive) problem = 'other';
@@ -100,20 +96,33 @@
     };
   });
 
-  $effect(() => () => {
-    run += 1;
-    drop();
-  });
-
   let tree = $derived(archiveTree(listing?.entries ?? []));
   let rows = $derived(archiveRows(tree, open, filter));
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
   let to = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + 8));
-  let visible = $derived(rows.slice(from, to));
+  let shownRows = $derived(rows.slice(from, to));
   /** The column shows entries: it is a tree, and has the keys. */
   let entries = $derived(!!listing && rows.length > 0);
   /** A row's element id: its node's id, which is unique where paths are not. */
   const domId = (row: ArchiveRow) => `archive-${encodeURIComponent(row.node.id)}`;
+  let takes = $derived(listing ? writable(listing.write) : false);
+
+  // A place to drop files on, while it takes them.
+  $effect(() => {
+    const k = key;
+    const l = listing;
+    if (!l) return;
+    archiveDrag.zones.set(k, { root, path: target.path, name, write: l.write });
+    return () => {
+      archiveDrag.zones.delete(k);
+    };
+  });
+
+  /** The folder files dragged here would go into ("" for the top). */
+  let dropFolder = $derived.by(() => {
+    const over = archiveDrag.current?.over;
+    return over?.kind === 'archive' && over.key === key ? over.folder : null;
+  });
 
   $effect(() => {
     if (!listing) return onfacts?.([]);
@@ -121,59 +130,119 @@
     onfacts?.([
       { key: 'viewer.fact.entries', value: listing.total.toLocaleString() },
       ...(unpacked > 0 ? [{ key: 'viewer.fact.unpacked' as const, value: formatBytes(unpacked) }] : []),
-      { key: 'viewer.fact.format', value: String(listing.format).toUpperCase() },
+      { key: 'viewer.fact.format', value: formatLabel(listing.format) },
     ]);
   });
 
-  function drop(): void {
-    if (shown?.kind === 'image') URL.revokeObjectURL(shown.url);
+  const filesWords = (n: number) =>
+    n === 1 ? t('preview.archive.filesOne') : t('preview.archive.files', { n });
+  const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+  const join = (dir: string, n: string) => (dir ? `${dir}/${n}` : n);
+  /** The archive's name without its archive extension: the folder Extract all makes. */
+  let stem = $derived(
+    name.replace(
+      /\.(tar\.(gz|xz|zst|bz2)|tgz|txz|tzst|zip|tar|gz|xz|zst|jar|war|whl|nupkg|vsix|apk|crate)$/iu,
+      '',
+    ) || name,
+  );
+  let extracting = $derived(
+    archiveOps.card?.kind === 'running' &&
+      archiveOps.card.what === 'extract' &&
+      shownAt(archiveOps.card, place),
+  );
+
+  $effect(() => {
+    const l = listing;
+    if (!l) return onhead?.(null);
+    const unpacked = Number(l.unpacked);
+    const files = l.entries.filter((e) => !e.isDir).length;
+    const words = {
+      format: formatLabel(l.format),
+      files: filesWords(files),
+      size: formatBytes(stat.size),
+      unpacked: formatBytes(unpacked),
+    };
+    onhead?.({
+      text: t(unpacked > 0 ? 'preview.archive.summaryUnpacked' : 'preview.archive.summary', words),
+      badge: writable(l.write) ? null : t('preview.archive.readOnly'),
+      action: {
+        label: t('preview.archive.extractAll'),
+        busy: extracting,
+        onclick: () => void extractAll(),
+        moreLabel: t('preview.archive.moreWays'),
+        more: [{ label: t('preview.archive.extractTo'), onclick: () => void extractTo() }],
+      },
+    });
+  });
+
+  /** Lists the Files panel's folder again and shows what came. */
+  function showIn(base: string, folder: string, path: string | undefined): void {
+    void trees.of(base).list(folder, true);
+    if (path) filesPanel.showFolder(base, path);
   }
 
-  function clearPick(): void {
-    drop();
-    picked = null;
-    shown = null;
+  async function extractAll(): Promise<void> {
+    const parent = parentOf(target.path);
+    const into = join(parent, stem);
+    const done = await archiveOps.extract({
+      archive: { root, path: target.path },
+      entries: [],
+      strip: '',
+      to: root,
+      into,
+      fresh: true,
+      place,
+      target: stem,
+    });
+    const first = done?.top[0];
+    if (first) showIn(root.path, parent, first.split('/').slice(0, into.split('/').length).join('/'));
   }
 
-  async function pick(entry: ArchiveEntry): Promise<void> {
-    picked = entry;
-    drop();
-    run += 1;
-    const mine = run;
-    if (!entry.previewable) {
-      shown = { kind: 'failed', code: entry.encrypted ? 'encrypted' : 'unsupported' };
+  async function extractTo(): Promise<void> {
+    const r = await workspace.archivePickFolder(root.id).catch(() => null);
+    if (!r || r.status !== 'ok' || !r.data) return;
+    const where = r.data;
+    const done = await archiveOps.extract({
+      archive: { root, path: target.path },
+      entries: [],
+      strip: '',
+      to: where.root,
+      into: where.path,
+      place,
+      target: where.path || where.root.name,
+    });
+    if (done) showIn(where.root.path, where.path, where.path || undefined);
+  }
+
+  /** One entry beside the archive. */
+  async function extractEntry(entry: ArchiveEntry): Promise<void> {
+    const into = parentOf(target.path);
+    const done = await archiveOps.extract({
+      archive: { root, path: target.path },
+      entries: [entry.index],
+      strip: parentOf(entry.path),
+      to: root,
+      into,
+      place,
+      target: into || root.name,
+    });
+    if (done) showIn(root.path, into, done.top[0]);
+  }
+
+  /** A folder opens or closes; a file is shown. Ctrl adds a row to (or takes it from) a drag. */
+  function press(row: ArchiveRow, at: number, event?: MouseEvent): void {
+    if (dragged) return;
+    focus = at;
+    if (event?.ctrlKey || event?.metaKey) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
+      const next = new Set(chosen);
+      if (next.has(row.node.id)) next.delete(row.node.id);
+      else next.add(row.node.id);
+      chosen = next;
       return;
     }
-    shown = { kind: 'loading' };
-    try {
-      const r = await workspace.previewArchiveEntry(root.id, target.path, entry.index);
-      if (mine !== run) return;
-      if (r.status !== 'ok') {
-        shown = { kind: 'failed', code: r.error.code ?? null };
-        return;
-      }
-      const got = unframeEntry(r.data);
-      if (!got) {
-        shown = { kind: 'failed', code: null };
-        return;
-      }
-      const { header, body } = got;
-      if (header.view === 'text') shown = { kind: 'text', text: new TextDecoder().decode(body), header };
-      else if (header.view === 'image') {
-        const blob = pictureBlob(header.mime, body);
-        shown = blob
-          ? { kind: 'image', url: URL.createObjectURL(blob), header }
-          : { kind: 'failed', code: 'unsupported' };
-      } else shown = { kind: 'hex', text: hexDump(body), header };
-    } catch {
-      if (mine === run) shown = { kind: 'failed', code: null };
-    }
-  }
-
-  /** A folder opens or closes; a file is shown. */
-  function press(row: ArchiveRow, at: number): void {
-    focus = at;
-    if (row.node.entry) void pick(row.node.entry);
+    chosen = new Set();
+    if (row.node.entry) picked = row.node.entry;
     else if (!filter.trim()) toggle(row.node.path, !row.open);
   }
 
@@ -185,7 +254,7 @@
     open = next;
   }
 
-  /** The tree's keys (Files' tree): up, down, Home, End, Left, Right, Enter. */
+  /** The tree's keys (Files' tree): up, down, Home, End, Left, Right, Enter, Escape. */
   function keys(event: KeyboardEvent): void {
     const row = rows[focus];
     let next = focus;
@@ -215,6 +284,10 @@
       case ' ':
         if (row) press(row, focus);
         break;
+      case 'Escape':
+        if (!picked) return;
+        picked = null;
+        break;
       default:
         return;
     }
@@ -225,6 +298,52 @@
       if (top < list.scrollTop) list.scrollTop = top;
       else if (top + ROW > list.scrollTop + height) list.scrollTop = top + ROW - height;
     }
+  }
+
+  // ---- Dragging entries to the Files panel ----
+
+  let pressed: { row: ArchiveRow; x: number; y: number; active: boolean } | null = null;
+  /** A click right after a drag is not a click. */
+  let dragged = false;
+
+  function onpointerdown(event: PointerEvent, row: ArchiveRow): void {
+    if (event.button !== 0 || !listing) return;
+    dragged = false;
+    pressed = { row, x: event.clientX, y: event.clientY, active: false };
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function onpointermove(event: PointerEvent): void {
+    const p = pressed;
+    if (!p || !listing) return;
+    if (!p.active && Math.hypot(event.clientX - p.x, event.clientY - p.y) < 6) return;
+    p.active = true;
+    dragged = true;
+    const nodes = chosen.has(p.row.node.id)
+      ? rows.filter((r) => chosen.has(r.node.id)).map((r) => r.node)
+      : [p.row.node];
+    const pick = dragPick(nodes, listing.entries);
+    archiveDrag.move(
+      {
+        kind: 'archive',
+        key,
+        root,
+        path: target.path,
+        entries: pick.entries,
+        strip: pick.strip,
+        names: pick.names,
+      },
+      event.clientX,
+      event.clientY,
+    );
+  }
+
+  function onpointerup(): void {
+    const p = pressed;
+    pressed = null;
+    if (p?.active && archiveDrag.current?.source.kind === 'archive') void archiveDrag.drop();
+    else if (archiveDrag.current?.source.kind === 'archive') archiveDrag.cancel();
+    setTimeout(() => (dragged = false), 0);
   }
 
   function mark(entry: ArchiveEntry): string | null {
@@ -238,9 +357,38 @@
   }
 
   let notes = $derived([
-    { id: 'listed', text: t('preview.archive.neverExtracted') },
     ...(listing?.notes ?? []).map((n) => ({ id: n.code, text: t(noteKey(n), { count: n.count }) })),
+    ...(listing && !writable(listing.write)
+      ? [
+          {
+            id: 'write',
+            text:
+              listing.write === 'signed'
+                ? t('preview.archive.note.signed')
+                : listing.write === 'single'
+                  ? t('preview.archive.note.single')
+                  : t('preview.archive.note.readOnly'),
+          },
+        ]
+      : []),
+    ...(listing?.write === 'rewrite' ? [{ id: 'rewrite', text: t('preview.archive.note.rewrite') }] : []),
   ]);
+
+  /** The question of an operation on this archive, over its tree. */
+  let question = $derived(
+    archiveOps.question?.place.kind === 'archive' && archiveOps.question.place.key === key
+      ? archiveOps.question
+      : null,
+  );
+  let questionTop = $derived.by(() => {
+    if (!question) return 0;
+    const at =
+      question.what === 'add' && question.folder
+        ? rows.findIndex((r) => r.node.path === question.folder)
+        : -1;
+    return Math.max(48, Math.min(48 + (at + 1) * ROW - scrollTop, height - 120));
+  });
+  let crumbs = $derived(picked ? picked.path.split('/').filter(Boolean) : []);
 </script>
 
 {#if problem}
@@ -248,113 +396,166 @@
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
-      <!-- A tree, with the keys, while it shows entries; while it says why it has none it is neither
-           (a tree holds its items only). -->
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
       <div
-        bind:this={list}
-        bind:clientHeight={height}
-        class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 focus-inset"
+        class="flex shrink-0 flex-col surface-side border-r border-line"
+        data-archive-side
         style:width="{paneWidth('previewSide', most)}px"
-        onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-        onkeydown={keys}
-        onfocusin={(e) => (keyed = e.target === list)}
-        onfocusout={() => (keyed = false)}
-        tabindex={entries ? 0 : undefined}
-        role={entries ? 'tree' : undefined}
-        aria-label={entries ? target.path : undefined}
-        aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
-        data-row-ring
-        data-archive-tree
       >
-        {#if !listing}
-          <LoadingState scale="row" />
-        {:else if rows.length === 0}
-          <EmptyState scale="row" text={t('preview.archive.noMatch')} />
-        {:else}
-          <div class="relative" style:height="{rows.length * ROW + 72}px">
-            {#each visible as row, k (row.node.id)}
-              {@const entry = row.node.entry}
-              {@const at = from + k}
-              <TreeRow
-                id={domId(row)}
-                class="absolute inset-x-0"
-                style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
-                depth={row.depth}
-                kind={entry ? 'file' : 'folder'}
-                open={row.open}
-                name={row.node.name}
-                status={entry?.unsafePath ? '!' : null}
-                icon={entry?.encrypted
-                  ? Lock
-                  : entry && entry.link !== null && entry.link !== undefined
-                    ? Link2
-                    : undefined}
-                selected={entry !== null && picked?.index === entry.index}
-                focused={keyed && at === focus}
-                onclick={() => press(row, at)}
-                data-archive-entry={row.node.path}
-              />
-            {/each}
+        {#if listing}
+          <div class="px-2 pt-2 pb-1.5">
+            <SearchField
+              bind:value={filter}
+              placeholder={t('preview.archive.filter', { name })}
+              aria-label={t('preview.archive.filter', { name })}
+              onclear={() => (filter = '')}
+              data-archive-filter
+            />
           </div>
         {/if}
+        <!-- A tree, with the keys, while it shows entries; while it says why it has none it is neither
+             (a tree holds its items only). -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (the tab stop comes and goes with the tree) -->
+        <div
+          bind:this={list}
+          bind:clientHeight={height}
+          class="relative min-h-0 flex-1 overflow-auto rounded-sm px-1.5 focus-inset {dropFolder === ''
+            ? 'bg-selected'
+            : ''}"
+          onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+          onkeydown={keys}
+          onfocusin={(e) => (keyed = e.target === list)}
+          onfocusout={() => (keyed = false)}
+          tabindex={entries ? 0 : undefined}
+          role={entries ? 'tree' : undefined}
+          aria-label={entries ? target.path : undefined}
+          aria-activedescendant={rows[focus] ? domId(rows[focus]) : undefined}
+          data-row-ring
+          data-archive-tree
+          data-archive-drop={key}
+          data-archive-writable={takes ? 'yes' : 'no'}
+        >
+          {#if !listing}
+            <LoadingState scale="row" />
+          {:else if rows.length === 0}
+            <EmptyState scale="row" text={t('preview.archive.noMatch')} />
+          {:else}
+            <div class="relative" style:height="{rows.length * ROW + 72}px">
+              {#each shownRows as row, k (row.node.id)}
+                {@const entry = row.node.entry}
+                {@const at = from + k}
+                {@const link = entry && entry.link !== null && entry.link !== undefined}
+                <TreeRow
+                  id={domId(row)}
+                  class="absolute inset-x-0"
+                  style="top: {at * ROW}px; padding-left: {8 + 15 * row.depth}px"
+                  depth={row.depth}
+                  kind={entry ? 'file' : 'folder'}
+                  open={row.open}
+                  name={row.node.name}
+                  status={entry?.unsafePath ? '!' : null}
+                  ignored={!!entry?.encrypted}
+                  icon={entry?.encrypted ? Lock : link ? Link2 : undefined}
+                  selected={(entry !== null && picked?.index === entry.index) ||
+                    chosen.has(row.node.id) ||
+                    (dropFolder !== null && dropFolder !== '' && !entry && dropFolder === row.node.path)}
+                  focused={keyed && at === focus}
+                  onclick={(e: MouseEvent) => press(row, at, e)}
+                  onpointerdown={(e: PointerEvent) => onpointerdown(e, row)}
+                  {onpointermove}
+                  {onpointerup}
+                  onpointercancel={onpointerup}
+                  data-archive-entry={row.node.path}
+                  data-archive-folder={entry ? parentOf(row.node.path) : row.node.path}
+                >
+                  {#snippet trailing()}
+                    {#if link && entry?.link}
+                      <span class="max-w-[45%] shrink-0 truncate text-label text-faint">{entry.link}</span>
+                    {/if}
+                  {/snippet}
+                </TreeRow>
+              {/each}
+            </div>
+          {/if}
+        </div>
       </div>
       <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
-      <div class="flex min-w-0 flex-1 flex-col">
-        {#if !picked || !shown}
-          <EmptyState scale="page" text={t('preview.archive.pick')} />
-        {:else}
-          {@const note = mark(picked)}
-          <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-4 text-label text-muted">
-            <span class="min-w-0 flex-1 truncate">{picked.path}</span>
-            {#if note}<span class={picked.unsafePath ? 'shrink-0 text-attention' : 'shrink-0'}>
+      <div class="relative flex min-w-0 flex-1 flex-col">
+        {#if picked && listing}
+          {@const entry = picked}
+          {@const note = mark(entry)}
+          <div
+            class="flex h-9 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4 text-label"
+            data-archive-entry-head
+          >
+            <FileTypeIcon name={entry.path} />
+            <span class="flex min-w-0 flex-1 items-center truncate text-muted">
+              {#each crumbs as crumb, i (i)}
+                {#if i > 0}<ChevronRight
+                    size={12}
+                    class="mx-0.5 shrink-0 text-faint"
+                    aria-hidden="true"
+                  />{/if}
+                <span class={i === crumbs.length - 1 ? 'truncate text-fg' : 'truncate'}>{crumb}</span>
+              {/each}
+            </span>
+            {#if note}<span class={entry.unsafePath ? 'shrink-0 text-error' : 'shrink-0 text-muted'}>
                 {note}
               </span>{/if}
-            {#if shown.kind === 'text' || shown.kind === 'hex' || shown.kind === 'image'}
-              {#if shown.header.encoding}<span class="shrink-0">{shown.header.encoding}</span>{/if}
-              <span class="shrink-0 tabular-nums">
-                {t('preview.archive.size', { size: formatBytes(Number(shown.header.size)) })}
-              </span>
-            {/if}
+            <span class="shrink-0 text-muted tabular-nums">
+              {formatBytes(Number(entry.size))}{#if Number(entry.packed) > 0}&nbsp;· {t(
+                  'preview.archive.packed',
+                  {
+                    size: formatBytes(Number(entry.packed)),
+                  },
+                )}{/if}{#if entry.mtimeMs !== null && entry.mtimeMs !== undefined}&nbsp;· {formatDateTime(
+                  entry.mtimeMs,
+                )}{/if}
+            </span>
+            <IconButton
+              size="sm"
+              icon={Download}
+              label={t('preview.archive.extractEntry')}
+              disabled={!entry.previewable || entry.unsafePath}
+              onclick={() => void extractEntry(entry)}
+              data-archive-extract-entry
+            />
+            <CopyButton size="sm" text={entry.path} label={t('preview.archive.copyPath')} />
           </div>
-          <div class="min-h-0 flex-1 overflow-auto pb-[72px]" data-archive-entry-view={shown.kind}>
-            {#if shown.kind === 'loading'}
-              <LoadingState scale="page" />
-            {:else if shown.kind === 'failed'}
-              <EmptyState
-                scale="page"
-                text={shown.code === 'unsupported'
-                  ? t('preview.archive.notShown')
-                  : t(problemKey(shown.code), { size: formatBytes(Number(picked.size)) })}
-              />
-            {:else if shown.kind === 'image'}
-              <div class="grid min-h-full place-items-center p-4">
-                <img src={shown.url} alt={picked.path} class="preview-checker max-w-full" />
-              </div>
-            {:else if shown.kind === 'text' && shown.text.length <= COLOR_MAX}
-              <div class="p-3"><CodeFence lang={extensionOf(picked.path) || null} text={shown.text} /></div>
-            {:else}
-              <pre class="px-4 py-3 font-mono text-code text-fg select-text">{shown.text}</pre>
-            {/if}
+          <div class="min-h-0 flex-1">
+            <ArchiveEntryView
+              {root}
+              {target}
+              {stat}
+              {entry}
+              {visible}
+              onextract={() => void extractEntry(entry)}
+            />
           </div>
-          {#if shown.kind !== 'loading' && shown.kind !== 'failed' && shown.header.truncated}
-            <ViewerNote notes={[{ id: 'entryCut', text: t('preview.archive.cut') }]} />
-          {/if}
+        {:else if listing}
+          <ArchiveOverview
+            {root}
+            path={target.path}
+            {name}
+            size={stat.size}
+            tag={stat.version.tag}
+            {listing}
+          />
+        {:else}
+          <LoadingState scale="page" />
+        {/if}
+        {#if archiveOps.card && shownAt(archiveOps.card, place)}
+          <div class="absolute right-3 bottom-3 z-float w-[320px] max-w-[calc(100%-24px)]">
+            <ArchiveCard card={archiveOps.card} />
+          </div>
         {/if}
       </div>
-      {#if listing}
-        <ViewerBar label={t('viewer.bar.archive')}>
-          <Input
-            size="xs"
-            class="w-56"
-            bind:value={filter}
-            placeholder={t('preview.archive.filter')}
-            aria-label={t('preview.archive.filter')}
-            data-archive-filter
-          >
-            {#snippet leading()}<Search size={14} class="text-faint" />{/snippet}
-          </Input>
-        </ViewerBar>
+      {#if question}
+        <div class="absolute left-2 z-float" style:top="{questionTop}px">
+          <ArchiveQuestion
+            {question}
+            folder={question.folder ? question.folder.split('/').pop() || question.folder : name}
+          />
+        </div>
       {/if}
     </div>
     <ViewerNote {notes} />

@@ -3,9 +3,17 @@
   // the file, the folders it is in (each one shows itself in the Files panel), what its saving waits
   // for, its problems, Unified or Split while a diff shows, and the pills of what the tab shows. A
   // narrow header leaves out the folders and the layout, then all pills but the one that is on. An
-  // HTML file has a button that opens its page in the browser.
-  import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
-  import { ChevronRight, CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
+  // HTML file has a button that opens its page in the browser. What the preview's viewer puts here
+  // (an archive's format and sizes, Read-only, Extract all with its menu) stands before the pills.
+  import { Button, Chips, IconButton, Menu, Pressable, Segmented, Tag, Tip } from '$lib/components/ui';
+  import {
+    ChevronDown,
+    ChevronRight,
+    CircleX,
+    Download,
+    Globe,
+    TriangleAlert,
+  } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -118,6 +126,9 @@
         </bdi>
       </span>
     {/if}
+    {#if doc.head?.text && width >= NO_FOLDER}
+      <span class="min-w-0 shrink-[998] truncate text-label text-faint" data-file-head>{doc.head.text}</span>
+    {/if}
     {#if waiting}
       <span class="shrink-0 text-label text-faint" role="status" data-file-waiting>{t('file.waiting')}</span>
     {:else if long}
@@ -157,6 +168,31 @@
       {/if}
       {#if onpage}
         <IconButton size="sm" icon={Globe} label={t('browser.openFile')} onclick={onpage} data-file-page />
+      {/if}
+      {#if doc.head?.badge}
+        <Tag text={doc.head.badge} data-file-head-badge />
+      {/if}
+      {#if doc.head?.action}
+        {@const action = doc.head.action}
+        <span class="flex shrink-0 items-center" data-file-head-action>
+          <Button size="sm" variant="outline" icon={Download} busy={action.busy} onclick={action.onclick}>
+            {action.label}
+          </Button>
+          {#if action.more.length > 0}
+            <Menu.Root kind="action">
+              <Menu.Trigger>
+                {#snippet child({ props })}
+                  <IconButton {...props} size="sm" icon={ChevronDown} label={action.moreLabel} />
+                {/snippet}
+              </Menu.Trigger>
+              <Menu.Content width={200} align="end" label={action.moreLabel}>
+                {#each action.more as item (item.label)}
+                  <Menu.Item onselect={item.onclick}>{item.label}</Menu.Item>
+                {/each}
+              </Menu.Content>
+            </Menu.Root>
+          {/if}
+        </span>
       {/if}
       {#if shown.length > (one ? 1 : 0)}
         <Chips

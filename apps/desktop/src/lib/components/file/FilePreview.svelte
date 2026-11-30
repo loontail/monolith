@@ -76,7 +76,13 @@
   // Another viewer knows other things.
   $effect(() => {
     void viewer;
-    untrack(() => (doc.facts = []));
+    untrack(() => {
+      doc.facts = [];
+      doc.head = null;
+    });
+  });
+  $effect(() => () => {
+    doc.head = null;
   });
 
   let module = $state.raw<{ kind: ViewerKind; module: ViewerModule } | null>(null);
@@ -135,6 +141,7 @@
           {visible}
           line={tab.reveal?.line ?? null}
           onfacts={(facts) => (doc.facts = facts)}
+          onhead={(head) => (doc.head = head)}
         />
       </div>
     {/key}

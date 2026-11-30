@@ -43,6 +43,39 @@ const open =
     await pause(page, 400);
   };
 
+/** Opens the folders of an entry in the archive's tree, picks it and waits for `wait`. */
+const pickEntry = async (page, path, wait) => {
+  const parts = path.split("/");
+  for (let i = 1; i < parts.length; i++) {
+    const folder = page.locator(`[data-archive-entry="${parts.slice(0, i).join("/")}"]`);
+    if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+    await pause(page, 150);
+  }
+  await page.locator(`[data-archive-entry="${path}"]`).click();
+  await page.locator(wait).first().waitFor({ timeout: 10_000 });
+  await pause(page, 500);
+};
+
+/** Presses an entry of the archive's tree and moves it over a row of the Files panel (not dropped). */
+const dragEntry = async (page, entry, row) => {
+  const files = page.locator(`[data-files-panel] [data-file-row="${row}"]`);
+  await files.waitFor({ timeout: 10_000 });
+  await files.scrollIntoViewIfNeeded();
+  const from = await page.locator(`[data-archive-entry="${entry}"]`).boundingBox();
+  const to = await files.boundingBox();
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 80, from.y + 30, { steps: 4 });
+  await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 12 });
+  await pause(page, 200);
+};
+
+/** Extract all, from the archive's header. */
+const extractAll = async (page) => {
+  await page.locator("[data-file-head-action] button").first().click();
+  await pause(page, 500);
+};
+
 /** The block of a file that cannot be shown: its first action shows the file in the file manager. */
 const fallsBack =
   (label = "Show in Explorer") =>
@@ -93,7 +126,7 @@ const VIEWERS = [
   ["sheet", "budget.xlsx", '[data-data-viewer="ok"] [role="gridcell"]'],
   ["sqlite", "people.sqlite", '[data-data-viewer="ok"] [role="gridcell"]'],
   ["parquet", "events.parquet", '[data-data-viewer="ok"] [role="gridcell"]'],
-  ["archive", "source.zip", "[data-archive-entry]", BAR],
+  ["archive", "source.zip", "[data-archive-overview]"],
   ["document", "plan.docx", '[data-document-viewer="ok"]', BAR],
   ["slides", "review.pptx", "[data-slide]", BAR],
   ["old-office", "old.doc", "[data-office-viewer] [data-state-view]"],
@@ -187,7 +220,6 @@ export const scenes = {
         .fill("no such file");
       await pause(page, 700);
     }),
-    BAR,
   ),
   ...both(
     "viewer-bytes-inspector",
@@ -200,20 +232,108 @@ export const scenes = {
   ...both(
     "viewer-archive-entry",
     open("source.zip", "[data-archive-entry]", async (page) => {
-      const folder = page.locator('[data-archive-entry="src"]');
-      if ((await folder.count()) > 0) await folder.click();
-      await page.locator('[data-archive-entry="src/main.rs"]').click();
-      await page
-        .locator('[data-archive-entry-view="text"]')
-        .waitFor({ timeout: 5000 });
+      await pickEntry(page, "src/main.rs", '[data-archive-entry-view="text"] [data-read-only-code] .cm-content');
     }),
-    BAR,
+  ),
+  // An entry in its own viewer: Markdown rendered, a picture, a workbook read through the entry's
+  // address.
+  ...both(
+    "viewer-archive-readme",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await pickEntry(page, "README.md", '[data-archive-entry-view="markdown"] article h1');
+    }),
+  ),
+  ...both(
+    "viewer-archive-image",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await pickEntry(page, "assets/logo.svg", '[data-archive-entry-view="svg"] img');
+    }),
+  ),
+  ...both(
+    "viewer-archive-sheet",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await pickEntry(page, "docs/report.xlsx", '[data-archive-entry-view="data"] [role="gridcell"]');
+    }),
+  ),
+  // A signed package: Read-only in the header, a note at the bottom, no drop place.
+  ...both(
+    "viewer-archive-signed",
+    open("tool.jar", "[data-archive-entry]", async (page) => {
+      await page.locator("[data-file-head-badge]").waitFor({ timeout: 5000 });
+      const writable = await page.locator("[data-archive-tree]").getAttribute("data-archive-writable");
+      if (writable !== "no") throw new Error(`a signed package takes files (${writable})`);
+    }),
+  ),
+  // Extract all: an entry that unpacks to far more than it takes up is asked about first; then the
+  // card tells how it went (with Undo), or how far it is.
+  ...both(
+    "viewer-archive-ask",
+    open("source.zip", "[data-archive-overview]", async (page) => {
+      await extractAll(page);
+      await page.locator("[data-archive-question]").waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    "viewer-archive-done",
+    open("source.zip", "[data-archive-overview]", async (page) => {
+      await extractAll(page);
+      await page.locator("[data-archive-question]").getByRole("button", { name: "Extract" }).click();
+      await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
+    }),
+  ),
+  ...both(
+    "viewer-archive-running",
+    open("source.zip", "[data-archive-overview]", async (page) => {
+      await extractAll(page);
+      await page.locator("[data-archive-question]").getByRole("button", { name: "Extract" }).click();
+      await page.locator('[data-archive-card="running"]').waitFor({ timeout: 10_000 });
+      await pause(page, 2500);
+    }),
+    undefined,
+    "archive-slow",
+  ),
+  // Entries dragged onto a folder of the Files panel are extracted there; a taken name is asked
+  // about next to the folder.
+  ...both(
+    "viewer-archive-drag",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await dragEntry(page, "src", "docs/previews/guide.md");
+      await page.locator("[data-archive-drag]").waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+    undefined,
+    "panel:files",
+  ),
+  ...both(
+    "viewer-archive-dropped",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      await dragEntry(page, "README.md", "docs/previews/guide.md");
+      await page.mouse.up();
+      await page.locator('[data-files-panel] [data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await pause(page, 400);
+    }),
+    undefined,
+    "panel:files",
+  ),
+  ...both(
+    "viewer-archive-clash",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      for (let i = 0; i < 2; i++) {
+        await dragEntry(page, "README.md", "docs/previews/guide.md");
+        await page.mouse.up();
+        await pause(page, 1200);
+      }
+      await page.locator("[data-files-panel] [data-archive-question]").waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+    }),
+    undefined,
+    "panel:files",
   ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.
   ...Object.fromEntries(
     [
       ["hex", "tool.bin", "[data-hex-viewer] [data-byte]", "hexSide", -60, "[data-hex-inspector]", 316],
-      ["tree", "source.zip", "[data-archive-entry]", "previewSide", 80, "[data-archive-tree]", 300],
+      ["tree", "source.zip", "[data-archive-entry]", "previewSide", 80, "[data-archive-side]", 300],
     ].map(([name, file, wait, edge, dx, part, wide]) => [
       `viewer-edge-${name}`,
       mock(

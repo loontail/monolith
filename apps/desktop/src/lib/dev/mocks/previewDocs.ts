@@ -171,24 +171,119 @@ const entry = (index: number, path: string, size: number, extra: object = {}) =>
 
 const ARCHIVE: ArchiveListing = {
   format: 'zip',
-  total: 9,
-  unpacked: 4_300_012_345,
+  total: 14,
+  unpacked: 4_295_015_000,
   notes: [
     { code: 'unsafePaths', count: 1 },
     { code: 'highRatio', count: 1 },
   ],
+  write: 'inPlace',
   entries: [
-    entry(0, 'README.md', 1280),
-    entry(1, 'src/main.rs', 5230),
-    entry(2, 'src/lib/util.rs', 2310),
-    entry(3, 'assets/logo.svg', 900),
-    entry(4, '../../evil.dll', 40_960, { unsafePath: true }),
-    entry(5, 'data/zeros.bin', 4_294_967_295, { packed: 4_200_000 }),
-    entry(6, 'secret/keys.txt', 220, { encrypted: true, previewable: false }),
-    entry(7, 'latest', 12, { link: 'src/main.rs', previewable: false }),
-    entry(8, 'src/lib/table.rs', 8_120),
+    entry(0, 'README.md', 1280, { packed: 610 }),
+    entry(1, 'src/main.rs', 5230, { packed: 1940 }),
+    entry(2, 'src/session.rs', 9310),
+    entry(3, 'src/lifecycle.rs', 4120),
+    entry(4, 'src/lib/table.rs', 8120),
+    entry(5, 'assets/logo.svg', 900, { packed: 410 }),
+    entry(6, 'assets/screen.png', 48_200, { packed: 47_900 }),
+    entry(7, 'data/usage.csv', 12_400, { packed: 3100 }),
+    entry(8, 'data/zeros.bin', 4_294_967_295, { packed: 4_200_000 }),
+    entry(9, 'Cargo.toml', 412, { packed: 260 }),
+    entry(10, 'secret/keys.txt', 220, { encrypted: true, previewable: false }),
+    entry(11, 'latest', 12, { link: 'src/main.rs', previewable: false }),
+    entry(12, '../../evil.dll', 40_960, { unsafePath: true }),
+    entry(13, 'docs/report.xlsx', 18_000),
   ],
 } as ArchiveListing;
+
+/** A signed package: extracted from, never written. */
+const PACKAGE: ArchiveListing = {
+  format: 'zip',
+  total: 6,
+  unpacked: 41_200_000,
+  notes: [],
+  write: 'signed',
+  entries: [
+    entry(0, 'AndroidManifest.xml', 4100),
+    entry(1, 'classes.dex', 8_200_000),
+    entry(2, 'resources.arsc', 1_900_000),
+    entry(3, 'META-INF/CERT.SF', 2100),
+    entry(4, 'lib/arm64-v8a/libapp.so', 12_000_000),
+    entry(5, 'res/drawable/icon.png', 4200),
+  ],
+} as ArchiveListing;
+
+/** The listing the mocks answer for an archive, by its name. */
+export function mockArchive(path: string): ArchiveListing {
+  return ['apk', 'jar'].includes(extensionOf(path)) ? PACKAGE : ARCHIVE;
+}
+
+const README = `# source
+
+Sample sources for the preview tests: a runtime that starts one session and waits for it to end.
+
+## Layout
+
+- \`src/\`: the runtime and its session
+- \`data/\`: usage figures, and a large file of zeros
+- \`assets/\`: the logo and a screenshot
+`;
+
+const MAIN_RS = `use std::process::ExitCode;
+
+mod lifecycle;
+mod session;
+
+/// Starts one session and waits for it to end.
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(program) = args.first() else {
+        eprintln!("usage: runtime <program>");
+        return ExitCode::from(2);
+    };
+    let session = session::Session::spawn(program, 80, 24);
+    match session.and_then(|s| s.wait()) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+`;
+
+/** The file a preview reads: an archive entry's address (`archive|index`) names the entry. */
+function fileOf(path: string): string {
+  const at = path.lastIndexOf('|');
+  if (at < 0) return path;
+  return mockArchive(path.slice(0, at)).entries[Number(path.slice(at + 1))]?.path ?? path;
+}
+
+/** An entry's bytes, as the core unpacks them. */
+function entryBody(path: string): { view: 'text' | 'image' | 'hex'; mime: string; body: Uint8Array } {
+  const text = (s: string) => ({ view: 'text' as const, mime: '', body: new TextEncoder().encode(s) });
+  if (path.endsWith('.bin') || path.endsWith('.dex') || path.endsWith('.so') || path.endsWith('.arsc'))
+    return {
+      view: 'hex',
+      mime: '',
+      body: new Uint8Array(Array.from({ length: 512 }, (_, i) => (i * 7) & 0xff)),
+    };
+  if (path.endsWith('.svg') || path.endsWith('.png'))
+    return {
+      view: 'image',
+      mime: 'image/svg+xml',
+      body: new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96"><rect width="160" height="96" rx="12" fill="#1e293b"/><circle cx="48" cy="48" r="28" fill="#10b981"/><rect x="88" y="30" width="52" height="10" rx="5" fill="#94a3b8"/><rect x="88" y="54" width="36" height="10" rx="5" fill="#64748b"/></svg>',
+      ),
+    };
+  if (path === 'README.md') return text(README);
+  if (path.endsWith('main.rs')) return text(MAIN_RS);
+  if (path.endsWith('.rs')) return text('pub fn run() {\n    println!("hello from the archive");\n}\n');
+  if (path.endsWith('.csv')) return text('day,project,chats\n2026-11-02,atlas,14\n2026-11-03,web-admin,5\n');
+  if (path.endsWith('.toml'))
+    return text('[package]\nname = "runtime"\nversion = "0.1.0"\nedition = "2024"\n');
+  return text(`# ${path}\n\nPlaceholder text.\n`);
+}
 
 const run = (text: string, extra: object = {}) => ({
   text,
@@ -430,35 +525,22 @@ const TREE = {
 
 export const PREVIEW_DOCS: Mocked = {
   previewTables: async (_root, path) =>
-    path.includes('damaged') ? fail('damaged') : (okData(tables(extensionOf(path))) as never),
+    path.includes('damaged') ? fail('damaged') : (okData(tables(extensionOf(fileOf(path)))) as never),
   previewTablePage: async (_root, path, table, start, count) =>
-    okData(page(extensionOf(path), table, start, count)) as never,
-  previewArchive: async () => okData(ARCHIVE) as never,
-  previewArchiveEntry: async (_root, _path, index) => {
-    const path = ARCHIVE.entries[index]?.path ?? '';
-    const body = path.endsWith('.bin')
-      ? new Uint8Array(512)
-      : new TextEncoder().encode(
-          path.endsWith('.rs')
-            ? 'fn main() {\n    println!("hello from the archive");\n}\n'
-            : path.endsWith('.svg')
-              ? '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><circle cx="48" cy="48" r="40" fill="#10b981"/></svg>'
-              : `# ${path}\n\nPlaceholder text.\n`,
-        );
-    const view = path.endsWith('.bin') ? 'hex' : path.endsWith('.svg') ? 'image' : 'text';
-    const header = {
-      view,
-      mime: view === 'image' ? 'image/svg+xml' : '',
-      truncated: view === 'hex',
-      size: view === 'hex' ? 16 * 1024 * 1024 : body.length,
-      encoding: view === 'text' ? 'UTF-8' : null,
-    };
+    okData(page(extensionOf(fileOf(path)), table, start, count)) as never,
+  previewArchive: async (_root, path) => okData(mockArchive(path)) as never,
+  previewArchiveEntry: async (_root, path, index) => {
+    const at = mockArchive(path).entries[index];
+    if (!at) return fail('notFound');
+    if (at.size > 16 * 1024 * 1024) return fail('tooLarge');
+    const { view, mime, body } = entryBody(at.path);
+    const header = { view, mime, size: body.length, encoding: view === 'text' ? 'UTF-8' : null };
     return okData(framed(JSON.stringify(header), body)) as never;
   },
   previewDocument: async (_root, path) =>
     path.includes('locked')
       ? fail('encrypted')
-      : (okData(extensionOf(path) === 'pptx' ? DECK : DOC) as never),
+      : (okData(extensionOf(fileOf(path)) === 'pptx' ? DECK : DOC) as never),
   previewPart: async () =>
     okData(
       framed(

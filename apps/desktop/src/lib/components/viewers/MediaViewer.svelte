@@ -11,10 +11,11 @@
   import type { ViewerProps } from './types';
   import ViewerNote from './ViewerNote.svelte';
 
-  let { root, target, stat, viewer, visible, onfacts }: ViewerProps = $props();
+  let { root, target, stat, viewer, visible, onfacts, entry }: ViewerProps = $props();
   const t = i18n.t;
 
   let src = $derived.by(() => {
+    if (entry) return entry.url;
     const url = fileUrl(root, target.path);
     if (!url?.startsWith('http')) return url;
     return `${url}?v=${encodeURIComponent(stat.version.tag)}`;
