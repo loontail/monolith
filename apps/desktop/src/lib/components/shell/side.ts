@@ -224,14 +224,18 @@ export const TILE_STATUS: Readonly<Record<ChatMark, 'working' | 'needsYou' | 'fa
 
 // ---- Heights ----
 
-/** The gap between rows, px. */
+/** The gap between rows of a group, px. */
 export const ROW_GAP = 2;
+/** The room over a group's name after another group: more than inside a group, so groups read. */
+export const GROUP_GAP = 12;
+/** The room over "Archived N". */
+export const ARCHIVED_GAP = 8;
 /** A row of one line, px. */
 export const ROW_PX = 30;
 /** What the second line of a tile adds, px. */
 export const REASON_PX = 16;
-/** A group's name, px. */
-export const LABEL_PX = 26;
+/** A group's name, px: its words at its foot, 4 px over the gap to its first row. */
+export const LABEL_PX = 22;
 
 /** A row's height, without the gap after it. */
 export function rowHeight(row: SideRow): number {
@@ -240,15 +244,23 @@ export function rowHeight(row: SideRow): number {
   return ROW_PX;
 }
 
-/** Where each row starts, and the height of all of them (without a gap after the last). */
+/** The room between a row and the one before it. */
+function gapBefore(row: SideRow): number {
+  if (row.kind === 'label') return GROUP_GAP;
+  if (row.kind === 'archived') return ARCHIVED_GAP;
+  return ROW_GAP;
+}
+
+/** Where each row starts, and the height of all of them (without room before the first). */
 export function rowTops(rows: readonly SideRow[]): { tops: number[]; total: number } {
   const tops: number[] = [];
   let y = 0;
-  for (const row of rows) {
+  rows.forEach((row, at) => {
+    if (at > 0) y += gapBefore(row);
     tops.push(y);
-    y += rowHeight(row) + ROW_GAP;
-  }
-  return { tops, total: Math.max(0, y - ROW_GAP) };
+    y += rowHeight(row);
+  });
+  return { tops, total: y };
 }
 
 /** Rows drawn above and below the view. */

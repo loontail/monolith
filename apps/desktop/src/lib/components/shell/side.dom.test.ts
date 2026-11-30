@@ -105,8 +105,8 @@ describe('the arrows', () => {
     await press('ArrowUp');
     expect(at()).toBe('chat:c59');
     const box = $('[data-side-list]');
-    // "Chats" (26 px and its gap) heads the list.
-    expect(box.scrollTop).toBe(28 + 60 * 32 - 2 - box.clientHeight);
+    // "Chats" (22 px and its gap) heads the list.
+    expect(box.scrollTop).toBe(24 + 60 * 32 - 2 - box.clientHeight);
   });
 });
 

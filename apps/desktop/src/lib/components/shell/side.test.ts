@@ -185,7 +185,15 @@ describe('the list', () => {
       ['chat:c4', false],
       ['chat:c5', false],
     ]);
-    expect(list.map(rowHeight)).toEqual([26, 46, 46, 30, 30, 30]);
+    expect(list.map(rowHeight)).toEqual([22, 46, 46, 30, 30, 30]);
+  });
+
+  it('sets its groups apart: more room over a group’s name and over Archived than between rows', () => {
+    const chats = [chat('a', 'p1', {}, 3), chat('b', 'p1', {}, 2), chat('gone', 'p1', { archived: true }, 1)];
+    const list = rows(chats, { pinned: ['a'] });
+    expect(list.map((r) => r.kind)).toEqual(['label', 'chat', 'label', 'chat', 'archived']);
+    // Pinned 22, its chat 2 under it; 12 over Chats; its chat 2 under it; 8 over Archived.
+    expect(rowTops(list)).toEqual({ tops: [0, 24, 66, 90, 128], total: 158 });
   });
 
   it('draws the rows in view and a few around them', () => {

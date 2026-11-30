@@ -223,6 +223,70 @@ export const scenes = {
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
+  // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
+  // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over
+  // Settings), a group's name nearer its rows than what is over it, and every chat's title where New
+  // chat's words stand, with a status or without.
+  'side-rhythm': checked('side-rhythm', 'ref,open:done', async (page) => {
+    await pause(page, 900);
+    const side = '[data-side-bar]';
+    const at = (selector) => box(page, `${side} ${selector}`);
+    const bar = await box(page, side);
+    const gap = (over, under) => Math.round(under.y - (over.y + over.height));
+    const band = await at('[data-measure="title-left"]');
+    const head = await at('[data-measure="side-switch"]');
+    const first = await at('[data-side-row="new"]');
+    const inbox = await at('[data-side-row="inbox"]');
+    const pinned = await at('[data-side-label="pinned"]');
+    const chats = await at('[data-side-label="chats"]');
+    const settings = await at('[data-side-row="settings"]');
+    const rows = await page
+      .locator(`${side} [data-side-list] [data-chat-row]`)
+      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height })));
+    const lastPinned = rows.filter((r) => r.y < chats.y).at(-1);
+    same(
+      'the room between the blocks',
+      {
+        band: gap(band, head),
+        actions: gap(head, first),
+        list: gap(inbox, pinned),
+        group: lastPinned ? gap(lastPinned, chats) : null,
+        settings: Math.round(bar.y + bar.height - (settings.y + settings.height)),
+      },
+      { band: 4, actions: 10, list: 14, group: 12, settings: 8 },
+    );
+    // A group's words: 6 px over its first row (4 under them, the gap 2).
+    const under = await page
+      .locator(`${side} [data-side-label="chats"]`)
+      .evaluate((el) => getComputedStyle(el).paddingBottom);
+    const firstChat = rows.find((r) => r.y > chats.y);
+    same(
+      'a group’s words over its rows',
+      { under, gap: firstChat ? gap(chats, firstChat) : null },
+      { under: '4px', gap: 2 },
+    );
+    /** Where a row's words start, px from the side bar's edge. */
+    const startOf = (selector) =>
+      page.locator(`${side} ${selector}`).evaluateAll(
+        (all, left) =>
+          all.map((el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+              acceptNode: (node) => (node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+            });
+            const text = walker.nextNode();
+            const range = document.createRange();
+            if (text) range.selectNodeContents(text);
+            return Math.round(range.getBoundingClientRect().x - left);
+          }),
+        bar.x,
+      );
+    const titles = await startOf('[data-chat-row] [data-chat-status]');
+    same('New chat’s words', await startOf('[data-side-row="new"]'), [43]);
+    same('every chat’s title', titles, titles.map(() => 43));
+    const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
+    const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
+    if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
+  }),
   // The switcher's list: the pinned projects, then the others by use, each once.
   'side-switch': mock('ref,open:done', async (page) => {
     await pause(page, 900);

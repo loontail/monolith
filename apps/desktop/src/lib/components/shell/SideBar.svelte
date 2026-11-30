@@ -182,12 +182,13 @@
         />
       </div>
     {:else if shown}
+      <!-- Apart from the band over it and from the actions under it. -->
       <ProjectSwitch
         project={shown}
         id="side-project"
         others={othersOf(shown.id)}
         onpick={pick}
-        class="mx-2 mt-0.5 mb-1.5"
+        class="mx-2 mt-1 mb-2.5"
       />
     {/if}
 
@@ -221,18 +222,16 @@
       />
     </div>
 
-    <!-- The list, apart from the rows over it (by the words of its first group, else a gap), and the
-         notices at its foot: they take at most 60 % of it and scroll, the list keeps the rest. -->
-    <div
-      class={cn('flex min-h-0 flex-1 flex-col gap-0.5 px-2', rows[0]?.kind !== 'label' && 'mt-1.5')}
-      data-measure="side-middle"
-    >
+    <!-- The list, 14 px apart from the rows over it (its first group's name belongs to the rows under
+         it), and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
+         the rest. -->
+    <div class="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5 px-2" data-measure="side-middle">
       {#if listed && shown}
         <SideList bind:this={list} {rows} label="side-project" />
       {/if}
       <Notices place="side" />
     </div>
-    <div class="shrink-0 px-2 pt-1 pb-2">
+    <div class="shrink-0 px-2 pt-1.5 pb-2">
       <NavRow
         icon={Sliders}
         label={t('shell.side.settings')}
