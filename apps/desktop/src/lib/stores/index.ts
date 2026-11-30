@@ -84,7 +84,11 @@ export const sessions = new SessionsStore(runtime, {
   resultArrived: (id) => ui.resultArrived(id),
   ownSetup: (profileId, call) => ownSetup.run(profileId, call),
   started: () => void accounts.reload(),
-  setupDue: (worktreeId, projectId) => worktrees.setupDue(worktreeId, projectId),
+  setupDue: (worktreeId, projectId) => {
+    worktrees.setupDue(worktreeId, projectId);
+    // What opens it is the terminal's, which loads at its first use: it opens the setup as it loads.
+    void import('$lib/terminal');
+  },
 });
 /** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
 // As the core asks (extcli::is_own_setup): an account without a folder of its own.
