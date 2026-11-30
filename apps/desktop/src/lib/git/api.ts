@@ -16,6 +16,7 @@ import type {
   DiffSource_Deserialize,
   DiscardFile_Deserialize,
   FileDiff_Serialize,
+  GraphFilter_Deserialize,
   GitEvent_Deserialize,
   GitFailure_Serialize,
   GitOp_Deserialize,
@@ -53,6 +54,9 @@ export type GitApi = Pick<
   | 'gitRefs'
   | 'gitGraph'
   | 'gitFind'
+  | 'gitFilter'
+  | 'gitSearchChanges'
+  | 'gitSearchStop'
   | 'gitCommitView'
   | 'gitRangeView'
   | 'gitDiff'
@@ -142,16 +146,26 @@ export type OpNeed = OpNeed_Serialize;
 export type OpResult = OpResult_Serialize;
 export type GitFailure = GitFailure_Serialize;
 export type GitEvent = GitEvent_Deserialize;
+export type GraphFilter = GraphFilter_Deserialize;
 export type {
   Author,
+  AuthorCount,
   BlameCommit,
   BlameView,
   BlobSide,
   ChangeGroup,
+  ChangeHit,
+  ChangeLine,
+  ChangesChunk,
+  ChangesEnd,
+  ChangesQuery,
   ConflictKind,
   ConflictSide,
+  DayRange,
   DiffLineKind,
   DiffWhat,
+  FilterChunk,
+  FilterEnd,
   FolderState,
   GraphChunk,
   GraphEnd,
@@ -160,6 +174,7 @@ export type {
   HostKind,
   IgnoreWhat,
   Located,
+  MergesFilter,
   OpAnswer,
   OpNote,
   ParentRef,
@@ -184,6 +199,7 @@ export type {
   ResolveSide,
   RootRefusal,
   SwitchTarget,
+  TextIn,
   Tip,
   TipKind,
   UndoOff,

@@ -510,6 +510,141 @@ pub struct GraphEnd {
     pub ordered: bool,
 }
 
+// ---- Finding and filtering ----
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MergesFilter {
+    #[default]
+    All,
+    Only,
+    Without,
+}
+
+/// Where a filter's text is looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TextIn {
+    /// Subject and body.
+    pub messages: bool,
+    /// The start of the id.
+    pub hashes: bool,
+    /// The author's name and address.
+    pub authors: bool,
+}
+
+/// The commits a filter of the graph keeps: each condition that is given, and of the authors and
+/// paths any.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphFilter {
+    /// Empty: any.
+    pub text: String,
+    pub look_in: TextIn,
+    /// Letter case counts.
+    pub case: bool,
+    /// `text` is a regular expression.
+    pub regex: bool,
+    /// Authors by [`AuthorCount::key`].
+    pub authors: Vec<String>,
+    /// Author time: from, and before.
+    pub since: Option<Timestamp>,
+    pub until: Option<Timestamp>,
+    /// Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names.
+    pub paths: Vec<String>,
+    pub merges: MergesFilter,
+}
+
+/// The days the When strip counts: `count` of them from `from`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DayRange {
+    pub from: Timestamp,
+    pub count: u32,
+}
+
+/// Commits a filter keeps, newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FilterChunk {
+    pub ids: Vec<Oid>,
+}
+
+/// An author and the commits of theirs the filter's other conditions keep.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorCount {
+    pub name: String,
+    pub email: String,
+    /// How a filter names them: the address in lower case, or the name without one.
+    pub key: String,
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FilterEnd {
+    pub matched: u32,
+    /// Commits the tips reach.
+    pub total: u32,
+    /// More were kept than were sent.
+    pub more: bool,
+    /// Most commits first.
+    pub authors: Vec<AuthorCount>,
+    /// The commits of each asked-for day the conditions other than time keep.
+    pub days: Vec<u32>,
+}
+
+/// What is looked for in what commits changed.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesQuery {
+    pub text: String,
+    pub case: bool,
+    /// A pattern a changed line matches (`-G`); else a text whose count changed (`-S`).
+    pub regex: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeLine {
+    pub path: String,
+    /// Added; else taken away.
+    pub added: bool,
+    pub text: String,
+}
+
+/// A commit whose changes hold the text, with a few of the lines that do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeHit {
+    pub id: Oid,
+    pub lines: Vec<ChangeLine>,
+    /// Further lines that hold it.
+    pub more: u32,
+}
+
+/// How far the look into changes got, and what it found since the last chunk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesChunk {
+    pub done: u32,
+    pub total: u32,
+    pub hits: Vec<ChangeHit>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesEnd {
+    pub done: u32,
+    pub total: u32,
+    pub found: u32,
+    /// The history has more commits than are looked into.
+    pub more: bool,
+    /// Stop ended it.
+    pub stopped: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParentRef {

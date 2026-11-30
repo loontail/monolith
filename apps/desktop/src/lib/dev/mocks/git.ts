@@ -44,6 +44,7 @@ import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
+import { changesOf, filterCommits } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
@@ -731,6 +732,8 @@ class MockGit {
   #asking = new Map<number, (answer: string | null) => void>();
   #prompt = 0;
   #outputs = new Map<number, string>();
+  /** The look into changes running in each repository: Stop sets `stopped`. */
+  #searches = new Map<string, { stopped: boolean }>();
 
   constructor(world: MockWorld) {
     this.#world = world;
@@ -1897,6 +1900,61 @@ class MockGit {
           if (i < page.length) await wait(0);
         }
         return ok({ total: page.length, more: skip + limit < all.length, ordered: true });
+      },
+      gitFilter: async (id, tips, filter, days, channel) => {
+        const repo = this.find(id);
+        if (!repo) return refused('repoUnknown');
+        await wait(this.#world.flags.has('git-filter-slow') ? 60_000 : 30);
+        const c = repo.content;
+        const wanted = this.#reach(c, tips);
+        const found = filterCommits(
+          c.commits.filter((x) => wanted.has(x.id)),
+          filter,
+          days,
+        );
+        if ('error' in found) return refused('invalid', found.error);
+        if (found.ids.length > 0) channel.onmessage({ ids: found.ids });
+        return ok(found.end);
+      },
+      gitSearchChanges: async (id, tips, filter, query, channel) => {
+        const repo = this.find(id);
+        if (!repo) return refused('repoUnknown');
+        const c = repo.content;
+        const wanted = this.#reach(c, tips);
+        const kept = filterCommits(
+          c.commits.filter((x) => wanted.has(x.id)),
+          { ...filter, text: '' },
+          null,
+        );
+        if ('error' in kept) return refused('invalid', kept.error);
+        const commits = c.commits.filter((x) => kept.ids.includes(x.id));
+        const search = { stopped: false };
+        const older = this.#searches.get(id);
+        if (older) older.stopped = true;
+        this.#searches.set(id, search);
+        const total = commits.length;
+        channel.onmessage({ done: 0, total, hits: [] });
+        const BATCH = 4;
+        let done = 0;
+        let found = 0;
+        for (let at = 0; at < total; at += BATCH) {
+          await wait(250);
+          if (search.stopped) break;
+          const batch = commits.slice(at, at + BATCH);
+          const hits = changesOf(batch, query);
+          done += batch.length;
+          found += hits.length;
+          channel.onmessage({ done, total, hits });
+          // Held where it is for a picture of it running.
+          if (this.#world.flags.has('git-search-slow') && done >= total / 3)
+            await new Promise<void>(() => {});
+        }
+        return ok({ done, total, found, more: false, stopped: search.stopped });
+      },
+      gitSearchStop: async (id) => {
+        const search = this.#searches.get(id);
+        if (search) search.stopped = true;
+        return ok(null);
       },
       gitFind: async (id, text) =>
         at(id, (repo) =>
