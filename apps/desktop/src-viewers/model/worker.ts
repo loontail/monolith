@@ -155,7 +155,7 @@ scope.addEventListener('message', (event: MessageEvent<ToWorker>) => {
       viewer?.resize(m.width, m.height, m.dpr);
       return;
     case 'theme':
-      viewer?.theme(m.theme);
+      viewer?.theme(m.theme, m.tones);
       return;
     case 'command':
       viewer?.command(m.command);

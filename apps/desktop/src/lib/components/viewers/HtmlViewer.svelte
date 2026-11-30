@@ -15,7 +15,7 @@
   import { targetId } from '$lib/layout/strip';
   import { readResource, readWhole, viewerStatus } from '$lib/viewers/files';
   import { FrameDocument } from '$lib/viewers/document.svelte';
-  import { appTheme } from '$lib/viewers/frames.svelte';
+  import { appLook } from '$lib/viewers/frames.svelte';
   import {
     HTML_MAX,
     NAME_MAX,
@@ -55,7 +55,7 @@
         doc,
         name: (target.path.split('/').pop() ?? '').slice(0, NAME_MAX),
         size: stat.size,
-        theme: appTheme(),
+        ...appLook(),
         state: null,
         data: r.data,
         url: null,

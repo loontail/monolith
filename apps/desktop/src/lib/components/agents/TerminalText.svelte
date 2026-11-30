@@ -46,7 +46,7 @@
   // weight each ($lib/workspace/ansi: the theme gives the 16 colours their values and keeps every
   // other colour readable). With `links`, its web addresses and paths are links, as the chat's.
   import type { Component } from 'svelte';
-  import { look } from '$lib/theme.svelte';
+  import { look, paletteOf } from '$lib/theme.svelte';
   import { ansiInk } from '$lib/workspace/ansi';
 
   interface Props {
@@ -59,4 +59,4 @@
 </script>
 
 <!-- prettier-ignore -->
-{#each lines as line, l (l)}{#if l > 0}{NL}{/if}{#each pieces(line, Links !== null) as piece, r (r)}{@const ink = ansiInk(piece.run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} class={[piece.run.bold && 'font-semibold', piece.run.italic && 'italic', piece.run.underline && 'underline']}>{#if piece.link && Links}<Links text={piece.run.text} />{:else}{piece.run.text}{/if}</span>{/each}{/each}
+{#each lines as line, l (l)}{#if l > 0}{NL}{/if}{#each pieces(line, Links !== null) as piece, r (r)}{@const ink = ansiInk(piece.run, paletteOf(look))}<span style:color={ink.color} style:background-color={ink.background} class={[piece.run.bold && 'font-semibold', piece.run.italic && 'italic', piece.run.underline && 'underline']}>{#if piece.link && Links}<Links text={piece.run.text} />{:else}{piece.run.text}{/if}</span>{/each}{/each}

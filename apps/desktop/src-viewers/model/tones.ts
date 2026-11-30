@@ -27,10 +27,15 @@ export interface SceneTones {
 /** What a material of ours wears that the model gave none: painted by the viewer in `SceneTones`. */
 export type PlainTone = 'mesh' | 'line';
 
-/** The value of every token in `names` on an element of the theme, as the page computes it. */
+/**
+ * The value of every token in `names` on an element of the theme, as the page computes it: the dark
+ * one in the palette the page was given.
+ */
 function read(theme: Theme, names: readonly string[]): string[] {
   const probe = document.createElement('span');
   probe.dataset.theme = theme;
+  const palette = document.documentElement.dataset.palette;
+  if (palette) probe.dataset.palette = palette;
   probe.hidden = true;
   document.body.append(probe);
   const style = getComputedStyle(probe);

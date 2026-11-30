@@ -2,8 +2,10 @@
 // a frame from steering the parent.
 
 import { describe, expect, it } from 'vitest';
+import { DARK_PALETTES as APP_PALETTES } from '$lib/theme.svelte';
 import {
   BUFFER_CAP,
+  DARK_PALETTES,
   isCapabilityUrl,
   isOpenableLink,
   isResourcePath,
@@ -24,6 +26,7 @@ function open(extra: Record<string, unknown> = {}) {
     name: 'spec.pdf',
     size: 10,
     theme: 'dark',
+    palette: 'zinc',
     state: null,
     data: new ArrayBuffer(10),
     url: null,
@@ -50,6 +53,9 @@ describe('the parent to frame messages', () => {
     expect(parseToFrame(open({ doc: -1 }))).toBeNull();
     expect(parseToFrame(open({ doc: 1.5 }))).toBeNull();
     expect(parseToFrame(open({ theme: 'neon' }))).toBeNull();
+    expect(parseToFrame(open({ palette: 'obsidian' }))).toBeNull();
+    expect(parseToFrame(open({ palette: undefined }))).toBeNull();
+    expect(parseToFrame(open({ palette: 'midnight' }))).toMatchObject({ theme: 'dark', palette: 'midnight' });
     expect(parseToFrame(open({ data: new Uint8Array(4) }))).toBeNull();
     expect(parseToFrame(open({ state: { page: 0, scale: '1' } }))).toBeNull();
     expect(parseToFrame(open({ state: { page: 1, scale: 'javascript:1' } }))).toBeNull();
@@ -113,6 +119,18 @@ describe('the parent to frame messages', () => {
       { x: 1, y: 0 },
     ])
       expect(cmd({ name: 'view', ...bad }), JSON.stringify(bad)).toBeNull();
+  });
+
+  it('reads a change of the look: a theme and one of the dark palettes the app has', () => {
+    expect([...DARK_PALETTES]).toEqual([...APP_PALETTES]);
+    expect(parseToFrame({ v: 1, type: 'theme', theme: 'light', palette: 'ember' })).toEqual({
+      v: 1,
+      type: 'theme',
+      theme: 'light',
+      palette: 'ember',
+    });
+    expect(parseToFrame({ v: 1, type: 'theme', theme: 'light' })).toBeNull();
+    expect(parseToFrame({ v: 1, type: 'theme', theme: 'dark', palette: 'graphite' })).toBeNull();
   });
 });
 

@@ -16,6 +16,7 @@ import {
   PAGE_URL,
   VIEW_ORIGIN,
   parseFromFrame,
+  type DarkPalette,
   type FromFrame,
   type Theme,
   type ToFrame,
@@ -223,9 +224,9 @@ export class FramePool {
     lease.handler?.(message);
   }
 
-  /** Tells every ready frame the app's theme. */
-  theme(theme: Theme): void {
-    for (const lease of this.leases) if (lease.ready) lease.post({ v: 1, type: 'theme', theme });
+  /** Tells every ready frame the app's theme and dark palette. */
+  theme(look: FrameLook): void {
+    for (const lease of this.leases) if (lease.ready) lease.post({ v: 1, type: 'theme', ...look });
   }
 }
 
@@ -236,5 +237,14 @@ export function lastView(owner: string): ViewState | null {
 
 export const frames = new FramePool();
 
-/** The theme a document opens with; a change reaches open frames by message. */
-export const appTheme = (): Theme => lookNow().theme;
+/** What a frame is told of the app's look: its theme, and what the dark one is drawn in. */
+export interface FrameLook {
+  theme: Theme;
+  palette: DarkPalette;
+}
+
+/** The look a document opens with; a change reaches open frames by message. */
+export function appLook(): FrameLook {
+  const { theme, darkPalette } = lookNow();
+  return { theme, palette: darkPalette };
+}

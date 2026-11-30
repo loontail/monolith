@@ -10,9 +10,11 @@ import { openTerminal, type OpenTerminal } from './testing';
 const apply = (theme: Theme) =>
   applyLook(
     { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
-    { theme, textSize: 'normal', codeFont: 'geistMono' } satisfies LookSettings,
+    { theme, darkPalette: 'zinc', textSize: 'normal', codeFont: 'geistMono' } satisfies LookSettings,
     true,
   );
+/** Black's default palette and Fog: what the terminal is drawn in here. */
+const tokensOf = (theme: Theme) => TOKENS[theme === 'dark' ? 'zinc' : 'fog'];
 const rgb = (hex: string): Rgb => {
   const value = parseHex(hex);
   if (!value) throw new Error(`not a colour: ${hex}`);
@@ -58,7 +60,7 @@ describe('inverse text', () => {
       // On a ground too close to the terminal's the ink is moved until it reads, as any other.
       const { ink } = await drawn(theme, '38;2;70;70;70;7');
       const ground: Rgb = [70, 70, 70];
-      if (contrast(rgb(TOKENS[theme].side), ground) >= 4.5) expect(ink).toBeNull();
+      if (contrast(rgb(tokensOf(theme).side), ground) >= 4.5) expect(ink).toBeNull();
       else expect(contrast(rgb(ink as string), ground)).toBeGreaterThanOrEqual(4.4);
     }
   });
@@ -70,7 +72,7 @@ describe('inverse text', () => {
     const [r, g, b] = rgb(ink as string);
     expect(r).toBeGreaterThan(g + 40);
     expect(r).toBeGreaterThan(b + 40);
-    expect(contrast([r, g, b], rgb(TOKENS.dark.fg))).toBeGreaterThanOrEqual(4.4);
+    expect(contrast([r, g, b], rgb(TOKENS.zinc.fg))).toBeGreaterThanOrEqual(4.4);
   });
 
   it('plain text is as xterm draws it', async () => {
@@ -84,8 +86,8 @@ describe('inverse text', () => {
 describe('dim text', () => {
   it('steps back and reads, in the default and in every colour', async () => {
     for (const theme of ['dark', 'light'] as const) {
-      const side = rgb(TOKENS[theme].side);
-      const plain = contrast(rgb(TOKENS[theme].fg), side);
+      const side = rgb(tokensOf(theme).side);
+      const plain = contrast(rgb(tokensOf(theme).fg), side);
       const { ink } = await drawn(theme, '2');
       expect(contrast(rgb(ink as string), side)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(rgb(ink as string), side)).toBeLessThan(plain / 2);
@@ -98,10 +100,10 @@ describe('dim text', () => {
 
   it('reads on a ground of its own, and inverse', async () => {
     const { ink } = await drawn('light', '2;44');
-    expect(contrast(rgb(ink as string), rgb(ANSI.light[4] as string))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(rgb(ink as string), rgb(ANSI.fog[4] as string))).toBeGreaterThanOrEqual(4.5);
     const inverse = await drawn('dark', '2;7');
     expect(inverse.classes).toContain('xterm-bg-257');
-    expect(contrast(rgb(inverse.ink as string), rgb(TOKENS.dark.fg))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(rgb(inverse.ink as string), rgb(TOKENS.zinc.fg))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('leaves drawings alone', async () => {
@@ -115,8 +117,8 @@ describe('the colour of dim text', () => {
     const white: Rgb = [255, 255, 255];
     expect(dimmed(white, black, white)).toBe('#808080');
     const red: Rgb = [176, 42, 25];
-    const side = rgb(TOKENS.light.side);
-    const shown = rgb(dimmed(red, side, rgb(TOKENS.light.fg)));
+    const side = rgb(TOKENS.fog.side);
+    const shown = rgb(dimmed(red, side, rgb(TOKENS.fog.fg)));
     expect(contrast(shown, side)).toBeGreaterThanOrEqual(4.5);
     // Still that red, a little paler: not mixed towards the text colour.
     expect(contrast(shown, side)).toBeLessThan(contrast(red, side));

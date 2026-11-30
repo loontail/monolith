@@ -15,9 +15,9 @@ import {
   toHex,
   type Rgb,
 } from '$lib/palette';
-import type { Theme } from '$lib/theme.svelte';
+import type { Palette } from '$lib/theme.svelte';
 
-/** A colour a program asked for: one of the 16 by number (the theme decides), or its own. */
+/** A colour a program asked for: one of the 16 by number (the palette decides), or its own. */
 export type AnsiColor = number | Rgb;
 
 export interface AnsiRun {
@@ -162,11 +162,17 @@ export function ansiStart(): Style {
 }
 
 const rgbOf = (hex: string): Rgb => parseHex(hex) ?? [0, 0, 0];
-/** The surface that leaves a log's text the least contrast: what reads there reads everywhere. */
-const GROUND: Readonly<Record<Theme, Rgb>> = {
-  dark: rgbOf(TOKENS.dark.card),
-  light: rgbOf(TOKENS.light.side),
-};
+/**
+ * The surface that leaves a log's text the least contrast in each palette (a dark one's card, Fog's
+ * side): what reads there reads everywhere.
+ */
+const GROUND = Object.fromEntries(
+  Object.entries(TOKENS).map(([palette, t]) => {
+    const ink = rgbOf(t.fg);
+    const surfaces = [t.ground, t.side, t.card].map(rgbOf);
+    return [palette, surfaces.reduce((a, b) => (contrast(ink, b) < contrast(ink, a) ? b : a))];
+  }),
+) as Readonly<Record<Palette, Rgb>>;
 
 /** A run's colours for the styles of its element; null keeps the text's own. */
 export interface AnsiInk {
@@ -176,17 +182,17 @@ export interface AnsiInk {
 const PLAIN: AnsiInk = { color: null, background: null };
 
 /**
- * How a run is drawn in a theme. The 16 colours are tokens; every other text colour, and any
+ * How a run is drawn in a palette. The 16 colours are tokens; every other text colour, and any
  * text on a colour of its own, is moved towards the readable end until it has 4.5:1. Dim text
  * steps back as far as that allows.
  */
-export function ansiInk(run: Pick<AnsiRun, 'fg' | 'bg' | 'dim'>, theme: Theme): AnsiInk {
+export function ansiInk(run: Pick<AnsiRun, 'fg' | 'bg' | 'dim'>, palette: Palette): AnsiInk {
   if (run.fg === null && run.bg === null)
     return run.dim ? { color: 'var(--fg-faint)', background: null } : PLAIN;
-  const ink = rgbOf(TOKENS[theme].fg);
+  const ink = rgbOf(TOKENS[palette].fg);
   const value = (color: AnsiColor): Rgb =>
-    typeof color === 'number' ? rgbOf(ANSI[theme][color] ?? TOKENS[theme].fg) : color;
-  const back = run.bg === null ? GROUND[theme] : value(run.bg);
+    typeof color === 'number' ? rgbOf(ANSI[palette][color] ?? TOKENS[palette].fg) : color;
+  const back = run.bg === null ? GROUND[palette] : value(run.bg);
   const asked = run.fg === null ? ink : value(run.fg);
   const background =
     run.bg === null ? null : typeof run.bg === 'number' ? `var(--ansi-${run.bg})` : toHex(run.bg);

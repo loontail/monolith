@@ -18,7 +18,7 @@
   import { PANES } from '$lib/stores/layout.svelte';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { viewerStatus } from '$lib/viewers/files';
-  import { appTheme } from '$lib/viewers/frames.svelte';
+  import { appLook } from '$lib/viewers/frames.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
   import { joinInRoot, parentOf } from '$lib/workspace/links';
   import { noteKey } from '$lib/workspace/previewData';
@@ -113,7 +113,7 @@
         doc,
         name: 'output.html',
         size: data.byteLength,
-        theme: appTheme(),
+        ...appLook(),
         state: null,
         data,
         url: null,

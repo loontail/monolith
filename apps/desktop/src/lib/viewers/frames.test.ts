@@ -34,12 +34,16 @@ describe('the frame pool', () => {
     const a = pool.acquire('pdf', 'tab-a');
     expect(pool.acquire('pdf', 'tab-a')).toBe(a);
     const win = attach(a);
-    a.post({ v: 1, type: 'theme', theme: 'light' });
+    a.post({ v: 1, type: 'theme', theme: 'light', palette: 'zinc' });
     expect(win.posted).toHaveLength(0);
     pool.dispatch(event(win, { v: 1, type: 'ready', page: 'pdf' }));
     expect(a.ready).toBe(true);
     expect(win.posted).toEqual([
-      { message: { v: 1, type: 'theme', theme: 'light' }, origin: VIEW_ORIGIN, transfer: [] },
+      {
+        message: { v: 1, type: 'theme', theme: 'light', palette: 'zinc' },
+        origin: VIEW_ORIGIN,
+        transfer: [],
+      },
     ]);
   });
 

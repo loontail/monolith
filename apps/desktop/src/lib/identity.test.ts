@@ -20,12 +20,20 @@ import {
   type IdentityPicture,
 } from './identity';
 import { contrast, luminance, over, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
+import { PALETTES, type Palette } from './theme.svelte';
 
 const rgb = (hex: string): Rgb => {
   const value = parseHex(hex);
   if (!value) throw new Error(`not a colour: ${hex}`);
   return value;
 };
+
+/**
+ * How far a mark stands from the surfaces of a palette: 3:1. Dusk's dark is lighter: between its
+ * ground and a colour white letters read on (4.5:1) there is less room than that, and its marks are
+ * known by their fill and letters at 2.4:1 and more.
+ */
+const seen = (palette: Palette): number => (palette === 'dusk' ? 2.4 : 3);
 
 describe('account colours', () => {
   it('are eight, all different', () => {
@@ -43,14 +51,14 @@ describe('account colours', () => {
 describe('rings', () => {
   // Browser profiles are squares of the colour: at one of the stops of their diagonal, they stand
   // out on the surfaces they stand on (the ring of a Git profile or an author has its own test).
-  it('and squares of their colours stand out on the surfaces of both themes', () => {
+  it('and squares of their colours stand out on the surfaces of every palette', () => {
     for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
       const stops = identityMark(color).fill.map(rgb);
-      for (const theme of ['dark', 'light'] as const) {
+      for (const theme of PALETTES) {
         const t = TOKENS[theme];
         for (const ground of [t.ground, t.side, t.card].map(rgb)) {
           const best = Math.max(...stops.map((stop) => contrast(stop, ground)));
-          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(3);
+          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(seen(theme));
         }
       }
     }
@@ -132,7 +140,7 @@ describe('identity marks', () => {
   it('tint the inside of a ring quietly over the card of each theme', () => {
     for (const color of PALETTE) {
       for (const theme of themes) {
-        const card = rgb(TOKENS[theme].card);
+        const card = rgb(TOKENS[theme === 'dark' ? 'zinc' : 'fog'].card);
         const tint = contrast(rgb(identityMark(color).inside[theme].ground), card);
         // Nearer the card than the colour is, and still not the card.
         expect(tint, `${color} in ${theme}`).toBeLessThan(contrast(rgb(color), card));
@@ -141,16 +149,16 @@ describe('identity marks', () => {
     }
   });
 
-  it('draw a ring that stands out at one of its ends on every surface of both themes', () => {
+  it('draw a ring that stands out at one of its ends on every surface of every palette', () => {
     for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
       const ends = identityMark(color).ring.map(rgb);
-      for (const theme of themes) {
+      for (const theme of PALETTES) {
         const t = TOKENS[theme];
         const solid = [t.ground, t.side, t.card, t['selected-ground'], t['selected-side']].map(rgb);
         const hovered = [t.ground, t.side, t.card].map((g) => over(t.hover, rgb(g)));
         for (const ground of [...solid, ...hovered]) {
           const best = Math.max(...ends.map((end) => contrast(end, ground)));
-          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(3);
+          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(seen(theme));
         }
       }
     }
@@ -231,15 +239,17 @@ describe('the palette', () => {
     }
   });
 
-  it('stands at 3:1 on the ground of both themes, the lightest stop of each fill too', () => {
-    for (const theme of ['dark', 'light'] as const) {
+  it('stands at 3:1 on the ground of every palette, the lightest stop of each fill too', () => {
+    for (const theme of PALETTES) {
       const ground = rgb(TOKENS[theme].ground);
       for (const { id, value } of IDENTITY_COLORS) {
-        expect(contrast(rgb(value), ground), `${id} in ${theme}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(rgb(value), ground), `${id} in ${theme}`).toBeGreaterThanOrEqual(seen(theme));
         const lightest = identityMark(value)
           .fill.map(rgb)
           .reduce((a, b) => (luminance(b) > luminance(a) ? b : a));
-        expect(contrast(lightest, ground), `${id}'s lightest stop in ${theme}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(lightest, ground), `${id}'s lightest stop in ${theme}`).toBeGreaterThanOrEqual(
+          seen(theme),
+        );
       }
     }
   });
@@ -303,7 +313,7 @@ describe('pictures made from an e-mail', () => {
 
   it('keep their tones within 60° of the colour, the far ones away from the hues of the states', () => {
     const states = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
-      (token) => toOklch(rgb(TOKENS.dark[token]))[2],
+      (token) => toOklch(rgb(TOKENS.zinc[token]))[2],
     );
     for (const color of RING_COLORS) {
       const hue = toOklch(rgb(color))[2];

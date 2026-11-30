@@ -131,6 +131,7 @@ const WARNINGS: RuntimeWarning[] = [
 /** The flags of the look (`theme:light`), whose own writes a refusing core still takes. */
 const LOOK: Partial<Record<SettingKey, string>> = {
   'ui.theme': 'theme',
+  'ui.darkPalette': 'palette',
   'ui.textSize': 'text',
   'ui.codeFont': 'font',
 };
