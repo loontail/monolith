@@ -109,7 +109,7 @@ impl Records {
     }
 }
 
-fn tips_input(tips: &[String]) -> Result<Vec<u8>, GitError> {
+pub(crate) fn tips_input(tips: &[String]) -> Result<Vec<u8>, GitError> {
     if let Some(bad) = tips.iter().find(|t| !is_commit_id(t)) {
         return Err(GitError::Invalid(format!("not a commit id: {bad:?}")));
     }
