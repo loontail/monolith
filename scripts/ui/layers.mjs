@@ -380,7 +380,8 @@ async function walkDialogs(page, opener) {
   // A question that settles takes no click at first, and no click outside.
   await opener('settle').click();
   await pause(page, 100);
-  const yes = page.locator('[role="alertdialog"] button').last();
+  // The last of its answers; the close mark stands after them.
+  const yes = page.locator('[role="alertdialog"] button:not([data-dialog-close])').last();
   expect('it settles', await yes.isDisabled(), true);
   await page.mouse.click(20, 450);
   await pause(page);

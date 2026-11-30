@@ -42,14 +42,14 @@ const PAGE = {
   },
 };
 const DIALOG = {
-  // The picture's 364 less its two rows of tiles of the hosts that went (three integrations stand
-  // in one row), plus the row "Sign in with" (spec 2.2): every computer has more than one way to
-  // sign in to gitlab.com, the picture draws the address alone.
+  // The form of the one dialog style (review 4, 6 A): the tiles of the three integrations in one row,
+  // the address and "Sign in with" with their labels over them (every computer has more than one way
+  // to sign in to gitlab.com).
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
-    w: 520,
-    h: 364 - 2 * 56 + 49,
-    radius: 14,
+    w: 480,
+    h: 319.5,
+    radius: 12,
   },
   "a tile": {
     at: '[data-measure="host-tiles"] [role="radio"]',
