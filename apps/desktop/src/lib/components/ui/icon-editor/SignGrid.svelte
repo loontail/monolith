@@ -180,7 +180,7 @@
                 <Icon size={18} />
               {:else}
                 <img
-                  src={emojiUrl(tile.id, 64)}
+                  src={emojiUrl(tile.id)}
                   alt=""
                   width="26"
                   height="26"

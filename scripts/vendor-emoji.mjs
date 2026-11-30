@@ -3,9 +3,8 @@
 // show (the icon editor's Emoji tab) out of Microsoft's Fluent Emoji (MIT), at one pinned commit of
 // its repository, and writes what the app ships with them:
 //
-// - apps/desktop/static/emoji/3d/<id>.webp: the 3D picture, 64 px, for marks of 22 px and more and
-//   for the editor's grid; flat/<id>.webp: the Flat drawing, 40 px, for marks of 16 to 20 px. A
-//   skin tone is `<id>-<tone>`. The repository's licence beside them (static/emoji/LICENSE), which
+// - apps/desktop/static/emoji/3d/<id>.webp: the 3D picture, 64 px, for marks of every size and for
+//   the editor's grid. A skin tone is `<id>-<tone>`. The repository's licence beside them (static/emoji/LICENSE), which
 //   scripts/third-party.mjs lists under "Files of the UI".
 // - apps/desktop/src/lib/emoji/table.json: by group, each emoji's id, name, the words search finds
 //   it by and whether it has skin tones. The editor loads it the first time it opens (a chunk of
@@ -19,8 +18,7 @@
 // repository's tree gives it; Unicode's emoji-test.txt (the order of the emoji in their groups) is
 // checked against its SHA-256. Downloads stay in the cache (default target/fluent-emoji/, made
 // empty for them), so a second run downloads nothing. Nothing downloaded is run: pictures are
-// drawn smaller by a headless Edge (playwright-core, as scripts/ui-snapshot.mjs does), SVGs only
-// after they were checked to be drawings. `--only <n>` makes the first n of each group (a quick
+// drawn smaller by a headless Edge (playwright-core, as scripts/ui-snapshot.mjs does). `--only <n>` makes the first n of each group (a quick
 // look). The result is reviewed and committed; the app never downloads at run time.
 
 import { createHash } from 'node:crypto';
@@ -66,9 +64,8 @@ export const TONES = [
   ['Dark', 'dark'],
 ];
 
-/** The sizes the pictures are drawn at, px, and how much of them WebP keeps. */
+/** The size the pictures are drawn at, px, and how much of them WebP keeps. */
 const SIZE_3D = 64;
-const SIZE_FLAT = 40;
 const QUALITY = 0.86;
 
 /**
@@ -128,22 +125,8 @@ export const blobId = (bytes) =>
   createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 
 /**
- * An SVG that only draws: no script, no handler, no style sheet, no link out, no embedded document
- * or picture (the rule of scripts/vendor-file-icons.mjs).
- */
-export function drawingOnly(svg) {
-  if (!/^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/u.test(svg)) return 'not an SVG';
-  if (/<script|<foreignObject|<image|<style|<iframe|<a[\s>]|<!entity|<!doctype/iu.test(svg))
-    return 'an element that is not a drawing';
-  if (/\son[a-z]+\s*=/iu.test(svg)) return 'an event handler';
-  if (/\ssrc\s*=|(?:^|[\s:])href\s*=\s*["'](?!#)/iu.test(svg)) return 'a link';
-  if (/url\(\s*['"]?(?!#)/iu.test(svg)) return 'an outside reference';
-  return null;
-}
-
-/**
  * What the repository's tree has of each emoji: its folder, its metadata file, and its 3D picture
- * and Flat drawing, by tone (`''`: the one without). `tree` is the API's recursive tree.
+ * by tone (`''`: the one without). `tree` is the API's recursive tree.
  */
 export function emojiFiles(tree) {
   const blobs = new Map(tree.filter((e) => e.type === 'blob').map((e) => [e.path, e]));
@@ -177,7 +160,6 @@ export function emojiFiles(tree) {
       variants: variants.map(([tone, sub]) => ({
         tone,
         d3: find(sub, '3D', '.png'),
-        flat: find(sub, 'Flat', '.svg'),
       })),
     };
   });
@@ -257,7 +239,7 @@ async function painter() {
             // A large picture is halved until it is at most twice as large: each step sharp.
             let source = image;
             let side = image.naturalWidth || size;
-            while (type !== 'image/svg+xml' && side / 2 >= size * 2) {
+            while (side / 2 >= size * 2) {
               const half = document.createElement('canvas');
               half.width = half.height = Math.round(side / 2);
               const hctx = half.getContext('2d');
@@ -335,47 +317,32 @@ async function main(argv) {
     if (ids.has(e.id)) throw new Error(`${e.file.folder} and ${ids.get(e.id)} are both ${e.id}`);
     ids.set(e.id, e.file.folder);
     for (const v of e.file.variants)
-      if (!v.d3 || !v.flat) throw new Error(`${e.file.folder} ${v.tone || 'default'}: a picture is missing`);
+      if (!v.d3) throw new Error(`${e.file.folder} ${v.tone || 'default'}: a picture is missing`);
   }
   emoji.sort((a, b) => a.group - b.group || a.place - b.place || a.name.localeCompare(b.name));
   const kept = GROUPS.flatMap((_, g) => emoji.filter((e) => e.group === g).slice(0, only));
 
   // The pictures.
   const work = kept.flatMap((e) =>
-    e.file.variants.flatMap((v) => {
-      const id = v.tone ? `${e.id}-${v.tone}` : e.id;
-      return [
-        {
-          entry: v.d3,
-          out: join(OUT, '3d', `${id}.webp`),
-          type: 'image/png',
-          size: SIZE_3D,
-        },
-        {
-          entry: v.flat,
-          out: join(OUT, 'flat', `${id}.webp`),
-          type: 'image/svg+xml',
-          size: SIZE_FLAT,
-        },
-      ];
-    }),
+    e.file.variants.map((v) => ({
+      entry: v.d3,
+      out: join(OUT, '3d', `${v.tone ? `${e.id}-${v.tone}` : e.id}.webp`),
+      type: 'image/png',
+      size: SIZE_3D,
+    })),
   );
   console.log(`emoji: ${work.length} pictures of ${kept.length} emoji`);
-  for (const dir of ['3d', 'flat']) {
-    rmSync(join(OUT, dir), { recursive: true, force: true });
-    mkdirSync(join(OUT, dir), { recursive: true });
-  }
+  // The 3D set only: a folder of another left from an earlier run goes too.
+  mkdirSync(OUT, { recursive: true });
+  for (const dir of readdirSync(OUT, { withFileTypes: true }).filter((d) => d.isDirectory()))
+    rmSync(join(OUT, dir.name), { recursive: true, force: true });
+  mkdirSync(join(OUT, '3d'), { recursive: true });
   const paint = await painter();
   try {
     const BATCH = 40;
     for (let at = 0; at < work.length; at += BATCH) {
       const batch = work.slice(at, at + BATCH);
       const sources = await Promise.all(batch.map((w) => blob(cache, w.entry)));
-      sources.forEach((bytes, i) => {
-        if (batch[i].type !== 'image/svg+xml') return;
-        const wrong = drawingOnly(bytes.toString('utf8'));
-        if (wrong) throw new Error(`${batch[i].entry.path}: ${wrong}`);
-      });
       const painted = await paint.paint(
         batch.map((w, i) => ({
           data: sources[i].toString('base64'),
@@ -415,7 +382,7 @@ async function main(argv) {
   const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
   console.log(
     `emoji: ${kept.length} emoji (${kept.filter((e) => e.toned).length} with skin tones); 3D ${mb(size('3d'))}, ` +
-      `Flat ${mb(size('flat'))}, table ${Math.round(readFileSync(TABLE).length / 1024)} KB`,
+      `table ${Math.round(readFileSync(TABLE).length / 1024)} KB`,
   );
   return 0;
 }

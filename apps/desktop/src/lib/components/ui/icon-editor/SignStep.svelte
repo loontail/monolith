@@ -243,7 +243,7 @@
     onpick({ glyph: 'initial', emoji: null, letters: letters.toLocaleUpperCase() });
   }
 
-  const toneTile = (each: EmojiTone | null) => emojiUrl(each ? `waving_hand-${each}` : 'waving_hand', 64);
+  const toneTile = (each: EmojiTone | null) => emojiUrl(each ? `waving_hand-${each}` : 'waving_hand');
 
   const GLYPH_RAIL: readonly { id: string; icon: MarkGlyph }[] = [
     { id: 'recent', icon: 'clock' },

@@ -1,5 +1,5 @@
 // The emoji a mark can show: Microsoft's Fluent Emoji (MIT), made by scripts/vendor-emoji.mjs. The
-// pictures are files of static/emoji/ (3d/ 64 px, flat/ 40 px, a skin tone as `<id>-<tone>`), each
+// pictures are files of static/emoji/ (3d/, 64 px, drawn at every size; a skin tone as `<id>-<tone>`), each
 // asked for where it is first shown; their names, groups and search words are ./table.json, a chunk
 // of its own that only the icon editor loads. The core keeps the same ids
 // (`monolith_core::mark::check_emoji`).
@@ -28,13 +28,10 @@ const ID = /^[a-z0-9_]+(?:-(?:light|medium_light|medium|medium_dark|dark))?$/u;
 export const emojiShaped = (id: string | null | undefined): id is string =>
   typeof id === 'string' && ID.test(id);
 
-/** The size under which a mark shows the Flat drawing, which keeps its lines at 16 to 20 px. */
-export const FLAT_UNDER = 22;
-
-/** Where the picture of an emoji is for a mark of `size` px; null for what is no emoji's id. */
-export function emojiUrl(id: string | null | undefined, size: number): string | null {
+/** Where the picture of an emoji is; null for what is no emoji's id. */
+export function emojiUrl(id: string | null | undefined): string | null {
   if (!emojiShaped(id)) return null;
-  return `/emoji/${size < FLAT_UNDER ? 'flat' : '3d'}/${id}.webp`;
+  return `/emoji/3d/${id}.webp`;
 }
 
 /** The emoji's size in a mark, px, by the mark's: about seven tenths of it. */
