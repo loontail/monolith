@@ -1,8 +1,8 @@
 <script lang="ts">
   // The icon editor's grid of signs or emoji: groups one after the other, each under its head, nine
   // tiles a row. Only the rows in view are drawn, and two before and after: the whole set of emoji
-  // is some 190 rows. A tile under the pointer or the focus is tried in the preview; a click picks
-  // it. One tile takes the Tab key; the arrows, Home and End move between them.
+  // is some 190 rows. A click picks a tile. One tile takes the Tab key; the arrows, Home and End move
+  // between them.
   import { tick } from 'svelte';
   import { emojiUrl } from '$lib/emoji';
   import { cn } from '$lib/utils';
