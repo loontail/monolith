@@ -26,6 +26,8 @@
     tone?: Tone | 'faint';
     /** The row's words and mark in the calm amber (a setting that never asks). */
     attention?: boolean;
+    /** Only the icon in the calm amber: a switch that leaves a check out (Skip hooks). */
+    iconAttention?: boolean;
     /** What deletes or loses something: its mark is the row's red, as its words are. */
     danger?: boolean;
     mark?: MarkState;
@@ -52,6 +54,7 @@
     beside = false,
     tone = 'muted',
     attention = false,
+    iconAttention = false,
     danger = false,
     mark,
     markLabel,
@@ -76,7 +79,10 @@
 {:else if file}
   <FileTypeIcon name={file.name} folder={file.folder} />
 {:else if Icon}
-  <Icon size={iconSize} class={cn('shrink-0', !attention && !danger && 'text-muted')} />
+  <Icon
+    size={iconSize}
+    class={cn('shrink-0', iconAttention ? 'text-attention' : !attention && !danger && 'text-muted')}
+  />
 {/if}
 {#snippet line()}{#if typeof detail === 'string'}{detail}{:else if detail}{@render detail()}{/if}{/snippet}
 

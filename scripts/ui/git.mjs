@@ -23,7 +23,8 @@ const COUNTS = {
     pad: '0px 4px 0px 13px',
   },
 };
-const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
+// The commit button: its action, then 4 px and its outlined 32 px chevron.
+const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 299, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
@@ -31,7 +32,7 @@ const PANEL = {
   ...LETTER,
   ...COUNTS,
   'git-message': { w: 361, h: 92 },
-  'git-commit': { w: 363, h: 32, radius: 8 },
+  'git-commit': { w: 327, h: 32, radius: 8 },
 };
 const TOOLBAR = {
   'git-toolbar': { w: 1180, h: 56 },
@@ -419,9 +420,34 @@ export const scenes = {
     same('the row', await file.getAttribute('aria-selected'), 'true');
   }),
   'git-amend': tab('git-clean', async (page) => {
-    await page.getByRole('checkbox', { name: 'Amend' }).click();
+    await page.locator('[data-git-pane="tab"] [data-split-more]').click();
+    await page.getByRole('menuitemcheckbox', { name: /^Amend last commit/ }).click();
+    await page.keyboard.press('Escape');
     await pause(page, 300);
   }),
+  // The commit button's menu: what the button does (kept for the checkout), and the switches of one
+  // commit. Nothing in it runs: the button says Commit and push, no hooks.
+  ...Object.fromEntries(
+    [
+      ['git-commit-menu', ''],
+      ['git-commit-menu-light', 'theme:light'],
+    ].map(([name, look]) => [
+      name,
+      panel(
+        look,
+        drafted('panel', async (page) => {
+          const more = page.locator('[data-git-pane="panel"] [data-split-more]');
+          await more.click();
+          await page.getByRole('menuitemradio', { name: /^Commit and push/ }).click();
+          await more.click();
+          await page.getByRole('menuitemcheckbox', { name: /^Skip hooks/ }).click();
+          same('nothing ran', await page.locator('[data-git-strip]').count(), 0);
+          await page.mouse.move(700, 300);
+          await pause(page, 400);
+        }),
+      ),
+    ]),
+  ),
   // The core holds Undo back: the tool says why, and neither it nor Ctrl+Z runs anything.
   ...Object.fromEntries(
     [
@@ -1255,22 +1281,25 @@ export const scenes = {
     same('Commit is off', await page.locator('[data-git-tab] [data-git-commit]').isDisabled(), true);
     await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
     await pause(page, 300);
-    // A commit empties the box and stands first in the graph.
+    // A commit empties the box and stands first in the graph: a clean work tree has no row of its
+    // own over HEAD.
+    const changes = async () => (await row(page, 0).innerText()).startsWith('Uncommitted changes');
     const box = page.locator('[data-git-tab] textarea[data-git-message]');
     await box.fill('Commit from the scene');
     await box.press('Control+Enter');
     await pause(page, 600);
     same('the box', await box.inputValue(), '');
-    same('the graph', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
-    same('the first row', (await row(page, 0).innerText()).startsWith('No changes'), true);
+    same('the graph', (await row(page, 0).innerText()).includes('Commit from the scene'), true);
+    same('no row of changes', await changes(), false);
     // Undo takes it back, with its message, and Redo does it again.
     await tool(page, 'undo').click();
     await pause(page, 500);
-    same('undone', (await row(page, 1).innerText()).includes('Commit from the scene'), false);
+    same('undone', await changes(), true);
+    same('the commit is gone', (await row(page, 1).innerText()).includes('Commit from the scene'), false);
     same('its message', await box.inputValue(), 'Commit from the scene');
     await tool(page, 'redo').click();
     await pause(page, 500);
-    same('redone', (await row(page, 1).innerText()).includes('Commit from the scene'), true);
+    same('redone', (await row(page, 0).innerText()).includes('Commit from the scene'), true);
     same('the box after Redo', await box.inputValue(), '');
     // A branch is made and checked out.
     await tool(page, 'branch').click();
@@ -1290,7 +1319,7 @@ export const scenes = {
     same('popped', (await names('Changes')).length + (await names('Staged')).length > 0, true);
     await tool(page, 'stash').click();
     await pause(page, 500);
-    same('stashed', (await row(page, 0).innerText()).startsWith('No changes'), true);
+    same('stashed', await changes(), false);
     // Push has nothing left to send.
     await tool(page, 'push').click();
     await pause(page, 500);

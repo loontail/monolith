@@ -83,6 +83,36 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   steady?: boolean;
 }
 
+export interface SplitButtonProps extends Omit<
+  PressableProps,
+  'inset' | 'pressed' | 'title' | 'children' | 'why' | 'disabled'
+> {
+  /** Its menu is open. */
+  open?: boolean;
+  icon: IconComponent;
+  /** What it does; while it runs, what runs ("Committing…"); done, what it did. */
+  label: string;
+  /** Quieter words after the label: "· no hooks". */
+  note?: string;
+  /** Why it cannot run: an outline that says it in the label's place. The chevron stays on. */
+  off?: string;
+  /** The icon while it is off, where it says what to do ("Write a message"). */
+  offIcon?: IconComponent;
+  busy?: boolean;
+  /** It went: green, with a check, for a moment. */
+  done?: boolean;
+  /** Its tooltip while it can run. */
+  tip?: { text: string; note?: string };
+  /** Key caps in the tooltip. */
+  keys?: readonly string[];
+  /** The chevron's name, and its tooltip. */
+  more: string;
+  /** Something is on for the next run: an amber dot on the chevron (its name says what). */
+  marked?: boolean;
+  /** The menu: a `Menu.Content` of picks and switches, which only choose. */
+  menu: Snippet;
+}
+
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
   /** Its name, and its tooltip. */
   label: string;
@@ -714,6 +744,10 @@ export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' |
   look?: 'check' | 'switch';
   /** A switch picked on that cannot be on here: off, with a dot in its thumb; it still acts. */
   held?: boolean;
+  /** Its icon in the calm amber, its words not: it leaves a check out (Skip hooks). */
+  iconAttention?: boolean;
+  /** Switching it leaves the menu open: the switches beside it may be wanted too. */
+  stay?: boolean;
 }
 
 export interface MenuStepperProps {

@@ -91,6 +91,14 @@ const MOST_COMMITS = 50;
 const MOST_RANGES = 10;
 /** A checkout that is not watched is read this often while it shows, ms. */
 export const LOST_MS = 5000;
+/** How long the commit button says what it did, ms. */
+export const SENT_MS = 2000;
+
+/** What the commit button did last: its commit, or the push after it, of the state it began in. */
+export interface Sent {
+  readonly op: GitOp;
+  readonly before: RepoDetail | null;
+}
 
 const STATE: readonly RepoChange[] = ['workTree', 'index', 'head', 'refs', 'stash', 'op', 'config', 'fetch'];
 /** What may have moved a commit or a name. */
@@ -128,6 +136,10 @@ export class RepoState implements OpTarget {
   note = $state.raw<OpNote | null>(null);
   /** An operation that ran long enough to be shown went well: the card says so for a moment. */
   done = $state.raw<Done | null>(null);
+  /** The commit button runs: its commit, then its push. */
+  sending = $state<'commit' | 'push' | null>(null);
+  /** What the commit button did a moment ago: it says so for `SENT_MS`. */
+  sent = $state.raw<Sent | null>(null);
   /** The submodules whose line was closed. */
   closed = $state('');
   /** Counts up with every state that was read or that an operation gave: what shows of a file may be old. */
@@ -136,6 +148,9 @@ export class RepoState implements OpTarget {
   #moves = $state.raw<readonly Move[]>([]);
   #draft = $state('');
   #amend = $state(false);
+  #skipHooks = $state(false);
+  #pushes = $state(false);
+  #sentTimer: ReturnType<typeof setTimeout> | null = null;
   /** The draft that HEAD's message took the place of. */
   #before: string | null = null;
   /** The prepared message that was offered. */
@@ -185,6 +200,7 @@ export class RepoState implements OpTarget {
     };
     this.graph = new GraphStore(view.id, { api: this.#deps.api, channel: gitChannel });
     this.#draft = this.#deps.storage.draft(view.key);
+    this.#pushes = this.#deps.storage.pushes(view.key);
   }
 
   // ---- What the views show ----
@@ -645,7 +661,7 @@ export class RepoState implements OpTarget {
     this.#staging = this.#staging.then(run, run);
   }
 
-  // ---- The message and Amend ----
+  // ---- The message, Amend, Skip hooks and what the commit button does ----
 
   get draft(): string {
     return this.#draft;
@@ -654,6 +670,8 @@ export class RepoState implements OpTarget {
   set draft(text: string) {
     this.#draft = text;
     this.#deps.storage.setDraft(this.view.key, text);
+    // A new message: the button is for it at once, not for what it did a moment ago.
+    if (this.sent !== null && text !== '') this.#sent(null);
   }
 
   get amend(): boolean {
@@ -669,6 +687,25 @@ export class RepoState implements OpTarget {
       this.draft = this.#before;
       this.#before = null;
     }
+  }
+
+  /** The next commit runs without its hooks (`--no-verify`); a commit that went puts it off. */
+  get skipHooks(): boolean {
+    return this.#skipHooks;
+  }
+
+  set skipHooks(on: boolean) {
+    this.#skipHooks = on;
+  }
+
+  /** The commit button pushes after the commit; kept for the checkout. */
+  get pushes(): boolean {
+    return this.#pushes;
+  }
+
+  set pushes(on: boolean) {
+    this.#pushes = on;
+    this.#deps.storage.setPushes(this.view.key, on);
   }
 
   get canAmend(): boolean {
@@ -701,15 +738,60 @@ export class RepoState implements OpTarget {
     if (this.draft.trim() === '') this.draft = text;
   }
 
-  async commit(skipHooks = false): Promise<void> {
-    if (!this.canCommit) return;
+  /** A commit of the message; Amend and Skip hooks are for this one commit. True: it went. */
+  async commit(skipHooks = this.skipHooks): Promise<boolean> {
+    if (!this.canCommit) return false;
     const { draft: message, amend } = this;
     const result = await this.act({ op: 'commit', message, amend, skipHooks });
-    if (result?.kind !== 'done') return;
+    if (result?.kind !== 'done') return false;
     if (this.draft === message) this.draft = '';
     this.#amend = false;
     this.#before = null;
+    this.#skipHooks = false;
     this.select({ kind: 'work' });
+    return true;
+  }
+
+  /**
+   * The commit button: the commit, and where the button pushes, Push after it as the Push button
+   * does (a branch with nothing upstream is made there, a replaced commit asks first); without a
+   * remote, Publish.
+   */
+  async send(skipHooks = this.skipHooks): Promise<void> {
+    if (!this.canCommit || this.sending !== null) return;
+    const pushes = this.pushes;
+    // Nothing to push to from a detached HEAD: the button says so and does nothing.
+    if (pushes && this.head?.kind === 'detached') return;
+    this.sending = 'commit';
+    this.#sent(null);
+    try {
+      const before = this.detail;
+      const message = this.draft;
+      if (!(await this.commit(skipHooks))) return;
+      if (!pushes) {
+        this.#sent({ op: { op: 'commit', message, amend: false, skipHooks: false }, before });
+        return;
+      }
+      this.sending = 'push';
+      const op = this.#pushOp();
+      const pushed = this.detail;
+      const result = await this.act(op);
+      if (result?.kind === 'done') this.#sent({ op, before: pushed });
+    } finally {
+      this.sending = null;
+    }
+  }
+
+  #pushOp(): GitOp {
+    const { detail } = this;
+    if (detail !== null && detail.remotes.length === 0) return { op: 'publish' };
+    return { op: detail?.push?.rewritten ? 'forcePush' : 'push' };
+  }
+
+  #sent(sent: Sent | null): void {
+    if (this.#sentTimer !== null) clearTimeout(this.#sentTimer);
+    this.#sentTimer = sent === null ? null : setTimeout(() => this.#sent(null), SENT_MS);
+    this.sent = sent;
   }
 
   // ---- Shorthands of the toolbar, the panel and the menus ----
@@ -822,12 +904,15 @@ export class RepoState implements OpTarget {
     if (this.#lost !== null) clearInterval(this.#lost);
     this.#lost = null;
     this.#told(null);
+    this.#sent(null);
   }
 
   /** The view of the same checkout as another list has it. */
   relist(view: RepoView): void {
     const { key } = this.view;
     this.view = view;
-    if (key !== view.key) this.#draft = this.#deps.storage.draft(view.key);
+    if (key === view.key) return;
+    this.#draft = this.#deps.storage.draft(view.key);
+    this.#pushes = this.#deps.storage.pushes(view.key);
   }
 }

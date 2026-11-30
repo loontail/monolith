@@ -251,6 +251,17 @@ describe('what the Git views keep (5.1)', () => {
     }
   });
 
+  it('keeps for each checkout whether its commit button pushes', () => {
+    const store = memory();
+    const kept = new GitStorage(store);
+    kept.setPushes('atlas', true);
+    kept.setPushes('other', true);
+    kept.setPushes('other', false);
+    kept.flush();
+    const again = new GitStorage(store);
+    expect([again.pushes('atlas'), again.pushes('other')]).toEqual([true, false]);
+  });
+
   it('keeps whether the files of a commit are a tree', () => {
     const store = memory();
     const kept = new GitStorage(store);

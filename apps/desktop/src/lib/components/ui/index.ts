@@ -11,6 +11,7 @@ export { default as PanelButton } from './PanelButton.svelte';
 export { default as Plate } from './Plate.svelte';
 export { default as Pressable } from './Pressable.svelte';
 export { default as Spinner } from './Spinner.svelte';
+export { default as SplitButton } from './SplitButton.svelte';
 
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
