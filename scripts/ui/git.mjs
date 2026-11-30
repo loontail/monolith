@@ -826,7 +826,10 @@ export const scenes = {
   'git-menu-pill': tab('', async (page) => {
     await ready(page);
     const pill = page.locator('[data-git-row]', { hasText: 'Portability audit' }).locator('[data-ref]').first();
-    await menuOf(page, pill);
+    // Its name is cut: under the pointer the whole one stands over it, where the click lands.
+    await pill.click({ button: 'right', force: true });
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 200);
     same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
   }),
   // In Solo nothing moves: what the branch does not reach goes faint, a strip says what is in it.
