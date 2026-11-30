@@ -107,6 +107,12 @@ describe('the lanes of the graph (5.4)', () => {
     // `gitr`: HEAD two commits under a branch tip: the line to it is dashed until HEAD.
     const rows = createLayout('c').push(line);
     expect(rows.map((r) => r.lane)).toEqual([1, 1, 0, 0, 0]);
+    // Without changes no line is drawn there, and nothing steps aside for it.
+    expect(
+      createLayout('c', false)
+        .push(line)
+        .map((r) => r.lane),
+    ).toEqual([0, 0, 0, 0, 0]);
     expect(rows[0]?.pieces.find((p) => p.kind === 'through')).toEqual({
       kind: 'through',
       from: 0,
@@ -147,8 +153,9 @@ describe('the lanes of the graph (5.4)', () => {
     expect(joined[2]?.pieces.find((p) => p.from === 0)).toEqual({ kind: 'through', from: 0, to: 0, hue: 0 });
   });
 
-  it('stands a stash beside the commit it was made on, the lanes right of it stepping aside', () => {
-    // HEAD's line in lane 0, two branches' in lanes 1 and 2: no lane beside b is free.
+  it('stands a stash beside the commit it was made on, and moves no lane for it', () => {
+    // HEAD's line in lane 0, two branches' in lanes 1 and 2: no lane beside b is free, so the stash
+    // stands right of them all; their lines go straight on.
     const rows = createLayout('a').push([
       { id: 'x', parents: ['y'] },
       { id: 'z', parents: ['w'] },
@@ -159,15 +166,30 @@ describe('the lanes of the graph (5.4)', () => {
       { id: 'w', parents: ['c'] },
       { id: 'c', parents: [] },
     ]);
-    expect(rows.map((r) => r.lane)).toEqual([1, 2, 0, 1, 0, 1, 2, 0]);
+    expect(rows.map((r) => r.lane)).toEqual([1, 2, 0, 3, 0, 1, 2, 0]);
     const steps = (row: number) =>
       (rows[row]?.pieces ?? []).map((p) => `${p.kind} ${p.from}>${p.to}${p.dashed ? ' dashed' : ''}`);
-    expect(steps(3)).toEqual(['through 0>0', 'through 1>2', 'through 2>3', 'out 1>1 dashed']);
-    expect(steps(4)).toEqual(['into 0>0', 'into 1>0 dashed', 'through 2>1', 'through 3>2', 'out 0>0']);
-    // A line keeps its colour on its way aside and back.
+    expect(steps(3)).toEqual(['through 0>0', 'through 1>1', 'through 2>2', 'out 3>3 dashed']);
+    expect(steps(4)).toEqual(['into 0>0', 'through 1>1', 'through 2>2', 'into 3>0 dashed', 'out 0>0']);
+    expect(rows.flatMap((r) => r.pieces).every((p) => p.kind !== 'through' || p.from === p.to)).toBe(true);
+    // The lines past it keep their colours; the stash's is another than its commit's.
     const hueOf = (row: number, from: number) => rows[row]?.pieces.find((p) => p.from === from)?.hue;
-    expect([hueOf(3, 1), hueOf(4, 2), rows[5]?.hue]).toEqual([rows[0]?.hue, rows[0]?.hue, rows[0]?.hue]);
+    expect([hueOf(3, 1), hueOf(4, 1), rows[5]?.hue]).toEqual([rows[0]?.hue, rows[0]?.hue, rows[0]?.hue]);
     expect(rows[3]?.hue).not.toBe(rows[4]?.hue);
+    // A lane further right that is free is taken before a new one.
+    const gap = createLayout('a').push([
+      { id: 'x', parents: ['y'] },
+      { id: 'z', parents: ['w'] },
+      { id: 'q', parents: ['r'] },
+      { id: 'w', parents: [] },
+      { id: 'a', parents: ['b'] },
+      { id: 's', parents: ['b'], dashed: true },
+      { id: 'b', parents: [] },
+      { id: 'y', parents: [] },
+      { id: 'r', parents: [] },
+    ]);
+    // `w` left lane 2 free between `y`'s line and `r`'s.
+    expect(gap.map((r) => r.lane)).toEqual([1, 2, 3, 2, 0, 2, 0, 1, 3]);
     // A free lane beside it is taken as it is, on the left where the right one is not free; the
     // commit takes the lowest lane that waits for it.
     const left = createLayout('h').push([
@@ -190,11 +212,10 @@ describe('the lanes of the graph (5.4)', () => {
     ];
     const clean = createLayout('h', false).push(stash);
     expect(clean.map((r) => r.lane)).toEqual([0, 0, 0]);
-    const hue = clean[0]?.hue;
-    expect(hue).not.toBe(0);
+    // As a branch's tip does: HEAD's line comes into it straight from above, dashed, in its colour.
+    const hue = clean[1]?.hue;
+    expect(clean[0]?.hue).toBe(hue);
     expect(clean[0]?.pieces).toEqual([{ kind: 'out', from: 0, to: 0, hue, dashed: true }]);
-    // HEAD keeps its own colour; the stash's line comes into it straight from above, dashed.
-    expect(clean[1]?.hue).toBe(0);
     expect(clean[1]?.pieces[0]).toEqual({ kind: 'into', from: 0, to: 0, hue, dashed: true });
     const short = rowStrokes(clean[0]?.pieces ?? []).map((s) => s.d);
     expect(short).toEqual(['M16 16V32']);
@@ -204,17 +225,22 @@ describe('the lanes of the graph (5.4)', () => {
         .push(stash)
         .map((r) => r.lane),
     ).toEqual([1, 0, 0]);
-    // A second stash on HEAD stands beside the first; under other branches' tips HEAD's lane is
-    // still free for one.
+    // A second stash on HEAD stands beside the first.
     const two = createLayout('h', false).push([{ id: 's0', parents: ['h'], dashed: true }, ...stash]);
     expect(two.map((r) => r.lane)).toEqual([0, 1, 0, 0]);
-    expect(two[2]?.hue).toBe(0);
-    const under = createLayout('h', false).push([
-      { id: 'x', parents: ['y'] },
-      ...stash,
-      { id: 'y', parents: [] },
-    ]);
-    expect(under.map((r) => r.lane)).toEqual([1, 0, 0, 0, 1]);
+    // Under another branch's tip, without changes, the tip keeps lane 0 and HEAD goes on beside it,
+    // its stash over it; with changes lane 0 is theirs, the tip beside it, the stash right of both.
+    const tip: CommitLike[] = [{ id: 'x', parents: ['y'] }, ...stash, { id: 'y', parents: [] }];
+    expect(
+      createLayout('h', false)
+        .push(tip)
+        .map((r) => r.lane),
+    ).toEqual([0, 1, 1, 1, 0]);
+    expect(
+      createLayout('h', true)
+        .push(tip)
+        .map((r) => r.lane),
+    ).toEqual([1, 2, 0, 0, 1]);
     // On an older commit whose line comes from above: beside it, as with changes.
     const older = createLayout('h', false).push([
       { id: 'h', parents: ['b'] },
@@ -222,6 +248,37 @@ describe('the lanes of the graph (5.4)', () => {
       { id: 'b', parents: [] },
     ]);
     expect(older.map((r) => r.lane)).toEqual([0, 1, 0]);
+  });
+
+  it('moves no branch aside for HEAD without changes, only for the line of changes there are', () => {
+    // main a commit ahead of HEAD's branch, a stash on main: one lane without changes; with them
+    // their line holds lane 0 down to HEAD, main and its stash beside it.
+    const ahead: CommitLike[] = [
+      { id: 's', parents: ['main'], dashed: true },
+      { id: 'main', parents: ['head'] },
+      { id: 'head', parents: ['p'] },
+      { id: 'p', parents: [] },
+    ];
+    const clean = createLayout('head', false).push(ahead);
+    expect(clean.map((r) => r.lane)).toEqual([0, 0, 0, 0]);
+    expect(clean.flatMap((r) => r.pieces).every((p) => p.from === 0 && p.to === 0)).toBe(true);
+    expect(
+      createLayout('head', true)
+        .push(ahead)
+        .map((r) => r.lane),
+    ).toEqual([1, 1, 0, 0]);
+    // Without the stash, the same.
+    const plain = ahead.slice(1);
+    expect(
+      createLayout('head', false)
+        .push(plain)
+        .map((r) => r.lane),
+    ).toEqual([0, 0, 0]);
+    expect(
+      createLayout('head', true)
+        .push(plain)
+        .map((r) => r.lane),
+    ).toEqual([1, 0, 0]);
   });
 
   it('ends the line at a parent that was drawn already, and at one named twice', () => {
@@ -310,7 +367,7 @@ describe('every line, whole', () => {
       ['the agents', 'main', AGENTS],
       ['a worktree', 'head', WORKTREE],
       [
-        'a stash beside its commit, the lanes right of it stepping aside',
+        'a stash beside its commit, the lanes next to it taken',
         'a',
         [
           { id: 'x', parents: ['y'] },
@@ -324,7 +381,7 @@ describe('every line, whole', () => {
         ],
       ],
       [
-        'a merge before a stash that steps its line aside',
+        'a merge before a stash beside its line',
         'm',
         [
           { id: 'm', parents: ['p', 'q'] },
@@ -464,7 +521,7 @@ describe('the paths of a row (5.4)', () => {
     expect(piecePath({ kind: 'out', from: 1, to: 1, hue: 1 })).toBe('M38 16V32');
     expect(piecePath({ kind: 'into', from: 1, to: 0, hue: 1 })).toBe('M38 0V6q0 10 -10 10H16');
     expect(piecePath({ kind: 'out', from: 0, to: 2, hue: 2 })).toBe('M16 16H50q10 0 10 10V32');
-    // A line that steps aside beside a stash.
+    // A line that goes over to another lane on its way past.
     expect(piecePath({ kind: 'through', from: 1, to: 2, hue: 1 })).toBe('M38 0C38 16 60 16 60 32');
   });
 

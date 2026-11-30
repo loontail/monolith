@@ -54,6 +54,7 @@ function fake(total: number) {
 describe('the stashes in the graph', () => {
   it('stand right before the commit they were made on, with dashed lines to it', async () => {
     const { store } = fake(6);
+    store.changes = true;
     await store.follow([id(1)], id(1), [stash(100, 1, 'on top'), stash(101, 4, 'further down')]);
     const subjects = store.commits.map((c) => c.subject);
     expect(subjects).toEqual([
@@ -92,15 +93,19 @@ describe('the stashes in the graph', () => {
 
   it('stand straight over HEAD without changes, and step aside when they come, without a read', async () => {
     const { store, asked } = fake(6);
+    // Until the status says there are changes, there are none: no lane is kept for their line.
+    expect(store.changes).toBe(false);
     await store.follow([id(1)], id(1), [stash(100, 1, 'on top')]);
     const lanes = () => store.cells.slice(0, 2).map((c) => c.lane);
+    expect(lanes()).toEqual([0, 0]);
+    store.changes = true;
     expect(lanes()).toEqual([1, 0]);
     const version = store.version;
     store.changes = false;
     expect(lanes()).toEqual([0, 0]);
     expect(store.version).toBeGreaterThan(version);
-    // HEAD keeps its colour under the stash's.
-    expect(store.cells[1]?.hue).toBe(0);
+    // Standing over HEAD as a tip does, its line has HEAD's colour.
+    expect(store.cells[1]?.hue).toBe(store.cells[0]?.hue);
     store.changes = true;
     expect(lanes()).toEqual([1, 0]);
     expect(asked).toHaveLength(1);

@@ -2,14 +2,17 @@
 // A lane waits for a commit; the commit takes the lowest lane that waits for it and the others end
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
 // or to the first free one, a lane whose line ends in the commit too: that line bends in and the new
-// one out of it in another colour, so the two do not read as one line through the node. Lane 0 belongs to the uncommitted changes and HEAD, so it
-// is HEAD's line from the first row on: the changes' dashed line, solid from where a commit's line
-// to HEAD joins it (a merge of HEAD's branch above it). A stash stands in the lane of the commit it
-// was made on, straight over it, where no line is drawn in that lane in its row (HEAD's, without
-// changes, or a commit nothing above leads to); else beside it: in a free lane next to it, or in
-// one opened there for its rows, the lanes right of it stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
-// than the one it leaves (a merge's line to what it took in) and than the line that ended last in
-// its lane. A line to a parent through commits that are hidden (Find's Hide) is dashed. The state
+// one out of it in another colour, so the two do not read as one line through the node. With
+// uncommitted changes lane 0 is theirs and HEAD's, so it is HEAD's line from the first row on: the
+// changes' dashed line, solid from where a commit's line to HEAD joins it (a merge of HEAD's branch
+// above it); the branches above HEAD stand right of it. Without changes no lane is kept for a line
+// that is not drawn: HEAD takes its lane as any commit does. A stash never moves a lane: it stands
+// where a branch's tip would, in the first free lane, when nothing waits for the commit it was made
+// on yet (that commit then goes on under it); else in a free lane beside that commit's, right then
+// left, else in the first free lane further right or a new one at the right, its dashed line coming
+// into its commit from the side. Each line has one of the colours, another than the lines beside
+// it, than the one it leaves (a merge's line to what it took in) and than the line that ended last
+// in its lane. A line to a parent through commits that are hidden (Find's Hide) is dashed. The state
 // survives between pages: a page goes on where the last one ended.
 
 /** Colours of the lines. */
@@ -27,8 +30,7 @@ export interface CommitLike {
 
 /**
  * A line in a row: past the node (`through`), from the row's top into the node (`into`), or from the
- * node to the row's bottom (`out`). `from` and `to` are the lanes at its upper and its lower end: a
- * line past the node goes over to another lane where one opens or closes beside a stash.
+ * node to the row's bottom (`out`). `from` and `to` are the lanes at its upper and its lower end.
  */
 export interface Piece {
   readonly kind: 'through' | 'into' | 'out';
@@ -62,21 +64,18 @@ const WORK: Look = { dashed: true, work: true };
 const DASHED: Look = { dashed: true };
 
 /**
- * `changes`: there are uncommitted changes, so their line to HEAD is drawn; without them a stash on
- * HEAD stands in HEAD's lane, over which nothing else is drawn.
+ * `changes`: there are uncommitted changes, so their line to HEAD is drawn in lane 0; without them
+ * no lane is kept for HEAD.
  */
 export function createLayout(head: string | null, changes = true): Layout {
+  const work = changes && head !== null;
   /** The commit each lane waits for; null: free. */
-  const waiting: (string | null)[] = head === null ? [] : [head];
+  const waiting: (string | null)[] = work ? [head] : [];
   /** How each lane's line looks; the line of the uncommitted changes is on its way to HEAD. */
-  const looks: Look[] = head === null ? [] : [WORK];
+  const looks: Look[] = work ? [WORK] : [];
   /** The colour of each lane's line, and of the one that ended last in it. */
-  const hues: number[] = head === null ? [] : [0];
+  const hues: number[] = work ? [0] : [];
   const ended: (number | undefined)[] = [];
-  /** A stash's line that stands in a lane over a line that is not drawn: that line's colour. */
-  const under: (number | undefined)[] = [];
-  /** Lanes opened beside a stash: each closes once its line ended. */
-  let opened: number[] = [];
   const drawn = new Set<string>();
   let widest = 1;
 
@@ -97,48 +96,22 @@ export function createLayout(head: string | null, changes = true): Layout {
     return lane % HUES;
   }
 
-  /** A lane's line ends in a node: the node has its colour, not that of a stash's line over it. */
+  /** A lane's line ends in a node. */
   function end(l: number): void {
-    ended[l] = under[l] ?? hues[l];
-    under[l] = undefined;
+    ended[l] = hues[l];
     waiting[l] = null;
     looks[l] = SOLID;
   }
 
-  /** A lane for a stash beside `base`'s lane: a free one, or one opened right of it. */
-  function beside(base: number, pieces: Piece[]): number {
-    const right = base + 1;
-    if (!waiting[right]) return right;
+  /**
+   * A lane for a stash whose commit's lane is `base`: a free one beside it, right then left, else
+   * the first free one further right, else a new one at the right. No lane moves for it.
+   */
+  function beside(base: number): number {
+    if (!waiting[base + 1]) return base + 1;
     if (base > 0 && waiting[base - 1] === null) return base - 1;
-    pieces.forEach((p, i) => {
-      if (p.from >= right) pieces[i] = { ...p, to: p.to + 1 };
-    });
-    waiting.splice(right, 0, null);
-    looks.splice(right, 0, SOLID);
-    hues.splice(right, 0, 0);
-    ended.splice(right, 0, undefined);
-    under.splice(right, 0, undefined);
-    opened = [...opened.map((o) => (o >= right ? o + 1 : o)), right];
-    return right;
-  }
-
-  /** The opened lanes whose line ended close: the lanes right of them step back. Those it shut. */
-  function close(pieces: Piece[]): number[] {
-    const shut = opened.filter((o) => waiting[o] === null).sort((a, b) => b - a);
-    if (shut.length === 0) return shut;
-    opened = opened.filter((o) => !shut.includes(o));
-    for (const o of shut) {
-      pieces.forEach((p, i) => {
-        if (p.kind === 'through' && p.to > o) pieces[i] = { ...p, to: p.to - 1 };
-      });
-      waiting.splice(o, 1);
-      looks.splice(o, 1);
-      hues.splice(o, 1);
-      ended.splice(o, 1);
-      under.splice(o, 1);
-      opened = opened.map((x) => (x > o ? x - 1 : x));
-    }
-    return shut;
+    for (let l = base + 2; l < waiting.length; l++) if (waiting[l] === null) return l;
+    return waiting.length;
   }
 
   function row({ id, parents, dashed, through }: CommitLike): CellRow {
@@ -158,20 +131,11 @@ export function createLayout(head: string | null, changes = true): Layout {
       end(l);
     }
     let hue: number;
-    if (lane >= 0) {
-      hue = ended[lane] ?? 0;
-      close(pieces);
-    } else {
+    if (lane >= 0) hue = ended[lane] ?? 0;
+    else {
+      // A stash whose commit a lane waits for already stands beside that lane.
       const base = dashed && parents[0] !== undefined ? waiting.indexOf(parents[0]) : -1;
-      // Its commit's lane is free here where the only line in it is the changes' and there are none:
-      // the stash stands in it, straight over its commit; else beside it.
-      const over = base >= 0 && !changes && looks[base]?.work === true;
-      if (over) {
-        const hidden = pieces.findIndex((p) => p.kind === 'through' && p.from === base);
-        if (hidden >= 0) pieces.splice(hidden, 1);
-        under[base] = hues[base];
-        lane = base;
-      } else lane = base < 0 ? free() : beside(base, pieces);
+      lane = base < 0 ? free() : beside(base);
       hue = hueFor(lane, base < 0 ? -1 : (hues[base] ?? -1));
     }
     drawn.add(id);
@@ -207,7 +171,6 @@ export function createLayout(head: string | null, changes = true): Layout {
       waiting.pop();
       looks.length = waiting.length;
       hues.length = waiting.length;
-      under.length = waiting.length;
     }
     widest = Math.max(widest, lane + 1);
     for (const p of pieces) widest = Math.max(widest, p.from + 1, p.to + 1);
