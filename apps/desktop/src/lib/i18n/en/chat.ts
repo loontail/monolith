@@ -134,8 +134,6 @@ export const chat = area(
     'work.started': 'Started at {at}',
     'work.startedRan': 'Started at {at} · ran for {took}',
     'work.copyCommand': 'Copy command',
-    'work.changedFiles': 'Changed files',
-    'work.deleted': 'deleted',
     'work.copyAnswer': 'Copy answer',
     'work.copySelection': 'Copy selection',
     'work.openFile': 'Open file',

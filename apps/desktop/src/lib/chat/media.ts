@@ -10,7 +10,7 @@ import { parseMarkdown, type Block, type Inline } from '$lib/markdown';
 import { readFacts } from './cards';
 import type { ImageRef } from './events';
 import type { ChatItem, ToolItem, UserItem } from './timeline.svelte';
-import { editPath } from './turnFiles';
+import { editPath } from './edits';
 
 export type T = (key: MessageKey, params?: Params) => string;
 

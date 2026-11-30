@@ -246,11 +246,6 @@ export const scenes = {
     same('the tooltip', (await page.locator('[role="tooltip"][data-state="open"]').textContent())?.trim(), 'Copied');
     same('the clipboard', (await page.evaluate(() => navigator.clipboard.readText())).length > 0, true);
   }),
-  'chat-changed-files': mock('ref,open:done', async (page) => {
-    await pause(page, 700);
-    await page.locator('[data-changed-files]').last().click();
-    await pause(page, 500);
-  }),
   // "Started agents" opens the Agents panel on its agents.
   'chat-agents-line': mock('ref,open:working', async (page) => {
     await pause(page, 700);

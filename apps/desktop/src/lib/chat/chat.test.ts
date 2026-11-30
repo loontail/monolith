@@ -73,11 +73,7 @@ describe('turns of edits', () => {
       ['d', 2],
     ]);
     const ends = timeline.items.filter((i) => i.kind === 'turn' || i.kind === 'failed');
-    expect(ends.map((x) => [x.turn, x.edits.map((e) => e.key)])).toEqual([
-      [0, ['a']],
-      [1, ['b', 'c']],
-      [2, ['d']],
-    ]);
+    expect(ends.map((x) => x.turn)).toEqual([0, 1, 2]);
   });
 });
 
@@ -399,7 +395,7 @@ describe('ChatTimeline', () => {
     expect(edit.diffs?.[0]?.lines.map((l) => l.kind)).toEqual(['del', 'add', 'add']);
     expect((timeline.get('b1') as ToolItem).phase).toBe('done');
     const footer = timeline.items.at(-1);
-    expect(footer).toMatchObject({ kind: 'turn', durationMs: 4000, edits: [edit] });
+    expect(footer).toMatchObject({ kind: 'turn', durationMs: 4000 });
     expect(timeline.usage).toMatchObject({ input: 100, output: 20, cacheRead: 1000, turns: 1, costUsd: 0.5 });
     expect(timeline.turnOpen).toBe(false);
   });
