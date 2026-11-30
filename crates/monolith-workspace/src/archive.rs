@@ -664,13 +664,13 @@ impl Workspace {
                 let bytes = self.read_small_file(req.to, &w.rel, &mut keep_left);
                 replaced.push(Replaced { path: w.rel.clone(), old: bytes, tag: String::new() });
             }
-            if !old.is_empty() {
-                let rels: Vec<String> = old.iter().map(|w| w.rel.clone()).collect();
-                if self.trash(req.to, &rels, 0).is_err() {
-                    // No Recycle Bin here (or one of them is held): nothing is lost, the new
-                    // files take the next free names.
+            let rels: Vec<String> = old.iter().map(|w| w.rel.clone()).collect();
+            for chunk in rels.chunks(crate::ops::TRASH_CAP) {
+                if self.trash(req.to, chunk, 0).is_err() {
+                    // No Recycle Bin here (or one of them is held): nothing is lost, these new
+                    // files take the next free names beside the old ones.
                     bin_ok = false;
-                    replaced.clear();
+                    replaced.retain(|r| !chunk.contains(&r.path));
                 }
             }
         }
