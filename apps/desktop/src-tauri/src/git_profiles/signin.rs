@@ -443,7 +443,7 @@ impl GitIdentities {
         let again = plan.before.is_some();
         tracing::info!(profile = %plan.profile, kind = ?plan.host.kind, method = ?plan.host.method, again, "a Git host signs in");
         let db = self.store.database().map_err(|e| fail(e.into()))?;
-        let signed = match signin::sign_in(&t, plan.start, dialog, &Hosts(client)) {
+        let signed = match signin::sign_in(&t, plan.start, dialog, &Hosts(Arc::clone(&client))) {
             Ok(SignedIn { host }) => host,
             Err(e) => {
                 // What was kept may have changed on the way: the next look at the row is due.
@@ -483,7 +483,8 @@ impl GitIdentities {
         }
         tracing::info!(profile = %plan.profile, host = %kept.id, "a Git host signed in");
         super::follow_chats(rt, by);
-        Ok(GitHostView::of(&kept))
+        // The sign-in was the user's click: the account's picture is read with it.
+        Ok(GitHostView::of(&kept, self.account_picture(Some(&client), &kept)))
     }
 
     /// Gives the user's answer to the sign-in that asked.

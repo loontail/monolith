@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use fake_git_tools::host::{HostFixture, Route};
 use monolith_core::{
-    ApiAccess, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState, IdentityChoice, SignInMethod,
-    Signing, SigningFormat, Timestamp,
+    ApiAccess, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState, IdentityChoice, ProfilePicture,
+    SignInMethod, Signing, SigningFormat, Timestamp,
 };
 use monolith_hosts::Client;
 
@@ -135,6 +135,7 @@ impl Hosted {
             machine,
             position: u32::try_from(db.git_profiles().unwrap().len()).unwrap(),
             created_at: Timestamp(1),
+            picture: ProfilePicture::Auto,
         };
         db.upsert_git_profile(&profile).unwrap();
         profile.id
@@ -1073,4 +1074,46 @@ fn secrets_are_made_in_one_place_and_never_logged() {
             }
         }
     }
+}
+
+/// The picture a profile stands with: a host's account's on the user's choice, a colour of the
+/// rings, the generated one while the account's picture is not kept, and Auto again once that
+/// host is disconnected.
+#[test]
+fn a_profiles_picture_is_chosen_and_falls_back_when_its_host_goes() {
+    use sha2::Digest as _;
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let row = host_row(&work, HostKind::Github, "github.com", SignInMethod::Token, false);
+    h.put(&row);
+    let git = h.git();
+    let patch = |picture: Option<ProfilePicture>, color: Option<&str>| super::profiles::GitProfilePatch {
+        picture,
+        color: color.map(str::to_string),
+        ..Default::default()
+    };
+    let chosen = ProfilePicture::Host(row.id.clone());
+    let saved = h.ids.update(Some(&git), &h.f.view, &work, &patch(Some(chosen.clone()), Some("#12877d"))).unwrap();
+    assert_eq!((&saved.profile.profile.picture, saved.profile.profile.color.as_str()), (&chosen, "#12877d"));
+    assert_eq!(saved.profile.photo, None, "no picture of the account is kept: the generated one stands");
+    // A picture kept for the account stands for the profile.
+    let key: String = sha2::Sha256::digest(b"github.com\naccount:sam").iter().map(|b| format!("{b:02x}")).collect();
+    let dir = crate::paths::avatars_dir(&h.ids.paths);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{key}.img")), b"\x89PNG\r\n\x1a\nrest").unwrap();
+    let listed = h.ids.saved(&work, Vec::new(), None).unwrap().profile;
+    assert!(listed.hosts[0].picture.as_deref().is_some_and(|p| p.starts_with("data:image/png;base64,")));
+    assert_eq!(listed.photo, listed.hosts[0].picture);
+    let generated = h.ids.update(Some(&git), &h.f.view, &work, &patch(Some(ProfilePicture::Generated), None)).unwrap();
+    assert_eq!(generated.profile.photo, None);
+    // What is no colour of the rings, or no host of the profile's, is refused.
+    let refused = h.ids.update(Some(&git), &h.f.view, &work, &patch(None, Some("#ffffff"))).unwrap_err();
+    assert_eq!(refused.code.as_deref(), Some("colorInvalid"));
+    let other = ProfilePicture::Host(GitHostId::new("other"));
+    assert!(h.ids.update(Some(&git), &h.f.view, &work, &patch(Some(other), None)).is_err());
+    // The account it chose goes: Auto again.
+    h.ids.update(Some(&git), &h.f.view, &work, &patch(Some(chosen), None)).unwrap();
+    h.ids.disconnect(Some(&git), &h.f.view, &row.id).unwrap();
+    let after = h.f.rt.store.database().unwrap().git_profiles().unwrap();
+    assert_eq!(after.iter().find(|p| p.id == work).map(|p| &p.picture), Some(&ProfilePicture::Auto));
 }

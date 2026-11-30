@@ -105,6 +105,7 @@ impl Bench {
                 machine,
                 position: 0,
                 created_at: Timestamp(0),
+                picture: monolith_core::ProfilePicture::Auto,
             },
         }
     }

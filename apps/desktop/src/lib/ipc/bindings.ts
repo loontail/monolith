@@ -1202,6 +1202,12 @@ export const commands = {
 	gitProfileCreate: (label: string, authorName: string, authorEmail: string, options?: InvokeOptions) => typedError<GitProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_create", { label, authorName, authorEmail }, options)),
 	/**  Changes a profile, and what is written of it into its repositories, on the user's click. */
 	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
+	/**
+	 *  Reads the pictures of the hosts' accounts this computer does not keep yet, one request each
+	 *  without a sign-in; the profiles are said to have changed when one came. Asked when Settings ›
+	 *  Git profiles opens and when a profile's picture choice opens, both the user's click.
+	 */
+	gitProfilePictures: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_profile_pictures", undefined, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
 	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
 	/**
@@ -4278,6 +4284,8 @@ export type GitHostView_Deserialize = {
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
+	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
+	picture?: string | null,
 } & GitHost_Deserialize;
 
 /**  A host as the page lists it. */
@@ -4289,6 +4297,8 @@ export type GitHostView_Serialize = {
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
+	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
+	picture: string | null,
 } & GitHost_Serialize;
 
 /**  A host a profile signs in to. */
@@ -4409,6 +4419,10 @@ export type GitProfilePatch_Deserialize = {
 	label?: string | null,
 	authorName?: string | null,
 	authorEmail?: string | null,
+	/**  One of the rings' colours. */
+	color?: string | null,
+	/**  A host of the profile's, for its account's picture. */
+	picture?: ProfilePicture | null,
 };
 
 /**  What the user changes of a profile. */
@@ -4416,6 +4430,10 @@ export type GitProfilePatch_Serialize = {
 	label: string | null,
 	authorName: string | null,
 	authorEmail: string | null,
+	/**  One of the rings' colours. */
+	color: string | null,
+	/**  A host of the profile's, for its account's picture. */
+	picture: ProfilePicture | null,
 };
 
 /**  A profile as the page shows it. */
@@ -4430,6 +4448,11 @@ export type GitProfileView_Deserialize = {
 	pending: PendingRepo[],
 	/**  The repositories that have it. */
 	usedBy: number,
+	/**
+	 *  The picture that stands for it, a host's account's as `picture` chooses it (a `data:`
+	 *  address); none: the one its e-mail makes.
+	 */
+	photo?: string | null,
 } & GitProfile_Deserialize;
 
 /**  A profile as the page shows it. */
@@ -4441,6 +4464,11 @@ export type GitProfileView_Serialize = {
 	pending: PendingRepo[],
 	/**  The repositories that have it. */
 	usedBy: number,
+	/**
+	 *  The picture that stands for it, a host's account's as `picture` chooses it (a `data:`
+	 *  address); none: the one its e-mail makes.
+	 */
+	photo: string | null,
 } & GitProfile_Serialize;
 
 /**  Who the user commits and pushes as. */
@@ -4459,6 +4487,8 @@ export type GitProfile_Deserialize = {
 	machine: boolean,
 	position: number,
 	createdAt: Timestamp,
+	/**  Which picture stands for it; a profile kept before there was a choice has Auto. */
+	picture?: ProfilePicture,
 };
 
 /**  Who the user commits and pushes as. */
@@ -4477,6 +4507,8 @@ export type GitProfile_Serialize = {
 	machine: boolean,
 	position: number,
 	createdAt: Timestamp,
+	/**  Which picture stands for it; a profile kept before there was a choice has Auto. */
+	picture: ProfilePicture,
 };
 
 /**  Sent (event name `git-profiles-changed`) after a change: what to read again. */
@@ -7069,6 +7101,15 @@ export type Profile = Profile_Serialize | Profile_Deserialize;
  *  adopted default login.
  */
 export type ProfileId = string;
+
+/**  Which picture stands for a profile. */
+export type ProfilePicture = 
+/**  The account's picture of the first host that has one, else the generated one. */
+{ kind: "auto" } | 
+/**  The picture its e-mail makes in its colour. */
+{ kind: "generated" } | 
+/**  The account's picture of this host of the profile's; Auto once the host is gone. */
+{ kind: "host"; host: GitHostId };
 
 /**  What a change of a profile did. */
 export type ProfileSaved = ProfileSaved_Serialize | ProfileSaved_Deserialize;

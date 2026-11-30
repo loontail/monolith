@@ -11,7 +11,8 @@ use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{check_author_email, host_address, keys_page, token_page};
 use monolith_core::{
-    ApiAccess, GitHost, GitHostId, GitProfileId, HostKind, HostState, HostUser, SignInMethod, SshAuth, SshKeyRef,
+    ApiAccess, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState, HostUser, ProfilePicture,
+    SignInMethod, SshAuth, SshKeyRef,
 };
 use monolith_git::credential::{CredentialAsk, chain};
 use monolith_git::hosts::helper_chain;
@@ -120,7 +121,7 @@ pub(super) fn drop_account_emails(row: &mut GitHost, before: &GitHost) {
         (Some(now), Some(was)) => now.eq_ignore_ascii_case(was),
         _ => false,
     };
-    let of_before = GitHostView::of(before).commit_emails;
+    let of_before = GitHostView::of(before, None).commit_emails;
     if !same && row.commit_email.as_ref().is_some_and(|e| of_before.iter().any(|b| b.eq_ignore_ascii_case(e))) {
         row.commit_email = None;
     }
@@ -529,17 +530,17 @@ impl GitIdentities {
         let (act, host) = self.host_of(id)?;
         let fresh = host.checked_at.is_some_and(|at| now().0.saturating_sub(at.0) < CHECK_AGAIN.as_millis() as i64);
         if fresh {
-            return Ok(GitHostView::of(&host));
+            return Ok(self.host_view(&host));
         }
         let tools = self.tools(git);
         let user = self.user_config(git)?;
         if self.reaches_real_manager(&user, &act, &host, &tools) {
-            return Ok(GitHostView::of(&host));
+            return Ok(self.host_view(&host));
         }
         let places = self.places(git, &act);
         let client = self.client(git)?;
         let t = self.target(git, &tools, &user, &act, &host, &places);
-        let looked = signin::check(&t, &Hosts(client)).host;
+        let looked = signin::check(&t, &Hosts(Arc::clone(&client))).host;
         let kept = self.store.database()?.update_git_host(id, |row| {
             if same_sign_in(row, &host) {
                 row.state = looked.state;
@@ -552,10 +553,12 @@ impl GitIdentities {
             }
         })?;
         let kept = kept.ok_or_else(|| CommandError::not_found(format!("no Git host {id}")))?;
-        if kept.state != host.state {
+        // The row was opened: the account's picture is read too, when it is not kept.
+        let picture = self.account_picture(Some(&client), &kept);
+        if kept.state != host.state || picture != self.account_picture(None, &host) {
             self.changed(true, Touched::none());
         }
-        Ok(GitHostView::of(&kept))
+        Ok(GitHostView::of(&kept, picture))
     }
 
     /// What disconnecting a host would do to its sign-in, before the question is asked.
@@ -595,7 +598,12 @@ impl GitIdentities {
                 Err(e) => tracing::warn!(code = e.code.as_str(), "a Git host could not be signed out"),
             }
         }
-        self.store.database()?.delete_git_host(id)?;
+        let db = self.store.database()?;
+        db.delete_git_host(id)?;
+        // The picture of an account that went is no choice any more.
+        if act.profile.picture == ProfilePicture::Host(id.clone()) {
+            db.upsert_git_profile(&GitProfile { picture: ProfilePicture::Auto, ..act.profile.clone() })?;
+        }
         let pending = match git {
             Some(git) => self.hosts_changed(git, view, &act, &act.profile.id)?,
             None => Vec::new(),

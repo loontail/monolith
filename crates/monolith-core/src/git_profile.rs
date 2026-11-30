@@ -31,6 +31,40 @@ pub struct GitProfile {
     pub machine: bool,
     pub position: u32,
     pub created_at: Timestamp,
+    /// Which picture stands for it; a profile kept before there was a choice has Auto.
+    #[serde(default)]
+    pub picture: ProfilePicture,
+}
+
+/// Which picture stands for a profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", tag = "kind", content = "host")]
+pub enum ProfilePicture {
+    /// The account's picture of the first host that has one, else the generated one.
+    #[default]
+    Auto,
+    /// The picture its e-mail makes in its colour.
+    Generated,
+    /// The account's picture of this host of the profile's; Auto once the host is gone.
+    Host(GitHostId),
+}
+
+impl ProfilePicture {
+    /// The host whose account's picture stands for the profile, of `hosts` (in their order) with
+    /// `has_picture`; `None`: the generated one.
+    pub fn host<'a>(&self, hosts: &'a [GitHost], has_picture: impl Fn(&GitHost) -> bool) -> Option<&'a GitHost> {
+        let first = || hosts.iter().find(|h| has_picture(h));
+        match self {
+            ProfilePicture::Auto => first(),
+            ProfilePicture::Generated => None,
+            ProfilePicture::Host(id) => match hosts.iter().find(|h| h.id == *id) {
+                // A host that has no picture now stands as the generated one meanwhile.
+                Some(host) => Some(host).filter(|h| has_picture(h)),
+                None => first(),
+            },
+        }
+    }
 }
 
 /// Whether and how a profile signs its commits.
@@ -792,6 +826,33 @@ mod tests {
         assert_eq!(clean_name(" sam\u{202e}\n "), "sam");
         assert_eq!(clean_name(&"x".repeat(150)).len(), 100);
     }
+    #[test]
+    fn a_profiles_picture_is_its_choice_or_the_first_host_with_one() -> Result<(), serde_json::Error> {
+        let (mut a, mut b, mut c) = (
+            host(HostKind::Github, "github.com"),
+            host(HostKind::Gitlab, "gitlab.com"),
+            host(HostKind::Bitbucket, "x"),
+        );
+        (a.id, b.id, c.id) = (GitHostId::new("a"), GitHostId::new("b"), GitHostId::new("c"));
+        let hosts = [a, b, c];
+        let pictured = |h: &GitHost| h.id.as_str() != "a";
+        let of = |choice: ProfilePicture| choice.host(&hosts, pictured).map(|h| h.id.as_str().to_string());
+        assert_eq!(of(ProfilePicture::Auto).as_deref(), Some("b"));
+        assert_eq!(of(ProfilePicture::Generated), None);
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("c"))).as_deref(), Some("c"));
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("a"))), None, "no picture now: the generated one");
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("gone"))).as_deref(), Some("b"), "gone: Auto");
+        // Kept as words; a profile kept before the choice reads as Auto.
+        let chosen = ProfilePicture::Host(GitHostId::new("c"));
+        assert_eq!(serde_json::to_value(&chosen)?, serde_json::json!({ "kind": "host", "host": "c" }));
+        assert_eq!(serde_json::to_value(ProfilePicture::Auto)?, serde_json::json!({ "kind": "auto" }));
+        let old = serde_json::json!({ "id": "p", "label": "Work", "color": "#8457c9", "authorName": "Sam",
+            "authorEmail": "sam@example.com", "signing": { "on": false, "key": null }, "machine": false,
+            "position": 0, "createdAt": 1 });
+        assert_eq!(serde_json::from_value::<GitProfile>(old)?.picture, ProfilePicture::Auto);
+        Ok(())
+    }
+
     #[test]
     fn what_is_stored_has_stable_words() -> Result<(), serde_json::Error> {
         for state in AssignmentState::ALL {

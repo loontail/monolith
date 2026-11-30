@@ -222,6 +222,7 @@ mod tests {
             machine: false,
             position,
             created_at: Timestamp(5),
+            picture: monolith_core::ProfilePicture::Auto,
         }
     }
 

@@ -309,6 +309,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_ssh_public_key",
     "git_profile_create",
     "git_profile_update",
+    "git_profile_pictures",
     "git_profile_retry",
     "git_profile_remove",
     "git_identity_set",

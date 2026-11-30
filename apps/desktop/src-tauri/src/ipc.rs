@@ -482,6 +482,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git_profiles::keys::git_ssh_public_key,
             crate::git_profiles::profiles::git_profile_create,
             crate::git_profiles::profiles::git_profile_update,
+            crate::git_profiles::profiles::git_profile_pictures,
             crate::git_profiles::profiles::git_profile_retry,
             crate::git_profiles::profiles::git_profile_remove,
             crate::git_profiles::repos::git_identity_set,

@@ -40,6 +40,7 @@ fn add(f: &Fixture, id: &str, email: &str, machine: bool) -> GitProfileId {
         machine,
         position,
         created_at: Timestamp(1),
+        picture: monolith_core::ProfilePicture::Auto,
     };
     db.upsert_git_profile(&profile).unwrap();
     profile.id
