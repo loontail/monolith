@@ -34,20 +34,21 @@ const PAGE = {
     w: 528,
     h: 59,
   },
-  "a host badge": {
-    at: '[data-measure="host-row"] [data-letters]',
+  "a host's logo": {
+    at: '[data-measure="host-row"] [data-host-logo]',
     w: 26,
     h: 26,
     radius: 7,
   },
 };
 const DIALOG = {
-  // The picture's 364 plus the row "Sign in with" (spec 2.2): every computer has more than one way
-  // to sign in to gitlab.com, the picture draws the address alone.
+  // The picture's 364 less its two rows of tiles of the hosts that went (three integrations stand
+  // in one row), plus the row "Sign in with" (spec 2.2): every computer has more than one way to
+  // sign in to gitlab.com, the picture draws the address alone.
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
     w: 520,
-    h: 364 + 49,
+    h: 364 - 2 * 56 + 49,
     radius: 14,
   },
   "a tile": {
@@ -131,6 +132,13 @@ const connect = async (p, kind) => {
       .locator('[data-measure="host-tiles"]')
       .getByRole("radio", { name: kind })
       .click();
+  await pause(p, 300);
+};
+/** "Sign in with" of the Connect dialog. */
+const method = async (p, name) => {
+  await pause(p, 300);
+  await p.getByRole("button", { name: /^Sign in with/u }).click();
+  await p.getByRole("menuitemradio", { name }).click();
   await pause(p, 300);
 };
 const signIn = async (p) => {
@@ -434,11 +442,13 @@ export const scenes = {
   // ---- Connect a host: the states of 2.2 ----
   "shost-browser": mock(`${SETTINGS},git-host-browser`, async (p) => {
     await ready(p);
+    await profile(p, "Open source");
     await connect(p, "Bitbucket");
     await signIn(p);
   }),
   "shost-window": mock(`${SETTINGS},git-host-window`, async (p) => {
     await ready(p);
+    await profile(p, "Open source");
     await connect(p, "Bitbucket");
     await signIn(p);
   }),
@@ -454,18 +464,20 @@ export const scenes = {
     await connect(p, "Bitbucket");
     await signIn(p);
   }),
-  "shost-hostkey": mock(SETTINGS, async (p) => {
+  "shost-hostkey": mock(`${SETTINGS},git-host-hostkey`, async (p) => {
     await ready(p);
-    await connect(p, "Other, over SSH");
-    await p.locator("[data-host-address]").fill("git@git.example.com");
-    await pause(p, 300);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await p.locator("[data-host-address]").fill("gitlab.example.com");
+    await method(p, "SSH key");
     await signIn(p);
   }),
   "shost-changed": mock(`${SETTINGS},git-host-changed`, async (p) => {
     await ready(p);
-    await connect(p, "Other, over SSH");
-    await p.locator("[data-host-address]").fill("git@git.example.com");
-    await pause(p, 300);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await p.locator("[data-host-address]").fill("gitlab.example.com");
+    await method(p, "SSH key");
     await signIn(p);
   }),
   "shost-other": mock(`${SETTINGS},git-host-other`, async (p) => {
@@ -479,22 +491,21 @@ export const scenes = {
   }),
   "shost-failed": mock(`${SETTINGS},git-host-failed`, async (p) => {
     await ready(p);
+    await profile(p, "Open source");
     await connect(p, "Bitbucket");
     await signIn(p);
   }),
   "shost-token": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Gitea, Forgejo");
-    await p.locator("[data-host-address]").fill("codeberg.org");
-    await pause(p, 300);
-    await p.getByRole("button", { name: /^Sign in with/u }).click();
-    await p.getByRole("menuitemradio", { name: "Access token" }).click();
-    await pause(p, 300);
+    await connect(p, "GitLab");
+    await p.locator("[data-host-address]").fill("gitlab.example.com");
+    await method(p, "Access token");
   }),
   "shost-invalid": mock(SETTINGS, async (p) => {
     await ready(p);
-    await connect(p, "Gitea, Forgejo");
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
     await p.locator("[data-host-address]").fill("http://git.example.com");
     await pause(p, 300);
   }),
@@ -508,6 +519,7 @@ export const scenes = {
   }),
   "shost-done": mock(SETTINGS, async (p) => {
     await ready(p);
+    await profile(p, "Open source");
     await connect(p, "Bitbucket");
     await signIn(p);
     await pause(p, 1500);
@@ -522,11 +534,9 @@ export const scenes = {
   "shost-checking": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Gitea, Forgejo");
-    await p.locator("[data-host-address]").fill("codeberg.org");
-    await pause(p, 400);
-    await p.getByRole("button", { name: /^Sign in with/u }).click();
-    await p.getByRole("menuitemradio", { name: "Access token" }).click();
+    await connect(p, "GitLab");
+    await p.locator("[data-host-address]").fill("gitlab.example.com");
+    await method(p, "Access token");
     await p.locator("[data-host-token]").fill("tok_example");
     await p.locator("[data-connect-primary]").click();
     // The mock checks a token for 900 ms.
@@ -539,11 +549,12 @@ export const scenes = {
           "checking" || "it does not",
     );
   }),
-  "shost-hostkey-codeberg": mock(SETTINGS, async (p) => {
+  // A key the host publishes itself is named by the host, whatever name reached it.
+  "shost-hostkey-published": mock(`${SETTINGS},git-host-hostkey`, async (p) => {
     await ready(p);
-    await connect(p, "Other, over SSH");
-    await p.locator("[data-host-address]").fill("git@codeberg.org");
-    await pause(p, 400);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await method(p, "SSH key");
     await signIn(p);
     await expectThat(
       p,
@@ -552,7 +563,7 @@ export const scenes = {
         const row = document.querySelector("[data-host-key]");
         const said = row?.closest("[data-connect-host]")?.textContent ?? "";
         return (
-          (said.includes("Published by codeberg.org") &&
+          (said.includes("Published by GitLab") &&
             row.scrollWidth <= row.clientWidth &&
             row.textContent.includes("UvCOqU")) ||
           said
@@ -566,7 +577,7 @@ export const scenes = {
     // The grid is one stop: arrows move in it.
     await press(p, "ArrowRight");
     await expectThat(p, "Right chose the next tile", () =>
-      document.activeElement?.textContent?.includes("Gitea")
+      document.activeElement?.textContent?.includes("GitLab")
         ? true
         : document.activeElement?.textContent,
     );
@@ -577,7 +588,6 @@ export const scenes = {
       () => !document.querySelector("[data-connect-host]") || "still open",
     );
   }),
-
   // ---- The profile of a commit: the states of 2.3 and 2.4 ----
   // The panel's card is wider than the tab's: the menu's right edge stays on the card's (2.3).
   "gitm-panel-menu": mock(PANEL, async (p) => {
