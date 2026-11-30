@@ -16,7 +16,8 @@ import { useFileUrls, useWorkspace } from '$lib/workspace';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, links, notices, sessions, settings, ui } from '$lib/stores';
-import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
+import { PANEL_IDS } from '$lib/stores/layout.svelte';
+import { isContextPage } from '$lib/context/pages';
 import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
 import type { PlusStep } from '$lib/stores/ui.svelte';
@@ -87,12 +88,12 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
         openTab(world, kind, arg.join('='));
       }
     }),
-  /** `panel:files`, `panel:context=usage`. */
+  /** `panel:files`, `panel:context=usage`, `panel:context=usage:skills` (a page of Context). */
   panel: (value) =>
     queueMicrotask(() => {
-      const [name, tab] = value.split('=');
+      const [name, page] = value.split('=');
       const id = PANEL_IDS.find((p) => p === name);
-      if (id) layout.openPanel(id, tab ? { tab: tab as ContextTab } : {});
+      if (id) layout.openPanel(id, isContextPage(page) ? { page } : {});
     }),
   /** `agent:<key>`: the Agents panel at one agent of the open chat. */
   agent: (key) =>

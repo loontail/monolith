@@ -1,52 +1,99 @@
 <script lang="ts">
-  // The Context panel: Loaded, Usage and Log of the chat of the first tab. The
-  // tab and the open groups stay with the window (`layout.context`); `ui.openContext(tab, item)`
-  // opens a tab, the item's group and the item. While it shows, `ContextReads` is the one thing that
-  // asks the chat's CLI for anything.
+  // The Context panel of the chat of the first tab: a home whose rows open its pages (Usage, Loaded,
+  // Log, Session), and under Usage a page for each consumer of the context. Each page goes back
+  // with "‹" at its top or Esc; the focus goes to the row that opened it and the page stands where
+  // it was scrolled. The open groups stay with the window (`layout.context`), the page while the
+  // panel is open: an open of the panel shows its home. `ui.openContext(page, item)` opens a page,
+  // or the item's page, group and item. While it shows, `ContextReads` is the one thing that asks
+  // the chat's CLI for anything.
   import { tick, untrack } from 'svelte';
-  import { EmptyState, LoadingState, PanelBody, Tabs } from '$lib/components/ui';
+  import { EmptyState, LoadingState, PanelBody } from '$lib/components/ui';
+  import { consumerOf, parentOf, type ContextPage } from '$lib/context/pages';
   import { trackContextReads } from '$lib/context/reads.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
-  import type { ContextTab } from '$lib/stores/layout.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import type { PanelContext } from '../shell/registry';
-  import LoadedTab from './LoadedTab.svelte';
-  import LogTab from './LogTab.svelte';
+  import ConsumerPage from './ConsumerPage.svelte';
+  import ContextHome from './ContextHome.svelte';
+  import LoadedPage from './LoadedPage.svelte';
+  import { loadedView } from './loaded.svelte';
+  import LogPage from './LogPage.svelte';
   import { showDetail } from './refocus';
-  import UsageTab from './UsageTab.svelte';
+  import SessionPage from './SessionPage.svelte';
+  import UsagePage from './UsagePage.svelte';
 
   let { context }: { context: PanelContext } = $props();
   const t = i18n.t;
-  const id = $props.id();
 
   let session = $derived(context.chat ? context.session : null);
-  let tab = $derived(layout.context.tab);
+  let page = $derived(layout.context.page);
+  let consumer = $derived(consumerOf(page));
   let body: HTMLElement | null = $state(null);
-  let items = $derived([
-    { value: 'loaded' as const, label: t('ctx.tab.loaded') },
-    { value: 'usage' as const, label: t('ctx.tab.usage') },
-    { value: 'log' as const, label: t('ctx.tab.log') },
-  ]);
 
-  const reads = trackContextReads(() => ({ session, chat: context.chat, open: true, tab }));
+  const reads = trackContextReads(() => ({ session, chat: context.chat, open: true, page }));
+  // One set of what the chat loaded for every page; read only while a session shows.
+  const loaded = loadedView(() => session as LiveSession);
 
-  /** The group an item is in. */
+  /** Where each page was scrolled when another one opened over it. */
+  const scrolled: Partial<Record<ContextPage, number>> = {};
+
+  /** Opens a page over this one: it starts at its top, the focus on its "‹". */
+  async function open(next: ContextPage): Promise<void> {
+    if (body) scrolled[page] = body.scrollTop;
+    layout.setContext({ page: next });
+    await tick();
+    if (body) body.scrollTop = 0;
+    body?.querySelector<HTMLElement>('[data-context-back]')?.focus({ preventScroll: true });
+  }
+
+  /** Back to the page that opened this one, where it was scrolled, the focus on the row that opened it. */
+  async function back(): Promise<void> {
+    const from = page;
+    const to = parentOf(from);
+    if (to === null) return;
+    layout.setContext({ page: to });
+    await tick();
+    if (body) body.scrollTop = scrolled[to] ?? 0;
+    const row = body?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(from)}"]`);
+    if (row) row.focus({ preventScroll: true });
+    else body?.querySelector<HTMLElement>('[data-context-back]')?.focus({ preventScroll: true });
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented || page === 'home') return;
+    event.preventDefault();
+    event.stopPropagation();
+    void back();
+  }
+
+  /** The group of Loaded an item is in. */
   const GROUP: Readonly<Record<string, string>> = {
     server: 'mcp',
     skill: 'skills',
     hook: 'hooks',
     plugin: 'plugins',
-    session: 'session',
+    problem: 'hooks',
   };
 
+  /** Opens an item of Loaded (or the Session page): its group opens, its detail too. */
   async function reveal(s: LiveSession, item: string): Promise<void> {
-    const group = GROUP[item.split(':')[0] ?? ''];
+    if (item === 'session' || item.startsWith('session:')) {
+      layout.setContext({ page: 'session' });
+      return;
+    }
+    const kind = item.split(':')[0] ?? '';
+    const group = GROUP[kind];
     if (!group) return;
-    if (!layout.context.open.includes(group)) layout.setContext({ open: [...layout.context.open, group] });
-    if (group === 'session') {
+    if (page !== 'loaded') scrolled[page] = body?.scrollTop ?? 0;
+    layout.setContext({
+      page: 'loaded',
+      open: layout.context.open.includes(group) ? layout.context.open : [...layout.context.open, group],
+    });
+    if (kind === 'problem') {
       await tick();
-      body?.querySelector('[data-group="session"]')?.scrollIntoView({ block: 'nearest' });
+      const problem = body?.querySelector<HTMLElement>('[data-problem]');
+      problem?.scrollIntoView({ block: 'nearest' });
       return;
     }
     s.parts.context.openItem = item;
@@ -55,7 +102,12 @@
     if (group === 'skills' && !body?.querySelector(`[data-item="${CSS.escape(item)}"]`))
       s.parts.context.showAll = true;
     await showDetail(item);
+    body?.querySelector<HTMLElement>(`[data-item="${CSS.escape(item)}"]`)?.focus({ preventScroll: true });
   }
+
+  const revealHere = (item: string): void => {
+    if (session) void reveal(session, item);
+  };
 
   $effect(() => {
     const focus = layout.panelFocus('context');
@@ -71,22 +123,34 @@
 {#if !context.chat}
   <EmptyState text={t('shell.panel.noChat')} />
 {:else}
-  <Tabs
-    {items}
-    value={tab}
-    label={t('ctx.tabs')}
-    controls="{id}-body"
-    onchange={(next: ContextTab) => layout.setContext({ tab: next })}
-  />
-  <PanelBody bind:ref={body} id="{id}-body" data-context-tab={tab}>
+  <PanelBody bind:ref={body} {onkeydown} data-context-page={page}>
     {#if !session}
       <LoadingState scale="row" text={t('ctx.reading')} />
-    {:else if tab === 'usage'}
-      <UsageTab {session} />
-    {:else if tab === 'log'}
-      <LogTab {session} scroller={body} />
+    {:else if page === 'usage'}
+      <UsagePage {session} onopen={(next) => void open(next)} onback={() => void back()} />
+    {:else if consumer}
+      <ConsumerPage
+        {session}
+        {loaded}
+        {consumer}
+        onopen={(next) => void open(next)}
+        onreveal={revealHere}
+        onback={() => void back()}
+      />
+    {:else if page === 'loaded'}
+      <LoadedPage {session} chat={context.chat} {reads} {loaded} onback={() => void back()} />
+    {:else if page === 'log'}
+      <LogPage {session} scroller={body} onback={() => void back()} />
+    {:else if page === 'session'}
+      <SessionPage {session} chat={context.chat} onback={() => void back()} />
     {:else}
-      <LoadedTab {session} chat={context.chat} {reads} />
+      <ContextHome
+        {session}
+        chat={context.chat}
+        {loaded}
+        onopen={(next) => void open(next)}
+        onreveal={revealHere}
+      />
     {/if}
   </PanelBody>
 {/if}

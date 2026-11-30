@@ -5,10 +5,99 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const context = area(['ctx.'], {
   'ctx.program': 'Claude Code',
-  'ctx.tabs': 'Context',
-  'ctx.tab.loaded': 'Loaded',
-  'ctx.tab.usage': 'Usage',
-  'ctx.tab.log': 'Log',
+
+  // The pages, and "‹" back to one.
+  'ctx.page.home': 'Context',
+  'ctx.page.usage': 'Usage',
+  'ctx.page.loaded': 'Loaded',
+  'ctx.page.log': 'Log',
+  'ctx.page.session': 'Session',
+  'ctx.back': 'Back to {page}',
+  'ctx.page.ofWindow': '{share} of the window',
+  'ctx.page.tokens': 'tokens',
+  'ctx.page.listed': 'In the list',
+  'ctx.open': 'Open {name}',
+
+  // The home.
+  'ctx.home.usage': '{used} of {window} · compacts at {at}',
+  'ctx.home.usagePlain': '{used} of {window}',
+  'ctx.home.servers.one': '1 server',
+  'ctx.home.servers.many': '{count} servers',
+  'ctx.home.skills.one': '1 skill',
+  'ctx.home.skills.many': '{count} skills',
+  'ctx.home.files.one': '1 file',
+  'ctx.home.files.many': '{count} files',
+  'ctx.home.hooks.one': '1 hook',
+  'ctx.home.hooks.many': '{count} hooks',
+  'ctx.home.nothingLoaded': 'Nothing loaded',
+  'ctx.home.entries.one': '1 entry, last at {time}',
+  'ctx.home.entries.many': '{count} entries, last at {time}',
+  'ctx.home.problems.one': '1 problem',
+  'ctx.home.problems.many': '{count} problems',
+  'ctx.home.attention': 'Needs attention',
+  'ctx.home.kind.server': 'MCP server',
+  'ctx.home.kind.hook': '{event} hook',
+  'ctx.home.kind.plugin': 'Plugin',
+  'ctx.home.kind.file': 'Settings file',
+  'ctx.home.needsSignIn': 'needs sign-in',
+
+  // What the tokens of a consumer's page are.
+  'ctx.about.messages':
+    'What the conversation holds: your messages, the answers, every tool’s call and result, and what {program} attaches. Compact now shortens it.',
+  'ctx.about.systemTools':
+    'What {program}’s own tools cost in every request: each tool’s name, description and arguments. {program} counts them together, not one by one.',
+  'ctx.about.systemPrompt': 'The instructions {program} gives the model before anything else.',
+  'ctx.about.instructions':
+    'The instruction files {program} read for this chat (CLAUDE.md and the like), each whole.',
+  'ctx.about.skills':
+    'What each skill’s entry in the list costs: its name and description. A skill’s full text comes into Messages when it is used.',
+  'ctx.about.mcpTools':
+    'What the tools of MCP servers cost: each tool’s name, description and arguments. A server that is off or signed out adds nothing.',
+  'ctx.about.mcpNotes': 'What MCP servers tell the model about themselves and how to use them.',
+  'ctx.about.agents':
+    'What each agent’s entry in the list costs: its name and description. An agent’s own context is its own.',
+
+  // Messages.
+  'ctx.messages.kinds': 'By kind',
+  'ctx.messages.estimated': 'estimated',
+  'ctx.messages.user': 'Your messages',
+  'ctx.messages.answers': 'Answers',
+  'ctx.messages.calls': 'Tool calls',
+  'ctx.messages.results': 'Tool results',
+  'ctx.messages.attachments': 'Attachments',
+  'ctx.messages.redirected': 'Redirected context',
+  'ctx.messages.unattributed': 'Not attributed',
+  'ctx.messages.apart': '{program} estimates these on its own; they need not add up to the {total} above.',
+  'ctx.messages.none': '{program} did not say what they are made of',
+  'ctx.messages.tools': 'By tool',
+  'ctx.messages.toolTitle': 'calls {call}, results {result}',
+  'ctx.messages.attached': 'Attachments by type',
+  'ctx.messages.attachedHint': 'as {program} names them',
+
+  // System tools and the system prompt.
+  'ctx.tools.list': 'Tools of this chat',
+  'ctx.tools.count.one': '1 tool',
+  'ctx.tools.count.many': '{count} tools',
+  'ctx.tools.deferred': 'Not in the context',
+  'ctx.tools.deferredText': 'Deferred tools, loaded when Claude looks one up',
+  'ctx.prompt.hidden': '{program} does not show its system prompt’s text, only how many tokens it takes.',
+  'ctx.prompt.apart': 'Counted on their own',
+  'ctx.prompt.known': 'Known',
+  'ctx.prompt.style': 'Output style',
+  'ctx.prompt.model': 'Model',
+
+  // Skills, instruction files, MCP tools and notes, agents.
+  'ctx.skills.listed': 'In the list',
+  'ctx.skills.unlisted': 'Not in the list',
+  'ctx.skills.count.one': '1 skill in the list',
+  'ctx.skills.count.many': '{count} skills in the list',
+  'ctx.files.list': 'Files',
+  'ctx.mcp.byServer': 'By server',
+  'ctx.mcp.deferred': 'Deferred',
+  'ctx.mcp.deferredNote': 'In no request until Claude looks one of them up.',
+  'ctx.mcp.outside': 'Not in the context',
+  'ctx.agents.count.one': '1 agent',
+  'ctx.agents.count.many': '{count} agents',
 
   // Loaded: groups.
   'ctx.group.mcp': 'MCP servers',
@@ -17,7 +106,6 @@ export const context = area(['ctx.'], {
   'ctx.group.hooks': 'Hooks',
   'ctx.group.agents': 'Agents',
   'ctx.group.plugins': 'Plugins',
-  'ctx.group.session': 'Session',
   'ctx.manage': 'Manage tools',
   'ctx.showAll': 'Show all',
 
@@ -116,6 +204,7 @@ export const context = area(['ctx.'], {
   'ctx.skill.available': 'Available',
   'ctx.skill.offHere': 'Off in this chat',
   'ctx.skill.offSettings': 'Off in settings',
+  'ctx.skill.noFile': 'None, built into {program}',
 
   // An instruction file.
   'ctx.file.title': '{path}, {tokens} tokens',
@@ -166,10 +255,11 @@ export const context = area(['ctx.'], {
   'ctx.session.copy': 'Copy the whole session id',
 
   // Usage.
-  'ctx.usage.context': 'Context',
   'ctx.usage.used': 'Used',
   'ctx.usage.title': '{used} of {window}, compacts at {at}',
   'ctx.usage.titlePlain': '{used} of {window}',
+  'ctx.usage.share': '{percent}% of {window} · compacts at {at}',
+  'ctx.usage.sharePlain': '{percent}% of {window}',
   'ctx.usage.compacting': 'Compacting',
   'ctx.usage.where': 'Where it goes',
   'ctx.usage.models': 'Tokens by model',

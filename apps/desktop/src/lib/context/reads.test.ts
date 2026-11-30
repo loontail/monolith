@@ -1,10 +1,10 @@
 // When the Context panel asks the chat's CLI for anything: one
-// schedule for Loaded and Usage, nothing on the Log tab, nothing while the panel is closed or the
-// window hidden, and only the panel's reads and its buttons call the runtime.
+// schedule for its pages, nothing on the Log and Session pages, nothing while the panel is closed or
+// the window hidden, and only the panel's reads and its buttons call the runtime.
 
 import { describe, expect, it, vi } from 'vitest';
 import type { McpRead } from '$lib/runtime';
-import { ContextReads, type Clock, type ContextView } from './reads';
+import { ContextReads, pageReads, type Clock, type ContextView } from './reads';
 
 /** A clock the test moves by hand. */
 function fakeClock() {
@@ -48,7 +48,7 @@ function setup(answer: McpRead = { asked: true, nextInMs: null }) {
     profileId: 'a1',
     projectId: 'p1',
     open: true,
-    tab: 'loaded',
+    page: 'loaded',
     ready: true,
     process: 1,
     turns: 0,
@@ -123,7 +123,7 @@ describe('the Context panel’s reads (2.4)', () => {
     expect(s.mcp.mock.calls).toEqual([['s1', true]]);
   });
 
-  it('follows a pending server every 5 s as the answer asks, and stops when the tab or the panel goes', async () => {
+  it('follows a pending server every 5 s as the answer asks, and stops when the page or the panel goes', async () => {
     const s = setup({ asked: true, nextInMs: 5_000 });
     await s.show();
     await s.time.advance(5_000);
@@ -133,32 +133,32 @@ describe('the Context panel’s reads (2.4)', () => {
       ['s1', false],
       ['s1', false],
     ]);
-    await s.show({ tab: 'log' });
+    await s.show({ page: 'log' });
     expect(s.time.pending()).toBe(0);
     await s.time.advance(30_000);
     expect(s.mcp).toHaveBeenCalledTimes(3);
-    await s.show({ tab: 'loaded' });
+    await s.show({ page: 'loaded' });
     expect(s.mcp.mock.calls.at(-1)).toEqual(['s1', true]);
     await s.show({ open: false });
     await s.time.advance(30_000);
     expect(s.mcp).toHaveBeenCalledTimes(4);
   });
 
-  it('a click’s answer schedules the next read of an open Loaded tab only', async () => {
+  it('a click’s answer schedules the next read of a page that shows the servers only', async () => {
     const s = setup();
     await s.show();
     s.reads.after({ asked: true, nextInMs: 2_000 });
     await s.time.advance(2_000);
     expect(s.mcp.mock.calls.at(-1)).toEqual(['s1', false]);
-    await s.show({ tab: 'usage' });
+    await s.show({ page: 'usage' });
     s.reads.after({ asked: true, nextInMs: 2_000 });
     expect(s.time.pending()).toBe(0);
   });
 
-  it('Usage: the breakdown once on open and once per finished turn; the Log tab asks nothing', async () => {
+  it('Usage: the breakdown once on open and once per finished turn; the Log page asks nothing', async () => {
     const s = setup();
-    await s.show({ tab: 'usage' });
-    await s.show({ tab: 'usage' });
+    await s.show({ page: 'usage' });
+    await s.show({ page: 'usage' });
     expect(s.usage.mock.calls).toEqual([['s1']]);
     await s.show({ turns: 1 });
     await s.show({ turns: 1 });
@@ -166,14 +166,51 @@ describe('the Context panel’s reads (2.4)', () => {
     expect(s.mcp).not.toHaveBeenCalled();
     // Opened while nothing runs: the open is used up, the next finished turn asks.
     const stopped = setup();
-    await stopped.show({ tab: 'usage', ready: false });
+    await stopped.show({ page: 'usage', ready: false });
     expect(stopped.usage).not.toHaveBeenCalled();
     await stopped.show({ ready: true, turns: 1 });
     expect(stopped.usage).toHaveBeenCalledTimes(1);
     const log = setup();
-    await log.show({ tab: 'log' });
+    await log.show({ page: 'log' });
     for (let turns = 1; turns <= 5; turns++) await log.show({ turns });
     expect([log.mcp.mock.calls.length, log.usage.mock.calls.length]).toEqual([0, 0]);
+  });
+});
+
+describe('the pages of the Context panel (32a)', () => {
+  it('say what they ask for: the home both, Loaded the servers, Usage and its pages the breakdown', () => {
+    expect(pageReads('home')).toEqual({ mcp: true, usage: true });
+    expect(pageReads('loaded')).toEqual({ mcp: true, usage: false });
+    expect(pageReads('usage')).toEqual({ mcp: false, usage: true });
+    expect(pageReads('usage:skills')).toEqual({ mcp: false, usage: true });
+    expect(pageReads('usage:mcp_tools')).toEqual({ mcp: true, usage: true });
+    expect(pageReads('log')).toEqual({ mcp: false, usage: false });
+    expect(pageReads('session')).toEqual({ mcp: false, usage: false });
+  });
+
+  it('the home asks for both once; a page that shows the same asks nothing again', async () => {
+    const s = setup();
+    await s.show({ page: 'home' });
+    expect([s.mcp.mock.calls, s.usage.mock.calls]).toEqual([[['s1', true]], [['s1']]]);
+    // Loaded shows the servers the home showed; Usage and a consumer's page the breakdown.
+    await s.show({ page: 'loaded' });
+    await s.show({ page: 'home' });
+    expect(s.mcp).toHaveBeenCalledTimes(1);
+    expect(s.usage).toHaveBeenCalledTimes(2);
+    await s.show({ page: 'usage' });
+    await s.show({ page: 'usage:skills' });
+    await s.show({ page: 'usage' });
+    expect(s.usage).toHaveBeenCalledTimes(2);
+    // Back home from a page without the servers: they are asked for again; a turn's end asks both.
+    await s.show({ page: 'home' });
+    expect(s.mcp).toHaveBeenCalledTimes(2);
+    await s.show({ turns: 1 });
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 3]);
+    // Session and Log ask nothing, across turns.
+    await s.show({ page: 'session' });
+    for (let turns = 2; turns <= 4; turns++) await s.show({ turns });
+    await s.show({ page: 'log', turns: 5 });
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 3]);
   });
 });
 
@@ -197,16 +234,17 @@ describe('who calls the runtime (C4)', () => {
       './reads.svelte.ts',
     ]);
     expect(calls('extensions.viewRead(')).toEqual([
-      '../components/context/LoadedTab.svelte',
+      '../components/context/LoadedPage.svelte',
       './reads.svelte.ts',
     ]);
     expect(calls('usage.viewReads(')).toEqual([
-      '../components/context/LoadedTab.svelte',
-      '../components/context/UsageTab.svelte',
+      '../components/context/ConsumerPage.svelte',
+      '../components/context/LoadedPage.svelte',
+      '../components/context/UsagePage.svelte',
       './reads.svelte.ts',
     ]);
     expect(calls('context.readFiles(')).toEqual([
-      '../components/context/LoadedTab.svelte',
+      '../components/context/LoadedPage.svelte',
       './reads.svelte.ts',
     ]);
     expect(calls('extensions.view(')).toEqual(['../stores/extensions.svelte.ts']);
@@ -225,7 +263,11 @@ describe('who calls the runtime (C4)', () => {
       ['extensions.enable(', ['../components/context/ServerDetail.svelte']],
       [
         'extensions.signIn(',
-        ['../components/context/ServerDetail.svelte', '../components/context/SignInInline.svelte'],
+        [
+          '../components/context/ContextHome.svelte',
+          '../components/context/ServerDetail.svelte',
+          '../components/context/SignInInline.svelte',
+        ],
       ],
       ['extensions.reload(', ['../components/context/PluginDetail.svelte']],
     ] as const)

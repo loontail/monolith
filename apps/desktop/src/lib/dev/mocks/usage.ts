@@ -6,7 +6,7 @@
 import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
 import type { AccountLimits, PlanWindow, ProfileId } from '$lib/runtime/types';
-import { refBreakdown } from './context';
+import { messageBreakdown, refBreakdown } from './context';
 import { fail, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import type { MockSession, MockWorld } from './world';
@@ -61,12 +61,19 @@ function breakdown(messages: number): Record<string, Value> {
       included: 4,
       tokens: 860,
       items: [
-        { name: 'release-notes', source: 'projectSettings', pluginName: null, tokens: 340 },
+        {
+          name: 'release-notes',
+          source: 'projectSettings',
+          pluginName: null,
+          path: p('.claude/skills/release-notes/SKILL.md'),
+          tokens: 340,
+        },
         { name: 'triage', source: 'plugin', pluginName: 'issue-kit', tokens: 260 },
         { name: 'pr-summary', source: 'userSettings', pluginName: null, tokens: 160 },
         { name: 'changelog', source: 'plugin', pluginName: 'ship', tokens: 100 },
       ],
     },
+    messageBreakdown: messageBreakdown(messages),
   };
 }
 

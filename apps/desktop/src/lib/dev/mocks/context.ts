@@ -369,6 +369,55 @@ function refFiles(): ContextFiles {
   };
 }
 
+/**
+ * What the conversation's `messages` tokens are made of, in the shape the adapter keeps of
+ * `messageBreakdown` (2.1.331's b1): the CLI's own estimates, the attachments by the CLI's own
+ * names. As in the recording they need not add up to the Messages row: the attachments alone come
+ * near it.
+ */
+export function messageBreakdown(messages: number): Record<string, Value> {
+  const part = (share: number) => Math.round(messages * share);
+  const calls = part(0.08);
+  const results = part(0.65);
+  // Each tool's share of the calls and of the results.
+  const tools: [string, number, number][] = [
+    ['Read', 0.34, 0.68],
+    ['Bash', 0.3, 0.19],
+    ['Grep', 0.12, 0.09],
+    ['mcp__issue-tracker__search_issues', 0.06, 0.03],
+    ['Edit', 0.18, 0.01],
+  ];
+  const attachments: [string, number][] = [
+    ['prompt_snapshot', part(0.24)],
+    ['skill_listing', 2_100],
+    ['agent_listing_delta', 960],
+    ['deferred_tools_delta', 610],
+    ['mcp_instructions_delta', 520],
+    ['environment', 150],
+    ['session_context', 91],
+    ['date', 9],
+  ];
+  return {
+    toolCallTokens: calls,
+    toolResultTokens: results,
+    attachmentTokens: attachments.reduce((n, [, tokens]) => n + tokens, 0),
+    assistantMessageTokens: part(0.19),
+    userMessageTokens: part(0.04),
+    redirectedContextTokens: 0,
+    unattributedTokens: 0,
+    toolCallsByType: tools
+      .map(([name, call, result]) => ({
+        name,
+        callTokens: Math.round(calls * call),
+        resultTokens: Math.round(results * result),
+      }))
+      .sort((a, b) => b.callTokens + b.resultTokens - (a.callTokens + a.resultTokens)),
+    attachmentsByType: attachments
+      .map(([name, tokens]) => ({ name, tokens }))
+      .sort((a, b) => b.tokens - a.tokens),
+  };
+}
+
 /** What `get_context_usage {detail:"summary"}` reports for the reference chat: 42k of 200k. */
 export function refBreakdown(): Record<string, Value> {
   const used: [string, string, number][] = [
@@ -421,6 +470,7 @@ export function refBreakdown(): Record<string, Value> {
         { name: 'code-review', source: 'userSettings', tokens: 110 },
       ],
     },
+    messageBreakdown: messageBreakdown(22_100),
   };
 }
 

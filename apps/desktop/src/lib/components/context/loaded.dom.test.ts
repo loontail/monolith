@@ -16,9 +16,10 @@ import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
 import { toolsPort, useToolsPort, type ToolsPort } from '$lib/tools/port';
 import ContextView from './ContextView.svelte';
-import LoadedTab from './LoadedTab.svelte';
+import LoadedPage from './LoadedPage.svelte';
 
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
+const onback = () => {};
 
 afterEach(async () => {
   ui.closeSettings();
@@ -73,8 +74,8 @@ describe('Manage tools', () => {
   it('opens Settings, Tools on the chat’s account', async () => {
     const session = new LiveSession('s1', (run) => run());
     show(SlotHarness, {
-      component: LoadedTab,
-      props: { session, chat: chat('s1', 'p1', { profileId: 'home5678' }), reads },
+      component: LoadedPage,
+      props: { session, chat: chat('s1', 'p1', { profileId: 'home5678' }), reads, onback },
     });
     expect(ui.settings.open).toBe(false);
     await click($('[data-manage-tools]'));
@@ -102,7 +103,7 @@ describe('the settings files (2.4)', () => {
     });
     const session = new LiveSession('s1', (run) => run());
     sessions.live.set('s1', session);
-    layout.setContext({ tab: 'loaded' });
+    layout.setContext({ page: 'loaded' });
     try {
       const item = chat('s1', 'p1', { profileId: 'a1' });
       show(SlotHarness, {
@@ -141,7 +142,10 @@ describe('a server’s sign-in in place (2.2)', () => {
       },
     });
     const s = running([server({ name: 'docs', status: 'needs-auth' })], 'server:docs');
-    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    show(SlotHarness, {
+      component: LoadedPage,
+      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+    });
 
     await click('[data-server-action="signIn"]');
     expect($('[data-sign-in]').dataset['signIn']).toBe('browser');
@@ -176,7 +180,10 @@ describe('a server’s sign-in in place (2.2)', () => {
       },
     });
     const s = running([server({ name: 'docs', status: 'needs-auth' })], 'server:docs');
-    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    show(SlotHarness, {
+      component: LoadedPage,
+      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+    });
     await click('[data-server-action="signIn"]');
     emit({ type: 'exited', exitCode: 1 });
     await settle();
@@ -202,7 +209,10 @@ describe('a detail that opens, and Show all (2.11)', () => {
       seen.push(`${at.dataset['detail'] ? 'detail' : at.dataset['item'] ? 'row' : '?'} ${block}`);
     });
     try {
-      show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+      show(SlotHarness, {
+        component: LoadedPage,
+        props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      });
       await click('[data-item="server:docs"]');
       await settle();
       expect(all('[data-detail="server:docs"]')).toHaveLength(1);
@@ -223,7 +233,10 @@ describe('a detail that opens, and Show all (2.11)', () => {
     if (s.parts.extensions.loaded)
       s.parts.extensions.loaded = { ...s.parts.extensions.loaded, skills: names };
     layout.setContext({ open: ['skills'] });
-    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    show(SlotHarness, {
+      component: LoadedPage,
+      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+    });
     const rows = () => all('[data-group="skills"] [data-item]');
     expect(rows()).toHaveLength(8);
     $('[data-show-all]').focus();
@@ -240,7 +253,10 @@ describe('a detail that opens, and Show all (2.11)', () => {
       [server({ name: 'docs', status: 'connected', connectedAt: 1, tools: tools as unknown as Value })],
       'server:docs',
     );
-    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    show(SlotHarness, {
+      component: LoadedPage,
+      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+    });
     const rows = () => all('[data-detail="server:docs"] [data-tool]');
     expect(rows()).toHaveLength(12);
     const more = all('[data-detail="server:docs"] [data-tools] button').at(-1);
@@ -267,7 +283,10 @@ describe('the focus after a choice (2.11)', () => {
       ],
       'server:issue-tracker',
     );
-    show(SlotHarness, { component: LoadedTab, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    show(SlotHarness, {
+      component: LoadedPage,
+      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+    });
     expect(all('[data-item]').map((r) => r.dataset['item'])).toEqual(['server:issue-tracker', 'server:docs']);
 
     await click('[data-server-action="turnOffHere"]');

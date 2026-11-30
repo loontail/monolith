@@ -17,6 +17,7 @@ import {
   LogRow,
   MasterRow,
   NavRow,
+  PageRow,
   SettingRow,
   Switch,
   TreeLines,
@@ -26,7 +27,7 @@ import {
 } from '.';
 import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
-import { Clock, Link2, Plus } from './icons';
+import { Clock, Gauge, Link2, Plus } from './icons';
 import { fileIcons } from './icons/files/load.svelte';
 import { ADD_PX, LABEL_PX, listPx, rowsPx } from './menu/look';
 
@@ -144,11 +145,13 @@ describe('a row', () => {
       show(KidRow, { title: hostile, value: hostile }),
       show(SettingRow, { label: hostile, detail: hostile, value: hostile }),
       show(KeyValueRow, { name: hostile, value: hostile }),
-      show(BarRow, { name: hostile, percent: 3, value: hostile }),
+      show(BarRow, { name: hostile, source: hostile, percent: 3, value: hostile }),
       show(FileRow, { status: 'R', from: hostile, name: hostile, path: hostile, onclick: nothing }),
       show(LogRow, { time: hostile, kind: hostile, text: hostile }),
       show(NavRow, { label: hostile, onclick: nothing }),
       show(MasterRow, { label: hostile, detail: hostile, onclick: nothing }),
+      show(PageRow, { icon: Gauge, label: hostile, detail: hostile, value: hostile, onclick: nothing }),
+      show(BarRow, { name: hostile, percent: 3, value: hostile, onclick: nothing }),
       show(TreeRow, { depth: 0, kind: 'file', name: hostile }),
       show(CardList, { label: hostile, hint: hostile, children }),
       show(Bar, { inset: 'panel', title: hostile, subtitle: hostile }),
@@ -487,5 +490,40 @@ describe('a bar', () => {
       expect.arrayContaining(['h-[46px]', 'border-t', 'border-b']),
     );
     expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
+  });
+});
+
+describe('a row that opens a page, and a bar row that does', () => {
+  it('is a button with a chevron; a page row has its line, its meter and its figure', () => {
+    const html = show(PageRow, {
+      icon: Gauge,
+      label: 'Usage',
+      detail: '42k of 200k',
+      meter: { value: 21, tone: 'muted' },
+      value: '21%',
+      onclick: nothing,
+    });
+    expect(tag(html)['']).toBe('button');
+    expect(text(html)).toBe('Usage 42k of 200k 21%');
+    expect(tag(html, 'role="meter"')).toMatchObject({ 'aria-valuenow': '21', 'aria-label': 'Usage' });
+    expect(html).toContain('lucide-chevron-right');
+    expect(show(PageRow, { icon: Gauge, label: 'Log', onclick: nothing })).not.toContain('role="meter"');
+  });
+
+  it('a bar row that opens a page is a button with a chevron; one that opens its detail says so', () => {
+    expect(tag(show(BarRow, { name: 'Messages', percent: 50, value: '22.1k' }))['']).toBe('div');
+    const page = show(BarRow, { name: 'Messages', percent: 50, value: '22.1k', onclick: nothing });
+    expect(tag(page)['']).toBe('button');
+    expect(page).toContain('lucide-chevron-right');
+    expect(page).not.toContain('aria-expanded');
+    const detail = show(BarRow, {
+      name: 'pdf',
+      percent: 20,
+      value: '0.5k',
+      onclick: nothing,
+      expanded: true,
+    });
+    expect(tag(detail)).toMatchObject({ '': 'button', 'aria-expanded': 'true' });
+    expect(detail).not.toContain('lucide-chevron-right');
   });
 });

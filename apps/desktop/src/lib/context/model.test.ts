@@ -1,4 +1,4 @@
-// The Context panel's Loaded tab as data: the rows of each group with
+// The Context panel's Loaded page as data: the rows of each group with
 // their marks and words, the details of a server, a skill, a hook and a plugin, hook attribution,
 // and the mark of the Context button.
 
@@ -337,6 +337,7 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     mcpInstructions: [],
     agents: [],
     skills: { total: null, included: null, tokens: null, items: [] },
+    messageBreakdown: null,
     ...over,
   });
 
@@ -418,6 +419,7 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     expect(byName('pdf').switchable).toBe(true);
     expect(skillDetail(byName('release-notes'), t).map((x) => [x.key, x.value, x.open ?? null])).toEqual([
       ['State', 'Loaded', null],
+      ['From', 'project', null],
       [
         'File',
         'C:\\src\\atlas\\.claude\\skills\\release-notes\\SKILL.md',
@@ -425,6 +427,15 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
       ],
       ['List', '0.1k', null],
     ]);
+    // A built-in skill has no file; one whose file the CLI did not name says nothing of it.
+    expect(byName('simplify').builtIn).toBe(true);
+    expect(skillDetail(byName('simplify'), t).map((x) => [x.key, x.value])).toEqual([
+      ['State', 'Available'],
+      ['From', 'built in'],
+      ['File', 'None, built into Claude Code'],
+      ['List', '0.1k'],
+    ]);
+    expect(skillDetail(byName('pdf'), t).map((x) => x.key)).toEqual(['State', 'From', 'List']);
     expect(skillDetail(byName('zeta'), t)[0]?.value).toBe('Off in this chat');
     expect(skillDetail(byName('deploy'), t)[0]?.value).toBe('Off in settings');
   });

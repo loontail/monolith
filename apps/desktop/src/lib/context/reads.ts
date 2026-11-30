@@ -1,13 +1,32 @@
 // When the Context panel asks the chat's CLI for anything: one
-// schedule for Loaded and Usage. Nothing while the panel is closed, the window hidden, or on the
-// Log tab. The settings files (no process involved) are read when the panel opens, the window
+// schedule for its pages. Nothing while the panel is closed, the window hidden, or on the Log and
+// Session pages. The settings files (no process involved) are read when the panel opens, the window
 // comes back, the chat's process changes, or Monolith changed one of the chat's account or project
-// (`tools-changed`, from Tools and Permissions). Loaded asks `mcp_status` once when it opens, the chat
-// or its process changes, the window comes back or a turn ends, then only the follow-ups the
-// runtime's answer asks for (`nextInMs`, while a server is pending). Usage asks for the context
-// breakdown when it opens and once per finished turn. The runtime bounds every request again.
+// (`tools-changed`, from Tools and Permissions). A page that shows the servers (the home, Loaded,
+// MCP tools) asks `mcp_status` once when it opens, the chat or its process changes, the window
+// comes back or a turn ends, then only the follow-ups the runtime's answer asks for (`nextInMs`,
+// while a server is pending). A page that shows the context breakdown (the home, Usage and its
+// consumers' pages) asks for it when it opens and once per finished turn. Moving between pages
+// that show the same thing asks nothing again. The runtime bounds every request again.
 
 import type { McpRead } from '$lib/runtime';
+import type { ContextPage } from './pages';
+
+/** What a page shows of what the CLI is asked: the servers' state, the context breakdown. */
+export function pageReads(page: ContextPage): { mcp: boolean; usage: boolean } {
+  switch (page) {
+    case 'home':
+    case 'usage:mcp_tools':
+      return { mcp: true, usage: true };
+    case 'loaded':
+      return { mcp: true, usage: false };
+    case 'log':
+    case 'session':
+      return { mcp: false, usage: false };
+    default:
+      return { mcp: false, usage: true };
+  }
+}
 
 /** The timer the follow-ups wait on (tests pass a fake one). */
 export interface Clock {
@@ -37,7 +56,7 @@ export interface ContextView {
   projectId: string | null;
   /** The panel is open and the window on screen. */
   open: boolean;
-  tab: 'loaded' | 'usage' | 'log';
+  page: ContextPage;
   /** The chat's process runs and finished starting. */
   ready: boolean;
   /** Counts the chat's process starts. */
@@ -52,11 +71,16 @@ export class ContextReads {
   #files: string | null = null;
   #mcp: string | null = null;
   #usage: string | null = null;
-  /** Counts opens of the panel and of a tab, so a late answer of an earlier one schedules nothing. */
+  /**
+   * Counts opens of the panel and of a page that shows the servers, so a late answer of an earlier
+   * one schedules nothing; and of a page that shows the breakdown.
+   */
   #open = 0;
+  #usageOpen = 0;
   /** Counts opens of the panel on a chat. */
   #shown = 0;
-  #tab: ContextView['tab'] | null = null;
+  /** What the shown page asks for; null while the panel is closed. */
+  #wants: { mcp: boolean; usage: boolean } | null = null;
   #view: ContextView | null = null;
   #timer: unknown = null;
 
@@ -72,25 +96,33 @@ export class ContextReads {
     if (!view.open || view.id === null) {
       this.#stop();
       this.#files = this.#mcp = this.#usage = null;
-      this.#tab = null;
+      this.#wants = null;
       return;
     }
-    if (!was?.open || was.id !== view.id) this.#shown += 1;
-    if (!was?.open || was.id !== view.id || this.#tab !== view.tab) {
-      // A new open of the panel or of a tab, or another chat: that view opens now.
-      this.#open += 1;
-      this.#tab = view.tab;
-      this.#mcp = this.#usage = null;
+    const fresh = !was?.open || was.id !== view.id;
+    if (fresh) this.#shown += 1;
+    const wants = pageReads(view.page);
+    // A new open of the panel or another chat, or a page that shows what the one before did not:
+    // that view opens now. A page without the servers follows none.
+    const mcpOpens = fresh || (wants.mcp && !this.#wants?.mcp);
+    if (mcpOpens) this.#open += 1;
+    if (mcpOpens || !wants.mcp) {
+      this.#mcp = null;
       this.#stop();
     }
+    if (fresh || (wants.usage && !this.#wants?.usage)) {
+      this.#usageOpen += 1;
+      this.#usage = null;
+    }
+    this.#wants = wants;
     const files = `${view.id}|${view.process}|${view.focus}|${this.#shown}`;
     if (this.#files !== files) {
       this.#files = files;
       this.asks.files(view.id);
     }
     const shown = { ...view, id: view.id };
-    if (view.tab === 'loaded') this.#loaded(shown);
-    else if (view.tab === 'usage') this.#usageRead(shown);
+    if (wants.mcp) this.#loaded(shown);
+    if (wants.usage) this.#usageRead(shown);
   }
 
   #loaded(view: ContextView & { id: string }): void {
@@ -107,7 +139,7 @@ export class ContextReads {
   }
 
   #usageRead(view: ContextView & { id: string }): void {
-    const key = `${view.id}|${view.turns}|${this.#open}`;
+    const key = `${view.id}|${view.turns}|${this.#usageOpen}`;
     if (this.#usage === key) return;
     // A view that opens while nothing runs uses up its open: the next finished turn asks.
     this.#usage = key;
@@ -126,10 +158,10 @@ export class ContextReads {
     this.asks.files(view.id);
   }
 
-  /** A click's answer (Reconnect, Restart, Turn on): an open Loaded tab follows its schedule. */
+  /** A click's answer (Reconnect, Restart, Turn on): a page that shows the servers follows its schedule. */
   after(answer: McpRead | null): void {
     const view = this.#view;
-    if (!view?.open || view.tab !== 'loaded' || !view.ready || view.id === null) return;
+    if (!view?.open || !pageReads(view.page).mcp || !view.ready || view.id === null) return;
     this.#stop();
     this.#schedule(view.id, answer?.nextInMs ?? null, this.#open);
   }
@@ -143,7 +175,7 @@ export class ContextReads {
   #current(id: string, open: number): boolean {
     const view = this.#view;
     return (
-      !!view && view.open && view.tab === 'loaded' && view.ready && view.id === id && open === this.#open
+      !!view && view.open && pageReads(view.page).mcp && view.ready && view.id === id && open === this.#open
     );
   }
 

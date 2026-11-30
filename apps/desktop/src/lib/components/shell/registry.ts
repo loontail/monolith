@@ -40,6 +40,7 @@ import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
+import ContextActions from '../context/ContextActions.svelte';
 import ContextView from '../context/ContextView.svelte';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
@@ -227,5 +228,12 @@ export const PANELS: readonly PanelEntry[] = [
     view: FilesPanel,
     tip: () => filesPanel.rootPath,
   },
-  { id: 'context', label: 'shell.panel.context', icon: ContextIcon, view: ContextView, mark: contextMark },
+  {
+    id: 'context',
+    label: 'shell.panel.context',
+    icon: ContextIcon,
+    view: ContextView,
+    actions: ContextActions,
+    mark: contextMark,
+  },
 ];

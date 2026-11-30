@@ -1,15 +1,17 @@
 // The Context panel as it renders: every group's loading, empty and
 // error states in place, the process line with Start, a server's detail with its safe arguments,
-// the Usage tab, the Log; and the words it uses.
+// the Usage page, the Log; and the words it uses.
 
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { serverViewOf } from '$lib/chat/events/extensions';
 import { chatEvent } from '$lib/chat/events';
-import LoadedTab from '$lib/components/context/LoadedTab.svelte';
-import LogTab from '$lib/components/context/LogTab.svelte';
-import UsageTab from '$lib/components/context/UsageTab.svelte';
+import LoadedPage from '$lib/components/context/LoadedPage.svelte';
+import LogPage from '$lib/components/context/LogPage.svelte';
+import UsagePage from '$lib/components/context/UsagePage.svelte';
+import ContextActions from '$lib/components/context/ContextActions.svelte';
+import SessionPage from '$lib/components/context/SessionPage.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
@@ -36,6 +38,9 @@ const words = (html: string) =>
     .replace(/\s+/gu, ' ')
     .trim();
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
+/** The pages' moves, which these tests do not take. */
+const onopen = () => {};
+const onback = () => {};
 
 let seq = 0;
 const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
@@ -110,25 +115,16 @@ function loaded(s: LiveSession): LiveSession {
   return s;
 }
 
-const ALL = ['mcp', 'skills', 'instructions', 'hooks', 'agents', 'plugins', 'session'];
+const ALL = ['mcp', 'skills', 'instructions', 'hooks', 'agents', 'plugins'];
 const loadedTab = (s: LiveSession, open = ALL) => {
   layout.setContext({ open });
-  return show(LoadedTab, { session: s, chat: listItem('s1', 'p1'), reads });
+  return show(LoadedPage, { session: s, chat: listItem('s1', 'p1'), reads, onback });
 };
 
 describe('Loaded (2.1)', () => {
   it('draws the groups in order, with the words of their rows', () => {
     const html = words(loadedTab(loaded(session())));
-    const order = [
-      'MCP servers',
-      'Skills',
-      'Instructions',
-      'Hooks',
-      'Agents',
-      'Plugins',
-      'Session',
-      'Manage tools',
-    ];
+    const order = ['MCP servers', 'Skills', 'Instructions', 'Hooks', 'Agents', 'Plugins', 'Manage tools'];
     const at = order.map((w) => html.indexOf(w));
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -291,7 +287,8 @@ describe('Loaded (2.1)', () => {
     part.cliVersion = '2.1.330';
     part.addDirs = ['C:\\src\\shared'];
     part.sources = ['account', 'project', 'local'];
-    const text = words(loadedTab(s));
+    const text = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1'), onback }));
+    expect(text).toMatch(/^Context Session /u);
     expect(text).toContain('Claude Code 2.1.330');
     expect(text).toContain('Started 19:40, resumed once');
     expect(text).toContain('Settings read from account, project, local');
@@ -331,9 +328,9 @@ describe('Usage (2.5)', () => {
         ),
       ),
     ]);
-    const html = show(UsageTab, { session: s });
+    const html = show(UsagePage, { session: s, onopen, onback });
     const text = words(html);
-    expect(text).toContain('Context Compact now');
+    expect(text).toMatch(/^Context Usage 42k 21% of 200k · compacts at 167k Used 21%/u);
     expect(text).toContain('Used 21%');
     expect(text).toContain('Messages 22.1k');
     expect(text).toContain('Agents 0.4k');
@@ -341,28 +338,35 @@ describe('Usage (2.5)', () => {
     expect(text).toContain('No answers yet');
     // Messages hold almost all of it: a share, not a warning (only Used has the attention tone).
     expect(html).not.toContain('bg-attention-fill');
-    // Nothing to compact yet: the button says why.
-    expect(html).toMatch(
+    // The consumers' rows open their pages; Compact now is the panel header's, and says why it
+    // cannot be pressed yet: nothing to compact.
+    expect(html).toContain('data-opens="usage:messages"');
+    expect(html).toContain('data-opens="usage:custom_agents"');
+    expect(html).not.toContain('data-compact-now');
+    const header = show(ContextActions, {
+      context: { projectId: 'p1', chat: listItem('s1', 'p1'), session: s },
+    });
+    expect(header).toMatch(
       /data-compact-now[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-compact-now/u,
     );
   });
 
   it('before any answer: not reported; a read that failed offers Try again', () => {
     const s = session(false);
-    expect(words(show(UsageTab, { session: s }))).toContain('Not reported yet');
+    expect(words(show(UsagePage, { session: s, onopen, onback }))).toContain('Not reported yet');
     // Running, the read on its way: Reading; Claude Code did not answer it: why, and Try again.
     const running = session();
     sessions.usage.viewing.add('s1');
     try {
-      expect(words(show(UsageTab, { session: running }))).toMatch(
-        /Compact now Reading Where it goes Reading/u,
+      expect(words(show(UsagePage, { session: running, onopen, onback }))).toMatch(
+        /Usage Reading Where it goes Reading/u,
       );
     } finally {
       sessions.usage.viewing.delete('s1');
     }
     sessions.usage.viewErrors.set('s1', { kind: 'refused', code: 'controlRequestRefused', message: 'no' });
     try {
-      const text = words(show(UsageTab, { session: running }));
+      const text = words(show(UsagePage, { session: running, onopen, onback }));
       expect(text).toMatch(/Where it goes Claude Code did not answer Try again/u);
       expect(text).not.toContain('Reading');
     } finally {
@@ -373,7 +377,7 @@ describe('Usage (2.5)', () => {
 
 describe('Log (2.6)', () => {
   it('draws the lines, the filter and Copy; an empty log says so', () => {
-    const empty = words(show(LogTab, { session: session(), scroller: null }));
+    const empty = words(show(LogPage, { session: session(), scroller: null, onback }));
     expect(empty).toContain('All Problems');
     expect(empty).toContain('Nothing yet');
     const s = session();
@@ -388,7 +392,7 @@ describe('Log (2.6)', () => {
       }),
     ])
       s.parts.context.project(must(chatEvent(e)));
-    const html = show(LogTab, { session: s, scroller: null });
+    const html = show(LogPage, { session: s, scroller: null, onback });
     expect(html).toContain('role="log"');
     expect(words(html)).toContain('session Started, Claude Code 2.1.330');
     expect(words(html)).toContain('hook PostToolUse Write, exit 1');

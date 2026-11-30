@@ -8,7 +8,8 @@
 //! response's exact output) is kept the same way as `<name>.live.json` for b1 and b4 (summarized
 //! thinking), read by `apps/desktop/src/lib/chat/output.test.ts`.
 //! `MONOLITH_UPDATE_FIXTURES=1 cargo test -p monolith-adapter-claude --test usage_events`
-//! writes them again after a change here. Every kind's shape is `event_shapes.rs`'s.
+//! writes them again after a change here. Every kind's shape is `event_shapes.rs`'s. b1's
+//! context breakdown keeps its message breakdown as the CLI answered it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -203,4 +204,39 @@ fn the_live_events_are_the_ones_the_ui_tests_read() {
         let known: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
         assert!(known == rows, "{} is out of date: run with MONOLITH_UPDATE_FIXTURES=1", path.display());
     }
+}
+
+/// The context breakdown b1 asked for (`get_context_usage`) keeps what the Messages page of the
+/// Context panel shows: each kind of the conversation's tokens, the tools' calls and results and
+/// the attachments by type, as the CLI answered them; the display fields stay dropped.
+#[test]
+fn the_context_report_keeps_the_message_breakdown() {
+    let rec = common::recording("b1-main");
+    let answered = rec
+        .rows
+        .iter()
+        .find_map(|r| r["line"]["response"]["response"]["messageBreakdown"].as_object())
+        .expect("b1 asked for the context breakdown");
+    let report = common::session_events(&rec)
+        .into_iter()
+        .find(|e| e.kind == EventKind::ContextUsageReported)
+        .expect("a context report");
+    let kept = &report.payload["messageBreakdown"];
+    for key in [
+        "toolCallTokens",
+        "toolResultTokens",
+        "attachmentTokens",
+        "assistantMessageTokens",
+        "userMessageTokens",
+        "redirectedContextTokens",
+        "unattributedTokens",
+    ] {
+        assert_eq!(kept[key], answered[key], "{key}");
+    }
+    assert_eq!(kept["toolCallsByType"], answered["toolCallsByType"]);
+    assert_eq!(kept["attachmentsByType"], answered["attachmentsByType"]);
+    assert_eq!(kept["toolCallsByType"][0], json!({ "name": "Read", "callTokens": 49, "resultTokens": 29 }));
+    assert_eq!(kept["attachmentsByType"].as_array().map(Vec::len), Some(13));
+    let text = report.payload.to_string();
+    assert!(!text.contains("gridRows") && !text.contains("apiUsage"), "{text}");
 }

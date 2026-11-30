@@ -12,7 +12,8 @@ import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
 import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 import RefusalNotice from '$lib/components/chat/dock/RefusalNotice.svelte';
-import UsageTab from '$lib/components/context/UsageTab.svelte';
+import ContextActions from '$lib/components/context/ContextActions.svelte';
+import UsagePage from '$lib/components/context/UsagePage.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
 import { REFUSAL_CODES } from '$lib/sessions/state';
@@ -94,7 +95,7 @@ describe('R1: refusals and limit notices offer no account', () => {
     }
   });
 
-  it('a limit, the Usage tab and a creditsRequired notice in the chat offer no account', () => {
+  it('a limit, the Usage page and a creditsRequired notice in the chat offer no account', () => {
     const session = new LiveSession('s1');
     const events = [
       ev('usageUpdated', { input: 10, output: 20, contextTokens: 1200 }),
@@ -110,13 +111,16 @@ describe('R1: refusals and limit notices offer no account', () => {
     ];
     session.timeline.apply(events.map(chatEvent).filter((e) => e !== null));
     session.timeline.flush();
-    const usage = show(UsageTab, { session });
+    const usage = show(UsagePage, { session, onopen: () => {}, onback: () => {} });
     expect(usage).toContain('Tokens by model');
     expect(usage).not.toMatch(ACCOUNT_ACTIONS);
     expect(usage).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
-    // Plan limits live at the account; the panel's one button compacts this chat.
-    expect(usage.split('<button').length - 1).toBe(1);
-    expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
+    // Plan limits live at the account: the page's one button goes back, the header's compacts.
+    expect(buttons(usage)).toEqual(['Context']);
+    const header = show(ContextActions, {
+      context: { projectId: 'p1', chat: { session: { id: session.id } }, session },
+    });
+    expect(buttons(header)).toEqual(['Compact now']);
     const failure = {
       cause: 'limit' as const,
       subtype: 'error_during_execution',
@@ -189,7 +193,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
         'components/chat/dock/RefusalNotice.svelte',
         'components/chat/rows/TurnLineRow.svelte',
         'components/chat/dock/ComposerNotice.svelte',
-        'components/context/UsageTab.svelte',
+        'components/context/UsagePage.svelte',
         'components/inbox/InboxView.svelte',
       ]),
     );

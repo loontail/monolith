@@ -417,17 +417,26 @@ describe('UiStore', () => {
     expect(layout.panel).toBeNull();
   });
 
-  it('opens the Context panel at a tab and a thing in it', () => {
+  it('opens the Context panel at a page and a thing in it; an open of the panel shows its home', () => {
     const layout = new LayoutStore({ storage: null });
     const ui = new UiStore(layout);
     ui.openChat('s1', 'p1');
-    ui.openContext('usage', 'server:tracker');
+    ui.openContext('usage:skills', 'skill:release-notes');
     expect(layout.panelShown).toBe('context');
-    expect(layout.context.tab).toBe('usage');
-    expect(layout.takePanelFocus('context')).toEqual({ tab: 'usage', item: 'server:tracker' });
+    expect(layout.context.page).toBe('usage:skills');
+    expect(layout.takePanelFocus('context')).toEqual({ page: 'usage:skills', item: 'skill:release-notes' });
     expect(layout.takePanelFocus('context')).toBeNull();
+    // Open already: it stays where it is.
     ui.openContext();
-    expect(layout.context.tab).toBe('usage');
+    expect(layout.context.page).toBe('usage:skills');
+    // Closed and opened again, by its button or the keys: its home.
+    layout.togglePanel('context');
+    layout.togglePanel('context');
+    expect([layout.panelShown, layout.context.page]).toEqual(['context', 'home']);
+    layout.setContext({ page: 'log' });
+    layout.toggleLastPanel();
+    layout.toggleLastPanel();
+    expect(layout.context.page).toBe('home');
   });
 
   it('marks a finished answer unless the user looks at the chat', () => {

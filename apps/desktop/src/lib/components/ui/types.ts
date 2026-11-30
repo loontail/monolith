@@ -1199,12 +1199,18 @@ export interface KeyValueRowProps extends Plain {
 
 export interface BarRowProps extends Plain {
   name: string;
+  /** Where it comes from, muted after its name ("project", "plugin issue-kit"). */
+  source?: string | null;
   /** Null: no bar. */
   percent: number | null;
   value: string;
   tone?: 'muted' | 'attention';
   /** The tooltip of the row. */
   title?: string;
+  /** The row opens a page of what it names: it is pressed, with a chevron at its end. */
+  onclick?: () => void;
+  /** With `onclick`, the row opens its detail under it instead: no chevron, lit while open. */
+  expanded?: boolean;
 }
 
 export interface FileRowProps extends Plain {
@@ -1262,6 +1268,20 @@ export interface NavRowProps extends Plain {
   tone?: 'nav' | 'muted' | 'faint' | 'error';
   why?: string;
   onclick: (event: MouseEvent) => void;
+}
+
+export interface PageRowProps extends Omit<PressableProps, 'children' | 'class' | 'title'> {
+  icon: IconComponent;
+  label: string;
+  /** What the page holds, in one muted line. */
+  detail?: string;
+  /** How full what the page is about is: a meter across the row under the words. */
+  meter?: { value: number; tone?: 'muted' | 'attention' } | null;
+  /** A figure at the row's end ("21%", "3 problems"). */
+  value?: string;
+  valueTone?: Tone;
+  mark?: MarkState;
+  class?: string;
 }
 
 export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> {

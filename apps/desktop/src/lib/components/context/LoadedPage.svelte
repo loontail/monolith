@@ -1,58 +1,48 @@
 <script lang="ts">
   // Context, Loaded: what the chat's CLI has loaded, group by group, with the
-  // state of each thing and one detail open at a time; then the chat's session facts and "Manage
-  // tools". A chat that does not run keeps what it last knew, and says nothing of its process: it
-  // starts with the next message. While it starts, a line says so.
+  // state of each thing and one detail open at a time; then "Manage tools". A chat that does not
+  // run keeps what it last knew, and says nothing of its process: it starts with the next message.
+  // While it starts, a line says so.
   import {
     Button,
     CardList,
-    CopyButton,
     DetailRow,
     EmptyState,
     ErrorState,
     ItemRow,
-    KeyValueRow,
     LoadingState,
     Pressable,
     Spinner,
     Tip,
   } from '$lib/components/ui';
   import { Bot } from '$lib/components/ui/icons';
-  import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
-  import { isEffort, modelLabel } from '$lib/chat/models';
-  import { effortGap } from '$lib/chat/usage';
-  import { baseName, clock } from '$lib/context/format';
-  import {
-    agentItems,
-    cliSessionId,
-    groupMark,
-    hookItems,
-    instructionItems,
-    pluginItems,
-    problemText,
-    serverItems,
-    skillItems,
-    toolCalls,
-    usedSkills,
-    type Row,
-  } from '$lib/context/model';
+  import { baseName } from '$lib/context/format';
+  import { groupMark, problemText, type Row } from '$lib/context/model';
+  import { loadedSummary } from '$lib/context/pages';
   import type { ContextReads } from '$lib/context/reads';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import type { WsScope } from '$lib/ipc/bindings';
-  import { accounts, app, layout, sessions, ui } from '$lib/stores';
-  import { chipView } from '$lib/stores/options.svelte';
+  import { layout, sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { openFile as openTab } from '$lib/workspace/open';
-  import { pickedFile } from '$lib/workspace/roots';
   import HookDetail from './HookDetail.svelte';
+  import { loadedView, type LoadedView } from './loaded.svelte';
+  import { openContextFile } from './open';
+  import PageHead from './PageHead.svelte';
   import PluginDetail from './PluginDetail.svelte';
   import { focusShown, showDetail } from './refocus';
   import ServerDetail from './ServerDetail.svelte';
   import SkillDetail from './SkillDetail.svelte';
 
-  let { session, chat, reads }: { session: LiveSession; chat: SessionListItem; reads: ContextReads } =
-    $props();
+  interface Props {
+    session: LiveSession;
+    chat: SessionListItem;
+    reads: ContextReads;
+    /** What the chat loaded, as the panel's other pages see it; its own where none is given. */
+    loaded?: LoadedView;
+    onback: () => void;
+  }
+
+  let { session, chat, reads, loaded = loadedView(() => session), onback }: Props = $props();
   const t = i18n.t;
   const program = t('ctx.program');
   /** Skills shown before "Show all". */
@@ -61,52 +51,31 @@
   let ext = $derived(session.parts.extensions);
   let part = $derived(session.parts.context);
   let running = $derived(session.running);
-  let starting = $derived(running && session.state === 'starting');
-  let report = $derived(session.timeline.contextReport?.report ?? null);
+  let starting = $derived(loaded.starting);
+  let report = $derived(loaded.report);
   let reportError = $derived(report ? null : (sessions.usage.viewErrors.get(session.id) ?? null));
   let filesError = $derived(part.files === null ? part.filesError : null);
-  // What each group's sources told so far. Claude Code sends its init with the first message; until
-  // it came a chat knows its servers from `mcp_status`, its skills, files and agents from the
-  // context report and the `initialize` catalog, and its plugins only from an init. A group is
-  // read while the process starts or the panel's read for it is on its way; a group whose sources
-  // told nothing says "Not reported yet", one whose sources told no rows its empty words.
-  let initCame = $derived(ext.loaded !== null);
-  let mcpKnown = $derived(initCame || ext.serversAt !== null);
-  let mcpReading = $derived(starting || ext.viewing);
-  let reportKnown = $derived(initCame || report !== null);
-  let reportReading = $derived(starting || sessions.usage.viewing.has(session.id));
+  // A group is read while the process starts or the panel's read for it is on its way; a group
+  // whose sources told nothing says "Not reported yet", one whose sources told no rows its empty
+  // words.
+  let initCame = $derived(loaded.initCame);
+  let mcpKnown = $derived(loaded.mcpKnown);
+  let mcpReading = $derived(loaded.mcpReading);
+  let reportKnown = $derived(loaded.reportKnown);
+  let reportReading = $derived(loaded.reportReading);
 
-  let servers = $derived(
-    serverItems(
-      {
-        initServers: session.init?.mcpServers ?? [],
-        part: ext,
-        choices: ext.choices,
-        launched: ext.launched,
-        running,
-        files: part.files,
-      },
-      t,
-    ),
-  );
-  let calls = $derived(toolCalls(session.timeline.items));
-  let used = $derived(
-    usedSkills(session.timeline.items, [
-      ...(ext.loaded?.skills ?? []),
-      ...(report?.skills.items.map((s) => s.name) ?? []),
-    ]),
-  );
-  let skills = $derived(
-    skillItems({ init: ext.loaded, report, used, choices: ext.choices, files: part.files }, t),
-  );
+  let servers = $derived(loaded.servers);
+  let calls = $derived(loaded.calls);
+  let skills = $derived(loaded.skills);
   let shownSkills = $derived(part.showAll ? skills : skills.slice(0, SKILLS_SHOWN));
-  let files = $derived(instructionItems(report, t));
-  let hooks = $derived(hookItems({ files: part.files, runs: part.hookRuns }, t).items);
-  let problems = $derived(part.files?.problems ?? []);
-  let agents = $derived(agentItems(ext.loaded, ext.catalog, report, t));
-  let plugins = $derived(
-    pluginItems(
-      { init: ext.loaded, files: part.files, choices: ext.choices, launched: ext.launched, running },
+  let files = $derived(loaded.files);
+  let hooks = $derived(loaded.hooks);
+  let problems = $derived(loaded.problems);
+  let agents = $derived(loaded.agents);
+  let plugins = $derived(loaded.plugins);
+  let summary = $derived(
+    loadedSummary(
+      { servers: servers.length, skills: skills.length, files: files?.length ?? 0, hooks: hooks.length },
       t,
     ),
   );
@@ -129,15 +98,7 @@
     void focusShown('[data-group="skills"] [data-item]', SKILLS_SHOWN);
   }
 
-  async function openFile(path: string): Promise<void> {
-    const file = await sessions.context.openFile(session, path);
-    if (!file) return;
-    const scope: WsScope = { kind: 'chat', id: session.id };
-    openTab(
-      file.path === '' ? pickedFile(scope, file.root) : { scope, base: file.root.path, path: file.path },
-      null,
-    );
-  }
+  const openFile = (path: string) => void openContextFile(session, path);
   let openError = $derived.by(() => {
     const failed = part.openError;
     if (!failed) return null;
@@ -148,88 +109,6 @@
     };
   });
   let openErrorInFiles = $derived(!!openError && (files ?? []).some((f) => f.path === openError?.path));
-
-  // ---- Session ----
-
-  let view = $derived(chipView(session));
-  let sessionRows = $derived.by(() => {
-    const rows: { key: string; name: string; value: string }[] = [];
-    const account = accounts.view(chat.session.profileId);
-    if (account) {
-      const plan = account.plan?.label ?? null;
-      const label = account.profile.label;
-      rows.push({
-        key: 'account',
-        name: t('ctx.session.account'),
-        value: plan ? t('ctx.session.accountPlan', { label, plan }) : label,
-      });
-    }
-    rows.push({
-      key: 'model',
-      name: t('ctx.session.model'),
-      value: modelLabel(session.models ?? [], view.model, view.runningModel) ?? t('effort.default'),
-    });
-    const effective = session.parts.options.effective;
-    const gap = effortGap(view.effort, view.ultracode, effective);
-    const word = (level: string | null): string =>
-      level === null
-        ? t('effort.default')
-        : level === 'ultracode'
-          ? t('effort.ultracode')
-          : isEffort(level)
-            ? t(EFFORT_LABEL[level])
-            : level;
-    const picked = view.ultracode ? 'ultracode' : view.effort;
-    rows.push({
-      key: 'effort',
-      name: t('ctx.session.effort'),
-      value:
-        gap?.kind === 'capped'
-          ? t('ctx.session.capped', { applied: word(gap.level), picked: word(picked) })
-          : word(effective?.effort ?? picked),
-    });
-    rows.push({ key: 'mode', name: t('ctx.session.permissions'), value: modeName(view.mode, t) });
-    const folder = session.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null;
-    if (folder) rows.push({ key: 'folder', name: t('ctx.session.folder'), value: folder });
-    rows.push({
-      key: 'extra',
-      name: t('ctx.session.extra'),
-      value: part.addDirs.length > 0 ? part.addDirs.map(baseName).join(', ') : t('ctx.none'),
-    });
-    if (part.cliVersion) rows.push({ key: 'cli', name: program, value: part.cliVersion });
-    if (part.firstStart !== null) {
-      const time = clock(part.firstStart);
-      const n = part.resumes;
-      rows.push({
-        key: 'started',
-        name: t('ctx.session.started'),
-        value:
-          n === 0
-            ? time
-            : n === 1
-              ? t('ctx.session.resumedOnce', { time })
-              : n === 2
-                ? t('ctx.session.resumedTwice', { time })
-                : t('ctx.session.resumedTimes', { time, count: n }),
-      });
-    }
-    if (part.sources && part.sources.length > 0) {
-      const WORD: Record<string, string> = {
-        account: t('ctx.source.account'),
-        project: t('ctx.source.project'),
-        local: t('ctx.source.local'),
-        organization: t('ctx.source.organization'),
-        chat: t('ctx.source.chat'),
-      };
-      rows.push({
-        key: 'sources',
-        name: t('ctx.session.sources'),
-        value: part.sources.map((s) => WORD[s] ?? s).join(', '),
-      });
-    }
-    return rows;
-  });
-  let vendorId = $derived(cliSessionId(chat));
 
   function manage(): void {
     // Settings, Tools on the chat's account.
@@ -272,6 +151,8 @@
     <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} />
   {/if}
 {/snippet}
+
+<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.loaded')} share={summary} />
 
 {#if starting}
   <div class="flex min-h-[26px] items-center gap-2 text-label" data-process>
@@ -321,7 +202,7 @@
     {@render row(item, () => toggle(item.key))}
     {#if part.openItem === item.key}
       <DetailRow data-detail={item.key}>
-        <SkillDetail {session} {item} onopen={(p) => void openFile(p)} />
+        <SkillDetail {session} {item} onopen={openFile} />
       </DetailRow>
     {/if}
   {/each}
@@ -364,7 +245,7 @@
           file={{ name: item.name }}
           title={item.name}
           source={item.source ?? undefined}
-          onclick={() => void openFile(item.path)}
+          onclick={() => openFile(item.path)}
           data-item={item.key}
         />
       {/snippet}
@@ -474,25 +355,6 @@
     initCame,
     starting,
   )}
-</CardList>
-
-<CardList
-  label={t('ctx.group.session')}
-  fold
-  open={opened.has('session')}
-  onfold={(open) => fold('session', open)}
-  data-group="session"
->
-  {#each sessionRows as r (r.key)}
-    <KeyValueRow name={r.name} value={r.value} data-session-row={r.key} />
-  {/each}
-  {#if vendorId}
-    <KeyValueRow name={t('ctx.session.id')} data-session-row="id">
-      <CopyButton text={vendorId} label={t('ctx.session.copy')} data-copy-session>
-        <span class="mono truncate">{vendorId.slice(0, 8)}</span>
-      </CopyButton>
-    </KeyValueRow>
-  {/if}
 </CardList>
 
 <Button variant="ghost" size="sm" class="self-start" onclick={manage} data-manage-tools>

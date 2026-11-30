@@ -716,12 +716,12 @@ describe('the right panel', () => {
     store.open(file('a.rs'), { keep: true });
     store.showNew();
     store.togglePanel('changes');
-    store.openPanel('context', { tab: 'usage' });
+    store.openPanel('context', { page: 'usage' });
     expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'changes']);
     expect(store.takePanelFocus('context')).toBeNull();
     store.showChat('m1', 'p1');
     expect(store.panelShown).toBeNull();
-    expect(store.context.tab).toBe('loaded');
+    expect(store.context.page).toBe('home');
     // A project's panel asked for from a tab without panels: New chat comes on screen with it.
     store.showNew();
     store.showInbox();
@@ -854,7 +854,7 @@ describe('storage', () => {
     store.open(page(1), { keep: true });
     store.close(file('a.rs').id);
     store.open(file('b.rs'), { keep: true });
-    store.openPanel('context', { tab: 'usage' });
+    store.openPanel('context', { page: 'usage' });
     store.setContext({ open: ['mcp'] });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
@@ -869,7 +869,8 @@ describe('storage', () => {
     // The places are there before the app has loaded: nothing jumps.
     expect(again).toMatchObject({ sideBar: false, panel: 'context', panelWidth: 500, terminalHeight: 300 });
     expect(again.split).toBe(true);
-    expect(again.context).toEqual({ tab: 'usage', open: ['mcp'] });
+    // The open groups stay; the page does not: the panel opens on its home.
+    expect(again.context).toEqual({ page: 'home', open: ['mcp'] });
     expect(again.terminalOpen).toBe(false);
     expect(ids(again)).toEqual([NEW_TAB]);
     again.restore(APP);
@@ -1089,7 +1090,7 @@ describe('storage', () => {
       const store = make(memory({ [LAYOUT_KEY]: raw })).store;
       expect(ids(store)).toEqual([NEW_TAB]);
       expect(store.panel).toBeNull();
-      expect(store.context.tab).toBe(DEFAULT_CONTEXT.tab);
+      expect(store.context.page).toBe(DEFAULT_CONTEXT.page);
       expect(store.panelWidth).toBe(PANEL_WIDTH.default);
     }
     const store = make(memory({ [LAYOUT_KEY]: '{"panelWidth":9000,"terminalHeight":2}' })).store;
@@ -1147,7 +1148,7 @@ describe('storage', () => {
     store.showChat('m1', 'p1');
     store.openGit('p2');
     store.setSideBar(false);
-    store.openPanel('context', { tab: 'usage' });
+    store.openPanel('context', { page: 'usage' });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
     store.setPaneWidth('gitRefs', 300);

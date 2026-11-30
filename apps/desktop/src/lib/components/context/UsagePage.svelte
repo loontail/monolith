@@ -1,22 +1,23 @@
 <script lang="ts">
-  // Context, Usage: how full the context is, with "Compact now"; where it goes;
-  // the tokens by model. Plan limits live at the account.
-  import {
-    BarRow,
-    Button,
-    CardList,
-    EmptyState,
-    ErrorState,
-    LoadingState,
-    Spinner,
-    Tip,
-  } from '$lib/components/ui';
+  // Context, Usage: how full the context is, large, with where it compacts; where it goes, each
+  // consumer a row that opens its page; the tokens by model. "Compact now" is the panel's header's.
+  // Plan limits live at the account.
+  import { BarRow, CardList, EmptyState, ErrorState, LoadingState, Spinner, Tip } from '$lib/components/ui';
+  import { share } from '$lib/context/format';
+  import { isConsumer, type ContextPage } from '$lib/context/pages';
   import { contextUse, modelRows, useTitle, whereRows } from '$lib/context/usage';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { chatActions, sessions } from '$lib/stores';
+  import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import PageHead from './PageHead.svelte';
 
-  let { session }: { session: LiveSession } = $props();
+  interface Props {
+    session: LiveSession;
+    onopen: (page: ContextPage) => void;
+    onback: () => void;
+  }
+
+  let { session, onopen, onback }: Props = $props();
   const t = i18n.t;
   const program = t('ctx.program');
 
@@ -32,31 +33,25 @@
     sessions.usage.viewing.has(session.id) || (session.running && session.state === 'starting'),
   );
   let initCame = $derived(session.parts.extensions.loaded !== null);
-  let hasMessages = $derived(session.timeline.items.some((i) => i.kind === 'user'));
-  let compactWhy = $derived(
-    part.compacting
-      ? t('ctx.usage.compacting')
-      : session.working
-        ? t('ctx.usage.compactBusy')
-        : !hasMessages
-          ? t('ctx.usage.compactEmpty')
-          : undefined,
-  );
+  let shareLine = $derived.by(() => {
+    if (!use || use.window === null || use.percent === null) return null;
+    const words = { percent: use.percent, window: share(use.window) };
+    return use.autoCompactAt === null
+      ? t('ctx.usage.sharePlain', words)
+      : t('ctx.usage.share', { ...words, at: share(use.autoCompactAt) });
+  });
   const retry = () => void sessions.usage.viewReads(session.id, true);
 </script>
 
-<CardList label={t('ctx.usage.context')} data-group="context">
-  {#snippet action()}
-    <Button
-      variant="ghost"
-      size="sm"
-      why={compactWhy}
-      onclick={() => chatActions.askCompact(session.id)}
-      data-compact-now
-    >
-      {t('ctx.usage.compact')}
-    </Button>
-  {/snippet}
+<PageHead
+  back={t('ctx.page.home')}
+  {onback}
+  title={t('ctx.page.usage')}
+  value={use ? share(use.used) : null}
+  share={shareLine}
+/>
+
+<CardList data-group="context">
   {#if use}
     <Tip text={useTitle(use, t)}>
       {#snippet children({ props })}
@@ -90,10 +85,20 @@
   {/if}
 </CardList>
 
-<!-- Shares of a whole, not how full something is: no attention tone. -->
+<!-- Shares of a whole, not how full something is: no attention tone. A consumer's row opens its
+     page; a kind the panel does not know stays a row. -->
 <CardList label={t('ctx.usage.where')} data-group="where">
   {#each where as line (line.key)}
-    <BarRow name={line.name} percent={line.percent} value={line.value} tone="muted" data-where={line.key} />
+    {@const consumer = line.key}
+    <BarRow
+      name={line.name}
+      percent={line.percent}
+      value={line.value}
+      tone="muted"
+      onclick={isConsumer(consumer) ? () => onopen(`usage:${consumer}`) : undefined}
+      data-where={line.key}
+      data-opens={isConsumer(consumer) ? `usage:${consumer}` : undefined}
+    />
   {/each}
   {#if error}
     <ErrorState

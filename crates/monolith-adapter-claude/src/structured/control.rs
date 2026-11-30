@@ -264,7 +264,7 @@ impl ViewOpen {
     }
 }
 
-/// The read-only kinds a Usage view (the panel's Usage tab, the context ring's popover)
+/// The read-only kinds a Usage view (the panel's Usage pages, the context ring's popover)
 /// asks for, each at most once per process before its first finished turn and once after
 /// each finished turn ("on open and at most once per turn"),
 /// on top of their [`ControlSubtype::min_interval`] floor.

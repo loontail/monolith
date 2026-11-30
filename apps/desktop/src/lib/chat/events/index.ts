@@ -89,6 +89,7 @@ export type {
   AnswerReport,
   ContextCategory,
   ContextReport,
+  MessageBreakdown,
   UsageEvent,
   UsageLimitRow,
   UsageReport,

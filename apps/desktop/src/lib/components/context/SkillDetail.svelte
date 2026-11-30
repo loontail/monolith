@@ -1,9 +1,12 @@
 <script lang="ts">
-  // A skill's detail: its state, its file and what its list entry
-  // costs; "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat
-  // turned off. A skill goes to the running process at once. The button keeps the focus while the
-  // click runs, and the focus goes to the one that takes its place.
+  // A skill's detail: its state, where it comes from, its file and what its list entry costs; "Open
+  // SKILL.md" opens the file in an editor tab where Claude Code named it (a built-in skill has none).
+  // "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat turned
+  // off. A skill goes to the running process at once. The button keeps the focus while the click
+  // runs, and the focus goes to the one that takes its place.
   import { Button } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { baseName } from '$lib/context/format';
   import { skillDetail, type SkillItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
@@ -28,14 +31,22 @@
 </script>
 
 <KeyValues rows={skillDetail(item, t)} {onopen} />
-{#if off || canOff}
+{#if item.path || off || canOff}
   <div class="flex items-center gap-2">
+    {#if item.path}
+      {@const path = item.path}
+      {@const name = baseName(path)}
+      <Button variant="quiet" size="sm" onclick={() => onopen(path)} data-skill-open>
+        {#snippet leading()}<FileTypeIcon {name} />{/snippet}
+        {t('ctx.open', { name })}
+      </Button>
+    {/if}
     <span class="flex-1"></span>
     {#if off}
       <Button variant="quiet" size="sm" {busy} onclick={() => void choose(false)} data-skill-action="on">
         {t('ctx.turnOnHere')}
       </Button>
-    {:else}
+    {:else if canOff}
       <Button variant="ghost" size="sm" {busy} onclick={() => void choose(true)} data-skill-action="off">
         {t('ctx.turnOffHere')}
       </Button>
