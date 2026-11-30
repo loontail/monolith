@@ -124,7 +124,8 @@
   let remote = $derived(pushRemote(repo));
 
   function again(op: GitOp) {
-    if (op.op === 'commit') void repo.commit(op.skipHooks);
+    // A commit again is the commit button's: its push after it too, where the button pushes.
+    if (op.op === 'commit') void repo.send(op.skipHooks);
     else void repo.act(op);
   }
 

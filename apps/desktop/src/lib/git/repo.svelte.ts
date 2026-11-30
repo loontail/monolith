@@ -757,7 +757,7 @@ export class RepoState implements OpTarget {
    * does (a branch with nothing upstream is made there, a replaced commit asks first); without a
    * remote, Publish.
    */
-  async send(): Promise<void> {
+  async send(skipHooks = this.skipHooks): Promise<void> {
     if (!this.canCommit || this.sending !== null) return;
     const pushes = this.pushes;
     // Nothing to push to from a detached HEAD: the button says so and does nothing.
@@ -767,7 +767,7 @@ export class RepoState implements OpTarget {
     try {
       const before = this.detail;
       const message = this.draft;
-      if (!(await this.commit())) return;
+      if (!(await this.commit(skipHooks))) return;
       if (!pushes) {
         this.#sent({ op: { op: 'commit', message, amend: false, skipHooks: false }, before });
         return;
