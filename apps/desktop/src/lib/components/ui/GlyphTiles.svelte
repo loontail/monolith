@@ -65,11 +65,8 @@
         {#if named}
           <span class="grid w-16 justify-items-center gap-1">
             {@render one(item)}
-            <span
-              class={cn('max-w-16 truncate text-caption', item.why ? 'text-disabled' : 'text-muted')}
-              aria-hidden="true"
-              use:fullText
-            >
+            <!-- Read even under a tile that is off: it names what the tile would show. -->
+            <span class="max-w-16 truncate text-caption text-muted" aria-hidden="true" use:fullText>
               {item.caption}
             </span>
           </span>
