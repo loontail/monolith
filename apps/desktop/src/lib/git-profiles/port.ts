@@ -26,6 +26,11 @@ export interface GitProfilesPort {
   list(): Promise<Result<GitProfilesView>>;
   create(label: string, authorName: string, authorEmail: string): Promise<Result<GitProfileView>>;
   update(id: string, patch: ProfilePatch): Promise<Result<ProfileSaved>>;
+  /**
+   * Reads the pictures of the hosts' accounts that are not kept yet (Settings or the picture choice
+   * opened); the profiles change when one came.
+   */
+  readPictures(): Promise<Result<null>>;
   /** Writes again what is pending. */
   retry(id: string): Promise<Result<ProfileSaved>>;
   removePlan(id: string): Promise<Result<RemovePlan>>;
@@ -95,8 +100,11 @@ export const livePort: GitProfilesPort = {
         label: patch.label ?? null,
         authorName: patch.authorName ?? null,
         authorEmail: patch.authorEmail ?? null,
+        color: patch.color ?? null,
+        picture: patch.picture ?? null,
       }),
     ),
+  readPictures: () => call(() => commands.gitProfilePictures()),
   retry: (id) => call(() => commands.gitProfileRetry(id)),
   removePlan: (id) => call(() => commands.gitProfileRemovePlan(id)),
   remove: (id, signOut) => call(() => commands.gitProfileRemove(id, signOut)),

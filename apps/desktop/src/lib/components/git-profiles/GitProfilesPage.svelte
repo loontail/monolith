@@ -69,7 +69,13 @@
   onretry={() => void gitProfiles.reload()}
 >
   {#snippet mark(profile: GitProfileView, size: 24 | 28)}
-    <GitProfileMark letters={profile.initials} color={profile.color} email={profile.authorEmail} {size} />
+    <GitProfileMark
+      letters={profile.initials}
+      color={profile.color}
+      email={profile.authorEmail}
+      photo={profile.photo}
+      {size}
+    />
   {/snippet}
 
   {#snippet detail(profile: GitProfileView)}

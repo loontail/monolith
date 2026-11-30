@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::git::state::Class;
-use crate::git::views::{GitFailure, OpAnswer, OpNeed, OpNote, PublishTo, SwitchTarget, UpstreamTo};
+use crate::git::views::{GitFailure, NewRemote, OpAnswer, OpNeed, OpNote, SwitchTarget, UpstreamTo};
 
 fn done(r: Result<OpResult, CommandError>) -> (RepoDetail, Option<OpNote>) {
     match r.unwrap() {
@@ -402,31 +402,32 @@ fn a_rewritten_branch_is_replaced_only_after_the_question_and_never_on_a_stale_l
     assert_eq!(r.there("main"), theirs);
 }
 
+/// Publishing by an address in Add a remote: the remote is added, and the first push of the branch
+/// follows it from then on. A new repository on a host of no profile of the repository's is
+/// refused before anything.
 #[test]
-fn publish_adds_origin_and_pushes_with_an_upstream() {
+fn a_new_remote_is_pushed_with_an_upstream() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     let bare = f.tmp.path().join("new.git");
     f.git(f.tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
-    assert!(matches!(need(f.op(&id, GitOp::Publish)), OpNeed::Publish));
-    let to = PublishTo::Address { address: bare.to_str().unwrap().into() };
-    let (d, _) = done(f.answer(&id, GitOp::Publish, OpAnswer::Publish { to }));
-    assert_eq!(d.upstream.map(|u| u.name), Some("origin/main".to_string()));
-    assert_eq!(f.git(&bare, &["rev-parse", "main"]), f.head());
-    assert_eq!(code(f.op(&id, GitOp::Publish)).as_deref(), Some("invalid"), "it has a remote now");
-    // A host of no profile of the repository's is refused before anything.
-    f.git(&f.repo, &["remote", "remove", "origin"]);
-    need(f.op(&id, GitOp::Publish));
-    let host = PublishTo::Host {
+    let to = NewRemote {
         host_id: monolith_core::GitHostId::new("h-1"),
         owner: "sam".into(),
         name: "proj".into(),
-        private: true,
+        description: String::new(),
+        visibility: None,
+        remote: "origin".into(),
+        ssh: false,
+        push: true,
     };
-    assert_eq!(code(f.answer(&id, GitOp::Publish, OpAnswer::Publish { to: host })).as_deref(), Some("invalid"));
+    assert_eq!(code(f.op(&id, GitOp::RemoteCreate { to })).as_deref(), Some("invalid"));
     assert_eq!(f.git(&f.repo, &["remote"]), "");
+    done(f.op(&id, GitOp::RemoteAdd { name: "origin".into(), address: bare.to_str().unwrap().into() }));
+    let (d, _) = done(f.op(&id, GitOp::Push));
+    assert_eq!(d.upstream.map(|u| u.name), Some("origin/main".to_string()));
+    assert_eq!(f.git(&bare, &["rev-parse", "main"]), f.head());
 }
-
 #[test]
 fn names_are_pushed_and_deleted_there_after_the_question() {
     let Some(r) = Remote::new() else { return };

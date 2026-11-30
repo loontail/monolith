@@ -1,7 +1,7 @@
 //! Which of a profile's hosts a remote is on. Pure;
 //! nothing here reaches a host.
 
-use monolith_core::{GitHost, HostKind, RemoteProtocol, SignInMethod};
+use monolith_core::{GitHost, RemoteProtocol, SignInMethod};
 
 use crate::config::{Config, key_parts};
 use crate::remote_url::{RemoteUrl, remotes};
@@ -15,8 +15,6 @@ pub struct RemoteHost {
     pub name: String,
     /// Other than the protocol's own.
     pub port: Option<u16>,
-    /// Azure DevOps: the organization.
-    pub org: Option<String>,
 }
 
 /// A name a host can have: nothing unseen or that turns text around, no space, no quote, and
@@ -69,40 +67,22 @@ impl RemoteHost {
         if let Some(usual) = usual {
             (name, port) = (usual.to_string(), port.filter(|p| *p != 443));
         }
-        let mut parts = url.path.split('/').filter(|p| !p.is_empty());
-        let org = match name.as_str() {
-            "dev.azure.com" => parts.next().map(str::to_string),
-            "ssh.dev.azure.com" | "vs-ssh.visualstudio.com" => {
-                let mut parts = parts.skip_while(|p| *p == "v3");
-                let org = parts.next().map(str::to_string);
-                name = "dev.azure.com".into();
-                org
-            }
-            n => n.strip_suffix(".visualstudio.com").map(str::to_string),
-        };
-        // Both become part of keys of git's settings and of what helpers are told.
-        if !is_plain(&name) || org.as_deref().is_some_and(|o| !is_plain(o)) {
+        // It becomes part of keys of git's settings and of what helpers are told.
+        if !is_plain(&name) {
             return None;
         }
-        Some(RemoteHost { protocol: url.protocol, name, port, org })
+        Some(RemoteHost { protocol: url.protocol, name, port })
     }
 
     /// The start of the address that git's settings for one host name.
     pub fn url(&self) -> String {
         let port = self.port.map(|p| format!(":{p}")).unwrap_or_default();
-        match &self.org {
-            Some(org) if self.name == "dev.azure.com" => format!("https://{}{port}/{org}", self.name),
-            _ => format!("https://{}{port}", self.name),
-        }
+        format!("https://{}{port}", self.name)
     }
 
     /// The remote is on this host.
     pub fn is_on(&self, host: &GitHost) -> bool {
-        let (address, org) = match host.address.split_once('/') {
-            Some((address, org)) => (address, Some(org.trim_matches('/'))),
-            None => (host.address.as_str(), None),
-        };
-        let (name, mut port) = split_port(address);
+        let (name, mut port) = split_port(&host.address);
         if self.protocol == RemoteProtocol::Ssh {
             // An HTTPS address says nothing about the port of SSH.
             port = match &host.ssh {
@@ -110,14 +90,7 @@ impl RemoteHost {
                 None => None,
             };
         }
-        let azure = self.org.as_deref().filter(|_| host.kind == HostKind::AzureDevops);
-        let same_org = match (org, azure) {
-            (Some(org), Some(own)) => org.eq_ignore_ascii_case(own),
-            (Some(_), None) => false,
-            (None, _) => true,
-        };
-        let own_name = if azure.is_some() { "dev.azure.com" } else { self.name.as_str() };
-        own_name == name && (azure.is_some() || self.port == port) && same_org
+        self.name == name && self.port == port
     }
 
     /// The host's sign-in is one for this way to it.
@@ -194,7 +167,7 @@ mod tests {
 
     use super::*;
     use crate::config;
-    use monolith_core::{ApiAccess, GitHostId, GitProfileId, HostState, SshAuth};
+    use monolith_core::{ApiAccess, GitHostId, GitProfileId, HostKind, HostState, SshAuth};
 
     fn of(url: &str) -> Option<RemoteHost> {
         RemoteHost::of(&RemoteUrl::parse(url), &|name| (name == "work").then(|| "git.example.com".to_string()))
@@ -205,7 +178,6 @@ mod tests {
             id: GitHostId::new("h"),
             profile_id: GitProfileId::new("p"),
             kind,
-            flavour: None,
             address: address.into(),
             method,
             machine_sign_in: false,
@@ -225,37 +197,18 @@ mod tests {
 
     #[test]
     fn remotes_are_on_hosts() {
-        for (url, name, port, org, start) in [
-            ("https://GitHub.com/o/r.git", "github.com", None, None, "https://github.com"),
-            ("https://me@github.com:443/o/r", "github.com", None, None, "https://github.com"),
-            ("https://git.example.com:3000/o/r", "git.example.com", Some(3000), None, "https://git.example.com:3000"),
-            ("git@github.com:o/r.git", "github.com", None, None, "https://github.com"),
-            ("ssh://git@ssh.github.com:443/o/r", "github.com", None, None, "https://github.com"),
-            ("ssh://git@git.example.com:2222/o/r", "git.example.com", Some(2222), None, "https://git.example.com:2222"),
-            ("work:o/r", "git.example.com", None, None, "https://git.example.com"),
-            ("other:o/r", "other", None, None, "https://other"),
-            (
-                "https://acme@dev.azure.com/acme/p/_git/r",
-                "dev.azure.com",
-                None,
-                Some("acme"),
-                "https://dev.azure.com/acme",
-            ),
-            ("git@ssh.dev.azure.com:v3/acme/p/r", "dev.azure.com", None, Some("acme"), "https://dev.azure.com/acme"),
-            (
-                "https://acme.visualstudio.com/p/_git/r",
-                "acme.visualstudio.com",
-                None,
-                Some("acme"),
-                "https://acme.visualstudio.com",
-            ),
+        for (url, name, port, start) in [
+            ("https://GitHub.com/o/r.git", "github.com", None, "https://github.com"),
+            ("https://me@github.com:443/o/r", "github.com", None, "https://github.com"),
+            ("https://git.example.com:3000/o/r", "git.example.com", Some(3000), "https://git.example.com:3000"),
+            ("git@github.com:o/r.git", "github.com", None, "https://github.com"),
+            ("ssh://git@ssh.github.com:443/o/r", "github.com", None, "https://github.com"),
+            ("ssh://git@git.example.com:2222/o/r", "git.example.com", Some(2222), "https://git.example.com:2222"),
+            ("work:o/r", "git.example.com", None, "https://git.example.com"),
+            ("other:o/r", "other", None, "https://other"),
         ] {
             let h = of(url).unwrap();
-            assert_eq!(
-                (h.name.as_str(), h.port, h.org.as_deref(), h.url().as_str()),
-                (name, port, org, start),
-                "{url}"
-            );
+            assert_eq!((h.name.as_str(), h.port, h.url().as_str()), (name, port, start), "{url}");
         }
         for none in ["http://h/x", "C:/repos/r", "../r", "git://h/x", "ext::sh"] {
             assert_eq!(of(none), None, "{none}");
@@ -268,8 +221,6 @@ mod tests {
             "https://a\"b/x",
             "https://\u{202e}moc.buhtig/o/r",
             "ssh://git@-oProxyCommand=x/o/r",
-            "https://dev.azure.com/ac\nme/p/_git/r",
-            "git@ssh.dev.azure.com:v3/ac me/p/r",
         ] {
             assert_eq!(of(odd), None, "{odd:?}");
         }
@@ -281,27 +232,21 @@ mod tests {
         let (https, ssh) = (of("https://github.com/o/r").unwrap(), of("git@github.com:o/r").unwrap());
         assert!(https.is_on(&github) && https.is_signed_in_by(&github));
         assert!(ssh.is_on(&github) && !ssh.is_signed_in_by(&github), "its key is nobody's sign-in");
-        let mut key = host(HostKind::Ssh, "github.com", SignInMethod::SshKey);
+        let mut key = host(HostKind::Github, "github.com", SignInMethod::SshKey);
         key.id = GitHostId::new("key");
         let both = [github.clone(), key.clone()];
         assert_eq!(ssh.sign_in(&both).unwrap().id, key.id);
         assert_eq!(https.sign_in(&both).unwrap().id, github.id);
         assert_eq!(ssh.find(&both[..1]).unwrap().id, github.id);
         // Another port is another server.
-        let gitea = host(HostKind::Gitea, "git.example.com:3000", SignInMethod::Token);
-        assert!(of("https://git.example.com:3000/o/r").unwrap().is_on(&gitea));
-        assert!(!of("https://git.example.com/o/r").unwrap().is_on(&gitea));
-        assert!(of("git@git.example.com:o/r").unwrap().is_on(&gitea), "SSH has a port of its own");
+        let server = host(HostKind::Gitlab, "git.example.com:3000", SignInMethod::Token);
+        assert!(of("https://git.example.com:3000/o/r").unwrap().is_on(&server));
+        assert!(!of("https://git.example.com/o/r").unwrap().is_on(&server));
+        assert!(of("git@git.example.com:o/r").unwrap().is_on(&server), "SSH has a port of its own");
         key.address = "git.example.com".into();
         key.ssh = Some(SshAuth { user: "git".into(), port: Some(2222), key: None });
         assert!(of("ssh://git@git.example.com:2222/o/r").unwrap().is_signed_in_by(&key));
         assert!(!of("git@git.example.com:o/r").unwrap().is_signed_in_by(&key));
-        // Azure: one organization is not another.
-        let azure = host(HostKind::AzureDevops, "dev.azure.com/Acme", SignInMethod::CredentialManager);
-        assert!(of("https://dev.azure.com/acme/p/_git/r").unwrap().is_on(&azure));
-        assert!(of("https://acme.visualstudio.com/p/_git/r").unwrap().is_on(&azure));
-        assert!(!of("https://dev.azure.com/other/p/_git/r").unwrap().is_on(&azure));
-        assert!(!of("https://github.com/acme/r").unwrap().is_on(&azure));
     }
 
     #[test]

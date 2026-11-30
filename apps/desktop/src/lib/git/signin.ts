@@ -26,7 +26,7 @@ export function signIn(
   const identity = gitProfiles.identityOf(repo);
   const need = identity?.signIn ?? null;
   const kind = need?.kind ?? remote?.kind ?? undefined;
-  // The remote's whole address: Azure DevOps keeps its organization in the path.
+  // The remote's address, the host the sign-in is for.
   const address =
     need?.address ??
     remote?.pushAddress ??
@@ -43,7 +43,7 @@ export function signIn(
   });
 }
 
-/** "Connect a host" where no host of the profile can take a new repository (Publish). */
+/** "Connect an integration" of Add a remote (and Publish): the Connect dialog for the repository's profile. */
 export function connectHost(repo: RepoState): void {
   gitProfiles.signIn(gitProfiles.identityOf(repo)?.profileId ?? null, {});
 }

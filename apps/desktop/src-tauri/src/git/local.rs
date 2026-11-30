@@ -54,7 +54,7 @@ pub enum Fail {
         line: String,
     },
     Command(CommandError),
-    /// What a host's interface said, in a code the strip and the Publish dialog know.
+    /// What a host's interface said, in a code the strip and Add a remote's form know.
     Host {
         code: &'static str,
         subject: Option<String>,
@@ -1730,7 +1730,6 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         GitOp::Fetch { .. } | GitOp::Prune { .. } | GitOp::BranchPull { .. } => Act::Fetch,
         GitOp::Pull => Act::Pull,
         GitOp::Push
-        | GitOp::Publish
         | GitOp::RemoteCreate { .. }
         | GitOp::ForcePush
         | GitOp::BranchPush { .. }
@@ -1832,7 +1831,6 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         | GitOp::Prune { .. }
         | GitOp::Pull
         | GitOp::Push
-        | GitOp::Publish
         | GitOp::RemoteCreate { .. }
         | GitOp::ForcePush
         | GitOp::BranchPush { .. }

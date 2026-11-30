@@ -54,15 +54,6 @@ const PUBLISHED: &[(&str, &[&str])] = &[
             "SHA256:46OSHA1Rmj8E8ERTC6xkNcmGOw9oFxYr0WF6zWW8l1E",
         ],
     ),
-    ("ssh.dev.azure.com", &["SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og"]),
-    (
-        "codeberg.org",
-        &[
-            "SHA256:mIlxA9k46MmM6qdJOdMnAQpzGxF4WIVVL+fj+wZbw0g",
-            "SHA256:T9FYDEHELhVkulEKKwge5aVhVTbqCW0MIRwAfpARs/E",
-            "SHA256:6QQmYi4ppFS4/+zSZ5S4IU+4sa6rwvQ4PbhCtPEBekQ",
-        ],
-    ),
 ];
 
 /// The host whose own key an SSH address uses (`ssh.github.com` answers with github.com's).
@@ -71,7 +62,6 @@ fn publisher(host: &str) -> &str {
         "ssh.github.com" => "github.com",
         "altssh.gitlab.com" => "gitlab.com",
         "altssh.bitbucket.org" | "ssh.bitbucket.org" => "bitbucket.org",
-        "vs-ssh.visualstudio.com" => "ssh.dev.azure.com",
         other => other,
     }
 }

@@ -20,7 +20,6 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   id: 'h1',
   profileId: 'p1',
   kind: 'github',
-  flavour: null,
   address: 'github.com',
   method: 'credentialManager',
   machineSignIn: false,
@@ -37,6 +36,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -50,10 +51,12 @@ const profile = (hosts: GitHostView[] = []): GitProfileView => ({
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: 'Wo',
   hosts,
   pending: [],
   usedBy: 0,
+  photo: null,
 });
 
 function setup() {
@@ -109,17 +112,15 @@ describe('HostFlow', () => {
     flow.connect(profile());
     flow.choose('gitlab');
     expect(flow.address).toBe('gitlab.com');
-    flow.choose('gitea');
-    expect(flow.address).toBe('');
-    flow.address = 'git.example.com';
-    flow.choose('ssh');
-    expect(flow.address).toBe('git.example.com');
+    flow.address = 'gitlab.example.com';
+    flow.choose('bitbucket');
+    expect(flow.address).toBe('gitlab.example.com');
   });
 
   it('says what is wrong with an address, and is not ready without one', () => {
     const { flow } = setup();
     flow.connect(profile());
-    flow.choose('gitea');
+    flow.address = '';
     expect(flow.ready).toBe(false);
     flow.address = 'http://git.example.com';
     expect(flow.addressProblem).toBe('httpsOnly');
@@ -267,43 +268,29 @@ describe('HostFlow', () => {
 
   it('signs in for a repository with its host fixed: no grid, its name, its address as the core keeps it', async () => {
     const { flow, port } = setup();
-    flow.connect(profile(), { address: 'https://git.corp.example/team/app.git', repo: 'r1' });
+    flow.connect(profile(), {
+      kind: 'gitlab',
+      address: 'https://gitlab.corp.example/team/app.git',
+      repo: 'r1',
+      name: 'GitLab',
+    });
     expect([flow.fixed, flow.kind, flow.address, flow.fixedName]).toEqual([
       true,
-      'https',
-      'git.corp.example',
-      'git.corp.example',
+      'gitlab',
+      'gitlab.corp.example',
+      'GitLab',
     ]);
     // The tiles do not change it.
     flow.choose('github');
-    expect(flow.kind).toBe('https');
+    expect(flow.kind).toBe('gitlab');
     await settle();
-    expect(port.options).toHaveBeenCalledWith('p1', 'https', 'git.corp.example');
-    flow.connect(profile(), {
-      kind: 'azureDevops',
-      address: 'https://dev.azure.com/Contoso/app/_git/app',
-      repo: 'r2',
-      name: 'Azure DevOps',
-    });
-    expect([flow.address, flow.readAddress, flow.fixedName]).toEqual([
-      'dev.azure.com/contoso',
-      'dev.azure.com/contoso',
-      'Azure DevOps',
-    ]);
+    expect(port.options).toHaveBeenCalledWith('p1', 'gitlab', 'gitlab.corp.example');
+    // Without a name the kind's stands in the title.
+    flow.connect(profile(), { address: 'git@bitbucket.org:team/app.git', repo: 'r2' });
+    expect([flow.kind, flow.readAddress, flow.fixedName]).toEqual(['bitbucket', 'bitbucket.org', null]);
     // Without a repository the grid is there.
     flow.connect(profile());
     expect(flow.fixed).toBe(false);
-  });
-
-  it('starts Azure DevOps at its own start of an address without saying it is wrong', () => {
-    const { flow } = setup();
-    flow.connect(profile());
-    flow.choose('azureDevops');
-    expect([flow.address, flow.addressProblem, flow.ready]).toEqual(['dev.azure.com/', null, false]);
-    flow.address = 'dev.azure.com/contoso';
-    expect([flow.addressProblem, flow.readAddress]).toEqual([null, 'dev.azure.com/contoso']);
-    flow.address = 'contoso.visualstudio.com';
-    expect(flow.readAddress).toBe('dev.azure.com/contoso');
   });
 
   it('signs in again to a host without the grid, the way it has', async () => {
@@ -323,9 +310,9 @@ describe('HostFlow', () => {
 
   it('signs in again another way, with a token and the user the host has', async () => {
     const { flow, port } = setup();
-    const forgejo = host({ kind: 'https', address: 'git.example.com', name: 'HTTPS' });
+    const server = host({ kind: 'bitbucket', address: 'git.example.com', name: 'Bitbucket' });
     // A sign-in that cannot list pull requests starts on an access token.
-    flow.again(profile([forgejo]), forgejo, { method: 'token' });
+    flow.again(profile([server]), server, { method: 'token' });
     await settle();
     expect(flow.primary).toBe('connect');
     expect(flow.ready).toBe(false);
@@ -345,8 +332,8 @@ describe('HostFlow', () => {
     const { flow, port } = setup();
     const key = { path: 'C:/Users/<user>/.ssh/id_ed25519', fingerprint: 'SHA256:k' };
     const ssh = host({
-      kind: 'ssh',
-      address: 'git@git.example.com',
+      kind: 'gitlab',
+      address: 'git.example.com',
       method: 'sshKey',
       ssh: { user: 'git', port: null, key },
     });
@@ -363,11 +350,11 @@ describe('HostFlow', () => {
 
   it('starts at the host key: an unknown one of a new SSH host is checked at once', async () => {
     const { flow, port, say } = setup();
-    flow.connect(profile(), { kind: 'ssh', address: 'git@git.example.com', repo: 'r1', step: 'hostKey' });
+    flow.connect(profile(), { kind: 'gitlab', address: 'gitlab.example.com', repo: 'r1', step: 'hostKey' });
     await settle();
     expect(port.connect).toHaveBeenCalledWith(
       'p1',
-      expect.objectContaining({ kind: 'ssh', address: 'git@git.example.com', method: 'sshKey', repo: 'r1' }),
+      expect.objectContaining({ kind: 'gitlab', address: 'gitlab.example.com', method: 'sshKey' }),
       expect.any(Function),
     );
     say({ kind: 'hostKey', algorithm: 'ED25519', fingerprint: 'SHA256:x', published: false });
@@ -378,8 +365,8 @@ describe('HostFlow', () => {
     const { flow, port } = setup();
     const key = { path: 'C:/Users/<user>/.ssh/id_ed25519', fingerprint: 'SHA256:k' };
     const ssh = host({
-      kind: 'ssh',
-      address: 'git@git.example.com',
+      kind: 'gitlab',
+      address: 'git.example.com',
       method: 'sshKey',
       ssh: { user: 'git', port: null, key },
     });

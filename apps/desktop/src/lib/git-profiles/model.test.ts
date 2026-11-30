@@ -18,10 +18,13 @@ import {
   listNames,
   firstLine,
   hostKeys,
+  hostLine,
   hostName,
+  hostTitle,
   menuRows,
   nameProblem,
   personLetters,
+  pictureHost,
   profileLetters,
   profileOfEmail,
   publisherOf,
@@ -37,7 +40,6 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   id: 'h1',
   profileId: 'work',
   kind: 'github',
-  flavour: null,
   address: 'github.com',
   method: 'credentialManager',
   machineSignIn: false,
@@ -54,6 +56,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -72,10 +76,12 @@ const profile = (
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: profileLetters(label),
   hosts: [],
   pending: [],
   usedBy: 0,
+  photo: null,
   ...over,
 });
 
@@ -218,6 +224,7 @@ describe('the chip and the menu of a repository', () => {
       letters: 'SR',
       color: null,
       email: null,
+      photo: null,
       detail: 'Sam Reed, sam@laptop.example',
       tone: 'faint',
     });
@@ -264,65 +271,49 @@ describe('the chip and the menu of a repository', () => {
 
 describe('addresses', () => {
   /** The core's host address of an address the UI read. */
-  const kept = (kind: Parameters<typeof readAddress>[0], typed: string) => {
-    const read = readAddress(kind, typed);
+  const kept = (typed: string) => {
+    const read = readAddress(typed);
     return 'kept' in read ? read.kept : read.problem;
   };
 
   it('are taken as the core takes them (git_profile.rs addresses_are_taken_as_hosts)', () => {
-    expect(kept('github', 'github.com')).toBe('github.com');
-    expect(kept('github', ' https://GitHub.com/o/r.git ')).toBe('github.com');
-    expect(kept('gitea', 'https://Git.Example.com:3000/x')).toBe('git.example.com:3000');
-    expect(kept('gitlab', 'https://gitlab.com:443')).toBe('gitlab.com');
-    expect(kept('github', 'https://sam@github.com/o')).toBe('github.com');
-    expect(kept('azureDevops', 'https://dev.azure.com/Acme/p/_git/r')).toBe('dev.azure.com/acme');
-    expect(kept('azureDevops', 'acme.visualstudio.com')).toBe('dev.azure.com/acme');
-    expect(readAddress('ssh', 'git@Git.Example.com')).toEqual({
-      address: 'git@git.example.com',
-      kept: 'git.example.com',
-    });
-    expect(readAddress('ssh', 'ssh://me@host.example:2222/o/r')).toEqual({
-      address: 'me@host.example:2222',
+    expect(kept('github.com')).toBe('github.com');
+    expect(kept(' https://GitHub.com/o/r.git ')).toBe('github.com');
+    expect(kept('https://Git.Example.com:3000/x')).toBe('git.example.com:3000');
+    expect(kept('https://gitlab.com:443')).toBe('gitlab.com');
+    expect(kept('https://sam@github.com/o')).toBe('github.com');
+    expect(readAddress('ssh://me@host.example:2222/o/r')).toEqual({
+      address: 'ssh://me@host.example:2222',
       kept: 'host.example',
     });
-    expect(readAddress('ssh', 'host.example:22')).toEqual({ address: 'host.example', kept: 'host.example' });
-    expect(readAddress('ssh', 'git@host.example:o/r.git')).toEqual({
-      address: 'git@host.example',
+    expect(readAddress('ssh://git@host.example:22')).toEqual({
+      address: 'ssh://git@host.example',
       kept: 'host.example',
     });
-    for (const [kind, bad, why] of [
-      ['github', 'http://github.com', 'httpsOnly'],
-      ['github', '', 'empty'],
-      ['github', '-oProxyCommand=x', 'addressInvalid'],
-      ['github', 'git hub.com', 'addressInvalid'],
-      ['github', 'git‮hub.com', 'addressInvalid'],
-      ['github', 'ftp://github.com', 'addressInvalid'],
-      ['github', 'https://u:p@github.com', 'addressInvalid'],
-      ['github', 'github.com:99999', 'addressInvalid'],
-      ['azureDevops', 'dev.azure.com', 'addressInvalid'],
-      ['ssh', '-x@host', 'addressInvalid'],
-      ['ssh', 'x@-host', 'addressInvalid'],
+    for (const [bad, why] of [
+      ['http://github.com', 'httpsOnly'],
+      ['', 'empty'],
+      ['-oProxyCommand=x', 'addressInvalid'],
+      ['git hub.com', 'addressInvalid'],
+      ['git‮hub.com', 'addressInvalid'],
+      ['ftp://github.com', 'addressInvalid'],
+      ['https://u:p@github.com', 'addressInvalid'],
+      ['github.com:99999', 'addressInvalid'],
+      ['ssh://-x@host', 'addressInvalid'],
+      ['ssh://x@-host', 'addressInvalid'],
     ] as const)
-      expect(kept(kind, bad), bad).toBe(why);
+      expect(kept(bad), bad).toBe(why);
   });
 
-  it('take a repository’s scp address on any tile, the user only for SSH', () => {
-    expect(readAddress('ssh', 'git@git.example.com:team/app.git')).toEqual({
-      address: 'git@git.example.com',
-      kept: 'git.example.com',
-    });
-    expect(readAddress('github', 'git@github.com:org/repo.git')).toEqual({
+  it('take a repository’s scp address, the user only for SSH', () => {
+    expect(readAddress('git@github.com:org/repo.git')).toEqual({
       address: 'github.com',
       kept: 'github.com',
     });
     // An ssh:// address with a user stays one: the core reads it as SSH.
-    expect(readAddress('github', 'ssh://git@github.com/org/repo')).toEqual({
+    expect(readAddress('ssh://git@github.com/org/repo')).toEqual({
       address: 'ssh://git@github.com',
       kept: 'github.com',
-    });
-    expect(readAddress('ssh', 'ssh://git@git.example.com')).toEqual({
-      address: 'git@git.example.com',
-      kept: 'git.example.com',
     });
   });
 
@@ -330,66 +321,37 @@ describe('addresses', () => {
     expect(kindOfAddress('github.com')).toBe('github');
     expect(kindOfAddress('github.work.example')).toBe('github');
     expect(kindOfAddress('gitlab.com')).toBe('gitlab');
-    expect(kindOfAddress('codeberg.org')).toBe('gitea');
-    expect(kindOfAddress('contoso.visualstudio.com')).toBe('azureDevops');
+    expect(kindOfAddress('bitbucket.org')).toBe('bitbucket');
+    expect(kindOfAddress('codeberg.org')).toBeNull();
     expect(kindOfAddress('git.example.com')).toBeNull();
     expect(kindOfAddress('git@github.com:org/repo.git')).toBe('github');
-    expect(kindOfAddress('https://dev.azure.com/contoso/app/_git/app')).toBe('azureDevops');
     expect(hostName('ssh://git@Codeberg.org:2222/x')).toBe('codeberg.org');
+    expect(hostName('git@git.example.com:team/app.git')).toBe('git.example.com');
   });
 
-  it('take a remote’s host as the core finds it (RemoteHost::of), in a form its kind accepts', () => {
+  it('take a remote’s host as the core finds it (RemoteHost::of), in a form the core accepts', () => {
     const taken = (address: string, kind?: Parameters<typeof remoteHost>[1]) => {
       const remote = remoteHost(address, kind);
       if (!remote) return null;
-      const read = readAddress(remote.kind, remote.address);
+      const read = readAddress(remote.address);
       return [remote.kind, remote.address, 'kept' in read ? read.kept : read.problem];
     };
     expect(taken('https://github.com/org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
     expect(taken('git@github.com:org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
     expect(taken('ssh://git@ssh.github.com:443/org/repo')).toEqual(['github', 'github.com', 'github.com']);
-    // A host of no known kind: over SSH one of "Other, over SSH", else an https server.
-    expect(taken('git@git.corp.example:team/app.git')).toEqual([
-      'ssh',
-      'git@git.corp.example',
-      'git.corp.example',
+    expect(taken('git@bitbucket.org:team/app.git')).toEqual(['bitbucket', 'bitbucket.org', 'bitbucket.org']);
+    expect(taken('https://gitlab.corp.example:8443/team/app.git')).toEqual([
+      'gitlab',
+      'gitlab.corp.example:8443',
+      'gitlab.corp.example:8443',
     ]);
-    expect(taken('ssh://deploy@git.corp.example:2222/team/app')).toEqual([
-      'ssh',
-      'deploy@git.corp.example:2222',
-      'git.corp.example',
-    ]);
-    // git's SSH form whose user the core does not show.
-    expect(taken('git.corp.example:team/app.git')).toEqual([
-      'ssh',
-      'git@git.corp.example',
-      'git.corp.example',
-    ]);
-    expect(taken('https://git.corp.example:8443/team/app.git')).toEqual([
-      'https',
-      'git.corp.example:8443',
-      'git.corp.example:8443',
-    ]);
-    // Azure DevOps keeps its organization, over SSH and at its old name too.
-    expect(taken('https://dev.azure.com/Contoso/app/_git/app')).toEqual([
-      'azureDevops',
-      'dev.azure.com/contoso',
-      'dev.azure.com/contoso',
-    ]);
-    expect(taken('git@ssh.dev.azure.com:v3/contoso/app/app')).toEqual([
-      'azureDevops',
-      'dev.azure.com/contoso',
-      'dev.azure.com/contoso',
-    ]);
-    expect(taken('https://contoso.visualstudio.com/app/_git/app')).toEqual([
-      'azureDevops',
-      'dev.azure.com/contoso',
-      'dev.azure.com/contoso',
-    ]);
-    // What the core said the host is wins; its own addresses come back as they are.
-    expect(taken('git.example.com:2222', 'ssh')).toEqual([
-      'ssh',
-      'git@git.example.com:2222',
+    // A host of none of the integrations is none to sign in to.
+    expect(taken('git@git.corp.example:team/app.git')).toBeNull();
+    expect(taken('https://codeberg.org/team/app.git')).toBeNull();
+    // What the core said the host is wins; over SSH the port is SSH's.
+    expect(taken('ssh://git@git.example.com:2222/team/app', 'gitlab')).toEqual([
+      'gitlab',
+      'git.example.com',
       'git.example.com',
     ]);
     expect(taken('gitlab.work.example', 'gitlab')).toEqual([
@@ -400,28 +362,45 @@ describe('addresses', () => {
     expect(taken('file:///C:/src/atlas')).toBeNull();
     // Whether the remote is reached over SSH, which a key signs in to.
     expect(remoteHost('git@github.com:org/repo.git')?.ssh).toBe(true);
-    expect(remoteHost('ssh://git@ssh.dev.azure.com/v3/contoso/app/app')?.ssh).toBe(true);
     expect(remoteHost('https://github.com/org/repo.git')?.ssh).toBe(false);
-    expect(remoteHost('git.example.com:8443', 'https')?.ssh).toBe(false);
-    expect(remoteHost('constructor:repo.git')).toEqual({
-      kind: 'ssh',
-      address: 'git@constructor',
-      ssh: true,
-    });
+    expect(remoteHost('constructor:repo.git')).toBeNull();
   });
 
-  it('name who published a host key by the host, not by the tile it was reached through', () => {
+  it('name who published a host key by the host, not by the name it was reached through', () => {
     expect(publisherOf('git@github.com')).toEqual({ key: 'gitProfiles.kind.github' });
     expect(publisherOf('ssh.github.com')).toEqual({ key: 'gitProfiles.kind.github' });
     expect(publisherOf('altssh.gitlab.com')).toEqual({ key: 'gitProfiles.kind.gitlab' });
     expect(publisherOf('bitbucket.org')).toEqual({ key: 'gitProfiles.kind.bitbucket' });
-    expect(publisherOf('dev.azure.com/contoso')).toEqual({ key: 'gitProfiles.kind.azureDevops' });
-    expect(publisherOf('codeberg.org')).toEqual({ name: 'codeberg.org' });
+    expect(publisherOf('gitlab.work.example')).toEqual({ name: 'gitlab.work.example' });
   });
-
   it('start the grid at the first kind the profile has not connected', () => {
     expect(firstFreeKind({ hosts: [] })).toBe('github');
     expect(firstFreeKind({ hosts: [host(), host({ kind: 'gitlab' })] })).toBe('bitbucket');
+  });
+});
+
+describe('the picture of a profile', () => {
+  it('is the chosen account’s while it has one, else Auto’s first, none for the generated one', () => {
+    const [a, b, c] = [
+      host({ id: 'a', picture: null }),
+      host({ id: 'b', kind: 'gitlab', picture: 'data:image/png;base64,b' }),
+      host({ id: 'c', kind: 'bitbucket', picture: 'data:image/png;base64,c' }),
+    ];
+    const of = (picture: GitProfileView['picture']) =>
+      pictureHost({ picture, hosts: [a, b, c] as GitHostView[] })?.id ?? null;
+    expect(of({ kind: 'auto' })).toBe('b');
+    expect(of({ kind: 'generated' })).toBeNull();
+    expect(of({ kind: 'host', host: 'c' })).toBe('c');
+    expect(of({ kind: 'host', host: 'a' })).toBeNull();
+    expect(of({ kind: 'host', host: 'gone' })).toBe('b');
+  });
+
+  it('names a host’s row by its account and the host', () => {
+    expect(hostTitle(host({ username: 'sreed' }))).toBe('sreed');
+    expect(hostTitle(host({ username: null, name: 'GitHub' }))).toBe('GitHub');
+    expect(hostLine(host({ name: 'GitLab', address: 'gitlab.work.example' }))).toBe(
+      'GitLab · gitlab.work.example',
+    );
   });
 });
 
@@ -549,8 +528,6 @@ describe('words', () => {
 
   it('say in a sign-in what a code means there', () => {
     expect(codeWords('repoUnknown')).toBe('gitProfiles.error.repoUnknown');
-    expect(codeWords('repoUnknown', true)).toBe('gitProfiles.error.noRepoToCheck');
-    expect(codeWords('hostExists', true)).toBe('gitProfiles.error.hostExists');
   });
 
   it('fill a refusal’s words, else show the first line of the core’s message', () => {

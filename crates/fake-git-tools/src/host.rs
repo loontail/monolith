@@ -296,9 +296,7 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
     if let Some(id) = path.strip_prefix("/api/v4/users/") {
         return Route::json(&format!(r#"{{"id":{id},"username":"user-{id}"}}"#));
     }
-    if path == "/api/forgejo/v1/version" {
-        return Route::status(404);
-    }
+
     if path.ends_with("/info/refs") {
         return match (&signed, &me) {
             (Some((Some(_), _)), Some(_)) => empty_repository(),
@@ -338,22 +336,12 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
             Route::json(&format!(r#"{{"nickname":"{login}","account_id":"acc-{id}","display_name":"{login}"}}"#))
         }
         "/plugins/servlet/applinks/whoami" => Route::Answer { status: 200, body: login.clone(), headers: Vec::new() },
-        "/api/v1/user" => user(&format!(r#","email":"{login}@noreply.127.0.0.1""#)),
-        p if p.ends_with("/_apis/connectionData") => Route::json(&format!(
-            r#"{{"authenticatedUser":{{"id":"id-{id}","providerDisplayName":"{login}","properties":{{"Account":{{"$type":"System.String","$value":"{login}@example.com"}}}}}}}}"#
-        )),
         // Pull requests and who may own a new repository, of every kind.
         "/graphql" | "/api/graphql" => Route::json(&pulls::github()),
         p if p.starts_with("/api/v4/projects/") && p.ends_with("/merge_requests") => Route::json(&pulls::gitlab()),
         p if p.starts_with("/2.0/repositories/") && p.ends_with("/pullrequests") => Route::json(&pulls::bitbucket()),
-        p if p.starts_with("/api/v1/repos/") && p.ends_with("/pulls") => Route::json(&pulls::gitea()),
-        p if p.starts_with("/api/v1/repos/") && p.ends_with("/reviews") => {
-            Route::json(&pulls::gitea_reviews(p.rsplit('/').nth(1).unwrap_or_default()))
-        }
-        p if p.contains("/_apis/git/repositories/") && p.ends_with("/pullrequests") => Route::json(&pulls::azure()),
-        "/user/orgs" | "/api/v3/user/orgs" | "/api/v1/user/orgs" => Route::json(&pulls::orgs()),
+        "/user/orgs" | "/api/v3/user/orgs" => Route::json(&pulls::orgs()),
         "/api/v4/groups" => Route::json(&pulls::groups()),
-        p if p.ends_with("/_apis/projects") => Route::json(&pulls::projects()),
         _ => Route::status(404),
     }
 }

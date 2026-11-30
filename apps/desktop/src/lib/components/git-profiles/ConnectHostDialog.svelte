@@ -1,6 +1,6 @@
 <script lang="ts">
-  // "Connect a host" and "Sign in to {name}": the kind of
-  // host, its address and how it signs in; then where the sign-in is, step by step, as the core says.
+  // "Connect an integration" and "Sign in to {name}": the integration by its logo, its address and
+  // how it signs in; then where the sign-in is, step by step, as the core says.
   // Over Settings and over the window alike (an entry of the shell's dialogs). Esc and Cancel end a
   // running sign-in first. A typed token is handed over once.
   import {
@@ -9,7 +9,7 @@
     ChoiceTiles,
     CopyButton,
     Dialog,
-    HostBadge,
+    HostLogo,
     Input,
     RadioGroup,
     Select,
@@ -22,7 +22,6 @@
   import {
     ADDRESS,
     codeWords,
-    HOST_LETTER,
     hostKeys,
     KIND_NAME,
     METHOD_NAME,
@@ -53,13 +52,13 @@
   let method = $derived<SignInMethod | null>(flow.chosenMethod);
   let address = $derived(flow.readAddress ?? flow.address.trim());
 
-  const BADGES = { github, gitlab, bitbucket, gitea, azureDevops: azure, ssh } as const;
+  const LOGOS = { github, gitlab, bitbucket } as const;
   let tiles = $derived(
     TILE_KINDS.map((kind) => ({
       value: kind,
       label: t(KIND_NAME[kind]),
       disabled: running,
-      leading: BADGES[kind],
+      leading: LOGOS[kind],
     })),
   );
   let methods = $derived<Choice<SignInMethod>[]>(
@@ -77,10 +76,8 @@
     { value: DEFAULT_KEY, label: t('gitProfiles.host.defaultKey') },
     ...keys.map((k): Choice => ({ value: k.id, label: k.name, detail: sshKeyDetail(k) })),
   ]);
-  let failure = $derived(flow.failure ? refusalText(t, flow.failure, { address }, true) : null);
-  let optionsFailed = $derived(
-    flow.optionsFailed ? refusalText(t, flow.optionsFailed, { address }, true) : null,
-  );
+  let failure = $derived(flow.failure ? refusalText(t, flow.failure, { address }) : null);
+  let optionsFailed = $derived(flow.optionsFailed ? refusalText(t, flow.optionsFailed, { address }) : null);
   let addressProblem = $derived.by(() => {
     const problem = flow.addressProblem;
     return problem && problem !== 'empty'
@@ -135,12 +132,9 @@
   );
 </script>
 
-{#snippet github()}<HostBadge letter={HOST_LETTER.github} size={26} />{/snippet}
-{#snippet gitlab()}<HostBadge letter={HOST_LETTER.gitlab} size={26} />{/snippet}
-{#snippet bitbucket()}<HostBadge letter={HOST_LETTER.bitbucket} size={26} />{/snippet}
-{#snippet gitea()}<HostBadge letter={HOST_LETTER.gitea} size={26} />{/snippet}
-{#snippet azure()}<HostBadge letter={HOST_LETTER.azureDevops} size={26} />{/snippet}
-{#snippet ssh()}<HostBadge letter={HOST_LETTER.ssh} size={26} />{/snippet}
+{#snippet github()}<HostLogo kind="github" tile />{/snippet}
+{#snippet gitlab()}<HostLogo kind="gitlab" tile />{/snippet}
+{#snippet bitbucket()}<HostLogo kind="bitbucket" tile />{/snippet}
 
 <Dialog
   open={flow.open}
@@ -156,7 +150,7 @@
         label={t('gitProfiles.connect.kinds')}
         value={flow.kind}
         items={tiles}
-        columns={2}
+        columns={3}
         onchange={(kind) => flow.choose(kind)}
         data-measure="host-tiles"
       />
@@ -235,15 +229,12 @@
           </SettingRow>
         {/if}
         {#if method === 'token'}
-          {#if flow.kind === 'https' || flow.kind === 'bitbucket'}
-            <SettingRow
-              label={flow.kind === 'bitbucket'
-                ? t('gitProfiles.connect.email')
-                : t('gitProfiles.connect.user')}
-            >
+          {#if flow.kind === 'bitbucket'}
+            <!-- A Bitbucket API token goes with the account's e-mail. -->
+            <SettingRow label={t('gitProfiles.connect.email')}>
               <Input
                 bind:value={flow.user}
-                type={flow.kind === 'bitbucket' ? 'email' : 'text'}
+                type="email"
                 disabled={running}
                 spellcheck={false}
                 maxlength={254}

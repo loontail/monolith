@@ -6,7 +6,7 @@
     BrandMark,
     BrowserProfileMark,
     CountBadge,
-    HostBadge,
+    HostLogo,
     IconBadge,
     ProfileRing,
     ProjectMark,
@@ -24,14 +24,7 @@
     type ProjectMarkProps,
     type RefPillProps,
   } from '$lib/components/ui';
-  import {
-    AVATAR_COLORS,
-    AUTHOR_RINGS,
-    hostLetter,
-    MARK_GLYPHS,
-    RING_COLORS,
-    type HostKind,
-  } from '$lib/identity';
+  import { AVATAR_COLORS, AUTHOR_RINGS, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
   import { ArrowRight } from '$lib/components/ui/icons';
   import { PROJECT_COLORS } from '$lib/projects/look';
   import { ACCOUNTS, RINGS } from './colors';
@@ -78,7 +71,7 @@
     'result',
   ];
   const RING_STATES: readonly AvatarRingState[] = ['none', 'working', 'needsYou', 'failed'];
-  const HOSTS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'];
+  const HOSTS = ['github', 'gitlab', 'bitbucket'] as const;
   const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
   const REFS: readonly RefPillProps['kind'][] = ['head', 'local', 'worktree', 'remote', 'tag'];
 </script>
@@ -232,8 +225,8 @@
     />{/each}
 </Row>
 <Row name="hosts">
-  {#each HOSTS as kind (kind)}<HostBadge letter={hostLetter(kind)} data-measure="host-26" />{/each}
-  <HostBadge letter="G" size={32} label="GitHub" data-measure="host-32" />
+  {#each HOSTS as kind (kind)}<HostLogo {kind} data-measure="host-16" />{/each}
+  <HostLogo kind="gitlab" size={18} label="GitLab" data-measure="host-18" />
 </Row>
 <Row name="between two">
   <AccountAvatar letter="W" color={ACCOUNTS[1]} size={34} />

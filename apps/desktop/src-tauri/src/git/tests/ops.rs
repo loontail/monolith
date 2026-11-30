@@ -906,8 +906,7 @@ fn what_reaches_a_remote_refuses_without_one_and_changes_nothing() {
     ] {
         assert_eq!(code(f.op(&id, op.clone())).as_deref(), Some(expected), "{op:?}");
     }
-    // Publish asks where to first.
-    assert!(matches!(f.op(&id, GitOp::Publish).unwrap(), OpResult::Need { need: OpNeed::Publish }));
+
     assert_eq!(snapshot(&f.repo.join(".git")), before);
     // What is refused is refused before anything.
     assert_eq!(code(f.op(&id, GitOp::Stage { paths: vec!["../x".into()] })).as_deref(), Some("invalid"));

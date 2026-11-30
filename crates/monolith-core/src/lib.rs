@@ -35,9 +35,9 @@ pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices};
 pub use git_profile::{
     AddressError, ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostAddress,
-    HostKind, HostState, HostUser, IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol,
-    RepoIdentity, RepoRemote, SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef,
-    ToolEnv, ToolEnvChange, Written,
+    HostKind, HostState, HostUser, IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, ProfilePicture,
+    RemoteProtocol, RepoIdentity, RepoRemote, SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth,
+    SshKeyRef, ToolEnv, ToolEnvChange, Written,
 };
 pub use ids::{
     BrowserProfileId, GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId,

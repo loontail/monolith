@@ -24,7 +24,6 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   id: 'h1',
   profileId: 'work',
   kind: 'github',
-  flavour: null,
   address: 'github.com',
   method: 'credentialManager',
   machineSignIn: false,
@@ -41,6 +40,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -54,10 +55,12 @@ const profile = (id: string, label: string, email: string, hosts: GitHostView[] 
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: label.slice(0, 2),
   hosts,
   pending: [],
   usedBy: 0,
+  photo: null,
 });
 
 const identity = (over: Partial<RepoIdentity> = {}): RepoIdentity => ({
@@ -116,6 +119,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
     update: vi.fn((id: string) =>
       ok({ profile: profiles.find((p) => p.id === id) as GitProfileView, pending: [] }),
     ),
+    readPictures: vi.fn(() => ok(null)),
     retry: vi.fn((id: string) =>
       ok({ profile: profiles.find((p) => p.id === id) as GitProfileView, pending: [] }),
     ),
@@ -384,39 +388,30 @@ describe('GitProfilesStore', () => {
     expect(store.flow.method).toBe('token');
   });
 
-  it('signs in to a remote’s host as the core finds it: SSH on an unknown host, Azure’s organization', async () => {
+  it('signs in to a remote’s host as the core finds it, its key asked for over SSH', async () => {
     const { port } = fake();
     const store = new GitProfilesStore(() => port, shell());
     await store.ensure();
-    // A remote over SSH on a host of no known kind is one of "Other, over SSH", its key asked for.
-    store.signIn('home', { address: 'git@git.corp.example:team/app.git', repo: 'r1', step: 'hostKey' });
-    expect([store.flow.kind, store.flow.address, store.flow.method]).toEqual([
-      'ssh',
-      'git@git.corp.example',
-      'sshKey',
-    ]);
-    expect([store.flow.fixed, store.flow.fixedName, store.flow.readAddress]).toEqual([
-      true,
-      'git.corp.example',
-      'git@git.corp.example',
-    ]);
-    // Over https the same host is a server of no known kind, and its default way is the computer's.
-    store.signIn('home', { address: 'https://git.corp.example/team/app.git', repo: 'r1' });
-    expect([store.flow.kind, store.flow.address, store.flow.addressProblem, store.flow.method]).toEqual([
-      'https',
-      'git.corp.example',
-      null,
-      null,
-    ]);
+    // A remote over SSH on a server of an integration starts on a key.
     store.signIn('home', {
-      kind: 'azureDevops',
-      address: 'git@ssh.dev.azure.com:v3/contoso/app/app',
+      kind: 'gitlab',
+      address: 'git@gitlab.corp.example:team/app.git',
       repo: 'r1',
+      step: 'hostKey',
     });
-    expect([store.flow.kind, store.flow.readAddress, store.flow.method]).toEqual([
-      'azureDevops',
-      'dev.azure.com/contoso',
+    expect([store.flow.kind, store.flow.address, store.flow.method]).toEqual([
+      'gitlab',
+      'gitlab.corp.example',
       'sshKey',
+    ]);
+    expect([store.flow.fixed, store.flow.readAddress]).toEqual([true, 'gitlab.corp.example']);
+    // Over https the default way is the computer's.
+    store.signIn('home', { address: 'https://bitbucket.org/team/app.git', repo: 'r1' });
+    expect([store.flow.kind, store.flow.address, store.flow.addressProblem, store.flow.method]).toEqual([
+      'bitbucket',
+      'bitbucket.org',
+      null,
+      null,
     ]);
     // A host the profile has, reached over SSH, signs in again and starts on a key; the sign-in it
     // has stays until a new one is made.

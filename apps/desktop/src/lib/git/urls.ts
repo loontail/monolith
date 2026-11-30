@@ -3,12 +3,10 @@
 
 import type { HostKind, RemoteView } from './api';
 
-const COMMIT: Readonly<Partial<Record<HostKind, string>>> = {
+const COMMIT: Readonly<Record<HostKind, string>> = {
   github: 'commit',
   gitlab: '-/commit',
   bitbucket: 'commits',
-  gitea: 'commit',
-  azureDevops: 'commit',
 };
 
 /**

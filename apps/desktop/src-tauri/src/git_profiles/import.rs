@@ -204,6 +204,7 @@ impl GitIdentities {
             machine,
             position: u32::try_from(at).unwrap_or(u32::MAX),
             created_at: now(),
+            picture: monolith_core::ProfilePicture::Auto,
         };
         self.store.database()?.upsert_git_profile(&profile)?;
         self.make_folders(&profile.id);
@@ -235,7 +236,6 @@ impl GitIdentities {
             id: GitHostId::from_random(random()),
             profile_id: profile.clone(),
             kind: HostKind::Github,
-            flavour: None,
             address: "github.com".to_string(),
             method: SignInMethod::CredentialManager,
             machine_sign_in: true,

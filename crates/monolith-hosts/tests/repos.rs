@@ -34,7 +34,7 @@ fn pages_are_asked_with_the_sign_in_until_one_is_short() {
     let base = "/api/v4/projects?membership=true&order_by=last_activity_at&sort=desc&per_page=100";
     f.route(&format!("{base}&page=1"), Route::json(&format!("[{}]", full.join(","))));
     f.route(&format!("{base}&page=2"), Route::json(&format!("[{}]", gitlab_project(500))));
-    let mut ask = repos::over_https(&c, HostKind::Gitlab, "gitlab.example.com", &auth).unwrap();
+    let mut ask = repos::over_https(&c, HostKind::Gitlab, "gitlab.example.com", &auth);
     let listed = repos::list_with(HostKind::Gitlab, "gitlab.example.com", &mut ask).unwrap();
     assert_eq!((listed.repos.len(), listed.truncated), (PAGE + 1, false));
     assert!(listed.repos.iter().all(|r| r.owner == "acme/web" && r.visibility == Visibility::Private));
@@ -54,9 +54,8 @@ fn a_refused_sign_in_ends_the_list_with_its_code() {
         "/user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=1",
         Route::status(401),
     );
-    let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth).unwrap();
+    let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth);
     assert_eq!(repos::list_with(HostKind::Github, "github.com", &mut ask), Err(HostError::Unauthorized));
-    assert!(repos::over_https(&c, HostKind::Ssh, "h", &auth).is_err());
 }
 
 #[test]
@@ -69,7 +68,7 @@ fn a_search_and_a_forks_parent_are_one_request_each() {
         "/api/v4/projects?membership=true&search=atlas&order_by=last_activity_at&sort=desc&per_page=100",
         Route::json(&format!("[{}]", gitlab_project(7))),
     );
-    let mut ask = repos::over_https(&c, HostKind::Gitlab, "gitlab.example.com", &auth).unwrap();
+    let mut ask = repos::over_https(&c, HostKind::Gitlab, "gitlab.example.com", &auth);
     let found = repos::search_with(HostKind::Gitlab, "gitlab.example.com", &[], "atlas", &mut ask).unwrap();
     assert_eq!(found.repos[0].ssh.as_deref(), Some("git@gitlab.example.com:acme/web/p7.git"));
     f.route(
@@ -79,7 +78,7 @@ fn a_search_and_a_forks_parent_are_one_request_each() {
             "clone_url":"https://github.com/loontail/atlas.git","ssh_url":"git@github.com:loontail/atlas.git"}}"#,
         ),
     );
-    let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth).unwrap();
+    let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth);
     let repo = Repo { owner: "sam".into(), name: "atlas".into() };
     let parent = repos::parent_with(HostKind::Github, "github.com", &repo, &mut ask).unwrap().unwrap();
     assert_eq!(parent.full(), "loontail/atlas");

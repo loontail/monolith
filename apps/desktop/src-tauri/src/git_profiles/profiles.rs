@@ -9,9 +9,9 @@ use std::time::SystemTime;
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{
-    MAX_GIT_PROFILES, RING_COLORS, check_author_email, check_author_name, check_label, ring_letters,
+    MAX_GIT_PROFILES, RING_COLORS, check_author_email, check_author_name, check_label, keys_page, ring_letters,
 };
-use monolith_core::{AssignmentState, GitAssignment, GitHost, GitProfile, GitProfileId, Signing};
+use monolith_core::{AssignmentState, GitAssignment, GitHost, GitProfile, GitProfileId, ProfilePicture, Signing};
 use monolith_git::{ActAs, Git, tools};
 use monolith_store::{GitRepoRow, StoreError};
 use monolith_workspace::Workspace;
@@ -35,30 +35,27 @@ pub struct GitHostView {
     /// The addresses commits to it may carry besides the profile's: the host's own
     /// for the account, its no-reply ones.
     pub commit_emails: Vec<String>,
+    /// The account's picture as this computer keeps it (a `data:` address); none: its letter.
+    pub picture: Option<String>,
+    /// Where the host takes a public key of the account (the Signing card's "Verified on hosts").
+    pub keys_url: String,
 }
 
 impl GitHostView {
-    pub fn of(host: &GitHost) -> GitHostView {
+    pub fn of(host: &GitHost, picture: Option<String>) -> GitHostView {
         let mut emails: Vec<String> = Vec::new();
-        let named = host.account_email.iter().cloned();
-        let gitea =
-            host.account_email.as_ref().filter(|_| host.kind == monolith_core::HostKind::Gitea).and_then(|email| {
-                let found = monolith_core::HostUser {
-                    login: host.username.clone().unwrap_or_default(),
-                    id: None,
-                    email: Some(email.clone()),
-                    api: host.api,
-                    flavour: None,
-                    avatar: None,
-                };
-                monolith_hosts::gitea_no_reply(&found, &host.address)
-            });
-        for email in named.chain(host.no_reply()).chain(gitea) {
+        for email in host.account_email.iter().cloned().chain(host.no_reply()) {
             if !emails.iter().any(|e| e.eq_ignore_ascii_case(&email)) {
                 emails.push(email);
             }
         }
-        GitHostView { name: host.name(), commit_emails: emails, host: host.clone() }
+        GitHostView {
+            name: host.name(),
+            commit_emails: emails,
+            picture,
+            keys_url: keys_page(host.kind, &host.address),
+            host: host.clone(),
+        }
     }
 }
 
@@ -75,6 +72,9 @@ pub struct GitProfileView {
     pub pending: Vec<PendingRepo>,
     /// The repositories that have it.
     pub used_by: u32,
+    /// The picture that stands for it, a host's account's as `picture` chooses it (a `data:`
+    /// address); none: the one its e-mail makes.
+    pub photo: Option<String>,
 }
 
 /// A program beside git.
@@ -125,6 +125,12 @@ pub struct GitProfilePatch {
     pub label: Option<String>,
     pub author_name: Option<String>,
     pub author_email: Option<String>,
+    /// One of the rings' colours.
+    #[serde(default)]
+    pub color: Option<String>,
+    /// A host of the profile's, for its account's picture.
+    #[serde(default)]
+    pub picture: Option<ProfilePicture>,
 }
 
 /// A repository, by what it is called.
@@ -220,7 +226,18 @@ impl GitIdentities {
         }
     }
 
-    fn view(act: &ActAs, rows: &[GitRepoRow]) -> GitProfileView {
+    /// A host account's picture: kept, else (with a `client`, on the user's click) read from the
+    /// host, without a sign-in.
+    pub(super) fn account_picture(&self, client: Option<&monolith_hosts::Client>, host: &GitHost) -> Option<String> {
+        crate::git::avatars::account_in(&crate::paths::avatars_dir(&self.paths), client, host, None)
+    }
+
+    /// A host as the page lists it, with the picture this computer keeps; nothing is asked.
+    pub(super) fn host_view(&self, host: &GitHost) -> GitHostView {
+        GitHostView::of(host, self.account_picture(None, host))
+    }
+
+    fn view(&self, act: &ActAs, rows: &[GitRepoRow]) -> GitProfileView {
         let own = || rows.iter().filter(|r| r.profile_id.as_ref() == Some(&act.profile.id) && r.state.assigned());
         let pending = own().filter(|r| r.state != AssignmentState::Applied).map(|r| {
             let (name, path) = name_of(r);
@@ -228,11 +245,15 @@ impl GitIdentities {
             let problem = r.data.problem.clone().filter(|_| r.state != AssignmentState::Writing);
             PendingRepo { name, path, code: problem.unwrap_or_else(|| "notWritten".into()) }
         });
+        let hosts: Vec<GitHostView> = act.hosts.iter().map(|h| self.host_view(h)).collect();
+        let picture_of = |h: &GitHost| hosts.iter().find(|v| v.host.id == h.id).and_then(|v| v.picture.clone());
+        let photo = act.profile.picture.host(&act.hosts, |h| picture_of(h).is_some()).and_then(picture_of);
         GitProfileView {
             initials: ring_letters(&act.profile.label),
-            hosts: act.hosts.iter().map(GitHostView::of).collect(),
+            hosts,
             pending: pending.collect(),
             used_by: u32::try_from(own().count()).unwrap_or(u32::MAX),
+            photo,
             profile: act.profile.clone(),
         }
     }
@@ -261,7 +282,7 @@ impl GitIdentities {
     pub(super) fn list(&self, git: Option<&Git>, ws: &Workspace) -> GitProfilesView {
         let read = || {
             let rows = self.rows(git.map(|g| (g, ws)))?;
-            Ok::<_, StoreError>(self.acts()?.iter().map(|a| Self::view(a, &rows)).collect())
+            Ok::<_, StoreError>(self.acts()?.iter().map(|a| self.view(a, &rows)).collect())
         };
         let (profiles, problem) = match read() {
             Ok(profiles) => (profiles, None),
@@ -290,7 +311,7 @@ impl GitIdentities {
         look: Option<(&Git, &Workspace)>,
     ) -> Result<ProfileSaved, CommandError> {
         let rows = self.rows(look)?;
-        Ok(ProfileSaved { profile: Self::view(&self.act(id)?, &rows), pending })
+        Ok(ProfileSaved { profile: self.view(&self.act(id)?, &rows), pending })
     }
 
     /// No other profile has this label.
@@ -322,6 +343,7 @@ impl GitIdentities {
             machine: false,
             position: known.iter().map(|p| p.position.saturating_add(1)).max().unwrap_or(0),
             created_at: now(),
+            picture: monolith_core::ProfilePicture::Auto,
         };
         db.upsert_git_profile(&profile)?;
         self.make_folders(&profile.id);
@@ -347,6 +369,20 @@ impl GitIdentities {
         }
         if let Some(text) = &patch.author_email {
             profile.author_email = author_email(text)?;
+        }
+        if let Some(color) = &patch.color {
+            if !RING_COLORS.contains(&color.as_str()) {
+                return Err(invalid("colorInvalid", "not a colour of the profiles"));
+            }
+            color.clone_into(&mut profile.color);
+        }
+        if let Some(picture) = &patch.picture {
+            if let ProfilePicture::Host(host) = picture
+                && !before.hosts.iter().any(|h| h.id == *host)
+            {
+                return Err(CommandError::not_found(format!("no Git host {host}")));
+            }
+            profile.picture = picture.clone();
         }
         let look = git.map(|g| (g, &*view.ws));
         if profile == before.profile {
@@ -388,6 +424,24 @@ impl GitIdentities {
         let pending = self.reapply(git, &view.ws, (&act, &act), &waiting);
         self.changed(true, Touched::Keys(waiting.into_iter().map(|r| r.key).collect()));
         self.saved(id, pending, Some((git, &*view.ws)))
+    }
+
+    /// The pictures of the hosts' accounts that are not kept yet, read from the hosts (those a
+    /// host keeps none of are not asked again for a day).
+    pub(super) fn read_pictures(&self, git: &Git) -> Result<(), CommandError> {
+        let client = self.client(git)?;
+        let mut came = false;
+        for act in self.acts()? {
+            for host in act.hosts.iter().filter(|h| h.avatar.is_some()) {
+                if self.account_picture(None, host).is_none() {
+                    came |= self.account_picture(Some(&client), host).is_some();
+                }
+            }
+        }
+        if came {
+            self.changed(true, Touched::none());
+        }
+        Ok(())
     }
 
     pub(super) fn remove_plan(&self, id: &GitProfileId) -> Result<RemovePlan, CommandError> {
@@ -446,6 +500,20 @@ pub async fn git_profiles_list(
     blocking(move || {
         let git = rt.git.find(&rt).ok();
         Ok(rt.git_identities.list(git.as_deref(), &view.ws))
+    })
+    .await
+}
+
+/// Reads the pictures of the hosts' accounts this computer does not keep yet, one request each
+/// without a sign-in; the profiles are said to have changed when one came. Asked when Settings ›
+/// Git profiles opens and when a profile's picture choice opens, both the user's click.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_profile_pictures(rt: State<'_, Arc<Runtime>>) -> Result<(), CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || {
+        let git = rt.git.find(&rt).map_err(git_error)?;
+        rt.git_identities.read_pictures(&git)
     })
     .await
 }

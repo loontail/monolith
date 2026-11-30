@@ -31,6 +31,40 @@ pub struct GitProfile {
     pub machine: bool,
     pub position: u32,
     pub created_at: Timestamp,
+    /// Which picture stands for it; a profile kept before there was a choice has Auto.
+    #[serde(default)]
+    pub picture: ProfilePicture,
+}
+
+/// Which picture stands for a profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", tag = "kind", content = "host")]
+pub enum ProfilePicture {
+    /// The account's picture of the first host that has one, else the generated one.
+    #[default]
+    Auto,
+    /// The picture its e-mail makes in its colour.
+    Generated,
+    /// The account's picture of this host of the profile's; Auto once the host is gone.
+    Host(GitHostId),
+}
+
+impl ProfilePicture {
+    /// The host whose account's picture stands for the profile, of `hosts` (in their order) with
+    /// `has_picture`; `None`: the generated one.
+    pub fn host<'a>(&self, hosts: &'a [GitHost], has_picture: impl Fn(&GitHost) -> bool) -> Option<&'a GitHost> {
+        let first = || hosts.iter().find(|h| has_picture(h));
+        match self {
+            ProfilePicture::Auto => first(),
+            ProfilePicture::Generated => None,
+            ProfilePicture::Host(id) => match hosts.iter().find(|h| h.id == *id) {
+                // A host that has no picture now stands as the generated one meanwhile.
+                Some(host) => Some(host).filter(|h| has_picture(h)),
+                None => first(),
+            },
+        }
+    }
 }
 
 /// Whether and how a profile signs its commits.
@@ -102,8 +136,6 @@ pub enum ApiAccess {
     GitOnly,
     #[default]
     Unknown,
-    /// The host has no API Monolith knows.
-    None,
 }
 
 /// What the last look at a sign-in found.
@@ -117,7 +149,8 @@ pub enum HostState {
     Unreachable,
 }
 
-/// What kind of service a Git host is.
+/// What kind of service a Git host is: the integrations Monolith knows, each on its own site or
+/// on a server of one's own (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -125,13 +158,10 @@ pub enum HostKind {
     Github,
     Gitlab,
     Bitbucket,
-    /// Gitea and Forgejo.
-    Gitea,
-    AzureDevops,
-    /// Any other host, reached over SSH only.
-    Ssh,
-    /// Any other host, reached over HTTPS.
-    Https,
+}
+
+impl HostKind {
+    pub const ALL: [HostKind; 3] = [HostKind::Github, HostKind::Gitlab, HostKind::Bitbucket];
 }
 
 /// A host a profile signs in to.
@@ -142,9 +172,7 @@ pub struct GitHost {
     pub id: GitHostId,
     pub profile_id: GitProfileId,
     pub kind: HostKind,
-    /// What the server calls itself (`Forgejo`).
-    pub flavour: Option<String>,
-    /// `github.com`, `git.example.com:3000`, `dev.azure.com/org`.
+    /// `github.com`, `git.example.com:3000`.
     pub address: String,
     pub method: SignInMethod,
     /// It is the sign-in the user's other tools use (the default namespace or folder).
@@ -191,9 +219,9 @@ pub struct SshKeyRef {
 }
 
 impl GitHost {
-    /// What the host is called: the server's own word, else its kind's, else its address.
+    /// What the host is called.
     pub fn name(&self) -> String {
-        self.flavour.clone().unwrap_or_else(|| host_name(self.kind, &self.address))
+        host_name(self.kind).to_string()
     }
 
     /// The sign-in is the profile's own: no other tool uses it.
@@ -213,15 +241,11 @@ impl GitHost {
 }
 
 /// What a host of a kind is called.
-pub fn host_name(kind: HostKind, address: &str) -> String {
+pub fn host_name(kind: HostKind) -> &'static str {
     match kind {
-        HostKind::Github => "GitHub".to_string(),
-        HostKind::Gitlab => "GitLab".to_string(),
-        HostKind::Bitbucket => "Bitbucket".to_string(),
-        HostKind::Gitea => "Gitea".to_string(),
-        HostKind::AzureDevops => "Azure DevOps".to_string(),
-        HostKind::Ssh => "SSH".to_string(),
-        HostKind::Https => address.to_string(),
+        HostKind::Github => "GitHub",
+        HostKind::Gitlab => "GitLab",
+        HostKind::Bitbucket => "Bitbucket",
     }
 }
 
@@ -236,8 +260,6 @@ pub struct HostUser {
     /// The address the host gives for the account, when it says one.
     pub email: Option<String>,
     pub api: ApiAccess,
-    /// What the server calls itself (`Forgejo`), when it is not its kind's word.
-    pub flavour: Option<String>,
     /// The address of the account's picture, when the host gave one of its own.
     #[serde(default)]
     pub avatar: Option<String>,
@@ -254,8 +276,7 @@ pub const MAX_GIT_HOSTS: usize = 20;
 /// A host's address as Monolith keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostAddress {
-    /// `github.com`, `git.example.com:3000`, `dev.azure.com/org`: lower case, without a scheme,
-    /// a user or a path (but Azure's organization).
+    /// `github.com`, `git.example.com:3000`: lower case, without a scheme, a user or a path.
     pub address: String,
     /// The user an SSH address named (`git` of `git@host`).
     pub ssh_user: Option<String>,
@@ -299,9 +320,9 @@ fn plain_host(host: &str) -> bool {
         && port.is_none_or(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
 }
 
-/// Takes what somebody typed for a host of a kind: `https://` and paths are cut off, the host is
-/// lower case, a port stays, a user only for SSH.
-pub fn host_address(kind: HostKind, input: &str) -> Result<HostAddress, AddressError> {
+/// Takes what somebody typed for a host: `https://` and paths are cut off, the host is lower
+/// case, a port stays, a user only for SSH.
+pub fn host_address(input: &str) -> Result<HostAddress, AddressError> {
     let text = input.trim();
     if text.is_empty()
         || text.len() > 300
@@ -318,7 +339,7 @@ pub fn host_address(kind: HostKind, input: &str) -> Result<HostAddress, AddressE
         Some(("https", rest)) => (&text[text.len() - rest.len()..], false),
         Some(("ssh", rest)) => (&text[text.len() - rest.len()..], true),
         Some(_) => return Err(AddressError::Invalid),
-        None => (text, kind == HostKind::Ssh),
+        None => (text, false),
     };
     // `git@host:owner/repo`: what follows the colon is a path when it is no port.
     let scp = rest.split_once(':').filter(|(before, after)| {
@@ -327,10 +348,10 @@ pub fn host_address(kind: HostKind, input: &str) -> Result<HostAddress, AddressE
             && !before.contains('/')
             && after.split('/').next().is_none_or(|p| p.parse::<u16>().is_err())
     });
-    let (authority, path) = match (scp, rest.find('/')) {
-        (Some(parts), _) => parts,
-        (None, Some(at)) => (&rest[..at], &rest[at + 1..]),
-        (None, None) => (rest, ""),
+    let authority = match (scp, rest.find('/')) {
+        (Some((authority, _)), _) => authority,
+        (None, Some(at)) => &rest[..at],
+        (None, None) => rest,
     };
     let (user, host) = match authority.rsplit_once('@') {
         Some((user, host)) => (Some(user), host),
@@ -346,7 +367,7 @@ pub fn host_address(kind: HostKind, input: &str) -> Result<HostAddress, AddressE
     if crate::net::banned_host(&host) {
         return Err(AddressError::Banned);
     }
-    if kind == HostKind::Ssh || ssh && user.is_some() {
+    if ssh && user.is_some() {
         let (name, port) = match host.rsplit_once(':') {
             Some((name, port)) => (name.to_string(), port.parse::<u16>().ok().filter(|p| *p != 22)),
             None => (host.clone(), None),
@@ -355,61 +376,32 @@ pub fn host_address(kind: HostKind, input: &str) -> Result<HostAddress, AddressE
         return Ok(HostAddress { address: name, ssh_user: Some(user), ssh_port: port });
     }
     let host = host.strip_suffix(":443").unwrap_or(&host).to_string();
-    if kind != HostKind::AzureDevops {
-        return Ok(HostAddress { address: host, ssh_user: None, ssh_port: None });
-    }
-    // Azure DevOps: the organization is part of the address.
-    let org = match host.strip_suffix(".visualstudio.com") {
-        Some(org) => Some(org.to_string()),
-        None if host == "dev.azure.com" => path.split('/').find(|p| !p.is_empty()).map(str::to_string),
-        None => None,
-    };
-    let plain_org =
-        |o: &String| o.len() <= 100 && o.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
-    match org.filter(plain_org) {
-        Some(org) => Ok(HostAddress {
-            address: format!("dev.azure.com/{}", org.to_ascii_lowercase()),
-            ssh_user: None,
-            ssh_port: None,
-        }),
-        None => Err(AddressError::Invalid),
-    }
+    Ok(HostAddress { address: host, ssh_user: None, ssh_port: None })
 }
 
-/// Where the host makes an access token with what Monolith needs; `None` for a kind without
-/// one.
-pub fn token_page(kind: HostKind, address: &str) -> Option<String> {
-    let (host, org) = address.split_once('/').map_or((address, None), |(h, o)| (h, Some(o)));
+/// Where the host makes an access token with what Monolith needs.
+pub fn token_page(kind: HostKind, host: &str) -> String {
     match kind {
-        HostKind::Github => {
-            Some(format!("https://{host}/settings/tokens/new?scopes=repo,workflow&description=Monolith"))
-        }
-        HostKind::Gitlab => Some(format!(
+        HostKind::Github => format!("https://{host}/settings/tokens/new?scopes=repo,workflow&description=Monolith"),
+        HostKind::Gitlab => format!(
             "https://{host}/-/user_settings/personal_access_tokens?name=Monolith&scopes=read_api,read_user,read_repository,write_repository"
-        )),
+        ),
         HostKind::Bitbucket if host == "bitbucket.org" => {
-            Some("https://id.atlassian.com/manage-profile/security/api-tokens".to_string())
+            "https://id.atlassian.com/manage-profile/security/api-tokens".to_string()
         }
-        HostKind::Bitbucket => Some(format!("https://{host}/plugins/servlet/access-tokens/manage")),
-        HostKind::Gitea => Some(format!("https://{host}/user/settings/applications")),
-        HostKind::AzureDevops => org.map(|org| format!("https://dev.azure.com/{org}/_usersSettings/tokens")),
-        HostKind::Ssh | HostKind::Https => None,
+        HostKind::Bitbucket => format!("https://{host}/plugins/servlet/access-tokens/manage"),
     }
 }
 
-/// Where the host takes a public SSH key; `None` where Monolith knows no such page.
-pub fn keys_page(kind: HostKind, address: &str) -> Option<String> {
-    let (host, org) = address.split_once('/').map_or((address, None), |(h, o)| (h, Some(o)));
+/// Where the host takes a public SSH key.
+pub fn keys_page(kind: HostKind, host: &str) -> String {
     match kind {
-        HostKind::Github => Some(format!("https://{host}/settings/ssh/new")),
-        HostKind::Gitlab => Some(format!("https://{host}/-/user_settings/ssh_keys")),
+        HostKind::Github => format!("https://{host}/settings/ssh/new"),
+        HostKind::Gitlab => format!("https://{host}/-/user_settings/ssh_keys"),
         HostKind::Bitbucket if host == "bitbucket.org" => {
-            Some("https://bitbucket.org/account/settings/ssh-keys/".to_string())
+            "https://bitbucket.org/account/settings/ssh-keys/".to_string()
         }
-        HostKind::Bitbucket => Some(format!("https://{host}/plugins/servlet/ssh/account/keys")),
-        HostKind::Gitea => Some(format!("https://{host}/user/settings/keys")),
-        HostKind::AzureDevops => org.map(|org| format!("https://dev.azure.com/{org}/_usersSettings/keys")),
-        HostKind::Ssh | HostKind::Https => None,
+        HostKind::Bitbucket => format!("https://{host}/plugins/servlet/ssh/account/keys"),
     }
 }
 
@@ -737,7 +729,6 @@ mod tests {
             id: GitHostId::new("h1"),
             profile_id: GitProfileId::new("p1"),
             kind,
-            flavour: None,
             address: address.into(),
             method: SignInMethod::CredentialManager,
             machine_sign_in: false,
@@ -759,52 +750,57 @@ mod tests {
     fn hosts_know_their_name_and_their_addresses() {
         assert_eq!(host(HostKind::Github, "github.com").no_reply(), ["42+sam@users.noreply.github.com"]);
         assert_eq!(host(HostKind::Gitlab, "git.example.com:8443").no_reply(), ["42-sam@users.noreply.git.example.com"]);
-        assert!(host(HostKind::Gitea, "codeberg.org").no_reply().is_empty());
-        let mut h = host(HostKind::Gitea, "codeberg.org");
-        assert_eq!(h.name(), "Gitea");
-        h.flavour = Some("Forgejo".into());
-        assert_eq!(h.name(), "Forgejo");
-        assert_eq!(host(HostKind::Https, "git.example.com").name(), "git.example.com");
+        assert!(host(HostKind::Bitbucket, "bitbucket.org").no_reply().is_empty());
+        let mut h = host(HostKind::Bitbucket, "git.example.com");
+        assert_eq!(h.name(), "Bitbucket");
+        assert_eq!(host(HostKind::Gitlab, "gitlab.example.com").name(), "GitLab");
         assert!(h.own_sign_in());
         h.machine_sign_in = true;
         assert!(!h.own_sign_in());
-        let mut ssh = host(HostKind::Ssh, "git.example.com");
+        let mut ssh = host(HostKind::Github, "github.com");
         ssh.method = SignInMethod::SshKey;
         assert!(!ssh.own_sign_in(), "the key is the user's");
     }
 
     #[test]
+    fn a_stored_kind_is_one_of_three() -> Result<(), serde_json::Error> {
+        for kind in HostKind::ALL {
+            let word = serde_json::to_value(kind)?;
+            assert_eq!(serde_json::from_value::<HostKind>(word)?, kind);
+        }
+        for gone in ["gitea", "azureDevops", "ssh", "https"] {
+            assert!(serde_json::from_value::<HostKind>(serde_json::json!(gone)).is_err(), "{gone}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn addresses_are_taken_as_hosts() {
-        let ok = |kind, input: &str| host_address(kind, input).map(|a| (a.address, a.ssh_user, a.ssh_port));
+        let ok = |input: &str| host_address(input).map(|a| (a.address, a.ssh_user, a.ssh_port));
         let plain = |a: &str| Ok((a.to_string(), None, None));
         let ssh = |a: &str, u: &str, p: Option<u16>| Ok((a.to_string(), Some(u.to_string()), p));
-        assert_eq!(ok(HostKind::Github, "github.com"), plain("github.com"));
-        assert_eq!(ok(HostKind::Github, " https://GitHub.com/o/r.git "), plain("github.com"));
-        assert_eq!(ok(HostKind::Gitea, "https://Git.Example.com:3000/x"), plain("git.example.com:3000"));
-        assert_eq!(ok(HostKind::Gitlab, "https://gitlab.com:443"), plain("gitlab.com"));
-        assert_eq!(ok(HostKind::Github, "https://sam@github.com/o"), plain("github.com"), "a user is no part of it");
-        assert_eq!(ok(HostKind::AzureDevops, "https://dev.azure.com/Acme/p/_git/r"), plain("dev.azure.com/acme"));
-        assert_eq!(ok(HostKind::AzureDevops, "acme.visualstudio.com"), plain("dev.azure.com/acme"));
-        assert_eq!(ok(HostKind::Ssh, "git@Git.Example.com"), ssh("git.example.com", "git", None));
-        assert_eq!(ok(HostKind::Ssh, "ssh://me@host.example:2222/o/r"), ssh("host.example", "me", Some(2222)));
-        assert_eq!(ok(HostKind::Ssh, "host.example:22"), ssh("host.example", "git", None));
-        assert_eq!(ok(HostKind::Ssh, "git@host.example:o/r.git"), ssh("host.example", "git", None));
-        for (kind, bad, why) in [
-            (HostKind::Github, "http://github.com", AddressError::HttpsOnly),
-            (HostKind::Github, "", AddressError::Invalid),
-            (HostKind::Github, "-oProxyCommand=x", AddressError::Invalid),
-            (HostKind::Github, "git hub.com", AddressError::Invalid),
-            (HostKind::Github, "git\u{202e}hub.com", AddressError::Invalid),
-            (HostKind::Github, "ftp://github.com", AddressError::Invalid),
-            (HostKind::Github, "https://u:p@github.com", AddressError::Invalid),
-            (HostKind::Github, "github.com:99999", AddressError::Invalid),
-            (HostKind::Github, "https://api.anthropic.com", AddressError::Banned),
-            (HostKind::Gitea, "chatgpt.com:3000", AddressError::Banned),
-            (HostKind::AzureDevops, "dev.azure.com", AddressError::Invalid),
-            (HostKind::Ssh, "-x@host", AddressError::Invalid),
-            (HostKind::Ssh, "x@-host", AddressError::Invalid),
+        assert_eq!(ok("github.com"), plain("github.com"));
+        assert_eq!(ok(" https://GitHub.com/o/r.git "), plain("github.com"));
+        assert_eq!(ok("https://Git.Example.com:3000/x"), plain("git.example.com:3000"));
+        assert_eq!(ok("https://gitlab.com:443"), plain("gitlab.com"));
+        assert_eq!(ok("https://sam@github.com/o"), plain("github.com"), "a user is no part of it");
+        assert_eq!(ok("ssh://me@host.example:2222/o/r"), ssh("host.example", "me", Some(2222)));
+        assert_eq!(ok("ssh://git@host.example:22"), ssh("host.example", "git", None));
+        for (bad, why) in [
+            ("http://github.com", AddressError::HttpsOnly),
+            ("", AddressError::Invalid),
+            ("-oProxyCommand=x", AddressError::Invalid),
+            ("git hub.com", AddressError::Invalid),
+            ("git\u{202e}hub.com", AddressError::Invalid),
+            ("ftp://github.com", AddressError::Invalid),
+            ("https://u:p@github.com", AddressError::Invalid),
+            ("github.com:99999", AddressError::Invalid),
+            ("https://api.anthropic.com", AddressError::Banned),
+            ("chatgpt.com:3000", AddressError::Banned),
+            ("ssh://-x@host", AddressError::Invalid),
+            ("ssh://x@-host", AddressError::Invalid),
         ] {
-            assert_eq!(host_address(kind, bad).err(), Some(why), "{bad:?}");
+            assert_eq!(host_address(bad).err(), Some(why), "{bad:?}");
         }
         assert_eq!(AddressError::Banned.code(), "bannedHost");
     }
@@ -812,20 +808,49 @@ mod tests {
     #[test]
     fn pages_of_a_host_are_on_that_host() {
         assert_eq!(
-            token_page(HostKind::Github, "code.example.com").as_deref(),
-            Some("https://code.example.com/settings/tokens/new?scopes=repo,workflow&description=Monolith")
+            token_page(HostKind::Github, "code.example.com"),
+            "https://code.example.com/settings/tokens/new?scopes=repo,workflow&description=Monolith"
         );
         assert_eq!(
-            token_page(HostKind::AzureDevops, "dev.azure.com/acme").as_deref(),
-            Some("https://dev.azure.com/acme/_usersSettings/tokens")
+            token_page(HostKind::Bitbucket, "bitbucket.org"),
+            "https://id.atlassian.com/manage-profile/security/api-tokens"
         );
-        assert!(token_page(HostKind::Ssh, "x").is_none() && keys_page(HostKind::Https, "x").is_none());
         assert_eq!(
-            keys_page(HostKind::Gitea, "codeberg.org").as_deref(),
-            Some("https://codeberg.org/user/settings/keys")
+            keys_page(HostKind::Gitlab, "git.example.com:8443"),
+            "https://git.example.com:8443/-/user_settings/ssh_keys"
+        );
+        assert_eq!(
+            keys_page(HostKind::Bitbucket, "git.example.com"),
+            "https://git.example.com/plugins/servlet/ssh/account/keys"
         );
         assert_eq!(clean_name(" sam\u{202e}\n "), "sam");
         assert_eq!(clean_name(&"x".repeat(150)).len(), 100);
+    }
+    #[test]
+    fn a_profiles_picture_is_its_choice_or_the_first_host_with_one() -> Result<(), serde_json::Error> {
+        let (mut a, mut b, mut c) = (
+            host(HostKind::Github, "github.com"),
+            host(HostKind::Gitlab, "gitlab.com"),
+            host(HostKind::Bitbucket, "x"),
+        );
+        (a.id, b.id, c.id) = (GitHostId::new("a"), GitHostId::new("b"), GitHostId::new("c"));
+        let hosts = [a, b, c];
+        let pictured = |h: &GitHost| h.id.as_str() != "a";
+        let of = |choice: ProfilePicture| choice.host(&hosts, pictured).map(|h| h.id.as_str().to_string());
+        assert_eq!(of(ProfilePicture::Auto).as_deref(), Some("b"));
+        assert_eq!(of(ProfilePicture::Generated), None);
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("c"))).as_deref(), Some("c"));
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("a"))), None, "no picture now: the generated one");
+        assert_eq!(of(ProfilePicture::Host(GitHostId::new("gone"))).as_deref(), Some("b"), "gone: Auto");
+        // Kept as words; a profile kept before the choice reads as Auto.
+        let chosen = ProfilePicture::Host(GitHostId::new("c"));
+        assert_eq!(serde_json::to_value(&chosen)?, serde_json::json!({ "kind": "host", "host": "c" }));
+        assert_eq!(serde_json::to_value(ProfilePicture::Auto)?, serde_json::json!({ "kind": "auto" }));
+        let old = serde_json::json!({ "id": "p", "label": "Work", "color": "#8457c9", "authorName": "Sam",
+            "authorEmail": "sam@example.com", "signing": { "on": false, "key": null }, "machine": false,
+            "position": 0, "createdAt": 1 });
+        assert_eq!(serde_json::from_value::<GitProfile>(old)?.picture, ProfilePicture::Auto);
+        Ok(())
     }
 
     #[test]

@@ -40,6 +40,7 @@ fn add(f: &Fixture, id: &str, email: &str, machine: bool) -> GitProfileId {
         machine,
         position,
         created_at: Timestamp(1),
+        picture: monolith_core::ProfilePicture::Auto,
     };
     db.upsert_git_profile(&profile).unwrap();
     profile.id
@@ -50,7 +51,6 @@ fn host(id: &GitProfileId, kind: HostKind, address: &str, method: SignInMethod) 
         id: GitHostId::new(format!("{id}-{address}")),
         profile_id: id.clone(),
         kind,
-        flavour: None,
         address: address.into(),
         method,
         machine_sign_in: false,
@@ -802,11 +802,16 @@ fn a_missing_sign_in_is_said_until_one_works() {
     assert_eq!(host.state, HostState::Connected);
     f.ids().note_success(&git, &c(), None);
     assert_eq!((f.who(&id).sign_in, state()), (None, HostState::Connected));
-    // A host no profile has.
-    f.git(&f.repo, &["remote", "set-url", "origin", "https://git.example.com:3000/o/r.git"]);
+    // A host no profile has, of an integration by its name.
+    f.git(&f.repo, &["remote", "set-url", "origin", "https://gitlab.example.com:8443/o/r.git"]);
     f.ids().note_failure(&git, &c(), None, FailureCode::AuthDenied);
     let need = f.who(&id).sign_in.unwrap();
-    assert_eq!((need.address.as_str(), need.kind), ("git.example.com:3000", HostKind::Https));
+    assert_eq!((need.address.as_str(), need.kind), ("gitlab.example.com:8443", HostKind::Gitlab));
+    f.ids().note_success(&git, &c(), None);
+    // A host of no integration has nothing to sign in to.
+    f.git(&f.repo, &["remote", "set-url", "origin", "https://git.example.com:3000/o/r.git"]);
+    f.ids().note_failure(&git, &c(), None, FailureCode::AuthDenied);
+    assert_eq!(f.who(&id).sign_in, None);
 }
 
 #[test]

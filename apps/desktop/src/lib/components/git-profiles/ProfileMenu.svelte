@@ -33,7 +33,13 @@
       onselect={() => onpick(row.value)}
     >
       {#snippet leading()}
-        <GitProfileMark letters={row.letters} color={row.color} email={row.email} size={24} />
+        <GitProfileMark
+          letters={row.letters}
+          color={row.color}
+          email={row.email}
+          photo={row.photo}
+          size={24}
+        />
       {/snippet}
       {row.label}
     </Menu.Pick>

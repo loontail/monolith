@@ -96,8 +96,10 @@
       case 'redo':
       case 'fetch':
       case 'pull':
-      case 'publish':
         return repo.runs(tool);
+      // Publish is a dialog first: Create and add runs from it.
+      case 'publish':
+        return repo.runs('remoteCreate');
       case 'push':
         return repo.runs('push', 'forcePush');
       case 'branch':

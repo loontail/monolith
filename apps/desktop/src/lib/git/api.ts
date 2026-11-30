@@ -72,7 +72,6 @@ export type GitApi = Pick<
   | 'gitConflict'
   | 'gitLocate'
   | 'gitPrs'
-  | 'gitPublishOptions'
   | 'gitRemoteHosts'
   | 'gitRemoteRepos'
   | 'gitRemoteSearch'
@@ -202,9 +201,6 @@ export type {
   PrLabel,
   PrState,
   PromptKind,
-  PublishHost,
-  PublishOptions,
-  PublishTo,
   PushInfo,
   RemoteRef,
   RepoChange,

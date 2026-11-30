@@ -35,9 +35,8 @@ use std::time::{Duration, Instant};
 use monolith_adapter_claude::adapter::ClaudeAdapter;
 use monolith_core::git_profile::{TOOL_ENV_UNSET, host_name};
 use monolith_core::{
-    AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState,
-    IdentityDrift, IdentitySource, Paths, RemoteProtocol, RepoIdentity, RepoRemote, SignInNeed, ToolEnv, ToolEnvChange,
-    Written,
+    AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostState, IdentityDrift,
+    IdentitySource, Paths, RemoteProtocol, RepoIdentity, RepoRemote, SignInNeed, ToolEnv, ToolEnvChange, Written,
 };
 use monolith_git::identity::{Run, branch_of, push_host};
 use monolith_git::remote_url::{self, RemoteUrl};
@@ -540,6 +539,7 @@ impl GitIdentities {
 
     /// Where a push of the branch goes, after every rule that moves it. `None`: there is no
     /// remote.
+    #[cfg(test)]
     pub fn push_plan(&self, git: &Git, c: &Checkout, branch: Option<&str>) -> Option<PushPlan> {
         let name = remote_url::push_remote(&c.config, branch)?;
         self.push_plan_to(git, c, &name)
@@ -581,11 +581,10 @@ impl GitIdentities {
         let need = match host {
             Some(h) => SignInNeed { host_name: h.name(), address: h.address.clone(), kind: h.kind },
             None => {
+                // A host of no integration has nothing to sign in to.
+                let Some(kind) = remote_url::kind_of_host(&remote.name) else { return };
                 let port = remote.port.map(|p| format!(":{p}")).unwrap_or_default();
-                let address = format!("{}{port}", remote.name);
-                let unknown = if remote.protocol == RemoteProtocol::Ssh { HostKind::Ssh } else { HostKind::Https };
-                let kind = remote_url::kind_of_host(&remote.name).unwrap_or(unknown);
-                SignInNeed { host_name: host_name(kind, &address), address, kind }
+                SignInNeed { host_name: host_name(kind).to_string(), address: format!("{}{port}", remote.name), kind }
             }
         };
         lock(&self.needs).insert(path_key(&c.roots.common_dir), need);

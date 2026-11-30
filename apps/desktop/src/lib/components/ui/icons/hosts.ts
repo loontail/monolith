@@ -1,6 +1,6 @@
 // The marks of the Git hosts an integration names (GitHub, GitLab, Bitbucket), one path each on a
-// 24 px square, drawn in `currentColor`: the shapes of Simple Icons (CC0 1.0). A host of another
-// kind gets a plain sign (`HostLogo`). No AI vendor's mark is ever here.
+// 24 px square, drawn in `currentColor`: the shapes of Simple Icons (CC0 1.0). No AI vendor's mark
+// is ever here.
 
 export type HostMark = 'github' | 'gitlab' | 'bitbucket';
 
@@ -12,8 +12,3 @@ export const HOST_MARKS: Readonly<Record<HostMark, string>> = {
   bitbucket:
     'M.778 1.213a.768.768 0 00-.768.892l3.263 19.81c.084.5.515.868 1.022.873H19.95a.772.772 0 00.77-.646l3.27-20.03a.768.768 0 00-.768-.891zM14.52 15.53H9.522L8.17 8.466h7.561z',
 };
-
-/** The mark of a host of `kind`; none for a host of another kind. */
-export function hostMark(kind: string): HostMark | null {
-  return kind === 'github' || kind === 'gitlab' || kind === 'bitbucket' ? kind : null;
-}

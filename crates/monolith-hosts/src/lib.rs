@@ -21,4 +21,4 @@ pub mod repos;
 pub mod user;
 
 pub use client::{Answer, Auth, Client, HostError};
-pub use user::{api_base, current_user, gitea_no_reply};
+pub use user::{api_base, current_user};
