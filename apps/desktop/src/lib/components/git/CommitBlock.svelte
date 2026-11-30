@@ -1,13 +1,15 @@
 <script lang="ts">
-  // The commit at the foot of a pane: its message, who it is made as,
-  // Amend and Commit. The draft is the checkout's, so the panel and the Git tab
-  // have the same.
-  import { Button, CardList, Checkbox, Textarea } from '$lib/components/ui';
+  // The commit at the foot of a pane: its message, who it is made as, and the commit button. Its
+  // menu chooses what the button does, Commit or Commit and push (kept for the checkout), and
+  // switches Skip hooks and Amend for the next commit; only the button or Ctrl+Enter runs it. The
+  // draft is the checkout's, so the panel and the Git tab have the same.
+  import { Button, CardList, Menu, SplitButton, Textarea } from '$lib/components/ui';
+  import { ArrowUpFromLine, GitCommitHorizontal, PenLine, ShieldOff } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
-  import { continueWhy } from '$lib/git/words';
+  import { continueWhy, doneText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
   import { keepsClear } from '../shell/notices';
@@ -19,20 +21,56 @@
   let foot = $state<HTMLElement | null>(null);
   /** The card: the profile menu's right edge stands on its own. */
   let card = $derived(foot?.closest<HTMLElement>('[data-card]') ?? null);
-  let busy = $derived(repo.runs('commit') !== null);
   let given = $derived(repo.given);
   /** Git has no identity here: nobody to commit as until a profile is picked. */
   let nobody = $derived(gitProfiles.identityOf(repo)?.source === 'none');
   let pickFailed = $derived(gitProfiles.pickFailed.get(repo.id) ?? null);
-  let why = $derived.by(() => {
-    const op = repo.detail?.op;
-    if (op && given !== null) return continueWhy(op);
-    if (repo.groups.conflicts.length > 0) return t('git.commit.conflicts');
-    return nobody ? t('gitProfiles.picker.choose') : undefined;
+  /** Why the button cannot commit, said on it in its label's place. */
+  let off = $derived.by((): string | undefined => {
+    const { detail, groups } = repo;
+    const op = detail?.op;
+    if (op && given !== null) return continueWhy(op) ?? t('git.commit.nothing');
+    if (groups.conflicts.length > 0) return t('git.commit.conflicts');
+    if (nobody) return t('gitProfiles.picker.choose');
+    if (!detail) return t('git.commit.nothing');
+    if (groups.staged.length === 0 && !repo.amend && op?.kind !== 'merge')
+      return groups.changes.length > 0 ? t('git.commit.stage') : t('git.commit.nothing');
+    if (repo.draft.trim() === '') return t('git.commit.write');
+    return repo.canCommit ? undefined : t('git.commit.nothing');
   });
 
+  let remotes = $derived((repo.detail?.remotes.length ?? 0) > 0);
+  let pushTo = $derived(repo.detail?.push?.name ?? null);
+  let commitRun = $derived(repo.runs('commit'));
+  let pushRun = $derived(repo.sending === 'push' ? repo.runs('push', 'forcePush', 'publish') : null);
+  let busy = $derived(repo.sending !== null || commitRun !== null);
+  let done = $derived(repo.sent !== null && !busy);
+  let label = $derived.by(() => {
+    const run = pushRun ?? commitRun;
+    if (run) return t('git.commit.running', { what: runText(run.op, repo) });
+    if (repo.sending === 'push') return t('git.commit.pushing');
+    if (repo.sending === 'commit') return t('git.commit.running', { what: t('git.run.commit') });
+    if (repo.sent) return doneText(repo.sent.op, repo.sent.before);
+    if (!repo.pushes) return repo.amend ? t('git.commit.amend') : t('git.commit.label');
+    if (remotes) return repo.amend ? t('git.commit.amendPush') : t('git.commit.commitPush');
+    return repo.amend ? t('git.commit.amendPublish') : t('git.commit.commitPublish');
+  });
+  let into = $derived(t('git.commit.into', { branch: repo.head?.label ?? '' }));
+  let then = $derived(
+    !remotes
+      ? t('git.commit.thenPublish')
+      : pushTo
+        ? t('git.commit.thenPush', { to: pushTo })
+        : t('git.commit.thenPushAny'),
+  );
+  /** What is on for the next commit: the chevron's dot, and its name. */
+  let marks = $derived([
+    ...(repo.skipHooks ? [t('git.commit.skipHooks')] : []),
+    ...(repo.amend ? [t('git.commit.amendLast')] : []),
+  ]);
+
   function commit() {
-    if (repo.canCommit && !nobody && !repo.busy('index')) void repo.commit();
+    if (off === undefined) void repo.send();
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -95,11 +133,6 @@
   </label>
   <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
     <span class="flex min-w-0 flex-1"><IdentityPicker {repo} anchor={card} /></span>
-    {#if repo.canAmend}
-      <Checkbox size="sm" checked={repo.amend} onchange={(on) => (repo.amend = on)}>
-        {t('git.commit.amend')}
-      </Checkbox>
-    {/if}
   </div>
 </CardList>
 {#if pickFailed}
@@ -113,16 +146,69 @@
 {#if repo.amend && repo.detail?.pushedHead}
   <p class="text-label text-attention" role="status">{t('git.commit.pushed')}</p>
 {/if}
-<Button
-  variant="primary"
-  full
+<SplitButton
+  icon={repo.skipHooks ? ShieldOff : repo.pushes ? ArrowUpFromLine : GitCommitHorizontal}
+  {label}
+  note={repo.skipHooks && !busy && !done ? t('git.commit.noHooks') : undefined}
+  off={busy || done ? undefined : off}
+  offIcon={!busy && !done && off === t('git.commit.write') ? PenLine : undefined}
   {busy}
-  {why}
-  disabled={!repo.canCommit || nobody || repo.busy('index')}
+  {done}
+  tip={{
+    text: repo.pushes ? then : into,
+    note: repo.skipHooks ? t('git.commit.skipHooksTip') : undefined,
+  }}
+  keys={['Ctrl', 'Enter']}
+  more={marks.length > 0 ? t('git.commit.optionsOn', { on: marks.join(', ') }) : t('git.commit.options')}
+  marked={marks.length > 0}
+  aria-keyshortcuts="Control+Enter"
   onclick={commit}
   data-measure="git-commit"
   data-git-commit
   {@attach keepsClear}
 >
-  {repo.amend ? t('git.commit.amend') : t('git.commit.label')}
-</Button>
+  {#snippet menu()}
+    <Menu.Content side="top" align="end" width={324} label={t('git.commit.options')}>
+      <Menu.Label>
+        <span class="flex items-center justify-between gap-2">
+          <span>{t('git.commit.button')}</span><span aria-hidden="true">Ctrl Enter</span>
+        </span>
+      </Menu.Label>
+      <Menu.Picks
+        value={repo.pushes ? 'push' : 'commit'}
+        onchange={(value) => (repo.pushes = value === 'push')}
+      >
+        <Menu.Pick value="commit" icon={GitCommitHorizontal} detail={into}>{t('git.commit.label')}</Menu.Pick>
+        <Menu.Pick value="push" icon={ArrowUpFromLine} detail={then}>
+          {remotes ? t('git.commit.commitPush') : t('git.commit.commitPublish')}
+        </Menu.Pick>
+      </Menu.Picks>
+      <Menu.Divider />
+      <Menu.Label>{t('git.commit.once')}</Menu.Label>
+      <Menu.Toggle
+        look="switch"
+        stay
+        icon={ShieldOff}
+        iconAttention
+        detail={t('git.commit.skipHooksAbout')}
+        tip={t('git.commit.skipHooksTip')}
+        checked={repo.skipHooks}
+        onchange={(on) => (repo.skipHooks = on)}
+      >
+        {t('git.commit.skipHooks')}
+      </Menu.Toggle>
+      {#if repo.canAmend}
+        <Menu.Toggle
+          look="switch"
+          stay
+          icon={PenLine}
+          detail={t('git.commit.replaces', { commit: repo.head?.oid?.slice(0, 7) ?? '' })}
+          checked={repo.amend}
+          onchange={(on) => (repo.amend = on)}
+        >
+          {t('git.commit.amendLast')}
+        </Menu.Toggle>
+      {/if}
+    </Menu.Content>
+  {/snippet}
+</SplitButton>

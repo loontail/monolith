@@ -1,5 +1,6 @@
 // The uncommitted changes of a checkout: the groups, the row's
-// button and the keys, what the centre shows, the message, Amend and Commit; and a commit's files.
+// button and the keys, what the centre shows, the message and the commit button with its menu; and a
+// commit's files.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +58,9 @@ async function pane(where: 'panel' | 'tab', over: Partial<RepoDetail> = {}): Pro
   repo.take(detail(over));
   repo.draft = '';
   repo.amend = false;
+  repo.skipHooks = false;
+  repo.pushes = false;
+  repo.sent = null;
   show(WorkingPane, { projectId, repo, where });
   await settle();
   return repo;
@@ -264,8 +268,24 @@ describe('the lists of a pane (2.1)', () => {
     await pane('panel', { files: [] });
     expect($('[data-git-pane="panel"]').textContent).toContain('No changes');
     expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+    expect(commitText()).toBe('Nothing to commit');
   });
 });
+
+const commitText = () => $('[data-git-commit]').textContent?.trim();
+const more = () => $('[data-split-more]') as HTMLButtonElement;
+/** A row of the commit button's menu, by its words. */
+const menuRow = (words: string) => {
+  const row = all('[data-overlay="menu"] [role^="menuitem"]').find((r) => r.textContent?.includes(words));
+  if (!row) throw new Error(`no row ${words}`);
+  return row;
+};
+const ORIGIN = {
+  remotes: [
+    { name: 'origin', address: 'x', pushAddress: null, host: null, kind: null, hostId: null, web: null },
+  ],
+  push: { remote: 'origin', branch: 'main', name: 'origin/main', ahead: 1, rewritten: false, new: false },
+} as Partial<RepoDetail>;
 
 describe('the commit (2.1)', () => {
   it('commits the staged files with Ctrl+Enter in the message, and the box empties', async () => {
@@ -282,13 +302,88 @@ describe('the commit (2.1)', () => {
 
   it('takes HEAD’s message into an empty box for Amend, and gives the draft back without it', async () => {
     const repo = await pane('panel');
-    await click($('[data-git-pane="panel"] [role="checkbox"]'));
+    await click(more());
+    expect(menuRow('Amend last commit').textContent).toContain('Replaces aaaaaaa');
+    await click(menuRow('Amend last commit'));
     expect(repo.amend).toBe(true);
     expect(($('textarea[data-git-message]') as HTMLTextAreaElement).value).toBe('Clamp terminal resize');
-    expect($('[data-git-commit]').textContent?.trim()).toBe('Amend');
-    await click($('[data-git-pane="panel"] [role="checkbox"]'));
+    expect(commitText()).toBe('Amend');
+    expect(more().getAttribute('aria-label')).toBe('Commit options, on: Amend last commit');
+    await click(menuRow('Amend last commit'));
     expect(repo.draft).toBe('');
-    expect($('[data-git-commit]').textContent?.trim()).toBe('Commit');
+    expect(commitText()).toBe('Write a message to commit');
+    expect(ops).toEqual([]);
+  });
+
+  it('says on the button what is missing, and its chevron stays on', async () => {
+    await pane('panel');
+    expect(commitText()).toBe('Write a message to commit');
+    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+    expect(more().disabled).toBe(false);
+    await cleanup();
+    (await pane('panel', { files: FILES.filter((f) => f.group !== 'staged') })).draft = 'Update the README';
+    await settle();
+    expect(commitText()).toBe('Stage changes to commit');
+  });
+
+  it('only chooses in its menu what the button does: nothing runs, and the button says it', async () => {
+    const repo = await pane('panel', ORIGIN);
+    await click(more());
+    expect(menuRow('Commit and push').textContent).toContain('Then push to origin/main');
+    await click(menuRow('Commit and push'));
+    expect(ops).toEqual([]);
+    expect(repo.pushes).toBe(true);
+    expect(commitText()).toBe('Write a message to commit');
+    repo.draft = 'Update the README';
+    await settle();
+    expect(commitText()).toBe('Commit and push');
+  });
+
+  it('commits, then pushes, when the button pushes; and says so for a moment', async () => {
+    const repo = await pane('panel', ORIGIN);
+    repo.pushes = true;
+    repo.draft = 'Update the README';
+    await settle();
+    await click('[data-git-commit]');
+    expect(ops).toEqual([
+      { op: 'commit', message: 'Update the README', amend: false, skipHooks: false },
+      { op: 'push' },
+    ]);
+    expect(commitText()).toBe('Pushed 1 commit to origin/main');
+  });
+
+  it('replaces a pushed commit with the force push that asks, and publishes without a remote', async () => {
+    const rewritten = { ...ORIGIN, push: { ...ORIGIN.push, rewritten: true } } as Partial<RepoDetail>;
+    let repo = await pane('panel', rewritten);
+    repo.pushes = true;
+    repo.draft = 'Update the README';
+    await settle();
+    $('textarea[data-git-message]').focus();
+    await press('Enter', { ctrlKey: true });
+    expect(ops.map((o) => o.op)).toEqual(['commit', 'forcePush']);
+    await cleanup();
+    repo = await pane('panel');
+    repo.pushes = true;
+    repo.draft = 'Update the README';
+    await settle();
+    expect(commitText()).toBe('Commit and publish');
+    await click('[data-git-commit]');
+    expect(ops.map((o) => o.op)).toEqual(['commit', 'publish']);
+  });
+
+  it('skips the hooks of one commit, and says so on the button', async () => {
+    const repo = await pane('panel');
+    repo.draft = 'Update the README';
+    await settle();
+    await click(more());
+    expect(menuRow('Skip hooks').getAttribute('data-tip')).toContain('pre-push');
+    await click(menuRow('Skip hooks'));
+    expect(ops).toEqual([]);
+    expect(commitText()).toBe('Commit · no hooks');
+    await click('[data-git-commit]');
+    expect(ops).toEqual([{ op: 'commit', message: 'Update the README', amend: false, skipHooks: true }]);
+    expect(repo.skipHooks).toBe(false);
+    expect(commitText()).toBe('Committed');
   });
 
   it('says that HEAD is pushed under an Amend of it', async () => {

@@ -1,6 +1,6 @@
 // What the Git views keep in the webview's storage: the repository
-// picked in each project, the commit messages that were not used yet, whether diffs show split and
-// whether the files of a commit show as a tree.
+// picked in each project, the commit messages that were not used yet, the checkouts whose commit
+// button also pushes, whether diffs show split and whether the files of a commit show as a tree.
 // One record, written 300 ms after the last change; the entries that were used last are kept.
 
 export const GIT_KEY = 'monolith.git.v1';
@@ -28,6 +28,7 @@ export class GitStorage {
   readonly #store: Store | null;
   readonly #picked: Map<string, string>;
   readonly #drafts: Map<string, string>;
+  readonly #pushes: Map<string, string>;
   #split: boolean;
   #tree: boolean;
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -37,6 +38,7 @@ export class GitStorage {
     const record = this.#read();
     this.#picked = texts(record.picked);
     this.#drafts = texts(record.drafts);
+    this.#pushes = texts(record.pushes);
     this.#split = record.split === true;
     this.#tree = record.tree === true;
   }
@@ -79,6 +81,16 @@ export class GitStorage {
     this.#save();
   }
 
+  /** The commit button of a checkout pushes after the commit (Commit and push). */
+  pushes(key: string): boolean {
+    return this.#pushes.has(key);
+  }
+
+  setPushes(key: string, on: boolean): void {
+    put(this.#pushes, key, on ? 'push' : '');
+    this.#save();
+  }
+
   /** Diffs of the Git tab show the two sides beside each other. */
   split(): boolean {
     return this.#split;
@@ -113,6 +125,7 @@ export class GitStorage {
       v: 1,
       picked: Object.fromEntries(this.#picked),
       drafts: Object.fromEntries(this.#drafts),
+      pushes: Object.fromEntries(this.#pushes),
       split: this.#split,
       tree: this.#tree,
     };
