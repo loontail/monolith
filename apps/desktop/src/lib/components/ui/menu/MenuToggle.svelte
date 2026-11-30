@@ -17,6 +17,8 @@
     leading,
     look = 'check',
     held = false,
+    iconAttention = false,
+    stay = false,
     onchange,
     ...content
   }: MenuToggleProps = $props();
@@ -34,10 +36,15 @@
   }
 </script>
 
-<DropdownMenu.CheckboxItem bind:checked={() => checked, set} disabled={disabled && !why} onSelect={select}>
+<DropdownMenu.CheckboxItem
+  bind:checked={() => checked, set}
+  disabled={disabled && !why}
+  closeOnSelect={!stay}
+  onSelect={select}
+>
   {#snippet child({ props })}
     <MenuRowFrame {props} tall={Boolean(detail)} {why} {tip} {busy} {keys}>
-      <MenuRow {...content} {detail} {leading} {keys} {busy} {checked} {look} {held} />
+      <MenuRow {...content} {detail} {leading} {keys} {busy} {checked} {look} {held} {iconAttention} />
     </MenuRowFrame>
   {/snippet}
 </DropdownMenu.CheckboxItem>
