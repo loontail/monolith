@@ -106,6 +106,8 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/billing.sqlite': 'SQLite format 3 billing',
   'docs/previews/events.parquet': 'PAR1 events',
   'docs/previews/source.zip': 'PK source',
+  // A zip of encrypted entries: any password but `wrong` opens them.
+  'docs/previews/secret.zip': 'PK secret',
   'docs/previews/tool.jar': 'PK tool',
   'docs/previews/backup.7z': '7z backup',
   // A 7z with an encrypted header: any password but `wrong` opens it.

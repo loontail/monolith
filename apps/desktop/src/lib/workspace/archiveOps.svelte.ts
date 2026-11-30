@@ -1,16 +1,19 @@
 // The archive operation the user started (one at a time): extracting entries into a folder,
-// adding files to an archive, compressing files. It runs in the core; this keeps what the
-// window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
-// Open), the folder it writes into (a spinner in its row), and the question when files of the same
-// name are there (Replace) or an entry needs a yes. An encrypted archive's password is asked for
-// first where the core needs it (archiveLocks). Everything here starts from a user's drop, menu
-// item or button; the questions wait for the user's answer, nothing answers them for them.
+// adding files to an archive, compressing files (with a password), an archive's password. It runs
+// in the core; this keeps what the window shows of it: the card in a corner (its progress, Stop,
+// then how it ended, with Undo or Open), the folder it writes into (a spinner in its row), and the
+// question when files of the same name are there (Replace) or an entry needs a yes. An encrypted
+// archive's password is asked for first where the core needs it (archiveLocks). Everything here
+// starts from a user's drop, menu item or button; the questions wait for the user's answer, nothing
+// answers them for them. A new password the user typed passes through here to the core in the call
+// that sets it, and is not kept.
 
 import type {
   ArchiveDone,
   ArchiveEvent,
   ArchivePlan_Serialize,
   CreateFormat,
+  NewLock,
   RootInfo,
   UndoDone,
 } from '$lib/ipc/bindings';
@@ -21,7 +24,8 @@ import { files } from './files';
 /** Where a card or a question shows: the Files panel, or an archive's tab (by its key). */
 export type Place = { kind: 'files'; base: string } | { kind: 'archive'; key: string };
 
-export type What = 'extract' | 'add' | 'create';
+/** `lock`, `relock`, `unlock`: an archive's password set, changed, removed. */
+export type What = 'extract' | 'add' | 'create' | 'lock' | 'relock' | 'unlock';
 
 export type Card =
   | {
@@ -225,13 +229,17 @@ export class ArchiveOps {
     }));
   }
 
-  /** Compresses files and folders of one folder into a new archive beside them. */
+  /**
+   * Compresses files and folders of one folder into a new archive beside them; with `lock` (a zip or
+   * a 7z) its files are encrypted with the password the user typed.
+   */
   async create(o: {
     root: RootInfo;
     paths: readonly string[];
     format: CreateFormat;
     /** The name it will most likely get. */
     target: string;
+    lock?: NewLock | null;
   }): Promise<ArchiveDone | null> {
     const place: Place = { kind: 'files', base: o.root.path };
     const done = await this.#run('create', o.target, place, '', null, null, () => ({
@@ -239,6 +247,7 @@ export class ArchiveOps {
       root: o.root.id,
       paths: [...o.paths],
       format: o.format,
+      lock: o.lock ?? null,
     }));
     const made = done?.top[0];
     if (done && made) {
@@ -248,6 +257,33 @@ export class ArchiveOps {
       if (this.card?.kind === 'done' && this.card.done === done)
         this.#show({ ...this.card, target: made.slice(made.lastIndexOf('/') + 1), size });
     }
+    return done;
+  }
+
+  /**
+   * Sets or changes the password of a zip or a 7z (`password`, typed twice in Monolith's own dialog),
+   * or removes it (null). The archive's password is asked for first where the core holds none.
+   */
+  async password(o: {
+    archive: Archive;
+    password: string | null;
+    /** A 7z's names too. */
+    names: boolean;
+    /** Whether the archive has one now (a change) or not (it is set). */
+    had: boolean;
+    target: string;
+  }): Promise<ArchiveDone | null> {
+    const place: Place = { kind: 'archive', key: archiveKey(o.archive.root, o.archive.path) };
+    const what: What = o.password === null ? 'unlock' : o.had ? 'relock' : 'lock';
+    const done = await this.#run(what, o.target, place, '', null, o.archive, () => ({
+      kind: 'password',
+      root: o.archive.root.id,
+      path: o.archive.path,
+      password: o.password,
+      names: o.names,
+    }));
+    // The core keeps the new one for the archive: it forgets it when the archive's tab closes.
+    if (done && o.password !== null) archiveLocks.kept(o.archive.root, o.archive.path);
     return done;
   }
 

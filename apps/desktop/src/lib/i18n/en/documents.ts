@@ -66,6 +66,9 @@ export const documents = area(
       'Monolith does not write this format: entries can be extracted; nothing is added here',
     'preview.archive.note.rewrite': 'Adding a file writes the whole archive again',
     'preview.archive.extractEntry': 'Extract beside the archive',
+    'preview.archive.setPassword': 'Set password…',
+    'preview.archive.changePassword': 'Change password…',
+    'preview.archive.removePassword': 'Remove password…',
     'preview.archive.copyPath': 'Copy its path in the archive',
     'preview.archive.needsFile': 'This view needs the file on disk. Extract it to open it.',
     'preview.archive.tooLarge':

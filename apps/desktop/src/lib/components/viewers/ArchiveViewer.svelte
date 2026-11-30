@@ -7,18 +7,22 @@
   // with nothing picked, the archive's figures, what to look at first and its README.
   //
   // The header says the format, the files and the sizes, Read-only for an archive that takes no
-  // files, and Extract all (into a new folder beside the archive) with Extract to… in its menu.
-  // Entries dragged onto a folder of the Files panel are extracted there; files dragged from the
-  // Files panel onto a folder of this tree are added to the archive (zip and tar; a compressed tar
-  // is written again whole). Nothing is extracted or written except by the user's own gesture. A new
-  // version on disk is listed again with the same folders open. An encrypted 7z asks for its password
-  // in Monolith's own dialog (its header when the archive opens, its entries when one is opened); the
-  // core keeps it in memory while the tab is open, and the tree shows its entries then.
+  // files, and Extract all (into a new folder beside the archive) with Extract to… in its menu, and
+  // for a zip or a 7z Set, Change or Remove password (the archive written again, in Monolith's own
+  // dialogs: a new password typed twice, a removal confirmed). Entries dragged onto a folder of the
+  // Files panel are extracted there; files dragged from the Files panel onto a folder of this tree
+  // are added to the archive (zip and tar; a compressed tar is written again whole). Nothing is
+  // extracted or written except by the user's own gesture. A new version on disk is listed again
+  // with the same folders open. An encrypted 7z or zip asks for its password in Monolith's own dialog
+  // (a 7z's header when the archive opens, entries when one is opened); the core keeps it in memory
+  // while the tab is open, and the tree shows its entries then.
   import { type Snippet, untrack } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
+  import { visibleText } from '$lib/cards/visibleText';
   import {
     Button,
+    ConfirmDialog,
     CopyButton,
     EmptyState,
     IconButton,
@@ -29,7 +33,7 @@
     TreeRow,
   } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
-  import type { ArchiveEntry, ArchiveListing } from '$lib/ipc/bindings';
+  import type { ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
@@ -40,6 +44,7 @@
   import { archiveRows, archiveTree, noteKey, type ArchiveRow } from '$lib/workspace/previewData';
   import ArchiveCard from '../files/ArchiveCard.svelte';
   import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
+  import NewPasswordDialog from '../files/NewPasswordDialog.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import ArchiveEntryView from './ArchiveEntryView.svelte';
   import ArchiveOverview from './ArchiveOverview.svelte';
@@ -130,6 +135,10 @@
   /** A row's element id: its node's id, which is unique where paths are not. */
   const domId = (row: ArchiveRow) => `archive-${encodeURIComponent(row.node.id)}`;
   let takes = $derived(listing ? writable(listing.write) : false);
+  /** A zip or a 7z written here: its password can be set, changed or removed. */
+  let lockable = $derived(
+    !!listing && listing.write === 'inPlace' && (listing.format === 'zip' || listing.format === 'sevenZ'),
+  );
 
   // A place to drop files on, while it takes them.
   $effect(() => {
@@ -258,6 +267,35 @@
     if (done) showIn(root.path, into, done.top[0]);
   }
 
+  // ---- The password ----
+
+  /** Its dialog: a password set or changed, or a removal asked about. */
+  let locking = $state<'set' | 'change' | null>(null);
+  let removing = $state(false);
+
+  async function setPassword(lock: NewLock): Promise<void> {
+    const had = listing?.encrypted ?? false;
+    locking = null;
+    await archiveOps.password({
+      archive: { root, path: target.path },
+      password: lock.password,
+      names: lock.names,
+      had,
+      target: name,
+    });
+  }
+
+  async function removePassword(): Promise<void> {
+    removing = false;
+    await archiveOps.password({
+      archive: { root, path: target.path },
+      password: null,
+      names: false,
+      had: true,
+      target: name,
+    });
+  }
+
   /** A folder opens or closes; a file is shown. Ctrl adds a row to (or takes it from) a drag. */
   function press(row: ArchiveRow, at: number, event?: MouseEvent): void {
     if (dragged) return;
@@ -274,14 +312,14 @@
     const entry = row.node.entry;
     if (entry) {
       picked = entry;
-      // A 7z's encrypted entry: its password first.
+      // An encrypted entry of a 7z or a zip: its password first.
       if (locked(entry)) void unlock();
     } else if (!filter.trim()) toggle(row.node.path, !row.open);
   }
 
   /** An entry that opens with the archive's password, none given yet. */
   const locked = (entry: ArchiveEntry): boolean =>
-    entry.encrypted && !entry.previewable && listing?.format === 'sevenZ';
+    entry.encrypted && !entry.previewable && (listing?.format === 'sevenZ' || listing?.format === 'zip');
 
   function toggle(path: string, on: boolean): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
@@ -437,6 +475,21 @@
       </Menu.Trigger>
       <Menu.Content width={200} align="end" label={t('preview.archive.moreWays')}>
         <Menu.Item onselect={() => void extractTo()}>{t('preview.archive.extractTo')}</Menu.Item>
+        {#if lockable && listing}
+          <Menu.Divider />
+          {#if listing.encrypted}
+            <Menu.Item onselect={() => (locking = 'change')}>
+              <span data-archive-lock="change">{t('preview.archive.changePassword')}</span>
+            </Menu.Item>
+            <Menu.Item onselect={() => (removing = true)}>
+              <span data-archive-lock="remove">{t('preview.archive.removePassword')}</span>
+            </Menu.Item>
+          {:else}
+            <Menu.Item onselect={() => (locking = 'set')}>
+              <span data-archive-lock="set">{t('preview.archive.setPassword')}</span>
+            </Menu.Item>
+          {/if}
+        {/if}
       </Menu.Content>
     </Menu.Root>
   </span>
@@ -594,7 +647,7 @@
               {entry}
               {visible}
               onextract={() => void extractEntry(entry)}
-              onunlock={listing.format === 'sevenZ' ? () => void unlock() : null}
+              onunlock={listing.format === 'sevenZ' || listing.format === 'zip' ? () => void unlock() : null}
               onheader={(part) => (entryPart = part)}
             />
           </div>
@@ -626,3 +679,24 @@
     <ViewerNote {notes} />
   </div>
 {/if}
+
+<NewPasswordDialog
+  open={locking !== null}
+  title={locking === 'change'
+    ? t('files.lock.changeTitle', { name: visibleText(name) })
+    : t('files.lock.setTitle', { name: visibleText(name) })}
+  format={listing?.format === 'sevenZ' ? 'sevenZ' : 'zip'}
+  names={locking === 'change' ? (listing?.namesEncrypted ?? false) : true}
+  confirm={locking === 'change' ? t('files.lock.change') : t('files.lock.set')}
+  onsubmit={(lock) => void setPassword(lock)}
+  oncancel={() => (locking = null)}
+/>
+
+<ConfirmDialog
+  open={removing}
+  title={t('files.lock.removeTitle', { name: visibleText(name) })}
+  text={t('files.lock.removeText')}
+  confirm={{ label: t('files.lock.remove'), danger: true }}
+  onconfirm={() => void removePassword()}
+  oncancel={() => (removing = false)}
+/>

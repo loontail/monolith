@@ -2,8 +2,9 @@
 // database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
 // extension, and a database of many tables (`billing`). A 7z named `vault` has an encrypted header
-// and `sealed` encrypted entries; any password but `wrong` opens them. Placeholders only; nothing
-// here reads a file, and no process starts.
+// and `sealed` encrypted entries, a zip named `secret` encrypted entries; any password but `wrong`
+// opens them. An archive's password set, changed or removed lives on in memory for the run. Placeholders only; nothing here reads a file,
+// and no process starts.
 
 import type {
   ArchiveListing,
@@ -237,6 +238,8 @@ const ARCHIVE: ArchiveListing = {
     { code: 'highRatio', count: 1 },
   ],
   write: 'inPlace',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'README.md', 1280, { packed: 610 }),
     entry(1, 'src/main.rs', 5230, { packed: 1940 }),
@@ -262,6 +265,8 @@ const PACKAGE: ArchiveListing = {
   unpacked: 41_200_000,
   notes: [],
   write: 'signed',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'AndroidManifest.xml', 4100),
     entry(1, 'classes.dex', 8_200_000),
@@ -279,6 +284,8 @@ const SEVEN: ArchiveListing = {
   unpacked: 3_412_000,
   notes: [],
   write: 'inPlace',
+  encrypted: false,
+  namesEncrypted: false,
   entries: [
     entry(0, 'backup', 0, { isDir: true, packed: 0, previewable: false }),
     entry(1, 'backup/notes.md', 1280, { packed: 300 }),
@@ -290,35 +297,58 @@ const SEVEN: ArchiveListing = {
   ],
 } as ArchiveListing;
 
-/** Encrypted 7z mocks the user gave the password of, by path. */
+/** Encrypted mocks the user gave the password of, by path. */
 const unlocked = new Set<string>();
+/** Archives whose password the mocks set (`header`: its names too), or removed (null), by path. */
+const relocked = new Map<string, 'header' | 'entries' | null>();
 
-/** An encrypted 7z mock: its header too (`vault`), or its entries only (`sealed`). */
-const lockOf = (path: string): 'header' | 'entries' | null =>
-  extensionOf(path) !== '7z'
-    ? null
-    : path.includes('vault')
-      ? 'header'
-      : path.includes('sealed')
-        ? 'entries'
-        : null;
+/** An encrypted mock: its header too (a 7z `vault`), or its entries (a 7z `sealed`, a zip `secret`). */
+const lockOf = (path: string): 'header' | 'entries' | null => {
+  const changed = relocked.get(path);
+  if (changed !== undefined) return changed;
+  const ext = extensionOf(path);
+  if (ext === 'zip') return path.includes('secret') ? 'entries' : null;
+  if (ext !== '7z') return null;
+  return path.includes('vault') ? 'header' : path.includes('sealed') ? 'entries' : null;
+};
 
 /** The listing the mocks answer for an archive, by its name. */
 export function mockArchive(path: string): ArchiveListing {
   const ext = extensionOf(path);
-  if (ext === '7z') {
-    if (!lockOf(path)) return SEVEN;
-    const open = unlocked.has(path);
-    return {
-      ...SEVEN,
-      entries: SEVEN.entries.map((e) => (e.isDir ? e : { ...e, encrypted: true, previewable: open })),
-    };
-  }
-  return ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
+  const base = ext === '7z' ? SEVEN : ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
+  const entries = base.entries;
+  const lock = lockOf(path);
+  if (!lock) return { ...base, entries, encrypted: false, namesEncrypted: false };
+  const open = unlocked.has(path);
+  return {
+    ...base,
+    encrypted: true,
+    namesEncrypted: lock === 'header',
+    entries: entries.map((e) => (e.isDir ? e : { ...e, encrypted: true, previewable: open })),
+  };
 }
 
 /** The archive needs its password (an encrypted header, or entries to read). */
 export const mockLocked = (path: string): boolean => !!lockOf(path) && !unlocked.has(path);
+
+/** A password set or changed (`names`: a 7z's names too), or removed (null); the new one is kept. */
+export function mockRelock(path: string, lock: { names: boolean } | null): void {
+  relocked.set(path, lock ? (lock.names && extensionOf(path) === '7z' ? 'header' : 'entries') : null);
+  if (lock) unlocked.add(path);
+  else unlocked.delete(path);
+}
+
+/** What an archive mock is now, to bring it back (Undo of a change or of its password). */
+export function mockSnapshot(path: string): () => void {
+  const lock = relocked.get(path);
+  const open = unlocked.has(path);
+  return () => {
+    if (lock === undefined) relocked.delete(path);
+    else relocked.set(path, lock);
+    if (open) unlocked.add(path);
+    else unlocked.delete(path);
+  };
+}
 
 const README = `# source
 
@@ -667,7 +697,7 @@ export const PREVIEW_DOCS: Mocked = {
   previewTree: async () => okData(JSON.stringify(TREE)) as never,
   previewRelease: async () => okData(null) as never,
   archiveUnlock: async (_root, path, password) => {
-    if (!lockOf(path)) return fail('unsupported');
+    if (!lockOf(path) && !['zip', '7z'].includes(extensionOf(path))) return fail('unsupported');
     if (password === 'wrong') return okData(false) as never;
     unlocked.add(path);
     return okData(true) as never;

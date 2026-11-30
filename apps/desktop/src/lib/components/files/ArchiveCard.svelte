@@ -1,7 +1,8 @@
 <script lang="ts">
   // The card of an archive operation in the corner of where it writes (the Files panel, or the
   // archive's tab): while it runs, how far it is with Stop; then how it ended, with Undo, or Open for
-  // a new archive. It closes by its cross, by the next operation, or after a while.
+  // a new archive. It closes by its cross, by the next operation, or after a while. An archive's password
+  // set, changed or removed is told the same way.
   import { formatBytes } from '$lib/chat/composer';
   import { Button, StatusCard } from '$lib/components/ui';
   import { CircleAlert, CircleCheck, Undo2 } from '$lib/components/ui/icons';

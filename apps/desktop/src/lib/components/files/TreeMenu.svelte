@@ -24,6 +24,8 @@
     refresh(): void;
     /** Compress into a new archive beside them; null in a read-only folder (the item is left out). */
     compress: ((paths: readonly string[], format: CreateFormat, ext: string) => void) | null;
+    /** Compress with a password: its dialog (a zip or a 7z). */
+    compressLocked: (paths: readonly string[]) => void;
     /** The name the new archive most likely gets. */
     archiveName(paths: readonly string[], ext: string): string;
   }
@@ -33,7 +35,8 @@
   // The menu of a right click in the Files tree: on a file, a folder, several
   // rows, or the empty area. Every item works on the user's click only; Delete asks
   // first. A file agents read as they start, or a managed one, has no Rename and no Delete. Compress
-  // lists its formats with the name each new archive gets and where it opens.
+  // lists its formats with the name each new archive gets and where it opens, and With a password…
+  // (a zip or a 7z, in its own dialog).
   import { ContextMenu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { CREATE_FORMATS } from '$lib/workspace/archives';
@@ -56,6 +59,10 @@
             <span data-compress={f.format}>{name}</span>
           </ContextMenu.Item>
         {/each}
+        <ContextMenu.Divider />
+        <ContextMenu.Item onselect={() => a.compressLocked(paths)}>
+          <span data-compress="locked">{t('files.archive.withPassword')}</span>
+        </ContextMenu.Item>
       </ContextMenu.SubContent>
     </ContextMenu.Sub>
   {/if}

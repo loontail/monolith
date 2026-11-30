@@ -41,7 +41,7 @@ import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { type ArchiveJob, type ArchiveOutcome, openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { mockMediaUrl } from './previewMedia';
-import { mockArchive, mockLocked, PREVIEW_DOCS } from './previewDocs';
+import { mockArchive, mockLocked, mockRelock, mockSnapshot, PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
@@ -477,6 +477,8 @@ function finder(world: MockWorld, root: string): ReturnType<typeof mockFind> {
 /** Stop flags and what Undo takes away, by operation. */
 const archiveStops = new Map<number, boolean>();
 const archiveMade = new Map<number, { root: string; paths: string[] }>();
+/** What brings an archive back as it was before its password changed, by operation. */
+const archiveBefore = new Map<number, () => void>();
 let nextArchiveOp = 1;
 
 const parentPath = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -577,6 +579,33 @@ async function runArchiveMock(
       renamed: 0,
       top: [path],
       bytes,
+      undo: 'full',
+      complete: true,
+    });
+  }
+  if (job.kind === 'password') {
+    if (mockLocked(job.path)) return { ok: false, code: 'encrypted' };
+    const files = mockArchive(job.path).entries.filter((e) => !e.isDir);
+    if (
+      !(await steps(
+        world,
+        op,
+        files.map((e) => e.path),
+        on,
+        0,
+      ))
+    )
+      return { ok: false, code: 'stopped' };
+    archiveBefore.set(op, mockSnapshot(job.path));
+    mockRelock(job.path, job.password === null ? null : { names: job.names });
+    put(job.root, job.path, treeOf(job.root)[job.path] ?? '');
+    return ok({
+      op,
+      files: files.length,
+      replaced: 0,
+      renamed: 0,
+      top: [job.path],
+      bytes: 0,
       undo: 'full',
       complete: true,
     });
@@ -732,6 +761,12 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       return okData(null) as never;
     },
     archiveUndo: async (op: number) => {
+      const back = archiveBefore.get(op);
+      if (back) {
+        archiveBefore.delete(op);
+        back();
+        return okData({ removed: 0, restored: 1, kept: 0 }) as never;
+      }
       const made = archiveMade.get(op);
       if (!made) return fail('notFound');
       archiveMade.delete(op);

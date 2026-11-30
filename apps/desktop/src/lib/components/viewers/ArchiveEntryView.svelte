@@ -29,7 +29,7 @@
     visible: boolean;
     /** Extract beside the archive. */
     onextract: () => void;
-    /** Asks for the archive's password (an encrypted 7z entry); none where no password opens it. */
+    /** Asks for the archive's password (an encrypted 7z or zip entry); none where no password opens it. */
     onunlock?: (() => void) | null;
     /** A control of the entry's viewer for its header row (a workbook's sheets). */
     onheader?: (part: Snippet | null) => void;

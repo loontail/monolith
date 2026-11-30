@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The password of an encrypted archive (a 7z's AES), asked when the archive needs it: its listing,
-  // an entry, an extraction or an add. Masked; the core checks it and, when it is right, keeps it in
-  // its memory for that archive while its tab is open (never written to disk, never logged). A wrong
-  // one says so and the dialog stays; Cancel or Escape gives none. The field is cleared as it closes.
+  // The password of an encrypted archive (a 7z's or a zip's), asked when the archive needs it: its
+  // listing, an entry, an extraction, an add, a change inside it or of its password. Masked; the core
+  // checks it and, when it is right, keeps it in its memory for that archive while its tab is open
+  // (never written to disk, never logged). A wrong one says so and the dialog stays; Cancel or
+  // Escape gives none. The field is cleared as it closes.
   import { visibleText } from '$lib/cards/visibleText';
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';

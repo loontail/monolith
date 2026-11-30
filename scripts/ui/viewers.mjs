@@ -66,6 +66,21 @@ const dragEntry = async (page, entry, row) => {
   await pause(page, 200);
 };
 
+/** The menu beside Extract all in the archive's header. */
+const headMenu = async (page) => {
+  await page.locator('[data-file-head-action] button').nth(1).click();
+  await pause(page, 300);
+};
+
+/** A new password typed twice in its dialog, and submitted where `submit`. */
+const newPassword = async (page, first, second = first, submit = true) => {
+  await page.locator('[data-new-password-field]').waitFor({ timeout: 5000 });
+  await page.locator('[data-new-password-field]').fill(first);
+  await page.locator('[data-new-password-again]').fill(second);
+  if (submit) await page.locator('[data-new-password] button[type="submit"]').click();
+  await pause(page, 300);
+};
+
 /** Extract all, from the archive's header. */
 const extractAll = async (page) => {
   await page.locator('[data-file-head-action] button').first().click();
@@ -385,6 +400,41 @@ export const scenes = {
         'backup/src/main.rs',
         '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
       );
+    }),
+  ),
+  // A zip of encrypted entries asks for its password as one is opened; a wrong one says so.
+  ...both(
+    'viewer-archive-zip-password',
+    open('secret.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="README.md"]').click();
+      await page.locator('[data-archive-password-field]').waitFor({ timeout: 5000 });
+      await page.locator('[data-archive-password-field]').fill('wrong');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-archive-password]').getByText('Wrong password').waitFor({ timeout: 5000 });
+    }),
+  ),
+  // Set password, from the header's menu: typed twice (two that differ say so); a 7z can hide its
+  // names too. Then the card, and the menu offers Change and Remove.
+  ...both(
+    'viewer-archive-lock',
+    open('backup.7z', '[data-archive-entry]', async (page) => {
+      await headMenu(page);
+      await page.locator('[data-archive-lock="set"]').click();
+      await newPassword(page, 'correct horse', 'correct hors');
+      await page.locator('[data-new-password]').getByText('The two passwords differ.').waitFor({ timeout: 5000 });
+      await page.locator('[data-new-password-names]').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-archive-locked',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await headMenu(page);
+      await page.locator('[data-archive-lock="set"]').click();
+      await newPassword(page, 'correct horse');
+      await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await pause(page, 400);
+      await headMenu(page);
+      await page.locator('[data-archive-lock="remove"]').waitFor({ timeout: 5000 });
     }),
   ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.

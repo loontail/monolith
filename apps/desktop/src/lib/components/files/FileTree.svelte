@@ -11,7 +11,8 @@
   // New folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, after a question), drag to move
   // (after a question, which also asks how to go on where a name is taken: Replace sends what is
   // there to the Recycle Bin, Keep both, Skip), the paths, Show in Explorer, Add to message (the open
-  // chat's draft; nothing is sent), Compress (a new archive beside them). Open tabs follow a rename or
+  // chat's draft; nothing is sent), Compress (a new archive beside them, with a password in its own
+  // dialog where the user wants one). Open tabs follow a rename or
   // a move; clean tabs of deleted or replaced files close. There is no undo of a move: dragging it
   // back is one.
   //
@@ -37,7 +38,7 @@
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
   import { app, layout, notices, sessions } from '$lib/stores';
-  import type { CreateFormat } from '$lib/ipc/bindings';
+  import type { CreateFormat, NewLock } from '$lib/ipc/bindings';
   import { workspace } from '$lib/workspace';
   import { joinPath } from '$lib/workspace/agents';
   import { archiveDrag, type DragSource } from '$lib/workspace/archiveDrag.svelte';
@@ -73,6 +74,7 @@
   import ArchiveQuestion from './ArchiveQuestion.svelte';
   import MoveDialog from './MoveDialog.svelte';
   import NameBox from './NameBox.svelte';
+  import NewPasswordDialog from './NewPasswordDialog.svelte';
   import TreeMenu, { type TreeMenuActions, type TreeMenuTarget } from './TreeMenu.svelte';
 
   interface Props {
@@ -613,20 +615,34 @@
     return `${archiveStem(paths, (p) => !!entryAt(p)?.isDir, root.name)}.${ext}`;
   }
 
-  /** Compress: a new archive beside them, then its row selected. */
-  async function compress(paths: readonly string[], format: CreateFormat, ext: string): Promise<void> {
+  /** Compress: a new archive beside them (with `lock`, its files encrypted), then its row selected. */
+  async function compress(
+    paths: readonly string[],
+    format: CreateFormat,
+    ext: string,
+    lock: NewLock | null = null,
+  ): Promise<void> {
     const real = [...paths];
     if (real.length === 0) return;
     if (archiveOps.running) {
       notices.push('info', t('files.archive.busy'));
       return;
     }
-    const done = await archiveOps.create({ root, paths: real, format, target: archiveName(real, ext) });
+    const done = await archiveOps.create({ root, paths: real, format, target: archiveName(real, ext), lock });
     const made = done?.top[0];
     if (!made) return;
     await tree.list(parentOf(made), true);
     select(made, null);
     void focusRow(made);
+  }
+
+  /** Compress with a password: the paths its dialog is for. */
+  let locking = $state.raw<readonly string[] | null>(null);
+
+  function compressLocked(lock: NewLock, format: 'zip' | 'sevenZ'): void {
+    const paths = locking;
+    locking = null;
+    if (paths) void compress(paths, format, format === 'zip' ? 'zip' : '7z', lock);
   }
 
   // Delete: a question, then one Recycle Bin operation for all of them. What agents read as they
@@ -1085,6 +1101,7 @@
     collapseAll: () => tree.collapseAll(),
     refresh: () => tree.refresh(),
     compress: root.readOnly ? null : (paths, format, ext) => void compress(paths, format, ext),
+    compressLocked: (paths) => (locking = [...paths]),
     archiveName,
   });
 
@@ -1288,6 +1305,20 @@
   confirm={{ label: t('files.deleteConfirm'), danger: true }}
   onconfirm={() => void confirmDelete()}
   oncancel={() => (deleting = null)}
+/>
+
+<NewPasswordDialog
+  open={locking !== null}
+  title={t('files.lock.compressTitle')}
+  formats={locking
+    ? [
+        { format: 'zip', name: archiveName(locking, 'zip') },
+        { format: 'sevenZ', name: archiveName(locking, '7z') },
+      ]
+    : []}
+  confirm={t('files.lock.compress')}
+  onsubmit={compressLocked}
+  oncancel={() => (locking = null)}
 />
 
 <MoveDialog

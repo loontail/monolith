@@ -185,4 +185,19 @@ describe('the archive operation', () => {
     expect(ops.card?.kind).toBe('undone');
     expect(workspace.runArchive).toBeDefined();
   });
+
+  it('sets, changes and removes the password of an archive', async () => {
+    const { jobs } = fake([
+      { ok: true, run: { kind: 'done', done: done() } },
+      { ok: true, run: { kind: 'done', done: done() } },
+    ]);
+    const ops = new ArchiveOps();
+    const archive = { root, path: 'a.7z' };
+    await ops.password({ archive, password: 'new', names: true, had: false, target: 'a.7z' });
+    expect(jobs[0]).toEqual({ kind: 'password', root: 'r1', path: 'a.7z', password: 'new', names: true });
+    expect(ops.card).toMatchObject({ kind: 'done', what: 'lock' });
+    await ops.password({ archive, password: null, names: false, had: true, target: 'a.7z' });
+    expect(jobs[1]).toMatchObject({ password: null });
+    expect(ops.card).toMatchObject({ kind: 'done', what: 'unlock' });
+  });
 });
