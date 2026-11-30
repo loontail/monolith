@@ -66,25 +66,23 @@ fn a_search_and_a_forks_parent_are_one_request_each() {
     let token = Secret::from_typed("t".into());
     let auth = Auth::Bearer(&token);
     f.route(
-        "/api/v1/repos/search?q=atlas&limit=50&uid=7",
-        Route::json(
-            r#"{"ok":true,"data":[{"name":"atlas","owner":{"login":"sam"},"private":true,
-            "clone_url":"https://codeberg.org/sam/atlas.git","ssh_url":"git@codeberg.org:sam/atlas.git"}]}"#,
-        ),
+        "/api/v4/projects?membership=true&search=atlas&order_by=last_activity_at&sort=desc&per_page=100",
+        Route::json(&format!("[{}]", gitlab_project(7))),
     );
-    let mut ask = repos::over_https(&c, HostKind::Gitea, "codeberg.org", &auth).unwrap();
-    let found = repos::search_with(HostKind::Gitea, "codeberg.org", &[], Some("7"), "atlas", &mut ask).unwrap();
-    assert_eq!(found.repos[0].ssh.as_deref(), Some("git@codeberg.org:sam/atlas.git"));
+    let mut ask = repos::over_https(&c, HostKind::Gitlab, "gitlab.example.com", &auth).unwrap();
+    let found = repos::search_with(HostKind::Gitlab, "gitlab.example.com", &[], "atlas", &mut ask).unwrap();
+    assert_eq!(found.repos[0].ssh.as_deref(), Some("git@gitlab.example.com:acme/web/p7.git"));
     f.route(
-        "/api/v1/repos/sam/atlas",
+        "/repos/sam/atlas",
         Route::json(
             r#"{"name":"atlas","owner":{"login":"sam"},"fork":true,"parent":{"name":"atlas","owner":{"login":"loontail"},
-            "clone_url":"https://codeberg.org/loontail/atlas.git","ssh_url":"git@codeberg.org:loontail/atlas.git"}}"#,
+            "clone_url":"https://github.com/loontail/atlas.git","ssh_url":"git@github.com:loontail/atlas.git"}}"#,
         ),
     );
+    let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth).unwrap();
     let repo = Repo { owner: "sam".into(), name: "atlas".into() };
-    let parent = repos::parent_with(HostKind::Gitea, "codeberg.org", &repo, &mut ask).unwrap().unwrap();
+    let parent = repos::parent_with(HostKind::Github, "github.com", &repo, &mut ask).unwrap().unwrap();
     assert_eq!(parent.full(), "loontail/atlas");
-    assert_eq!(parent.https.as_deref(), Some("https://codeberg.org/loontail/atlas.git"));
+    assert_eq!(parent.https.as_deref(), Some("https://github.com/loontail/atlas.git"));
     assert_eq!(f.seen().len(), 2);
 }

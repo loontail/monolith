@@ -109,8 +109,7 @@ pub fn current_user(client: &Client, kind: HostKind, address: &str, auth: &Auth<
             let json = client.get(&format!("{base}/user"), auth)?.json()?;
             let forgejo = client.get(&format!("https://{host}/api/forgejo/v1/version"), &Auth::None).is_ok();
             let flavour = forgejo.then(|| "Forgejo".to_string());
-            let found = user(text(&json, "login"), text(&json, "id"), text(&json, "email"), ApiAccess::Full, flavour);
-            Ok(pictured(found, kind, address, &json, "/avatar_url"))
+            Ok(user(text(&json, "login"), text(&json, "id"), text(&json, "email"), ApiAccess::Full, flavour))
         }
         HostKind::AzureDevops => {
             let answer = client.get(&format!("{base}/_apis/connectionData"), auth)?;

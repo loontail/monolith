@@ -1,5 +1,6 @@
 //! Add a remote: the hosts of a repository's Git profile, the repositories each sign-in reaches
-//! there, the repository its remote was forked from, and Check access of an address.
+//! there, the repository its remote was forked from, and Check access of an address. Its
+//! integrations are GitHub, GitLab and Bitbucket; a host of another kind is not listed.
 //!
 //! The hosts are the profile's own rows; nothing is asked for them. A host's repositories are read
 //! when the dialog asks for them (its opening is the user's click), through the sign-in the
@@ -81,9 +82,9 @@ fn access_of(host: &GitHost) -> HostAccess {
     }
 }
 
-/// A host whose kind has an interface Monolith knows.
+/// A host of a kind Add a remote lists.
 fn listed(kind: HostKind) -> bool {
-    !matches!(kind, HostKind::Ssh | HostKind::Https)
+    matches!(kind, HostKind::Github | HostKind::Gitlab | HostKind::Bitbucket)
 }
 
 /// The hosts of the repository's Git profile, as the dialog lists them; nothing is asked.
@@ -158,8 +159,8 @@ fn ask_host<T>(
     asked.map_err(|e| host_error(&e))
 }
 
-/// Who may own a new repository there, the account first; a host that makes none names the owners
-/// of what it listed.
+/// Who may own a new repository there, the account first; a host that does not say (Bitbucket)
+/// names the owners of what it listed, else the account.
 fn owners_of(rt: &Runtime, git: &Git, host: &GitHost, repos: &[HostedRepo]) -> Vec<String> {
     let login = host.username.clone().unwrap_or_default();
     if create::can_create(host.kind)
@@ -179,6 +180,9 @@ fn owners_of(rt: &Runtime, git: &Git, host: &GitHost, repos: &[HostedRepo]) -> V
         if !owners.iter().any(|o| o.eq_ignore_ascii_case(&r.owner)) {
             owners.push(r.owner.clone());
         }
+    }
+    if owners.is_empty() && !login.is_empty() {
+        owners.push(login);
     }
     owners
 }
@@ -232,10 +236,7 @@ pub fn search(rt: &Runtime, o: &Opened, id: &GitHostId, text: &str) -> Result<Ho
         Some((_, kept)) => kept.owners.clone(),
         None => host.username.iter().cloned().collect(),
     };
-    let user_id = host.user_id.clone();
-    let listed = ask_host(rt, &o.git, &host, |ask| {
-        repos::search_with(host.kind, &host.address, &owners, user_id.as_deref(), text, ask)
-    })?;
+    let listed = ask_host(rt, &o.git, &host, |ask| repos::search_with(host.kind, &host.address, &owners, text, ask))?;
     let mut answer = found(rt, &o.git, &host, listed);
     // The owners stay those of the whole list.
     answer.owners = owners;
@@ -404,7 +405,8 @@ mod tests {
         assert_eq!(gh(M::CredentialManager, A::Full, S::SignedOut), HostAccess::SignedOut);
         assert_eq!(gh(M::SshKey, A::GitOnly, S::Connected), HostAccess::GitOnly);
         assert_eq!(gh(M::Token, A::GitOnly, S::SignedOut), HostAccess::GitOnly);
-        assert!(!listed(HostKind::Ssh) && !listed(HostKind::Https) && listed(HostKind::AzureDevops));
+        assert!([HostKind::Github, HostKind::Gitlab, HostKind::Bitbucket].into_iter().all(listed));
+        assert!(![HostKind::Gitea, HostKind::AzureDevops, HostKind::Ssh, HostKind::Https].into_iter().any(listed));
     }
 
     #[test]
