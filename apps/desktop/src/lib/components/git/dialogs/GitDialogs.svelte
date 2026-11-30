@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import NewWorktreeDialog from '../worktrees/NewWorktreeDialog.svelte';
   import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
+  import AddRemoteDialog from './add-remote/AddRemoteDialog.svelte';
   import AskDialog from './AskDialog.svelte';
   import CloneDialog from './CloneDialog.svelte';
   import OutputDialog from './OutputDialog.svelte';
@@ -67,7 +68,7 @@
 
 {#snippet dialog(d: GitDialog, open: boolean)}
   {#if d.kind === 'addRemote'}
-    <RemoteDialog {open} repo={d.repo} onclose={close} />
+    <AddRemoteDialog {open} repo={d.repo} onclose={close} />
   {:else if d.kind === 'editAddress'}
     <RemoteDialog {open} repo={d.repo} remote={{ name: d.remote, address: d.address }} onclose={close} />
   {:else if d.kind === 'renameRemote'}

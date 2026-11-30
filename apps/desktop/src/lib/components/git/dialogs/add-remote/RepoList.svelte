@@ -1,0 +1,208 @@
+<script lang="ts">
+  // The right of Add a remote while it lists: a search over what the chosen place holds, New
+  // repository, the repository a remote was forked from first, then every repository with its host's
+  // mark, who may see it and when it changed. One that is a remote here already says so and is not
+  // picked. What a host could not list says why, with what to do; a list a host cut can be searched
+  // there, on a click.
+  import { Button, HostLogo, IconButton, Pressable, SearchField, Spinner, Tag } from '$lib/components/ui';
+  import { Building2, Check, Lock, Plus, RotateCw } from '$lib/components/ui/icons';
+  import { shortAge } from '$lib/age';
+  import { visibleText } from '$lib/cards/visibleText';
+  import type { Listed, Source } from '$lib/git/addRemote';
+  import type { AddRemote } from '$lib/git/addRemote.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+
+  interface Props {
+    model: AddRemote;
+    source: Source;
+    text: string;
+    picked: string | null;
+    /** The remote here that is this repository already. */
+    takenBy: (listed: Listed) => string | null;
+    /** Why New repository cannot be used; null: it can. */
+    newWhy: string | null;
+    now: number;
+    ontext: (text: string) => void;
+    onpick: (listed: Listed) => void;
+    onnew: () => void;
+    onsettings: () => void;
+  }
+
+  let { model, source, text, picked, takenBy, newWhy, now, ontext, onpick, onnew, onsettings }: Props =
+    $props();
+  const t = i18n.t;
+
+  let shown = $derived(model.shown(source, text));
+  let suggested = $derived(model.suggested(source, text));
+  let rest = $derived(suggested ? shown.filter((l) => l.key !== suggested?.key) : shown);
+  let total = $derived(model.shown(source, '').length);
+  let reading = $derived(model.reading(source));
+  let loading = $derived(reading.length > 0);
+  let cut = $derived(text.trim() === '' ? [] : model.cut(source));
+  let skipped = $derived(model.skipped(source));
+
+  function refresh() {
+    const hosts =
+      source.kind === 'host' ? model.ready.filter((h) => h.hostId === source.hostId) : model.ready;
+    for (const h of hosts) void model.load(h.hostId, true);
+  }
+
+  const word = (listed: Listed) => (listed.host.login ? listed.host.login : listed.host.name);
+</script>
+
+<div class="flex h-[46px] shrink-0 items-center gap-2 border-b border-line px-2">
+  <SearchField
+    bind:value={() => text, ontext}
+    placeholder={t('git.addRemote.search')}
+    class="min-w-0 flex-1"
+    data-remote-search
+  />
+  {#if total > 0}
+    <span class="shrink-0 text-caption text-faint tabular-nums">
+      {t('git.addRemote.count', { n: shown.length, total })}
+    </span>
+  {/if}
+  <IconButton
+    icon={RotateCw}
+    label={t('git.addRemote.refresh')}
+    size="sm"
+    disabled={loading}
+    onclick={refresh}
+  />
+  <Button variant="outline" size="sm" icon={Plus} why={newWhy ?? undefined} onclick={onnew} data-remote-new>
+    {t('git.addRemote.newRepo')}
+  </Button>
+</div>
+
+<div class="min-h-0 flex-1 overflow-y-auto pb-1.5" data-remote-list>
+  {#if suggested}
+    <div class="px-3 pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.suggested')}</div>
+    {@render row(
+      suggested,
+      t('git.addRemote.parentOf', {
+        remote: visibleText(model.parent?.remote ?? ''),
+        fork: visibleText(model.parent?.fork ?? ''),
+      }),
+    )}
+  {/if}
+  {#if rest.length > 0}
+    {#if suggested || source.kind === 'all'}
+      <div class="px-3 pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.onIntegrations')}</div>
+    {/if}
+    {#each rest as listed (listed.key)}
+      {@render row(listed, null)}
+    {/each}
+  {:else if !suggested && !loading && skipped.length === 0}
+    <p class="px-3 py-6 text-center text-label text-faint">
+      {text.trim() === ''
+        ? model.ready.length === 0
+          ? t('git.addRemote.noHosts')
+          : t('git.addRemote.empty')
+        : t('git.addRemote.none', { text: visibleText(text.trim()) })}
+    </p>
+  {/if}
+  {#each reading as host (host.hostId)}
+    <div class="flex items-center gap-2 px-3 py-2 text-label text-faint" role="status">
+      <Spinner size={12} />
+      {t('git.addRemote.reading', { login: visibleText(host.login), host: host.name })}
+    </div>
+  {/each}
+  {#each cut as host (host.hostId)}
+    {@const searching = model.searches.get(host.hostId)}
+    <div
+      class="mx-1.5 mt-1.5 flex items-center gap-2 rounded-sm bg-selected px-2.5 py-[7px] text-label text-muted"
+    >
+      <HostLogo kind={host.kind} size={14} />
+      <span class="min-w-0 flex-1">
+        {t('git.addRemote.cut', { login: visibleText(host.login), host: host.name })}
+      </span>
+      <Button
+        variant="link"
+        size="sm"
+        busy={searching?.list.state === 'loading' && searching.text === text.trim()}
+        onclick={() => void model.search(host.hostId, text.trim())}
+        data-remote-search-host={host.hostId}
+      >
+        {t('git.addRemote.searchHost', { host: host.name, text: visibleText(text.trim()) })}
+      </Button>
+    </div>
+  {/each}
+  {#each skipped as { host, list } (host.hostId)}
+    <div
+      class="mx-1.5 mt-1.5 mb-0.5 flex items-center gap-2 rounded-sm bg-attention-fill/10 px-2.5 py-[7px] text-label text-attention"
+      data-remote-skipped={host.hostId}
+    >
+      <HostLogo kind={host.kind} size={14} />
+      <span class="min-w-0 flex-1">
+        {#if host.access === 'signedOut' || (list?.state === 'failed' && list.code === 'unauthorized')}
+          {t('git.addRemote.skipExpired', { login: visibleText(host.login), host: host.name })}
+        {:else if list?.state === 'failed'}
+          {t('git.addRemote.skipFailed', {
+            login: visibleText(host.login),
+            host: host.name,
+            reason: visibleText(list.message),
+          })}
+        {/if}
+      </span>
+      {#if host.access === 'signedOut' || (list?.state === 'failed' && list.code === 'unauthorized')}
+        <Button variant="link" size="sm" onclick={onsettings}>{t('git.addRemote.openSettings')}</Button>
+      {:else}
+        <Button variant="link" size="sm" onclick={() => void model.load(host.hostId, true)}>
+          {t('git.addRemote.retry')}
+        </Button>
+      {/if}
+    </div>
+  {/each}
+</div>
+
+{#snippet row(listed: Listed, said: string | null)}
+  {@const remote = takenBy(listed)}
+  {@const on = picked === listed.key && remote === null}
+  {@const repo = listed.repo}
+  <Pressable
+    class={cn(
+      'flex min-h-[44px] w-full min-w-0 items-center gap-2.5 px-3 py-[5px] text-left text-row focus-inset',
+      on ? 'bg-selected' : remote === null && 'over:bg-hover',
+    )}
+    pressed={on}
+    why={remote === null ? undefined : t('git.addRemote.already', { remote: visibleText(remote) })}
+    onclick={() => onpick(listed)}
+    data-remote-repo={listed.key}
+  >
+    <span class={cn('flex shrink-0', remote !== null && 'opacity-55')}>
+      <HostLogo kind={listed.host.kind} size={14} />
+    </span>
+    <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'opacity-55')}>
+      <span class="flex min-w-0 items-center gap-1.5">
+        <span class="truncate">
+          <span class="text-muted">{visibleText(repo.owner)}/</span><span class="font-semibold">
+            {visibleText(repo.name)}
+          </span>
+        </span>
+        {#if repo.visibility === 'private'}
+          <Lock size={12} class="shrink-0 text-faint" aria-label={t('git.addRemote.private')} />
+        {:else if repo.visibility === 'internal'}
+          <Building2 size={12} class="shrink-0 text-faint" aria-label={t('git.addRemote.internal')} />
+        {/if}
+      </span>
+      <span class="truncate text-caption text-faint">
+        {#if said}
+          {said}
+        {:else if remote !== null}
+          {t('git.addRemote.already', { remote: visibleText(remote) })}
+        {:else if repo.description}
+          {visibleText(repo.description)}
+        {:else}
+          {t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name })}
+        {/if}
+      </span>
+    </span>
+    {#if repo.fork}<Tag text={t('git.addRemote.fork')} tone="muted" />{/if}
+    {#if remote !== null}<Tag text={visibleText(remote)} />{/if}
+    {#if repo.pushed > 0}
+      <span class="shrink-0 text-label text-faint tabular-nums">{shortAge(repo.pushed, now)}</span>
+    {/if}
+    {#if on}<Check size={16} class="shrink-0 text-fg" />{:else}<span class="w-4 shrink-0"></span>{/if}
+  </Pressable>
+{/snippet}
