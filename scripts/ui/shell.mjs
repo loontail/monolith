@@ -56,9 +56,10 @@ const PLUS_FILE = {
   'plus-field': { w: 312, h: 34, radius: 8 },
   'a row of the + menu': { ...PLUS_ROW, w: 316 },
 };
+// A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 250, radius: 12 },
-  'a row of the + menu': { ...PLUS_ROW, w: 236 },
+  'plus-menu': { w: 300, radius: 12 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 286 },
 };
 
 // ---- A strip with more tabs than fit ----
@@ -659,13 +660,13 @@ export const scenes = {
     await pause(page, 600);
     same('back to the chat before', await kinds(), ['chat', 'git']);
     same('with its Git', (await tabIds(page))[1], 'git:atlas');
+    // The + menu's Git is the project's in view, never another's: no project to pick there.
     await page.locator('[data-measure="tab-plus"]').click();
     await pause(page, 300);
     await page.locator('[data-pick-row][data-value="git"]').click();
-    await pause(page, 300);
-    await page.locator('[data-pick-row][data-value="billing-api"]').click();
     await pause(page, 600);
-    same('from the + menu', await tabIds(page), ['new', 'git:billing-api']);
+    same('no other project', await page.locator('[data-pick-row][data-value="billing-api"]').count(), 0);
+    same('from the + menu', [await kinds(), await activeTab(page)], [['chat', 'git'], 'git:atlas']);
   }),
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
@@ -921,7 +922,22 @@ export const scenes = {
   }),
   'plus-projects': mock('ref,open:done,plus:project', (page) => pause(page, 700)),
   'plus-no-project': mock('empty,plus:git', (page) => pause(page, 700)),
-  'plus-keys': checked('plus-keys', 'ref,open:done,tabs:git=atlas+chat', async (page) => {
+  // Git is the project's: no repository yet is said under it; one opens at once, without a step.
+  'plus-git-none': mock('ref,open:done,git-none,plus:root', async (page) => {
+    await page.locator('[data-plus-step="root"]').getByText('No repository yet').waitFor({ timeout: 5000 });
+    await pause(page, 300);
+  }),
+  'plus-git-one': checked('plus-git-one', 'ref,open:done,plus:root', async (page) => {
+    await pause(page, 900);
+    const git = page.locator('[data-plus-step="root"] [data-pick-row][data-value="git"]');
+    same('no step behind it', await git.locator('svg').count(), 1);
+    await git.click();
+    await page.locator('[data-git-tab]').waitFor({ timeout: 5000 });
+    // It goes as it fades.
+    await page.locator('[data-plus-step]').waitFor({ state: 'detached', timeout: 2000 });
+  }),
+  // Several repositories in the project: Right at Git enters its step.
+  'plus-keys': checked('plus-keys', 'ref,open:done,git-repos,tabs:git=atlas+chat', async (page) => {
     await pause(page, 900);
     const step = () =>
       page

@@ -679,7 +679,11 @@ pub fn step(
             let made = e.refs.first().ok_or_else(|| GitError::Invalid("no branch".into()))?;
             let name = made.name.strip_prefix("refs/heads/").unwrap_or(&made.name).to_string();
             let start = made.after.clone().ok_or_else(|| GitError::Invalid("no start".into()))?;
-            if undo {
+            // Made without switching to it: HEAD stayed, only the branch comes and goes.
+            let switched = e.before != e.after;
+            if undo && !switched {
+                run(&mut |r| git.delete_ref(dir, &made.name, &start, r))?;
+            } else if undo {
                 run(&mut |r| {
                     match (&to.branch, &to.oid) {
                         (Some(branch), _) => git.switch_branch(dir, branch, r)?,
@@ -688,8 +692,10 @@ pub fn step(
                     }
                     git.delete_ref(dir, &made.name, &start, r)
                 })?;
-            } else {
+            } else if switched {
                 run(&mut |r| git.switch_new(dir, &name, &start, r))?;
+            } else {
+                run(&mut |r| git.branch_at(dir, &name, &start, r))?;
             }
         }
         Kind::BranchDelete => {

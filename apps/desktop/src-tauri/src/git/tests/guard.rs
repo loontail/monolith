@@ -43,7 +43,7 @@ const COMMANDS: &[GitCommand] = &[
     ("unstage", |f, id| f.op(id, GitOp::Unstage { paths: vec!["src/lib.rs".into()] }).map(drop)),
     ("commit", |f, id| f.op(id, commit("m")).map(drop)),
     ("switch", |f, id| f.op(id, GitOp::Switch { to: SwitchTarget::Local { name: "main".into() } }).map(drop)),
-    ("branch", |f, id| f.op(id, GitOp::BranchCreate { name: "x".into(), start: None }).map(drop)),
+    ("branch", |f, id| f.op(id, GitOp::BranchCreate { name: "x".into(), start: None, switch: true }).map(drop)),
 ];
 
 fn stage(path: &str) -> GitOp {

@@ -760,9 +760,19 @@ export class GitProjects {
 
   // ---- What a click does to the folder ----
 
-  /** `git init` in the project's folder. */
-  async createRepository(id: string): Promise<boolean> {
-    return this.#folder(id, 'create', () => this.#deps.api.gitInit(id));
+  /** `git init` in the project's folder; `branch`: its first branch, else the user's. */
+  async createRepository(id: string, branch: string | null = null): Promise<boolean> {
+    return this.#folder(id, 'create', () => this.#deps.api.gitInit(id, branch));
+  }
+
+  /** The branch a new repository in the project's folder would start on; null: it cannot be read. */
+  async firstBranch(id: string): Promise<{ name: string; configured: boolean } | null> {
+    try {
+      const r = await this.#deps.api.gitFirstBranch(id);
+      return r.status === 'ok' ? r.data : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Lets Monolith's git work in a folder of another Windows user. */

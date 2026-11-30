@@ -7,8 +7,10 @@
   import { tick, untrack } from 'svelte';
   import { ResizeHandle } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import type { LocalRef } from '$lib/git/api';
   import { gitColumns } from '$lib/git/columns';
   import { scopeOf } from '$lib/git/solo';
+  import { openWorktree } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
@@ -70,6 +72,27 @@
 
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
+
+  /** "Check out a branch": the branches' list at the refs' filter, or at Branch where they are not shown. */
+  let switchAt = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (!visible || !root || !repo || gitUi.branches !== repo.id) {
+      switchAt = null;
+      return;
+    }
+    const field = root.querySelector<HTMLElement>('[data-git-refs] input');
+    switchAt =
+      field && field.offsetParent !== null
+        ? field
+        : root.querySelector<HTMLElement>('[data-git-tool="branch"]');
+  });
+
+  function pickBranch(branch: LocalRef) {
+    if (!repo || branch.current) return;
+    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === branch.name && !w.shown);
+    if (branch.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
+    else repo.switchTo({ kind: 'local', name: branch.name });
+  }
 
   const inField = (event: KeyboardEvent) =>
     event.target instanceof Element &&
@@ -210,6 +233,23 @@
             if (!on) gitUi.newBranch = null;
           }
         }
+      />
+    {/if}
+    {#if switchAt}
+      {@const shown = repo}
+      <BranchMenu
+        repo={shown}
+        mode="switch"
+        anchor={switchAt}
+        bind:open={
+          () => true,
+          (on) => {
+            if (!on) gitUi.branches = null;
+          }
+        }
+        onpick={pickBranch}
+        onremote={(remote, branch) => shown.switchTo({ kind: 'remote', remote, name: branch })}
+        oncreate={(branch) => void shown.branch(branch)}
       />
     {/if}
     {#if onto}

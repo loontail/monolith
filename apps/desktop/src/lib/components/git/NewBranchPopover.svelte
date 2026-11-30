@@ -1,18 +1,29 @@
 <script lang="ts">
-  // A new branch at a commit, checked out. Uncommitted changes come
-  // along, as git carries them.
-  import { Button, Input, Popover } from '$lib/components/ui';
+  // A new branch: its name, where it starts ("From": where you are, the selected commit, a branch,
+  // a tag), and whether HEAD goes to it, said before the click with what becomes of the uncommitted
+  // changes: they come along, as git carries them, or stay where they are.
+  import { Button, Checkbox, Input, Popover } from '$lib/components/ui';
+  import {
+    Branch,
+    ChevronDown,
+    Cloud,
+    GitBranchPlus,
+    GitCommitHorizontal,
+    Tag,
+  } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import NewBranchStart, { type BranchStart } from './NewBranchStart.svelte';
 
   interface Props {
     repo: RepoState;
     open?: boolean;
     /** The commit it starts at; null: HEAD. */
     start?: string | null;
-    /** What that is called. */
+    /** What that is called: a branch's or a tag's name, a commit's first digits. */
     from: string;
     anchor: HTMLElement | null;
     align?: 'start' | 'center' | 'end';
@@ -31,12 +42,45 @@
   const t = i18n.t;
   const id = $props.id();
 
+  /** What names a start the popover was opened with. */
+  function kindOf(oid: string, label: string): BranchStart['kind'] {
+    const refs = repo.refs;
+    if (refs?.locals.some((b) => b.name === label && b.oid === oid)) return 'local';
+    if (refs?.tags.some((tag) => tag.name === label && tag.oid === oid)) return 'tag';
+    const remote = refs?.remotes.some((r) => r.branches.some((b) => `${r.name}/${b.name}` === label));
+    return remote ? 'remote' : 'commit';
+  }
+
   let name = $state('');
+  let switchTo = $state(true);
+  let picking = $state(false);
+  let chosen = $state.raw<{ oid: string | null; label: string; kind?: BranchStart['kind'] }>({
+    oid: null,
+    label: '',
+  });
   $effect(() => {
     if (!open) return;
     name = '';
+    switchTo = true;
+    picking = false;
+    chosen = { oid: start, label: from };
     if (!repo.refs) void repo.needRefs();
   });
+  /** The kind is read from the refs once they are there, unless the list chose it. */
+  let fromNow = $derived<BranchStart>({
+    oid: chosen.oid,
+    label: chosen.oid === null ? (repo.head?.label ?? chosen.label) : chosen.label,
+    kind: chosen.oid === null ? 'head' : (chosen.kind ?? kindOf(chosen.oid, chosen.label)),
+  });
+  let fromButton = $state<HTMLButtonElement | null>(null);
+  const ICONS = { local: Branch, remote: Cloud, tag: Tag, commit: GitCommitHorizontal } as const;
+  let FromIcon = $derived(
+    fromNow.kind === 'head'
+      ? repo.head?.kind === 'branch'
+        ? Branch
+        : GitCommitHorizontal
+      : ICONS[fromNow.kind],
+  );
 
   let error = $derived.by(() => {
     if (name === '') return null;
@@ -44,19 +88,30 @@
     return repo.refs?.locals.some((b) => b.name === name) ? t('git.dialog.takenBranch') : null;
   });
 
+  /** Files with uncommitted changes: they come along with HEAD, or stay. */
+  let changed = $derived(new Set(repo.files.map((f) => f.path)).size);
+  let fate = $derived.by(() => {
+    if (changed === 0) return null;
+    if (switchTo)
+      return changed === 1 ? t('git.newBranch.comesOne') : t('git.newBranch.comeMany', { n: changed });
+    return changed === 1 ? t('git.newBranch.staysOne') : t('git.newBranch.stayMany', { n: changed });
+  });
+
   async function create(event: SubmitEvent) {
     event.preventDefault();
     if (name === '' || error !== null) return;
     // Closing ends what asked for it, and its props with it.
-    const [target, at, branch] = [repo, start, name];
+    const [target, at, branch, go] = [repo, fromNow.oid, name, switchTo];
     open = false;
-    await target.branch(branch, at);
+    await target.branch(branch, at, go);
   }
 </script>
 
+{#snippet branchMark()}<GitBranchPlus size={15} class="shrink-0 text-muted" />{/snippet}
+
 <Popover.Root bind:open>
   <Popover.Content
-    width={300}
+    width={320}
     pad="info"
     {anchor}
     {align}
@@ -64,28 +119,63 @@
     label={t('git.dialog.newBranch')}
     data-git-new-branch
   >
-    <form class="grid gap-2" onsubmit={create}>
-      <div class="flex items-center gap-2">
+    <form class="grid gap-2.5" onsubmit={create}>
+      <div class="font-semibold">{t('git.dialog.newBranch')}</div>
+      <div class="grid gap-1">
         <Input
           bind:value={() => name, (text) => (name = dashed(text))}
-          size="xs"
+          size="sm"
+          leading={branchMark}
           placeholder={t('git.dialog.branchName')}
           aria-label={t('git.dialog.branchName')}
-          aria-describedby={id}
+          aria-describedby={error === null ? undefined : id}
           invalid={error !== null}
           maxlength={255}
         />
+        {#if error !== null}
+          <p {id} class="truncate text-label text-error" aria-live="polite">{error}</p>
+        {/if}
+      </div>
+      <div class="flex items-center gap-2.5">
+        <span class="w-[34px] shrink-0 text-label text-muted" aria-hidden="true">
+          {t('git.newBranch.from')}
+        </span>
+        <Button
+          bind:ref={fromButton}
+          variant="select"
+          size="sm"
+          class="min-w-0 flex-1 justify-start"
+          aria-haspopup="dialog"
+          aria-expanded={picking}
+          aria-label={t('git.dialog.from', { from: visibleText(fromNow.label) })}
+          onclick={() => (picking = !picking)}
+          data-git-new-branch-from
+        >
+          {#snippet leading()}<FromIcon size={14} class="shrink-0 text-muted" />{/snippet}
+          <span class={cn('min-w-0 truncate', fromNow.kind === 'commit' && 'font-mono text-code')}>
+            {visibleText(fromNow.label)}
+          </span>
+          {#if fromNow.kind === 'head'}<span class="shrink-0 text-faint">HEAD</span>{/if}
+          <span class="flex-1"></span>
+          <ChevronDown size={12} class="shrink-0" />
+        </Button>
+      </div>
+      <div class="flex items-start gap-2.5 border-t border-line pt-2.5">
+        <Checkbox size="sm" bind:checked={switchTo} class="flex-1" data-git-new-branch-switch>
+          {t('git.newBranch.switch')}
+          {#if fate}<span class="block text-caption text-faint">{fate}</span>{/if}
+        </Checkbox>
         <Button type="submit" variant="primary" size="sm" disabled={name === '' || error !== null}>
           {t('git.dialog.create')}
         </Button>
       </div>
-      <p
-        {id}
-        class={cn('truncate text-label', error === null ? 'text-faint' : 'text-error')}
-        aria-live="polite"
-      >
-        {error ?? t('git.dialog.from', { from })}
-      </p>
     </form>
+    <NewBranchStart
+      {repo}
+      bind:open={picking}
+      anchor={fromButton}
+      chosen={fromNow}
+      onpick={(next) => (chosen = { oid: next.oid, label: next.label, kind: next.kind })}
+    />
   </Popover.Content>
 </Popover.Root>

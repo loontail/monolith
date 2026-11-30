@@ -1198,8 +1198,13 @@ export const commands = {
 	gitOutput: (op: number, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_output", { op }, options)),
 	/**  The user's answer to what SSH asks for an operation (`None`: Cancel), on the user's click. */
 	gitPromptAnswer: (id: number, answer: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_prompt_answer", { id, answer }, options)),
-	/**  Makes the project's folder a repository, on the user's click. */
-	gitInit: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project }, options)),
+	/**  The branch a new repository in the project's folder would start on. */
+	gitFirstBranch: (project: ProjectId, options?: InvokeOptions) => typedError<FirstBranch, CommandError_Serialize>(__TAURI_INVOKE("git_first_branch", { project }, options)),
+	/**
+	 *  Makes the project's folder a repository, on the user's click; `branch`: its first branch, else
+	 *  the user's.
+	 */
+	gitInit: (project: ProjectId, branch: string | null, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project, branch }, options)),
 	/**  Clones a repository into the project's folder, on the user's click. */
 	gitClone: (project: ProjectId, url: string, profile: GitProfileId | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_clone", { project, url, profile, onEvent }, options)),
 	/**
@@ -4028,6 +4033,13 @@ export type FindRequest =
 /**  Nothing is marked any more. */
 { kind: "stop" };
 
+/**  The branch a new repository would start on. */
+export type FirstBranch = {
+	name: string,
+	/**  It is the user's `init.defaultBranch`, not Monolith's own `main`. */
+	configured: boolean,
+};
+
 /**  A folder of the project, as a root and a path in it. */
 export type FolderPlace = {
 	root: RootInfo,
@@ -4597,7 +4609,12 @@ export type GitHost_Serialize = {
 export type GitOp = GitOp_Serialize | GitOp_Deserialize;
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | 
+/**
+ *  A branch at `start` (HEAD's commit without one). With `switch` HEAD goes to it and the
+ *  uncommitted changes come along; without, only the branch is made.
+ */
+{ op: "branchCreate"; name: string; start?: string | null; switch: boolean } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
 /**  A branch follows a remote's branch from now on, or (`None`) nothing. */
 { op: "branchUpstream"; name: string; upstream?: UpstreamTo | null } | 
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
@@ -4616,7 +4633,12 @@ export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageA
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Deserialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message?: string | null; paths?: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Deserialize } | { op: "undo" } | { op: "redo" };
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | 
+/**
+ *  A branch at `start` (HEAD's commit without one). With `switch` HEAD goes to it and the
+ *  uncommitted changes come along; without, only the branch is made.
+ */
+{ op: "branchCreate"; name: string; start: string | null; switch: boolean } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
 /**  A branch follows a remote's branch from now on, or (`None`) nothing. */
 { op: "branchUpstream"; name: string; upstream: UpstreamTo | null } | 
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */

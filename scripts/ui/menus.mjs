@@ -5,7 +5,7 @@
 // ring and second line, a list that ends at the foot of its last row. Each scene also writes
 // `<scene>-menu.png`: the open panel and what opened it (with --scale=2, at twice the pixels).
 
-import { chatBox, checked, openChatMenu, openSettings, pause, press } from './lib.mjs';
+import { chatBox, checked, openBranches, openChatMenu, openSettings, pause, press } from './lib.mjs';
 
 const PANEL = '[data-overlay="menu"], [data-overlay="popover"]';
 const ROWS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
@@ -155,12 +155,11 @@ const commitAs = (name, flags) =>
     await shootMenu(page, tools, name, chip);
   });
 
-/** The branches of the Git tab: a pick list in a popover, its groups, the check at the right. */
+/** The branches of the Git tab (Search's Check out a branch): a pick list in a popover, its groups, the check at the right. */
 const branches = (name, flags) =>
   checked(name, flags, async (page, tools) => {
     await gitTab(page);
-    const button = page.locator('[data-git-tab] [data-git-branch]');
-    await button.click();
+    const button = await openBranches(page);
     const rows = page.locator('[data-overlay="popover"] [data-pick-row]');
     await rows.nth(2).waitFor();
     await pause(page, 300);
@@ -212,8 +211,7 @@ export const scenes = {
   // A repository with 150 branches: nine of them under their group's words, none cut.
   'menus-branches-many': checked('menus-branches-many', `${GIT},git-refs-many`, async (page, tools) => {
     await gitTab(page);
-    const button = page.locator('[data-git-tab] [data-git-branch]');
-    await button.click();
+    const button = await openBranches(page);
     const list = page.locator('[data-overlay="popover"] [role="listbox"]');
     await list.locator('[data-pick-row]').nth(9).waitFor();
     await pause(page, 400);

@@ -6,7 +6,7 @@
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=scroll-bars:*
 
-import { checked, openPanel, openSettings, pause, same } from './lib.mjs';
+import { checked, openBranches, openPanel, openSettings, pause, same } from './lib.mjs';
 
 const SHOWN = '.scroll-layer > .scroll-bar[data-shown]';
 /** The band along the edge (BAND_PX), and how long a bar stays (QUIET_MS, LEAVE_MS, FADE_MS). */
@@ -216,7 +216,7 @@ export const scenes = {
     await resize(1440, 700);
     await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 20_000 });
     await pause(page, 500);
-    await page.locator('[data-git-tab] [data-git-branch]').click();
+    await openBranches(page);
     const list = '[data-overlay="popover"] [role="listbox"]';
     await page.locator(`${list} [data-pick-row]`).nth(9).waitFor();
     await pause(page, 400);

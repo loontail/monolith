@@ -65,7 +65,7 @@ class Rows {
   /** The line of the uncommitted changes is drawn (`createLayout`). */
   changes: boolean;
 
-  constructor(head: string | null, stashes: readonly StashRef[] = [], changes = true) {
+  constructor(head: string | null, stashes: readonly StashRef[] = [], changes = false) {
     this.#head = head;
     this.changes = changes;
     this.layout = createLayout(head, changes);
@@ -122,7 +122,8 @@ export class GraphStore {
 
   #rows = new Rows(null);
   #head: string | null = null;
-  #changes = true;
+  /** None until the status says so: the row of the changes and their lane come with it. */
+  #changes = false;
   #tips: readonly string[] = [];
   #stashes: readonly StashRef[] = [];
   /** Which read is heard. */
@@ -149,7 +150,7 @@ export class GraphStore {
   }
 
   /**
-   * There are uncommitted changes: their line goes to HEAD, and a stash on HEAD stands beside it.
+   * There are uncommitted changes: their line goes to HEAD in lane 0, and a stash on HEAD stands beside it.
    * The rows that are read are laid out again when it changes.
    */
   get changes(): boolean {

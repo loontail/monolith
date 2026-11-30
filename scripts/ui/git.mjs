@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, pause, ref } from './lib.mjs';
+import { checked, mock, openBranches, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -140,6 +140,11 @@ const chipPick = async (page, id, value) => {
 /** What a chip says: "Author: Kim", "Path". */
 const chipLabel = (page, id) =>
   page.locator(`[data-find-chip="${id}"] button`).first().getAttribute('aria-label');
+/** "Check out a branch" from Search: the branches' list opens at the refs' filter. */
+const checkOut = async (page) => {
+  await ready(page);
+  await openBranches(page);
+};
 /** Add a remote from the Remote group's menu, once its lists are there. */
 const addRemote = async (page) => {
   await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
@@ -570,8 +575,7 @@ export const scenes = {
   }),
   // The branch popup draws its first rows, and more as its end comes into sight.
   'git-branches-many': tab('git-refs-many', async (page, { shot }) => {
-    await ready(page);
-    await page.locator('[data-git-branch]').click();
+    await checkOut(page);
     const menu = page.locator('[data-git-branches]');
     await menu.locator('[data-pick-row]').first().waitFor();
     const rows = () => menu.locator('[data-pick-row]').count();
@@ -885,6 +889,27 @@ export const scenes = {
     const head = page.locator('[data-git-stash-row] + [data-git-row]');
     same('beside HEAD', (await middle(stash)) - (await middle(head)), 22);
   }),
+  // HEAD a commit under main, a stash on main: without changes nothing moves aside, all in one lane;
+  // with changes their line keeps lane 0 down to HEAD, main and its stash beside it.
+  'git-stash-ahead': tab('git-clean,git-head-under', async (page) => {
+    await ready(page);
+    const x = async (n) => {
+      const box = await row(page, n).locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : null;
+    };
+    const [stash, main, head] = [await x(0), await x(1), await x(2)];
+    same('one lane', [main === stash, head === stash], [true, true]);
+  }),
+  'git-stash-ahead-changes': tab('git-head-under', async (page) => {
+    await ready(page);
+    const x = async (n) => {
+      const box = await row(page, n).locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : 0;
+    };
+    // Row 0 is the changes', on HEAD's lane; the stash and main beside it, HEAD under them.
+    same('beside the line of the changes', [(await x(1)) - (await x(0)), (await x(2)) - (await x(0))], [22, 22]);
+    same('HEAD on it', await x(3), await x(0));
+  }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
   // the column is dragged wider, every row with it, and a double click puts it back.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {
@@ -976,6 +1001,25 @@ export const scenes = {
     const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
+  // Where Branch was: the repository, each of the project's with its branch and its place in it.
+  'git-repos-menu': tab('git-repos', async (page) => {
+    await page.locator('[data-git-toolbar] [data-git-repository]').click();
+    await page.locator('[role="menu"]').getByText('the project folder').waitFor();
+    await pause(page, 300);
+  }),
+  // No repository: one button makes it, how it is made under it.
+  'git-create': tab('git-none', async (page) => {
+    await page.locator('[data-git-create-how] input').waitFor();
+    await pause(page, 300);
+    same('its first branch', await page.locator('[data-git-create-how] input').inputValue(), 'main');
+  }),
+  'git-create-branch': tab('git-none', async (page) => {
+    const field = page.locator('[data-git-create-how] input');
+    await field.fill('develop');
+    await page.locator('[data-git-create]').click();
+    await page.locator('[data-git-rows], [data-git-graph]').first().waitFor();
+    await pause(page, 600);
+  }),
   'git-partial': tab('git-repos,git-partial', async (page) => {
     await page.locator('[data-git-tab] [data-git-repository]').click();
     await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();
@@ -1013,19 +1057,60 @@ export const scenes = {
     await page.locator('[data-git-output]').waitFor();
     await pause(page, 300);
   }),
+  // The header has no branch of its own: Search's "Check out a branch" opens the list at the refs.
   'git-branch-menu': tab('', async (page) => {
-    await page.locator('[data-git-tab] [data-git-branch]').click();
+    await checkOut(page);
+    same('no Branch in the header', await page.locator('[data-git-toolbar] [data-git-branch]').count(), 0);
     await pause(page, 400);
   }),
   'git-branch-create': tab('', async (page) => {
-    await page.locator('[data-git-tab] [data-git-branch]').click();
+    await checkOut(page);
     await pause(page, 300);
     await page.keyboard.type('fix the resize');
     await pause(page, 300);
   }),
   'git-new-branch': tab('', async (page) => {
     await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('fix/resize-limits');
     await pause(page, 400);
+    const switches = (await page.locator('[data-git-new-branch-switch]').innerText()).split('\n');
+    same('the changes come along', switches, ['Switch to it', '4 changed files come along']);
+  }),
+  // From: where you are, the selected commit, the branches, the tags.
+  'git-new-branch-from': tab('', async (page) => {
+    // "Add a resize test": the selected commit is a start too.
+    await row(page, 3).click();
+    await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('fix/resize-limits');
+    await page.locator('[data-git-new-branch-from]').click();
+    const list = page.locator('[data-git-new-branch-start]');
+    await list.waitFor();
+    await pause(page, 400);
+    same('its groups', await list.locator('[role="group"] > div:first-child').allInnerTexts(), [
+      'Where you are',
+      'Branches',
+      'Tags',
+    ]);
+    const here = list.locator('[role="group"]').first().locator('[data-pick-row]');
+    same('where you are', await here.count(), 2);
+    same('the popover is still there', await page.locator('[data-git-new-branch]').count(), 1);
+  }),
+  // Picked: the start on the button; not switching, the changes stay; Create makes only the branch.
+  'git-new-branch-stay': tab('', async (page, { shot }) => {
+    await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('later');
+    await page.locator('[data-git-new-branch-from]').click();
+    await page.locator('[data-git-new-branch-start] [data-pick-row]', { hasText: 'v0.4.0' }).click();
+    await page.locator('[data-git-new-branch-switch]').click();
+    await pause(page, 400);
+    same('the start', await page.locator('[data-git-new-branch-from]').innerText(), 'v0.4.0');
+    const stays = (await page.locator('[data-git-new-branch-switch]').innerText()).split('\n')[1];
+    same('the changes stay', stays, '4 changed files stay where they are');
+    await shot('git-new-branch-stay-1-picked');
+    await page.locator('[data-git-new-branch]').getByRole('button', { name: 'Create' }).click();
+    await page.locator('[data-ref-row="local later"]').waitFor();
+    await pause(page, 400);
+    same('HEAD stayed', (await page.locator('[data-git-tab] [data-ref-current]').innerText()).includes('main'), true);
   }),
   // The one "+" beside the refs' filter: everything that can be made here.
   'git-refs-create': tab('', async (page) => {
@@ -1150,6 +1235,19 @@ export const scenes = {
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 200);
     same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
+  }),
+  // A pill that does something on a click answers the pointer: the hand, a veil over it.
+  'git-pill-hover': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'One hash function everywhere' }).locator('[data-ref]');
+    await pill.hover();
+    await pause(page, 300);
+    const look = await pill.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.cursor, style.backgroundImage !== 'none', el.hasAttribute('data-tip')];
+    });
+    // A tag's name alone: no tooltip repeats it.
+    same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
   }),
   // In Solo nothing moves: what the branch does not reach goes faint, Find's Branch chip says which.
   'git-solo': tab('', async (page) => {
@@ -1730,11 +1828,11 @@ export const scenes = {
     await page.locator('[data-git-new-branch] input').fill('scene/new');
     await press(page, 'Enter');
     await pause(page, 500);
-    same('the branch', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('scene/new'), true);
+    same('the branch', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('scene/new'), true);
     // Stash and Pop.
     await page.locator('[data-ref-row="local main"]').dblclick();
     await pause(page, 500);
-    same('back on main', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('main'), true);
+    same('back on main', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('main'), true);
     await tool(page, 'pop').click();
     await pause(page, 500);
     // Double-click picked the branch's commit: its changes show on the first row.

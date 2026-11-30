@@ -145,6 +145,9 @@ impl Git {
         if !self.valid_branch_name(dir, name)? || !is_commit_id(start) {
             return Err(GitError::Invalid("a branch needs a valid name and a commit id".into()));
         }
+        if self.branch_exists(dir, name)? {
+            return Err(GitError::Invalid(format!("a branch {name:?} exists already")));
+        }
         self.write(dir, &["branch", "--no-track", "--", name, start], None, run).map(drop)
     }
 
@@ -377,6 +380,27 @@ mod tests {
         assert!(git.switch_detached(&repo, "main", &go().run()).is_err());
         let refs = git.refs_read(&git.checkout(&repo).unwrap()).unwrap();
         assert!(refs.locals.iter().all(|b| b.upstream.is_none()));
+    }
+
+    #[test]
+    fn a_branch_is_made_at_a_commit_without_switching_to_it() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let first = head(&git, &repo);
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        commit_all(&git, &repo, "second");
+        std::fs::write(repo.join("b.txt"), "changed\n").unwrap();
+        git.branch_at(&repo, "side", &first, &go().run()).unwrap();
+        // HEAD and the files stay; the branch is at the commit and follows nothing.
+        assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("main"));
+        assert_eq!(std::fs::read_to_string(repo.join("b.txt")).unwrap(), "changed\n");
+        assert_eq!(git.ref_oid(&repo, "refs/heads/side").unwrap().as_deref(), Some(first.as_str()));
+        let refs = git.refs_read(&git.checkout(&repo).unwrap()).unwrap();
+        assert!(refs.locals.iter().any(|b| b.name == "side" && !b.current && b.upstream.is_none()));
+        assert!(git.branch_at(&repo, "side", &first, &go().run()).is_err(), "exists");
+        assert!(git.branch_at(&repo, "a..b", &first, &go().run()).is_err(), "a bad name");
+        assert!(git.branch_at(&repo, "y", "main", &go().run()).is_err(), "a commit id only");
     }
 
     #[test]

@@ -966,6 +966,14 @@ describe('cut text', () => {
     el.dataset.tip = 'C:\\src\\a long name';
     enter();
     expect(el.hasAttribute('title')).toBe(false);
+    // So does one of the element it stands in (a pill's name).
+    delete el.dataset.tip;
+    const pill = document.createElement('span');
+    pill.dataset.tip = 'main\nIn sync with origin/main';
+    pill.append(el);
+    document.body.append(pill);
+    enter();
+    expect(el.hasAttribute('title')).toBe(false);
     if (action && 'destroy' in action) action.destroy?.();
   });
 });

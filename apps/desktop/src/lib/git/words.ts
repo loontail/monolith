@@ -35,7 +35,9 @@ export function syncText({ ahead, behind, upstream: name }: Sync): string {
 /**
  * A pill of the names at a commit, as the graph draws it: its kind, its name without a remote's, a
  * check at HEAD's branch, where the branch is (here, on its remote, in another worktree), and in its
- * tooltip the whole names and how a local branch stands with its upstream (`locals`).
+ * tooltip the whole names and how a local branch stands with its upstream (`locals`). A tooltip that
+ * would only say what the pill shows is left out: a branch or a tag by its name alone, a local branch
+ * at one with the remote's branch whose cloud is on the same pill.
  */
 export function refPill(
   label: RefLabel,
@@ -43,18 +45,27 @@ export function refPill(
 ): Pick<RefPillProps, 'kind' | 'name' | 'current' | 'detached' | 'places' | 'tip'> {
   const sync = syncOf(label, locals);
   const branch = label.kind === 'branch';
+  const name = visibleText(pillNameOf(label));
   const names = fullNamesOf(label).map(visibleText);
   const lines = branch && label.local ? [names[0] ?? ''] : names;
-  if (sync) lines.push(syncText(sync));
+  // One pill is one commit: its own remote's branch is where the local one is.
+  const twin =
+    sync !== null &&
+    sync.ahead === 0 &&
+    sync.behind === 0 &&
+    label.remotes.some((remote) => `${remote}/${label.name}` === sync.upstream);
+  if (sync && !twin) lines.push(syncText(sync));
+  const said = lines.filter(Boolean);
+  const tip = said.length === 1 && said[0] === name ? '' : said.join('\n');
   return {
     kind: pillKindOf(label),
-    name: visibleText(pillNameOf(label)),
+    name,
     current: label.current && branch,
     detached: label.kind === 'head',
     ...(branch
       ? { places: { local: label.local, remote: label.remotes.length > 0, worktree: label.worktree } }
       : {}),
-    tip: lines.filter(Boolean).join('\n'),
+    ...(tip ? { tip } : {}),
   };
 }
 

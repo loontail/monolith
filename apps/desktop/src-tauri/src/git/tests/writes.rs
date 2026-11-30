@@ -65,7 +65,7 @@ fn stage_unstage_commit_amend_branch_and_switch_on_clicks() {
     assert_eq!(made.files[0].path, "src/lib.rs");
 
     // A branch at the first commit, switched to on the same click.
-    let d = done(f.op(&id, GitOp::BranchCreate { name: "topic".into(), start: Some(first.clone()) }));
+    let d = done(f.op(&id, GitOp::BranchCreate { name: "topic".into(), start: Some(first.clone()), switch: true }));
     assert_eq!(d.brief.head.branch.as_deref(), Some("topic"));
     assert_eq!(d.brief.head.oid.as_deref(), Some(first.as_str()));
     let d = done(f.op(&id, GitOp::Switch { to: SwitchTarget::Local { name: "main".into() } }));
@@ -80,6 +80,31 @@ fn stage_unstage_commit_amend_branch_and_switch_on_clicks() {
     for paths in [&[][..], &["../x"], &[".git/config"], &["C:/x"]] {
         assert!(code(f.op(&id, stage(paths))).is_some(), "{paths:?}");
     }
+}
+
+#[test]
+fn a_branch_is_made_without_switching_and_the_changes_stay_where_they_are() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let first = f.head();
+    f.write("src/lib.rs", "pub fn g() {}\n");
+    f.commit(&f.repo, "second");
+    f.write("src/lib.rs", "pub fn h() {}\n");
+    let make = |name: &str, start: Option<String>| GitOp::BranchCreate { name: name.into(), start, switch: false };
+    // At the first commit: HEAD, its commit and the changed file stay; nothing asks about them.
+    let d = done(f.op(&id, make("later", Some(first.clone()))));
+    assert_eq!(d.brief.head.branch.as_deref(), Some("main"));
+    assert_ne!(d.brief.head.oid.as_deref(), Some(first.as_str()));
+    assert_eq!(unstaged(&d), vec!["src/lib.rs"]);
+    assert_eq!(f.git(&f.repo, &["rev-parse", "refs/heads/later"]), first);
+    // Without a start, at HEAD's commit; a name that is taken is refused.
+    let d = done(f.op(&id, make("here", None)));
+    assert_eq!(f.git(&f.repo, &["rev-parse", "refs/heads/here"]), d.brief.head.oid.unwrap());
+    let taken = f.op(&id, make("later", None)).unwrap();
+    assert!(matches!(taken, OpResult::Failed { .. }), "{taken:?}");
+    assert_eq!(f.git(&f.repo, &["rev-parse", "refs/heads/later"]), first);
+    let refs = read::refs(&f.rt, &f.view, &f.open(&id).unwrap()).unwrap();
+    assert!(refs.locals.iter().filter(|r| r.name != "main").all(|r| !r.current && r.upstream.is_none()));
 }
 
 /// Two projects share the repository: the one whose folder it is, and one in a subfolder.
@@ -120,7 +145,7 @@ fn an_outside_worktrees_hooks_are_asked_about_even_in_a_trusted_project() {
     f.hook("post-checkout", &format!("echo ran >> '{}'", log.display().to_string().replace('\\', "/")));
     f.trust();
     let id = named(&f.list(), "elsewhere").id;
-    let asked = f.op(&id, GitOp::BranchCreate { name: "x".into(), start: None }).unwrap();
+    let asked = f.op(&id, GitOp::BranchCreate { name: "x".into(), start: None, switch: true }).unwrap();
     assert!(
         matches!(&asked, OpResult::Need { need: OpNeed::Programs { items } } if items[0].name == "post-checkout"),
         "{asked:?}"
@@ -201,7 +226,7 @@ fn a_write_while_another_runs_in_the_same_checkout_is_refused() {
     done(f.op(&id, stage(&["x.txt"])));
     // Branches belong to the repository.
     let _held = f.rt.git.begin(&roots, &[Class::Refs]).unwrap();
-    let create = f.op(&other, GitOp::BranchCreate { name: "b".into(), start: None });
+    let create = f.op(&other, GitOp::BranchCreate { name: "b".into(), start: None, switch: true });
     assert_eq!(code(create).as_deref(), Some("gitBusy"));
 }
 

@@ -185,6 +185,15 @@ pub struct RepoList {
     pub partial: bool,
 }
 
+/// The branch a new repository would start on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstBranch {
+    pub name: String,
+    /// It is the user's `init.defaultBranch`, not Monolith's own `main`.
+    pub configured: bool,
+}
+
 /// How much of a checkout is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -1233,9 +1242,12 @@ pub enum GitOp {
     Switch {
         to: SwitchTarget,
     },
+    /// A branch at `start` (HEAD's commit without one). With `switch` HEAD goes to it and the
+    /// uncommitted changes come along; without, only the branch is made.
     BranchCreate {
         name: String,
         start: Option<String>,
+        switch: bool,
     },
     BranchRename {
         from: String,

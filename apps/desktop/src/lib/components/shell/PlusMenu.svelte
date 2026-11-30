@@ -1,8 +1,12 @@
 <script lang="ts">
   // The + after the last tab: it opens a file, a project's Git or an empty browser
-  // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead.
-  import { Button, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
-  import { File, Git, Globe, Plus } from '$lib/components/ui/icons';
+  // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead. Git is the
+  // project's in view, never another's: its repository at once, or a step with its repositories
+  // where it has several; the projects are listed only while none is in view.
+  import { Button, PickList, Popover, Pressable, ProjectMark, StateMark, Tip } from '$lib/components/ui';
+  import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
+  import { git } from '$lib/git';
+  import type { RepoView } from '$lib/git/api';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
@@ -16,7 +20,7 @@
 
   const t = i18n.t;
 
-  const WIDTH: Readonly<Record<PlusStep, number>> = { root: 200, file: 330, project: 330, git: 250 };
+  const WIDTH: Readonly<Record<PlusStep, number>> = { root: 200, file: 330, project: 330, git: 300 };
 
   /** The project whose files are looked for: the one asked for, else the one in view. */
   let projectId = $derived.by((): ProjectId | null => {
@@ -38,11 +42,37 @@
     layout.openGit(id);
   }
 
-  function git(): void {
-    const [only] = app.projects;
-    if (app.projects.length === 1 && only) openGit(only.id);
-    else go('git');
+  /** The project whose Git the menu opens: the one in view; null: the projects are listed. */
+  let gitProject = $derived.by((): ProjectId | null => {
+    const id = layout.projectId ?? (app.projects.length === 1 ? (app.projects[0]?.id ?? null) : null);
+    return id !== null && app.project(id) ? id : null;
+  });
+  let repos = $derived(gitProject === null ? [] : git.repositories(gitProject));
+  /** Its folder was looked through and holds no repository: the tab offers to make one. */
+  let none = $derived.by(() => {
+    if (gitProject === null) return false;
+    const p = git.project(gitProject);
+    return p.folder !== null && !p.scanning && p.error === null && repos.length === 0;
+  });
+  $effect(() => {
+    if (ui.plus.open && gitProject !== null) void git.ensure(gitProject);
+  });
+
+  function gitRow(): void {
+    if (gitProject === null) go('git');
+    else if (repos.length > 1) go('git', gitProject);
+    else openGit(gitProject);
   }
+
+  /** One of the project's repositories, in its Git tab. */
+  function openRepo(view: RepoView): void {
+    if (gitProject === null) return;
+    git.pick(gitProject, view.id);
+    openGit(gitProject);
+  }
+
+  /** The branch, the tag a detached HEAD is at, or its first digits. */
+  const label = (view: RepoView): string => (git.repo(view.id)?.head ?? view.brief?.head)?.label ?? '';
 
   function newPage(): void {
     ui.closePlus();
@@ -70,7 +100,8 @@
 
   /** A row leads to another step. */
   function leads(row: string | undefined): boolean {
-    if (step === 'root') return row === 'file' || (row === 'git' && app.projects.length !== 1);
+    if (step === 'root')
+      return row === 'file' || (row === 'git' && (gitProject === null || repos.length > 1));
     return step === 'project';
   }
 
@@ -162,8 +193,9 @@
             icon={Git}
             iconSize={18}
             label={t('shell.key.git')}
-            more={app.projects.length !== 1}
-            onselect={git}
+            sub={none ? t('shell.plus.noRepository') : undefined}
+            more={gitProject === null ? app.projects.length !== 1 : repos.length > 1}
+            onselect={gitRow}
           />
           <PickList.Item
             value="browser"
@@ -172,6 +204,39 @@
             label={t('shell.key.browser')}
             onselect={newPage}
           />
+        </PickList.List>
+      </PickList.Root>
+    {:else if step === 'git' && gitProject !== null}
+      {@const shown = git.view(gitProject, 'tab')}
+      <Popover.Head
+        title={t('shell.plus.gitOf', { project: app.project(gitProject)?.name ?? '' })}
+        onback={() => go(before)}
+      />
+      <PickList.Root label={t('shell.key.git')} onkeydown={keys}>
+        <PickList.List>
+          {#each repos as view (view.id)}
+            {@const host = git.signIn(view)}
+            {@const wrong = view.problem
+              ? t('git.panel.unreadable')
+              : host
+                ? t('git.panel.signIn', { host })
+                : null}
+            {#snippet problem()}<span class="text-error">{wrong}</span>{/snippet}
+            <PickList.Item
+              value={view.id}
+              label={git.nameOf(gitProject, view)}
+              hint={label(view)}
+              icon={Git}
+              iconSize={18}
+              sub={wrong === null ? undefined : problem}
+              onselect={() => openRepo(view)}
+            >
+              {#snippet right()}
+                {#if git.todo(view)}<StateMark state="needsYou" label={t('git.panel.dot')} class="w-3" />{/if}
+                {#if shown?.id === view.id}<Check size={14} class="text-fg" />{/if}
+              {/snippet}
+            </PickList.Item>
+          {/each}
         </PickList.List>
       </PickList.Root>
     {:else if step === 'git'}

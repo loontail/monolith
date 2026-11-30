@@ -78,6 +78,16 @@ export const openSearch = async (page, text = '') => {
   if (text) await page.keyboard.type(text);
   await pause(page);
 };
+/**
+ * Search's "Check out a branch" in the Git tab: the branches' list opens at the refs' filter, which
+ * this gives back (what the list hangs from).
+ */
+export const openBranches = async (page) => {
+  await openSearch(page, 'Check out a branch');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-git-branches]').waitFor();
+  return page.locator('[data-git-tab] [data-git-refs] input');
+};
 export const openSettings = async (page, section) => {
   // Once the window is there it hears keys.
   await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });

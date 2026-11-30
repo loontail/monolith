@@ -790,6 +790,18 @@ class MockGit {
         ...s,
         ref: { ...s.ref, base: main.content.head },
       }));
+    if (on('git-head-under')) {
+      const [top, below] = main.content.commits;
+      if (top && below) {
+        main.content.locals = [
+          ...main.content.locals,
+          { name: 'test-branch', oid: below.id, upstream: null, worktree: null },
+        ];
+        main.content.branch = 'test-branch';
+        main.content.head = below.id;
+        main.content.stashes = main.content.stashes.map((s) => ({ ...s, ref: { ...s.ref, base: top.id } }));
+      }
+    }
     if (on('git-staged')) staged(main);
     if (on('git-conflict')) conflict(main);
     if (on('git-rebase')) rebase(main);
@@ -1682,8 +1694,10 @@ class MockGit {
       }
       case 'branchCreate':
         c.locals.push({ name: op.name, oid: op.start ?? c.head ?? '', upstream: null, worktree: null });
-        c.branch = op.name;
-        c.head = op.start ?? c.head;
+        if (op.switch) {
+          c.branch = op.name;
+          c.head = op.start ?? c.head;
+        }
         return step('branchCreate', op.name);
       case 'branchRename':
         c.locals = c.locals.map((b) => (b.name === op.from ? { ...b, name: op.to } : b));
@@ -2147,12 +2161,14 @@ class MockGit {
         const text = this.#outputs.get(op);
         return text === undefined ? refused('gone') : ok(text);
       },
-      gitInit: async () => {
+      gitFirstBranch: async () => ok({ name: 'main', configured: true }),
+      gitInit: async (_project, branch) => {
         await wait(150);
         this.#folder = { state: 'ok' };
         const main = atlas(this.#now);
         main.content = {
           ...main.content,
+          branch: branch ?? 'main',
           head: null,
           commits: [],
           locals: [],
@@ -2229,6 +2245,7 @@ export const git: MockArea = {
     'git-local': 'a repository without a remote',
     'git-clean': 'no changes',
     'git-stash-head': 'the stash was made on HEAD',
+    'git-head-under': 'HEAD on a branch a commit under main, the stash made on main',
     'git-staged': 'everything is staged',
     'git-conflict': 'a merge with conflicts',
     'git-rebase': 'a rebase with conflicts',

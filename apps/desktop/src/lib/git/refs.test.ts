@@ -14,6 +14,7 @@ import {
   tipsByCommit,
   worktreeOfTip,
 } from './refs';
+import { refPill } from './words';
 
 const at = 'a'.repeat(40);
 const branch = (name: string, more: Partial<LocalRef> = {}): LocalRef => ({
@@ -175,6 +176,28 @@ describe('the pills of a commit', () => {
       null,
       null,
     ]);
+  });
+
+  it('have a tooltip only where it says more than the pill shows', () => {
+    const [main, feature, remoteOnly, v1] = refLabels(
+      [local('main', 'head'), remote('origin/main'), local('feature'), remote('origin/task/x'), tag('v1')],
+      REMOTES,
+    );
+    if (!main || !feature || !remoteOnly || !v1) throw new Error('four labels');
+    const tipOf = (label: typeof main, more: Partial<LocalRef> = {}) =>
+      refPill(label, [branch('main', { current: true, ...more }), branch('feature')]).tip;
+    // A branch by its name alone, a tag, a branch at one with its remote's on the same pill: none.
+    expect([tipOf(feature), tipOf(v1), tipOf(main)]).toEqual([undefined, undefined, undefined]);
+    expect(tipOf(main, { upstream: 'origin/main', ahead: 0, behind: 0 })).toBeUndefined();
+    // Ahead or behind, or following another branch than the pill's cloud: said.
+    expect(tipOf(main, { upstream: 'origin/main', ahead: 2, behind: 0 })).toBe(
+      'main\n2 to push to origin/main',
+    );
+    expect(tipOf(main, { upstream: 'team/fork/main', ahead: 0, behind: 0 })).toBe(
+      'main\nIn sync with team/fork/main',
+    );
+    // A remote's branch alone: the remote's name is not on the pill.
+    expect(tipOf(remoteOnly)).toBe('origin/task/x');
   });
 
   it('keep a pill a few letters wide: beside it the chats give way first, the chip last', () => {

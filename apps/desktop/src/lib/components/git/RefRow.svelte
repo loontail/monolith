@@ -67,6 +67,7 @@
   {onclick}
   {ondblclick}
   data-ref-row={row.key}
+  data-ref-current={current ? '' : undefined}
   data-cursor={cursor ? '' : undefined}
   data-measure="git-ref"
 >

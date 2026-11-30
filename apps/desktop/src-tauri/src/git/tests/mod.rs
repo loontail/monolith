@@ -242,7 +242,7 @@ impl Fixture {
 
     /// The user makes a project's folder a repository.
     pub fn make_repository(&self, project: &ProjectId) -> RepoList {
-        folders::init(&self.rt, &self.view, project).unwrap()
+        folders::init(&self.rt, &self.view, project, None).unwrap()
     }
 
     /// Looks through the project's folder now.

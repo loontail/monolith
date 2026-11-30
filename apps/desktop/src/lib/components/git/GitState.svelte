@@ -1,13 +1,14 @@
 <script lang="ts">
   // Why a folder or a repository shows no changes, and what can be done: the same states fill the panel
-  // and the tab. None of them hides itself.
+  // and the tab (where a folder without a repository is `GitCreate`). None of them hides itself.
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
-  import { git, gitDialogs } from '$lib/git';
+  import { git } from '$lib/git';
   import type { FolderState, RepoProblem, RepoView } from '$lib/git/api';
   import { failureCode, failureText, refusedText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, links } from '$lib/stores';
+  import GitCreate from './GitCreate.svelte';
 
   interface Props {
     projectId: string;
@@ -66,6 +67,8 @@
     text={where === 'tab' ? t('git.state.lookingIn', { path }) : t('git.state.looking')}
     data-git-state="looking"
   />
+{:else if state.state === 'none' && where === 'tab'}
+  <GitCreate {projectId} />
 {:else if state.state === 'none'}
   <EmptyState
     {scale}
@@ -76,14 +79,6 @@
         busy: project.busy === 'create',
         onclick: () => void git.createRepository(projectId),
       },
-      ...(where === 'tab'
-        ? [
-            {
-              label: t('git.state.clone'),
-              onclick: () => gitDialogs.open({ kind: 'clone', projectId }),
-            },
-          ]
-        : []),
     ]}
     data-git-state="none"
   />
