@@ -137,6 +137,49 @@ describe('the tree by keys', () => {
   });
 });
 
+describe('the first showing', () => {
+  it('waits unseen for its listing and the active file’s folders, then is scrolled once', async () => {
+    let answer: () => void = () => {};
+    const deep = new Promise<void>((done) => (answer = done));
+    const listing: Record<string, FsEntry[]> = {
+      '': [entry('src', true), ...Array.from({ length: 40 }, (_, i) => entry(`f${i}.rs`))],
+      src: [entry('deep', true)],
+      'src/deep': [entry('x.rs')],
+    };
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => {
+          if (path === 'src/deep') await deep;
+          return { status: 'ok', data: { entries: listing[path] ?? [], truncated: false } };
+        },
+      } as never,
+      null,
+    );
+    // Where it was left, and the file on screen two folders down.
+    tree.scrollTop = 140;
+    const target = { scope: SCOPE, base: ROOT.path, path: 'src/deep/x.rs' };
+    layout.open({ id: targetId('file', target), kind: 'file', title: 'x.rs', target });
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    await settle();
+    const scroller = $('[data-tree-top]');
+    expect([scroller.getAttribute('aria-busy'), scroller.classList.contains('opacity-0')]).toEqual([
+      'true',
+      true,
+    ]);
+    expect(scroller.scrollTop).toBe(0);
+    answer();
+    await settle();
+    await settle();
+    expect([scroller.hasAttribute('aria-busy'), scroller.dataset.treeSettled]).toEqual([false, 'true']);
+    expect([...tree.selected]).toEqual(['src/deep/x.rs']);
+    // Once: where it was left, then up to the file's row, which was above that view.
+    expect(scroller.scrollTop).toBe(2 * 28);
+    layout.forceClose([targetId('file', target)]);
+  });
+});
+
 describe('a file the panel is asked to show', () => {
   function nested() {
     const tree = new TreeState(

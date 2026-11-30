@@ -6,7 +6,7 @@
   // checkouts in it (its marks stay fresh). An archive operation that writes here has its card in
   // the panel's corner, and a drag between an archive and the tree its label at the pointer.
   import { tick, untrack } from 'svelte';
-  import { EmptyState } from '$lib/components/ui';
+  import { EmptyState, SearchField } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
@@ -273,6 +273,13 @@
     {:else}
       <EmptyState text={t('files.rootFailed')} actions={[{ label: t('ui.tryAgain'), onclick: retry }]} />
     {/if}
+  {:else}
+    <!-- Its folder is being found: the field stands where it will, and the tree's room under it, so
+         nothing moves when they come. -->
+    <div class="mb-1.5 shrink-0" inert aria-hidden="true" data-files-waiting>
+      <SearchField placeholder={t('find.placeholder')} tabindex={-1} />
+    </div>
+    <div class="min-h-0 flex-1"></div>
   {/if}
   {#if place && archiveOps.card && shownAt(archiveOps.card, { kind: 'files', base: place.root.path })}
     {@const root = place}

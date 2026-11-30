@@ -853,6 +853,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       lines: number[],
     ) => undoFinder.wsReplaceText(options, replacement, preserve, text, lines),
     wsRoots: async (scope: WsScope) => {
+      if (world.flags.has('files-slow')) await new Promise((done) => setTimeout(done, 120));
       const project = projectOfScope(world, scope);
       const root = project ? rootOf(world, project) : null;
       return okData(root ? [root] : []);
@@ -860,6 +861,9 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     // Every mock project's folder is a root.
     wsRefusedRoots: async () => okData([]),
     fsList: async (root: string, path: string) => {
+      // A slow disk: a folder answers later the deeper it is.
+      if (world.flags.has('files-slow'))
+        await new Promise((done) => setTimeout(done, 90 + 70 * (path === '' ? 0 : path.split('/').length)));
       if (world.flags.has('files-fail') && (path === '' || path === 'crates')) return fail('unavailable');
       if (world.flags.has('files-empty')) return okData({ entries: [], truncated: false }) as never;
       return okData({ entries: entriesOf(root, path), truncated: false }) as never;
@@ -1114,6 +1118,7 @@ export const workspace: MockArea = {
     'mcp-file': 'the reference project has a .mcp.json (a guarded file)',
     'files-empty': 'every folder is empty',
     'files-fail': 'the top folder and crates cannot be listed',
+    'files-slow': 'the roots answer after 120 ms, a folder after 90 ms and 70 more for each level down',
     'find-slow': 'find in files answers after 2.5 s',
     'find-fails': 'find in files cannot run to its end',
     'find-large': 'find in files skips the .log files as too large',
