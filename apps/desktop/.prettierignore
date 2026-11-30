@@ -7,3 +7,4 @@ assets/
 src/lib/ipc/bindings.ts
 pnpm-lock.yaml
 src-viewers/dist/
+src/lib/emoji/table.json
