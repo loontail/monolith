@@ -89,7 +89,8 @@
     background: var(--thumb-ground);
   }
   .slider:disabled {
-    opacity: 0.45;
+    --filled: var(--fg-disabled);
+    --thumb-ground: var(--fg-disabled);
   }
   .slider.upright {
     writing-mode: vertical-lr;

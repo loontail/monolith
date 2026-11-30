@@ -1,6 +1,7 @@
 <script lang="ts">
   // The button every other control that is pressed is made of, without a look of its own: the focus
-  // ring, `why`, `busy`, one press for a key that is held, and how a disabled control is. Areas
+  // ring, `why`, `busy`, one press for a key that is held, and how a disabled control is (its words
+  // and icons in `--fg-disabled`; a look with a ground gives it `--fill-disabled`). Areas
   // build shapes of their own from it (a window tab, a graph row, a Git
   // tool); nothing else renders a <button>.
   import type { HTMLButtonAttributes } from 'svelte/elements';
@@ -46,7 +47,7 @@
   disabled={disabled === true && reason === undefined}
   aria-disabled={reason !== undefined || busy ? 'true' : rest['aria-disabled']}
   aria-busy={busy ? 'true' : rest['aria-busy']}
-  class={cn('disabled:opacity-45 data-why:opacity-45', inset && 'focus-inset', className)}
+  class={cn('disabled:text-disabled data-why:text-disabled', inset && 'focus-inset', className)}
 >
   {@render children?.()}
 </button>

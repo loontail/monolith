@@ -129,7 +129,7 @@
   <!-- As high in every step and tab: the popover keeps its place while the user looks around. -->
   <div class="flex h-[468px] min-w-0 flex-col gap-2.5 px-3.5 pt-3 pb-2">
     <div
-      class="grid grid-cols-2 gap-[3px] rounded-md bg-selected p-[3px]"
+      class="grid grid-cols-2 gap-[3px] rounded-md bg-control p-[3px]"
       role="group"
       aria-label={t('mark.editor.steps')}
       data-editor-steps

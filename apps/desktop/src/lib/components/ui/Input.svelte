@@ -6,7 +6,7 @@
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. A name renamed in place is an `InlineInput`.
   const look = tv({
-    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-focus has-[input:disabled]:opacity-45',
+    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-focus has-[input:disabled]:border-line-strong has-[input:disabled]:disabled-ink',
     variants: {
       size: {
         md: 'h-8 gap-[9px] rounded-md px-[11px] text-base',

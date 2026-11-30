@@ -50,14 +50,14 @@ export function listPx({ rows, labels = 0, adds = 0 }: { rows: number; labels?: 
  * A row. `tall` ones have a second line (50 high). The row the keys or the pointer are at is lit, by
  * its ground alone, without a ring: under the pointer, or with the focus of the keys. A menu that
  * opens on its pick by a click lights nothing until one of them comes; the row of a submenu that is
- * open stays lit. A row that is off fades; a dimmed one still acts, so its words keep their contrast
- * and only turn muted.
+ * open stays lit. A row that is off is all in the colour of what is off; a dimmed one still acts, so
+ * its words keep their contrast and only turn muted.
  */
 export const menuRow = tv({
-  base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:opacity-45 [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:opacity-45 data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
+  base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:disabled-ink [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:disabled-ink data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
   variants: {
     tall: { true: 'py-[7px]' },
-    danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error/10' },
+    danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error-soft' },
     /** A setting that never asks (Bypass): its words, mark and check in the calm amber. */
     attention: { true: 'text-attention' },
     /** The last row, under a line of its own: "Link an AI account". Muted until it is lit. */

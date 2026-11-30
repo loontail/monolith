@@ -85,7 +85,7 @@
     color: var(--error-text);
   }
   .inline-input:disabled {
-    opacity: 0.45;
+    color: var(--fg-disabled);
   }
   /* WebKit may not size a field by its content yet: there it takes its place. */
   @supports not (field-sizing: content) {

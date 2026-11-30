@@ -41,7 +41,7 @@
   data-bare={bare ? '' : undefined}
   {...rest}
   class={cn(
-    'block w-full min-w-0 resize-none text-fg outline-none placeholder:text-faint disabled:opacity-45',
+    'block w-full min-w-0 resize-none text-fg outline-none placeholder:text-faint disabled:text-disabled',
     mono ? 'font-mono text-code' : 'text-base',
     bare ? 'bg-transparent' : 'rounded-md border surface-ground px-[13px] py-[11px] transition-colors',
     // The border says what is wrong; the focus is a ring around it then.

@@ -48,9 +48,10 @@
     {busy}
     disabled={!resting}
     class={cn(
-      'min-w-0 flex-1 disabled:opacity-100',
-      off !== undefined && 'font-normal text-muted [&>svg]:text-faint',
-      done && 'border-ok-fill/55 bg-ok-fill/8 text-ok',
+      'min-w-0 flex-1',
+      // What is missing is read, not dimmed as a disabled button's words are.
+      off !== undefined && 'font-normal text-muted disabled:text-muted [&>svg]:text-faint',
+      done && 'border-transparent bg-ok-soft text-ok disabled:text-ok',
     )}
   >
     <span class="min-w-0 truncate">{off ?? label}</span>
@@ -63,7 +64,7 @@
           {...props}
           {...tipProps({ text: more, side: 'top' })}
           aria-label={more}
-          class="relative inline-grid size-8 shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint disabled:opacity-100"
+          class="relative inline-grid size-8 shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint"
           data-split-more
         >
           <ChevronDown size={14} />

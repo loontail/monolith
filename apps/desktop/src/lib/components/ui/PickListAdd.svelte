@@ -44,7 +44,7 @@
     // The line, as wide as a menu's: 4 in from the panel's padding, 5 under the row before it.
     'before:absolute before:inset-x-1 before:top-[5px] before:h-px before:bg-line',
     '[[data-pick-add]+&]:pt-0.5 [[data-pick-add]+&]:before:hidden [&:has(+[data-pick-add])]:rounded-b-none',
-    disabled && 'opacity-45',
+    disabled && 'disabled-ink',
   )}
   onclick={() => {
     if (!disabled) onselect();

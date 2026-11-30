@@ -34,12 +34,12 @@ const FORBIDDEN = [
 /** A colour class of a name the tokens do not have: Tailwind builds nothing for it. */
 const COLOURED = new RegExp(`^${COLOUR}-[a-z]`);
 /**
- * Words of a colour class's form that are no class: tailwind-merge's group of grounds (utils.ts) and
- * a row of Settings. Every other one is a class wherever it stands: in a class attribute, a constant,
- * a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build, and a word that is
- * none is named here.
+ * Words of a colour class's form that are no class: tailwind-merge's groups of grounds and of text
+ * colours (utils.ts) and a row of Settings. Every other one is a class wherever it stands: in a class
+ * attribute, a constant, a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build, and
+ * a word that is none is named here.
  */
-const NOT_CLASSES = new Set(['bg-color', 'text-size']);
+const NOT_CLASSES = new Set(['bg-color', 'text-color', 'text-size']);
 
 /** The bare forms mean nothing in the closed scales; only in a list of classes, they are words too. */
 const FORBIDDEN_IN_LISTS = [['radius', /^rounded$/]];

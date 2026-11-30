@@ -50,6 +50,7 @@
   --attention-fill: #f5ae39;
   --edge-attention: transparent;
   --attention-soft: #3f372a;
+  --attention-soft-strong: #4e412b;
   --ok-text: #63d18f;
   --ok-fill: #4bc680;
   --edge-ok: transparent;
@@ -158,6 +159,7 @@
   --attention-fill: #f5a420;
   --edge-attention: #b97515;
   --attention-soft: #fef2e0;
+  --attention-soft-strong: #fde4bc;
   --ok-text: #166837;
   --ok-fill: #259f56;
   --edge-ok: #227c45;
@@ -244,6 +246,8 @@
   --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
   --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
   --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
+  /* A spinner's track on the primary button. */
+  --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

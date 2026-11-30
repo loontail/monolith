@@ -35,6 +35,7 @@ export interface Tokens {
   readonly 'attention-fill': string;
   readonly 'edge-attention': string;
   readonly 'attention-soft': string;
+  readonly 'attention-soft-strong': string;
   readonly 'ok-text': string;
   readonly 'ok-fill': string;
   readonly 'edge-ok': string;
@@ -93,6 +94,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'attention-fill': '#f5ae39',
     'edge-attention': 'transparent',
     'attention-soft': '#3f372a',
+    'attention-soft-strong': '#4e412b',
     'ok-text': '#63d18f',
     'ok-fill': '#4bc680',
     'edge-ok': 'transparent',
@@ -149,6 +151,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'attention-fill': '#f5a420',
     'edge-attention': '#b97515',
     'attention-soft': '#fef2e0',
+    'attention-soft-strong': '#fde4bc',
     'ok-text': '#166837',
     'ok-fill': '#259f56',
     'edge-ok': '#227c45',

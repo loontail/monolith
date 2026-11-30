@@ -51,7 +51,7 @@
       class={[
         'flex h-9 items-center gap-0.5 rounded-sm pr-[3px] pl-2 select-none focus-visible:outline-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
         ROW_GAP,
-        disabled && 'opacity-45',
+        disabled && 'disabled-ink',
       ]}
       aria-label="{label} {value}"
     >

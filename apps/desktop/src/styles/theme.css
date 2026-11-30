@@ -266,6 +266,16 @@
   }
 }
 
+/* A row or a control that is off, with all it holds: its words, icons and marks in the colour of
+   what is off, whatever colour they have of their own; an identity keeps its letters. A button needs
+   no more than `disabled:text-disabled` (Pressable), its words take its colour. */
+@utility disabled-ink {
+  color: var(--fg-disabled);
+  & :not([data-identity], [data-identity] *) {
+    color: var(--fg-disabled);
+  }
+}
+
 /* The tint of a control under the pointer or the press, over whatever ground it has. */
 @utility veil-hover {
   background-image: linear-gradient(var(--hover), var(--hover));

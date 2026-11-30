@@ -77,7 +77,7 @@ describe('a state', () => {
       return [...html.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) =>
         (m[1] as string).includes('bg-primary')
           ? 'primary'
-          : (m[1] as string).includes('bg-selected text-fg')
+          : (m[1] as string).includes('bg-control text-fg')
             ? 'quiet'
             : 'ghost',
       );
