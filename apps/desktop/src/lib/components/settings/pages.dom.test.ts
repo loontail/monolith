@@ -167,6 +167,18 @@ describe('Projects', () => {
     core.projectRemove.mockClear();
   });
 
+  it('adds a project as the switcher does: the folder picker, then the new project’s card', async () => {
+    await openProjects();
+    const fresh = { id: 'fresh', name: 'fresh', path: 'C:\\src\\fresh', missing: false };
+    core.pickFolder.mockResolvedValueOnce({ status: 'ok', data: fresh.path });
+    core.projectAdd.mockResolvedValueOnce({ status: 'ok', data: fresh });
+    await click($('[data-master-add]'));
+    for (let i = 0; i < 50 && projects.added === null; i++) await settle();
+    expect(core.projectAdd).toHaveBeenLastCalledWith(fresh.path);
+    expect(projects.added).toBe('fresh');
+    projects.added = null;
+  });
+
   it('is removed only by the dialog’s Remove, and never while one of its chats works', async () => {
     await openProjects('loontail-launcher');
     await projectMenu('Remove');
