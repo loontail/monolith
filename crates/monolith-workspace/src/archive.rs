@@ -345,6 +345,8 @@ struct Extractor<'a> {
     known: HashSet<String>,
     made: Vec<String>,
     chain: Option<(String, Chain)>,
+    /// The folder the entries go into: progress names the files below it.
+    into: String,
     written: Vec<Written>,
     total: u64,
     done: u32,
@@ -402,7 +404,17 @@ impl Extractor<'_> {
         Ok(())
     }
 
+    /// A target as progress names it: below the folder the entries go into.
+    fn shown(&self, rel: &str) -> String {
+        if self.into.is_empty() {
+            return rel.to_string();
+        }
+        rel.strip_prefix(self.into.as_str()).and_then(|r| r.strip_prefix('/')).unwrap_or(rel).to_string()
+    }
+
     fn copy(&mut self, data: &mut dyn Read, file: &mut File, rel: &str) -> FsResult<()> {
+        let rel = self.shown(rel);
+        let rel = rel.as_str();
         let mut buf = vec![0u8; CHUNK];
         let mut size = 0u64;
         loop {
@@ -433,7 +445,8 @@ impl Visitor for Extractor<'_> {
 
     fn take(&mut self, item: &Item<'_>, data: &mut dyn Read) -> monolith_preview::Result<()> {
         let Some(target) = self.targets.get(&item.index).cloned() else { return Ok(()) };
-        self.ticker.tell(self.done, self.total, &target.rel, true);
+        let shown = self.shown(&target.rel);
+        self.ticker.tell(self.done, self.total, &shown, true);
         if let Err(code) = self.write_one(&target, data) {
             self.failed = Some(code);
             return Err(code);
@@ -612,6 +625,7 @@ impl Workspace {
             known: HashSet::new(),
             made: Vec::new(),
             chain: None,
+            into: into.clone(),
             written: Vec::new(),
             total: 0,
             done: 0,
