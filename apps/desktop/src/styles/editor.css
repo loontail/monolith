@@ -17,7 +17,8 @@
   box-sizing: border-box;
   font-variant-ligatures: none;
 }
-/* The terminal panel: 16px left and right of the text; on the right the scroll bar is in them. */
+/* The terminal panel: 16px left and right of the text, the prompt under the first tab's name; on
+   the right the scroll bar is in them. `PANEL_INSET` (lib/terminal/theme.ts) counts the same. */
 [data-terminal-panel] .monolith-terminal .xterm {
   padding: 0 8px 0 16px;
 }

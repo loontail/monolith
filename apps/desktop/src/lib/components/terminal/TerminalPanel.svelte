@@ -163,7 +163,9 @@
 <svelte:window {onfocusin} />
 
 <div bind:this={root} data-terminal-panel class="flex h-full min-h-0 flex-col surface-side">
-  <div class="flex h-[42px] shrink-0 items-center gap-2 px-4" data-measure="terminal-head">
+  <!-- The first tab's name starts 16 px in, where the other panels' titles and the shell's prompt
+       (styles/editor.css) do: the head's 7 and the tab's own 9. -->
+  <div class="flex h-[42px] shrink-0 items-center gap-2 pr-4 pl-[7px]" data-measure="terminal-head">
     {#if panel.tabs.length > 0}
       <div
         bind:this={list}

@@ -44,7 +44,10 @@ export interface Inset {
   y: number;
 }
 export const CONSOLE_INSET: Inset = { x: 24, y: 24 };
-/** The panel: 16 px on both sides; on the right the scroll bar stands in them. */
+/**
+ * The panel: 16 px on each side of the text. `.xterm`'s padding (styles/editor.css) is 16 on the
+ * left, so the prompt stands under the first tab's name, and 8 on the right beside the 8 px scroll bar.
+ */
 export const PANEL_INSET: Inset = { x: 32, y: 0 };
 
 /** Resizes are sent at most this often while the view is being resized. */
