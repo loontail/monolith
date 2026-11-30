@@ -4,7 +4,7 @@
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use monolith_core::{Project, ProjectId};
 use monolith_store::StoreError;
@@ -147,6 +147,40 @@ pub fn create(store: &StoreHandle, parent: &Path, name: &str, reserved: &[PathBu
     }
     let (project, _) = add(store, folder)?;
     Ok(project)
+}
+
+/// The folders `create` made in this run. The only folders Monolith ever deletes itself: one of
+/// them, still empty, when the user gives up on the project made for it (a clone that failed).
+#[derive(Default)]
+pub struct MadeFolders(Mutex<Vec<PathBuf>>);
+
+impl MadeFolders {
+    pub fn note(&self, folder: &Path) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(folder.to_path_buf());
+    }
+
+    /// Deletes `folder` when this run made it and it is a folder (no link), empty: anything in it,
+    /// a folder that was there before and everything outside it stay. Whether it is gone.
+    pub fn delete_if_empty(&self, folder: &Path) -> bool {
+        let made = {
+            let mut list = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let at = list.iter().position(|f| same_path(f, folder));
+            at.map(|at| list.remove(at))
+        };
+        let Some(made) = made else { return false };
+        let Ok(meta) = std::fs::symlink_metadata(&made) else { return false };
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            return false;
+        }
+        // Only an empty folder goes: the system refuses one that holds anything.
+        match std::fs::remove_dir(&made) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::info!(error = %e, "a made project folder was left");
+                false
+            }
+        }
+    }
 }
 
 /// A trimmed project name of 1..=MAX_NAME_CHARS characters without control characters.
@@ -328,11 +362,13 @@ pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<Pro
 #[specta::specta]
 pub async fn project_create(state: State<'_, AppState>, parent: String, name: String) -> Result<ProjectItem, IpcError> {
     let store = Arc::clone(&state.store);
+    let made = Arc::clone(&state.made);
     let reserved = paths::all_dirs(&state.paths);
     tauri::async_runtime::spawn_blocking(move || {
         let name = new_folder_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
         let parent = canonical_folder(&parent, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
         let project = create(&store, &parent, &name, &reserved)?;
+        made.note(&project.path);
         tracing::info!(id = %project.id, "project folder made and added");
         Ok(ProjectItem::new(&project))
     })
@@ -411,6 +447,36 @@ mod tests {
         let refused = create(&store, &own, "x", &[parent.join("elsewhere"), own.clone()]);
         assert!(matches!(refused, Err(IpcError::InvalidValue(_))));
         assert!(!own.join("x").exists());
+    }
+
+    #[test]
+    fn only_an_empty_folder_made_here_is_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = StoreHandle::memory(false);
+        let parent = canonical_folder(&dir.path().to_string_lossy(), &[]).unwrap();
+        let made = MadeFolders::default();
+        // A folder that was there before is never one this run made.
+        let before = parent.join("before");
+        std::fs::create_dir(&before).unwrap();
+        assert!(!made.delete_if_empty(&before));
+        assert!(before.is_dir());
+        // A made folder that holds something stays, with what it holds; it is not asked for again.
+        let full = create(&store, &parent, "full", &[]).unwrap().path;
+        made.note(&full);
+        std::fs::write(full.join("kept.txt"), b"x").unwrap();
+        assert!(!made.delete_if_empty(&full));
+        assert!(full.join("kept.txt").is_file());
+        std::fs::remove_file(full.join("kept.txt")).unwrap();
+        assert!(!made.delete_if_empty(&full));
+        assert!(full.is_dir());
+        // An empty made folder goes, and only it: the parent and its neighbours stay.
+        let empty = create(&store, &parent, "empty", &[]).unwrap().path;
+        made.note(&empty);
+        assert!(made.delete_if_empty(&empty));
+        assert!(!empty.exists());
+        assert!(parent.is_dir() && before.is_dir() && full.is_dir());
+        // Gone already: nothing to do.
+        assert!(!made.delete_if_empty(&empty));
     }
 
     #[test]

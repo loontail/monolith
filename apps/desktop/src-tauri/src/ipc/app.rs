@@ -163,6 +163,7 @@ mod tests {
             paths: Paths { root: std::path::PathBuf::from(r"D:\dh") },
             store: Arc::new(StoreHandle::memory(false)),
             warnings: vec![AppWarning { code: WarningCode::SettingsNotSaved, detail: None }],
+            made: Arc::default(),
         };
         let info = app_info_for(&state, true);
         assert_eq!(info.storage, StorageMode::Memory);
@@ -193,6 +194,7 @@ mod tests {
             paths: Paths { root: std::path::PathBuf::from(r"D:\dh") },
             store: Arc::new(StoreHandle::memory(false)),
             warnings: vec![],
+            made: Arc::default(),
         };
         assert_eq!(Some(app_info_for(&state, false).name.as_str()), config.product_name.as_deref());
         let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

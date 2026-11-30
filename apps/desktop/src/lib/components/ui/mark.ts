@@ -38,7 +38,7 @@ export interface MarkFace {
 export function markFace(input: MarkSignInput): MarkFace {
   const { size } = input;
   const weight = glyphWeight(size);
-  const picture = input.broken ? null : emojiUrl(input.emoji, size);
+  const picture = input.broken ? null : emojiUrl(input.emoji);
   const icon = picture ? null : glyphIcon(input.glyph);
   const typed = input.letters?.trim();
   const letters = lettersAt(typed ? typed.toLocaleUpperCase() : input.fallback, size);

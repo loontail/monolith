@@ -5,7 +5,7 @@
   // picks another. Clone makes the folder named as the repository, adds it as a project and clones into
   // it, as the Git tab's "Clone into this folder" does an empty folder; then the project shows and
   // its card follows. A clone that failed can be tried again into the same folder; Cancel then takes
-  // the project back out of Monolith (the empty folder stays where it was made).
+  // the project back out of Monolith and the core deletes the folder it made, while it is empty.
   import { Button, Dialog, MonoText, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
@@ -145,7 +145,7 @@
     const left = made;
     made = null;
     projects.making = null;
-    if (left) await projects.remove(left.id, false);
+    if (left) await projects.discard(left.id);
   }
 </script>
 

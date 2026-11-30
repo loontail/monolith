@@ -139,7 +139,7 @@
     <ProjectMark {glyph} letters="P" color={PROJECT_COLORS[i % PROJECT_COLORS.length] ?? null} size={24} />
   {/each}
 </Row>
-<Row name="emoji, 3D from 22 px, Flat under">
+<Row name="emoji, 3D at every size">
   {#each [16, 18, 20, 24, 26, 28, 44] as const as size, i (size)}
     <AccountAvatar letter="P" color={AVATAR_COLORS[i] ?? ACCOUNTS[0]} emoji="fox" {size} />
   {/each}

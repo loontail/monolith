@@ -142,14 +142,14 @@ describe('identity', () => {
     }
   });
 
-  it('an emoji stands on a tint of the colour: the Flat drawing under 22 px, the 3D picture from it', () => {
+  it('an emoji stands on a tint of the colour: the 3D picture at every size', () => {
     for (const component of [AccountAvatar, BrowserProfileMark] as const) {
       const at = (size: number, emoji: unknown) =>
         show(component as Component, { letter: 'W', label: 'Work', color: AVATAR_COLORS[1], emoji, size });
       const small = at(16, 'fox');
       expect(tag(small)['data-emoji']).toBe('fox');
       expect(tag(small).class).toContain('identity-plate');
-      expect(small).toContain('src="/emoji/flat/fox.webp"');
+      expect(small).toContain('src="/emoji/3d/fox.webp"');
       expect(small).toMatch(/width="12" height="12"/);
       const large = at(44, 'waving_hand-dark');
       expect(large).toContain('src="/emoji/3d/waving_hand-dark.webp"');

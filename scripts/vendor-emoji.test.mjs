@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blobId, drawingOnly, emojiFiles, emojiId, orderOf, searchWords, TONES } from './vendor-emoji.mjs';
+import { blobId, emojiFiles, emojiId, orderOf, searchWords, TONES } from './vendor-emoji.mjs';
 
 test('an id is the folder in small letters and digits, the rest one underscore', () => {
   assert.equal(emojiId('Waving hand'), 'waving_hand');
@@ -42,16 +42,7 @@ test('a download is the commit’s file: its blob id', () => {
   assert.equal(blobId(Buffer.from('hello\n')), 'ce013625030ba8dba906f756967f9e9ca394464a');
 });
 
-test('an SVG is taken when it only draws', () => {
-  assert.equal(drawingOnly('<svg viewBox="0 0 32 32"><path d="M0 0h1"/><use href="#a"/></svg>'), null);
-  assert.equal(drawingOnly('<?xml version="1.0"?>\n<svg><path/></svg>'), null);
-  assert.ok(drawingOnly('<svg><script>x()</script></svg>'));
-  assert.ok(drawingOnly('<svg><image href="https://x"/></svg>'));
-  assert.ok(drawingOnly('<svg onload="x()"></svg>'));
-  assert.ok(drawingOnly('<html></html>'));
-});
-
-test('an emoji’s files: its metadata, and its 3D picture and Flat drawing in each tone it has', () => {
+test('an emoji’s files: its metadata, and its 3D picture in each tone it has', () => {
   const blob = (path) => ({ type: 'blob', path, sha: path });
   const tree = [
     blob('assets/Fox/metadata.json'),
@@ -69,8 +60,8 @@ test('an emoji’s files: its metadata, and its 3D picture and Flat drawing in e
   assert.equal(fox.folder, 'Fox');
   assert.equal(fox.toned, false);
   assert.deepEqual(
-    fox.variants.map((v) => [v.tone, v.d3.path, v.flat.path]),
-    [['', 'assets/Fox/3D/fox_3d.png', 'assets/Fox/Flat/fox_flat.svg']],
+    fox.variants.map((v) => [v.tone, v.d3.path, v.flat]),
+    [['', 'assets/Fox/3D/fox_3d.png', undefined]],
   );
   assert.equal(hand.toned, true);
   assert.deepEqual(

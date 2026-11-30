@@ -151,6 +151,10 @@ export const projects: MockArea = {
         world.projects = world.projects.filter((p) => p.id !== id);
         world.chats = world.chats.filter((c) => c.projectId !== id);
         return okData(null);
+      },      // A clone's project given up on: it has no chats, its folder goes with it.
+      projectDiscard: async (id) => {
+        world.projects = world.projects.filter((p) => p.id !== id);
+        return okData(null);
       },
     };
   },

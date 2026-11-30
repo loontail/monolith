@@ -28,6 +28,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_relocate",
     "project_trust_revoke",
     "project_remove",
+    "project_discard",
     "project_running",
     // ---- New worktrees of a project (worktree_setup.rs) ----
     "project_worktree_get",

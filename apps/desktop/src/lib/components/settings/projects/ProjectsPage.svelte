@@ -5,7 +5,8 @@
 
 <script lang="ts">
   // Settings, Projects: the projects by name, and what is
-  // kept about the chosen one.
+  // kept about the chosen one. Add project is the switcher's Open a folder…: the system's folder
+  // picker, then the new project's card (AddedProjectDialog, over this window too).
   import { onMount, untrack } from 'svelte';
   import { Button } from '$lib/components/ui';
   import { Folder } from '$lib/components/ui/icons';
@@ -68,7 +69,7 @@
   });
 
   async function add(): Promise<void> {
-    const added = await projects.addFromPicker(true);
+    const added = await projects.addFromPicker(true, true);
     if (added) select(added.id);
   }
 </script>

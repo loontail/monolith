@@ -23,6 +23,7 @@ export type Api = Pick<
   | 'projectFolderRemove'
   | 'projectRelocate'
   | 'projectRemove'
+  | 'projectDiscard'
   | 'projectRunning'
   | 'projectWorktreeGet'
   | 'projectWorktreeSet'

@@ -48,15 +48,14 @@ describe('the set', () => {
     expect(core).toEqual(every.map((e) => (e.toned ? `${e.id}*` : e.id)));
   });
 
-  it('has its pictures, 3D and Flat, in every tone it has, and nothing else', () => {
+  it('has its 3D pictures, in every tone it has, and nothing else', () => {
     const ids = every.flatMap((e) => [
       e.id,
       ...(e.toned ? EMOJI_TONES.map((tone) => `${e.id}-${tone}`) : []),
     ]);
-    for (const kind of ['3d', 'flat']) {
-      const files = readdirSync(`${STATIC}${kind}`).sort();
-      expect(files, kind).toEqual(ids.map((id) => `${id}.webp`).sort());
-    }
+    expect(readdirSync(`${STATIC}3d`).sort()).toEqual(ids.map((id) => `${id}.webp`).sort());
+    // One set: no other folder of pictures.
+    expect(readdirSync(STATIC).sort()).toEqual(['3d', 'LICENSE']);
     // The licence the third-party list carries.
     expect(readFileSync(`${STATIC}LICENSE`, 'utf8')).toMatch(/MIT License[\s\S]*Microsoft Corporation/u);
     expect(existsSync(`${STATIC}3d/fox.webp`)).toBe(true);
@@ -91,13 +90,11 @@ describe('a search', () => {
 });
 
 describe('a mark', () => {
-  it('asks for the Flat drawing under 22 px and the 3D picture from it, for ids of an emoji’s form only', () => {
-    expect(emojiUrl('fox', 16)).toBe('/emoji/flat/fox.webp');
-    expect(emojiUrl('fox', 20)).toBe('/emoji/flat/fox.webp');
-    expect(emojiUrl('fox', 22)).toBe('/emoji/3d/fox.webp');
-    expect(emojiUrl('waving_hand-medium_dark', 44)).toBe('/emoji/3d/waving_hand-medium_dark.webp');
+  it('asks for the 3D picture, for ids of an emoji’s form only', () => {
+    expect(emojiUrl('fox')).toBe('/emoji/3d/fox.webp');
+    expect(emojiUrl('waving_hand-medium_dark')).toBe('/emoji/3d/waving_hand-medium_dark.webp');
     for (const bad of [null, undefined, '', '../x', 'Fox', 'fox.webp', 'fox-purple', 'a/b', 'fox-dark-dark'])
-      expect(emojiUrl(bad, 26), String(bad)).toBeNull();
+      expect(emojiUrl(bad), String(bad)).toBeNull();
   });
 
   it('draws it at about seven tenths of its size', () => {

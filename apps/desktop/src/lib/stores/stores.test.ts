@@ -119,6 +119,7 @@ function projectFixture(initial: ProjectItem[] = []) {
     projectCreate: vi.fn<ProjectApi['projectCreate']>(async (_parent, name) => ok(project('made', name))),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
+    projectDiscard: vi.fn<ProjectApi['projectDiscard']>(async () => ok(null)),
     projectRunning: vi.fn<ProjectApi['projectRunning']>(async () => ok(0)),
     projectReveal: vi.fn<ProjectApi['projectReveal']>(async () => ok(null)),
   };
@@ -193,6 +194,16 @@ describe('ProjectActions', () => {
     expect(notices.items).toEqual([]);
     // Where it goes is picked in the system's folder picker.
     expect(await actions.pickPlace()).toBe('C:\\src\\app');
+  });
+
+  it('discards a project made for a clone, and says why not', async () => {
+    const { actions, api, list } = projectFixture([project('made', 'harbor')]);
+    expect(await actions.discard('made')).toBeNull();
+    expect(api.projectDiscard).toHaveBeenLastCalledWith('made');
+    expect(list.reloadProjects).toHaveBeenCalledOnce();
+    const refused = { kind: 'refused' as const, code: 'hasChats', message: 'this project has chats' };
+    api.projectDiscard.mockResolvedValueOnce({ status: 'error', error: refused });
+    expect(await actions.discard('made')).toBe('this project has chats');
   });
 
   it('removes a project, with its chats when that was said, and says why not', async () => {

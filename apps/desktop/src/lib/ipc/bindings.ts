@@ -75,6 +75,12 @@ export const commands = {
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
 	/**
+	 *  Takes back a project made for a clone that failed, which the user gave up on: removed as
+	 *  `project_remove` removes one without its chats, then its folder deleted when this run made it
+	 *  (`project_create`) and nothing is in it. A folder that was there before is never touched.
+	 */
+	projectDiscard: (projectId: ProjectId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_discard", { projectId }, options)),
+	/**
 	 *  How many chats of the project run: those that removal and Locate refuse on (`chatsRunning`),
 	 *  a turn, a card, a background task, a watcher, a schedule or an answer of Claude Code on its
 	 *  way. The Remove dialog asks when it opens.

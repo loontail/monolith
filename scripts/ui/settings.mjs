@@ -764,7 +764,12 @@ export const scenes = {
   }),
   "settings-project-add": at("projects", "", async (page) => {
     await page.locator("[data-master-add]").click();
+    // The switcher's way: the new project's card, over the page.
+    await page.locator("[data-added-project]").waitFor();
     await pause(page, 400);
+    await says(page, "[data-added-project]", "picked");
+    await pressIn(page, "[data-added-project]", "Later");
+    await page.locator("[data-added-project]").waitFor({ state: "detached" });
     await says(page, "[data-detail-head]", "picked");
     // The same folder again: it is there, and chosen.
     await pickProject(page, "atlas");
@@ -793,7 +798,9 @@ export const scenes = {
     await page.locator("[data-projects-empty]").waitFor();
     await pause(page, 300);
     await page.locator("[data-projects-empty]").getByRole("button").click();
-    await pause(page, 400);
+    await page.locator("[data-added-project]").waitFor();
+    await pressIn(page, "[data-added-project]", "Later");
+    await page.locator("[data-added-project]").waitFor({ state: "detached" });
     await says(page, "[data-detail-head]", "picked");
   }),
   "settings-projects-unread": mock(

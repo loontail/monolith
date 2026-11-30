@@ -9,6 +9,9 @@
 //!   looked at, so its trust is gone (trust.rs [`forget`](crate::trust::forget)).
 //! - **Remove**: only Monolith's records go, never the folder. Its chats go with it when the dialog
 //!   that says so was answered, and its drafts of unsaved text always.
+//! - **Discard**: a project made for a clone that failed, given up on (Cancel): removed as above,
+//!   without chats, and its folder deleted when this run made it and it is empty
+//!   (projects.rs [`MadeFolders`](crate::projects::MadeFolders)).
 //!
 //! Neither happens while a chat of the project runs, as a quit has it (quit.rs): it would lose work.
 //! A process that only waits for the next message is ended.
@@ -409,6 +412,30 @@ pub async fn project_remove(
     if let Err(code) = forgotten {
         tracing::warn!(code = code.as_str(), "the drafts of a removed project were not all deleted");
     }
+    Ok(())
+}
+
+/// Takes back a project made for a clone that failed, which the user gave up on: removed as
+/// `project_remove` removes one without its chats, then its folder deleted when this run made it
+/// (`project_create`) and nothing is in it. A folder that was there before is never touched.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_discard(
+    rt: State<'_, Arc<Runtime>>,
+    lsp: State<'_, Arc<LspState>>,
+    git: State<'_, Arc<GitView>>,
+    drafts: State<'_, Arc<Drafts>>,
+    app: State<'_, crate::ipc::AppState>,
+    project_id: ProjectId,
+) -> Result<(), CommandError> {
+    let folder = {
+        let (rt, id) = (Arc::clone(&rt), project_id.clone());
+        blocking(move || Ok(project_of(&rt, &id)?.path)).await?
+    };
+    project_remove(rt, lsp, git, drafts, project_id, false).await?;
+    let made = Arc::clone(&app.made);
+    let gone = blocking(move || Ok(made.delete_if_empty(&folder))).await?;
+    tracing::info!(gone, "a made project was discarded");
     Ok(())
 }
 
