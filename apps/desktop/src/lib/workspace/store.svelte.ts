@@ -12,7 +12,7 @@
 // An unsaved new file (`file:untitled:<n>`) is a `FileDoc` too, without a root until the user
 // saves it into a folder of its project.
 
-import { untrack } from 'svelte';
+import { untrack, type Snippet } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type {
   FileAccess,
@@ -32,7 +32,7 @@ import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 import type { FindValue } from './editor/find';
 import type { EolKind } from './eol';
 import { DEFAULT_INDENT, type Indentation } from './indent';
-import type { ViewerFact, ViewerHead } from './fileFacts';
+import type { ViewerFact } from './fileFacts';
 import type { OutlineItem } from './outline';
 import { pickedRoot } from './roots';
 
@@ -128,8 +128,8 @@ export class FileDoc implements AutosaveTarget {
   touched = $state(0);
   /** What the preview's viewer knows of the file, for the popover. */
   facts = $state.raw<readonly ViewerFact[]>([]);
-  /** What the preview's viewer puts in the tab's header. */
-  head = $state.raw<ViewerHead | null>(null);
+  /** The preview's own control in the header, after the folders (the table picker, an archive's Extract all). */
+  header = $state.raw<Snippet | null>(null);
   /** Unsaved edits. */
   isDirty = $state(false);
   saving = $state(false);

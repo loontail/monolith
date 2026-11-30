@@ -75,6 +75,8 @@ export type FromWorker =
   | { type: 'notes'; notes: Note[] }
   | { type: 'model'; stats: ModelStats }
   | { type: 'view'; view: ModelViewState }
+  /** Where the camera looks from (radians). */
+  | { type: 'camera'; theta: number; phi: number }
   | { type: 'shown' }
   | {
       type: 'failed';

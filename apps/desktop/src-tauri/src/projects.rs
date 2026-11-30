@@ -57,6 +57,18 @@ pub enum FolderError {
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NewFolderError {
+    #[error("the folder name is empty")]
+    Empty,
+    #[error("the folder name is longer than {MAX_NAME_CHARS} characters")]
+    TooLong,
+    #[error("a folder name cannot hold \\ / : * ? \" < > | or control characters, or end with a dot or a space")]
+    BadCharacters,
+    #[error("the system keeps this name for a device")]
+    Reserved,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NameError {
     #[error("the name is empty")]
     Empty,
@@ -83,14 +95,58 @@ pub fn canonical_folder(raw: &str, reserved: &[PathBuf]) -> Result<PathBuf, Fold
         return Err(FolderError::NotAFolder);
     }
     let folder = simplify(canonical);
-    for (index, dir) in reserved.iter().enumerate() {
-        let dir = std::fs::canonicalize(dir).map(simplify).unwrap_or_else(|_| dir.clone());
-        let hit = if index == 0 { same_path(&folder, &dir) } else { is_within(&folder, &dir) };
-        if hit {
-            return Err(FolderError::Reserved);
-        }
+    if is_reserved(&folder, reserved) {
+        return Err(FolderError::Reserved);
     }
     Ok(folder)
+}
+
+/// `folder` (canonical) is the data root `reserved[0]`, or in one of the other `reserved` folders.
+fn is_reserved(folder: &Path, reserved: &[PathBuf]) -> bool {
+    reserved.iter().enumerate().any(|(index, dir)| {
+        let dir = std::fs::canonicalize(dir).map(simplify).unwrap_or_else(|_| dir.clone());
+        if index == 0 { same_path(folder, &dir) } else { is_within(folder, &dir) }
+    })
+}
+
+/// A name a new project folder may have: trimmed, one folder of 1..=MAX_NAME_CHARS characters
+/// that every file system and the Win32 layer keep as written (no separators, wildcards, control
+/// characters, trailing dot or space, `.` or `..`, or device name).
+pub fn new_folder_name(raw: &str) -> Result<String, NewFolderError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(NewFolderError::Empty);
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(NewFolderError::TooLong);
+    }
+    let odd = |c: char| c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
+    if name == "." || name == ".." || name.ends_with('.') || name.chars().any(odd) {
+        return Err(NewFolderError::BadCharacters);
+    }
+    // What is left that Win32 does not keep: a device's name.
+    if !win32_safe(name) {
+        return Err(NewFolderError::Reserved);
+    }
+    Ok(name.to_string())
+}
+
+/// Makes the folder `name` in `parent` (canonical, not reserved) and adds it as a project. Refused:
+/// a folder or file of that name is there already, or the new folder would be one of Monolith's own.
+pub fn create(store: &StoreHandle, parent: &Path, name: &str, reserved: &[PathBuf]) -> Result<Project, IpcError> {
+    let folder = parent.join(name);
+    if is_reserved(&folder, reserved) {
+        return Err(IpcError::InvalidValue(FolderError::Reserved.to_string()));
+    }
+    match std::fs::create_dir(&folder) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(IpcError::InvalidValue(format!("there is already something named {name} in that folder")));
+        }
+        Err(e) => return Err(platform_error("cannot make a project folder")(e)),
+    }
+    let (project, _) = add(store, folder)?;
+    Ok(project)
 }
 
 /// A trimmed project name of 1..=MAX_NAME_CHARS characters without control characters.
@@ -265,6 +321,25 @@ pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<Pro
     .map_err(join_error)?
 }
 
+/// Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… in the
+/// project switcher). The parent is checked as `project_add` checks a folder; the name is one folder
+/// name (`new_folder_name`); an existing folder of that name is refused, never taken.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_create(state: State<'_, AppState>, parent: String, name: String) -> Result<ProjectItem, IpcError> {
+    let store = Arc::clone(&state.store);
+    let reserved = paths::all_dirs(&state.paths);
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = new_folder_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        let parent = canonical_folder(&parent, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        let project = create(&store, &parent, &name, &reserved)?;
+        tracing::info!(id = %project.id, "project folder made and added");
+        Ok(ProjectItem::new(&project))
+    })
+    .await
+    .map_err(join_error)?
+}
+
 /// Renames a project; the name is trimmed and checked.
 #[tauri::command]
 #[specta::specta]
@@ -302,6 +377,40 @@ mod tests {
         assert_eq!(valid_name(&"x".repeat(MAX_NAME_CHARS + 1)), Err(NameError::TooLong));
         assert_eq!(valid_name("a\u{7}b"), Err(NameError::BadCharacters));
         assert_eq!(valid_name("a\nb"), Err(NameError::BadCharacters));
+    }
+
+    #[test]
+    fn new_folder_names_are_one_plain_folder() {
+        assert_eq!(new_folder_name("  atlas ").unwrap(), "atlas");
+        assert_eq!(new_folder_name("my app.v2"), Ok("my app.v2".to_string()));
+        assert_eq!(new_folder_name("Проект"), Ok("Проект".to_string()));
+        assert_eq!(new_folder_name(" "), Err(NewFolderError::Empty));
+        assert_eq!(new_folder_name(&"x".repeat(MAX_NAME_CHARS + 1)), Err(NewFolderError::TooLong));
+        for bad in ["a/b", r"a\b", "c:", "..", ".", "a?", "a*", "a|b", "<a>", "a\u{7}", "dot.", "\"a\""] {
+            assert_eq!(new_folder_name(bad), Err(NewFolderError::BadCharacters), "{bad}");
+        }
+        for device in ["con", "NUL.txt", "com1", "LPT9"] {
+            assert_eq!(new_folder_name(device), Err(NewFolderError::Reserved), "{device}");
+        }
+    }
+
+    #[test]
+    fn a_new_folder_is_made_once_and_added() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = StoreHandle::memory(false);
+        let parent = canonical_folder(&dir.path().to_string_lossy(), &[]).unwrap();
+        let project = create(&store, &parent, "atlas", &[]).unwrap();
+        assert!(project.path.is_dir());
+        assert_eq!(project.name, "atlas");
+        assert_eq!(store.find_project_by_path(&project.path).unwrap().map(|p| p.id), Some(project.id.clone()));
+        // A name taken is refused, never taken over.
+        assert!(matches!(create(&store, &parent, "atlas", &[]), Err(IpcError::InvalidValue(_))));
+        // Nor is a folder made among Monolith's own.
+        let own = parent.join("data");
+        std::fs::create_dir(&own).unwrap();
+        let refused = create(&store, &own, "x", &[parent.join("elsewhere"), own.clone()]);
+        assert!(matches!(refused, Err(IpcError::InvalidValue(_))));
+        assert!(!own.join("x").exists());
     }
 
     #[test]

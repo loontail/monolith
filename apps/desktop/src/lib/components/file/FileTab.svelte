@@ -48,6 +48,8 @@
   import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import { seemsInHead } from '$lib/git/marks';
+  import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import type { TabRef } from '$lib/layout/strip';
@@ -75,18 +77,19 @@
 
   /** A file with a place, not an unsaved new one. */
   let placed = $derived(doc !== null && doc.untitled === null);
-  /** What is not text has its History only where a repository holds it. */
+  /** What is not text has no Merge. */
   let bytes = $derived(placed && doc !== null && (doc.status === 'binary' || !isText(doc.name, doc.stat)));
   // Where a repository holds it: the deepest one, also in a folder outside the project's, asked for
-  // each time the tab shows; a checkout the project lists answers at once.
-  let located = $state(false);
+  // each time the tab shows; until it answers (or where it cannot) a checkout the project lists
+  // decides.
+  let found = $state.raw<{ repo: RepoState; path: string } | null>(null);
   $effect(() => {
     const target = tab.target;
-    if (!visible || !bytes || !target) return;
+    if (!visible || !placed || !target) return;
     let live = true;
     untrack(() => git.locate(target)).then(
       (at) => {
-        if (live) located = at.kind === 'found';
+        if (live) found = at.kind === 'found' ? { repo: at.repo, path: at.path } : null;
       },
       () => {
         // Not known: what the project lists decides.
@@ -96,7 +99,22 @@
       live = false;
     };
   });
-  let held = $derived(bytes && doc !== null && (located || git.checkoutOf(tab.projectId, doc.path) !== null));
+  /**
+   * HEAD holds the file: it has Blame and History, which a new file has once it was committed. Until
+   * the core says so for this HEAD, what the status says; null while that is not read either.
+   */
+  let tracked = $derived.by(() => {
+    if (!placed || !doc) return false;
+    if (!found) return git.seemsInHead(tab.projectId, doc.path);
+    const known = found.repo.inHead(found.path);
+    if (known !== undefined) return known;
+    const changes = found.repo.detail?.files;
+    return changes ? seemsInHead(changes, found.path) : null;
+  });
+  // Asked again for each HEAD: a commit brings the pills of what it added.
+  $effect(() => {
+    if (visible && found?.repo.head?.oid) void found.repo.askInHead(found.path);
+  });
   /** A file in conflict: Merge, its Diff, is one of its pills. */
   let merge = $derived(
     placed &&
@@ -107,7 +125,7 @@
   let view = $derived.by(() => {
     if (!doc) return null;
     if (doc.untitled !== null) return { modes: [] as FileMode[], mode: 'edit' as const };
-    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, held, merge });
+    return fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode, tracked, merge });
   });
   /**
    * An HTML file the browser can show: the header opens its page there, and its Preview, the
@@ -169,7 +187,7 @@
   });
   $effect(() => {
     if (!visible || !doc || !placed) return;
-    return git.checkoutOf(tab.projectId, doc.path)?.look('panel');
+    return (found?.repo ?? git.checkoutOf(tab.projectId, doc.path))?.look('panel');
   });
   let labels = $derived<Readonly<Record<FileMode, string>>>({
     preview: t('file.mode.preview'),
@@ -250,9 +268,10 @@
           <CannotShow
             root={doc.root}
             path={doc.target.path}
+            stat={doc.stat}
             text={t('file.state.viewFailed')}
             failed
-            instead={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
+            action={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
           />
         {/await}
       {/key}

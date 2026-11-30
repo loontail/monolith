@@ -1,8 +1,8 @@
 // The graph's lanes: one pass over the commits, newest first.
 // A lane waits for a commit; the commit takes the lowest lane that waits for it and the others end
 // there. Its first parent keeps the lane, further parents go to a lane that waits for them already
-// or to the first free one; a lane that ends in the commit is not free before the next row (its
-// line bends into the node in this one). Lane 0 belongs to the uncommitted changes and HEAD, so it
+// or to the first free one, a lane whose line ends in the commit too: that line bends in and the new
+// one out of it in another colour, so the two do not read as one line through the node. Lane 0 belongs to the uncommitted changes and HEAD, so it
 // is HEAD's line from the first row on: the changes' dashed line, solid from where a commit's line
 // to HEAD joins it (a merge of HEAD's branch above it). A stash stands in the lane of the commit it
 // was made on, straight over it, where no line is drawn in that lane in its row (HEAD's, without
@@ -77,9 +77,9 @@ export function createLayout(head: string | null, changes = true): Layout {
   const drawn = new Set<string>();
   let widest = 1;
 
-  /** The first free lane but `taken`. */
-  function free(taken: readonly number[] = []): number {
-    for (let l = 0; l < waiting.length; l++) if (waiting[l] === null && !taken.includes(l)) return l;
+  /** The first free lane. */
+  function free(): number {
+    for (let l = 0; l < waiting.length; l++) if (waiting[l] === null) return l;
     return waiting.length;
   }
 
@@ -141,11 +141,6 @@ export function createLayout(head: string | null, changes = true): Layout {
   function row({ id, parents, dashed }: CommitLike): CellRow {
     const pieces: Piece[] = [];
     let lane = -1;
-    /**
-     * Lanes whose line bends into the node in this row. A further parent's line out of the node
-     * in one of them would bend back the way the other came: one line through the node, to the eye.
-     */
-    let bentIn: number[] = [];
     for (let l = 0; l < waiting.length; l++) {
       const wanted = waiting[l];
       if (wanted === null || wanted === undefined) continue;
@@ -156,14 +151,13 @@ export function createLayout(head: string | null, changes = true): Layout {
         continue;
       }
       if (lane < 0) lane = l;
-      else bentIn.push(l);
       pieces.push({ kind: 'into', from: l, to: lane, hue, ...look });
       end(l);
     }
     let hue: number;
     if (lane >= 0) {
       hue = ended[lane] ?? 0;
-      for (const o of close(pieces)) bentIn = bentIn.filter((l) => l !== o).map((l) => (l > o ? l - 1 : l));
+      close(pieces);
     } else {
       const base = dashed && parents[0] !== undefined ? waiting.indexOf(parents[0]) : -1;
       // Its commit's lane is free here where the only line in it is the changes' and there are none:
@@ -187,7 +181,7 @@ export function createLayout(head: string | null, changes = true): Layout {
       let to = lane;
       if (i > 0) {
         to = waiting.indexOf(parent);
-        if (to < 0) to = free(bentIn);
+        if (to < 0) to = free();
       }
       // A line that joins one on its way to the same parent has its colour (one of the node's own
       // goes on in another) and its look, but a commit's line makes a dashed one solid from here:

@@ -221,7 +221,7 @@
 
 <div class="flex h-full min-h-0 flex-col" data-lines-viewer>
   {#if failed}
-    <CannotShow {root} path={target.path} text={failed} failed />
+    <CannotShow {root} path={target.path} {stat} text={failed} failed />
   {:else}
     <div class="relative min-h-0 flex-1">
       <div

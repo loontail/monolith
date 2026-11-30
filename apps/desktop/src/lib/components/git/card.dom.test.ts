@@ -88,6 +88,19 @@ describe('what runs', () => {
 });
 
 describe('a failure', () => {
+  it('of a commit is tried again as the commit button: its push too, where the button pushes', async () => {
+    const send = vi.spyOn(repo, 'send').mockResolvedValue();
+    repo.failure = {
+      failure: { code: 'indexLocked', subject: null, files: [], line: '', output: false, op: 3 },
+      op: { op: 'commit', message: 'Update the README', amend: false, skipHooks: true },
+    };
+    show(OpStatus, { projectId: ATLAS, repo, look: 'card' });
+    await settle();
+    button('Try again')?.click();
+    expect(send.mock.calls).toEqual([[true]]);
+    send.mockRestore();
+  });
+
   it('is told, names what failed and why, offers what can be done, and stays until it is closed', async () => {
     repo.failure = {
       failure: { code: 'behind', subject: null, files: [], line: '', output: true, op: 3 },

@@ -7,7 +7,7 @@
   import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource } from '$lib/git/changes';
-  import { fileTarget, fullPath, notInWorkTree, openFile, openHistory } from '$lib/git/open';
+  import { fileTarget, fullPath, notInWorkTree, openAtChange, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -70,7 +70,7 @@
 
   function edit(e: ChangeEntry) {
     const target = fileOf(e);
-    if (target) openFile(target);
+    if (target) void openAtChange(target, repo.id, source(e));
   }
 
   /** The file in a tab of its own, in Edit. */

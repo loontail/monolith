@@ -1,7 +1,8 @@
 // DEV ONLY. The previews in the dev mocks: one canned answer per family (a spreadsheet, a
 // database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
-// extension. Placeholders only; nothing here reads a file, and no process starts.
+// extension, and a database of many tables (`billing`). Placeholders only; nothing here reads a
+// file, and no process starts.
 
 import type {
   ArchiveListing,
@@ -114,6 +115,61 @@ const tables = (ext: string): DataTables => {
     ],
   } as DataTables;
 };
+
+/** A database of 33 tables and 3 views: the picker filters it. */
+const BILLING_NAMES = [
+  'accounts',
+  'addresses',
+  'audit_log',
+  'customers',
+  'invoice_lines',
+  'invoices',
+  'ledger_entries',
+  'payments',
+  ...Array.from({ length: 25 }, (_, i) => `part_${String(i + 1).padStart(2, '0')}`),
+];
+const BILLING: DataTables = {
+  format: 'sqlite',
+  createdBy: null,
+  notes: [],
+  tables: [
+    ...BILLING_NAMES.map((name, i) => ({
+      name,
+      kind: 'table' as const,
+      hidden: false,
+      rows: [412, 9120, 1_204_311, 8412, 96_310, 21_904, 203_557, 18_220][i] ?? 40 + i * 7,
+      columns: [],
+    })),
+    ...['v_open_invoices', 'v_overdue', 'v_daily_totals'].map((name) => ({
+      name,
+      kind: 'view' as const,
+      hidden: false,
+      rows: null,
+      columns: [],
+    })),
+  ],
+};
+
+function billingPage(start: number, count: number): DataPage {
+  const all = Array.from({ length: 120 }, (_, i): (string | null)[] => [
+    String(5001 + i),
+    String(300 + ((i * 7) % 37)),
+    `INV-2026-${4410 + i}`,
+    ['paid', 'open', 'overdue', 'void'][i % 4],
+  ]);
+  return {
+    columns: [
+      { name: 'id', typeName: 'INTEGER', numeric: true },
+      { name: 'account_id', typeName: 'INTEGER', numeric: true },
+      { name: 'number', typeName: 'TEXT', numeric: false },
+      { name: 'status', typeName: 'TEXT', numeric: false },
+    ],
+    start,
+    rows: all.slice(start, start + count),
+    totalRows: all.length,
+    notes: [],
+  };
+}
 
 const page = (ext: string, table: number, start: number, count: number): DataPage => {
   if (ext === 'sqlite') {
@@ -525,9 +581,15 @@ const TREE = {
 
 export const PREVIEW_DOCS: Mocked = {
   previewTables: async (_root, path) =>
-    path.includes('damaged') ? fail('damaged') : (okData(tables(extensionOf(fileOf(path)))) as never),
+    path.includes('damaged')
+      ? fail('damaged')
+      : (okData(path.includes('billing') ? BILLING : tables(extensionOf(fileOf(path)))) as never),
   previewTablePage: async (_root, path, table, start, count) =>
-    okData(page(extensionOf(fileOf(path)), table, start, count)) as never,
+    okData(
+      path.includes('billing')
+        ? billingPage(start, count)
+        : page(extensionOf(fileOf(path)), table, start, count),
+    ) as never,
   previewArchive: async (_root, path) => okData(mockArchive(path)) as never,
   previewArchiveEntry: async (_root, path, index) => {
     const at = mockArchive(path).entries[index];

@@ -57,7 +57,6 @@ const SECTIONS = {
     ['chd', 'Changes with a diff', `${FILE},panel:changes`],
     ['chr', 'Several repositories', `${DONE},panel:changes`],
     ['ch1', 'One repository', `${DONE},panel:changes`],
-    ['ch0', 'No repository', `${DONE},panel:changes`],
   ],
   'Files and Context panels': [
     ['files', 'Files', `${DONE},panel:files`],

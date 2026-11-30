@@ -4,6 +4,7 @@
   // databases, documents, books, notebooks and fonts read by the core through the entry's address.
   // The core unpacks it into memory, at most 16 MB; a larger one, a view that needs the file on disk
   // (PDF, 3D, old office files) or bytes of no known kind say so, with Extract beside the archive.
+  import type { Snippet } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
@@ -28,9 +29,11 @@
     visible: boolean;
     /** Extract beside the archive. */
     onextract: () => void;
+    /** A control of the entry's viewer for its header row (a workbook's sheets). */
+    onheader?: (part: Snippet | null) => void;
   }
 
-  let { root, target, stat, entry, visible, onextract }: Props = $props();
+  let { root, target, stat, entry, visible, onextract, onheader }: Props = $props();
   const t = i18n.t;
 
   /** The most an entry is unpacked to for showing (the core's cap). */
@@ -173,6 +176,29 @@
     };
   });
 
+  /** The kind of file an entry is, as its viewer says it (for the facts of what cannot be shown). */
+  const KINDS: Partial<Record<ViewerKind, FileKind>> = {
+    image: 'image',
+    svg: 'image',
+    picture: 'image',
+    video: 'video',
+    audio: 'audio',
+    pdf: 'pdf',
+    markdown: 'markdown',
+    json: 'code',
+    table: 'table',
+    data: 'table',
+    document: 'document',
+    office: 'document',
+    epub: 'document',
+    notebook: 'notebook',
+    font: 'font',
+    model: 'model3d',
+    cad: 'model3d',
+    archive: 'archive',
+  };
+  let fileKind = $derived<FileKind>(kind === null ? 'code' : (KINDS[kind] ?? 'binary'));
+
   /** The entry as the viewers take a file: its address, and its own size and version. */
   let address = $derived({ ...target, path: `${target.path}|${entry.index}` });
   let entryStat = $derived<FsStat>({
@@ -180,7 +206,7 @@
     isDir: false,
     size: entry.size,
     mtimeMs: entry.mtimeMs ?? stat.mtimeMs,
-    kind: 'binary',
+    kind: fileKind,
     mime: '',
     link: null,
     readOnly: true,
@@ -211,12 +237,14 @@
     <CannotShow
       root={null}
       path={entry.path}
+      {name}
+      stat={{ kind: fileKind, size: entry.size }}
       text={failure}
       failed={shown.code !== 'onDisk' &&
         shown.code !== 'tooLarge' &&
         shown.code !== 'unsupported' &&
         shown.code !== 'encrypted'}
-      instead={shown.code === 'onDisk' || shown.code === 'tooLarge'
+      action={shown.code === 'onDisk' || shown.code === 'tooLarge'
         ? { label: t('preview.archive.extractEntry'), onclick: onextract }
         : null}
     />
@@ -236,7 +264,15 @@
   {:else if module}
     {@const Viewer = module.default}
     {#key `${entry.index}:${stat.version.tag}`}
-      <Viewer {root} target={address} stat={entryStat} viewer={shown.viewer} {visible} entry={shown.source} />
+      <Viewer
+        {root}
+        target={address}
+        stat={entryStat}
+        viewer={shown.viewer}
+        {visible}
+        entry={shown.source}
+        {onheader}
+      />
     {/key}
   {/if}
 </div>

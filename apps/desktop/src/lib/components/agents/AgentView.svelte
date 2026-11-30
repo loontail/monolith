@@ -212,7 +212,7 @@
         {#if liveWord !== null}
           <!-- What it does now ends its line, as its running call would. -->
           <div class="relative" data-agent-live>
-            {#if rows.some((r) => r.kind === 'step')}
+            {#if rows.length > 0}
               <span
                 class="pointer-events-none absolute top-0 left-[7.5px] h-0.5 w-px bg-line-strong"
                 aria-hidden="true"

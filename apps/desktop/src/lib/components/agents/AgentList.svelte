@@ -4,10 +4,12 @@
   // started says its time alone. Working: a tree by parent on one unbroken line, what a root does
   // now under its title with the verb shimmering as the chat's ("Reading lifecycle.rs"), a workflow
   // with its phases as a branch of its row (the one it is in with its agents at work). Commands:
-  // background commands and watchers, those that run first, each with how long it runs or ran.
-  // Scheduled. Finished: agents and workflows that ended, a workflow folded with its phases a click
-  // on its chevron away (kept while the panel lives). Commands that ended and Finished show the last
-  // 50, then "Show all". A group without rows is not shown.
+  // background commands and watchers that run, each with how long it runs. Scheduled. Finished:
+  // what ended, agents, workflows and commands alike, the newest first, so nothing that runs stands
+  // among them; one that failed says so in red under its title (its reason, where known), one that
+  // was stopped says so too; a workflow is folded with its phases a click on its chevron away (kept
+  // while the panel lives). Finished shows the last 50, then "Show all". A group without rows is not
+  // shown.
   // Rows are buttons: Up and Down move between them, Enter opens one, Right and Left unfold and fold
   // a finished workflow's phases. A row that stops says so where its number stands, so it keeps its
   // height.
@@ -15,6 +17,7 @@
   import {
     agentTime,
     commandTime,
+    type CommandNode,
     commandTitle,
     FINISHED_MAX,
     firstLine,
@@ -50,16 +53,10 @@
   const DEEPEST = 3;
 
   // Ticks while anything listed runs: its time goes on.
-  const clock = ticking(
-    () => view.working.length > 0 || view.commands.some((c) => c.state === 'working' && c.startedAt !== null),
-  );
+  const clock = ticking(() => view.working.length > 0 || view.commands.some((c) => c.startedAt !== null));
 
   let allFinished = $state(false);
-  let allCommands = $state(false);
   let finished = $derived(allFinished ? view.finished : view.finished.slice(0, FINISHED_MAX));
-  let running = $derived(view.commands.filter((c) => c.state === 'working'));
-  let ended = $derived(view.commands.filter((c) => c.state !== 'working'));
-  let commands = $derived([...running, ...(allCommands ? ended : ended.slice(0, FINISHED_MAX))]);
   let empty = $derived(
     view.working.length + view.commands.length + view.scheduled.length + view.finished.length === 0,
   );
@@ -88,6 +85,16 @@
     event.preventDefault();
     next?.focus();
     next?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** How a row of Finished ended, under its title: a failure (its reason, where known) or a stop. */
+  function endedLine(node: AgentNode | CommandNode): { text: string; tone: 'error' | 'muted' } | null {
+    if (node.state === 'failed') {
+      const reason = node.type === 'agent' && node.error ? firstLine(node.error) : '';
+      return { text: reason || t('agents.state.failed'), tone: 'error' };
+    }
+    if (node.state === 'stopped') return { text: t('agents.state.stopped'), tone: 'muted' };
+    return null;
   }
 
   /** "Show all" of a group: the rest shows, and the focus goes to the first of it. */
@@ -152,21 +159,9 @@
 
     {#if view.commands.length > 0}
       <CardList label={t('agents.commands')} data-agents-group="commands">
-        {#each commands as node (node.key)}
-          {@const time = commandTime(node, clock.now)}
-          <ItemRow
-            mark={AGENT_MARK[node.state]}
-            title={commandTitle(node)}
-            mono={node.command !== null}
-            value={node.stopping ? t('agents.now.stopping') : time === null ? undefined : formatSpan(time)}
-            selected={marked.has(node.key)}
-            onclick={() => onopen(node.key)}
-            data-agent-row={node.key}
-          />
+        {#each view.commands as node (node.key)}
+          {@render command(node)}
         {/each}
-        {#if !allCommands && ended.length > FINISHED_MAX}
-          {@render more((event) => showAll(event, () => (allCommands = true), running.length + FINISHED_MAX))}
-        {/if}
       </CardList>
     {/if}
 
@@ -187,15 +182,18 @@
     {#if view.finished.length > 0}
       <CardList label={t('agents.finished')} data-agents-group="finished">
         {#each finished as node (node.key)}
-          {@const value = agentValue(node, agentTime(node, clock.now))}
-          {#if node.kind === 'workflow' && node.phases.length > 0}
+          {#if node.type === 'command'}
+            {@render command(node)}
+          {:else if node.kind === 'workflow' && node.phases.length > 0}
             {@render workflow(node)}
           {:else}
+            {@const value = agentValue(node, agentTime(node, clock.now))}
+            {@const ended = endedLine(node)}
             <ItemRow
               mark={AGENT_MARK[node.state]}
               title={agentTitle(node, t)}
-              detail={node.state === 'failed' && node.error ? firstLine(node.error) : undefined}
-              detailTone="error"
+              detail={ended?.text}
+              detailTone={ended?.tone}
               value={value.value}
               valueNote={value.note}
               selected={marked.has(node.key)}
@@ -211,6 +209,23 @@
     {/if}
   </PanelBody>
 {/if}
+
+<!-- A command, as it runs or once it ended: how long it runs or ran, and how it ended. -->
+{#snippet command(node: CommandNode)}
+  {@const time = commandTime(node, clock.now)}
+  {@const ended = endedLine(node)}
+  <ItemRow
+    mark={AGENT_MARK[node.state]}
+    title={commandTitle(node)}
+    mono={node.command !== null}
+    detail={ended?.text}
+    detailTone={ended?.tone}
+    value={node.stopping ? t('agents.now.stopping') : time === null ? undefined : formatSpan(time)}
+    selected={marked.has(node.key)}
+    onclick={() => onopen(node.key)}
+    data-agent-row={node.key}
+  />
+{/snippet}
 
 {#snippet workflow(node: AgentNode)}
   {@const open = unfolded.has(node.key)}

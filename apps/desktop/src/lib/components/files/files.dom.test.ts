@@ -1,7 +1,7 @@
 // The Files panel by keys alone: the tree and the results are windowed,
 // and the row that has the focus is always there, however far the keys walk.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import type { FsEntry, RootInfo, SearchLine, WsScope } from '$lib/ipc/bindings';
 import { targetId } from '$lib/layout/strip';
@@ -202,6 +202,39 @@ describe('a file the panel is asked to show', () => {
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['docs', 'a.rs']);
     expect(tree.selected.has('docs/img/chart.png')).toBe(false);
     expect(filesPanel.revealing).toBeNull();
+  });
+});
+
+describe('git’s marks in the tree', () => {
+  it('colour the rows the disk lists and add none, and a row git calls deleted is read again', async () => {
+    let there = ['a.rs', 'b.rs', 'stale.rs'];
+    let lists = 0;
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async () => {
+          lists++;
+          return { status: 'ok', data: { entries: there.map((n) => entry(n)), truncated: false } };
+        },
+      } as never,
+      null,
+    );
+    tree.show(ROOT);
+    await settle();
+    // Gone from the disk without a word from the watcher; git says so of it and of a file never listed.
+    there = ['a.rs', 'b.rs'];
+    const marks = {
+      ...NO_MARKS,
+      empty: false,
+      letter: (p: string) =>
+        p.endsWith('a.rs') ? ('M' as const) : /(gone|stale)\.rs$/u.test(p) ? ('D' as const) : null,
+    };
+    const before = lists;
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks, onfind: () => {} });
+    await settle();
+    expect(lists).toBe(before + 1);
+    expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['a.rs', 'b.rs']);
+    expect(all('[data-file-row] [data-status]').map((el) => el.dataset.status)).toEqual(['M']);
   });
 });
 
@@ -413,6 +446,216 @@ describe('the tree’s questions', () => {
       document.elementsFromPoint = from;
     }
     expect(question()).toBe(`${SHOWN} moves into pay⟨U+200B⟩ments.`);
+  });
+});
+
+describe('the tree’s drag', () => {
+  /** A disk of these folders (a name ending in `/` is a folder), and the core's moves on it. */
+  function treeOf(disk: Record<string, string[]>, open: string[] = []) {
+    const renamed: string[][] = [];
+    const trashed: string[][] = [];
+    const take = (path: string) => {
+      const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      const name = path.slice(parent.length ? parent.length + 1 : 0);
+      const list = disk[parent] ?? [];
+      const at = list.findIndex((n) => n.replace(/\/$/u, '') === name);
+      const [was] = at >= 0 ? list.splice(at, 1) : [];
+      return { parent, name, dir: was?.endsWith('/') ?? false };
+    };
+    useWorkspace({
+      ...workspaceBindings,
+      fsRename: async (_root: string, from: string, to: string) => {
+        renamed.push([from, to]);
+        const { dir } = take(from);
+        const parent = to.includes('/') ? to.slice(0, to.lastIndexOf('/')) : '';
+        (disk[parent] ??= []).push(`${to.slice(parent.length ? parent.length + 1 : 0)}${dir ? '/' : ''}`);
+        return { status: 'ok', data: null };
+      },
+      fsTrash: async (_root: string, paths: string[]) => {
+        trashed.push(paths);
+        for (const p of paths) take(p);
+        return { status: 'ok', data: null };
+      },
+    } as unknown as WorkspaceApi);
+    const tree = new TreeState(
+      ROOT.path,
+      {
+        fsList: async (_root: string, path: string) => ({
+          status: 'ok',
+          data: {
+            entries: (disk[path] ?? []).map((n) => entry(n.replace(/\/$/u, ''), n.endsWith('/'))),
+            truncated: false,
+          },
+        }),
+      } as never,
+      null,
+    );
+    for (const p of open) tree.open.add(p);
+    tree.show(ROOT);
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    return { tree, renamed, trashed };
+  }
+
+  const realPoint = document.elementsFromPoint;
+  const realCapture = HTMLElement.prototype.setPointerCapture;
+  /** What the pointer is over: a row by its path, '' the tree's empty part, null outside it. */
+  let under: string | null = null;
+
+  beforeEach(() => {
+    HTMLElement.prototype.setPointerCapture = () => undefined;
+    document.elementsFromPoint = () => {
+      if (under === null) return [document.body];
+      if (under === '') return [$('[data-tree-top]')];
+      return [$(`[data-file-row="${under}"]`)];
+    };
+  });
+
+  afterEach(() => {
+    document.elementsFromPoint = realPoint;
+    HTMLElement.prototype.setPointerCapture = realCapture;
+    under = null;
+    useWorkspace(workspaceBindings);
+    layout.forceClose(layout.tabs.map((t) => t.id));
+  });
+
+  const pointer = (el: EventTarget, type: string, x: number) =>
+    el.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: x, pointerId: 1 }),
+    );
+
+  /** Presses a row and drags it over `over`; `drop` lets it go there. */
+  async function drag(path: string, over: string | null, drop = true): Promise<void> {
+    const row = $(`[data-file-row="${path}"]`);
+    pointer(row, 'pointerdown', 0);
+    under = over;
+    pointer(document, 'pointermove', 30);
+    await settle();
+    if (drop) {
+      pointer(document, 'pointerup', 30);
+      await settle();
+    }
+  }
+
+  const dialog = () => document.querySelector<HTMLElement>('[data-move-dialog]');
+  const answer = async (label: string) => {
+    const button = all('[data-move-dialog] button').find((b) => b.textContent?.trim() === label);
+    if (!button) throw new Error(`no ${label}`);
+    await trusted(button);
+    await settle();
+  };
+
+  it('marks the folder a drop goes into and what is in it, and Esc ends it with nothing moved', async () => {
+    const { renamed } = treeOf({ '': ['docs/', 'a.rs'], docs: ['n.md'] }, ['docs']);
+    await settle();
+    await drag('a.rs', 'docs/n.md', false);
+    expect(all('[data-drop]').map((el) => `${el.dataset.fileRow}:${el.dataset.drop}`)).toEqual([
+      'docs:target',
+      'docs/n.md:inside',
+      'a.rs:moving',
+    ]);
+    expect($('[data-drag-label]').textContent?.trim()).toBe('a.rs');
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(all('[data-drop]')).toEqual([]);
+    expect(all('[data-drag-label]')).toEqual([]);
+    pointer(document, 'pointerup', 30);
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(renamed).toEqual([]);
+    // The release was no click; the next one is.
+    await new Promise((r) => setTimeout(r, 0));
+    await click('[data-file-row="a.rs"]');
+    expect([...new Set(all('[aria-selected="true"]').map((el) => el.dataset.fileRow))]).toEqual(['a.rs']);
+  });
+
+  it('does not drop a folder into itself, below itself or where it is', async () => {
+    const { renamed } = treeOf({ '': ['src/', 'a.rs'], src: ['in/', 'x.rs'], 'src/in': [] }, ['src']);
+    await settle();
+    for (const over of ['src', 'src/in', 'src/x.rs']) {
+      await drag('src', over);
+      expect(all('[data-drop="target"]')).toEqual([]);
+      expect(dialog()).toBeNull();
+    }
+    // A file onto a file of its own folder: where it is.
+    await drag('a.rs', '');
+    expect(dialog()).toBeNull();
+    expect(renamed).toEqual([]);
+  });
+
+  it('drops onto the top folder, and the open tab goes with the file', async () => {
+    const { renamed, tree } = treeOf({ '': ['docs/', 'a.rs'], docs: ['n.md'] }, ['docs']);
+    await settle();
+    const target = (path: string) => ({ scope: SCOPE, base: ROOT.path, path });
+    layout.open(
+      { id: targetId('file', target('docs/n.md')), kind: 'file', title: 'n.md', target: target('docs/n.md') },
+      { keep: true },
+    );
+    await drag('docs/n.md', '', false);
+    expect(all('[data-drop-top]')).toHaveLength(1);
+    pointer(document, 'pointerup', 30);
+    await settle();
+    expect(dialog()?.querySelector('p')?.textContent).toBe('n.md moves into the top folder.');
+    await answer('Move');
+    expect(renamed).toEqual([['docs/n.md', 'n.md']]);
+    expect(layout.tabs.find((t) => t.kind === 'file')?.target?.path).toBe('n.md');
+    expect(tree.selected.has('n.md')).toBe(true);
+  });
+
+  it('opens a closed folder it rests on', async () => {
+    const { tree } = treeOf({ '': ['docs/', 'a.rs'], docs: ['n.md'] });
+    await settle();
+    await drag('a.rs', 'docs', false);
+    expect(tree.open.has('docs')).toBe(false);
+    await new Promise((r) => setTimeout(r, 750));
+    await settle();
+    expect(tree.open.has('docs')).toBe(true);
+    pointer(document, 'pointerup', 30);
+    await settle();
+  });
+
+  for (const [how, moves, bin] of [
+    [
+      'Keep both',
+      [
+        ['a.rs', 'docs/a (2).rs'],
+        ['b.rs', 'docs/b.rs'],
+      ],
+      [],
+    ],
+    [
+      'Replace',
+      [
+        ['a.rs', 'docs/a.rs'],
+        ['b.rs', 'docs/b.rs'],
+      ],
+      [['docs/A.rs']],
+    ],
+    ['Skip', [['b.rs', 'docs/b.rs']], []],
+  ] as const)
+    it(`asks how to go on where a name is taken: ${how}`, async () => {
+      const { renamed, trashed, tree } = treeOf({ '': ['docs/', 'a.rs', 'b.rs'], docs: ['A.rs'] });
+      await settle();
+      await click('[data-file-row="a.rs"]');
+      await click('[data-file-row="b.rs"]', { ctrlKey: true });
+      expect([...tree.selected]).toEqual(['a.rs', 'b.rs']);
+      await drag('a.rs', 'docs');
+      expect(dialog()?.textContent).toContain('Replace or keep both?');
+      expect(dialog()?.querySelector('p')?.textContent).toBe(
+        'There is already a.rs in docs. The others move into it.',
+      );
+      await answer(how);
+      expect(renamed).toEqual(moves);
+      expect(trashed).toEqual(bin);
+    });
+
+  it('offers no Replace where what is there holds what moves', async () => {
+    treeOf({ '': ['a/'], a: ['a/'], 'a/a': [] }, ['a']);
+    await settle();
+    await drag('a/a', '');
+    expect(dialog()?.textContent).toContain('Replace or keep both?');
+    expect(all('[data-move-answer]').map((b) => b.dataset.moveAnswer)).toEqual(['keep']);
   });
 });
 

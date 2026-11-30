@@ -165,6 +165,7 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
@@ -215,7 +216,13 @@
           </div>
         {:else if status === 'failed'}
           <div class="absolute inset-0 z-sticky flex surface-card">
-            <CannotShow {root} path={target.path} text={t(`frame.error.${frame.error ?? 'render'}`)} failed />
+            <CannotShow
+              {root}
+              path={target.path}
+              {stat}
+              text={t(`frame.error.${frame.error ?? 'render'}`)}
+              failed
+            />
           </div>
         {/if}
       </div>

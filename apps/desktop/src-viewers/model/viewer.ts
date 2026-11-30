@@ -1,6 +1,7 @@
 // Draws a checked model: the scene around it (light, grid, axes, background), the
 // camera, and one frame whenever something changed. Nothing draws while nothing changes, and
-// no frame is submitted before the last one is done on the card (pacer.ts).
+// no frame is submitted before the last one is done on the card (pacer.ts). Fit and the view
+// cube's views fly the camera there; where it looks from goes out after each change.
 //
 // The model is scaled to radius 1 around the origin, so units from microns to kilometres all
 // meet the same clip planes; sizes are reported in the file's own units.
@@ -26,7 +27,7 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Command, ModelBackground, ModelUp, Theme } from '../../src/lib/viewers/protocol';
 import type { Loaded } from './load';
-import { Orbit } from './orbit';
+import { Orbit, anglesToward, between, type Pose } from './orbit';
 import { Pacer, pixelRatio } from './pacer';
 import type { ModelViewState } from './wire';
 
@@ -37,6 +38,11 @@ const COLORS: Readonly<Record<'light' | 'dark', { back: number; grid: number; ma
 };
 /** A view that has not moved for this long rests. */
 const STILL_MS = 400;
+/** How long the camera flies to a view. */
+export const FLIGHT_MS = 360;
+
+/** Fast at first, slow at the end. */
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** The grid's step for a model of this size: 1, 2 or 5 times a power of ten, about 10 cells. */
 export function gridStep(size: number): number {
@@ -53,6 +59,8 @@ export interface ViewerEvents {
   /** Even a tiny frame takes too long, or the card is gone. */
   failed(why: 'tooComplex' | 'noWebgl'): void;
   view(state: ModelViewState): void;
+  /** Where the camera looks from: around the up axis and down from above, in radians. */
+  camera(theta: number, phi: number): void;
 }
 
 export class Viewer {
@@ -88,6 +96,8 @@ export class Viewer {
   #movedAt = 0;
   #lost: ReturnType<typeof setTimeout> | null = null;
   #refine: ReturnType<typeof setTimeout> | null = null;
+  /** The camera on its way to a view. */
+  #flight: { from: Pose; to: Pose; at: number } | null = null;
 
   constructor(canvas: OffscreenCanvas, events: ViewerEvents) {
     this.#events = events;
@@ -147,6 +157,7 @@ export class Viewer {
     await this.renderer.compileAsync(this.#scene, this.#camera);
     this.#live = true;
     this.#events.view(this.state);
+    this.#told();
     this.invalidate();
   }
 
@@ -166,16 +177,19 @@ export class Viewer {
   }
 
   turn(dx: number, dy: number): void {
+    this.#flight = null;
     this.#orbit.turn(dx, dy, this.#height);
     this.#moved();
   }
 
   pan(dx: number, dy: number): void {
+    this.#flight = null;
     this.#orbit.pan(dx, dy, this.#height, this.#camera);
     this.#moved();
   }
 
   dolly(factor: number): void {
+    this.#flight = null;
     this.#orbit.dolly(factor);
     this.#moved();
   }
@@ -187,8 +201,13 @@ export class Viewer {
         else if (c.to === 'out') this.dolly(1.25);
         return;
       case 'fit':
-        this.#fit();
-        break;
+        this.#fly(this.#orbit.home(FOV, this.#camera.aspect));
+        return;
+      case 'view': {
+        const { theta, phi } = anglesToward(c.x, c.y, c.z);
+        this.#fly(this.#orbit.fitted(theta, phi, FOV, this.#camera.aspect));
+        return;
+      }
       case 'wireframe':
         this.#state.wireframe = c.on;
         for (const m of this.#materials) m.wireframe = c.on;
@@ -209,6 +228,7 @@ export class Viewer {
         this.#state.up = c.axis;
         this.#stageModel();
         this.#fit();
+        this.#told();
         break;
       default:
         return;
@@ -303,6 +323,7 @@ export class Viewer {
   }
 
   #fit(): void {
+    this.#flight = null;
     this.#orbit.fit(1, FOV, this.#camera.aspect);
     this.#orbit.apply(this.#camera);
   }
@@ -310,7 +331,38 @@ export class Viewer {
   #moved(): void {
     this.#movedAt = performance.now();
     this.#orbit.apply(this.#camera);
+    this.#told();
     this.invalidate();
+  }
+
+  /** Where the camera looks from, for the view cube. */
+  #told(): void {
+    this.#events.camera(this.#orbit.theta, this.#orbit.phi);
+  }
+
+  /** Flies the camera to `to`; a turn, a pan or a zoom on the way stops it where it is. */
+  #fly(to: Pose): void {
+    if (!this.#live) {
+      this.#orbit.set(to);
+      this.#orbit.apply(this.#camera);
+      return;
+    }
+    this.#flight = { from: this.#orbit.pose(), to, at: performance.now() };
+    this.#movedAt = performance.now();
+    this.invalidate();
+  }
+
+  /** The flight's next step at `now`; whether the camera moved. */
+  #flown(now: number): boolean {
+    const flight = this.#flight;
+    if (!flight) return false;
+    const t = Math.min(1, (now - flight.at) / FLIGHT_MS);
+    this.#orbit.set(between(flight.from, flight.to, easeOut(t)));
+    if (t >= 1) this.#flight = null;
+    this.#movedAt = now;
+    this.#orbit.apply(this.#camera);
+    this.#told();
+    return true;
   }
 
   // ---- frames ----------------------------------------------------------------------------
@@ -364,6 +416,7 @@ export class Viewer {
         }, STILL_MS + 50);
       }
     }
+    if (this.#flown(performance.now())) this.#dirty = true;
     if (!this.#dirty) return;
     if (this.#shown && !onFrame) {
       // A shown model draws on the screen's frames, not as fast as the card answers.

@@ -22,6 +22,12 @@ export const documents = area(
     'preview.data.none': 'This file has no tables.',
     'preview.data.hidden': 'hidden',
     'preview.data.view': 'view',
+    'preview.data.sheets': 'Sheets',
+    'preview.data.tables': 'Tables',
+    'preview.data.views': 'Views',
+    'preview.data.place': '{n} of {count}',
+    'preview.data.filter': 'Filter by name',
+    'preview.data.groupOf': '{group} · {n} of {count}',
     'preview.data.null': 'null',
     'preview.data.pageFailed': 'These rows could not be read.',
 

@@ -16,7 +16,7 @@
   import { Check, Minus, Pencil, Plus } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
-  import { changedFile, closeDiff, diffShown, openDiff, openFile } from '$lib/git/open';
+  import { changedFile, closeDiff, diffShown, openAtChange, openDiff } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -93,7 +93,7 @@
 
   function edit(entry: ChangeEntry) {
     const target = changedFile(projectId, repo.view, entry);
-    if (target) openFile(target);
+    if (target) void openAtChange(target, repo.id, sourceOf(entry));
   }
 
   /** The file in a tab of its own, in Edit. */

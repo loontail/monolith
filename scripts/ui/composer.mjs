@@ -1,7 +1,7 @@
 // Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
 // the composer of its chats, the field and the row of plates under it, each picker and its states
 // (the effort and Ultracode under the models, in the one menu of the model plate), the `/` and `@`
-// lists with and without matches, files, the queue, the checklist, the context figure and its card,
+// lists with and without matches, files, the queue, the checklist, the context figure and its tooltip,
 // Stop and "Stop now", the notices and the bars, narrow places.
 
 import {
@@ -55,6 +55,14 @@ const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
 /** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Project"). */
 const openChip = async (page, name) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+  await pause(page, 400);
+};
+
+/** New chat's account, picked in its header's menu. */
+const pickDraftAccount = async (page, name) => {
+  await page.locator('[data-draft-account]').click();
+  await pause(page, 300);
+  await page.getByRole('menuitemradio', { name }).click();
   await pause(page, 400);
 };
 
@@ -338,6 +346,19 @@ export const scenes = {
     const { menu, plate, field } = await menuBoxes(page, IN_NEW);
     same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
   }),
+  // An account no chat of which named its catalog (just linked): the menu's open asks its CLI, the
+  // menu loads, then lists the models.
+  'new-model-unlisted': mock(`${NEW_CHAT},unlisted`, async (page) => {
+    await pickDraftAccount(page, /^Claude Client/);
+    await openChip(page, 'Model');
+  }),
+  'new-model-unlisted-loaded': checked('new-model-unlisted-loaded', `${NEW_CHAT},unlisted`, async (page) => {
+    await pickDraftAccount(page, /^Claude Client/);
+    await openChip(page, 'Model');
+    await pause(page, 1600);
+    const rows = await page.locator('[role="menu"][data-state="open"] [role="menuitemradio"]').count();
+    same('the models', rows > 2, true);
+  }),
   'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
   'new-ultracode': checked('new-ultracode', NEW_CHAT, async (page) => {
     await toggleUltracode(page, IN_NEW);
@@ -353,11 +374,37 @@ export const scenes = {
     await pause(page, 400);
   }),
 
-  // Bypass: only in a chat, behind its dialog.
+  // Bypass: per chat, behind its dialog; New chat's for the chat its Send starts.
+  'new-bypass-dialog': mock(NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 600);
+  }),
+  'new-bypass-on': checked('new-bypass-on', NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    // "Turn on" takes a click once the dialog was on screen for its settle time.
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 400);
+    const plate = page.locator(`${IN_NEW} [data-chip="mode"]`);
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+  }),
   'composer-bypass-dialog': mock('demo,open:m1', async (page) => {
     await openModeMenu(page);
     await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
     await pause(page, 600);
+  }),
+  // A quiet chat restarts on "Turn on": Bypass applies at once, no dot on the plate.
+  'composer-bypass-now': checked('composer-bypass-now', 'demo,open:m1', async (page) => {
+    await openModeMenu(page);
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 1200);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+    same('applies now', await plate.locator('.later').count(), 0);
   }),
   'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
@@ -562,13 +609,17 @@ export const scenes = {
       page
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) =>
-          // The name shown (a hidden copy beside it keeps the tab as wide).
-          all.map((tab) => tab.querySelector('[data-tab-name]')?.textContent?.replace(/\s+/gu, ' ').trim()),
+          // The name shown (a hidden copy beside it keeps the tab as wide); the head, a square, by its label.
+          all.map(
+            (tab) =>
+              tab.querySelector('[data-tab-name]')?.textContent?.replace(/\s+/gu, ' ').trim() ??
+              tab.getAttribute('aria-label'),
+          ),
         );
     await page.locator('[data-files-panel] [data-file-row="README.md"]').click();
     await pause(page, 900);
     // The project's set: New chat at its head, then the project's documents, the file last.
-    same('the tabs', await names(), ['New chat', 'Git: atlas', 'README.md']);
+    same('the tabs', await names(), ['New chat', 'atlas', 'README.md']);
     same('the chats', await page.locator('[data-side-row^="chat:"]').count(), chats);
   }),
   // A chat had Agents open: New chat has its own panel, Files, which stays as a file opens from it;
@@ -748,32 +799,32 @@ export const scenes = {
     pause(page, 1200),
   ),
   // The context figure at the right of the row, always there once a turn told it: its pie and
-  // "42k / 200k"; a click opens its card with the figures and the chat's tokens, and Open Usage goes
-  // to the Context panel's Usage.
+  // "42k / 200k"; its tooltip says the figures and the chat's tokens, and a click opens the Context
+  // panel's Usage (a second one closes it).
   'composer-context': checked('composer-context', done(), async (page) => {
     await pause(page, 900);
     const meter = page.locator('[data-context-meter]');
     same('the context figure', (await meter.textContent())?.trim(), '42k / 200k');
-    await meter.click();
-    await pause(page, 600);
-    const card = page.locator('[data-context-card]');
-    same('the card', (await card.textContent())?.includes('42k of 200k'), true);
-    same('its width', Math.round((await card.boundingBox())?.width ?? 0), 276);
+    const tip = (await meter.getAttribute('data-tip'))?.split('\n');
+    same('its tooltip', tip?.[1], '42k of 200k · compacts at 167k');
+    await meter.hover();
+    await pause(page, 900);
   }),
   'composer-context-usage': checked('composer-context-usage', done(), async (page) => {
     await pause(page, 900);
-    await page.locator('[data-context-meter]').click();
-    await pause(page, 500);
-    await page.locator('[data-context-usage]').click();
+    const meter = page.locator('[data-context-meter]');
+    await meter.click();
     await pause(page, 900);
-    same('the card', await page.locator('[data-context-card]').count(), 0);
     same('the Usage tab', await page.locator('[data-group="context"]').count() > 0, true);
+    same('the figure', await meter.getAttribute('aria-pressed'), 'true');
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
   }),
-  // Low: what is left leads the card, in amber.
+  // Low: what is left leads the tooltip, and the figure is amber.
   'composer-context-low-card': mock(working('chat-context-low'), async (page) => {
     await pause(page, 900);
-    await page.locator('[data-context-meter]').click();
-    await pause(page, 600);
+    await page.locator('[data-context-meter]').hover();
+    await pause(page, 900);
   }),
   // A turn runs and the context runs low beside a page: the figure is the share used only, the
   // plates give way; Stop and Send stay in the field, at 374 px and in a 360 px column (a composer of

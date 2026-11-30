@@ -239,6 +239,54 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
+  it('lists what stopped and what finished unread, the most recent first; a row opens its chat', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
+    const resetsAt = Date.now() + 2 * 60 * 60_000;
+    app.sessions = [
+      chat('crash', 'p1', { title: 'Fix flaky migration', status: { state: 'failed' } }, 30),
+      chat('limit', 'p2', { title: 'Port the tray menu' }, 40, {
+        limitStop: { resetsAt, window: 'five_hour' },
+      }),
+      chat('fresh', 'p2', { title: 'Draft the notes' }, 20),
+      chat('old', 'p1', { title: 'Old answer', archived: true }, 10),
+      chat('calm', 'p1', { title: 'Sketch the usage pane' }, 5),
+    ];
+    ui.unseen.add('fresh');
+    ui.unseen.add('old');
+    app.loaded = true;
+    app.chatsRead = true;
+    page();
+    await settle();
+    expect(all('[data-inbox-group]').map((el) => el.dataset.inboxGroup)).toEqual([
+      'needsYou',
+      'running',
+      'stopped',
+      'unread',
+    ]);
+    expect(all('[data-inbox-group="stopped"] [data-inbox-chat]').map((el) => el.dataset.inboxChat)).toEqual([
+      'limit',
+      'crash',
+    ]);
+    expect(text('[data-inbox-chat="limit"]')).toContain('billing-api');
+    expect(text('[data-inbox-chat="crash"]')).toContain('Failed · atlas');
+    expect($('[data-inbox-chat="crash"] [data-mark]').dataset.mark).toBe('failed');
+    expect(all('[data-inbox-group="unread"] [data-inbox-chat]').map((el) => el.dataset.inboxChat)).toEqual([
+      'fresh',
+    ]);
+    // The keys go along them too.
+    $('[data-inbox-chat="limit"]').focus();
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-inbox-chat')).toBe('crash');
+    await click('[data-inbox-chat="fresh"]');
+    expect(layout.chatId).toBe('fresh');
+    ui.unseen.delete('fresh');
+    ui.unseen.delete('old');
+    // Nothing stopped or unread: those groups are not there.
+    app.sessions = [chat('calm', 'p1', {}, 5)];
+    await settle();
+    expect(all('[data-inbox-group]').map((el) => el.dataset.inboxGroup)).toEqual(['needsYou', 'running']);
+  });
+
   it('opens the chat of an agent with that agent in the Agents panel', async () => {
     const ids = await inbox();
     await click('[data-inbox-agent="a1"]');

@@ -17,6 +17,7 @@ import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import NewProfileDialog from '../git-profiles/NewProfileDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
+import NewProjectDialogs from '../projects/NewProjectDialogs.svelte';
 import ProjectLookDialog from '../projects/ProjectLookDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
@@ -33,6 +34,8 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: SearchDialog },
   { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
+  // A new folder, a clone, and a new project's card, under the icon's dialog the card opens.
+  { id: 'new-project', component: NewProjectDialogs },
   { id: 'project-look', component: ProjectLookDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'link-account', component: LinkAccountDialog },

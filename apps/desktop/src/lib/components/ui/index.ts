@@ -11,6 +11,7 @@ export { default as PanelButton } from './PanelButton.svelte';
 export { default as Plate } from './Plate.svelte';
 export { default as Pressable } from './Pressable.svelte';
 export { default as Spinner } from './Spinner.svelte';
+export { default as SplitButton } from './SplitButton.svelte';
 
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
@@ -25,6 +26,7 @@ export { default as Segmented } from './Segmented.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as Switch } from './Switch.svelte';
+export { default as Timeline } from './Timeline.svelte';
 
 export { default as Field } from './Field.svelte';
 export { default as FieldToggle } from './FieldToggle.svelte';
@@ -44,6 +46,7 @@ export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostBadge } from './HostBadge.svelte';
 export { default as IconBadge } from './IconBadge.svelte';
+export { default as IdentityPicture } from './IdentityPicture.svelte';
 export { default as ProfileRing } from './ProfileRing.svelte';
 export { ringFit } from './letters';
 export { default as ProjectMark } from './ProjectMark.svelte';
@@ -67,6 +70,7 @@ export * as Menu from './menu/menu';
 export * as PickList from './pick-list-parts';
 export * as Popover from './popover-parts';
 export { PickControl, type PickOptions } from './pick.svelte';
+export { setLayerRoot } from './around';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';

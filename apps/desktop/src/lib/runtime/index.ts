@@ -33,6 +33,7 @@ export const notConnected: Runtime = {
     logout: refuse,
     remove: refuse,
     models: refuse,
+    checkModels: refuse,
     projectAccounts: refuse,
     continueSet: refuse,
     onChanged: () => () => {},

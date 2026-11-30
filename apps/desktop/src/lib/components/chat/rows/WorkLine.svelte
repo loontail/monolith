@@ -2,7 +2,7 @@
   // A stretch of work as one line ("Worked"), opened on a click; a turn the CLI began by itself says
   // why ("Continued after Trace how a session starts finished", "Ran on schedule"). The last line of
   // a finished turn says what the turn took: its time and what the model wrote, as the CLI counts it
-  // ("Worked 1m 34s · ↓ 6k tokens"), also folded; its tooltip has all that the turn's responses used.
+  // ("Worked 1m 34s · 6k tokens"), also folded; its tooltip has all that the turn's responses used.
   import { Pressable, Tip } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { formatTook } from '$lib/chat/format';

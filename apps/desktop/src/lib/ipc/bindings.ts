@@ -38,6 +38,12 @@ export const commands = {
 	 *  canonicalized; Monolith's own data folders are refused.
 	 */
 	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
+	/**
+	 *  Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… in the
+	 *  project switcher). The parent is checked as `project_add` checks a folder; the name is one folder
+	 *  name (`new_folder_name`); an existing folder of that name is refused, never taken.
+	 */
+	projectCreate: (parent: string, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_create", { parent, name }, options)),
 	/**  Renames a project; the name is trimmed and checked. */
 	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
 	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */
@@ -212,9 +218,12 @@ export const commands = {
 	 *  each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
 	 *  with (its own project and worktree, under the organization gate
 	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
-	 *  `handedOff` divider.
+	 *  `handedOff` divider. `bypass`: the user turned Bypass permissions on for this new chat in
+	 *  Monolith's own dialog (hard constraint 7: per chat, never a default): the chat starts with its
+	 *  opt-in, in Bypass, where the policy read now for its folder allows it (`bypassUnavailable`
+	 *  otherwise); never for a hand-off. Bypass without it is refused.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, onEvents }, _options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, bypass: boolean, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, bypass, onEvents }, _options)),
 	/**
 	 *  One composer message: text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
@@ -282,6 +291,15 @@ export const commands = {
 	 */
 	profileModels: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models", { profileId }, options)),
 	/**
+	 *  The model menu opened for an account whose catalog is not kept yet (no chat of it has run: an
+	 *  account just linked, or the one a chat moved to): its catalog from a process of its own that
+	 *  answers `initialize` and ends (`ClaudeAdapter::models_probe`), kept as a chat's start keeps it.
+	 *  A kept catalog is returned as it is; nothing starts then. The user's click (the menu's open, or
+	 *  its Try again); refused as a launch is: `notSignedIn`, `signInRunning`, `profileRemoved`,
+	 *  `profileBusy`, `profileCap`, `trustRequired`, `policyVersionBlocked`.
+	 */
+	profileModelsCheck: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models_check", { profileId }, options)),
+	/**
 	 *  The chat's stored options: the chips show them when the chat opens, before its
 	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
 	 */
@@ -348,8 +366,9 @@ export const commands = {
 	 *  decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
 	 *  policy read now turns bypass off; a chat of a removed worktree is refused with
 	 *  `worktreeRemoved` like any option change. Nothing is written to the CLI for
-	 *  "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
-	 *  the other setting restarts at the next message.
+	 *  "on": a quiet process launched without the opt-in restarts on this click with its flag, one at
+	 *  work at the next message; "off" leaves Bypass for Manual on the same click, and a process
+	 *  launched with the opt-in restarts at the next message.
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
@@ -1090,6 +1109,8 @@ export const commands = {
 	gitBlame: (repo: string, path: string, rev: string | null, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev }, options)),
 	/**  The commits that changed a file, through its renames. */
 	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
+	/**  Whether HEAD holds a file: a file's tab offers its Blame and History then. */
+	gitInHead: (repo: string, path: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("git_in_head", { repo, path }, options)),
 	/**  A file in conflict: its sides and its text. */
 	gitConflict: (repo: string, path: string, options?: InvokeOptions) => typedError<ConflictView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_conflict", { repo, path }, options)),
 	/**  The repository of a file in any root, or why there is none. */
@@ -2126,7 +2147,8 @@ export type BypassResult = {
 	optIn: boolean,
 	/**
 	 *  A process runs that was launched with the other setting: it restarts at the next
-	 *  message sent while it is idle (approvals given in it will be asked again).
+	 *  message sent while it is idle (approvals given in it will be asked again). Turning the
+	 *  opt-in on restarts a quiet one on the click instead: then this is false.
 	 */
 	restartAtNextMessage: boolean,
 	/**  The chat's permission mode now (turning the opt-in off leaves Bypass for Manual). */

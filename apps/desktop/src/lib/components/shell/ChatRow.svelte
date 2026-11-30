@@ -2,16 +2,13 @@
   // A chat's tile in the side bar: its status (a spinner while it works, an amber dot for news for
   // the user, a red one when it failed or a limit stopped it, which says until when; at rest there
   // is none and the title starts where the side bar's icons do), its title and, at its end, its
-  // account, on every tile. Only a chat that needs the user, or stopped,
-  // says why on a second line; answering is the chat's own, the line is words only. A fork stands
-  // right under the chat it continues, the fork's sign before its title. In the Inbox its project's
-  // square stands before the account, and a new result names the project on the second line. Under
-  // the pointer ⋯, its menu (Pin is there), comes before the account (over the project's square);
-  // the list's right click opens the same menu. A double click on the tile, F2 or Rename of its menu
-  // rename the chat in place: the title itself takes the caret (ChatTitleField), and the tile is no
-  // button while it does. A click opens the chat to write in, as Search does: its composer, or the
-  // card in its place (in the Inbox the card it waits with), takes the keys. An archived chat's tile
-  // is quieter.
+  // account, on every tile. Only a chat that needs the user, or stopped, says why on a second line;
+  // answering is the chat's own, the line is words only. A fork stands right under the chat it
+  // continues, the fork's sign before its title. Under the pointer ⋯, its menu (Pin is there), comes
+  // before the account; the list's right click opens the same menu. A double click on the tile, F2 or
+  // Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
+  // and the tile is no button while it does. A click opens the chat to write in, as Search does: its
+  // composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -24,15 +21,13 @@
     inlinePlace,
     Menu,
     Pressable,
-    ProjectMark,
     StateMark,
     Tip,
   } from '$lib/components/ui';
   import { Ellipsis, GitFork } from '$lib/components/ui/icons';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { plainTitle } from '$lib/layout/title';
-  import { accounts, app, layout, projectMeta, sessions, ui } from '$lib/stores';
+  import { accounts, layout, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatItems from '../chat/ChatItems.svelte';
   import ChatTitleField from '../chat/ChatTitleField.svelte';
@@ -70,17 +65,13 @@
   let status = $derived(row.mark ? TILE_STATUS[row.mark] : null);
   let name = $derived(row.mark ? markText(row.mark, item, t, minute.now) : undefined);
   let archived = $derived(item.session.archived);
-  /** In the Inbox: the project it is in, drawn at its end. */
-  let project = $derived(row.inbox ? app.project(item.session.projectId) : undefined);
-  let look = $derived(project ? projectMeta.look(project) : null);
-  let projectName = $derived(project ? plainTitle(project.name) : '');
 
   // A limit's name says until when, by the clock.
   $effect(() => {
     if (item.limitStop) return minute.follow();
   });
 
-  /** Why it needs the user (what its oldest card asks), or why it stopped; else (Inbox) its project. */
+  /** Why it needs the user (what its oldest card asks), or why it stopped. */
   let reason = $derived.by((): string => {
     if (!row.reason) return '';
     const live = sessions.get(id);
@@ -88,7 +79,7 @@
       const card = waitingCard(live);
       return askText(card ? sessions.card(card.id)?.request : undefined, t).text;
     }
-    if (row.mark !== 'failed') return projectName;
+    if (row.mark !== 'failed') return '';
     // A cut turn and a limit say what their mark says; a process that failed, its exit code.
     const code = live?.exitCode;
     return rowState(item) === 'error' && code !== null && code !== undefined && code !== 0
@@ -96,10 +87,8 @@
       : (name ?? '');
   });
 
-  /** The whole title, then its project (in the Inbox) and its account. */
-  let tip = $derived(
-    [title, [projectName, item.profileLabel].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
-  );
+  /** The whole title, then its account. */
+  let tip = $derived([title, item.profileLabel].filter(Boolean).join('\n'));
 
   /** The tile's room and lines, as a button and while it is renamed. */
   let box = $derived(
@@ -119,11 +108,8 @@
 
   function open(): void {
     ui.openChat(id, item.session.projectId);
-    // The Inbox opens a waiting chat at the card it waits with.
-    const card = row.inbox && row.mark === 'needsYou' ? waitingCard(sessions.get(id)) : null;
-    if (card) sessions.requestFocus(card.id);
     // Beside a page the page keeps its tab and the keys.
-    else if (layout.active.kind === 'chat') handInto(layout.active.id);
+    if (layout.active.kind === 'chat') handInto(layout.active.id);
     onopen?.();
   }
 
@@ -193,16 +179,7 @@
         </span>
       {/if}
       <span class="flex shrink-0 items-center gap-1.5">
-        {#if look}
-          <ProjectMark
-            glyph={look.glyph}
-            letters={look.letters}
-            color={look.color}
-            size={16}
-            class={cn(acting && 'invisible')}
-            data-chat-project={item.session.projectId}
-          />
-        {:else if acting}
+        {#if acting}
           <!-- The menu's room: the title gives way to it, the account stays. -->
           <span class="w-4" aria-hidden="true"></span>
         {/if}

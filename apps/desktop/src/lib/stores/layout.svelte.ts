@@ -498,7 +498,7 @@ export class LayoutStore {
     const own = scope === undefined ? null : this.projectOfScope(scope);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
     const away = this.#elsewhere(ref.projectId);
-    if (away !== null && !options.background) this.#showProject(away);
+    if (away !== null && !options.background) this.showProject(away);
     const into = away !== null && options.background ? away : this.#strip.projectId;
     const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
     this.#updateSets((sets) =>
@@ -517,8 +517,12 @@ export class LayoutStore {
     return this.#deps.hasProject(projectId) ? projectId : null;
   }
 
-  /** The project's set comes on screen as it was left: with its head chat, else with its New chat. */
-  #showProject(id: ProjectId): void {
+  /**
+   * The project's set comes on screen as it was left: with its head chat (the one of its chats the
+   * user looked at last), else with its New chat. Its own set on screen already stays as it is.
+   */
+  showProject(id: ProjectId): void {
+    if (this.#strip.projectId === id) return;
     const head = setOf(this.#sets, id)?.chatId ?? null;
     if (head === null) this.showNew(id);
     else this.#updateSets((sets) => showChatSet(sets, head, id));
@@ -696,8 +700,15 @@ export class LayoutStore {
    * New chat, which has no chat yet, the project's, once there is a project.
    */
   available(id: PanelId): boolean {
+    if (this.panelOff?.(id)) return false;
     return this.chatId !== null || (isProjectPanel(id) && this.projectId !== null);
   }
+
+  /**
+   * Panel `id` has nothing to be about where the set on screen is (Changes outside a repository):
+   * its button is gone and it does not show; what was open comes back with what it is about.
+   */
+  panelOff: ((id: PanelId) => boolean) | null = null;
 
   /** Panel `id` can show beside the tab on screen. */
   fits(id: PanelId): boolean {
@@ -720,7 +731,8 @@ export class LayoutStore {
    */
   get panelShown(): PanelId | null {
     if (this.beside || !hasPanels(this.active.kind)) return null;
-    return this.chatId !== null ? this.panel : this.#newShown;
+    const id = this.chatId !== null ? this.panel : this.#newShown;
+    return id !== null && this.panelOff?.(id) ? null : id;
   }
 
   /** The panel Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
@@ -752,8 +764,12 @@ export class LayoutStore {
   /** Ctrl+Alt+B: closes the panel, or opens the last one; nothing beside a tab without panels. */
   toggleLastPanel(): void {
     if (!hasPanels(this.active.kind)) return;
-    if (this.chatId !== null) this.#setPanel(this.panel === null ? this.lastPanel : null);
-    else if (this.available(this.newPanel.id)) this.#setNewPanel(this.#newOpen ? null : this.newPanel.id);
+    if (this.chatId !== null) {
+      // One that is off here is shut; the last one opens where it has something to be about.
+      const open = this.panel !== null && !this.panelOff?.(this.panel);
+      if (open) this.#setPanel(null);
+      else if (this.available(this.lastPanel)) this.#setPanel(this.lastPanel);
+    } else if (this.available(this.newPanel.id)) this.#setNewPanel(this.#newOpen ? null : this.newPanel.id);
   }
 
   /**

@@ -200,6 +200,14 @@ export class UiStore {
     if (shown !== null) this.#composer = shown;
   }
 
+  /**
+   * A project is picked (the side bar's switcher), even the one on screen behind a page such as the
+   * Inbox: its New chat comes with the project's tabs, and its composer starts a chat there.
+   */
+  openProject(id: ProjectId): void {
+    this.newChat(id);
+  }
+
   /** A chat at the head of its project's tabs. */
   openChat(id: SessionId, projectId: ProjectId): void {
     this.#layout.showChat(id, projectId);

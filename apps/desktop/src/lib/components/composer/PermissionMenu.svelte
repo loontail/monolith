@@ -1,9 +1,9 @@
 <script lang="ts">
   // The permission plate and its menu: the modes, each with its sign, in their words with what each
-  // does, and in a chat Bypass in a group of its own, "This chat only". A mode that cannot be had
-  // stays in the menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a
-  // chat that is not opted in opens the dialog with it; New chat never offers it. While it is on, the
-  // plate is a calm amber, as its row is in the menu (its sign, name, line and check).
+  // does, and Bypass in a group of its own, "This chat only". A mode that cannot be had stays in the
+  // menu with the reason. Bypass is per chat, behind its dialog (hard constraint 7): a chat that is
+  // not opted in opens the dialog with it, and so does New chat, for the chat its Send starts. While
+  // it is on, the plate is a calm amber, as its row is in the menu (its sign, name, line and check).
   import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
   import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
@@ -28,6 +28,7 @@
     off = null,
     pending = false,
     later = false,
+    afterTurn = false,
     disabled = false,
     onpick,
     onbypass,
@@ -38,15 +39,17 @@
     model: ModelInfo | null;
     /** The organization turns Auto off here. */
     autoPolicy?: boolean;
-    /** The chat's Bypass row; null: New chat, which never offers it. */
+    /** The chat's Bypass row (New chat's: the draft's); null: no Bypass row. */
     bypass?: BypassRow | null;
     /** New chat: why it asks first though Auto was wanted (the plate's tooltip). */
     off?: 'policy' | 'model' | null;
     pending?: boolean;
     later?: boolean;
+    /** A turn runs: what applies later applies after its answer (the tooltip says so). */
+    afterTurn?: boolean;
     disabled?: boolean;
     onpick: (mode: ChatMode) => void;
-    /** Bypass while the chat is not opted in: its dialog. */
+    /** Bypass while the chat (or New chat's draft) is not opted in: its dialog. */
     onbypass?: () => void;
   } = $props();
 
@@ -81,7 +84,9 @@
     return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
   }
 
-  let tip = $derived(later ? t('composer.later') : (reason(off) ?? (cut ? label : '')));
+  let tip = $derived(
+    later ? t(afterTurn ? 'composer.laterTurn' : 'composer.later') : (reason(off) ?? (cut ? label : '')),
+  );
 
   function pick(value: string): void {
     if (value !== BYPASS_MODE) onpick(value as ChatMode);

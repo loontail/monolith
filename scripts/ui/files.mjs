@@ -68,6 +68,16 @@ const unfold = async (page, dirs = DRAWN) => {
     await pause(page, 150);
   }
 };
+/** Presses the row of `from` and drags it over the row of `to`, the button still down. */
+const dragRow = async (page, from, to) => {
+  const a = await row(page, from).boundingBox();
+  const b = await row(page, to).boundingBox();
+  if (!a || !b) throw new Error(`no row of ${a ? to : from}`);
+  await page.mouse.move(a.x + 60, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 70, a.y + a.height / 2 - 8, { steps: 3 });
+  await page.mouse.move(b.x + 80, b.y + b.height / 2, { steps: 10 });
+};
 const query = (page) => page.locator(`${PANEL} [data-find-query]`);
 const RESULT = `${PANEL} [data-find-results] [data-row-key]`;
 /** Types into "Find in files" and waits for what it finds. */
@@ -195,6 +205,76 @@ export const scenes = {
     await page.locator('[data-compress="tarGz"]').click();
     await page.locator(`${PANEL} [data-archive-card="running"]`).waitFor({ timeout: 10_000 });
     await pause(page, 3200);
+  }),
+  // Drag to move: the folder a drop goes into ringed with what is in it, what moves dimmed beside
+  // its label; then the question where a name is taken there.
+  'files-move': mock(SCREEN, async (page) => {
+    await unfold(page, ['crates', 'crates/bridge']);
+    await dragRow(page, 'README.md', 'crates/bridge');
+    await pause(page, 300);
+  }),
+  'files-move-top': mock(SCREEN, async (page) => {
+    await unfold(page, ['crates', 'crates/bridge']);
+    await dragRow(page, 'crates/bridge/Cargo.toml', 'README.md');
+    await pause(page, 300);
+  }),
+  'files-clash': mock(SCREEN, async (page) => {
+    await unfold(page, ['crates', 'crates/bridge']);
+    await dragRow(page, 'Cargo.toml', 'crates/bridge');
+    await page.mouse.up();
+    await page.locator('[data-move-dialog]').waitFor({ timeout: 10_000 });
+    await pause(page, 500);
+  }),
+  // The whole drag by the mouse in a window too low for the tree: Esc ends it with nothing moved;
+  // then the rows scroll at the tree's top edge until the folder is on screen, the drop there asks,
+  // Keep both moves beside the taken name, and the moved row is selected with the focus.
+  'files-move-keys': checked('files-move-keys', SCREEN, async (page) => {
+    await page.setViewportSize({ width: 1280, height: 460 });
+    await unfold(page);
+    const tree = page.locator(`${PANEL} [data-tree-top]`);
+    const scrollTop = () => tree.evaluate((el) => el.scrollTop);
+    await tree.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 200);
+    same('the tree scrolls', (await scrollTop()) > 0, true);
+    await dragRow(page, 'Cargo.toml', 'docs');
+    same('a drop target', await page.locator(`${PANEL} [data-drop="target"]`).count(), 1);
+    same('a label', await page.locator(`${PANEL} [data-drag-label]`).count(), 1);
+    await page.keyboard.press('Escape');
+    same('after Esc', await page.locator(`${PANEL} [data-drop], ${PANEL} [data-drag-label]`).count(), 0);
+    await page.mouse.up();
+    await pause(page, 200);
+    same('no question after Esc', await page.locator('[data-move-dialog]').count(), 0);
+
+    await dragRow(page, 'Cargo.toml', 'docs');
+    const box = await tree.boundingBox();
+    if (!box) throw new Error('no tree');
+    const before = await scrollTop();
+    await page.mouse.move(box.x + 120, box.y + 4, { steps: 4 });
+    await page.waitForFunction(
+      (at) => document.querySelector(at)?.scrollTop === 0,
+      `${PANEL} [data-tree-top]`,
+      { timeout: 10_000 },
+    );
+    same('the rows scrolled at the top edge', before > 0 && (await scrollTop()) === 0, true);
+    const bridge = await row(page, 'crates/bridge').boundingBox();
+    if (!bridge) throw new Error('crates/bridge is not on screen after the scroll');
+    await page.mouse.move(bridge.x + 80, bridge.y + bridge.height / 2, { steps: 6 });
+    same('the folder is the target', await row(page, 'crates/bridge').getAttribute('data-drop'), 'target');
+    await page.mouse.up();
+    await page.locator('[data-move-dialog]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-move-answer="keep"]').click();
+    await row(page, 'crates/bridge/Cargo (2).toml').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+    same('the moved row has the focus', await focused(page), 'crates/bridge/Cargo (2).toml');
+    same(
+      'the moved row is selected',
+      await row(page, 'crates/bridge/Cargo (2).toml').getAttribute('aria-selected'),
+      'true',
+    );
+    same('what was there stays', await row(page, 'crates/bridge/Cargo.toml').count(), 1);
+    await tree.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await row(page, 'README.md').waitFor({ timeout: 10_000 });
+    same('it left the top', await row(page, 'Cargo.toml').count(), 0);
   }),
   'files-empty': mock(`${SCREEN},files-empty`, (page) => pause(page, 900)),
   'files-failed': mock(`${SCREEN},files-fail`, (page) => pause(page, 900)),
@@ -466,7 +546,10 @@ export const scenes = {
   // The viewer's Copy says what came of it at itself, also after Enter. (The mocks' chart.png is
   // SVG text, which no clipboard takes as PNG: here it says the clipboard could not be used.)
   'preview-media-copied': checked('preview-media-copied', 'demo,previews,images,open:m1', async (page) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write'])
+      .catch(() => {});
     await openMarkdownImage(page);
     const copy = page.locator('[data-media-copy]');
     await copy.focus();
@@ -478,7 +561,13 @@ export const scenes = {
     const [at, under] = [await copy.boundingBox(), await tip.boundingBox()];
     same(
       'the tooltip is under the Copy button',
-      Boolean(at && under && under.y >= at.y + at.height && under.x <= at.x + at.width && under.x + under.width >= at.x),
+      Boolean(
+        at &&
+        under &&
+        under.y >= at.y + at.height &&
+        under.x <= at.x + at.width &&
+        under.x + under.width >= at.x,
+      ),
       true,
     );
   }),
@@ -490,7 +579,9 @@ export const scenes = {
   'preview-media-files': mock('demo,previews,images,open:m1', async (page) => {
     await openMarkdownImage(page);
     await page.locator('[data-media-files]').click();
-    await page.locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]').waitFor({ timeout: 10_000 });
+    await page
+      .locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]')
+      .waitFor({ timeout: 10_000 });
     await pause(page, 700);
   }),
   // A chat column 370 px wide (as beside a docked panel): the bar fits, the file's actions are one

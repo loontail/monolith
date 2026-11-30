@@ -489,8 +489,9 @@ mod tests {
             ".adapter.ext_options(",
             ".adapter.ext_lists(",
             ".adapter.ext_probe(",
-            // An account's limits on the click, and its chats ended by a sign-out.
+            // An account's limits and its models on the click, and its chats ended by a sign-out.
             ".adapter.usage_probe(",
+            ".adapter.models_probe(",
             "stop_for_account(&rt, &by",
             // Every MCP change, and every request to a registry.
             ".adapter.ext_mcp_add(",

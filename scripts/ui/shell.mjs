@@ -30,8 +30,7 @@ const TITLE = {
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 46, h: 44 },
-  // Every tab, the head and the documents alike. The head is a square of 34, New chat's with its
-  // close mark wider (`tabs-heads`).
+  // Every tab, the head and the documents alike: a pill of 84 to 200 px (`tabs-heads`).
   tab: { h: 30, radius: 6 },
   'tab-head': { h: 30, radius: 6 },
   'tab-plus': { w: 37, h: 30, radius: 6 },
@@ -127,8 +126,8 @@ const cost = (page, selector, back) =>
   );
 
 /**
- * Opens each chat, checks that its head is a square whose ring and avatar share one centre, in the
- * colour of the chat's tile, and takes the head.
+ * Opens each chat, checks that its head is a pill with the chat's title and, where its tile has a
+ * status, that status in the icon's place (else the chat's icon), and takes the head.
  */
 async function heads(page, out, ids) {
   for (const id of ids) {
@@ -136,28 +135,27 @@ async function heads(page, out, ids) {
     await pause(page, 700);
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
-    same(`${id}: a square`, Math.round((await box(page, '[data-tab-head]')).width), 34);
-    // One chat, one colour: the tile's status and the ring are the same.
+    const width = Math.round((await box(page, '[data-tab-head]')).width);
+    same(`${id}: a pill of 84 to 200 px`, width >= 84 && width <= 200, true);
+    // Its title, which its tooltip says whole.
     same(
-      `${id}: as its tile`,
-      await page.locator('[data-tab-head] [data-ring]').getAttribute('data-ring'),
-      await page.locator(`[data-chat-row="${id}"] [data-chat-status]`).getAttribute('data-chat-status'),
+      `${id}: its title`,
+      (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(),
+      await head.getAttribute('data-tip'),
     );
-    const ring = await page.locator('[data-tab-head] [data-ring]').evaluate((el) => {
-      // To a hundredth of a pixel: a turning ring measures a hair off.
-      const round = (n) => Math.round(n * 100) / 100;
-      const middle = (r) => [round(r.left + r.width / 2), round(r.top + r.height / 2)];
-      const avatar = el.firstElementChild?.getBoundingClientRect();
-      const svg = el.querySelector('svg')?.getBoundingClientRect() ?? el.getBoundingClientRect();
-      return {
-        state: el.dataset.ring,
-        avatar: avatar ? middle(avatar) : null,
-        ring: middle(svg),
-      };
-    });
-    same(`${id}: one centre`, ring.avatar, ring.ring);
+    // One chat, one colour: the tile's status stands in the head's icon's place.
+    const status = await page
+      .locator(`[data-chat-row="${id}"] [data-chat-status]`)
+      .getAttribute('data-chat-status');
+    const mark = page.locator('[data-tab-head] [data-mark]');
+    same(`${id}: as its tile`, (await mark.count()) ? await mark.getAttribute('data-mark') : 'none', status);
+    same(
+      `${id}: the chat's icon at rest`,
+      await page.locator('[data-tab-head] svg.lucide-message-square').count(),
+      status === 'none' ? 1 : 0,
+    );
     await head.screenshot({
-      path: out(`tabs-heads-${id}-${ring.state}.png`),
+      path: out(`tabs-heads-${id}-${status}.png`),
       animations: 'disabled',
     });
   }
@@ -235,6 +233,51 @@ export const scenes = {
     await pause(page, 600);
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
+  }),
+  // A project added: Open a folder… takes the system's picker (the mocks answer at once), then the
+  // new project's card over its New chat; the pencil on its square opens its icon's dialog over it.
+  'side-project-added': checked('side-project-added', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    same('three ways to add one', await page.locator('[data-switch-adds] [data-pick-add]').count(), 3);
+    await page.locator('[data-pick-add][data-value="add-project"]').click();
+    await pause(page, 700);
+    same('its card', await page.locator('[data-added-project]').count(), 1);
+    same('named as its folder', await page.locator('[data-added-name]').inputValue(), 'picked');
+    same('the side bar shows it', await page.locator('[data-side-bar] [data-project-name]').innerText(), 'picked');
+    await shot('side-project-added-card');
+    await page.locator('[data-added-icon]').click();
+    await pause(page, 600);
+    same('the icon over the card', await page.locator('[data-project-look]').count(), 1);
+    await shot('side-project-added-icon');
+  }),
+  // New folder…: beside the project shown, a name; Create makes it, shows it and its card.
+  'side-new-folder': checked('side-new-folder', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    await page.locator('[data-pick-add][data-value="new-folder"]').click();
+    await pause(page, 500);
+    await page.locator('[data-new-folder-name]').fill('beacon');
+    await pause(page, 200);
+    same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
+    await shot('side-new-folder-form');
+    await page.locator('[data-new-folder-name]').press('Enter');
+    await pause(page, 700);
+    same('its card', await page.locator('[data-added-name]').inputValue(), 'beacon');
+  }),
+  // Clone a repository…: an address, the folder beside the project shown, the Git profile.
+  'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
+    await pause(page, 900);
+    await page.locator('[data-side-bar] [data-side-row="project"]').click();
+    await pause(page, 400);
+    await page.locator('[data-pick-add][data-value="clone"]').click();
+    await pause(page, 500);
+    await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
+    await pause(page, 400);
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Into C:\\src\\lighthouse');
+    await shot('side-clone-form');
   }),
   // The menu of the project, on the switcher and on a row of its list, and of a chat.
   'side-menus': mock('ref,open:done', async (page, { shot }) => {
@@ -328,11 +371,25 @@ export const scenes = {
     await pause(page, 500);
     same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
     await shot('side-rename-chat');
-    await page.keyboard.type(' 2');
+    // Typed past the tile's width, the caret at the end stays in view, and so it is when the long
+    // title is renamed again (F2 on the tile).
+    const more = ' 2, with words enough to run past the tile';
+    const atEnd = () =>
+      page
+        .locator('[data-chat-title-field]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    await page.keyboard.type(more);
+    same('the caret in view while typed', await atEnd(), true);
     await press(page, 'Enter');
     await pause(page, 500);
-    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title} 2`);
+    same('saved', (await tile.locator('[data-chat-row] .truncate').first().innerText()).trim(), `${title}${more}`);
     same('Enter gives the keys back', await focus(page), `row chat:${id}`);
+    await press(page, 'F2');
+    await pause(page, 400);
+    same('F2 on the tile', await caret('[data-chat-title-field]'), end(`${title}${more}`));
+    same('the caret at the end of a long title in view', await atEnd(), true);
+    await shot('side-rename-long');
+    await press(page, 'Escape');
     // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
@@ -360,26 +417,24 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
   }),
-  // The Inbox in the side bar: what needs the user, what stopped and what finished unread, over
-  // every project, each tile with its project's square and its account; the whole Inbox one click
-  // further.
+  // The side bar's Inbox row opens the Inbox's page in the centre: what needs the user, what runs,
+  // what stopped and what finished unread, over every project. The column keeps the project's chats.
   'side-inbox': checked('side-inbox', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
+    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
     await page.locator('[data-side-row="inbox"]').click();
+    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
     await pause(page, 500);
     same('its row', await page.locator('[data-side-row="inbox"]').getAttribute('aria-current'), 'page');
+    same('the Inbox tab', await page.locator('[data-tab-strip] [data-tab-id="inbox"]').count(), 1);
     same('the switcher stays', await page.locator('[data-project-head]').count(), 1);
+    same('the column keeps its chats', await page.locator('[data-side-list] [data-chat-row]').count(), tiles);
     const groups = await page
-      .locator('[data-side-list] [data-side-label]')
-      .evaluateAll((all) => all.map((el) => el.dataset.sideLabel));
-    same('its first group', groups[0], 'needsYou');
-    const tiles = await page.locator('[data-side-list] [data-chat-row]').count();
-    same('a square on each tile', await page.locator('[data-side-list] [data-chat-project]').count(), tiles);
-    same('an account on each tile', await page.locator('[data-side-list] [data-account-avatar]').count(), tiles);
-    await shot('side-inbox-list');
-    await page.locator('[data-side-inbox-open]').click();
-    await page.locator('[data-inbox]').first().waitFor({ timeout: 5000 });
-    same('it stays beside the whole Inbox', await page.locator('[data-inbox-head]').count(), 1);
+      .locator('[data-inbox] [data-inbox-group]')
+      .evaluateAll((all) => all.map((el) => el.dataset.inboxGroup));
+    same('its groups start', groups.slice(0, 2), ['needsYou', 'running']);
+    if (!groups.includes('stopped')) throw new Error(`no Stopped among ${groups.join(', ')}`);
+    await shot('side-inbox-page');
   }),
   // A project's archived chats, under "Archived N" at the end of its list.
   'side-archived': mock('archived,open:m1', async (page) => {
@@ -468,24 +523,47 @@ export const scenes = {
       await page.locator('[data-side-list] [data-chat-row="working"]').click();
       await pause(page, 600);
       same('another chat of the project', await kinds(), ['chat', 'git', 'file']);
-      same('at the head', await page.locator('[data-tab-head] [data-tab-avatar]').count(), 1);
+      same('at the head', await page.locator('[data-tab-head][data-tab-kind="chat"]').count(), 1);
       await page.locator('[data-side-row="new"]').click();
       await pause(page, 600);
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
       same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
-      // Another project: picked in the switcher it shows its chats, and keeps the tabs.
+      // Another project: picked in the switcher it shows its chats and its tabs, with its New chat
+      // while none of its chats was open.
       await pickProject(page, 'billing-api');
       await pause(page, 400);
-      same('a tile keeps the tabs', await kinds(), ['new', 'git', 'file']);
+      same('a project never open', await kinds(), ['new']);
       await page.locator('[data-side-list] [data-chat-row="invoice"]').click();
       await pause(page, 600);
       same('another project’s tabs', await kinds(), ['chat']);
+      // Picked again, a project comes on its New chat with its tabs.
       await pickProject(page, 'atlas');
       await pause(page, 400);
+      same('the first project’s tabs', await kinds(), ['new', 'git', 'file']);
       await page.locator('[data-side-list] [data-chat-row="done"]').click();
       await pause(page, 600);
       same('the first project’s again', await kinds(), ['chat', 'git', 'file']);
+      // Picked, a project always comes on its New chat, though one of its chats was open last.
+      await pickProject(page, 'billing-api');
+      await pause(page, 400);
+      same('its New chat again', await kinds(), ['new']);
+      // A chat of another project opened from Search brings that project in the switcher.
+      await page.keyboard.press('Control+KeyK');
+      await page.keyboard.type('Clamp terminal');
+      await pause(page, 400);
+      await page.keyboard.press('Enter');
+      await pause(page, 600);
+      same(
+        'its project in the switcher',
+        await page.locator('[data-project-head]').getAttribute('data-project-head'),
+        'atlas',
+      );
+      // The project on screen picked again behind the Inbox page brings its New chat back.
+      await openInbox(page);
+      await pickProject(page, 'atlas');
+      await pause(page, 400);
+      same('from the Inbox, its New chat', await head(), 'new');
     },
   ),
   // Git of another project, from its row's menu in the switcher's list and from + › Git, opens
@@ -516,25 +594,26 @@ export const scenes = {
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),
-  // The head's mark in each state: the ring stands about the avatar's centre. Run them with
-  // --scale=4 (and 2) to see the gap even.
+  // The head in each state: the chat's title, its status in the icon's place; New chat's icon,
+  // name and close mark.
   'tabs-heads': checked('tabs-heads', 'ref,open:sketch,tabs:file=atlas/README.md', async (page, { out }) => {
     await pause(page, 900);
     await heads(page, out, ['sketch', 'working', 'decide', 'done']);
     await page.locator('[data-side-row="new"]').click();
     await pause(page, 700);
-    // New chat's pen where a square has it, then its close mark back to the chat.
+    // New chat's icon where a document has its own, its name, then its close mark back to the chat.
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
-    same('its pen and its close mark', Math.round(head.width), 54);
-    const pen = await box(page, '[data-tab-head] svg');
-    same('the pen where a square has it', Math.round(pen.x - head.x), 9);
+    const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 8);
+    same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
+    same('its close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 1);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
       animations: 'disabled',
     });
   }),
-  // The head is only a mark: with the side bar open, a chat on screen and the project's documents
+  // The head names the chat: with the side bar open, a chat on screen and the project's documents
   // after it; folded, a document in front and the pointer on the head, its tooltip names the chat
   // and says what it does.
   'tabs-head': checked(
@@ -545,13 +624,18 @@ export const scenes = {
       await page.locator('[data-tab-head]').click();
       await pause(page, 500);
       same('the chat on screen', await activeTab(page), 'chat');
-      same('a square', Math.round((await box(page, '[data-tab-head]')).width), 34);
+      const width = Math.round((await box(page, '[data-tab-head]')).width);
+      same('a pill of 84 to 200 px', width >= 84 && width <= 200, true);
       same(
-        'its ring',
-        await page.locator('[data-tab-head] [data-ring]').getAttribute('data-ring'),
+        'its status in the icon\u2019s place',
+        await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),
         'working',
       );
-      same('no name on it', await page.locator('[data-tab-head] [data-tab-name]').count(), 0);
+      same(
+        'its name',
+        (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(),
+        'Map the session runtime',
+      );
       await shot('tabs-head-open');
       await page.locator('[data-side-toggle]').first().click();
       await page.locator('[data-tab-kind="file"]').last().click();
@@ -882,8 +966,7 @@ export const scenes = {
       await page.locator(`[data-inbox-row="${id}"]`).click();
       await expectFocusInCard(page, `the Inbox's row of ${id}`);
     }
-    // A chat that is opened to write in has its composer: its project's tile brings its list back in
-    // place of the side bar's Inbox.
+    // A chat that is opened to write in has its composer.
     await pickProject(page, 'atlas');
     await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 700);
@@ -903,7 +986,6 @@ export const scenes = {
     await pause(page, 900);
     await shot('start-failed-home');
     await page.locator('[data-side-row="inbox"]').click();
-    await page.locator('[data-side-inbox-open]').click();
     await pause(page, 400);
     await shot('start-failed-inbox');
     await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();

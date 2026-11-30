@@ -83,6 +83,36 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   steady?: boolean;
 }
 
+export interface SplitButtonProps extends Omit<
+  PressableProps,
+  'inset' | 'pressed' | 'title' | 'children' | 'why' | 'disabled'
+> {
+  /** Its menu is open. */
+  open?: boolean;
+  icon: IconComponent;
+  /** What it does; while it runs, what runs ("Committing…"); done, what it did. */
+  label: string;
+  /** Quieter words after the label: "· no hooks". */
+  note?: string;
+  /** Why it cannot run: an outline that says it in the label's place. The chevron stays on. */
+  off?: string;
+  /** The icon while it is off, where it says what to do ("Write a message"). */
+  offIcon?: IconComponent;
+  busy?: boolean;
+  /** It went: green, with a check, for a moment. */
+  done?: boolean;
+  /** Its tooltip while it can run. */
+  tip?: { text: string; note?: string };
+  /** Key caps in the tooltip. */
+  keys?: readonly string[];
+  /** The chevron's name, and its tooltip. */
+  more: string;
+  /** Something is on for the next run: an amber dot on the chevron (its name says what). */
+  marked?: boolean;
+  /** The menu: a `Menu.Content` of picks and switches, which only choose. */
+  menu: Snippet;
+}
+
 export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed' | 'title' | 'children'> {
   /** Its name, and its tooltip. */
   label: string;
@@ -91,7 +121,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   icon: IconComponent;
   iconSize?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  variant?: 'ghost' | 'outline' | 'primary';
+  /** `toggle`: a ghost one with a ground while it is `active`. */
+  variant?: 'ghost' | 'outline' | 'primary' | 'toggle';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
@@ -124,6 +155,8 @@ export interface CopyButtonProps extends Omit<
   tip?: Side | false;
   /** The value it copies, shown in its place; pressed, it copies. */
   children?: Snippet;
+  /** With `children`: a Copy icon after the value, a check for a moment after a click. */
+  mark?: boolean;
 }
 
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
@@ -308,6 +341,23 @@ export interface SliderProps extends Omit<
   /** The value in words, for screen readers. */
   format?: (value: number) => string;
   onchange?: (value: number) => void;
+  /** Upright, the least at the foot (a player's volume over its button). */
+  vertical?: boolean;
+}
+
+export interface TimelineProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** Seconds played. */
+  value: number;
+  /** Seconds in all; 0 while that is not known (nothing to go to then). */
+  max: number;
+  /** What is read already: from and to, in seconds. */
+  buffered?: readonly (readonly [number, number])[];
+  label: string;
+  /** A time as it is shown: under the pointer, and in words for screen readers. */
+  format: (seconds: number) => string;
+  /** The user goes to a time: a click, a drag, a key. */
+  onseek: (seconds: number) => void;
+  disabled?: boolean;
 }
 
 // ---- Fields ----
@@ -453,16 +503,19 @@ export interface ProjectMarkProps extends Root {
   letters: string;
   /** #rrggbb; null: no colour. */
   color: string | null;
-  size?: 16 | 20 | 24 | 28 | 32 | 40;
+  size?: 16 | 20 | 24 | 28 | 32 | 40 | 44;
   badge?: ProjectBadge | null;
   /** Without it the mark is decoration: the name stands beside it. */
   label?: string;
 }
 
 export interface ProfileRingProps extends Root {
+  /** Its letters where it has no picture. */
   initials: string;
   color: string;
-  size?: 18 | 20 | 22 | 24 | 28 | 44;
+  /** The e-mail whose made picture it holds (`identityPicture`); without one, or a colour, its letters. */
+  picture?: string | null;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }
 
@@ -694,6 +747,10 @@ export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' |
   look?: 'check' | 'switch';
   /** A switch picked on that cannot be on here: off, with a dot in its thumb; it still acts. */
   held?: boolean;
+  /** Its icon in the calm amber, its words not: it leaves a check out (Skip hooks). */
+  iconAttention?: boolean;
+  /** Switching it leaves the menu open: the switches beside it may be wanted too. */
+  stay?: boolean;
 }
 
 export interface MenuStepperProps {
@@ -896,6 +953,8 @@ export interface PickAddProps {
   disabled?: boolean;
   /** Why it is disabled: its tooltip. */
   why?: string;
+  /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
+  icon?: IconComponent;
   onselect: () => void;
 }
 
@@ -1231,6 +1290,11 @@ export interface TreeRowProps extends Plain {
   icon?: IconComponent;
   /** Its children are read. */
   busy?: boolean;
+  /**
+   * A drag over the tree: `target` is the folder a drop goes into (ringed), `inside` a row in it
+   * (tinted), `moving` a row that is dragged (dimmed).
+   */
+  drop?: 'target' | 'inside' | 'moving' | null;
   /** The name box, in place of the name. */
   edit?: Snippet;
   trailing?: Snippet;

@@ -237,27 +237,29 @@ describe('the lanes of the graph (5.4)', () => {
     expect(rows[1]?.pieces.filter((p) => p.kind === 'out')).toEqual([]);
   });
 
-  it('keeps a lane that ends in a node from its own lines out of it in that row', () => {
+  it('gives a merged branch the lane that ends in the merge, in another colour', () => {
     const rows = createLayout('main').push(AGENTS);
     expect(rows.map((r) => r.lane)).toEqual([1, 1, 2, 0, 0, 0, 3, 3, 3, 0, 1, 0, 3, 0]);
-    // m5: the branch `fix` in lane 1 ends in it, and its second parent takes the next free lane,
-    // not lane 1 (that line would bend out where `fix` bent in: one line through the node, to the
-    // eye).
+    // m5: the branch `fix` in lane 1 ends in it, and its second parent `avatars` takes lane 1 over
+    // in this row: pushed one lane further right, its branch would stand beside an empty lane.
     expect(rows[13]?.pieces.map((p) => `${p.kind} ${p.from}>${p.to}`)).toEqual([
       'into 0>0',
       'into 1>0',
       'through 2>2',
       'through 3>3',
       'out 0>0',
-      'out 0>4',
+      'out 0>1',
     ]);
+    // A line that bends out where another bent in has another colour, so the two do not read as
+    // one line through the node.
     for (const row of rows) {
-      const bentIn = row.pieces.filter((p) => p.kind === 'into' && p.from !== p.to).map((p) => p.from);
-      const bentOut = row.pieces.filter((p) => p.kind === 'out' && p.from !== p.to).map((p) => p.to);
-      expect(bentIn.filter((l) => bentOut.includes(l))).toEqual([]);
+      for (const into of row.pieces.filter((p) => p.kind === 'into' && p.from !== p.to)) {
+        const out = row.pieces.find((p) => p.kind === 'out' && p.from !== p.to && p.to === into.from);
+        if (out) expect(out.hue).not.toBe(into.hue);
+      }
     }
-    // Where it is free again, the lane is taken.
-    const next = createLayout('main').push([...AGENTS, { id: 'new', parents: ['m6'] }]);
+    // The next commit of that branch stands in it.
+    const next = createLayout('main').push([...AGENTS, { id: 'avatars', parents: ['m6'] }]);
     expect(next.at(-1)?.lane).toBe(1);
   });
 

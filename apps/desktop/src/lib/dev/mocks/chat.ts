@@ -3,7 +3,8 @@
 // send, and the session controls. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { InteractionRequest, ChatSendResult } from '$lib/runtime/types';
+import { BYPASS_MODE, type InteractionRequest, type ChatSendResult } from '$lib/runtime/types';
+import { bypassPolicyOff, bypassStartRefusal } from './bypass';
 import { permissionCard } from './cards';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
@@ -584,10 +585,18 @@ export const chat: MockArea = {
   },
   runtime: (world) => ({
     sessions: {
-      start: async (projectId, profileId, options, onEvents, worktreeId, handoffFrom) => {
+      start: async (projectId, profileId, options, onEvents, worktreeId, handoffFrom, bypass) => {
         await wait(200);
         const refused = world.gate(worktreeId ?? projectId);
         if (refused) return refused;
+        // As the core: Bypass with the opt-in its dialog gave, where the policy allows it.
+        if (options.permissionMode === BYPASS_MODE && bypass !== true)
+          return fail(
+            '',
+            'a new chat starts in Bypass permissions only after its own dialog',
+            'invalidValue',
+          );
+        if (bypass === true && bypassPolicyOff(world, profileId)) return bypassStartRefusal();
         const source = handoffFrom ? world.chats.find((c) => c.id === handoffFrom) : undefined;
         const chat: MockChat = {
           id: `mnew${world.nextId()}`,
@@ -621,6 +630,8 @@ export const chat: MockArea = {
         }
         const s = world.session(chat);
         s.options = { ...options };
+        s.bypassOptIn = bypass === true;
+        chat.bypass = s.bypassOptIn && options.permissionMode === BYPASS_MODE;
         s.handlers.push(onEvents);
         s.boot();
         // The first chat of a worktree made while its project had a command: its setup is due, while

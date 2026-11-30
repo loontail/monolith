@@ -308,19 +308,13 @@ export const scenes = {
     if ((await row.getAttribute('aria-expanded')) !== 'true') throw new Error('the folder is not open');
     await pause(page, 400);
   }),
-  // No repository: Blame's strip, whose Create repository makes the project's folder one.
+  // No repository: git tracks nothing, so the file has neither Blame nor History.
   'file-blame-norepo': mock(`${FLAGS},git-none`, async (page) => {
     await editor(page);
-    await page.getByRole('tab', { name: 'Blame' }).click();
-    await page
-      .locator('[data-file-blame-strip]', { hasText: 'No repository in this folder' })
-      .waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: 'Create repository' }).click();
-    // The file is looked up again: in the new repository nothing of it is committed yet.
-    await page
-      .locator('[data-file-blame-strip]', { hasText: 'This file is not committed yet.' })
-      .waitFor({ timeout: 10_000 });
-    await pause(page, 300);
+    await pause(page, 600);
+    for (const name of ['Blame', 'History'])
+      if (await page.locator('[data-file-tab]').getByRole('tab', { name }).count())
+        throw new Error(`${name} shows for a file outside a repository`);
   }),
   // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
   'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize }) => {
@@ -416,12 +410,12 @@ export const scenes = {
     if (actions.join() !== 'reveal:Show in Explorer') throw new Error(`the strip offers ${actions.join()}`);
     await pause(page, 300);
   }),
-  // A text that cannot be read: why, then Show in Explorer, then Try again.
+  // A text that cannot be read: why, then Try again, then Show in Explorer.
   'file-unreadable': mock(`${FLAGS},file-unreadable`, async (page) => {
     const block = page.locator('[data-file-edit="failed"] [data-cannot-show]');
     await block.waitFor({ timeout: 15_000 });
     const labels = await block.locator('button').evaluateAll((all) => all.map((el) => el.innerText.trim()));
-    if (labels.join() !== 'Show in Explorer,Try again') throw new Error(`it offers ${labels.join()}`);
+    if (labels.join() !== 'Try again,Show in Explorer') throw new Error(`it offers ${labels.join()}`);
     await pause(page, 300);
   }),
   // Unsaved files, saving and drafts.

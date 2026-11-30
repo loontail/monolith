@@ -90,6 +90,7 @@
                 ? face.letters
                 : ''}
             color={face.kind === 'profile' ? face.profile.color : null}
+            email={face.kind === 'profile' ? face.profile.authorEmail : null}
             size={18}
             dot={drifted(identity)}
             dim={writing}

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The message box of New chat and of a chat: on top the field, with Attach, the draft's files over
-  // its text, which grows to ten lines, and the caller's end (Stop, Send); under it, apart, the row of
-  // the caller's plates (the model with its effort and Ultracode, the mode) and at its right the
-  // caller's aside (the context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
+  // The message box of New chat and of a chat: on top the field, the draft's files over its text,
+  // both from the field's inset, the text growing to ten lines, and the caller's end (Stop, Send);
+  // under it, apart, the row: Attach, the caller's plates (the model with its effort and Ultracode,
+  // the mode) and at its right the caller's aside (the context). Send and New line are the keymap's; Up in an empty box edits the last queued message.
   // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
   // click.
@@ -391,8 +391,8 @@
   <div
     bind:this={card}
     class={cn(
-      // The app's main field: a field's edge. Attach, the draft and Send are in it; the settings
-      // are the row under it.
+      // The app's main field: a field's edge. The draft and Send are in it, the draft from the
+      // field's own inset; Attach and the settings are the row under it.
       'relative flex min-w-0 items-end gap-1 rounded-xl border border-edge surface-card p-[7px] transition-colors',
       // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
       // attach" in place of what the field holds.
@@ -401,14 +401,7 @@
     data-composer
     data-measure="composer-field"
   >
-    <span class={['flex shrink-0', dragging && 'opacity-0']}>
-      <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
-        {#snippet children({ open })}
-          <IconButton label={t('composer.attach')} icon={Paperclip} {disabled} tip="top" onclick={open} />
-        {/snippet}
-      </FilePick>
-    </span>
-    <div class={['grid min-w-0 flex-1 gap-2 py-1.5 pr-1 pl-0.5', dragging && 'opacity-0']}>
+    <div class={['grid min-w-0 flex-1 gap-2 py-1.5 pr-1 pl-[5px]', dragging && 'opacity-0']}>
       {#if files.length > 0}
         <DraftFiles {files} {disabled} onremove={onRemoveFile} />
       {/if}
@@ -446,13 +439,24 @@
       </div>
     {/if}
   </div>
-  {#if chips || aside}
-    <div class="flex h-7 min-w-0 items-center gap-1" data-composer-row>
-      {@render chips?.()}
-      <span class="min-w-2 flex-1"></span>
-      {@render aside?.()}
-    </div>
-  {/if}
+  <div class="flex h-7 min-w-0 items-center gap-1" data-composer-row>
+    <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
+      {#snippet children({ open })}
+        <IconButton
+          size="sm"
+          label={t('composer.attach')}
+          icon={Paperclip}
+          {disabled}
+          tip="top"
+          onclick={open}
+          data-attach
+        />
+      {/snippet}
+    </FilePick>
+    {@render chips?.()}
+    <span class="min-w-2 flex-1"></span>
+    {@render aside?.()}
+  </div>
 </div>
 
 <Popover.Root bind:open={() => slashOpen, (open) => !open && (slashDone = slashWord)}>

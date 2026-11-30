@@ -7,12 +7,10 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { formatMoment } from '$lib/chat/format';
-import { permissionCard } from '$lib/dev/mocks/cards';
 import { commands } from '$lib/ipc/bindings';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { ProjectMeta } from '$lib/ipc/client';
 import { app, layout, projectMeta, projects, sessions, ui } from '$lib/stores';
-import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
 import SideBar from './SideBar.svelte';
@@ -48,6 +46,9 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   if (layout.chatId) layout.dropChat(layout.chatId);
+  // A project picked in the switcher brought its tabs.
+  layout.forget();
+  ui.composerProjectId = null;
   app.projects = [];
   app.sessions = [];
   app.loaded = app.chatsRead = app.projectsRead = false;
@@ -104,7 +105,8 @@ describe('the arrows', () => {
     await press('ArrowUp');
     expect(at()).toBe('chat:c59');
     const box = $('[data-side-list]');
-    expect(box.scrollTop).toBe(60 * 32 - 2 - box.clientHeight);
+    // "Chats" (26 px and its gap) heads the list.
+    expect(box.scrollTop).toBe(28 + 60 * 32 - 2 - box.clientHeight);
   });
 });
 
@@ -133,14 +135,17 @@ describe('the switcher', () => {
     );
   const head = () => $('[data-side-bar] [data-side-row="project"]');
 
-  it('shows the chats of the project picked, without touching the tabs', async () => {
+  it('shows the chats of the project picked, and always its New chat with its tabs', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
-    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1)];
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p2', {}, 1), chat('c', 'p2', {}, 0)];
     show(SideBar, {});
     await settle();
-    const tabs = layout.tabs.map((t) => t.id);
+    // Chat b was the one of billing on screen last; then atlas's chat a came.
+    ui.openChat('b', 'p2');
+    ui.openChat('a', 'p1');
+    await settle();
     await click(head());
-    expect(rows()).toEqual(['p1', 'p2', 'add-project']);
+    expect(rows()).toEqual(['p1', 'p2', 'add-project', 'new-folder', 'clone']);
     // The project shown is checked, and lit.
     expect(document.querySelector('[data-project-switch] [data-switch-current]')).not.toBeNull();
     expect($('[data-project-switch] [aria-selected="true"]').dataset.value).toBe('p1');
@@ -149,11 +154,21 @@ describe('the switcher', () => {
     expect(head().dataset.projectHead).toBe('p2');
     expect(document.querySelector('[data-chat-row="b"]')).not.toBeNull();
     expect(document.querySelector('[data-chat-row="a"]')).toBeNull();
-    expect(layout.tabs.map((t) => t.id)).toEqual(tabs);
+    // Though chat b was open there last, the project comes on its New chat.
+    expect([layout.projectId, layout.chatId, layout.active.kind]).toEqual(['p2', null, 'new']);
+    expect(ui.composerProjectId).toBe('p2');
     // A chat of another project in view brings that project's list.
     ui.openChat('a', 'p1');
     await settle();
     expect(document.querySelector('[data-chat-row="a"]')).not.toBeNull();
+    // A project never shown comes with its New chat.
+    app.projects = [...app.projects, project('p3', 'web')];
+    await settle();
+    await click(head());
+    await click('[data-project-switch] [data-value="p3"]');
+    expect([layout.projectId, layout.chatId, layout.active.kind]).toEqual(['p3', null, 'new']);
+    expect(ui.composerProjectId).toBe('p3');
+    layout.forget();
   });
 
   it('picks a row by its digit while nothing is typed; typed, the digit is the field’s', async () => {
@@ -168,7 +183,7 @@ describe('the switcher', () => {
     (field as HTMLInputElement).value = 'web';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect([rows(), keys()]).toEqual([['p3', 'add-project'], []]);
+    expect([rows(), keys()]).toEqual([['p3', 'add-project', 'new-folder', 'clone'], []]);
     expect((await press('2')).defaultPrevented).toBe(false);
     (field as HTMLInputElement).value = '';
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -200,7 +215,7 @@ describe('the switcher', () => {
         (el) => el.textContent?.trim(),
       );
     // Without a pinned one, no group says "Recent"; no row has buttons of its own.
-    expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project']]);
+    expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project', 'new-folder', 'clone']]);
     expect(document.querySelectorAll('[data-project-switch] [data-pick-row] button')).toHaveLength(0);
     await press('Escape');
     await projectMeta.pin(app.projects, 'p1', true);
@@ -487,61 +502,30 @@ describe('a tile’s menu', () => {
 });
 
 describe('the Inbox', () => {
-  const waitingIn = (id: string) => {
-    const live = new LiveSession(id);
-    live.cards = [
-      { request: permissionCard(id, Date.now()), status: 'open', answeredWith: null, error: null },
-    ];
-    sessions.live.set(id, live);
-  };
-  afterEach(() => {
-    for (const id of ['n', 'f', 'r']) sessions.live.delete(id);
-    side.inbox = false;
-  });
+  afterEach(() => layout.forget());
 
-  it('its row lists it in the column, over every project, and the project’s chats again', async () => {
+  it('its row opens the Inbox page in the centre, and is lit while it shows', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [
       chat('n', 'p2', { status: { state: 'blocked', kind: 'permission' } }, 1),
-      chat('f', 'p1', { status: { state: 'failed' } }, 2),
       chat('a', 'p1', {}, 3),
     ];
-    waitingIn('n');
+    layout.restore({ sessions: app.sessions, projects: app.projects });
     show(SideBar, {});
     await settle();
     await click('[data-side-row="inbox"]');
-    expect(side.inbox).toBe(true);
-    expect($('[data-side-row="inbox"]').getAttribute('aria-current')).toBe('page');
-    expect($('[data-inbox-sub]').textContent).toBe('2 chats in 2 projects');
-    const tiles = [...document.querySelectorAll<HTMLElement>('[data-side-list] [data-chat-row]')];
-    expect(tiles.map((el) => el.dataset.chatRow)).toEqual(['n', 'f']);
-    expect(
-      tiles.map((el) => el.querySelector('[data-chat-project]')?.getAttribute('data-chat-project')),
-    ).toEqual(['p2', 'p1']);
-    // Its project's square, then the account, last.
-    for (const tile of tiles)
-      expect(tile.querySelector('[data-chat-project] ~ [data-account-avatar]')).not.toBeNull();
-    // The keys go down into it.
-    $('[data-side-row="inbox"]').focus();
-    await press('ArrowDown');
-    expect(document.activeElement?.getAttribute('data-side-row')).toBe('chat:n');
-    // A chat opened from it keeps it on screen.
-    tiles[1]?.click();
-    await settle();
-    expect([layout.chatId, side.inbox]).toEqual(['f', true]);
-    // The whole Inbox is one click further.
-    await click('[data-side-inbox-open]');
     expect(layout.active.kind).toBe('inbox');
-    // Inbox again, or the switcher: the project's chats, without the switcher's list.
-    await click('[data-side-row="inbox"]');
-    expect(side.inbox).toBe(false);
-    await click('[data-side-row="inbox"]');
-    await click('[data-side-bar] [data-side-row="project"]');
-    expect([side.inbox, document.querySelector('[data-project-switch]')]).toEqual([false, null]);
+    expect($('[data-side-row="inbox"]').getAttribute('aria-current')).toBe('page');
+    // The column keeps the project's chats: the Inbox lists every project's on its page.
+    expect(document.querySelector('[data-side-list] [data-chat-row]')).not.toBeNull();
+    expect(document.querySelector('[data-side-label="needsYou"]')).toBeNull();
     expect(document.querySelector('[data-inbox-head]')).toBeNull();
+    // Its row again keeps the page.
+    await click('[data-side-row="inbox"]');
+    expect(layout.active.kind).toBe('inbox');
   });
 
-  it('lists a chat a limit stopped under Stopped, red, saying until when and nothing more', async () => {
+  it('a chat a limit stopped is red on its tile, saying until when and nothing more', async () => {
     const resetsAt = Date.now() + 2 * 60 * 60_000;
     app.sessions = [
       chat('l', 'p1', {}, 2, { limitStop: { resetsAt, window: 'five_hour' } }),
@@ -550,19 +534,13 @@ describe('the Inbox', () => {
     show(SideBar, {});
     await settle();
     const said = t('mark.limit.until', { time: formatMoment(resetsAt, Date.now()) });
-    // In the project's list, and in the Inbox under Stopped.
-    for (const inbox of [false, true]) {
-      if (inbox) await click('[data-side-row="inbox"]');
-      const tile = $('[data-chat-row="l"]');
-      expect(tile.dataset.chatMark).toBe('failed');
-      expect(tile.querySelector('[data-mark="failed"]')?.getAttribute('aria-label')).toBe(said);
-      expect(tile.querySelector('[data-chat-reason]')?.textContent?.trim()).toBe(said);
-    }
-    expect(document.querySelector('[data-side-label="stopped"]')).not.toBeNull();
-    expect(document.querySelector('[data-side-list] [data-chat-row="a"]')).toBeNull();
+    const tile = $('[data-chat-row="l"]');
+    expect(tile.dataset.chatMark).toBe('failed');
+    expect(tile.querySelector('[data-mark="failed"]')?.getAttribute('aria-label')).toBe(said);
+    expect(tile.querySelector('[data-chat-reason]')?.textContent?.trim()).toBe(said);
     // The menu of its tile offers no way around the limit.
-    const tile = $('[data-chat-tile="l"]');
-    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    const box = $('[data-chat-tile="l"]');
+    box.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
     await click('[data-chat-tile="l"] [data-chat-menu]');
     const rows = [...document.querySelectorAll('[role="menuitem"]')].map(
@@ -572,7 +550,7 @@ describe('the Inbox', () => {
     await press('Escape');
   });
 
-  it('names a tile’s chat in its tooltip, with its project in the Inbox and its account, never when', async () => {
+  it('names a tile’s chat in its tooltip, with its account, never when', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('f', 'p2', { status: { state: 'failed' } }, Date.now() - 5 * 60_000)];
     show(SideBar, {});
@@ -580,8 +558,6 @@ describe('the Inbox', () => {
     side.picked = 'p2';
     await settle();
     expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nWork');
-    await click('[data-side-row="inbox"]');
-    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nbilling · Work');
   });
 });
 

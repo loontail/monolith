@@ -1,12 +1,13 @@
-// The Files tree's model: the visible rows of a lazily listed folder tree, the
-// ghosts of deleted files git still tracks, the names a file operation accepts before asking the
-// core, Duplicate's name, where tabs go after a rename or move, and the keys' moves. Pure functions,
-// so the tree is tested without a window. The core's guard has the last word on every name and path.
+// The Files tree's model: the visible rows of a lazily listed folder tree (only what
+// the disk lists: git adds no row), the names a file operation accepts before asking the core,
+// Duplicate's name, where a drag may drop and what its question asks (the names taken there, Keep
+// both's name), where tabs go after a rename or move, and the keys' moves. Pure functions, so the
+// tree is tested without a window. The core's guard has the last word on every name and path.
 
 import type { FsEntry } from '$lib/ipc/bindings';
 
-/** An entry of a listing, or a deleted file git still tracks (a ghost). */
-export type TreeEntry = FsEntry & { ghost?: true };
+/** An entry of a listing. */
+export type TreeEntry = FsEntry;
 
 export interface Folder {
   status: 'loading' | 'ok' | 'failed';
@@ -50,35 +51,11 @@ export function sortEntries(entries: readonly FsEntry[]): FsEntry[] {
   return entries.filter((e) => !isTemp(e.name) && !isGit(e.name)).sort(compareEntries);
 }
 
-/** The listing with the deleted files git still tracks, by name, in their sorted place. */
-export function mergeGhosts(entries: readonly TreeEntry[], deleted: readonly string[]): TreeEntry[] {
-  if (deleted.length === 0) return entries as TreeEntry[];
-  const here = new Set(entries.map((e) => e.name.toLowerCase()));
-  const ghosts: TreeEntry[] = deleted
-    .filter((name) => !here.has(name.toLowerCase()))
-    .map((name) => ({
-      name,
-      isDir: false,
-      size: 0,
-      mtimeMs: 0,
-      kind: 'binary',
-      link: null,
-      ignored: false,
-      hidden: false,
-      ghost: true,
-    }));
-  return ghosts.length === 0 ? (entries as TreeEntry[]) : [...entries, ...ghosts].sort(compareEntries);
-}
-
-/**
- * The rows on screen: open folders' entries in order, with the name box where it goes; `ghosts`
- * names the deleted files of a folder.
- */
+/** The rows on screen: open folders' entries in order, with the name box where it goes. */
 export function flatten(
   folders: ReadonlyMap<string, Folder>,
   open: ReadonlySet<string>,
   editing: Editing | null = null,
-  ghosts: (folder: string) => readonly string[] = () => [],
 ): Row[] {
   const rows: Row[] = [];
   const walk = (path: string, depth: number) => {
@@ -95,7 +72,7 @@ export function flatten(
         rows.push({ kind: 'note', path: `${path}\u0000failed`, folder: path, depth, note: 'failed' });
       return;
     }
-    for (const entry of mergeGhosts(folder.entries, ghosts(path))) {
+    for (const entry of folder.entries) {
       const child = join(path, entry.name);
       if (editing?.mode === 'rename' && editing.path === child)
         rows.push({ kind: 'edit', path: child, depth });
@@ -174,6 +151,49 @@ export function canMoveInto(paths: readonly string[], folder: string): boolean {
   );
 }
 
+/**
+ * Keep both: the name a moved entry takes where its own is taken, "name (2).ext", then "name (3).ext"
+ * … the first that is free (a folder's name keeps its dots).
+ */
+export function keptName(name: string, taken: ReadonlySet<string>, isDir = false): string {
+  const dot = isDir ? -1 : name.lastIndexOf('.');
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  const lower = new Set([...taken].map((n) => n.toLowerCase()));
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!lower.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} (${Date.now()})${ext}`;
+}
+
+/** A drop's question: what moves into which folder, and which of them find their name taken there. */
+export interface MoveAsk {
+  paths: string[];
+  folder: string;
+  /** The names in the folder as the disk listed them; null: it could not be read. */
+  names: string[] | null;
+  /** The paths whose names the folder has already. */
+  clashes: string[];
+  /** Replace may be offered: no taken name is view-only, holds what moves, or is held by unsaved edits. */
+  replace: boolean;
+}
+
+/** The question of a drop of `paths` into `folder`, whose entries are `names`. */
+export function askMove(
+  paths: readonly string[],
+  folder: string,
+  names: readonly string[] | null,
+  held: (path: string) => boolean = () => false,
+): MoveAsk {
+  const taken = new Set((names ?? []).map((n) => n.toLowerCase()));
+  const clashes = paths.filter((p) => taken.has(nameOf(p).toLowerCase()));
+  const replace = clashes.every((p) => {
+    const there = join(folder, nameOf(p));
+    return movedPath(p, there, there) === null && !isViewOnly(there) && !held(there);
+  });
+  return { paths: [...paths], folder, names: names ? [...names] : null, clashes, replace };
+}
+
 /** Shift+click: the rows between the anchor and `path`, in screen order. */
 export function rangeBetween(rows: readonly Row[], anchor: string, path: string): string[] {
   const paths = rows.filter((r) => r.kind === 'entry').map((r) => r.path);
@@ -193,7 +213,7 @@ export function topmost(paths: readonly string[]): string[] {
 export function siblingsOf(rows: readonly Row[], path: string): string[] {
   const parent = parentOf(path).toLowerCase();
   return rows
-    .filter((r) => r.kind === 'entry' && !r.entry.ghost && parentOf(r.path).toLowerCase() === parent)
+    .filter((r) => r.kind === 'entry' && parentOf(r.path).toLowerCase() === parent)
     .map((r) => r.path);
 }
 

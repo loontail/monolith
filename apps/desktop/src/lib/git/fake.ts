@@ -214,6 +214,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitBlob: () => refused('gone'),
     gitBlame: () => refused('notTracked'),
     gitFileHistory: () => ok({ rows: [], more: false }),
+    gitInHead: () => ok(true),
     gitConflict: () => refused('gone'),
     gitLocate: (_root, path) => ok({ kind: 'found', repo: REPO_ID, path }),
     gitPrs: () => ok({ state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] }),

@@ -21,6 +21,7 @@
     size = 'md',
     words,
     tip = 'bottom',
+    mark = false,
     class: className,
     children,
     ...rest
@@ -28,7 +29,7 @@
 
   const t = i18n.t;
   /** How long the check and "Copied" stay; a refusal, which says more, twice that. */
-  const SHOWN_MS = 1200;
+  const SHOWN_MS = 1500;
 
   let name = $derived(label ?? t('ui.copy'));
   /** The value's own: what a click does, as its description and its tooltip. */
@@ -82,10 +83,17 @@
     bind:ref
     {...described}
     {...rest}
-    class={cn('inline-flex max-w-full min-w-0 items-center rounded-xs text-left over:underline', className)}
+    class={cn(
+      'inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-xs text-left decoration-1 underline-offset-3 over:underline',
+      className,
+    )}
     onclick={() => void click()}
   >
     {@render children()}
+    {#if mark}
+      {@const Mark = copied ? Check : Copy}
+      <Mark size={14} class="shrink-0 text-muted" aria-hidden="true" />
+    {/if}
   </Pressable>
 {:else if words}
   <Button

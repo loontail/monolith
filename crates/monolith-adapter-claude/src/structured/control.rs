@@ -1038,7 +1038,8 @@ impl ChatSession {
     /// read) is not kept: the error carries the CLI's text. Bypass before the opt-in is
     /// refused (`bypassNotOptedIn`) without a write, and so is bypass where the place or the
     /// latest launch's policy blocks it (`bypassUnavailable`). A process launched before the
-    /// opt-in cannot enter bypass: the pick then applies at the restart of the next message.
+    /// opt-in cannot enter bypass: it restarts on this click while nothing in it may be lost
+    /// (`restart_for_bypass`), else the pick applies at the restart of the next message.
     pub async fn set_permission_mode(&self, mode: &str) -> Result<Applied, CoreError> {
         if mode == crate::bypass::BYPASS_MODE {
             self.shared.bypass_pick_allowed()?;
@@ -1060,6 +1061,12 @@ impl ChatSession {
             std::mem::replace(&mut st.mode, mode.to_string())
         };
         let _pending = ModePending(&self.shared);
+        // Bypass into a process launched without the opt-in's flag: a restart on this click
+        // where nothing in it may be lost (it launches in the requested mode).
+        if mode == crate::bypass::BYPASS_MODE {
+            let _launch = self.shared.launch_lock.lock().await;
+            self.shared.restart_for_bypass(by).await;
+        }
         let _one = self.shared.options_lock.lock().await;
         // Bypass goes only to a process launched with the opt-in's flag; one without it
         // cannot enter the mode ("can't be entered from a session started without it"), so

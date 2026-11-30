@@ -190,6 +190,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- Projects (projects.rs) ----
             crate::projects::projects_list,
             crate::projects::project_add,
+            crate::projects::project_create,
             crate::projects::project_rename,
             crate::projects::project_reveal,
             crate::project_settings::project_settings_get,
@@ -242,6 +243,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::options::session_apply_settings,
             crate::sessions::options::session_remove_folder,
             crate::sessions::options::profile_models,
+            crate::sessions::options::profile_models_check,
             crate::sessions::options::session_options,
             crate::sessions::chat_rename,
             crate::sessions::interactions::interactions_open,
@@ -443,6 +445,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::read::git_blob,
             crate::git::read::git_blame,
             crate::git::read::git_file_history,
+            crate::git::read::git_in_head,
             crate::git::read::git_conflict,
             crate::git::read::git_locate,
             crate::git::prs::git_prs,

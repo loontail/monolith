@@ -2,7 +2,7 @@
   import { mergeProps, Popover } from 'bits-ui';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
-  import { setFloating } from './around';
+  import { layerPlace, setFloating } from './around';
   import { focusPressed, giveBack } from './focus';
   import { menuPanel } from './menu/look';
   import { PANEL_RADIUS, WINDOW_GAP } from './menu/place';
@@ -30,6 +30,7 @@
   }: PopoverContentProps = $props();
 
   const popover = popoverOf();
+  const drawnIn = layerPlace();
   setFloating();
 
   /** The focus stays where it is. */
@@ -70,7 +71,7 @@
   }
 </script>
 
-<Popover.Portal>
+<Popover.Portal to={drawnIn()}>
   <Popover.Content
     bind:ref
     {side}

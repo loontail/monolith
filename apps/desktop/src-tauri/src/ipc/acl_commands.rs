@@ -19,6 +19,7 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- Projects (projects.rs) ----
     "projects_list",
     "project_add",
+    "project_create",
     "project_rename",
     "project_reveal",
     "project_settings_get",
@@ -71,6 +72,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_apply_settings",
     "session_remove_folder",
     "profile_models",
+    "profile_models_check",
     "session_options",
     "chat_rename",
     "interactions_open",
@@ -270,6 +272,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_blob",
     "git_blame",
     "git_file_history",
+    "git_in_head",
     "git_conflict",
     "git_locate",
     "git_prs",

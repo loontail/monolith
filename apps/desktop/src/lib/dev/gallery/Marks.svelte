@@ -56,6 +56,15 @@
   ];
   const AVATARS: readonly NonNullable<AccountAvatarProps['size']>[] = [16, 18, 20, 22, 26, 28, 34, 44];
   const RING_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [18, 20, 22, 24, 28, 44];
+  const PICTURE_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [16, 18, 20, 22, 24, 28, 44];
+  /** E-mails and the colours their pictures are made in: three profiles, two authors. */
+  const PICTURES: readonly (readonly [string, string])[] = [
+    ['sam@home.example', RINGS[0]],
+    ['s.reed@work.example', RINGS[1]],
+    ['sreed@oss.example', RINGS[2]],
+    ['k.kim@work.example', AUTHOR_RINGS[0] ?? RINGS[0]],
+    ['l.ortiz@oss.example', AUTHOR_RINGS[6] ?? RINGS[0]],
+  ];
   const PROFILE_SIZES: readonly NonNullable<BrowserProfileMarkProps['size']>[] = [18, 20, 24];
   const PAIRS = [
     ...['MW', 'OQ', 'IL', 'Wm', 'ÆŒ', 'МШ', 'ЖШ', 'ЩЩ'],
@@ -164,6 +173,14 @@
   <ProfileRing initials="OS" color={RINGS[2]} size={28} label="Open source" />
   <ProfileRing initials="MW" color={RINGS[3]} size={18} label="Two wide letters" />
 </Row>
+<!-- The pictures e-mails make: three profiles and two authors, at every size. -->
+{#each PICTURES as [email, color] (email)}
+  <Row name="pictures, {email.split('@')[0]}">
+    {#each PICTURE_SIZES as size (size)}
+      <ProfileRing initials="Pe" {color} picture={email} {size} />
+    {/each}
+  </Row>
+{/each}
 <Row name="browser profiles">
   {#each PROFILE_SIZES as size (size)}
     <BrowserProfileMark label="Personal" color={RINGS[0]} {size} data-measure="browser-mark-{size}" />

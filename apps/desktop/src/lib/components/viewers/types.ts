@@ -1,15 +1,16 @@
 // What every preview viewer gets: the root and the file, what
 // `fs_stat` said (a new version when the file changed on disk: the viewer reads it again and keeps
 // its place where it can), whether its tab is on screen (a hidden viewer pauses: no reads, no
-// watching), and where its facts go: the file popover lists them, the viewer shows none itself.
+// watching), and where its facts go: the file popover lists them, the viewer shows none itself. A
+// viewer may put one control of its own into the file's header (the table picker).
 
-import type { Component } from 'svelte';
+import type { Component, Snippet } from 'svelte';
 import type { FsStat, RootInfo } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
-import type { ViewerFact, ViewerHead } from '$lib/workspace/fileFacts';
+import type { ViewerFact } from '$lib/workspace/fileFacts';
 import type { ViewerKind } from '$lib/workspace/preview';
 
-export type { ViewerFact, ViewerHead };
+export type { ViewerFact };
 
 /**
  * An archive's entry shown in place of a file: its bytes, unpacked into memory by the core, and a
@@ -32,8 +33,8 @@ export interface ViewerProps {
   line?: number | null;
   /** What the viewer knows of the file, for the popover; called again when it learns more. */
   onfacts?: (facts: readonly ViewerFact[]) => void;
-  /** What the viewer puts in the tab's header (null: nothing). */
-  onhead?: (head: ViewerHead | null) => void;
+  /** A control of the viewer's own for the file's header, after its folders; null takes it away. */
+  onheader?: (part: Snippet | null) => void;
   /** An archive's entry, shown in place of a file. */
   entry?: EntrySource | null;
 }

@@ -8,16 +8,21 @@
 //
 // The account's and the worktree's picks belong to the draft too: they
 // choose for this one chat in this one project, and end when the project changes or the chat starts.
+//
+// So does Bypass (hard constraint 7): turned on in Monolith's own dialog for the chat this draft
+// starts, in its project under its account, it is never remembered and never a default. Another
+// mode's pick, another project or account, or the start ends it; the next Bypass asks again.
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
 import { call } from '$lib/runtime';
 import {
+  BYPASS_MODE,
   DEFAULT_OPTIONS,
+  type ChatMode,
   type ChatOptions,
   type CommandError,
   type ModelInfo,
-  type PermissionMode,
   type Effort,
   type ProfileId,
   type ProjectId,
@@ -38,6 +43,8 @@ export interface StartRequest {
   worktreeId?: WorktreeId | null;
   /** The chat whose summary this one starts with (the hand-off). */
   handoffFrom?: SessionId | null;
+  /** The user turned Bypass on for this chat in its dialog: it starts with the opt-in. */
+  bypass?: boolean;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
 }
@@ -66,6 +73,8 @@ export class HomeStore {
   modelDropped = $state<{ account: string; model: string } | null>(null);
   /** The worktree picked for this draft, in this project (null: the project's own folder). */
   worktreePick = $state.raw<{ id: WorktreeId; projectId: ProjectId } | null>(null);
+  /** Bypass, turned on in its dialog for the chat this draft starts there (module docs). */
+  bypass = $state.raw<{ projectId: ProjectId; profileId: ProfileId } | null>(null);
   /** The user picked a model or an effort for this draft: the remembered defaults do not apply. */
   #picked = false;
   /** The remembered defaults were applied to this draft: a later change of a setting is no pick. */
@@ -126,6 +135,29 @@ export class HomeStore {
     return false;
   }
 
+  /**
+   * The mode menu's pick for the draft. Another mode than Bypass ends the draft's Bypass: picked
+   * again, it asks again.
+   */
+  pickMode(mode: ChatMode): void {
+    if (mode !== BYPASS_MODE) this.bypass = null;
+    this.setOptions({ permissionMode: mode });
+  }
+
+  /**
+   * "Turn on" in the Bypass dialog of New chat (the user's click): the chat this draft starts in
+   * `projectId` under `profileId` starts in Bypass, with its opt-in.
+   */
+  pickBypass(projectId: ProjectId, profileId: ProfileId): void {
+    this.bypass = { projectId, profileId };
+    this.setOptions({ permissionMode: BYPASS_MODE });
+  }
+
+  /** The draft's Bypass holds for a chat of `profileId` in `projectId`. */
+  bypassIn(projectId: ProjectId | null, profileId: ProfileId | null): boolean {
+    return this.bypass !== null && this.bypass.projectId === projectId && this.bypass.profileId === profileId;
+  }
+
   /** The effort menu's pick for the draft. */
   pickEffort(effort: Effort | null, ultracode: boolean): void {
     this.#picked = true;
@@ -161,12 +193,14 @@ export class HomeStore {
   pickAccount(id: ProfileId, projectId: ProjectId | null): void {
     this.accountPick = { id, projectId };
     this.modelDropped = null;
+    if (this.bypass?.profileId !== id) this.bypass = null;
   }
 
   /** The draft stands in this project now: picks made in another one are over. */
   inProject(projectId: ProjectId | null): void {
     if (this.accountPick && this.accountPick.projectId !== projectId) this.accountPick = null;
     if (this.worktreePick && this.worktreePick.projectId !== projectId) this.worktreePick = null;
+    if (this.bypass && this.bypass.projectId !== projectId) this.bypass = null;
   }
 
   /** The project menu's pick of a worktree (null: the project's own folder). */
@@ -195,26 +229,28 @@ export class HomeStore {
 
   /**
    * New chat's Send for the draft: the start request for `projectId` under `profileId` (in the
-   * picked worktree) with the draft's options, text and files, in the mode the composer shows. The
-   * sent text and files leave the draft once the chat started, and the mode that was picked for it;
-   * a later edit stays.
+   * picked worktree) with the draft's options, text and files, in the mode the composer shows (Bypass
+   * only with the draft's opt-in there). The sent text and files leave the draft once the chat
+   * started, and the mode that was picked for it, Bypass with it; a later edit stays.
    */
   draftRequest(
     projectId: ProjectId,
     profileId: ProfileId,
-    mode: PermissionMode,
+    mode: ChatMode,
     onStarted?: (id: SessionId) => void,
   ): StartRequest {
     const text = this.draft;
     const sent = this.attachments;
     const confirmed = this.fableConfirmed;
+    const bypass = mode === BYPASS_MODE && this.bypassIn(projectId, profileId);
     return {
       projectId,
       profileId,
-      options: { ...this.options, permissionMode: mode },
+      options: { ...this.options, permissionMode: mode === BYPASS_MODE && !bypass ? 'default' : mode },
       text,
       attachments: sent,
       worktreeId: this.worktreeFor(projectId),
+      ...(bypass ? { bypass } : {}),
       // Also after the trust gate, when the user's "Trust" continued it.
       onStarted: (id) => {
         if (this.draft === text) this.draft = '';
@@ -225,6 +261,7 @@ export class HomeStore {
         this.fableConfirmed = false;
         this.fableAsk = null;
         this.setOptions({ permissionMode: null });
+        this.bypass = null;
         // The picks were this draft's; the next draft resolves its account again and starts
         // from the remembered model and effort.
         this.accountPick = null;
@@ -241,7 +278,7 @@ export class HomeStore {
   startDraft(
     projectId: ProjectId,
     profileId: ProfileId,
-    mode: PermissionMode,
+    mode: ChatMode,
     onStarted?: (id: SessionId) => void,
   ): Promise<SessionId | null> {
     return this.start(this.draftRequest(projectId, profileId, mode, onStarted));
@@ -289,18 +326,28 @@ export class HomeStore {
     const onEvents = this.#onEvents;
     const sessions = this.#ctx.rt().sessions;
     const result = await call(() =>
-      handoffFrom
+      request.bypass === true
         ? sessions.start(
             request.projectId,
             request.profileId,
             request.options,
             onEvents,
             worktreeId,
-            handoffFrom,
+            null,
+            true,
           )
-        : worktreeId
-          ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
-          : sessions.start(request.projectId, request.profileId, request.options, onEvents),
+        : handoffFrom
+          ? sessions.start(
+              request.projectId,
+              request.profileId,
+              request.options,
+              onEvents,
+              worktreeId,
+              handoffFrom,
+            )
+          : worktreeId
+            ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
+            : sessions.start(request.projectId, request.profileId, request.options, onEvents),
     );
     if (result.status === 'error') return result;
     const session = this.#ctx.ensure(result.data.sessionId);
@@ -309,6 +356,12 @@ export class HomeStore {
     session.running = true;
     session.loaded = true;
     session.options = request.options;
+    // The opt-in its dialog gave: the process started with its flag, nothing waits for a restart.
+    if (request.bypass === true) {
+      session.parts.bypass.known = true;
+      session.parts.bypass.optIn = true;
+      session.parts.bypass.restartPending = false;
+    }
     if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
     await this.#ctx.send(session, request.text, request.attachments);
     await this.#ctx.hooks.reloadSessions();

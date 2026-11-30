@@ -12,7 +12,7 @@
   import { PANES } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
-  import { KEPT_VIEWS, TABS, tabTitle } from './registry';
+  import { KEPT_VIEWS, TABS, tabLabel } from './registry';
   import { ready } from './start';
 
   const t = i18n.t;
@@ -91,7 +91,7 @@
       style={on ? place(tab) : undefined}
       inert={!on}
       aria-hidden={!on}
-      aria-label={tabTitle(tab)}
+      aria-label={tabLabel(tab)}
       data-center-view={tab.kind}
       data-tab-view={tab.id}
     >

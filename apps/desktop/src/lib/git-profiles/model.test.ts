@@ -196,6 +196,8 @@ describe('the chip and the menu of a repository', () => {
   it('lists every profile with what a commit here gets, the current one checked', () => {
     const { rows, current } = menuRows(identity(), profiles, WORDS);
     expect(current).toBe('work');
+    // Each ring holds the picture of its profile's author e-mail.
+    expect(rows.map((r) => r.email)).toEqual(profiles.map((p) => p.authorEmail));
     expect(rows.map((r) => [r.value, r.label, r.letters, r.detail, r.tone])).toEqual([
       ['home', 'Personal', 'Pe', 'Sam Reed, sam@home.example', 'faint'],
       ['work', 'Work', 'Wo', 'Sam Reed, s.reed@work.example', 'faint'],
@@ -214,6 +216,7 @@ describe('the chip and the menu of a repository', () => {
       label: 'Sam Reed',
       letters: 'SR',
       color: null,
+      email: null,
       detail: 'Sam Reed, sam@laptop.example',
       tone: 'faint',
     });

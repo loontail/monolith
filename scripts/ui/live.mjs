@@ -742,7 +742,9 @@ export const scenes = {
     await redactUser(page);
     await shot('live-git-1-committed');
     // Amend: the box takes the last message, the button says so.
-    await tab.getByRole('checkbox', { name: 'Amend' }).check();
+    await tab.locator('[data-split-more]').click();
+    await page.getByRole('menuitemcheckbox', { name: /^Amend last commit/ }).click();
+    await page.keyboard.press('Escape');
     await tab.locator('textarea[data-git-message]').fill('feat(render): clear the frame once');
     await tab.locator('[data-git-commit]').click();
     await allow('live-git-1-programs');

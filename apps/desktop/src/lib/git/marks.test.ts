@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { change } from './fake';
-import { folderAt, ghostsAt, letterAt, marksOf, pathKey } from './marks';
+import { folderAt, letterAt, marksOf, pathKey, seemsInHead } from './marks';
 
 const TOP = 'C:\\src\\atlas';
 
@@ -73,25 +73,41 @@ describe('marks of the tree', () => {
     expect(folderAt(marks, `${TOP}\\libs`)).toBe('changed');
   });
 
-  it('keeps deleted files as ghosts of their folder, unless they are there again', () => {
+  it('reads a file deleted from git and untracked again as a new file', () => {
     const marks = marksOf([
       {
         top: TOP,
         files: [
           change('src/gone.rs', { letter: 'D' }),
-          change('src/staged-gone.rs', { group: 'staged', letter: 'D' }),
           change('src/back.rs', { group: 'staged', letter: 'D' }),
           change('src/back.rs', { untracked: true, letter: 'A' }),
         ],
       },
     ]);
-    expect(ghostsAt(marks, `${TOP}\\src`)).toEqual(['gone.rs', 'staged-gone.rs']);
-    expect(ghostsAt(marks, TOP)).toEqual([]);
+    expect(letterAt(marks, `${TOP}\\src\\gone.rs`)).toBe('D');
+    expect(letterAt(marks, `${TOP}\\src\\back.rs`)).toBe('A');
   });
 
   it('looks paths up whatever their separators and case', () => {
     expect(pathKey('C:\\Src\\Atlas\\')).toBe('c:/src/atlas');
     const marks = marksOf([{ top: 'c:/SRC/atlas', files: [change('README.md')] }]);
     expect(letterAt(marks, 'C:\\src\\Atlas\\readme.md')).toBe('M');
+  });
+});
+
+describe('what the status says of HEAD', () => {
+  it('holds no file that is untracked, in an untracked folder, or only added', () => {
+    const files = [
+      change('new.txt', { untracked: true, letter: '?' }),
+      change('fresh/', { untracked: true, letter: '?' }),
+      change('added.txt', { group: 'staged', letter: 'A' }),
+      change('kept.txt', { group: 'staged', letter: 'M' }),
+    ];
+    expect(['new.txt', 'fresh/a.txt', 'added.txt'].map((p) => seemsInHead(files, p))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(['kept.txt', 'other.txt'].map((p) => seemsInHead(files, p))).toEqual([true, true]);
   });
 });

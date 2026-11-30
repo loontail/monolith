@@ -1,11 +1,12 @@
 <script lang="ts">
   // The side bar, one column of the window's full height: a band with the button that folds it and
   // the brand; the switcher of the project whose chats it lists (how many chats of the other
-  // projects need the user stands on it); New chat, Search and Inbox; the project's chats, or the
-  // Inbox's of every project while Inbox is on, with the notices at their foot; Settings at the
-  // foot. Folded, it is gone: its button stands at the head of the title bar, and New chat, Search,
-  // Inbox and Settings are the keys'. Picking a project changes the list, never the tabs; a chat of
-  // another project coming in view brings its list. The arrows go down the column.
+  // projects need the user stands on it); New chat, Search and Inbox (which opens the Inbox's page
+  // in the centre); the project's chats, with the notices at their foot; Settings at the foot.
+  // Folded, it is gone: its button stands at the head of the title bar, and New chat, Search, Inbox
+  // and Settings are the keys'. Picking a project brings its tabs as they were left, with the chat
+  // it showed last (else its New chat); a chat of another project coming in view brings its list.
+  // The arrows go down the column.
   import { untrack } from 'svelte';
   import { BrandMark, ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
   import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
@@ -15,10 +16,9 @@
   import { app, keymap, layout, projectMeta, sessions, ui, waitingChats, win } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { addProject, newChat, toggleSideBar } from './actions';
-  import InboxHead from './InboxHead.svelte';
   import Notices from './Notices.svelte';
   import ProjectSwitch from './ProjectSwitch.svelte';
-  import { inboxCount, inboxRows, shownProject, sideRows, waitingByProject } from './side';
+  import { shownProject, sideRows, waitingByProject } from './side';
   import SideList from './SideList.svelte';
   import { side } from './sideState.svelte';
   import { noCore, readAgain, ready } from './start';
@@ -54,10 +54,6 @@
       archived: side.archived.has(project.id),
     });
   let rows = $derived(shown ? listOf(shown) : []);
-  /** The Inbox can list: the lists were read (with or without projects). */
-  let inboxListed = $derived(app.loaded && !noCore() && app.lists !== null);
-  let inboxed = $derived(inboxListed && side.inbox ? inboxRows({ chats: app.sessions, waiting, mark }) : []);
-  let inboxSum = $derived(inboxCount(inboxed));
   let inboxTab = $derived(ready() && layout.active.kind === 'inbox');
 
   // What is kept of the projects, once they are read.
@@ -72,9 +68,10 @@
     untrack(() => (side.picked = null));
   });
 
-  /** Inbox: the column lists it, or the project's chats again. */
-  function inbox(): void {
-    side.inbox = !side.inbox;
+  /** A project picked in the switcher: its list, and its New chat with its tabs. */
+  function pick(id: ProjectId): void {
+    side.show(id);
+    ui.openProject(id);
   }
 
   // ---- Keys ----
@@ -189,8 +186,7 @@
         project={shown}
         id="side-project"
         others={othersOf(shown.id)}
-        onpick={(id) => side.show(id)}
-        back={side.inbox ? () => (side.inbox = false) : undefined}
+        onpick={pick}
         class="mx-2 mt-0.5 mb-1.5"
       />
     {/if}
@@ -219,32 +215,19 @@
         label={t('shell.side.inbox')}
         aria-label={inboxName}
         count={waiting.length}
-        selected={side.inbox || inboxTab}
-        onclick={inbox}
+        selected={inboxTab}
+        onclick={() => ui.openInbox()}
         data-side-row="inbox"
       />
     </div>
 
-    {#if side.inbox}
-      <InboxHead
-        id="side-inbox"
-        chats={inboxListed ? inboxSum.chats : null}
-        projects={inboxSum.projects}
-        quiet
-      />
-    {/if}
     <!-- The list, apart from the rows over it (by the words of its first group, else a gap), and the
          notices at its foot: they take at most 60 % of it and scroll, the list keeps the rest. -->
     <div
-      class={cn(
-        'flex min-h-0 flex-1 flex-col gap-0.5 px-2',
-        !side.inbox && rows[0]?.kind !== 'label' && 'mt-1.5',
-      )}
+      class={cn('flex min-h-0 flex-1 flex-col gap-0.5 px-2', rows[0]?.kind !== 'label' && 'mt-1.5')}
       data-measure="side-middle"
     >
-      {#if side.inbox}
-        {#if inboxListed}<SideList bind:this={list} rows={inboxed} label="side-inbox" />{/if}
-      {:else if listed && shown}
+      {#if listed && shown}
         <SideList bind:this={list} {rows} label="side-project" />
       {/if}
       <Notices place="side" />

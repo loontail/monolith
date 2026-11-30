@@ -4,12 +4,13 @@ import { detectIndent } from './indent';
 import { languageFor, shebangOf } from './editor/languages';
 import {
   ancestorsOf,
+  askMove,
   canMoveInto,
   duplicateName,
   flatten,
   type Folder,
   isViewOnly,
-  mergeGhosts,
+  keptName,
   movedPath,
   nameProblem,
   rangeBetween,
@@ -78,15 +79,6 @@ describe('the Files tree', () => {
       entry('A1.rs'),
     ]);
     expect(sorted.map((e) => e.name)).toEqual(['z', 'A1.rs', 'a2.rs', 'a10.rs', 'B.rs']);
-  });
-
-  it('shows the deleted files git tracks in their sorted place, once', () => {
-    const entries = sortEntries([entry('a.rs'), entry('c.rs'), entry('src', true)]);
-    const merged = mergeGhosts(entries, ['b.rs', 'C.RS']);
-    expect(merged.map((e) => `${e.name}${e.ghost ? '*' : ''}`)).toEqual(['src', 'a.rs', 'b.rs*', 'c.rs']);
-    expect(mergeGhosts(entries, [])).toBe(entries);
-    const rows = flatten(folders, new Set(['src']), null, (f) => (f === 'src' ? ['gone.rs'] : []));
-    expect(rows.map((r) => r.path)).toEqual(['src', 'src/gone.rs', 'src/lib.rs', 'src/main.rs', 'README.md']);
   });
 
   it('walks by typing, and picks siblings and ancestors', () => {
@@ -168,6 +160,25 @@ describe('the Files tree', () => {
     expect(canMoveInto(['src/a.rs'], 'docs')).toBe(true);
     expect(canMoveInto(['docs/a.md'], '')).toBe(true);
     expect(topmost(['src', 'src/a.rs', 'docs/x'])).toEqual(['src', 'docs/x']);
+  });
+
+  it('names what is kept beside a taken name after the first free number', () => {
+    expect(keptName('main.rs', new Set(['main.rs']))).toBe('main (2).rs');
+    expect(keptName('main.rs', new Set(['main.rs', 'MAIN (2).rs']))).toBe('main (3).rs');
+    expect(keptName('.env', new Set(['.env']))).toBe('.env (2)');
+    expect(keptName('v1.2', new Set(['v1.2']), true)).toBe('v1.2 (2)');
+  });
+
+  it('asks a drop about the names taken in its folder, and offers Replace only where it is safe', () => {
+    const ask = askMove(['src/a.rs', 'src/b.rs'], 'docs', ['A.RS', 'c.md']);
+    expect(ask.clashes).toEqual(['src/a.rs']);
+    expect(ask.replace).toBe(true);
+    expect(askMove(['src/a.rs'], 'docs', null)).toMatchObject({ clashes: [], replace: true, names: null });
+    // What is there holds what moves: a folder `a` at the top, `a/a` moving up.
+    expect(askMove(['a/a'], '', ['a']).replace).toBe(false);
+    // What agents read as they start is not replaced from here, nor a file with unsaved edits.
+    expect(askMove(['x/.mcp.json'], '', ['.mcp.json']).replace).toBe(false);
+    expect(askMove(['x/n.md'], 'docs', ['n.md'], (p) => p === 'docs/n.md').replace).toBe(false);
   });
 
   it('selects a range in screen order', () => {

@@ -126,7 +126,7 @@ export const chat = area(
     'work.continuedAfter': 'Continued after {name} finished',
     'work.agents': 'Started agents',
     'work.withdrawn': 'Withdrawn answer',
-    'work.tokens': '↓ {tokens} tokens',
+    'work.tokens': '{tokens} tokens',
     'work.spent.output': 'Output {output} tokens',
     'work.spent.outputThinking': 'Output {output} tokens, {thinking} of them thinking',
     'work.spent.input': 'Input {input}, cache write {cacheWrite}, cache read {cacheRead}',

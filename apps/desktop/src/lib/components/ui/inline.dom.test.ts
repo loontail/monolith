@@ -17,6 +17,28 @@ describe('the inline input', () => {
     expect([field.selectionStart, field.selectionEnd]).toEqual([13, 13]);
   });
 
+  it('scrolls a text longer than its place to the caret at its end, and keeps it there while typed', async () => {
+    Object.defineProperty(HTMLInputElement.prototype, 'scrollWidth', { configurable: true, get: () => 480 });
+    try {
+      show(InlineInput, { value: 'A title much longer than its tile', 'aria-label': 'Title' });
+      await settle();
+      const field = $('[data-inline-input]') as HTMLInputElement;
+      expect(field.scrollLeft).toBe(480);
+      field.scrollLeft = 0;
+      field.value += '!';
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(field.scrollLeft).toBe(480);
+      // A caret inside the text is the field's own to keep in view.
+      field.scrollLeft = 0;
+      field.setSelectionRange(2, 2);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(field.scrollLeft).toBe(0);
+    } finally {
+      delete (HTMLInputElement.prototype as { scrollWidth?: number }).scrollWidth;
+    }
+  });
+
   it('says what is wrong without a box', async () => {
     show(InlineInput, { value: 'a/b', invalid: true, 'aria-label': 'Name' });
     await settle();

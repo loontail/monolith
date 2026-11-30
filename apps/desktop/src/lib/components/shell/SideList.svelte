@@ -1,7 +1,6 @@
 <script lang="ts">
-  // The chats of one project, or the Inbox's of every project, in the side bar or in the list over
-  // the window. Rows have a few heights and only those in view are drawn, with the tab stop, so a
-  // list of any length costs the same. The side bar moves the focus through it. "Archived N" shows
+  // The chats of one project, in the side bar or in the list over the window. Rows have a few heights
+  // and only those in view are drawn, with the tab stop, so a list of any length costs the same. The side bar moves the focus through it. "Archived N" shows
   // the project's archived chats under it, or hides them again.
   import { tick } from 'svelte';
   import { ContextMenu, NavRow } from '$lib/components/ui';
@@ -32,9 +31,6 @@
   const LABELS: Readonly<Record<SideLabel, MessageKey>> = {
     pinned: 'shell.side.pinned',
     chats: 'shell.side.chats',
-    needsYou: 'inbox.needsYou',
-    stopped: 'shell.side.stopped',
-    unread: 'shell.side.unread',
   };
 
   let box: HTMLElement | undefined = $state();
@@ -177,7 +173,7 @@
                   </div>
                 {:else}
                   <div class="flex h-[30px] items-center px-2.5 text-faint" data-side-empty={row.kind}>
-                    {t(row.kind === 'calm' ? 'inbox.empty' : 'shell.side.noChats')}
+                    {t('shell.side.noChats')}
                   </div>
                 {/if}
               </div>

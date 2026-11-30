@@ -17,7 +17,7 @@ export type FeedEntry =
   /** A text of the agent's between its steps. */
   | { kind: 'text'; key: string; item: TextItem };
 
-/** An entry on the line, which begins at the first step's sign and ends at the last's. */
+/** An entry on the line, which begins at the first entry's sign and ends at the last's. */
 export type FeedRow = FeedEntry & { first: boolean; last: boolean };
 
 export interface AgentFeed {
@@ -77,11 +77,9 @@ export function agentFeed(items: readonly ChatItem[], report: string | null): Ag
   return { entries, answer };
 }
 
-/** The entries with their place on the line: a text before or after every step stands off it. */
+/** The entries with their place on the line, from the first to the last: a text has its sign there too. */
 export function onRail(entries: readonly FeedEntry[]): FeedRow[] {
-  const from = entries.findIndex((e) => e.kind === 'step');
-  const to = entries.findLastIndex((e) => e.kind === 'step');
-  return entries.map((entry, i) => ({ ...entry, first: from < 0 || i <= from, last: to < 0 || i >= to }));
+  return entries.map((entry, i) => ({ ...entry, first: i === 0, last: i === entries.length - 1 }));
 }
 
 /** A step of the feed runs now: a call, an agent or a page it started, or waits for the user. */

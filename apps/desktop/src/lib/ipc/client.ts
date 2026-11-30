@@ -15,6 +15,7 @@ export type Api = Pick<
   | 'openExternalUrl'
   | 'projectsList'
   | 'projectAdd'
+  | 'projectCreate'
   | 'projectRename'
   | 'projectReveal'
   | 'projectSettingsGet'

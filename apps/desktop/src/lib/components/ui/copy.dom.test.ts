@@ -53,7 +53,7 @@ describe('a Copy', () => {
     expect(button('icon').nextElementSibling?.getAttribute('role')).toBe('status');
     // Its name stays what it does.
     expect(copy.getAttribute('aria-label')).toBe('Copy command');
-    await later(1250);
+    await later(1550);
     await settle();
     expect(tooltip()).toBeNull();
     expect(checked('icon')).toBe(false);
@@ -91,9 +91,16 @@ describe('a Copy', () => {
     expect(value.textContent.trim()).toBe('9f3c2a1');
     expect(value.getAttribute('aria-label')).toBeNull();
     expect(value.getAttribute('aria-description')).toBe('Copy the hash');
+    // Its mark after the value is a Copy icon, a check for a moment after the click.
+    expect(value.querySelector('svg.lucide-copy')).not.toBeNull();
     await click(value);
     expect(written).toEqual(['all of the log', '9f3c2a1d']);
     expect(tooltip()).toBe('Copied');
+    expect(checked('value')).toBe(true);
+    expect(said('value')).toBe('Copied');
+    await later(1550);
+    await settle();
+    expect(checked('value')).toBe(false);
   });
 
   it('runs a copy of what is no text, and says what came of it', async () => {

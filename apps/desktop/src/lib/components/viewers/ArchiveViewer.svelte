@@ -12,11 +12,21 @@
   // Files panel onto a folder of this tree are added to the archive (zip and tar; a compressed tar
   // is written again whole). Nothing is extracted or written except by the user's own gesture. A new
   // version on disk is listed again with the same folders open.
-  import { untrack } from 'svelte';
+  import { type Snippet, untrack } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
-  import { CopyButton, EmptyState, IconButton, LoadingState, SearchField, TreeRow } from '$lib/components/ui';
-  import { ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
+  import {
+    Button,
+    CopyButton,
+    EmptyState,
+    IconButton,
+    LoadingState,
+    Menu,
+    SearchField,
+    Tag,
+    TreeRow,
+  } from '$lib/components/ui';
+  import { ChevronDown, ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
   import type { ArchiveEntry, ArchiveListing } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
@@ -35,7 +45,7 @@
   import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat, visible, onfacts, onhead } = $derived(props);
+  let { root, target, stat, visible, onfacts, onheader } = $derived(props);
   const t = i18n.t;
   /** The row the side stands in, and what it leaves the view at least. */
   let across = $state(0);
@@ -151,29 +161,29 @@
       shownAt(archiveOps.card, place),
   );
 
-  $effect(() => {
+  /** The header's words: the format, the files and the sizes. */
+  let summary = $derived.by(() => {
     const l = listing;
-    if (!l) return onhead?.(null);
+    if (!l) return '';
     const unpacked = Number(l.unpacked);
-    const files = l.entries.filter((e) => !e.isDir).length;
     const words = {
       format: formatLabel(l.format),
-      files: filesWords(files),
+      files: filesWords(l.entries.filter((e) => !e.isDir).length),
       size: formatBytes(stat.size),
       unpacked: formatBytes(unpacked),
     };
-    onhead?.({
-      text: t(unpacked > 0 ? 'preview.archive.summaryUnpacked' : 'preview.archive.summary', words),
-      badge: writable(l.write) ? null : t('preview.archive.readOnly'),
-      action: {
-        label: t('preview.archive.extractAll'),
-        busy: extracting,
-        onclick: () => void extractAll(),
-        moreLabel: t('preview.archive.moreWays'),
-        more: [{ label: t('preview.archive.extractTo'), onclick: () => void extractTo() }],
-      },
-    });
+    return t(unpacked > 0 ? 'preview.archive.summaryUnpacked' : 'preview.archive.summary', words);
   });
+
+  // The header slot: the summary, Read-only where nothing is added, Extract all with its menu.
+  $effect(() => {
+    if (!listing) return;
+    onheader?.(head);
+    return () => onheader?.(null);
+  });
+
+  /** A control of the picked entry's viewer (a workbook's sheets), in the entry's own header row. */
+  let entryPart = $state.raw<Snippet | null>(null);
 
   /** Lists the Files panel's folder again and shows what came. */
   function showIn(base: string, folder: string, path: string | undefined): void {
@@ -391,6 +401,28 @@
   let crumbs = $derived(picked ? picked.path.split('/').filter(Boolean) : []);
 </script>
 
+{#snippet head()}
+  <span class="min-w-0 shrink-[998] truncate text-label text-faint" data-file-head>{summary}</span>
+  {#if listing && !writable(listing.write)}
+    <Tag text={t('preview.archive.readOnly')} data-file-head-badge />
+  {/if}
+  <span class="ml-auto flex shrink-0 items-center pl-2" data-file-head-action>
+    <Button size="sm" variant="outline" icon={Download} busy={extracting} onclick={() => void extractAll()}>
+      {t('preview.archive.extractAll')}
+    </Button>
+    <Menu.Root kind="action">
+      <Menu.Trigger>
+        {#snippet child({ props: trigger })}
+          <IconButton {...trigger} size="sm" icon={ChevronDown} label={t('preview.archive.moreWays')} />
+        {/snippet}
+      </Menu.Trigger>
+      <Menu.Content width={200} align="end" label={t('preview.archive.moreWays')}>
+        <Menu.Item onselect={() => void extractTo()}>{t('preview.archive.extractTo')}</Menu.Item>
+      </Menu.Content>
+    </Menu.Root>
+  </span>
+{/snippet}
+
 {#if problem}
   <PreviewProblem {...props} code={problem} />
 {:else}
@@ -511,6 +543,9 @@
                   entry.mtimeMs,
                 )}{/if}
             </span>
+            {#if entryPart}
+              {@render entryPart()}
+            {/if}
             <IconButton
               size="sm"
               icon={Download}
@@ -529,6 +564,7 @@
               {entry}
               {visible}
               onextract={() => void extractEntry(entry)}
+              onheader={(part) => (entryPart = part)}
             />
           </div>
         {:else if listing}

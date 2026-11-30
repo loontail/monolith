@@ -10,6 +10,7 @@ import type { InteractionKind } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { chat } from '$lib/testing';
 import {
+  endedChats,
   needRows,
   needsYouChats,
   nextNeedsYou,
@@ -36,6 +37,29 @@ const live = (cards: Record<string, number | null>): WaitFacts => ({
 });
 const blocked = { status: { state: 'blocked' as const, kind: 'permission' as const } };
 const ids = (chats: { session: { id: string } }[]) => chats.map((c) => c.session.id);
+
+describe('the chats that ended', () => {
+  it('are those that stopped and those with an answer not read, the most recent first, never archived', () => {
+    const marks: Record<string, 'failed' | 'result' | 'needsYou' | null> = {
+      cut: 'failed',
+      new: 'result',
+      limit: 'failed',
+      waits: 'needsYou',
+      calm: null,
+      gone: 'failed',
+    };
+    const chats = [
+      chat('cut', 'p1', {}, 100),
+      chat('new', 'p2', {}, 300),
+      chat('limit', 'p2', {}, 500),
+      chat('waits', 'p1', {}, 600),
+      chat('calm', 'p1', {}, 700),
+      chat('gone', 'p1', { archived: true }, 800),
+    ];
+    const ended = endedChats(chats, (c) => marks[c.session.id] ?? null);
+    expect([ids([...ended.stopped]), ids([...ended.unread])]).toEqual([['limit', 'cut'], ['new']]);
+  });
+});
 
 describe('the card a chat waits with', () => {
   it('is the oldest one', () => {

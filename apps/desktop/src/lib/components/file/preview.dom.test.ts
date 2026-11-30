@@ -273,17 +273,18 @@ describe('a file Monolith cannot show', () => {
   const buttons = () => all('[data-cannot-show] button');
   const labels = () => buttons().map((b) => b.textContent?.trim());
 
-  it('says what it is, shows it in Explorer first, and its bytes on a click', async () => {
+  it('says what it is, offers its bytes first, then Explorer', async () => {
     openModel();
     await until('the block', () => buttons().length > 0);
     // A FreeCAD file is a ZIP inside: a CAD model all the same, not an archive to list.
     expect(all('[data-cad-viewer]')).toHaveLength(1);
     expect(all('[data-cannot-show]')[0]?.textContent).toContain('Monolith cannot draw CAD models');
-    expect(labels()).toEqual(['Show in Explorer', 'Show bytes']);
-    buttons()[0]?.click();
+    expect(all('[data-cannot-show-title]')[0]?.textContent?.trim()).toBe('Can’t open bracket.FCStd');
+    expect(labels()).toEqual(['Show bytes', 'Show in Explorer']);
+    buttons()[1]?.click();
     await settle();
     expect(revealed).toEqual([['r1', 'cad/bracket.FCStd']]);
-    buttons()[1]?.click();
+    buttons()[0]?.click();
     await until('the bytes', () => all('[data-hex-viewer]').length > 0);
   });
 
@@ -291,14 +292,14 @@ describe('a file Monolith cannot show', () => {
     app.info = { build: { target: 'aarch64-apple-darwin' } } as unknown as AppInfo;
     openModel();
     await until('the block', () => buttons().length > 0);
-    expect(labels()[0]).toBe('Show in Finder');
+    expect(labels()[1]).toBe('Show in Finder');
   });
 
-  it('that could not be read offers Explorer, then Try again', async () => {
+  it('that could not be read offers Try again, then Explorer', async () => {
     failing = true;
     openModel();
     await until('the block', () => buttons().length > 0);
     expect(all('[data-file-preview="failed"] [data-cannot-show]')).toHaveLength(1);
-    expect(labels()).toEqual(['Show in Explorer', 'Try again']);
+    expect(labels()).toEqual(['Try again', 'Show in Explorer']);
   });
 });

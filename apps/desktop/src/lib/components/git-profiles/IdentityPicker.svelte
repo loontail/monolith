@@ -65,6 +65,7 @@
         label: p.label,
         letters: p.initials,
         color: p.color,
+        email: p.authorEmail,
         detail: `${p.authorName}, ${p.authorEmail}`,
         tone: 'faint' as const,
       })),
@@ -164,6 +165,7 @@
                 ? face.letters
                 : ''}
             color={face.kind === 'profile' ? face.profile.color : null}
+            email={face.kind === 'profile' ? face.profile.authorEmail : null}
             size={20}
             dot={drifted(identity)}
             dim={writing}

@@ -102,6 +102,17 @@ describe('the parent to frame messages', () => {
     expect(cmd({ name: 'up', axis: 'x' })).toBeNull();
     expect(cmd({ name: 'notes', show: true })).not.toBeNull();
     expect(cmd({ name: 'notes' })).toBeNull();
+    expect(cmd({ name: 'view', x: 1, y: 1, z: -1 })).toMatchObject({
+      command: { name: 'view', x: 1, y: 1, z: -1 },
+    });
+    for (const bad of [
+      { x: 0, y: 0, z: 0 },
+      { x: 2, y: 0, z: 0 },
+      { x: 0.5, y: 0, z: 0 },
+      { x: '1', y: 0, z: 0 },
+      { x: 1, y: 0 },
+    ])
+      expect(cmd({ name: 'view', ...bad }), JSON.stringify(bad)).toBeNull();
   });
 });
 
@@ -195,6 +206,10 @@ describe('the frame to parent messages', () => {
     expect(parseFromFrame({ ...view, background: 'red' })).toBeNull();
     expect(parseFromFrame({ ...view, up: 'w' })).toBeNull();
     expect(parseFromFrame({ ...view, grid: 'yes' })).toBeNull();
+    const camera = { v: 1, type: 'camera', doc: 1, theta: -2.5, phi: 1 };
+    expect(parseFromFrame(camera)).toEqual(camera);
+    for (const bad of [{ theta: 4 }, { phi: -0.1 }, { phi: 3.5 }, { theta: Number.NaN }, { phi: '1' }])
+      expect(parseFromFrame({ ...camera, ...bad }), JSON.stringify(bad)).toBeNull();
     const limit = { v: 1, type: 'limit', doc: 1, what: 'triangles', value: 9, cap: 5 };
     expect(parseFromFrame(limit)).toEqual(limit);
     expect(parseFromFrame({ ...limit, what: 'money' })).toBeNull();

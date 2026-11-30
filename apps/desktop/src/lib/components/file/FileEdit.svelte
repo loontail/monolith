@@ -135,7 +135,7 @@
   });
 
   const close = () => layout.close(tab.id);
-  let again = $derived([{ label: t('file.do.retry'), onclick: load }]);
+  let again = $derived({ label: t('file.do.retry'), onclick: load });
   let away = $derived([{ label: t('file.do.closeTab'), onclick: close }]);
   let server = $derived(lspClients.stateOf(doc.key));
   const blame = () => import('./FileBlame.svelte');
@@ -153,9 +153,10 @@
       <CannotShow
         root={doc.root}
         path={doc.target.path}
+        stat={doc.stat}
         text={t('file.state.failed')}
         failed
-        more={[{ label: t('file.do.retry'), onclick: () => void readLong() }]}
+        action={{ label: t('file.do.retry'), onclick: () => void readLong() }}
       />
     {:else if long.kind === 'ok' && doc.root && tab.target}
       {@const stat = long.stat}
@@ -181,9 +182,10 @@
           <CannotShow
             {root}
             path={target.path}
+            stat={doc.stat}
             text={t('file.state.viewFailed')}
             failed
-            instead={{ label: t('file.do.retry'), onclick: () => (linesAttempt += 1) }}
+            action={{ label: t('file.do.retry'), onclick: () => (linesAttempt += 1) }}
           />
         {/await}
       {/key}
@@ -191,7 +193,14 @@
       <LoadingState scale="page" text={t('file.state.opening')} />
     {/if}
   {:else if doc.status === 'failed'}
-    <CannotShow root={doc.root} path={doc.target.path} text={t('file.state.failed')} failed more={again} />
+    <CannotShow
+      root={doc.root}
+      path={doc.target.path}
+      stat={doc.stat}
+      text={t('file.state.failed')}
+      failed
+      action={again}
+    />
   {:else if doc.status === 'gone'}
     <EmptyState scale="page" text={t('file.state.gone')} actions={away} />
   {:else if doc.status === 'refused'}
