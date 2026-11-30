@@ -10,6 +10,7 @@
   import { fileTarget, fullPath, notInWorkTree, openAtChange, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
+  import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
   import { openFile as openTab } from '$lib/workspace/open';
@@ -25,9 +26,11 @@
     source: (entry: ChangeEntry) => DiffSource;
     /** The commit a version can be restored from; null: several, none of whose versions is the one. */
     commit: string | null;
+    /** What the files are against, where it is not plain: a merge's first parent's branch. */
+    against?: string | null;
   }
 
-  let { projectId, repo, files, truncated, source, commit }: Props = $props();
+  let { projectId, repo, files, truncated, source, commit, against = null }: Props = $props();
   const t = i18n.t;
 
   let added = $derived(files.reduce((n, e) => n + (e.added ?? 0), 0));
@@ -135,6 +138,11 @@
     <span aria-hidden="true">·</span>
     {#if added}<span class="text-ok tabular-nums">+{added}</span>{/if}
     {#if removed}<span class="text-error tabular-nums">−{removed}</span>{/if}
+  {/if}
+  {#if against !== null}
+    <span class="min-w-0 truncate text-faint" data-git-files-against>
+      {t('git.files.against', { name: visibleText(against) })}
+    </span>
   {/if}
 {/snippet}
 
