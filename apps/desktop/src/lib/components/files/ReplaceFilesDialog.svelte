@@ -7,7 +7,7 @@
   // tokens.
   import type { Snippet } from 'svelte';
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, Dialog } from '$lib/components/ui';
+  import { Button, Dialog, fullText } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -59,7 +59,7 @@
       data-clash-names
     >
       {#each names as name, i (i)}
-        <li class="truncate" title={visibleText(name)}>{visibleText(name)}</li>
+        <li class="truncate" use:fullText>{visibleText(name)}</li>
       {/each}
       {#if count > names.length}
         <li class="text-muted">{t('files.archive.more', { n: count - names.length })}</li>
