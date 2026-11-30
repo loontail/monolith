@@ -654,8 +654,8 @@ export const scenes = {
     same('the old side put back', await old(), half);
   }),
   // Find: a strip on top of the graph, a chip for each filter. Kim's commits of the last 7 days,
-  // only they shown (each run of the others one row); Enter goes from one of them to the next, the
-  // count says where.
+  // only they shown (each run of the others one row, which shows Show under the pointer); Enter
+  // goes from one of them to the next, the count says where.
   'git-find': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
@@ -663,6 +663,7 @@ export const scenes = {
     await page.locator('[data-find-only]').click();
     await pause(page, 600);
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
+    same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the chips', await page.locator('[data-find-chip][data-find-set]').count(), 2);
     await page.locator('input[data-find-text]').click();
     await press(page, 'Enter', 'Enter');
@@ -673,6 +674,8 @@ export const scenes = {
       'Commit box keeps the draft',
     );
     same('the toolbar', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
+    await page.locator('[data-git-gap]').nth(1).hover();
+    await pause(page, 200);
   }),
   // Opened: the field and the empty chips.
   'git-find-empty': tab('', async (page) => {
@@ -784,7 +787,7 @@ export const scenes = {
     same('nothing faint', await page.locator('[data-git-faint]').count(), 0);
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
   }),
-  // Only matches: only Kim's commits, each run of the rest one row, the lines through them dashed.
+  // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, faint.
   'git-filter-hide': tab('', async (page) => {
     await findOpen(page);
     await page.keyboard.type('author:kim ');
@@ -793,6 +796,9 @@ export const scenes = {
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
     same('runs', await page.locator('[data-git-gap]').count(), 4);
     same('older', await page.locator('[data-git-hidden-older]').count(), 1);
+    await page.locator('[data-git-gap]').first().click();
+    await pause(page, 400);
+    same('runs left', await page.locator('[data-git-gap]').count(), 3);
   }),
   // The look into the changes, held while it runs; then what it found, with its lines.
   'git-find-changes': tab('git-search-slow', async (page) => {

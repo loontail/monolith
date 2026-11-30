@@ -150,6 +150,21 @@ describe('Find of a checkout', () => {
     expect(find.shown).toBe(true);
   });
 
+  it('under Only matches shows runs again until the conditions, the branches or the mode change', () => {
+    const { find } = findWith({});
+    find.showRun(['a', 'b']);
+    find.showRun(['c']);
+    expect([...find.opened]).toEqual(['a', 'b', 'c']);
+    find.set({ text: 'x' });
+    expect(find.opened.size).toBe(0);
+    find.showRun(['a']);
+    find.focus = { mode: 'solo', names: ['local main'] };
+    expect(find.opened.size).toBe(0);
+    find.showRun(['a']);
+    find.hide = !find.hide;
+    expect(find.opened.size).toBe(0);
+  });
+
   it('takes what a menu asks for and opens', () => {
     const { find } = findWith({});
     find.byAuthor('Kim Lee', 'Kim@X.example');

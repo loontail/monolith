@@ -3,7 +3,8 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters; Solo is Find's Branch chip.
+// their letters; Solo is Find's Branch chip; under Only matches the uncommitted changes stay and a
+// run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
+import { scopeOf } from '$lib/git/solo';
 import { identityPicture, ringColor } from '$lib/identity';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
@@ -704,5 +706,43 @@ describe('Solo of a branch', () => {
     expect(repo.focus).toBeNull();
     expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
     expect(all('[data-git-faint]')).toHaveLength(0);
+  });
+});
+
+describe('Only matches', () => {
+  it('keeps the row of the uncommitted changes, and shows a run of hidden commits again, faint', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => {
+      find.hide = false;
+      find.close();
+    });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    find.hide = true;
+    find.byAuthor('Kim', 'k.kim@work.example');
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const rows = () => all('[data-git-rows] [data-git-row]');
+    expect(rows()[0]?.textContent).toContain('Uncommitted changes');
+    expect(rows()[0]?.hasAttribute('data-git-faint')).toBe(true);
+    // Only Kim's commits stand, each run of the others one row.
+    const faint = () =>
+      rows()
+        .slice(1)
+        .filter((r) => r.hasAttribute('data-git-faint')).length;
+    expect(faint()).toBe(0);
+    const run = all('[data-git-gap]')[0];
+    const n = Number(run?.dataset.gitGap);
+    expect(n).toBeGreaterThan(0);
+    run?.click();
+    await settle();
+    expect(find.opened.size).toBeGreaterThanOrEqual(n);
+    expect(faint()).toBeGreaterThan(0);
   });
 });

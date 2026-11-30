@@ -3,8 +3,9 @@
 // they or the tips change; each author's commits and the whole history's as the bars of a
 // histogram; the look into what commits changed, which runs on Enter, says how far it got and stops
 // on Stop; whether its strip over the graph shows: once it was opened, and while anything filters,
-// so what filters is always in sight; it goes with all of that at once. Only Only matches is kept,
-// for every checkout (`GitStorage`).
+// so what filters is always in sight; it goes with all of that at once. Under Only matches, the
+// runs of hidden commits that were shown again. Only Only matches is kept, for every checkout
+// (`GitStorage`).
 
 import { untrack } from 'svelte';
 import {
@@ -76,6 +77,8 @@ export class FindState {
   authors = $state.raw<readonly AuthorCount[]>([]);
   /** The whole history's commits the conditions other than time keep, as bars. */
   bars = $state.raw<Bars>(NO_BARS);
+  /** Under Only matches: the hidden commits shown again, a run at a time. */
+  opened = $state.raw<ReadonlySet<string>>(EMPTY);
   busy = $state(false);
   error = $state.raw<GitError | null>(null);
   search = $state.raw<ChangesSearch | null>(null);
@@ -111,6 +114,8 @@ export class FindState {
     if (next === this.#conditions) return;
     const before = this.#conditions;
     this.#conditions = next;
+    // Other conditions hide other runs.
+    this.opened = EMPTY;
     // Found in the changes under other conditions is not what these find.
     if (
       this.search &&
@@ -131,6 +136,7 @@ export class FindState {
 
   set focus(next: Focus | null) {
     this.#focus = next;
+    this.opened = EMPTY;
   }
 
   /** Its strip over the graph shows: it was opened, or something filters. */
@@ -145,6 +151,7 @@ export class FindState {
 
   set hide(on: boolean) {
     this.#hide = on;
+    this.opened = EMPTY;
     this.#deps.storage.setFindHide(on);
   }
 
@@ -208,6 +215,12 @@ export class FindState {
   close(): void {
     this.clear();
     this.#open = false;
+  }
+
+  /** Under Only matches: a run of hidden commits shows again, faint. */
+  showRun(ids: readonly string[]): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
+    this.opened = new Set([...this.opened, ...ids]);
   }
 
   // ---- What the menus add ----

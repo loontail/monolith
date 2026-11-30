@@ -259,6 +259,8 @@ export const git = area(['git.'], {
   'git.graph.failed': 'The history could not be read: {reason}',
   'git.graph.none': 'No commits yet',
   'git.graph.hidden': '{n} hidden',
+  'git.graph.hiddenRun': '{n} hidden: show them',
+  'git.graph.hiddenShowRun': 'Show',
   'git.graph.hiddenOlder': '{n} older commits hidden',
   'git.graph.hiddenShow': 'Show them',
 
