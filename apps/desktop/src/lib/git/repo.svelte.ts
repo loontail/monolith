@@ -670,6 +670,8 @@ export class RepoState implements OpTarget {
   set draft(text: string) {
     this.#draft = text;
     this.#deps.storage.setDraft(this.view.key, text);
+    // A new message: the button is for it at once, not for what it did a moment ago.
+    if (this.sent !== null && text !== '') this.#sent(null);
   }
 
   get amend(): boolean {

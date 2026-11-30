@@ -386,6 +386,18 @@ describe('the commit (2.1)', () => {
     expect(commitText()).toBe('Committed');
   });
 
+  it('is for a new message at once: typing ends what it said it did', async () => {
+    const repo = await pane('panel');
+    repo.draft = 'Update the README';
+    await settle();
+    await click('[data-git-commit]');
+    expect(commitText()).toBe('Committed');
+    repo.draft = 'Next';
+    await settle();
+    expect(commitText()).toBe('Commit');
+    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('says that HEAD is pushed under an Amend of it', async () => {
     const repo = await pane('panel', { pushedHead: true });
     repo.amend = true;
