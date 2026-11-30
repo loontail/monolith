@@ -1,9 +1,8 @@
 <script lang="ts">
   // A card of changed files: the groups of a pane, the files of a
-  // commit or a stash. A long one draws the rows that are seen; one with something under it is so high
-  // at most and scrolls on its own (`capped`); one that fills is as high as the panel lets it be, down
-  // to so many rows, and scrolls on its own (`fill`). The arrows go from row to row, also into the
-  // next list of the pane. A grid (a list box's option cannot hold buttons): each row
+  // commit or a stash. A long one draws the rows that are seen; one that fills is as high as the panel
+  // lets it be, down to so many rows, and scrolls on its own (`fill`). The arrows go from row to row,
+  // also into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
@@ -34,8 +33,6 @@
     first?: boolean;
     /** Ctrl and Shift select several, which the row button, Space and the menu act on. */
     multiple?: boolean;
-    /** Something stands under it that a long list would push away: it scrolls on its own. */
-    capped?: boolean;
     /**
      * It is as high as the panel it stands in lets it be, down to this many rows (all where they are
      * fewer), and scrolls on its own (`CardList`).
@@ -57,7 +54,6 @@
     more,
     first = false,
     multiple = false,
-    capped = false,
     fill,
   }: Props = $props();
 
@@ -118,9 +114,6 @@
 >
   {#if fill !== undefined}
     <div class="min-h-0 overflow-y-auto" data-git-scroll data-git-capped data-fill>{@render rows()}</div>
-  {:else if capped}
-    <!-- Eight rows and a half: the cut one says there are more. -->
-    <div class="max-h-[331px] overflow-y-auto" data-git-scroll data-git-capped>{@render rows()}</div>
   {:else}
     {@render rows()}
   {/if}

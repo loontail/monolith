@@ -102,11 +102,11 @@ describe('a card of files', () => {
   const capped = (group: string) =>
     document.querySelector(`[data-git-files="${group}"] [data-git-capped]`) !== null;
 
-  it('scrolls on its own while another card stands under it', async () => {
+  it('of the pane scrolls on its own, sharing the room over the commit block with the others', async () => {
     const repo = await atlas();
     show(WorkingPane, { projectId: ATLAS, repo, where: 'tab' });
     await settle();
-    expect([capped('Changes'), capped('Staged')]).toEqual([true, false]);
+    expect([capped('Changes'), capped('Staged')]).toEqual([true, true]);
     await cleanup();
     show(FileList, {
       label: 'Files',
