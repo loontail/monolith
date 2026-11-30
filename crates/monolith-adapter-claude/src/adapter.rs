@@ -827,6 +827,12 @@ impl ClaudeAdapter {
             Some(source) => Some(self.check_fork_source(source, &start.session, &profile, &vendor_id)?),
             None => None,
         };
+        // A branch from an earlier answer keeps the parent's conversation up to that answer's
+        // entry ([`fork_resume_at`]); a moved chat's fork has no branch origin to name one.
+        let resume_at = match &fork {
+            Some(_) => fork_resume_at(&start.session)?,
+            None => None,
+        };
 
         let cli = self.resolve_cli().await?;
         // The managed policy, read again before every spawn.
@@ -931,6 +937,7 @@ impl ClaudeAdapter {
             // A fork continues a stored conversation too (its model, its cost so far).
             resumed: req.resume.is_some() || fork.is_some(),
             fork,
+            resume_at,
             cli,
             guard,
             cli_hold,
@@ -1019,6 +1026,9 @@ pub(crate) struct Prepared {
     pub resumed: bool,
     /// A fork launch: the conversation forked into `vendor_id`.
     pub fork: Option<String>,
+    /// A branch from an earlier answer: the parent's transcript entry the fork keeps the
+    /// conversation up to ([`fork_resume_at`]).
+    pub resume_at: Option<String>,
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
     pub cli_hold: CliHold,
@@ -1044,16 +1054,16 @@ impl Prepared {
     pub(crate) fn session_args(&self) -> Vec<String> {
         let mut args = self.generated.disallowed_tools_args();
         args.extend(self.generated.args.iter().cloned());
-        args.extend(conversation_args(self.fork.as_deref(), self.resumed, &self.target));
+        args.extend(conversation_args(self.fork.as_deref(), self.resume_at.as_deref(), self.resumed, &self.target));
         args
     }
 }
 
 /// Where a launch's conversation comes from: a fork's [`fork_args`], `--resume <target>`,
 /// or `--session-id <target>` for a new conversation.
-fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<String> {
+fn conversation_args(fork: Option<&str>, resume_at: Option<&str>, resumed: bool, target: &str) -> Vec<String> {
     match fork {
-        Some(source) => fork_args(source, target),
+        Some(source) => fork_args(source, target, resume_at),
         None if resumed => vec!["--resume".into(), target.into()],
         None => vec!["--session-id".into(), target.into()],
     }
@@ -1061,11 +1071,33 @@ fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<Str
 
 /// A fork launch (a branch's first; a moved chat's first in its new account): the
 /// conversation resumed into a new one that keeps the id Monolith assigned. `--resume` and `--fork-session` are documented
-/// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG).
+/// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG). A branch from an earlier
+/// answer adds `--resume-session-at <entry>` (the CLI keeps the messages up to and including
+/// that chain entry; print mode with `--resume` only, and Monolith always launches in print
+/// mode), in the place and order the Agent SDK passes it for `resumeSessionAt` with
+/// `forkSession`.
 // shape: that the CLI's init then reports `own` (and never `source`) is unconfirmed; the
 // init guard (structured/init.rs) stops a process that kept `source` and adopts any other id.
-pub fn fork_args(source: &str, own: &str) -> Vec<String> {
-    vec!["--resume".into(), source.into(), "--fork-session".into(), "--session-id".into(), own.into()]
+pub fn fork_args(source: &str, own: &str, resume_at: Option<&str>) -> Vec<String> {
+    let mut args = vec!["--resume".into(), source.into(), "--fork-session".into()];
+    if let Some(entry) = resume_at {
+        args.extend(["--resume-session-at".into(), entry.into()]);
+    }
+    args.extend(["--session-id".into(), own.into()]);
+    args
+}
+
+/// The entry a branch's fork launch resumes at: its pending branch fork's
+/// [`ForkOrigin::resume_at`](monolith_core::ForkOrigin::resume_at), passed exactly as stored (the
+/// CLI compares it as a string) and only when it has a UUID's shape; refused otherwise. None for
+/// a fork of the whole conversation and for a moved chat (no branch fork is pending then).
+pub(crate) fn fork_resume_at(session: &Session) -> Result<Option<String>, AdapterError> {
+    match session.pending_fork().and_then(|f| f.resume_at.as_deref()) {
+        None => Ok(None),
+        Some(raw) => vendor::entry_uuid(raw).map(|entry| Some(entry.to_string())).ok_or_else(|| {
+            AdapterError::Invalid("a branch resumes at a transcript entry's UUID, never anything else".into())
+        }),
+    }
 }
 
 /// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in
@@ -1245,13 +1277,88 @@ mod tests {
     #[test]
     fn a_branchs_first_launch_forks_the_parent_into_its_own_id() {
         let (src, own) = ("0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e", "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0");
-        assert_eq!(fork_args(src, own), vec!["--resume", src, "--fork-session", "--session-id", own]);
-        assert_eq!(conversation_args(Some(src), true, own), fork_args(src, own));
-        assert_eq!(conversation_args(None, true, own), vec!["--resume", own]);
-        assert_eq!(conversation_args(None, false, own), vec!["--session-id", own]);
-        for arg in fork_args(src, own) {
+        assert_eq!(fork_args(src, own, None), vec!["--resume", src, "--fork-session", "--session-id", own]);
+        assert_eq!(conversation_args(Some(src), None, true, own), fork_args(src, own, None));
+        assert_eq!(conversation_args(None, None, true, own), vec!["--resume", own]);
+        assert_eq!(conversation_args(None, None, false, own), vec!["--session-id", own]);
+        for arg in fork_args(src, own, None) {
             assert!(!crate::structured::FORBIDDEN_FLAGS.contains(&arg.as_str()), "{arg}");
         }
+    }
+
+    /// A branch from an earlier answer: the fork keeps the parent's conversation up to that
+    /// answer's entry, named before `--session-id` as the Agent SDK passes it; a resume or a new
+    /// conversation never carries it.
+    #[test]
+    fn a_branch_from_an_earlier_answer_resumes_at_its_entry() {
+        let (src, own) = ("0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e", "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0");
+        let at = "00000000-0000-4000-8000-000000000049";
+        let args = fork_args(src, own, Some(at));
+        assert_eq!(args, vec!["--resume", src, "--fork-session", "--resume-session-at", at, "--session-id", own]);
+        assert_eq!(conversation_args(Some(src), Some(at), true, own), args);
+        assert_eq!(conversation_args(None, Some(at), true, own), vec!["--resume", own]);
+        assert_eq!(conversation_args(None, Some(at), false, own), vec!["--session-id", own]);
+        for arg in &args {
+            assert!(!crate::structured::FORBIDDEN_FLAGS.contains(&arg.as_str()), "{arg}");
+        }
+    }
+
+    /// The entry comes from the branch's pending fork only, exactly as stored, and only when it
+    /// has a UUID's shape.
+    #[test]
+    fn the_entry_a_fork_resumes_at_must_be_a_uuid() {
+        use monolith_core::*;
+        let mut s = Session {
+            id: SessionId::new("s1"),
+            provider_id: ProviderId::new("claude"),
+            profile_id: ProfileId::new("ab12cd34"),
+            project_id: ProjectId::new("p"),
+            worktree_id: None,
+            vendor_sessions: vec![VendorSessionRef {
+                vendor_session_id: "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0".into(),
+                transcript_path: None,
+                started_at: Timestamp(1),
+                profile_id: None,
+            }],
+            title: String::new(),
+            status: SessionStatus::Starting,
+            parent_session_id: Some(SessionId::new("s0")),
+            created_at: Timestamp(1),
+            archived: false,
+            started_identity: None,
+            fork: None,
+            moves: Vec::new(),
+        };
+        assert_eq!(fork_resume_at(&s).unwrap(), None, "no branch");
+        let origin = |resume_at: Option<&str>| ForkOrigin {
+            parent: SessionId::new("s0"),
+            parent_profile: ProfileId::new("ab12cd34"),
+            parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
+            fork_point_seq: 3,
+            resume_at: resume_at.map(str::to_string),
+            parent_title: "p".into(),
+            kind: ForkKind::Branch,
+            at: Timestamp(1),
+            failed: false,
+        };
+        s.fork = Some(origin(None));
+        assert_eq!(fork_resume_at(&s).unwrap(), None, "a fork of the whole conversation");
+        let entry = "0E7C5B8E-4C61-4F6A-9A0B-4A3A1E2F6D10";
+        s.fork = Some(origin(Some(entry)));
+        assert_eq!(fork_resume_at(&s).unwrap().as_deref(), Some(entry), "as stored");
+        for bad in ["", "u-1", "--dangerously-skip-permissions", " 0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10"] {
+            s.fork = Some(origin(Some(bad)));
+            assert_eq!(fork_resume_at(&s).unwrap_err().code(), "invalid", "{bad:?}");
+        }
+        // The fork made, the chat runs its own conversation: nothing is pending.
+        s.fork = Some(origin(Some(entry)));
+        s.vendor_sessions.push(VendorSessionRef {
+            vendor_session_id: "1e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10".into(),
+            transcript_path: None,
+            started_at: Timestamp(2),
+            profile_id: None,
+        });
+        assert_eq!(fork_resume_at(&s).unwrap(), None);
     }
 
     /// Each folder of a chat's list is one `--add-dir`.

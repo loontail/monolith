@@ -341,6 +341,7 @@ pub(crate) fn origin_of(
         parent_profile: source.profile_id.clone(),
         parent_vendor_session: String::new(),
         fork_point_seq: 0,
+        resume_at: None,
         parent_title: source.title.clone(),
         kind: ForkKind::HandOff,
         at: now(),

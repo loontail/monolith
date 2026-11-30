@@ -148,9 +148,11 @@ impl Chat {
         }
     }
 
-    /// A main-thread `assistant` message (the turn's first one echoes the message uuid).
-    fn assistant(&mut self, message: Value, aborted: bool) {
-        let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid(), "timestamp": crate::time::now_iso() });
+    /// A main-thread `assistant` message (the turn's first one echoes the message uuid); returns
+    /// its uuid, the one its transcript entry takes.
+    fn assistant(&mut self, message: Value, aborted: bool) -> String {
+        let uuid = self.s.uuid();
+        let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": uuid, "timestamp": crate::time::now_iso() });
         // 2.1.331 (b1-main:22): the API request, and a thinking block's display and time.
         v["request_id"] = json!(format!("req_{}", self.stream_message));
         let block = v["message"]["content"][0].clone();
@@ -171,6 +173,7 @@ impl Chat {
             self.echo(&mut v);
         }
         emit(&v);
+        uuid
     }
 
     /// Adds a model call's tokens to the process totals of the current model.
@@ -335,8 +338,8 @@ impl Chat {
             let mut m = message.clone();
             m["content"] = json!([b]);
             m["stop_reason"] = Value::Null;
-            self.assistant(m.clone(), true);
-            self.s.record_assistant(m);
+            let uuid = self.assistant(m.clone(), true);
+            self.s.record_assistant_as(m, uuid);
         }
         if kind != "tool_use" {
             self.stream(json!({ "type": "content_block_stop", "index": i }));
@@ -415,8 +418,11 @@ impl Chat {
                 self.stream(json!({ "type": "content_block_stop", "index": i }));
                 self.assistant(m, false);
             } else {
-                // Each non-empty block's message comes before its `content_block_stop` (SO:99-120).
-                self.assistant(m, false);
+                // Each non-empty block's message comes before its `content_block_stop` (SO:99-120),
+                // and is a transcript entry of its own under the message's uuid (what
+                // `--resume-session-at` names).
+                let uuid = self.assistant(m.clone(), false);
+                self.s.record_assistant_as(m, uuid);
                 self.stream(json!({ "type": "content_block_stop", "index": i }));
             }
         }
@@ -431,20 +437,23 @@ impl Chat {
         };
         self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason, "stop_sequence": null }, "usage": delta_usage }));
         self.stream(json!({ "type": "message_stop" }));
-        let mut full = message;
-        full["content"] = Value::Array(
-            content
-                .into_iter()
-                .map(|mut b| {
-                    if let Some(o) = b.as_object_mut() {
-                        o.remove("steps");
-                    }
-                    b
-                })
-                .collect(),
-        );
-        full["usage"] = usage;
-        self.s.record_assistant(full);
+        if legacy {
+            // The earlier transcript: one entry for the whole message.
+            let mut full = message;
+            full["content"] = Value::Array(
+                content
+                    .into_iter()
+                    .map(|mut b| {
+                        if let Some(o) = b.as_object_mut() {
+                            o.remove("steps");
+                        }
+                        b
+                    })
+                    .collect(),
+            );
+            full["usage"] = usage;
+            self.s.record_assistant(full);
+        }
         if !self.rate_limit_sent && !self.legacy.rate_limit && self.s.auth.subscription() {
             self.rate_limit_sent = true;
             let uuid = self.s.uuid();

@@ -1,8 +1,9 @@
 //! "Branch chat" end to end on the structured transport, against fake-claude: a
 //! branch's first launch forks its parent's conversation into its own (`--resume <parent>
-//! --fork-session --session-id <own>`), the init guard in its three cases, the parent's
-//! transcript unchanged, nothing written before the user's message, and a fork made again
-//! when the branch's own conversation has no transcript yet.
+//! --fork-session --session-id <own>`), a branch from an earlier answer resuming at its entry
+//! (`--resume-session-at <uuid>`), the init guard in its three cases, the parent's transcript
+//! unchanged, nothing written before the user's message, and a fork made again when the
+//! branch's own conversation has no transcript yet.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -41,6 +42,7 @@ fn branch_of(h: &Harness, profile: &Profile, parent: &Session, parent_vendor: &s
         parent_profile: profile.id.clone(),
         parent_vendor_session: parent_vendor.to_string(),
         fork_point_seq: 7,
+        resume_at: None,
         parent_title: "The parent".into(),
         kind: ForkKind::Branch,
         at: Timestamp(2),
@@ -163,6 +165,70 @@ async fn a_branch_forks_its_parent_into_its_own_conversation_and_leaves_the_pare
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--resume").as_deref(), Some(own.as_str()));
     assert!(!args.iter().any(|a| a == "--fork-session"), "{args:?}");
     assert_eq!(sha256(&parent_file), before);
+    parent_chat.stop().await.unwrap();
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// A branch from an earlier answer (what `session_branch` stores for Fork under an answer that
+/// is not the latest turn's closing one): the first launch resumes the parent at that answer's
+/// transcript entry, `--resume-session-at <uuid>` before `--session-id`, and the fork keeps the
+/// conversation up to there: the first turn, not the second.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_branch_from_an_earlier_answer_resumes_the_parent_at_its_entry() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let config = profile.home_dir.clone().unwrap();
+    let (parent_chat, mut prec, source, parent_file) = parent(&h, &profile).await;
+    let answer = prec
+        .seen
+        .iter()
+        .rfind(|e| e.kind == EventKind::AgentText && e.payload["parentToolUseId"].is_null())
+        .expect("the first turn's answer")
+        .clone();
+    let entry = answer.payload["uuid"].as_str().expect("the answer names its transcript entry").to_string();
+    let from = prec.mark();
+    parent_chat.send(text("now the word harbor")).await.unwrap();
+    prec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(std::fs::read_to_string(&parent_file).unwrap().contains("harbor"));
+    let before = sha256(&parent_file);
+
+    let mut branch = branch_of(&h, &profile, &parent_session(&h, &profile, &parent_chat), &source);
+    branch.fork.as_mut().unwrap().resume_at = Some(entry.clone());
+    let own = branch.vendor_sessions[0].vendor_session_id.clone();
+    let (chat, mut rec) = open(&h, &profile, branch);
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let started = rec.wait_kind(EventKind::ProcessStarted).await;
+    assert_eq!(started.payload["fork"]["source"], source.as_str());
+    assert_eq!(started.payload["fork"]["resumeAt"], entry.as_str());
+    let args = argv(h.chat_starts().last().unwrap());
+    let at = args.iter().position(|a| a == "--resume").expect("--resume");
+    assert_eq!(
+        args[at..at + 7],
+        [
+            "--resume",
+            source.as_str(),
+            "--fork-session",
+            "--resume-session-at",
+            entry.as_str(),
+            "--session-id",
+            own.as_str()
+        ]
+    );
+    assert!(!args.iter().any(|a| FORBIDDEN_FLAGS.contains(&a.as_str())), "{args:?}");
+
+    // The fork holds the first turn up to that answer's entry, and nothing of the second.
+    let kept = std::fs::read_to_string(transcript(&config, &own).expect("the fork's transcript")).unwrap();
+    assert!(kept.contains("lantern") && kept.contains(&entry), "{kept}");
+    assert!(!kept.contains("harbor"), "{kept}");
+
+    // The user's message goes on in the branch's own conversation; the parent is untouched.
+    let from = rec.mark();
+    chat.send(text("and now in the branch")).await.unwrap();
+    let init = rec.next_kind(from, EventKind::VendorSessionStarted).await;
+    assert_eq!(init.payload["vendorSessionId"], own.as_str());
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(sha256(&parent_file), before, "the source transcript is unchanged");
     parent_chat.stop().await.unwrap();
     stop_and_check(&h, &chat, &mut rec).await;
 }

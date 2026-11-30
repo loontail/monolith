@@ -306,6 +306,7 @@ async fn a_pending_branch_moves_with_its_parents_conversation() {
         parent_profile: a.id.clone(),
         parent_vendor_session: parent_vendor.clone(),
         fork_point_seq: 3,
+        resume_at: None,
         parent_title: "The parent".into(),
         kind: ForkKind::Branch,
         at: Timestamp(2),

@@ -819,6 +819,14 @@ fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
     again.item_id = Some(ItemId::new("u-5"));
     store.append_event(&mut again)?;
     assert_eq!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-5")?.map(|e| e.seq), Some(8));
+    // One kind after a seq, in order and bounded.
+    let of_kind = |kind: &EventKind, after, limit| -> Result<Vec<u64>> {
+        Ok(store.events_of_kind(&sid("s1"), kind, after, limit)?.iter().map(|e| e.seq).collect())
+    };
+    assert_eq!(of_kind(&EventKind::AgentText, 0, 100)?, vec![2, 3, 5, 6, 8]);
+    assert_eq!(of_kind(&EventKind::AgentText, 3, 2)?, vec![5, 6]);
+    assert_eq!(of_kind(&EventKind::Other("titleChanged".into()), 0, 100)?, vec![7]);
+    assert!(of_kind(&EventKind::UserPrompt, 4, 100)?.is_empty());
     Ok(())
 }
 
@@ -834,6 +842,7 @@ fn a_fork_origin_round_trips_and_outlives_its_parent() -> TestResult {
         parent_profile: ProfileId::new("alpha"),
         parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
         fork_point_seq: 3,
+        resume_at: None,
         parent_title: "The parent".into(),
         kind: monolith_core::ForkKind::Branch,
         at: Timestamp(6000),
