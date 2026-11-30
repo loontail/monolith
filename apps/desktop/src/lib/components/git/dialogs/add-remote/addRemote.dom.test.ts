@@ -1,6 +1,6 @@
 // Add a remote: the parent of the fork stands chosen as upstream, a repository that is a remote
-// already cannot be chosen, Add remote adds the address shown and fetches it; Create and add makes
-// the repository without a push unless ticked, and what the host refused stays in the form.
+// already cannot be chosen, Add remote adds the address its options show and fetches it; Create and
+// add makes the repository without a push unless ticked, and what the host refused stays in the form.
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -117,6 +117,16 @@ const button = (name: string) => {
   return found as HTMLButtonElement;
 };
 const nameField = () => $('input[data-remote-name]') as HTMLInputElement;
+const tab = (name: string) => {
+  const found = all('[role="tab"]').find((b) => b.textContent?.trim() === name);
+  if (!found) throw new Error(`no tab ${name}`);
+  return found;
+};
+const row = (name: string) => {
+  const found = all('[role="menuitemradio"]').find((r) => r.textContent?.trim().startsWith(name));
+  if (!found) throw new Error(`no row ${name}`);
+  return found;
+};
 
 describe('Add a remote', () => {
   it('chooses the fork’s parent as upstream and adds its address, then fetches it', async () => {
@@ -127,6 +137,9 @@ describe('Add a remote', () => {
     const fork = $('[data-remote-repo="gh:sreed/atlas"]');
     expect(fork.getAttribute('aria-disabled')).toBe('true');
     expect(fork.textContent).toContain('Already here as origin');
+    // The foot's line says the kind of address and what follows; it opens to show them.
+    expect($('[data-remote-options]').textContent?.trim()).toBe('HTTPS · fetch after adding');
+    await click('[data-remote-options]');
     expect($('[data-remote-address]').textContent?.trim()).toBe('https://github.com/atlas-dev/atlas.git');
     await click(button('Add remote'));
     for (let i = 0; i < 3; i++) await settle();
@@ -150,11 +163,23 @@ describe('Add a remote', () => {
     expect(ops).toEqual([]);
   });
 
+  it('waits for what the tab asks, and says so at the foot', async () => {
+    await opened();
+    await click(tab('By address'));
+    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type an address');
+    expect($('[data-remote-options]').textContent?.trim()).toBe('Fetch after adding');
+    await click(tab('From your integrations'));
+    expect(all('[data-dialog-why]')).toEqual([]);
+  });
+
   it('creates a repository without a push unless ticked, and keeps what the host refused in the form', async () => {
     const { ops, closed } = await opened('cannotCreate');
-    await click('[data-remote-source="gh"]');
-    await click('[data-remote-owner="acme"]');
-    await click('[data-remote-new]');
+    // The owner the list shows is where a new one goes.
+    await click('[data-remote-sources]');
+    await click(row('acme'));
+    expect($('[data-remote-sources]').textContent?.trim()).toBe('acme');
+    await click(tab('New repository'));
+    expect($('[data-remote-pane]').getAttribute('data-remote-pane')).toBe('create');
     expect(($('input[data-remote-new-name]') as HTMLInputElement).value).toBe('atlas');
     expect(nameField().value).toBe('acme');
     await click(button('Create and add'));
