@@ -54,7 +54,8 @@
 <Dialog
   {open}
   title={link ? t('browser.link.title', { host }) : t('browser.link.closed')}
-  size="md"
+  description={link || !refusal ? undefined : t(REASON[refusal])}
+  size="sm"
   initialFocus="primary"
   busy={links.busy}
   onclose={() => links.cancel()}
@@ -74,20 +75,15 @@
         {t('browser.link.failed', { message: failed })}
       </p>
     {/if}
-  {:else if refusal}
-    <p class="text-muted select-text">{t(REASON[refusal])}</p>
   {/if}
 
-  {#snippet aside()}
-    {#if link}
-      <Button variant="ghost" data-safe onclick={() => links.cancel()}>{t('browser.link.cancel')}</Button>
-    {/if}
-  {/snippet}
   {#snippet actions()}
     {#if link}
+      <Button variant="ghost" data-safe onclick={() => links.cancel()}>{t('browser.link.cancel')}</Button>
       <Button
         bind:ref={system}
         variant={here ? 'quiet' : 'primary'}
+        hint={here ? undefined : 'Enter'}
         busy={links.busy}
         onclick={() => void links.confirm()}
         data-link-system
@@ -98,6 +94,7 @@
         <Button
           bind:ref={pane}
           variant="primary"
+          hint="Enter"
           disabled={links.here !== 'yes' || links.busy}
           onclick={() => links.confirmPane()}
           data-link-pane

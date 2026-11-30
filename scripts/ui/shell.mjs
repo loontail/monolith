@@ -259,9 +259,16 @@ export const scenes = {
     await pause(page, 400);
     await page.locator('[data-pick-add][data-value="new-folder"]').click();
     await pause(page, 500);
+    // Without a name Create waits, and says for what at the foot's left.
+    same('what Create waits for', await page.locator('[data-dialog-why]').innerText(), 'Type a name');
+    await shot('side-new-folder-empty');
     await page.locator('[data-new-folder-name]').fill('beacon');
     await pause(page, 200);
-    same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
+    same(
+      'where it goes',
+      await page.locator('[data-new-folder-place] [data-folder-hint]').innerText(),
+      'Makes C:\\src\\beacon',
+    );
     await shot('side-new-folder-form');
     await page.locator('[data-new-folder-name]').press('Enter');
     await pause(page, 700);
