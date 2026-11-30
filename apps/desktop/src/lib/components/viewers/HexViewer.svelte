@@ -159,7 +159,7 @@
 
 <div class="flex h-full min-h-0" bind:clientWidth={across} data-hex-viewer>
   {#if failed}
-    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
+    <CannotShow {root} path={target.path} {stat} text={t('layout.viewer.failed')} failed />
   {:else}
     <div class="relative min-h-0 min-w-0 flex-1">
       <div

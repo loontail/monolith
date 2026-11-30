@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Why a file is not shown: a centred block that says which limit it is past, with Show in Explorer
-  // and, on a click, its bytes.
+  // Why a file is not shown: the page that says which limit it is past, with its bytes on a click,
+  // then Show in Explorer.
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import { problemKey } from '$lib/workspace/previewData';
@@ -30,10 +30,11 @@
     <CannotShow
       root={props.root}
       path={props.target.path}
-      title={name}
+      {name}
+      stat={props.stat}
       text={words}
       failed={code === null || !CALM.has(code)}
-      more={[{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }]}
+      action={{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }}
     />
   </div>
 {/if}

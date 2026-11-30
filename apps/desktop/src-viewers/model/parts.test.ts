@@ -1,9 +1,9 @@
 // The model page's own parts: what an image's header says, how a reference is read,
-// the ZIP reader and its caps, the XML walk, the camera's orbit, the grid, and how large the
-// next frame may be.
+// the ZIP reader and its caps, the XML walk, the camera's orbit and its views, the grid, and how
+// large the next frame may be.
 
 import { zlibSync } from 'fflate';
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import * as fx from '../../../../scripts/lib/model-fixtures.mjs';
 import { walkXml } from './formats/threemf';
@@ -11,7 +11,7 @@ import { scanObj } from './formats/mesh';
 import { dataUri, imageInfo } from './images';
 import { Zip, resetInflateBudget, unzlibSync } from './inflate';
 import { INFLATE_ONE_MAX, ModelError, TEXTURE_SIDE_MAX, openLimitMs } from './limits';
-import { Orbit } from './orbit';
+import { Orbit, anglesToward, between, wrapAngle } from './orbit';
 import { FIRST_SIDE, FRAME_MAX_MS, MAX_DPR, Pacer, REFUSE_MS, pixelRatio } from './pacer';
 import { Siblings, reference } from './refs';
 import { formatOf } from './sniff';
@@ -230,6 +230,55 @@ describe('the camera', () => {
     o.apply(camera);
     for (let i = 0; i < 1000; i++) o.pan(1e6, 1e6, 100, camera);
     expect(o.target.length()).toBeLessThanOrEqual(20.001);
+  });
+
+  it('looks from a face, an edge or a corner of the view cube', () => {
+    const camera = new PerspectiveCamera(40, 1.5, 0.01, 100);
+    const o = new Orbit();
+    o.fit(1, 40, 1.5);
+    const from = (x: number, y: number, z: number) => {
+      const { theta, phi } = anglesToward(x, y, z);
+      o.set(o.fitted(theta, phi, 40, 1.5));
+      o.apply(camera);
+      return camera.position.clone().normalize();
+    };
+    for (const [x, y, z] of [
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+      [1, 1, 1],
+      [-1, -1, 0],
+      [0, 1, -1],
+    ]) {
+      const at = from(x, y, z);
+      const want = new Vector3(x, y, z).normalize();
+      expect(at.distanceTo(want), `${x} ${y} ${z}`).toBeLessThan(1e-6);
+    }
+    // Straight above, the front is at the foot of the view: the camera's up points to the back.
+    from(0, 1, 0);
+    expect(camera.position.y).toBeGreaterThan(0.99 * camera.position.length());
+    expect(new Vector3().setFromMatrixColumn(camera.matrixWorld, 1).z).toBeLessThan(-0.99);
+    expect(o.target.length(), 'a view looks at the whole model').toBe(0);
+  });
+
+  it('flies the short way round', () => {
+    const at = (theta: number) => ({ theta, phi: 1, distance: 3, target: new Vector3() });
+    const half = between(at(3), at(-3), 0.5);
+    expect(Math.abs(wrapAngle(half.theta))).toBeGreaterThan(3);
+    expect(between(at(0), at(1), 0).theta).toBe(0);
+    expect(between(at(0), at(1), 1).theta).toBe(1);
+    expect(between(at(0), at(1), 7).theta, 'never past the end').toBe(1);
+    for (const angle of [-10, -Math.PI, 0, Math.PI, 10]) {
+      const w = wrapAngle(angle);
+      expect(w).toBeGreaterThan(-Math.PI);
+      expect(w).toBeLessThanOrEqual(Math.PI);
+      expect(Math.cos(w)).toBeCloseTo(Math.cos(angle));
+    }
+    const o = new Orbit();
+    o.fit(1, 40, 1);
+    o.turn(1e7, 0, 100);
+    expect(Math.abs(o.theta), 'turning keeps the angle in one turn').toBeLessThanOrEqual(Math.PI);
   });
 
   it('the grid steps by 1, 2 and 5', () => {

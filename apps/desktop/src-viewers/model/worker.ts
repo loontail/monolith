@@ -78,6 +78,7 @@ async function open(m: Extract<ToWorker, { type: 'open' }>): Promise<void> {
       shown: () => post({ type: 'shown' }),
       failed: (why) => fail(new ModelError(why, why)),
       view: (view) => post({ type: 'view', view }),
+      camera: (theta, phi) => post({ type: 'camera', theta, phi }),
     });
     viewer.theme(m.theme);
     viewer.resize(m.width, m.height, m.dpr);

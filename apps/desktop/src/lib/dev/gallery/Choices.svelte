@@ -16,6 +16,7 @@
     Select,
     Slider,
     Switch,
+    Timeline,
     type Choice,
   } from '$lib/components/ui';
   import { Bot, Eye, Terminal } from '$lib/components/ui/icons';
@@ -66,6 +67,7 @@
   let far = $state('25');
   let none = $state<'one' | 'two' | 'three' | null>(null);
   let steps = $state(0);
+  let played = $state(19);
   /** The listener of a control that stays as it is. */
   const keep = () => undefined;
 </script>
@@ -454,6 +456,21 @@
   <output class="text-caption text-muted tabular-nums" data-out="steps">{steps}</output>
   <Slider label="Off" min={0} max={1} step={0.1} value={0.3} disabled />
   <output class="text-caption text-muted tabular-nums">{zoom}</output>
+  <Slider label="Volume" min={0} max={1} step={0.05} value={0.7} vertical />
+</Row>
+
+<Row name="timeline">
+  <Timeline
+    label="Position"
+    value={played}
+    max={63}
+    buffered={[[0, 36]]}
+    format={(s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`}
+    onseek={(s) => (played = s)}
+    class="w-64"
+    data-walk="timeline"
+  />
+  <Timeline label="Not known yet" value={0} max={0} format={() => '0:00'} onseek={keep} class="w-40" />
 </Row>
 
 {#snippet avatar(value: string, size: 18 | 24)}

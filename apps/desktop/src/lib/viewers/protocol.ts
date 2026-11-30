@@ -84,7 +84,9 @@ export type Command =
   | { name: 'axes'; on: boolean }
   | { name: 'background'; to: ModelBackground }
   | { name: 'up'; axis: ModelUp }
-  | { name: 'notes'; show: boolean };
+  | { name: 'notes'; show: boolean }
+  /** Looks at the model from a face, an edge or a corner of the view cube: each of -1, 0 or 1. */
+  | { name: 'view'; x: number; y: number; z: number };
 
 /** Parent to frame. */
 export type ToFrame =
@@ -186,6 +188,11 @@ export type FromFrame =
       up: ModelUp;
       notes: boolean;
     }
+  /**
+   * Where the camera looks from, for the view cube: `theta` around the up axis from the front
+   * towards the right, `phi` down from straight above, in radians.
+   */
+  | { v: 1; type: 'camera'; doc: number; theta: number; phi: number }
   | { v: 1; type: 'limit'; doc: number; what: LimitWhat; value: number; cap: number }
   | { v: 1; type: 'shortcut'; key: 'find' | 'escape' };
 
@@ -296,6 +303,13 @@ function command(x: unknown): Command | null {
     case 'notes': {
       const show = bool(m.show);
       return show === null ? null : { name: 'notes', show };
+    }
+    case 'view': {
+      const x = int(m.x, -1, 1);
+      const y = int(m.y, -1, 1);
+      const z = int(m.z, -1, 1);
+      if (x === null || y === null || z === null || (x === 0 && y === 0 && z === 0)) return null;
+      return { name: 'view', x, y, z };
     }
     default:
       return null;
@@ -505,6 +519,14 @@ export function parseFromFrame(data: unknown): FromFrame | null {
       if (d === null || wireframe === null || grid === null || axes === null) return null;
       if (background === null || up === null || notes === null) return null;
       return { v: 1, type: 'modelView', doc: d, wireframe, grid, axes, background, up, notes };
+    }
+    case 'camera': {
+      const d = doc(m);
+      const theta = num(m.theta, -Math.PI, Math.PI);
+      const phi = num(m.phi, 0, Math.PI);
+      return d === null || theta === null || phi === null
+        ? null
+        : { v: 1, type: 'camera', doc: d, theta, phi };
     }
     case 'limit': {
       const d = doc(m);

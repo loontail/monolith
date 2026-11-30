@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
-  import { setFloating } from '../around';
+  import { layerPlace, setFloating } from '../around';
   import { otherPress } from '../other-press';
   import type { MenuContentProps } from '../types';
   import { menuPanel } from './look';
@@ -35,6 +35,7 @@
         : undefined,
   );
   const find = typeahead();
+  const drawnIn = layerPlace();
   setFloating();
 
   let panel = $state<HTMLElement | null>(null);
@@ -109,7 +110,7 @@
   }
 </script>
 
-<DropdownMenu.Portal>
+<DropdownMenu.Portal to={drawnIn()}>
   <DropdownMenu.Content
     bind:ref={panel}
     {side}

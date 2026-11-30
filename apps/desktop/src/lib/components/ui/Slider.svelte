@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A number between two others, where the result is seen while it moves (previews only). The
-  // browser's own control: arrows, Page Up and Down, Home and End.
+  // A number between two others, where the result is seen while it moves (previews, a player's
+  // volume). The browser's own control: arrows, Page Up and Down, Home and End. An upright one has
+  // its least at the foot.
   import { mergeProps } from 'bits-ui';
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
@@ -15,6 +16,7 @@
     label,
     format,
     onchange,
+    vertical = false,
     class: className,
     ...rest
   }: SliderProps = $props();
@@ -40,11 +42,12 @@
   {...mergeProps(rest, { oninput: set })}
   type="range"
   aria-label={label}
+  aria-orientation={vertical ? 'vertical' : undefined}
   {min}
   {max}
   {step}
   {value}
-  class={cn('slider h-6 w-32 min-w-0', className)}
+  class={cn('slider', vertical ? 'upright h-24 w-6 min-h-0' : 'h-6 w-32 min-w-0', className)}
   style:--part={part}
 />
 
@@ -87,6 +90,24 @@
   }
   .slider:disabled {
     opacity: 0.45;
+  }
+  .slider.upright {
+    writing-mode: vertical-lr;
+    direction: rtl;
+  }
+  .slider.upright::-webkit-slider-runnable-track {
+    width: 4px;
+    height: auto;
+    background: linear-gradient(to top, var(--filled) var(--end), var(--empty) var(--end));
+  }
+  .slider.upright::-webkit-slider-thumb {
+    margin-top: 0;
+    margin-left: -5px;
+  }
+  .slider.upright::-moz-range-track {
+    width: 4px;
+    height: auto;
+    background: linear-gradient(to top, var(--filled) var(--end), var(--empty) var(--end));
   }
   @media (forced-colors: active) {
     .slider {
