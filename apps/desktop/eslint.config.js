@@ -4,6 +4,7 @@ import { defineConfig } from 'eslint/config';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
+import cssParser from './eslint-rules/css.js';
 import { NO_INVOKE, PRIMITIVES_ONLY } from './eslint-rules/primitives.js';
 import uiRules from './eslint-rules/ui.js';
 import svelteConfig from './svelte.config.js';
@@ -63,6 +64,25 @@ export default defineConfig(
     rules: { 'monolith/ui-tokens': 'error' },
   },
   {
+    // Every colour lives in the palette: components, scripts and stylesheets, the viewer pages too,
+    // name tokens. Free: the palette itself (tokens.css, its copy for JavaScript, and the palette of
+    // identities, which the core keeps as well), the generated bindings, the dev mocks, the gallery
+    // and its fixtures, and tests. The system colours of forced colours are no colours of ours.
+    files: ['src/**/*.{svelte,ts,css}', 'src-viewers/**/*.{ts,css}'],
+    ignores: [
+      'src/styles/tokens.css',
+      'src/lib/palette.ts',
+      'src/lib/identity.ts',
+      'src/lib/ipc/bindings.ts',
+      'src/lib/dev/**',
+      'src/lib/components/ui/fixtures/**',
+      'src/lib/testing.ts',
+      '**/*.test.ts',
+    ],
+    plugins: { monolith: uiRules },
+    rules: { 'monolith/ui-colours': 'error' },
+  },
+  {
     // Primitives only, without exceptions: only the primitives themselves and the gallery of them
     // are free.
     files: ['src/**/*.svelte'],
@@ -74,5 +94,10 @@ export default defineConfig(
     // Tests feed hostile links on purpose.
     files: ['**/*.test.ts'],
     rules: { 'no-script-url': 'off' },
+  },
+  {
+    // Stylesheets reach `monolith/ui-colours` as text (eslint-rules/css.js).
+    files: ['**/*.css'],
+    languageOptions: { parser: cssParser },
   },
 );
