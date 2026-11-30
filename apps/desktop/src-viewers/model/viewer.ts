@@ -27,15 +27,12 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Command, ModelBackground, ModelUp, Theme } from '../../src/lib/viewers/protocol';
 import type { Loaded } from './load';
+import type { GroundTones, PlainTone, SceneTones } from './tones';
 import { Orbit, anglesToward, between, type Pose } from './orbit';
 import { Pacer, pixelRatio } from './pacer';
 import type { ModelViewState } from './wire';
 
 const FOV = 40;
-const COLORS: Readonly<Record<'light' | 'dark', { back: number; grid: number; main: number }>> = {
-  dark: { back: 0x1a1c1f, grid: 0x34373b, main: 0x494d53 },
-  light: { back: 0xf5f7f9, grid: 0xd2d6dc, main: 0xb5bbc2 },
-};
 /** A view that has not moved for this long rests. */
 const STILL_MS = 400;
 /** How long the camera flies to a view. */
@@ -66,6 +63,7 @@ export interface ViewerEvents {
 export class Viewer {
   readonly renderer: WebGLRenderer;
   readonly #events: ViewerEvents;
+  readonly #tones: SceneTones;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FOV, 1, 0.01, 100);
   readonly #orbit = new Orbit();
@@ -99,14 +97,15 @@ export class Viewer {
   /** The camera on its way to a view. */
   #flight: { from: Pose; to: Pose; at: number } | null = null;
 
-  constructor(canvas: OffscreenCanvas, events: ViewerEvents) {
+  constructor(canvas: OffscreenCanvas, events: ViewerEvents, tones: SceneTones) {
     this.#events = events;
+    this.#tones = tones;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NeutralToneMapping;
     this.#environment();
     // The environment lights only the physical materials; OBJ and FBX bring Phong and Lambert.
-    this.#scene.add(new AmbientLight(0xffffff, 0.4));
-    const key = new DirectionalLight(0xffffff, 1.6);
+    this.#scene.add(new AmbientLight(tones.lamp, 0.4));
+    const key = new DirectionalLight(tones.lamp, 1.6);
     key.position.set(0.6, 1, 1.2);
     this.#camera.add(key);
     this.#scene.add(this.#camera, this.#stage);
@@ -255,11 +254,15 @@ export class Viewer {
     room.dispose();
   }
 
+  /** Keeps the materials Wireframe turns, and paints those of ours the model gave no colour. */
   #collect(root: Object3D): void {
     root.traverse((o) => {
       const m = (o as Mesh).material as Material | Material[] | undefined;
       for (const one of Array.isArray(m) ? m : m ? [m] : []) {
         if ('wireframe' in one) this.#materials.add(one as Material & { wireframe?: boolean });
+        const plain = one.userData.plain as PlainTone | undefined;
+        if (plain !== undefined && 'color' in one && one.color instanceof Color)
+          one.color.set(plain === 'mesh' ? this.#tones.mesh : this.#tones.meshLine);
       }
     });
   }
@@ -280,9 +283,9 @@ export class Viewer {
     this.#helpers();
   }
 
-  #colors(): { back: number; grid: number; main: number } {
+  #colors(): GroundTones {
     const b: ModelBackground = this.#state.background;
-    return COLORS[b === 'theme' ? this.#theme : b];
+    return this.#tones[b === 'theme' ? this.#theme : b];
   }
 
   #helpers(): void {
@@ -308,7 +311,8 @@ export class Viewer {
       const length = 0.6 / scale;
       this.#axes = new AxesHelper(length);
       // One colour per axis, not the helper's fades.
-      this.#axes.setColors(new Color(0xff4d4f), new Color(0x52c41a), new Color(0x4096ff));
+      const [x, y, z] = this.#tones.axes;
+      this.#axes.setColors(new Color(x), new Color(y), new Color(z));
       const origin = new Vector3();
       const far = this.#box.distanceToPoint(origin) * scale > 1;
       if (far) this.#box.getCenter(origin);

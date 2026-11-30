@@ -74,12 +74,16 @@ function fail(e: unknown): void {
 
 async function open(m: Extract<ToWorker, { type: 'open' }>): Promise<void> {
   try {
-    viewer = new Viewer(m.canvas, {
-      shown: () => post({ type: 'shown' }),
-      failed: (why) => fail(new ModelError(why, why)),
-      view: (view) => post({ type: 'view', view }),
-      camera: (theta, phi) => post({ type: 'camera', theta, phi }),
-    });
+    viewer = new Viewer(
+      m.canvas,
+      {
+        shown: () => post({ type: 'shown' }),
+        failed: (why) => fail(new ModelError(why, why)),
+        view: (view) => post({ type: 'view', view }),
+        camera: (theta, phi) => post({ type: 'camera', theta, phi }),
+      },
+      m.tones,
+    );
     viewer.theme(m.theme);
     viewer.resize(m.width, m.height, m.dpr);
   } catch {

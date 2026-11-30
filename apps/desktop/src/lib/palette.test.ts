@@ -128,48 +128,34 @@ describe('the copy of the tokens', () => {
   });
 });
 
-// The PDF and model pages have their own origin (src-viewers/): they hold copies.
+// The PDF, HTML and model pages have their own origin (src-viewers/): they load the same tokens.
 describe('the viewer pages', () => {
   const page = (path: string) => readFileSync(new URL(`../../src-viewers/${path}`, import.meta.url), 'utf8');
-  const COPIES: Readonly<Record<string, string>> = {
-    bg: 'ground',
-    panel: 'card',
-    side: 'side',
-    line: 'line',
-    text: 'fg-muted',
-    accent: 'fg',
-    strong: 'fg',
-    thumb: 'thumb',
-    'thumb-hover': 'thumb-hover',
-  };
+  const defined = new Set([...css.matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string));
 
-  // The PDF page's pages list stands on the side colour, as every viewer's left list.
   it.each([
-    ['pdf/viewer.css', 8],
-    ['model/style.css', 7],
-  ] as const)('%s has the app’s colours', (path, count) => {
-    const sheet = page(path).replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const [theme, selector] of [
-      ['dark', ':root'],
-      ['light', ":root[data-theme='light']"],
-    ] as const) {
-      const copies = block(selector, sheet);
-      expect(Object.keys(copies)).toHaveLength(count);
-      for (const [name, value] of Object.entries(copies))
-        expect(value, `--${name} (${theme})`).toBe(THEMES[theme][COPIES[name] as string]);
-    }
+    ['pdf/main.ts', 'pdf/viewer.css'],
+    ['model/main.ts', 'model/style.css'],
+    ['html/style.css', 'html/style.css'],
+  ] as const)('%s loads the app’s tokens, and %s paints in them alone', (entry, sheet) => {
+    expect(page(entry)).toMatch(/(?:import |@import )'\.\.\/\.\.\/src\/styles\/tokens\.css';/);
+    const rules = page(sheet).replace(/\/\*[\s\S]*?\*\//g, '');
+    // No colour of its own: every one is a token's.
+    expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|color-mix\(/i);
+    expect(rules).not.toMatch(/(?<![\w-])--[a-z][a-z0-9-]*\s*:/);
+    for (const [, name] of rules.matchAll(/var\(--([a-z0-9-]+)\)/g))
+      expect(defined.has(name as string), `--${name as string} (${sheet})`).toBe(true);
   });
 
-  it('paint a model’s ground and grid in them', () => {
-    const source = page('model/viewer.ts');
-    for (const theme of themes) {
-      const [, ...values] =
-        new RegExp(String.raw`${theme}: \{ back: 0x(\w+), grid: 0x(\w+), main: 0x(\w+) \}`).exec(source) ??
-        [];
-      expect(values.map((v) => `#${v}`)).toEqual(
-        ['ground', 'line', 'line-strong'].map((name) => THEMES[theme][name]),
-      );
-    }
+  it('paint a model’s scene in them: tones.ts reads tokens there are, the scene has no number of a colour', () => {
+    const tones = page('model/tones.ts');
+    const read = [...tones.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1] as string);
+    for (const name of ['ground', 'line', 'line-strong', 'axis-x', 'axis-y', 'axis-z', 'mesh', 'mesh-line'])
+      expect(read).toContain(name);
+    for (const name of read.filter((n) => n !== 'dark' && n !== 'light' && n !== 'span'))
+      expect(defined.has(name), `--${name}`).toBe(true);
+    for (const path of ['model/viewer.ts', 'model/formats/mesh.ts'])
+      expect(page(path), path).not.toMatch(/0x[0-9a-f]{6}\b/i);
   });
 });
 

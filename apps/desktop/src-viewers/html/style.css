@@ -1,4 +1,7 @@
-/* The static HTML view's own page: the document shows in a nested frame that fills it. */
+/* The static HTML view's own page: the document shows in a nested frame that fills it, on the
+   app's paper (src/styles/tokens.css). */
+
+@import '../../src/styles/tokens.css';
 
 html,
 body,
@@ -7,7 +10,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #fff;
+  background: var(--paper);
 }
 
 #stage iframe {
@@ -15,5 +18,5 @@ body,
   width: 100%;
   height: 100%;
   border: 0;
-  background: #fff;
+  background: var(--paper);
 }

@@ -280,6 +280,17 @@
   --on-window-close: #ffffff;
   --window-close-pressed: color-mix(in srgb, var(--window-close) 90%, transparent);
   --on-window-close-pressed: color-mix(in srgb, var(--on-window-close) 70%, transparent);
+  /* The 3D viewer (src-viewers/model/tones.ts): its ground, grid and lines are the surfaces' and
+     lines'; a mesh without colours of its own, its edges and points, the axes X, Y and Z, and the
+     light that falls on it. */
+  --mesh: #aeb4bd;
+  --mesh-line: #8fb4e8;
+  --axis-x: #ff4d4f;
+  --axis-y: #52c41a;
+  --axis-z: #4096ff;
+  --model-light: #ffffff;
+  /* A PDF page over the viewer's ground. */
+  --depth-page: 0 1px 4px rgb(0 0 0 / 35%);
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
 }

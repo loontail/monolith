@@ -8,6 +8,7 @@
 // The names of textures and files that were not used show here, as text; the parent gets
 // their number only.
 
+import '../../src/styles/tokens.css';
 import '../../src/styles/scrollbars.css';
 import './style.css';
 import {
@@ -22,6 +23,7 @@ import {
   type ToFrame,
 } from '../shared/frame';
 import { openLimitMs } from './limits';
+import { sceneTones } from './tones';
 import type { FromWorker, ModelViewState, Note, NoteKind, ToWorker } from './wire';
 
 const stage = document.getElementById('stage') as HTMLElement;
@@ -109,6 +111,7 @@ function open(m: Extract<ToFrame, { type: 'open' }>): void {
     canvas: offscreen,
     ...box(),
     theme,
+    tones: sceneTones(),
     name: m.name,
     size: m.size,
     data: m.data,

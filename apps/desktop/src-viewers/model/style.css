@@ -1,39 +1,17 @@
-/* The 3D model page. Colours follow the app's themes, Black and Fog (src/styles/tokens.css:
-   ground, card, line, muted text, text, thumb; palette.test.ts); the canvas paints its own
-   background (viewer.ts uses the same two). */
-
-:root {
-  --bg: #1a1c1f;
-  --panel: #212428;
-  --line: #34373b;
-  --text: #b7bdc4;
-  --strong: #f2f4f6;
-  --thumb: rgb(255 255 255 / 18%);
-  --thumb-hover: rgb(255 255 255 / 30%);
-  color-scheme: dark;
-}
-
-:root[data-theme='light'] {
-  --bg: #f5f7f9;
-  --panel: #ffffff;
-  --line: #d2d6dc;
-  --text: #3b424a;
-  --strong: #15191e;
-  --thumb: rgb(0 0 0 / 20%);
-  --thumb-hover: rgb(0 0 0 / 34%);
-  color-scheme: light;
-}
+/* The 3D model page. Its colours are the app's tokens, Black and Fog (main.ts loads
+   src/styles/tokens.css; the page's root carries `data-theme`); the canvas paints its own ground,
+   grid and axes in them too (tones.ts reads them for the worker). */
 
 html,
 body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--ground);
   font:
     12px/1.4 system-ui,
     sans-serif;
-  color: var(--text);
+  color: var(--fg-muted);
 }
 
 #stage,
@@ -55,7 +33,7 @@ body {
   overflow: auto;
   box-sizing: border-box;
   padding: 6px 12px;
-  background: var(--panel);
+  background: var(--card);
   border-top: 1px solid var(--line);
   border-right: 1px solid var(--line);
   user-select: text;
@@ -82,6 +60,6 @@ body {
 }
 
 #notes .name {
-  color: var(--strong);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }

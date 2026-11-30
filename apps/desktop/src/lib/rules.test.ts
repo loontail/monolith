@@ -331,12 +331,18 @@ describe('what the styles define', () => {
   const style = (name: string) => readFileSync(join(src, 'styles', name), 'utf8');
 
   it('is used: a rule nobody draws is a rule nobody sees broken', () => {
-    const text = sources.map((f) => f.text).join('\n');
+    // The viewer pages (src-viewers/) load the same tokens.
+    const pages = walk(viewers, /\.(ts|css)$/).filter((f) => !f.path.endsWith('.test.ts'));
+    const text = [...sources, ...pages].map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
     // The lanes, their soft grounds, blame's steps and the terminal's sixteen are built from a number.
-    // `bg-(--field)` is a use too, and so is a token JavaScript reads by its name from lib/palette.ts
-    // (the terminal's selection).
-    const read = new Set(Object.keys(TOKENS.dark));
+    // `bg-(--field)` is a use too, and so is a token JavaScript reads by its name: from lib/palette.ts
+    // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
+    const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
+    const read = new Set([
+      ...Object.keys(TOKENS.dark),
+      ...[...tones.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1] as string),
+    ]);
     expect(
       [...new Set(tokens)].filter(
         (n) =>

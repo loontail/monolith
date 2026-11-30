@@ -1,43 +1,19 @@
 /* The PDF viewer page. A file, not an inline <style>: the page's CSP allows inline
-   styles, but nothing here needs them. Colours follow the app's themes, Black and Fog
-   (src/styles/tokens.css: ground, card, side, line, muted text, text, thumb; palette.test.ts).
+   styles, but nothing here needs them. Its colours are the app's tokens, Black and Fog
+   (main.ts loads src/styles/tokens.css; the page's root carries `data-theme`).
    The pages list is a left column of 220 px on the side colour, as every viewer's left list;
    the pages end with room for the host's floating bar. */
-
-:root {
-  --bg: #1a1c1f;
-  --panel: #212428;
-  --side: #111316;
-  --line: #34373b;
-  --text: #b7bdc4;
-  --accent: #f2f4f6;
-  --thumb: rgb(255 255 255 / 18%);
-  --thumb-hover: rgb(255 255 255 / 30%);
-  color-scheme: dark;
-}
-
-:root[data-theme='light'] {
-  --bg: #f5f7f9;
-  --panel: #ffffff;
-  --side: #e8ebef;
-  --line: #d2d6dc;
-  --text: #3b424a;
-  --accent: #15191e;
-  --thumb: rgb(0 0 0 / 20%);
-  --thumb-hover: rgb(0 0 0 / 34%);
-  color-scheme: light;
-}
 
 html,
 body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--ground);
   font:
     12px/1.4 system-ui,
     sans-serif;
-  color: var(--text);
+  color: var(--fg-muted);
 }
 
 #viewerContainer {
@@ -80,7 +56,7 @@ body.with-thumbs #viewerContainer {
   padding: 6px 0;
   border: 0;
   background: none;
-  color: var(--text);
+  color: var(--fg-muted);
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
@@ -89,24 +65,24 @@ body.with-thumbs #viewerContainer {
 .thumb canvas {
   width: 150px;
   min-height: 60px;
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 0 0 1px var(--line);
 }
 
 .thumb:hover canvas {
-  box-shadow: 0 0 0 1px var(--text);
+  box-shadow: 0 0 0 1px var(--fg-muted);
 }
 
 .thumb.current canvas {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--fg);
 }
 
 .thumb.current span {
-  color: var(--accent);
+  color: var(--fg);
 }
 
 .pdfViewer .page {
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  box-shadow: var(--depth-page);
 }
 
 .pdfViewer.removePageBorders .page {
