@@ -4095,6 +4095,8 @@ export type GitHost_Deserialize = {
 	 *  token, the account's e-mail the token is shown with (the host tells none).
 	 */
 	accountEmail?: string | null,
+	/**  The address of the account's picture the host gave at the last look, on the host. */
+	avatar?: string | null,
 	ssh?: SshAuth_Deserialize | null,
 	api: ApiAccess,
 	state: HostState,
@@ -4125,6 +4127,8 @@ export type GitHost_Serialize = {
 	 *  token, the account's e-mail the token is shown with (the host tells none).
 	 */
 	accountEmail: string | null,
+	/**  The address of the account's picture the host gave at the last look, on the host. */
+	avatar: string | null,
 	ssh: SshAuth_Serialize | null,
 	api: ApiAccess,
 	state: HostState,

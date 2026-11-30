@@ -159,6 +159,9 @@ pub struct GitHost {
     /// token, the account's e-mail the token is shown with (the host tells none).
     #[serde(default)]
     pub account_email: Option<String>,
+    /// The address of the account's picture the host gave at the last look, on the host.
+    #[serde(default)]
+    pub avatar: Option<String>,
     pub ssh: Option<SshAuth>,
     pub api: ApiAccess,
     pub state: HostState,
@@ -235,6 +238,9 @@ pub struct HostUser {
     pub api: ApiAccess,
     /// What the server calls itself (`Forgejo`), when it is not its kind's word.
     pub flavour: Option<String>,
+    /// The address of the account's picture, when the host gave one of its own.
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 /// A name a host answered, as it may be shown: no control or bidi characters, 100 at most.
@@ -740,6 +746,7 @@ mod tests {
             credential_user: None,
             commit_email: None,
             account_email: None,
+            avatar: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,

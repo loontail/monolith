@@ -214,6 +214,7 @@ mod tests {
             credential_user: None,
             commit_email: None,
             account_email: None,
+            avatar: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,

@@ -46,6 +46,7 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   credentialUser: 'sreed',
   commitEmail: null,
   accountEmail: null,
+  avatar: null,
   ssh: null,
   api: 'full',
   state: 'connected',

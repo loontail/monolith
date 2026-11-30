@@ -49,6 +49,7 @@ impl GitHostView {
                     email: Some(email.clone()),
                     api: host.api,
                     flavour: None,
+                    avatar: None,
                 };
                 monolith_hosts::gitea_no_reply(&found, &host.address)
             });

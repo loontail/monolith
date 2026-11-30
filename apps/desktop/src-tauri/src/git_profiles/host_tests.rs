@@ -235,6 +235,7 @@ fn host_row(profile: &GitProfileId, kind: HostKind, address: &str, method: SignI
         credential_user: Some("sam".into()),
         commit_email: None,
         account_email: None,
+        avatar: None,
         ssh: None,
         api: ApiAccess::Full,
         state: HostState::Connected,
