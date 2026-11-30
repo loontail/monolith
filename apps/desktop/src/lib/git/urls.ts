@@ -32,6 +32,28 @@ export function pageOnHost(url: string, remote: Pick<RemoteView, 'host'>): boole
   );
 }
 
+/** A branch's name in a path: each part encoded, the slashes kept. */
+const pathOf = (branch: string) => branch.split('/').map(encodeURIComponent).join('/');
+
+/**
+ * The host's page that starts a pull (merge) request from a branch it has; null where the host's
+ * page for that is not known.
+ */
+export function newPullUrl(remote: RemoteView, branch: string): string | null {
+  if (!remote.web) return null;
+  const name = encodeURIComponent(branch);
+  switch (remote.kind) {
+    case 'github':
+      return `${remote.web}/compare/${pathOf(branch)}?expand=1`;
+    case 'gitlab':
+      return `${remote.web}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${name}`;
+    case 'bitbucket':
+      return `${remote.web}/pull-requests/new?source=${name}`;
+    default:
+      return null;
+  }
+}
+
 /** The page of a commit; null where the host has none that is known. */
 export function commitUrl(remote: RemoteView, id: string): string | null {
   const part = remote.kind ? COMMIT[remote.kind] : undefined;

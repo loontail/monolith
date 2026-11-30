@@ -16,6 +16,7 @@
   import { app } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
+  import RefsCreate from './RefsCreate.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
@@ -243,13 +244,16 @@
   data-measure="git-refs"
   data-git-refs
 >
-  <SearchField
-    bind:ref={field}
-    bind:value={filter}
-    placeholder={t('git.ref.filter')}
-    class="shrink-0"
-    onkeydown={onfilterkey}
-  />
+  <div class="flex shrink-0 gap-2">
+    <SearchField
+      bind:ref={field}
+      bind:value={filter}
+      placeholder={t('git.ref.filter')}
+      class="min-w-0 flex-1"
+      onkeydown={onfilterkey}
+    />
+    <RefsCreate {projectId} {repo} />
+  </div>
   {#if repo.refs === null}
     <div class="pt-3">
       {#if repo.refsError}

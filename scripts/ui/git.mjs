@@ -771,6 +771,13 @@ export const scenes = {
     await tool(page, 'branch').click();
     await pause(page, 400);
   }),
+  // The one "+" beside the refs' filter: everything that can be made here.
+  'git-refs-create': tab('', async (page) => {
+    await ready(page);
+    await page.locator('[data-git-refs-create]').click();
+    await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
+    await pause(page, 300);
+  }),
   'git-branch-here': tab('', async (page) => {
     await row(page, 3).click();
     await page.getByRole('button', { name: 'Branch here' }).click();
