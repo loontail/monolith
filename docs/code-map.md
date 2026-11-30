@@ -135,6 +135,8 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - What runs and how it ended: `ui/git/strip.ts` (`stripOf`; `RepoState.strip`, and `card` with `done` for `DONE_MS`), words `runText`/`doneText` (`ui/git/words.ts`), drawn by `OpStatus.svelte`: the Git tab's `StatusCard` in the graph's corner, the panel's `Notice`.
 - The commit column (`CommitColumn.svelte`): `CommitDetails` (the names at it as the graph's pills, Co-author(s), trailers left out of the body by `ui/git/trailers.ts`), `CommitsSummary` (`branchOf`, `filesOf`, `runOf` in `ui/git/picks.ts`; one run of a line is read whole by `git_range_view` and diffed as `DiffSource::Range`), their files `CommitFiles` as `FileList` or `ChangeTree` (`treeLines`, `ui/git/fileTree.ts`), List or Tree kept as `tree` in `GitStorage` (`setFilesTree`).
 - A local branch's menu (`RefMenu.svelte`, also the refs column's): pull and push of one that is not checked out (`branchPull`, `branchPush` in `app/git/net.rs`), what it follows (`branchUpstream`, picked in `dialogs/UpstreamDialog.svelte`).
+- Solo and Hide of branches: `RepoState.focus`, what goes faint in `ui/git/solo.ts` (`dimmedOf`), the strip `GraphFocus.svelte` over the graph, the items in `RefMenu.svelte`.
+- The refs column's "+" (`RefsCreate.svelte`): a new pull request's page on the host from `newPullUrl` (`ui/git/urls.ts`).
 
 ## Browser
 
