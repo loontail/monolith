@@ -642,6 +642,21 @@ export const scenes = {
     );
     same('the toolbar', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
   }),
+  // The window is dragged by its head and stays where it was left.
+  'git-find-moved': tab('', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+KeyF');
+    const head = page.locator('[data-find-window] [data-find-grip]').first();
+    const box = await head.boundingBox();
+    await page.mouse.move(box.x + 120, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 520, box.y + 160, { steps: 8 });
+    await page.mouse.up();
+    await pause(page, 500);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.git.v1') ?? 'null')?.findAt);
+    same('kept', kept?.x > 300 && kept?.y > 100, true);
+  }),
   // A word in the messages: the commits that have it, the word marked under it.
   'git-find-text': tab('', async (page) => {
     await settled(page);

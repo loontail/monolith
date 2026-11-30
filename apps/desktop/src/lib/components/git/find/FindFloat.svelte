@@ -2,13 +2,16 @@
   // Where Find floats over the Git tab's body: over the refs at first, where it may stand while
   // the graph and the commit are seen whole; dragged by its head anywhere in the body, and kept
   // there. Open it is the window; folded while something filters, its chip in the same place.
+  // While the tab shows, Find reads the commits it keeps from where the branches' focus says,
+  // whether the graph or a file stands in the middle.
   import { setFindAt } from '$lib/git';
+  import { scopeOf } from '$lib/git/solo';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import FindChip from './FindChip.svelte';
   import FindWindow from './FindWindow.svelte';
 
-  let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
+  let { projectId, repo, visible }: { projectId: string; repo: RepoState; visible: boolean } = $props();
 
   /** Its own place, px from the body's corner. */
   const HOME = { x: 8, y: 8 };
@@ -20,6 +23,12 @@
   let moving = $state.raw<{ x: number; y: number } | null>(null);
   let at = $derived(moving ?? gitUi.findAt ?? HOME);
   let find = $derived(repo.find);
+
+  $effect(() => {
+    const refs = repo.refs;
+    if (!visible || !refs) return;
+    find.follow(scopeOf(repo.focus, refs.tips, refs.locals, repo.graph.head));
+  });
 
   /** Within the body, its head at least partly. */
   function within(x: number, y: number): { x: number; y: number } {

@@ -185,7 +185,7 @@
         />
       </div>
       <CommitColumn {projectId} {repo} />
-      <FindFloat {projectId} {repo} />
+      <FindFloat {projectId} {repo} {visible} />
     </div>
     {#if request}
       {@const asked = request}

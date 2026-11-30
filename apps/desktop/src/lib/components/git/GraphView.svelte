@@ -28,7 +28,7 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dimmedOf, faintOf, scopeOf, tipsOf } from '$lib/git/solo';
+  import { dimmedOf, faintOf, tipsOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
@@ -163,12 +163,6 @@
       graph.head,
     );
     return { names: focused?.names ?? [], work: true, ...faint };
-  });
-  // Find reads the commits it keeps from where the branches' focus says, while the graph shows.
-  $effect(() => {
-    const refs = repo.refs;
-    if (!visible || !refs) return;
-    find.follow(scopeOf(repo.focus, refs.tips, refs.locals, graph.head));
   });
   /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
   async function stepFind(by: 1 | -1) {
