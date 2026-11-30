@@ -16,6 +16,7 @@ export type Api = Pick<
   | 'projectsList'
   | 'projectAdd'
   | 'projectCreate'
+  | 'projectPlace'
   | 'projectRename'
   | 'projectReveal'
   | 'projectSettingsGet'
@@ -68,6 +69,7 @@ export type {
   ProjectItem,
   ProjectLook_Serialize as ProjectLookStored,
   ProjectMeta_Serialize as ProjectMeta,
+  ProjectPlace_Serialize as ProjectPlace,
   ProjectSettings_Serialize as ProjectSettings,
   ProjectWorktree_Serialize as ProjectWorktree,
   ProjectWorktreeChange_Deserialize as ProjectWorktreeChange,

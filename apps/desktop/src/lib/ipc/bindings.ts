@@ -39,11 +39,12 @@ export const commands = {
 	 */
 	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
 	/**
-	 *  Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… in the
-	 *  project switcher). The parent is checked as `project_add` checks a folder; the name is one folder
-	 *  name (`new_folder_name`); an existing folder of that name is refused, never taken.
+	 *  Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… and Clone a
+	 *  repository… in the project switcher). The parent is checked as `project_add` checks a folder;
+	 *  the name is one folder name (`new_folder_name`). An existing folder of that name is refused, never
+	 *  taken; with `empty` (a clone) an empty one is added as it is.
 	 */
-	projectCreate: (parent: string, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_create", { parent, name }, options)),
+	projectCreate: (parent: string, name: string, empty: boolean, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_create", { parent, name, empty }, options)),
 	/**  Renames a project; the name is trimmed and checked. */
 	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
 	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */
@@ -86,6 +87,13 @@ export const commands = {
 	 *  way. The Remove dialog asks when it opens.
 	 */
 	projectRunning: (projectId: ProjectId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("project_running", { projectId }, options)),
+	/**
+	 *  What stands where `project_create` would put the folder `name` in `parent`: nothing, an empty
+	 *  folder, or something else, with a free name to offer. Clone asks it as soon as a repository is
+	 *  picked and whenever the place or the name changes, so it says so before Clone is pressed. Reads
+	 *  only.
+	 */
+	projectPlace: (parent: string, name: string, options?: InvokeOptions) => typedError<ProjectPlace_Serialize, IpcError>(__TAURI_INVOKE("project_place", { parent, name }, options)),
 	/**
 	 *  The card "New worktree" of a project: the patterns of `.worktreeinclude` with the file's
 	 *  version, and the command (reads only).
@@ -7684,6 +7692,27 @@ export type ProjectMeta_Serialize = {
 	/**  Its chats pinned to the top of its list, in their order. */
 	chats: SessionId[],
 };
+
+/**
+ *  What stands where a new project folder would go: nothing (it is made), an empty folder (a clone
+ *  goes into it), or something else of that name: a folder with anything in it, a file or a link
+ *  (`file`: not a folder), with the first free name to offer (`free`).
+ */
+export type ProjectPlace = ProjectPlace_Serialize | ProjectPlace_Deserialize;
+
+/**
+ *  What stands where a new project folder would go: nothing (it is made), an empty folder (a clone
+ *  goes into it), or something else of that name: a folder with anything in it, a file or a link
+ *  (`file`: not a folder), with the first free name to offer (`free`).
+ */
+export type ProjectPlace_Deserialize = { kind: "free" } | { kind: "empty" } | { kind: "taken"; file: boolean; free?: string | null };
+
+/**
+ *  What stands where a new project folder would go: nothing (it is made), an empty folder (a clone
+ *  goes into it), or something else of that name: a folder with anything in it, a file or a link
+ *  (`file`: not a folder), with the first free name to offer (`free`).
+ */
+export type ProjectPlace_Serialize = { kind: "free" } | { kind: "empty" } | { kind: "taken"; file: boolean; free: string | null };
 
 /**  A repository of a project with who commits in it. */
 export type ProjectRepo = ProjectRepo_Serialize | ProjectRepo_Deserialize;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IpcError, ProjectItem } from '$lib/ipc/client';
+import type { ProjectPlace, IpcError, ProjectItem } from '$lib/ipc/client';
 import { project } from '$lib/testing';
 import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
@@ -117,6 +117,7 @@ function projectFixture(initial: ProjectItem[] = []) {
     pickFolder: vi.fn<ProjectApi['pickFolder']>(async () => ok('C:\\src\\app')),
     projectAdd: vi.fn<ProjectApi['projectAdd']>(async () => ok(project('new', 'app'))),
     projectCreate: vi.fn<ProjectApi['projectCreate']>(async (_parent, name) => ok(project('made', name))),
+    projectPlace: vi.fn<ProjectApi['projectPlace']>(async () => ok<ProjectPlace>({ kind: 'free' })),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
     projectDiscard: vi.fn<ProjectApi['projectDiscard']>(async () => ok(null)),
@@ -186,14 +187,42 @@ describe('ProjectActions', () => {
 
   it('makes a new folder a project, and says why not in the dialog only', async () => {
     const { actions, api, list, notices, err } = projectFixture();
-    expect(await actions.create('C:\\src', 'atlas')).toEqual({ project: project('made', 'atlas') });
-    expect(api.projectCreate).toHaveBeenCalledWith('C:\\src', 'atlas');
+    expect(await actions.create('C:\\src', 'atlas')).toEqual({
+      project: project('made', 'atlas'),
+      known: false,
+    });
+    expect(api.projectCreate).toHaveBeenCalledWith('C:\\src', 'atlas', false);
     expect(list.reloadProjects).toHaveBeenCalledOnce();
     api.projectCreate.mockResolvedValueOnce(err({ kind: 'invalidValue', message: 'taken' }));
     expect(await actions.create('C:\\src', 'atlas')).toEqual({ error: 'taken' });
     expect(notices.items).toEqual([]);
     // Where it goes is picked in the system's folder picker.
     expect(await actions.pickPlace()).toBe('C:\\src\\app');
+  });
+
+  it('takes an empty folder for a clone, and knows one that was a project already', async () => {
+    const { actions, api } = projectFixture([project('made', 'launcher')]);
+    expect(await actions.create('C:\\src', 'launcher', true)).toEqual({
+      project: project('made', 'launcher'),
+      known: true,
+    });
+    expect(api.projectCreate).toHaveBeenLastCalledWith('C:\\src', 'launcher', true);
+  });
+
+  it('asks what stands where a folder would go, and says why that is not known', async () => {
+    const { actions, api, err, notices } = projectFixture();
+    expect(await actions.place('C:\\src', 'atlas')).toEqual({ kind: 'free' });
+    expect(api.projectPlace).toHaveBeenLastCalledWith('C:\\src', 'atlas');
+    api.projectPlace.mockResolvedValueOnce({
+      status: 'ok',
+      data: { kind: 'taken', file: false, free: 'atlas-2' },
+    });
+    expect(await actions.place('C:\\src', 'atlas')).toEqual({ kind: 'taken', file: false, free: 'atlas-2' });
+    api.projectPlace.mockResolvedValueOnce(
+      err({ kind: 'invalidValue', message: 'the folder does not exist' }),
+    );
+    expect(await actions.place('C:\\gone', 'atlas')).toEqual({ error: 'the folder does not exist' });
+    expect(notices.items).toEqual([]);
   });
 
   it('discards a project made for a clone, and says why not', async () => {
