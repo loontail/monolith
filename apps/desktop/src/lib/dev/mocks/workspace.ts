@@ -561,7 +561,7 @@ async function runArchiveMock(
         : !isDir && own.lastIndexOf('.') > 0
           ? own.slice(0, own.lastIndexOf('.'))
           : own;
-    const ext = { zip: 'zip', tarGz: 'tar.gz', tarZst: 'tar.zst' }[job.format];
+    const ext = { zip: 'zip', tarGz: 'tar.gz', sevenZ: '7z', tarZst: 'tar.zst' }[job.format];
     const inside = Object.keys(tree).filter(
       (p) => job.paths.some((s) => p === s || p.startsWith(`${s}/`)) && tree[p] !== null,
     );
@@ -587,6 +587,11 @@ async function runArchiveMock(
     const held = new Set(listing.entries.map((e) => e.path));
     const names = job.sources.map((s) => joinPath(job.into, s.slice(s.lastIndexOf('/') + 1)));
     const taken = names.filter((n) => held.has(n));
+    // The archive's file of a taken name, and the file that would take its place.
+    const compare = job.sources.flatMap((source, i) => {
+      const entry = listing.entries.find((e) => !e.isDir && e.path === names[i]);
+      return entry ? [{ entry: entry.index, path: source }] : [];
+    });
     if (job.clash === 'ask' && taken.length > 0)
       return {
         ok: true,
@@ -599,6 +604,7 @@ async function runArchiveMock(
             clashCount: taken.length,
             large: [],
             rewrite: listing.write === 'rewrite' ? 124_000_000 : null,
+            compare,
           },
         },
       };
@@ -626,7 +632,7 @@ async function runArchiveMock(
     );
   const wanted = spec.entries.length ? new Set(spec.entries) : null;
   const skipped: ArchiveDone['skipped'] = [];
-  const targets: { rel: string; path: string; size: number }[] = [];
+  const targets: { rel: string; path: string; size: number; index: number }[] = [];
   const large: string[] = [];
   for (const e of listing.entries) {
     if (wanted && !wanted.has(e.index)) continue;
@@ -637,8 +643,8 @@ async function runArchiveMock(
     else if (e.packed > 0 && e.size > 10 << 20 && e.size / e.packed > 200) {
       large.push(e.path);
       if (!spec.large) skipped.push({ path: e.path, why: 'large' });
-      else targets.push({ rel: '', path: e.path, size: e.size });
-    } else targets.push({ rel: '', path: e.path, size: e.size });
+      else targets.push({ rel: '', path: e.path, size: e.size, index: e.index });
+    } else targets.push({ rel: '', path: e.path, size: e.size, index: e.index });
   }
   for (const t of targets) {
     const rest =
@@ -658,6 +664,7 @@ async function runArchiveMock(
           clashCount: taken.length,
           large,
           rewrite: null,
+          compare: taken.map((t) => ({ entry: t.index, path: t.rel })),
         },
       },
     };

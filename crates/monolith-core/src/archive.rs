@@ -92,6 +92,20 @@ pub struct ArchivePlan {
     pub large: Vec<String>,
     /// Adding to a compressed archive writes all of it again: its size now. None otherwise.
     pub rewrite: Option<u64>,
+    /// The taken names where both sides are files (the first ones): what Compare opens.
+    pub compare: Vec<ClashPair>,
+}
+
+/// A taken name where an entry of the archive and a file on disk meet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ClashPair {
+    /// The entry's place in the archive's listing.
+    pub entry: u32,
+    /// The file: its path in the root the operation writes into (extracting) or takes files
+    /// from (adding).
+    pub path: String,
 }
 
 /// How much of an operation Undo can take back.
@@ -167,6 +181,7 @@ pub enum CreateFormat {
     Zip,
     TarGz,
     TarZst,
+    SevenZ,
 }
 
 impl CreateFormat {
@@ -175,6 +190,7 @@ impl CreateFormat {
             CreateFormat::Zip => "zip",
             CreateFormat::TarGz => "tar.gz",
             CreateFormat::TarZst => "tar.zst",
+            CreateFormat::SevenZ => "7z",
         }
     }
 }
@@ -209,6 +225,7 @@ mod tests {
         let p = ArchiveEvent::Progress { done: 1, total: 2, bytes: 3, total_bytes: 4, name: "a".into() };
         assert_eq!(serde_json::to_value(p).unwrap()["totalBytes"], serde_json::json!(4));
         assert_eq!(CreateFormat::TarZst.extension(), "tar.zst");
+        assert_eq!(serde_json::to_value(CreateFormat::SevenZ).unwrap(), serde_json::json!("sevenZ"));
     }
 
     #[test]

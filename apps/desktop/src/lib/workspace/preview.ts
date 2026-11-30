@@ -110,6 +110,7 @@ const ARCHIVES = new Set([
   'txz',
   'zst',
   'tzst',
+  '7z',
 ]);
 const DOCUMENTS = new Set([
   'docx',
@@ -219,7 +220,6 @@ const EXTERNAL = new Set([
   'heif',
   'jxr',
   'wdp',
-  '7z',
   'rar',
   'bz2',
   'cab',

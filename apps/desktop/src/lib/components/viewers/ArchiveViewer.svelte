@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Archives: the zip family, tar, tar.gz, tar.xz, tar.zst, and single gz, xz and zst files. On the
+  // Archives: the zip family, tar, tar.gz, tar.xz, tar.zst, 7z, and single gz, xz and zst files. On the
   // left the archive's tree as the Files panel draws it (rows of 28, the icons of each type, a
   // filter on top, the keys of the Files tree), each entry's marks at its end: a lock (a password),
   // a link's target, "!" for a path that leads out of the folder. On the right the picked entry in

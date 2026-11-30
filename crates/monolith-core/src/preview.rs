@@ -144,6 +144,7 @@ pub enum ArchiveFormat {
     TarGz,
     TarXz,
     TarZst,
+    SevenZ,
     /// One compressed file.
     Gz,
     Xz,
@@ -171,7 +172,8 @@ pub struct ArchiveListing {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ArchiveWrite {
-    /// A zip or a plain tar: entries are added and replaced cheaply.
+    /// A zip, a plain tar or a 7z: entries are added and replaced cheaply (a 7z's packed blocks
+    /// are copied as they are; only a solid block that loses a replaced entry is packed again).
     InPlace,
     /// A compressed tar: a change writes all of it again.
     Rewrite,

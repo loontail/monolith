@@ -964,14 +964,15 @@ export const commands = {
 	 */
 	archiveExtract: (spec: ExtractSpec, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_extract", { spec, events }, options)),
 	/**
-	 *  Adds files and folders of root `from` to the archive `path` (a zip or a tar; a compressed tar
-	 *  is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
+	 *  Adds files and folders of root `from` to the archive `path` (a zip, a tar or a 7z; a compressed
+	 *  tar is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
 	 *  holds brings the plan back (with the archive's size when it is written again whole).
 	 */
 	archiveAdd: (root: RootId, path: string, from: RootId, sources: string[], into: string, clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_add", { root, path, from, sources, into, clash, events }, options)),
 	/**
 	 *  Compresses files and folders of one folder into a new archive beside them (the next free
-	 *  name). Protected files, links and what `.gitignore` ignores stay out.
+	 *  name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
+	 *  protected files and links stay out.
 	 */
 	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
 	/**  Stops a running operation (the user's Stop); what it wrote is removed. */
@@ -1738,7 +1739,7 @@ done: number; total: number; bytes: number; totalBytes: number;
 /**  The file being written now, as shown. */
 name: string };
 
-export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | 
+export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | "sevenZ" | 
 /**  One compressed file. */
 "gz" | "xz" | "zst";
 
@@ -1786,6 +1787,8 @@ export type ArchivePlan_Deserialize = {
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite?: number | null,
+	/**  The taken names where both sides are files (the first ones): what Compare opens. */
+	compare: ClashPair[],
 };
 
 /**  What an operation would do, before anything is written: what the user is asked about. */
@@ -1801,6 +1804,8 @@ export type ArchivePlan_Serialize = {
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite: number | null,
+	/**  The taken names where both sides are files (the first ones): what Compare opens. */
+	compare: ClashPair[],
 };
 
 /**  What [`ArchiveDone`] answers, or the plan to ask about first. */
@@ -1814,7 +1819,10 @@ export type ArchiveRun_Serialize = { kind: "ask"; plan: ArchivePlan_Serialize } 
 
 /**  Whether an archive takes new entries. */
 export type ArchiveWrite = 
-/**  A zip or a plain tar: entries are added and replaced cheaply. */
+/**
+ *  A zip, a plain tar or a 7z: entries are added and replaced cheaply (a 7z's packed blocks
+ *  are copied as they are; only a solid block that loses a replaced entry is packed again).
+ */
 "inPlace" | 
 /**  A compressed tar: a change writes all of it again. */
 "rewrite" | 
@@ -2541,6 +2549,17 @@ export type Clash =
 /**  The taken names are left out. */
 "skip";
 
+/**  A taken name where an entry of the archive and a file on disk meet. */
+export type ClashPair = {
+	/**  The entry's place in the archive's listing. */
+	entry: number,
+	/**
+	 *  The file: its path in the root the operation writes into (extracting) or takes files
+	 *  from (adding).
+	 */
+	path: string,
+};
+
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
 export type CliInfo_Deserialize = {
@@ -2979,7 +2998,7 @@ export type ContinueWarning =
 "sameSignIn";
 
 /**  The formats a new archive can have. */
-export type CreateFormat = "zip" | "tarGz" | "tarZst";
+export type CreateFormat = "zip" | "tarGz" | "tarZst" | "sevenZ";
 
 export type DataColumn = {
 	name: string,

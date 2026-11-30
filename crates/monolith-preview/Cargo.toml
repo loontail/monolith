@@ -21,6 +21,7 @@ rusqlite = { workspace = true, features = ["hooks", "limits", "serialize"] }
 ruzstd.workspace = true
 saphyr-parser.workspace = true
 serde_json.workspace = true
+sevenz-rust2.workspace = true
 snap.workspace = true
 toml.workspace = true
 

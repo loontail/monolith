@@ -61,7 +61,15 @@ describe('the archive operation', () => {
       ok: true,
       run: {
         kind: 'ask',
-        plan: { files: 2, bytes: 20, clashes: ['out/a.rs'], clashCount: 1, large: [], rewrite: null },
+        plan: {
+          files: 2,
+          bytes: 20,
+          clashes: ['out/a.rs'],
+          clashCount: 1,
+          large: [],
+          rewrite: null,
+          compare: [{ entry: 1, path: 'out/a.rs' }],
+        },
       },
     };
     const { jobs } = fake([ask, { ok: true, run: { kind: 'done', done: done({ replaced: 1 }) } }]);
@@ -70,6 +78,8 @@ describe('the archive operation', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(ops.question?.plan.clashCount).toBe(1);
     expect(ops.question?.folder).toBe('out');
+    // Compare reads the archive's file and the one in the folder it writes into.
+    expect(ops.question?.sides).toEqual({ archive: { root, path: 'a.zip' }, disk: root });
     expect(ops.running).toBe(true);
     ops.answer({ clash: 'replace', large: false });
     const result = await running;
@@ -86,7 +96,15 @@ describe('the archive operation', () => {
       ok: true,
       run: {
         kind: 'ask',
-        plan: { files: 1, bytes: 0, clashes: [], clashCount: 0, large: ['data/zeros.bin'], rewrite: null },
+        plan: {
+          files: 1,
+          bytes: 0,
+          clashes: [],
+          clashCount: 0,
+          large: ['data/zeros.bin'],
+          rewrite: null,
+          compare: [],
+        },
       },
     };
     const { jobs } = fake([ask]);

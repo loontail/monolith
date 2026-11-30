@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Corpus, SECRET, corpus, write};
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
+    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, ClashPair, CreateFormat, SkipReason, UndoKind, entry_address,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::FsErrorCode;
@@ -31,6 +31,26 @@ fn zip(parts: &[(&str, &[u8])]) -> Vec<u8> {
         z.write_all(body).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// A 7z: folders as entries of their own, the files in one solid block.
+fn seven(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+    let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+    let (mut files, mut readers) = (Vec::new(), Vec::new());
+    for (name, body) in parts {
+        match name.strip_suffix('/') {
+            Some(dir) => {
+                w.push_archive_entry::<&[u8]>(ArchiveEntry::new_directory(dir), None).unwrap();
+            }
+            None => {
+                files.push(ArchiveEntry::new_file(name));
+                readers.push(SourceReader::new(*body));
+            }
+        }
+    }
+    w.push_archive_entries(files, readers).unwrap();
+    w.finish().unwrap().into_inner()
 }
 
 fn put(c: &Corpus, name: &str, bytes: &[u8]) {
@@ -131,6 +151,43 @@ fn everything_safe_is_extracted_and_the_rest_is_named() {
 }
 
 #[test]
+fn a_7z_is_extracted_by_the_same_rules() {
+    let c = corpus();
+    put(
+        &c,
+        "s.7z",
+        &seven(&[
+            ("src/", b""),
+            ("src/main.rs", b"fn main() {}\n"),
+            ("src/lib/x.rs", b"pub fn x() {}\n"),
+            ("README.md", b"# sample\n"),
+            ("../evil.txt", b"evil"),
+            ("home/.credentials.json", SECRET.as_bytes()),
+        ]),
+    );
+    let l = c.ws.preview_archive(&c.root.id, "s.7z").unwrap();
+    assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::InPlace));
+    let d = done(extract(&c, "s.7z", &[], "", "out", Clash::Ask));
+    assert_eq!(read(&c, "out/src/main.rs"), "fn main() {}\n");
+    assert_eq!(read(&c, "out/src/lib/x.rs"), "pub fn x() {}\n");
+    assert_eq!(read(&c, "out/README.md"), "# sample\n");
+    assert_eq!(d.files, 3);
+    assert!(!c.base.join("evil.txt").exists() && !c.proj.join("out/home").exists());
+    let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    assert_eq!(why, [("../evil.txt", SkipReason::UnsafePath), ("home/.credentials.json", SkipReason::Protected)]);
+    assert!(d.complete);
+    // One entry of the solid block, dragged out of its folder; its address opens in the previews.
+    let x = l.entries.iter().find(|e| e.path == "src/lib/x.rs").unwrap().index;
+    done(extract(&c, "s.7z", &[x], "src/lib", "one", Clash::Ask));
+    assert_eq!(read(&c, "one/x.rs"), "pub fn x() {}\n");
+    assert_eq!(c.ws.preview_archive_entry(&c.root.id, "s.7z", x).unwrap().1, b"pub fn x() {}\n");
+    // The credential file is not listed, and its place does not open it.
+    assert!(!l.entries.iter().any(|e| e.path.contains(".credentials")));
+    assert_eq!(c.ws.preview_archive_entry(&c.root.id, "s.7z", 5).err(), Some(FsErrorCode::Denied));
+    no_temps(&c);
+}
+
+#[test]
 fn a_dragged_folder_lands_under_its_own_name() {
     let c = corpus();
     put(&c, "s.zip", &sample());
@@ -158,6 +215,12 @@ fn a_taken_name_is_asked_about_then_replaced_and_undone() {
     write(&c.proj.join("out/README.md"), "mine\n");
     let Ok(ArchiveRun::Ask { plan }) = extract(&c, "s.zip", &[], "", "out", Clash::Ask) else { panic!() };
     assert_eq!((plan.clash_count, plan.clashes.as_slice(), plan.files), (1, &["out/README.md".to_string()][..], 3));
+    // Compare opens the entry and the file it would replace; a folder in a file's place is
+    // asked about, never compared.
+    assert_eq!(plan.compare, [ClashPair { entry: 3, path: "out/README.md".into() }]);
+    std::fs::create_dir_all(c.proj.join("f/README.md")).unwrap();
+    let Ok(ArchiveRun::Ask { plan: folder }) = extract(&c, "s.zip", &[3], "", "f", Clash::Ask) else { panic!() };
+    assert_eq!((folder.clashes.as_slice(), folder.compare.as_slice()), (&["f/README.md".to_string()][..], &[][..]));
     assert!(!c.proj.join("out/src").exists(), "nothing is written while it asks");
     // Skip.
     let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Skip));
@@ -262,6 +325,7 @@ fn files_are_added_to_a_zip_and_undone() {
     let before = std::fs::read(c.proj.join("a.zip")).unwrap();
     let Ok(ArchiveRun::Ask { plan }) = add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Ask) else { panic!() };
     assert_eq!((plan.clashes.as_slice(), plan.rewrite), (&["docs/ok.txt".to_string()][..], None));
+    assert_eq!(plan.compare, [ClashPair { entry: 1, path: "ok.txt".into() }]);
     let d = done(add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Replace));
     assert_eq!((d.files, d.replaced, d.undo), (2, 1, UndoKind::Full));
     assert_eq!(zip_names(&c, "a.zip"), ["docs/", "keep.txt", "docs/ok.txt", "docs/src/", "docs/src/main.rs"]);
@@ -278,6 +342,60 @@ fn files_are_added_to_a_zip_and_undone() {
     let d = done(add(&c, "a.zip", &["ok.txt"], "", Clash::KeepBoth));
     assert_eq!(d.renamed, 1);
     assert!(zip_names(&c, "a.zip").contains(&"ok (1).txt".to_string()));
+    no_temps(&c);
+}
+
+/// The entries of an archive in the project as the previews list them, with their bodies.
+fn listed(c: &Corpus, rel: &str) -> Vec<(String, Vec<u8>)> {
+    let l = c.ws.preview_archive(&c.root.id, rel).unwrap();
+    let mut out: Vec<(String, Vec<u8>)> = l
+        .entries
+        .iter()
+        .map(|e| {
+            let body =
+                if e.is_dir { Vec::new() } else { c.ws.preview_archive_entry(&c.root.id, rel, e.index).unwrap().1 };
+            (e.path.clone(), body)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn a_7z_is_made_added_to_and_undone() {
+    let c = corpus();
+    write(&c.proj.join("sub/b.txt"), "b\n");
+    write(&c.proj.join("sub/deep/c.txt"), "c\n");
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    let made = c.ws.archive_create(&c.root.id, &["sub".to_string()], CreateFormat::SevenZ, op, &stop, &|_| {}).unwrap();
+    assert_eq!(made.top, ["sub.7z"]);
+    let l = c.ws.preview_archive(&c.root.id, "sub.7z").unwrap();
+    assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::InPlace));
+    let names: Vec<String> = listed(&c, "sub.7z").into_iter().map(|(n, _)| n).collect();
+    assert!(names.contains(&"sub/b.txt".to_string()) && names.contains(&"sub/deep/c.txt".to_string()), "{names:?}");
+    assert!(!names.iter().any(|n| n.contains(".claude.json") || n.contains("oauth")), "{names:?}");
+    // A name it holds is asked about; Replace takes the file out of its solid block.
+    let before = std::fs::read(c.proj.join("sub.7z")).unwrap();
+    write(&c.proj.join("b.txt"), "new b\n");
+    let Ok(ArchiveRun::Ask { plan }) = add(&c, "sub.7z", &["b.txt", "ok.txt"], "sub", Clash::Ask) else { panic!() };
+    assert_eq!((plan.clashes.as_slice(), plan.rewrite), (&["sub/b.txt".to_string()][..], None));
+    let d = done(add(&c, "sub.7z", &["b.txt", "ok.txt"], "sub", Clash::Replace));
+    assert_eq!((d.files, d.replaced, d.undo), (2, 1, UndoKind::Full));
+    let got = listed(&c, "sub.7z");
+    let body = |name: &str| got.iter().find(|(n, _)| n == name).map(|(_, b)| String::from_utf8_lossy(b).into_owned());
+    assert_eq!(body("sub/b.txt").as_deref(), Some("new b\n"));
+    assert_eq!(body("sub/deep/c.txt").as_deref(), Some("c\n"));
+    assert_eq!(body("sub/ok.txt").as_deref(), Some("hello\n"));
+    assert_eq!(got.iter().filter(|(n, _)| n == "sub/b.txt").count(), 1);
+    // Undo puts the archive back as it was; Keep both takes the next free name.
+    assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().restored, 1);
+    assert_eq!(std::fs::read(c.proj.join("sub.7z")).unwrap(), before);
+    let d = done(add(&c, "sub.7z", &["b.txt"], "sub", Clash::KeepBoth));
+    assert_eq!(d.renamed, 1);
+    let got = listed(&c, "sub.7z");
+    let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(names.contains(&"sub/b (1).txt") && names.contains(&"sub/b.txt"), "{names:?}");
     no_temps(&c);
 }
 
@@ -336,6 +454,52 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
         c.ws.archive_create(&c.root.id, &[".credentials.json".to_string()], CreateFormat::Zip, op, &stop, &|_| {})
             .is_err()
     );
+}
+
+#[test]
+fn compressing_takes_ignored_files_git_and_generated_folders() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let c = corpus();
+    let w = c.proj.join("w");
+    write(&w.join(".gitignore"), "*.log\nbuild/\n");
+    write(&w.join(".git").join("HEAD"), "ref: refs/heads/main\n");
+    write(&w.join("node_modules").join("p").join("index.js"), "module.exports = 1;\n");
+    write(&w.join("build").join("out.o"), "obj");
+    write(&w.join("target").join("t.o"), "obj");
+    write(&w.join("x.log"), "log\n");
+    write(&w.join("src").join("a.rs"), "fn a() {}\n");
+    write(&w.join(".credentials.json"), SECRET);
+    write(&w.join("held.txt"), "held\n");
+    // Another program holds one file without sharing it: it is left out and named.
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(w.join("held.txt")).unwrap();
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    let d = c.ws.archive_create(&c.root.id, &["w".to_string()], CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    drop(held);
+    let mut names = zip_names(&c, "w.zip");
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "w/",
+            "w/.git/",
+            "w/.git/HEAD",
+            "w/.gitignore",
+            "w/build/",
+            "w/build/out.o",
+            "w/node_modules/",
+            "w/node_modules/p/",
+            "w/node_modules/p/index.js",
+            "w/src/",
+            "w/src/a.rs",
+            "w/target/",
+            "w/target/t.o",
+            "w/x.log",
+        ]
+    );
+    let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    assert_eq!(why, [("w/held.txt", SkipReason::Failed)]);
+    assert_eq!(d.files, 7);
 }
 
 #[test]

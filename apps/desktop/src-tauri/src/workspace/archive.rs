@@ -106,8 +106,8 @@ pub async fn archive_extract(
     .await
 }
 
-/// Adds files and folders of root `from` to the archive `path` (a zip or a tar; a compressed tar
-/// is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
+/// Adds files and folders of root `from` to the archive `path` (a zip, a tar or a 7z; a compressed
+/// tar is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
 /// holds brings the plan back (with the archive's size when it is written again whole).
 #[tauri::command]
 #[specta::specta]
@@ -130,7 +130,8 @@ pub async fn archive_add(
 }
 
 /// Compresses files and folders of one folder into a new archive beside them (the next free
-/// name). Protected files, links and what `.gitignore` ignores stay out.
+/// name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
+/// protected files and links stay out.
 #[tauri::command]
 #[specta::specta]
 pub async fn archive_create(

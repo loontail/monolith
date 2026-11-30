@@ -6,13 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Writing archives and the entry-name rules every extraction shares: safe relative names, taken-name numbering, zip and tar writers that copy an archive's entries and add new ones (streams in, streams out; no file system)"
+description = "Writing archives and the entry-name rules every extraction shares: safe relative names, taken-name numbering, zip, tar and 7z writers that copy an archive's entries and add new ones (streams in, streams out; no file system)"
 
 [dependencies]
 zip.workspace = true
 tar.workspace = true
 flate2.workspace = true
 ruzstd.workspace = true
+sevenz-rust2.workspace = true
 
 [lints]
 workspace = true

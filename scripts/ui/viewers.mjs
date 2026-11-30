@@ -239,6 +239,20 @@ export const scenes = {
       await pickEntry(page, 'docs/report.xlsx', '[data-archive-entry-view="data"] [role="gridcell"]');
     }),
   ),
+  // A 7z lists as the others do, 7Z in the header, and takes files; an entry of its solid block in
+  // its viewer.
+  ...both(
+    'viewer-archive-7z',
+    open('backup.7z', '[data-archive-entry]', async (page) => {
+      await pickEntry(
+        page,
+        'backup/src/main.rs',
+        '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
+      );
+      const writable = await page.locator('[data-archive-tree]').getAttribute('data-archive-writable');
+      if (writable === 'no') throw new Error('a 7z takes no files');
+    }),
+  ),
   // A signed package: Read-only in the header, a note at the bottom, no drop place.
   ...both(
     'viewer-archive-signed',
@@ -326,6 +340,47 @@ export const scenes = {
         await pause(page, 1200);
       }
       await page.locator('[data-files-panel] [data-archive-question]').waitFor({ timeout: 10_000 });
+      await pause(page, 300);
+    }),
+    undefined,
+    'panel:files',
+  ),
+  // Compare, from the question: the archive's file beside the one on disk; closing it leaves the
+  // question to be answered.
+  ...both(
+    'viewer-archive-compare',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      for (let i = 0; i < 2; i++) {
+        await dragEntry(page, 'README.md', 'docs/previews/guide.md');
+        await page.mouse.up();
+        await pause(page, 1200);
+      }
+      const question = page.locator('[data-files-panel] [data-archive-question]');
+      await question.waitFor({ timeout: 10_000 });
+      await question.locator('[data-archive-compare-open]').click();
+      await page.locator('[data-archive-compare="text"] [data-text-compare] .cm-content').first().waitFor({
+        timeout: 10_000,
+      });
+      await pause(page, 500);
+    }),
+    undefined,
+    'panel:files',
+  ),
+  ...both(
+    'viewer-archive-compared',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      for (let i = 0; i < 2; i++) {
+        await dragEntry(page, 'README.md', 'docs/previews/guide.md');
+        await page.mouse.up();
+        await pause(page, 1200);
+      }
+      const question = page.locator('[data-files-panel] [data-archive-question]');
+      await question.waitFor({ timeout: 10_000 });
+      await question.locator('[data-archive-compare-open]').click();
+      await page.locator('[data-archive-compare="text"]').waitFor({ timeout: 10_000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-archive-compare-dialog]').waitFor({ state: 'detached', timeout: 5000 });
+      same('the question stays', await question.count(), 1);
       await pause(page, 300);
     }),
     undefined,

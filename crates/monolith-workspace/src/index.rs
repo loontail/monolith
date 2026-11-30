@@ -112,6 +112,7 @@ impl Source {
             root: &self.root,
             siblings: &self.siblings,
             include_ignored: false,
+            include_vcs: false,
             exclude: None,
             stop,
             threads: WALK_THREADS,

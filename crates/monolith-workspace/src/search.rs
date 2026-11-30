@@ -788,6 +788,7 @@ impl Workspace {
             root: &root,
             siblings: &siblings,
             include_ignored: compiled.include_ignored,
+            include_vcs: false,
             exclude: compiled.exclude.as_ref(),
             stop: &halt,
             threads,

@@ -1,9 +1,10 @@
 <script lang="ts">
   // The question an archive operation asks before it writes, next to the folder it writes into:
   // names that are taken there (Replace sends the old file to the Recycle Bin; Keep both takes the
-  // next free name; Skip), entries that unpack to far more than they take up (they come only when
-  // ticked), and, for a compressed archive, that all of it is written again. Only the user's click
-  // answers; Escape or Cancel writes nothing.
+  // next free name; Skip; Compare opens the archive's file beside the one on disk first, where both
+  // are files), entries that unpack to far more than they take up (they come only when ticked),
+  // and, for a compressed archive, that all of it is written again. Only the user's click answers;
+  // Escape or Cancel writes nothing, and Compare answers nothing.
   import { formatBytes } from '$lib/chat/composer';
   import { Button, Checkbox } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -12,6 +13,12 @@
 
   let { question, folder }: { question: Question; folder: string } = $props();
   const t = i18n.t;
+
+  /** Compare is a chunk of its own (the merge view), asked for by its first click. */
+  const compareView = () => import('./ArchiveCompare.svelte');
+  let comparing = $state(false);
+  let compared = $state(false);
+  let sides = $derived(question.plan.compare.length > 0 ? question.sides : null);
 
   let large = $state(false);
   let plan = $derived(question.plan);
@@ -90,6 +97,21 @@
       <Button size="sm" variant="ghost" onclick={() => archiveOps.answer({ clash: 'skip', large })}>
         {t('files.archive.skip')}
       </Button>
+      {#if sides}
+        <Button
+          size="sm"
+          variant="outline"
+          class="ml-auto"
+          aria-haspopup="dialog"
+          onclick={() => {
+            compared = true;
+            comparing = true;
+          }}
+          data-archive-compare-open
+        >
+          {t('files.archive.compare')}
+        </Button>
+      {/if}
     {:else}
       <Button size="sm" variant="primary" onclick={() => archiveOps.answer({ clash: 'keepBoth', large })}>
         {t('files.archive.extract')}
@@ -100,3 +122,14 @@
     {/if}
   </div>
 </div>
+
+{#if compared && sides}
+  {#await compareView() then { default: ArchiveCompare }}
+    <ArchiveCompare
+      open={comparing}
+      pairs={question.plan.compare}
+      {sides}
+      onclose={() => (comparing = false)}
+    />
+  {/await}
+{/if}

@@ -7,6 +7,8 @@
 //! - **tar, tar.gz, tar.zst**: GNU headers; the old archive's headers are copied byte for byte,
 //!   its long names and PAX records with the entry they belong to. zstd is written at ruzstd's one
 //!   level ("fastest", about zstd's level 1), as one frame.
+//! - **7z**: LZMA2, small files together in solid blocks (`seven.rs`); an old archive's packed
+//!   blocks are copied as they are.
 //!
 //! Every file is read for exactly the size it was given: one that grows or shrinks meanwhile
 //! fails the whole write rather than leave a broken entry. A stop flag ends it between chunks.
@@ -18,6 +20,7 @@ use tar::{EntryType, Header};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
+use crate::seven::SevenSink;
 use crate::{ArchiveError, Result};
 
 /// Entries an archive that is copied may have.
@@ -37,6 +40,7 @@ pub enum Kind {
     Tar,
     TarGz,
     TarZst,
+    SevenZ,
 }
 
 impl Kind {
@@ -47,6 +51,7 @@ impl Kind {
             Kind::Tar => "tar",
             Kind::TarGz => "tar.gz",
             Kind::TarZst => "tar.zst",
+            Kind::SevenZ => "7z",
         }
     }
 
@@ -112,6 +117,11 @@ pub fn write<W: Write + Seek + Send>(
             sink.b.into_inner()?.flush()?;
             Ok(())
         }),
+        Kind::SevenZ => {
+            let mut sink = SevenSink::new(io::BufWriter::with_capacity(CHUNK, out), feed)?;
+            fill(&mut sink)?;
+            sink.finish()?.into_inner().map_err(|e| ArchiveError::Io(e.into_error()))
+        }
     }
 }
 
@@ -189,18 +199,18 @@ impl<T: Read> Read for Latch<T> {
 
 /// The stop flag and the progress of one write.
 #[derive(Clone, Copy)]
-struct Feed<'a> {
+pub(crate) struct Feed<'a> {
     stop: &'a AtomicBool,
-    progress: Progress<'a>,
+    pub(crate) progress: Progress<'a>,
 }
 
 impl Feed<'_> {
-    fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         if self.stop.load(Ordering::Relaxed) { Err(ArchiveError::Stopped) } else { Ok(()) }
     }
 
     /// Copies exactly `size` bytes of `data` into `out`.
-    fn exact(&self, data: &mut dyn Read, out: &mut dyn Write, size: u64) -> Result<()> {
+    pub(crate) fn exact(&self, data: &mut dyn Read, out: &mut dyn Write, size: u64) -> Result<()> {
         let mut buf = vec![0u8; CHUNK];
         let mut left = size;
         while left > 0 {
@@ -225,10 +235,10 @@ impl Feed<'_> {
 
 /// Exactly `left` bytes of a source, then the end; an early end is an error, so a tar entry is
 /// never shorter than its header says.
-struct Exact<'a, 'b> {
-    inner: &'a mut dyn Read,
-    left: u64,
-    feed: Feed<'b>,
+pub(crate) struct Exact<'a, 'b> {
+    pub(crate) inner: &'a mut dyn Read,
+    pub(crate) left: u64,
+    pub(crate) feed: Feed<'b>,
 }
 
 impl Read for Exact<'_, '_> {
@@ -424,7 +434,7 @@ impl<W: Write> Sink for TarSink<'_, W> {
                 }
                 Ok(n)
             }
-            Kind::Zip => Err(ArchiveError::Unsupported),
+            Kind::Zip | Kind::SevenZ => Err(ArchiveError::Unsupported),
         }
     }
 }
@@ -609,6 +619,8 @@ mod tests {
                 Kind::Tar => tar_entries(&new[..]),
                 Kind::TarGz => tar_entries(flate2::read::GzDecoder::new(&new[..])),
                 Kind::TarZst => tar_entries(&unzst(&new)[..]),
+                // The 7z order of a copy is its own (seven.rs).
+                Kind::SevenZ => unreachable!(),
             };
             assert_eq!(
                 entries,
@@ -643,7 +655,7 @@ mod tests {
 
     #[test]
     fn a_file_that_changes_size_fails_the_write() {
-        for kind in [Kind::Zip, Kind::Tar] {
+        for kind in [Kind::Zip, Kind::Tar, Kind::SevenZ] {
             let stop = AtomicBool::new(false);
             let short =
                 write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, |s| s.file("a", None, 5, &mut &b"abc"[..]));
@@ -655,7 +667,7 @@ mod tests {
 
     #[test]
     fn a_stop_ends_the_write() {
-        for kind in [Kind::Zip, Kind::TarGz, Kind::TarZst] {
+        for kind in [Kind::Zip, Kind::TarGz, Kind::TarZst, Kind::SevenZ] {
             let stop = AtomicBool::new(true);
             let r = write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, |s| s.file("a", None, 3, &mut &b"abc"[..]));
             assert!(matches!(r, Err(ArchiveError::Stopped)), "{kind:?}");

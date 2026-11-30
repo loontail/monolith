@@ -213,6 +213,19 @@ fn samples() -> Vec<(&'static str, Sample)> {
     tar[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
     tar.extend_from_slice(b"hello");
     tar.resize(2048, 0);
+    // A 7z: one solid block of two files, a folder, and a file of its own.
+    let seven = {
+        use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+        let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+        w.push_archive_entry::<&[u8]>(ArchiveEntry::new_directory("src"), None).unwrap();
+        w.push_archive_entries(
+            vec![ArchiveEntry::new_file("src/a.txt"), ArchiveEntry::new_file("src/b.txt")],
+            vec![SourceReader::new(&b"hello hello hello"[..]), SourceReader::new(&b"bye"[..])],
+        )
+        .unwrap();
+        w.push_archive_entry(ArchiveEntry::new_file("c.txt"), Some(&b"more text"[..])).unwrap();
+        w.finish().unwrap().into_inner()
+    };
     let mut db = rusqlite::Connection::open_in_memory().unwrap();
     db.execute_batch(
         "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,'x'),(2,zeroblob(900)); CREATE VIEW v AS SELECT a FROM t;",
@@ -236,6 +249,7 @@ fn samples() -> Vec<(&'static str, Sample)> {
         ("epub", epub),
         ("ipynb", Sample::File(nb.to_vec())),
         ("tar", Sample::File(tar)),
+        ("7z", Sample::File(seven)),
         ("sqlite", Sample::File(db.serialize("main").unwrap().to_vec())),
         ("tga", Sample::File(tga)),
         ("parquet", Sample::File(include_bytes!("fixtures/sample.snappy.parquet").to_vec())),
@@ -284,6 +298,16 @@ fn run(kind: &str, b: &[u8]) -> bool {
         "toml" => tree::to_json(tree::TreeFormat::Toml, &String::from_utf8_lossy(b)).is_ok(),
         "xml" => tree::to_json(tree::TreeFormat::Xml, &String::from_utf8_lossy(b)).is_ok(),
         "tar" => archive::list(&mut Cursor::new(b), "x").is_ok(),
+        // Its header and every entry are checked against their CRCs: damage in the packed bytes
+        // still lists, and the entries it reaches fail to read.
+        "7z" => guarded(|| {
+            let l = archive::list(&mut Cursor::new(b), "a.7z")?;
+            for e in l.entries.iter().filter(|e| !e.is_dir) {
+                let _ = archive::read(&mut Cursor::new(b), "a.7z", e.index, 4096, &|_| true);
+            }
+            Ok(())
+        })
+        .is_ok(),
         _ => false,
     };
     // Anything may be asked for as an archive or a font.

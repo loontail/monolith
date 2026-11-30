@@ -278,3 +278,29 @@ export const editorTheme = EditorView.theme({
 
 /** Which of CodeMirror's own rules apply (`&dark` or `&light`), where the app has no token for it. */
 export const darkExtension = (): Extension => EditorView.darkTheme.of(lookNow().theme === 'dark');
+
+/**
+ * Two texts side by side (`@codemirror/merge`): the left side is what goes, the right what comes;
+ * the changed words stronger. The text keeps the editor's colours on both, except on the changed
+ * words: there the strong tint lies over the line's, and only the text colour keeps 4.5:1.
+ */
+export const compareTheme = EditorView.theme({
+  '&.cm-merge-a .cm-changedLine': { backgroundColor: 'var(--diff-del)' },
+  '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
+  '&.cm-merge-a .cm-changedText': { background: 'var(--diff-del-strong)' },
+  '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
+  '.cm-changedText, .cm-changedText *': { color: 'var(--fg)' },
+  // A side without a caret: the keys find it by the ring `focus-inset` draws.
+  ':root[data-keys] &.cm-merge-a .cm-content:focus-visible': {
+    outline: '1px solid var(--focus)',
+    outlineOffset: '-2px',
+  },
+  '.cm-gapGutter': { width: '10px' },
+  '.cm-collapsedLines': {
+    background: 'var(--hover)',
+    color: 'var(--fg-muted)',
+    fontFamily: 'var(--font-sans)',
+    fontSize: 'var(--fs-caption)',
+    cursor: 'default',
+  },
+});
