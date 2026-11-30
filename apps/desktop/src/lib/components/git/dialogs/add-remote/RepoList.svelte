@@ -111,7 +111,7 @@
   {#each cut as host (host.hostId)}
     {@const searching = model.searches.get(host.hostId)}
     <div
-      class="mx-1.5 mt-1.5 flex items-center gap-2 rounded-sm bg-selected px-2.5 py-[7px] text-label text-muted"
+      class="mx-1.5 mt-1.5 flex items-center gap-2 rounded-sm bg-info-soft px-2.5 py-[7px] text-label text-muted"
     >
       <HostLogo kind={host.kind} size={14} />
       <span class="min-w-0 flex-1">
@@ -170,10 +170,10 @@
     onclick={() => onpick(listed)}
     data-remote-repo={listed.key}
   >
-    <span class={cn('flex shrink-0', remote !== null && 'opacity-55')}>
+    <span class={cn('flex shrink-0', remote !== null && 'grayscale')}>
       <HostLogo kind={listed.host.kind} size={14} />
     </span>
-    <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'opacity-55')}>
+    <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'disabled-ink')}>
       <span class="flex min-w-0 items-center gap-1.5">
         <span class="truncate">
           <span class="text-muted">{visibleText(repo.owner)}/</span><span class="font-semibold">

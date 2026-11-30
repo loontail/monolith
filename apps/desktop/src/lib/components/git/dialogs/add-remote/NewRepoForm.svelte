@@ -156,8 +156,8 @@
       <span class="text-label text-faint">{t('git.addRemote.projectDecides')}</span>
     {/if}
   </div>
-  <div class="flex items-start gap-2 rounded-sm bg-selected px-2.5 py-2 text-label text-muted">
-    <Info size={14} class="mt-px shrink-0" />
+  <div class="flex items-start gap-2 rounded-sm bg-info-soft px-2.5 py-2 text-label text-muted">
+    <Info size={14} class="mt-px shrink-0 text-info" />
     <span>{t('git.addRemote.startsEmpty', { repo: visibleText(repoName) })}</span>
   </div>
 </div>

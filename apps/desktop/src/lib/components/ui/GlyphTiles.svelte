@@ -40,7 +40,7 @@
     why={item.why}
     {...item.why ? {} : tipProps({ text: item.label })}
     class={cn(
-      'grid shrink-0 place-items-center border-2 transition-colors data-why:opacity-50',
+      'grid shrink-0 place-items-center border-2 transition-colors data-why:disabled-ink data-why:grayscale',
       tile === 42 ? 'size-[42px]' : 'size-[34px]',
       round ? 'rounded-full' : 'rounded-lg',
       item.value === value
@@ -65,7 +65,11 @@
         {#if named}
           <span class="grid w-16 justify-items-center gap-1">
             {@render one(item)}
-            <span class="max-w-16 truncate text-caption text-muted" aria-hidden="true" use:fullText>
+            <span
+              class={cn('max-w-16 truncate text-caption', item.why ? 'text-disabled' : 'text-muted')}
+              aria-hidden="true"
+              use:fullText
+            >
               {item.caption}
             </span>
           </span>
