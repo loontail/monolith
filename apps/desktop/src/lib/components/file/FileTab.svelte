@@ -268,9 +268,10 @@
           <CannotShow
             root={doc.root}
             path={doc.target.path}
+            stat={doc.stat}
             text={t('file.state.viewFailed')}
             failed
-            instead={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
+            action={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
           />
         {/await}
       {/key}

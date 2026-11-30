@@ -2,7 +2,8 @@
 // everything that touches the file runs in a worker of its own (worker.ts), so this thread
 // stays free whatever the file does, and ends the worker when the file takes too long. The
 // parent sends the bytes (transferred) or, above 64 MiB, a capability URL for this one file,
-// reads the files beside the model it is asked for, and sends its toolbar's commands.
+// reads the files beside the model it is asked for, and sends its toolbar's commands; it gets
+// where the camera looks from, for its view cube.
 //
 // The names of textures and files that were not used show here, as text; the parent gets
 // their number only.
@@ -135,6 +136,9 @@ function hear(m: FromWorker): void {
     case 'view':
       view = m.view;
       report();
+      return;
+    case 'camera':
+      send({ v: 1, type: 'camera', doc, theta: m.theta, phi: m.phi });
       return;
     case 'shown':
       if (timer) clearTimeout(timer);

@@ -210,6 +210,7 @@
     <CannotShow
       root={shownIn.root}
       path={shownIn.path}
+      stat={original ? null : stat}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
@@ -250,6 +251,7 @@
           <CannotShow
             root={shownIn.root}
             path={shownIn.path}
+            stat={original ? null : stat}
             text={t(`frame.error.${error ?? 'render'}`)}
             failed
           />

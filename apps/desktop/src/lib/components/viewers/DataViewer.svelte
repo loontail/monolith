@@ -1,13 +1,12 @@
 <script lang="ts">
   // Spreadsheets (XLSX, XLSM, XLSB, XLS, ODS), SQLite databases and Parquet files:
-  // parsed in Rust, rows paged 500 at a time. The bar picks the sheet or table
-  // where there are several (a 220 px column would take the room of the columns). Formulas are not
-  // evaluated; a database is read with one fixed query per table and from a copy in memory, so
-  // nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A new
-  // version on disk is read again on the same sheet.
+  // parsed in Rust, rows paged 500 at a time. Where there are several sheets or tables, the one on
+  // screen is picked in the file's header (TablePicker), so the grid has all of the room. Formulas
+  // are not evaluated; a database is read with one fixed query per table and from a copy in memory,
+  // so nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A
+  // new version on disk is read again on the same sheet.
   import { untrack } from 'svelte';
-  import { Button, EmptyState, LoadingState, Menu } from '$lib/components/ui';
-  import { Table } from '$lib/components/ui/icons';
+  import { EmptyState, LoadingState } from '$lib/components/ui';
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -18,12 +17,12 @@
   import DataGrid from './DataGrid.svelte';
   import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
+  import TablePicker from './TablePicker.svelte';
   import type { ViewerProps } from './types';
-  import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat, onfacts } = $derived(props);
+  let { root, target, stat, onfacts, onheader } = $derived(props);
   const t = i18n.t;
   const PAGE = 500;
 
@@ -159,17 +158,24 @@
     ]);
   });
 
-  /** A sheet's or table's name in the picker, with what it is. */
-  function label(i: number): string {
-    const item = tables?.tables[i];
-    if (!item) return '';
-    const what = [
-      ...(item.hidden ? [t('preview.data.hidden')] : []),
-      ...(item.kind === 'view' ? [t('preview.data.view')] : []),
-    ];
-    return what.length > 0 ? `${item.name} (${what.join(', ')})` : item.name;
-  }
+  // The picker stands in the header while there is more than one to pick from.
+  $effect(() => {
+    if (!several) return;
+    onheader?.(picker);
+    return () => onheader?.(null);
+  });
 </script>
+
+{#snippet picker()}
+  {#if tables}
+    <TablePicker
+      tables={tables.tables}
+      {current}
+      label={t(typed ? 'viewer.bar.tables' : 'viewer.bar.sheets')}
+      onpick={select}
+    />
+  {/if}
+{/snippet}
 
 {#if problem}
   <PreviewProblem {...props} code={problem} />
@@ -177,7 +183,7 @@
   <div class="flex h-full min-h-0 flex-col" data-data-viewer={first || failed ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if failed}
-        <CannotShow {root} path={target.path} text={t('preview.data.pageFailed')} failed />
+        <CannotShow {root} path={target.path} {stat} text={t('preview.data.pageFailed')} failed />
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else if !first}
@@ -192,42 +198,9 @@
             {total}
             {row}
             {want}
-            room={several ? 72 : 0}
             table={JSON.stringify([root.id, target.path, table?.name ?? current])}
           />
         {/key}
-      {/if}
-      {#if tables && several}
-        <ViewerBar label={t(typed ? 'viewer.bar.tables' : 'viewer.bar.sheets')}>
-          <Menu.Root kind="pick">
-            <Menu.Trigger>
-              {#snippet child({ props: trigger })}
-                <Button {...trigger} size="sm" variant="ghost" icon={Table} chevron data-data-table={current}>
-                  {table?.name ?? ''}
-                </Button>
-              {/snippet}
-            </Menu.Trigger>
-            <Menu.Content
-              side="top"
-              maxPicks={12}
-              label={t(typed ? 'viewer.bar.tables' : 'viewer.bar.sheets')}
-            >
-              <Menu.Picks value={String(current)} onchange={(v) => select(Number(v))}>
-                {#each tables.tables as item, i (i)}
-                  <Menu.Pick
-                    value={String(i)}
-                    detail={item.rows !== null && item.rows !== undefined
-                      ? t('viewer.rows', { count: Number(item.rows).toLocaleString() })
-                      : undefined}
-                    tone="faint"
-                  >
-                    {label(i)}
-                  </Menu.Pick>
-                {/each}
-              </Menu.Picks>
-            </Menu.Content>
-          </Menu.Root>
-        </ViewerBar>
       {/if}
     </div>
     <ViewerNote {notes} />

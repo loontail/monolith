@@ -199,7 +199,7 @@ describe('the grid', () => {
   }
 
   it('scrolled to the end, the last row is in view, above the floating bar’s room', () => {
-    // people.sqlite: 320 rows in a grid of 778 px with the table picker's room.
+    // 320 rows in a grid of 778 px under a floating bar, with its room.
     const withBar = lastRowEnd(320, 778, 72);
     expect(withBar.end).toBe(withBar.view - 72);
     // files.csv: no bar, the last row ends at the bottom.

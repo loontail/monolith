@@ -1,8 +1,7 @@
 <script lang="ts">
   // A format Monolith does not show: CAD models (STEP, IGES, BREP, FreeCAD and the like: drawing them
   // needs a CAD kernel, and the free one is LGPL), and the images, archives and other files no viewer
-  // reads. It says so, offers Show in Explorer, and the file's bytes on a click. Type and size are
-  // the file popover's.
+  // reads. It says so, offers the file's bytes first, then Show in Explorer.
   import { i18n } from '$lib/i18n/index.svelte';
   import CannotShow from './CannotShow.svelte';
   import HexViewer from './HexViewer.svelte';
@@ -26,9 +25,10 @@
     <CannotShow
       root={props.root}
       path={props.target.path}
-      title={name}
+      {name}
+      stat={props.stat}
       text={cad ? t('model3d.cad.note') : t('preview.external.note')}
-      more={[{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }]}
+      action={{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }}
     />
   </div>
 {/if}

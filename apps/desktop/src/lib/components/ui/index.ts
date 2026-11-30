@@ -26,6 +26,7 @@ export { default as Segmented } from './Segmented.svelte';
 export { default as Select } from './Select.svelte';
 export { default as Slider } from './Slider.svelte';
 export { default as Switch } from './Switch.svelte';
+export { default as Timeline } from './Timeline.svelte';
 
 export { default as Field } from './Field.svelte';
 export { default as FieldToggle } from './FieldToggle.svelte';
@@ -68,6 +69,7 @@ export * as Menu from './menu/menu';
 export * as PickList from './pick-list-parts';
 export * as Popover from './popover-parts';
 export { PickControl, type PickOptions } from './pick.svelte';
+export { setLayerRoot } from './around';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';

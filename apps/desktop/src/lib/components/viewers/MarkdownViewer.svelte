@@ -59,15 +59,16 @@
 
 <div class="flex h-full min-h-0 flex-col" data-markdown-viewer>
   {#if problem === 'failed'}
-    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
+    <CannotShow {root} path={target.path} {stat} text={t('layout.viewer.failed')} failed />
   {:else if problem === 'binary'}
-    <CannotShow {root} path={target.path} text={t('layout.viewer.binary')} />
+    <CannotShow {root} path={target.path} {stat} text={t('layout.viewer.binary')} />
   {:else if problem === 'large'}
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={t('preview.markdown.tooLarge')}
-      instead={{
+      action={{
         label: t('viewer.do.asText'),
         onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
       }}

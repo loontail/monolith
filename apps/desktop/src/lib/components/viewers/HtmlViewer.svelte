@@ -111,6 +111,7 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
@@ -135,9 +136,10 @@
           <CannotShow
             {root}
             path={target.path}
+            {stat}
             text={error === 'tooLarge' ? t('frame.html.tooLarge') : t(`frame.error.${error ?? 'render'}`)}
             failed
-            instead={error === 'tooLarge'
+            action={error === 'tooLarge'
               ? {
                   label: t('viewer.do.asText'),
                   onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
