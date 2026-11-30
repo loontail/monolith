@@ -68,7 +68,7 @@
 
 {#snippet dialog(d: GitDialog, open: boolean)}
   {#if d.kind === 'addRemote'}
-    <AddRemoteDialog {open} repo={d.repo} onclose={close} />
+    <AddRemoteDialog {open} repo={d.repo} publish={d.publish ?? false} onclose={close} />
   {:else if d.kind === 'editAddress'}
     <RemoteDialog {open} repo={d.repo} remote={{ name: d.remote, address: d.address }} onclose={close} />
   {:else if d.kind === 'renameRemote'}

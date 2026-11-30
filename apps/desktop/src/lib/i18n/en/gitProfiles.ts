@@ -1,5 +1,5 @@
 // English UI strings of Git profiles:
-// Settings › Git profiles, its dialogs, Connect a host, and the profile of a commit.
+// Settings › Git profiles, its dialogs, Connect an integration, and the profile of a commit.
 
 import { area } from './area';
 
@@ -16,10 +16,29 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.gitMissing': 'Git is not installed',
   'gitProfiles.getGit': 'Get Git',
 
-  // The card "Author".
-  'gitProfiles.author': 'Author',
+  // The head: the picture, the author.
+  'gitProfiles.picture.change': 'Change the picture',
+  'gitProfiles.picture.integrations': 'From an integration',
+  'gitProfiles.picture.generated': 'Generated',
+  'gitProfiles.picture.colour': 'Generated picture, colour {n}',
+  'gitProfiles.picture.none': '{host} has no picture of {user} on {address}.',
+  'gitProfiles.author.edit': 'Edit author',
+  'gitProfiles.author.title': 'Author of {label}',
+  'gitProfiles.author.writtenNone': 'Written into each repository that gets this profile.',
+  'gitProfiles.author.writtenOne': 'Written into the 1 repository of this profile.',
+  'gitProfiles.author.writtenMany': 'Written into the {count} repositories of this profile.',
+  'gitProfiles.author.save': 'Save',
   'gitProfiles.name': 'Name',
   'gitProfiles.email': 'Email',
+
+  // The card "Signing".
+  'gitProfiles.signing': 'Signing',
+  'gitProfiles.signing.note': 'Signed commits show as Verified where the host has your public key.',
+  'gitProfiles.signing.with': 'With {key} · {detail}',
+  'gitProfiles.signing.needsKey': 'Signing needs an SSH or GPG key on this computer.',
+  'gitProfiles.signing.verified': 'Verified on hosts',
+  'gitProfiles.signing.verifiedDetail': 'Add the public key to each account there as a signing key.',
+  'gitProfiles.signing.keysOf': 'The SSH keys of {user} on {address}',
   'gitProfiles.signCommits': 'Sign commits',
   'gitProfiles.signingKey': 'Signing key',
   'gitProfiles.keys.ssh': 'SSH keys',
@@ -31,9 +50,11 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.pending': 'Not written yet:',
   'gitProfiles.andMore': 'and more',
 
-  // The card "Hosts".
-  'gitProfiles.hosts': 'Hosts',
-  'gitProfiles.connectHost': 'Connect a host',
+  // The card "Integrations".
+  'gitProfiles.integrations': 'Integrations',
+  'gitProfiles.connectHost': 'Connect an integration',
+  'gitProfiles.host.picture': 'Picture',
+  'gitProfiles.host.noPicture': 'No picture',
   'gitProfiles.host.signedOut': 'Signed out, {address}',
   'gitProfiles.host.unreachable': 'Could not be reached, {address}',
   'gitProfiles.host.signInWith': 'Sign in with',
@@ -69,14 +90,13 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.disconnect.machine': 'Monolith forgets it. Your other Git tools stay signed in.',
   'gitProfiles.disconnect.ssh': 'Monolith forgets it. The key file stays.',
 
-  // Connect a host.
-  'gitProfiles.connect.title': 'Connect a host',
+  // Connect an integration.
+  'gitProfiles.connect.title': 'Connect an integration',
   'gitProfiles.connect.again': 'Sign in to {name}',
-  'gitProfiles.connect.kinds': 'Kind of host',
+  'gitProfiles.connect.kinds': 'Integration',
   'gitProfiles.connect.address': 'Address',
   'gitProfiles.connect.token': 'Token',
   'gitProfiles.connect.createToken': 'Create a token',
-  'gitProfiles.connect.user': 'User name',
   'gitProfiles.connect.email': 'Email',
   'gitProfiles.connect.anotherAccount': 'Another account',
   'gitProfiles.connect.signIn': 'Sign in',
@@ -99,10 +119,6 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.kind.github': 'GitHub',
   'gitProfiles.kind.gitlab': 'GitLab',
   'gitProfiles.kind.bitbucket': 'Bitbucket',
-  'gitProfiles.kind.gitea': 'Gitea, Forgejo',
-  'gitProfiles.kind.azureDevops': 'Azure DevOps',
-  'gitProfiles.kind.ssh': 'Other, over SSH',
-  'gitProfiles.kind.https': 'Other, over HTTPS',
   'gitProfiles.method.credentialManager': 'Credential Manager',
   'gitProfiles.method.githubCli': 'GitHub CLI',
   'gitProfiles.method.gitlabCli': 'GitLab CLI',
@@ -168,5 +184,4 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.error.profileGone': 'This profile was removed',
   'gitProfiles.error.signOutFailed': 'The sign-in before could not end',
   'gitProfiles.error.otherAccount': 'The other account was not used',
-  'gitProfiles.error.noRepoToCheck': 'No repository of this host to check the sign-in with',
 });

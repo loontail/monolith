@@ -86,6 +86,17 @@ export function suggestName(
   return { name, why: 'owner' };
 }
 
+/**
+ * The name to offer for a new repository where the host has `name`: its number one up
+ * (`atlas-2` after `atlas`, `atlas-3` after `atlas-2`), within the 100 characters the hosts take.
+ */
+export function freeName(name: string): string {
+  const numbered = /^(.*)-(\d{1,4})$/u.exec(name);
+  const [base, next] = numbered ? [numbered[1] ?? name, Number(numbered[2]) + 1] : [name, 2];
+  const end = `-${next}`;
+  return `${base.slice(0, 100 - end.length)}${end}`;
+}
+
 /** The repository matches what is typed: every word of it is in its owner, name or description. */
 export function matches(repo: HostedRepoView, text: string): boolean {
   const words = text.trim().toLowerCase().split(/\s+/u).filter(Boolean);

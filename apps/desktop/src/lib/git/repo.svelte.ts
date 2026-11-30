@@ -114,6 +114,8 @@ export interface RepoDeps {
   /** The list it came from is out of date. */
   onstale: () => void;
   now: () => number;
+  /** Opens Publish: Add a remote on New repository, the push ticked. */
+  askPublish: (repo: RepoState) => void;
 }
 
 export class RepoState implements OpTarget {
@@ -201,6 +203,7 @@ export class RepoState implements OpTarget {
       storage: deps.storage,
       onstale: deps.onstale ?? (() => {}),
       now: deps.now ?? Date.now,
+      askPublish: deps.askPublish ?? (() => {}),
     };
     this.graph = new GraphStore(view.id, { api: this.#deps.api, channel: gitChannel });
     this.find = new FindState(view.id, { api: this.#deps.api, storage: this.#deps.storage });
@@ -769,7 +772,7 @@ export class RepoState implements OpTarget {
   /**
    * The commit button: the commit, and where the button pushes, Push after it as the Push button
    * does (a branch with nothing upstream is made there, a replaced commit asks first); without a
-   * remote, Publish.
+   * remote, Publish opens after the commit.
    */
   async send(skipHooks = this.skipHooks): Promise<void> {
     if (!this.canCommit || this.sending !== null) return;
@@ -782,8 +785,9 @@ export class RepoState implements OpTarget {
       const before = this.detail;
       const message = this.draft;
       if (!(await this.commit(skipHooks))) return;
-      if (!pushes) {
+      if (!pushes || this.detail?.remotes.length === 0) {
         this.#sent({ op: { op: 'commit', message, amend: false, skipHooks: false }, before });
+        if (pushes) this.publish();
         return;
       }
       this.sending = 'push';
@@ -797,9 +801,7 @@ export class RepoState implements OpTarget {
   }
 
   #pushOp(): GitOp {
-    const { detail } = this;
-    if (detail !== null && detail.remotes.length === 0) return { op: 'publish' };
-    return { op: detail?.push?.rewritten ? 'forcePush' : 'push' };
+    return { op: this.detail?.push?.rewritten ? 'forcePush' : 'push' };
   }
 
   #sent(sent: Sent | null): void {
@@ -822,8 +824,9 @@ export class RepoState implements OpTarget {
     void this.act({ op: this.detail?.push?.rewritten ? 'forcePush' : 'push' });
   }
 
+  /** Publish: Add a remote on New repository, the push of the branch ticked. */
   publish(): void {
-    void this.act({ op: 'publish' });
+    this.#deps.askPublish(this);
   }
 
   async undo(): Promise<void> {

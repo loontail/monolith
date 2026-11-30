@@ -216,6 +216,14 @@ export class GitProfilesStore {
     return null;
   }
 
+  /**
+   * The pictures of the hosts' accounts this computer does not keep yet are read (Settings or a
+   * picture choice opened, the user's click); the list follows when one came.
+   */
+  readPictures(): void {
+    void this.#port().readPictures();
+  }
+
   /** "Try again" of what is not written yet. */
   async retry(id: string): Promise<CommandError | null> {
     const saved = await this.#port().retry(id);
@@ -373,9 +381,9 @@ export class GitProfilesStore {
   signIn(profileId: string | null, prefill: Prefill): void {
     const profile = this.view(profileId) ?? this.profiles[0];
     if (!profile) return this.openSettings();
-    // The remote's host as the dialog takes it (a URL, `git@host:path`, Azure's organization; a host
-    // of no known kind over SSH is one of "Other, over SSH"), then as the core keeps a host's. A
-    // remote reached over SSH needs a key: the dialog starts on one, other ways stay offered.
+    // The remote's host as the dialog takes it (a URL, `git@host:path`), then as the core keeps a
+    // host's. A remote reached over SSH needs a key: the dialog starts on one, other ways stay
+    // offered.
     const remote = prefill.address === undefined ? null : remoteHost(prefill.address, prefill.kind);
     const asked: Prefill = remote
       ? {
@@ -385,7 +393,7 @@ export class GitProfilesStore {
           ...(remote.ssh && !prefill.method ? { method: 'sshKey' as const } : {}),
         }
       : prefill;
-    const read = asked.address === undefined ? null : readAddress(asked.kind ?? 'https', asked.address);
+    const read = asked.address === undefined ? null : readAddress(asked.address);
     const kept = read && 'kept' in read ? read.kept : asked.address?.trim().toLowerCase();
     const known = profile.hosts.find(
       (h) => h.address.toLowerCase() === kept && (!prefill.kind || h.kind === prefill.kind),

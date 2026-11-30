@@ -1,5 +1,5 @@
 // DEV ONLY. Git profiles in the dev mocks: the profiles
-// of the approved pictures (Personal, the machine's, with GitHub, GitLab and Forgejo; Work with its
+// of the approved pictures (Personal, the machine's, with GitHub, GitLab and Bitbucket; Work with its
 // own sign-ins on two hosts of the company; Open source with GitHub), in memory. Every control
 // works: profiles are made, changed and removed, hosts connect through a sign-in that walks its
 // steps, and a pick in a repository changes the Git mock's repository (git.ts). Nothing signs in
@@ -34,6 +34,7 @@ import {
   emailProblem,
   labelProblem,
   nameProblem,
+  pictureHost,
   profileLetters,
   pushHostOf,
   readAddress,
@@ -56,13 +57,27 @@ const NAMES: Readonly<Record<HostKind, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   bitbucket: 'Bitbucket',
-  gitea: 'Gitea',
-  azureDevops: 'Azure DevOps',
-  ssh: 'SSH',
-  https: 'HTTPS',
 };
 
 let hostIds = 0;
+
+/** A made-up account picture: a head and shoulders on a ground, as a `data:` SVG. */
+function portrait(ground: string, skin: string, hair: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${ground}"/>` +
+    `<path d="M8 64c2-15 12-22 24-22s22 7 24 22z" fill="#e3e9ee"/><circle cx="32" cy="27" r="12" fill="${skin}"/>` +
+    `<path d="M19 26c0-10 6-15 13-15s13 5 13 14c-4-4-8-5-13-5s-9 2-13 6z" fill="${hair}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** The pictures of the accounts of the pictures' profiles. */
+const PORTRAITS = {
+  samReed: portrait('#3d6b8f', '#e9bf98', '#4a2f1e'),
+  samreed: portrait('#a8743f', '#e9bf98', '#2b2b2b'),
+};
+
+/** The picture that stands for a profile, as the core resolves it (`ProfilePicture::host`). */
+const withPhoto = (p: GitProfileView): GitProfileView => ({ ...p, photo: pictureHost(p)?.picture ?? null });
 
 /** The addresses a host gives an account, as the core works them out. */
 function commitEmailsOf(
@@ -88,9 +103,8 @@ function host(
     id: `h${++hostIds}`,
     profileId,
     kind,
-    flavour: null,
     address,
-    method: kind === 'ssh' ? 'sshKey' : 'credentialManager',
+    method: 'credentialManager',
     machineSignIn: false,
     username,
     userId: username ? String(4000 + hostIds) : null,
@@ -98,13 +112,15 @@ function host(
     commitEmail: null,
     accountEmail: null,
     avatar: null,
-    ssh: kind === 'ssh' ? { user: 'git', port: null, key: null } : null,
+    ssh: null,
     api: 'full',
     state: 'connected',
     checkedAt: null,
     position: hostIds,
     name: NAMES[kind],
     commitEmails: [],
+    picture: null,
+    keysUrl: KEY_PAGES[kind](address),
     ...over,
   };
   return { ...made, commitEmails: over.commitEmails ?? commitEmailsOf(made) };
@@ -129,10 +145,12 @@ function profile(
     machine,
     position: 0,
     createdAt: at,
+    picture: { kind: 'auto' },
     initials: profileLetters(label),
     hosts: [],
     pending: [],
     usedBy: 0,
+    photo: null,
   };
 }
 
@@ -149,18 +167,22 @@ function pictured(now: number): GitProfileView[] {
   );
   personal.signing = { on: true, key: null };
   personal.hosts = [
-    host('personal', 'github', 'github.com', 'sam-reed', { machineSignIn: true }),
-    host('personal', 'gitlab', 'gitlab.com', 'samreed', { machineSignIn: true, api: 'gitOnly' }),
-    host('personal', 'gitea', 'git.home.example', 'sam', { flavour: 'Forgejo', name: 'Forgejo' }),
+    host('personal', 'github', 'github.com', 'sam-reed', { machineSignIn: true, picture: PORTRAITS.samReed }),
+    host('personal', 'gitlab', 'gitlab.com', 'samreed', {
+      machineSignIn: true,
+      api: 'gitOnly',
+      picture: PORTRAITS.samreed,
+    }),
+    host('personal', 'bitbucket', 'bitbucket.org', 'sreed', { api: 'gitOnly' }),
   ];
   const work = profile('work', 'Work', '#2f6fd0', 'Sam Reed', 's.reed@work.example', false, now - 60 * DAY);
   work.hosts = [
     host('work', 'gitlab', 'gitlab.work.example', 's.reed', { method: 'token', name: 'GitLab' }),
-    host('work', 'github', 'github.work.example', 'sreed-work', { name: 'GitHub Enterprise' }),
+    host('work', 'github', 'github.work.example', 'sreed-work'),
   ];
   const oss = profile('oss', 'Open source', '#12877d', 'sreed', 'sreed@oss.example', false, now - 30 * DAY);
   oss.hosts = [host('oss', 'github', 'github.com', 'sreed')];
-  return [personal, work, oss].map((p, i) => ({ ...p, position: i, usedBy: i === 2 ? 0 : 2 }));
+  return [personal, work, oss].map((p, i) => withPhoto({ ...p, position: i, usedBy: i === 2 ? 0 : 2 }));
 }
 
 /** An SSH key of the pretend computer's `.ssh` folder: its fingerprint is its id. */
@@ -203,36 +225,38 @@ const OTHER_KEYS: readonly OtherKey[] = [
     email: null,
   },
 ];
-/** What a kind signs in with on this pretend computer. */
 /** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
-const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'codeberg.org'];
+const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org'];
 
+/** What a kind signs in with on this pretend computer. */
 function methodsOf(kind: HostKind, address: string): SignInMethod[] {
   switch (kind) {
     case 'github':
       return ['credentialManager', 'githubCli', 'sshKey', 'token'];
     case 'gitlab':
       return address === 'gitlab.com' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
-    case 'ssh':
-      return ['sshKey'];
-    case 'https':
-      return ['credentialManager', 'token'];
-    default:
-      return ['credentialManager', 'sshKey', 'token'];
+    case 'bitbucket':
+      return address === 'bitbucket.org' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
   }
 }
 
-const TOKEN_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
+const TOKEN_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/tokens/new?scopes=repo,workflow&description=Monolith`,
   gitlab: (a) =>
     `https://${a}/-/user_settings/personal_access_tokens?name=Monolith&scopes=read_api,read_user,read_repository,write_repository`,
-  gitea: (a) => `https://${a}/user/settings/applications`,
+  bitbucket: (a) =>
+    a === 'bitbucket.org'
+      ? 'https://id.atlassian.com/manage-profile/security/api-tokens'
+      : `https://${a}/plugins/servlet/access-tokens/manage`,
 };
 
-const KEY_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
+const KEY_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/ssh/new`,
   gitlab: (a) => `https://${a}/-/user_settings/ssh_keys`,
-  gitea: (a) => `https://${a}/user/settings/keys`,
+  bitbucket: (a) =>
+    a === 'bitbucket.org'
+      ? 'https://bitbucket.org/account/settings/ssh-keys/'
+      : `https://${a}/plugins/servlet/ssh/account/keys`,
 };
 
 /** A sign-in the pretend core runs. */
@@ -265,6 +289,8 @@ class MockProfiles {
     hostIds = 0;
     this.profiles = on('git-profiles-empty') || on('git-profiles-import') ? [] : pictured(this.#now);
     this.importing = on('git-profiles-import');
+    // The pretend computer has the keys made on it only.
+    if (on('git-keys-none')) this.#keys = [];
     const tool = (path: string, version: string) => ({ path, version, usable: true });
     this.tools = {
       git: on('git-profiles-nogit') ? null : tool('C:\\Program Files\\Git\\cmd\\git.exe', '2.51.0'),
@@ -287,7 +313,7 @@ class MockProfiles {
         hosts: p.hosts.map((h) =>
           h.kind === 'gitlab'
             ? { ...h, state: 'signedOut' as const }
-            : h.kind === 'gitea'
+            : h.kind === 'bitbucket'
               ? { ...h, state: 'unreachable' as const }
               : h,
         ),
@@ -314,7 +340,7 @@ class MockProfiles {
 
   #edit(id: string, change: (p: GitProfileView) => GitProfileView): GitProfileView | null {
     let edited: GitProfileView | null = null;
-    this.profiles = this.profiles.map((p) => (p.id === id ? (edited = change(p)) : p));
+    this.profiles = this.profiles.map((p) => (p.id === id ? (edited = withPhoto(change(p))) : p));
     return edited;
   }
 
@@ -369,13 +395,20 @@ class MockProfiles {
         if (patch.authorEmail !== undefined && emailProblem(patch.authorEmail))
           return refused('emailInvalid');
         if (patch.authorName !== undefined && nameProblem(patch.authorName)) return refused('nameInvalid');
+        if (patch.color !== undefined && !RING_COLORS.includes(patch.color)) return refused('colorInvalid');
         this.#edit(id, (p) => ({
           ...p,
           ...(patch.label !== undefined ? { label: patch.label, initials: profileLetters(patch.label) } : {}),
           ...(patch.authorName !== undefined ? { authorName: patch.authorName } : {}),
           ...(patch.authorEmail !== undefined ? { authorEmail: patch.authorEmail } : {}),
+          ...(patch.color !== undefined ? { color: patch.color } : {}),
+          ...(patch.picture !== undefined ? { picture: patch.picture } : {}),
         }));
         return this.#saved(id);
+      },
+      readPictures: async () => {
+        await wait(60);
+        return ok(null);
       },
       retry: async (id) => {
         await wait(400);
@@ -516,7 +549,7 @@ class MockProfiles {
         settings: false,
         email: k.comment.toLowerCase(),
       })),
-      ...OTHER_KEYS,
+      ...(this.#flags.has('git-keys-none') ? [] : OTHER_KEYS),
     ];
     // The one picked without a question: the user's own setting on the machine's profile, else the
     // one GPG key, then the one SSH key, of the profile's e-mail, else the one SSH key there is.
@@ -549,7 +582,6 @@ class MockProfiles {
         if (!flow.stop) flow.events(event);
       };
       await wait(250);
-      const kind = flow.request?.kind ?? flow.host?.kind ?? 'github';
       const method = flow.request?.method ?? flow.again?.method ?? flow.host?.method;
       if (stopAt === 'failed') return say({ kind: 'failed', code: 'signInRefused', message: 'refused' });
       if (stopAt === 'changed')
@@ -558,7 +590,7 @@ class MockProfiles {
           code: 'hostKeyChanged',
           message: 'REMOTE HOST IDENTIFICATION HAS CHANGED',
         });
-      if (stopAt === 'hostkey' || (kind === 'ssh' && !flow.host && !stopAt)) {
+      if (stopAt === 'hostkey') {
         // The core knows the keys a few hosts publish themselves, whatever tile reached them.
         const address = flow.request?.address ?? flow.host?.address ?? '';
         return say({
@@ -591,7 +623,7 @@ class MockProfiles {
         await wait(60);
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('notFound');
-        const read = readAddress(kind, typed);
+        const read = readAddress(typed);
         if (!('kept' in read)) return refused(read.problem);
         const address = read.kept;
         const accounts = kind === 'github' && profile.machine ? ['sam-reed', 'sam-reed-old'] : [];
@@ -601,8 +633,8 @@ class MockProfiles {
           methods,
           defaultMethod: methods[0] ?? null,
           accounts,
-          tokenUrl: TOKEN_PAGES[kind]?.(address) ?? null,
-          keysUrl: KEY_PAGES[kind]?.(address) ?? null,
+          tokenUrl: TOKEN_PAGES[kind](address),
+          keysUrl: KEY_PAGES[kind](address),
         };
         return ok(options);
       },
@@ -611,7 +643,7 @@ class MockProfiles {
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('profileGone');
         // The address as the core keeps it.
-        const read = readAddress(request.kind, request.address);
+        const read = readAddress(request.address);
         if (!('kept' in read)) return refused(read.problem);
         const address = read.kept;
         if (profile.hosts.some((h) => h.address.toLowerCase() === address && h.kind === request.kind))
@@ -708,7 +740,12 @@ class MockProfiles {
         await wait(200);
         const owner = this.profiles.find((p) => p.hosts.some((h) => h.id === hostId));
         if (!owner) return refused('notFound');
-        this.#edit(owner.id, (p) => ({ ...p, hosts: p.hosts.filter((h) => h.id !== hostId) }));
+        // The picture of an account that went is no choice any more.
+        this.#edit(owner.id, (p) => ({
+          ...p,
+          hosts: p.hosts.filter((h) => h.id !== hostId),
+          picture: p.picture.kind === 'host' && p.picture.host === hostId ? { kind: 'auto' } : p.picture,
+        }));
         return this.#saved(owner.id);
       },
       signingKeys: async (profileId) => {
@@ -778,7 +815,7 @@ class MockProfiles {
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: p.hosts.map((h) => (h.id === done.id ? done : h)) }));
     } else {
       const request = flow.request as ConnectRequest;
-      const name = request.kind === 'gitea' ? 'Forgejo' : NAMES[request.kind];
+      const name = NAMES[request.kind];
       const key = this.#keys.find((k) => k.id === request.sshKeyId);
       const ssh =
         request.method === 'sshKey'
@@ -793,7 +830,6 @@ class MockProfiles {
         name,
         ssh,
         machineSignIn: request.account !== null && request.account !== undefined,
-        ...(request.kind === 'gitea' ? { flavour: 'Forgejo' } : {}),
       });
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: [...p.hosts, done] }));
     }
@@ -817,6 +853,7 @@ export const gitProfilesMocks: MockArea = {
     'git-project-failed': 'the repositories of a project cannot be listed',
     'git-project-unreadable': 'git cannot read the second repository of the project',
     'git-sign-failed': 'signing with the chosen key fails',
+    'git-keys-none': 'this computer has no SSH or GPG key until one is made',
     'git-host-browser': 'a sign-in waits for the browser',
     'git-host-window': 'a sign-in waits for a window of Git Credential Manager',
     'git-host-code': 'a sign-in shows a code',

@@ -1,24 +1,27 @@
 <script lang="ts">
-  // A Git profile in Settings: its ring and name with
-  // Rename and Remove, its author, what is not written yet, and its hosts.
+  // A Git profile in Settings: a head like a card, its picture (the pencil chooses another), its name
+  // with Rename and Remove, and the author its commits carry with Edit author; then what is not
+  // written yet, its integrations, and signing.
   import { tick } from 'svelte';
-  import { Button, Menu, Notice, Tip } from '$lib/components/ui';
-  import { TriangleAlert } from '$lib/components/ui/icons';
+  import { Button, CardList, Menu, Notice, Tip } from '$lib/components/ui';
+  import { PenLine, TriangleAlert } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
   import { codeWords, FIELD_WORDS, labelProblem, LIMITS, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links } from '$lib/stores';
   import DetailHead from '../settings/DetailHead.svelte';
-  import AuthorCard from './AuthorCard.svelte';
-  import GitProfileMark from './GitProfileMark.svelte';
+  import AuthorDialog from './AuthorDialog.svelte';
   import HostsCard from './HostsCard.svelte';
+  import PicturePicker from './PicturePicker.svelte';
+  import SigningRows from './SigningRows.svelte';
 
   let { profile }: { profile: GitProfileView } = $props();
   const t = i18n.t;
   const GET_GIT = 'https://git-scm.com/downloads';
 
   let renaming = $state(false);
+  let editing = $state(false);
   let retrying = $state(false);
   let retryFailed = $state<string | null>(null);
 
@@ -73,16 +76,17 @@
 
 <DetailHead
   title={profile.label}
+  sub={`${profile.authorName} · ${profile.authorEmail}`}
   bind:renaming
   rename={{ value: profile.label, max: LIMITS.label, validate, save: saveLabel }}
   menuLabel={t('gitProfiles.headMenu')}
 >
-  {#snippet media()}<GitProfileMark
-      letters={profile.initials}
-      color={profile.color}
-      email={profile.authorEmail}
-      size={44}
-    />{/snippet}
+  {#snippet media()}<PicturePicker {profile} />{/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" size="sm" icon={PenLine} onclick={() => (editing = true)} data-edit-author>
+      {t('gitProfiles.author.edit')}
+    </Button>
+  {/snippet}
   {#snippet menu()}
     <Menu.Item onselect={() => startRename(document.querySelector('[data-detail-head] button'))}>
       {t('gitProfiles.rename')}
@@ -104,8 +108,6 @@
   </Notice>
 {/if}
 
-<AuthorCard {profile} />
-
 {#if profile.pending.length > 0}
   <!-- Each name says why it is not written. -->
   <div class="flex min-w-0 items-center gap-2 text-label text-attention" role="status" data-git-pending>
@@ -126,3 +128,15 @@
 {/if}
 
 <HostsCard {profile} />
+
+<CardList
+  label={t('gitProfiles.signing')}
+  labelTone="plain"
+  density="settings"
+  data-settings-group="git-signing"
+>
+  {#snippet note()}<p class="text-label text-muted">{t('gitProfiles.signing.note')}</p>{/snippet}
+  <SigningRows {profile} disabled={gitProfiles.gitMissing} />
+</CardList>
+
+<AuthorDialog open={editing} {profile} onclose={() => (editing = false)} />

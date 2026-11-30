@@ -17,7 +17,7 @@ describe("a pull request's page", () => {
     expect(on('http://github.com/sreed/atlas/pull/57', 'github.com')).toBe(false);
     expect(on('https://github.com.example.org/pull/57', 'github.com')).toBe(false);
     expect(on('https://sam:secret@github.com/sreed/atlas/pull/57', 'github.com')).toBe(false);
-    expect(on('https://dev.azure.com/acme/web/_git/site/pullrequest/5', 'acme.visualstudio.com')).toBe(false);
+    expect(on('https://gitlab.com/acme/web/-/merge_requests/5', 'gitlab.example.com')).toBe(false);
     expect(on('https://github.com/sreed/atlas/pull/57', null)).toBe(false);
     expect(on('', 'github.com')).toBe(false);
     expect(on('javascript:alert(1)', 'github.com')).toBe(false);
@@ -48,7 +48,7 @@ describe('the page that starts a pull request', () => {
   });
 
   it("is not known for other hosts, or without the repository's page", () => {
-    expect(newPullUrl(remote('gitea', 'https://git.example.com/o/r'), 'fix')).toBeNull();
+    expect(newPullUrl(remote(null, 'https://git.example.com/o/r'), 'fix')).toBeNull();
     expect(newPullUrl(remote('github', null), 'fix')).toBeNull();
   });
 });

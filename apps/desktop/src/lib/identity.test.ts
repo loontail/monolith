@@ -8,7 +8,6 @@ import {
   IDENTITY_COLORS,
   paletteColor,
   sameLook,
-  hostLetter,
   identityColor,
   identityMark,
   identityPicture,
@@ -72,11 +71,6 @@ describe('letters', () => {
     expect(initials('  side-project  x ')).toBe('SP');
     expect(initials('Серёжа')).toBe('С');
     expect(initials('   ')).toBe('?');
-  });
-
-  it('stand for a Git host', () => {
-    const kinds = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'] as const;
-    expect(kinds.map(hostLetter)).toEqual(['G', 'L', 'B', 'F', 'A', 'S']);
   });
 });
 

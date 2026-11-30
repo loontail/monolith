@@ -10,10 +10,10 @@
 //!   come along with each later one.
 //! - **Replacing a rewritten branch** asks with the commits it replaces, and goes only on a
 //!   lease of the commit that was seen and only when that commit was in this branch once.
-//! - **Publish** makes the repository on a connected host or takes an address, adds `origin` and
-//!   pushes with an upstream. What was made stays when the push fails. Add a remote's **Create
-//!   and add** does the same under the name the user gave, and pushes only when the user ticked
-//!   it; its **Check access** reads an address with `git ls-remote` and changes nothing.
+//! - Add a remote's **Create and add** (Publish too) makes the repository on a connected host,
+//!   adds it under the name the user gave and, when the user ticked it, pushes the branch with an
+//!   upstream. What was made stays when the push fails. Its **Check access** reads an address
+//!   with `git ls-remote` and changes nothing.
 //! - **A branch that is not checked out** is pushed as HEAD's is, with the same questions. Its pull
 //!   fetches what it follows into it only forward (`<src>:<dst>`); one with commits of its own
 //!   stays as it is (`diverged`), and nothing else is offered.
@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use monolith_core::{GitHostId, GitProfileId, HostKind, ProjectId, SignInMethod};
+use monolith_core::{GitHostId, GitProfileId, HostKind, ProjectId};
 use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::net::{HeadFetch, PullMode, Push};
 use monolith_git::remote_url::{self, RemoteUrl};
@@ -39,7 +39,7 @@ use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
 use super::views::{
-    AccessCheck, DiffSource, GitFailure, GitOp, NewRemote, OpAnswer, OpEvent, OpNeed, OpResult, PublishTo, RepoLevel,
+    AccessCheck, DiffSource, GitFailure, GitOp, NewRemote, OpAnswer, OpEvent, OpNeed, OpResult, RepoLevel,
     RepoVisibility, SwitchTarget,
 };
 use crate::git_profiles::hosts::HostApi;
@@ -65,7 +65,6 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answers: Answers<'_>) -> Res {
         GitOp::ForcePush => push(ctx, &branch_of(ctx)?, answers, true),
         GitOp::BranchPush { name } => push(ctx, name, answers, false),
         GitOp::BranchPull { name } => pull_branch(ctx, name),
-        GitOp::Publish => publish(ctx, answers),
         GitOp::RemoteCreate { to } => remote_create(ctx, to),
         GitOp::RemoteBranchDelete { remote, name } => delete_there(ctx, remote, name, "heads", answers),
         GitOp::RemoteTagDelete { remote, name } => delete_there(ctx, remote, name, "tags", answers),
@@ -211,7 +210,7 @@ fn remembered_remote<'a>(names: &'a [String], remembered: &str) -> Option<&'a St
 fn target(ctx: &Ctx<'_>, branch: &str, answers: Answers<'_>) -> Result<Result<Target, OpNeed>, Fail> {
     let names = remote_names(ctx);
     if names.is_empty() {
-        return Err(invalid("there is no remote: publish the repository").into());
+        return Err(invalid("there is no remote: add one").into());
     }
     let roots = &ctx.o.checkout.roots;
     let config = &ctx.o.checkout.config;
@@ -361,24 +360,9 @@ fn push(ctx: &Ctx<'_>, branch: &str, answers: Answers<'_>, force: bool) -> Res {
     done()
 }
 
-// ---- Publish ----
+// ---- A new repository on a host ----
 
-/// The address a new repository on a host is reached at: SSH where the profile signs in to that
-/// host with a key, else https.
-fn made_address(ctx: &Ctx<'_>, host_id: &GitHostId, made: &create::Created) -> String {
-    let who = ctx.rt.git_identities.who(ctx.git(), &ctx.o.checkout);
-    let hosts = who.act.map(|a| a.hosts).unwrap_or_default();
-    let of = hosts.iter().find(|h| h.id == *host_id);
-    let keyed = of.is_some_and(|this| {
-        hosts.iter().any(|h| h.method == SignInMethod::SshKey && h.address.eq_ignore_ascii_case(&this.address))
-    });
-    match (&made.ssh, keyed) {
-        (Some(ssh), true) => ssh.clone(),
-        _ => made.https.clone(),
-    }
-}
-
-/// A host's refusal in the words the Publish dialog and the strip know.
+/// A host's refusal in the words Add a remote's form and the strip know.
 fn host_fail(e: &CreateError) -> Fail {
     let line = e.to_string();
     match e {
@@ -447,33 +431,6 @@ fn create_by_cli(
     }
     let json: serde_json::Value = serde_json::from_str(&said).map_err(|_| HostError::Answer)?;
     Ok(create::parse_created(kind, at, &json)?)
-}
-
-fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
-    if !remote_names(ctx).is_empty() {
-        return Err(invalid("the repository has a remote: push it").into());
-    }
-    let branch = branch_of(ctx)?;
-    if ctx.head()?.oid.is_none() {
-        return Err(CommandError::refused("noCommits", "there is no commit yet").into());
-    }
-    let to = answered(answers, |a| match a {
-        OpAnswer::Publish { to } => Some(to),
-        _ => None,
-    });
-    let Some(to) = to else { return Ok(Outcome::Need(OpNeed::Publish)) };
-    let address = match to {
-        PublishTo::Address { address } => address.clone(),
-        PublishTo::Host { host_id, owner, name, private } => {
-            let visibility = if *private { Visibility::Private } else { Visibility::Public };
-            let new = NewRepo { owner, name, visibility, description: "" };
-            made_address(ctx, host_id, &create_on_host(ctx, host_id, &new)?)
-        }
-    };
-    let (git, dir) = (ctx.git(), ctx.dir());
-    ctx.run(false, |r| git.remote_add(dir, "origin", &address, r))?;
-    // From here what was made stays, also when the push fails.
-    push_to_new(ctx, "origin", &branch)
 }
 
 /// Pushes `branch` to a remote that was just added, and follows it there.

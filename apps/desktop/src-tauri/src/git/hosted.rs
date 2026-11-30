@@ -1,6 +1,5 @@
 //! Add a remote: the hosts of a repository's Git profile, the repositories each sign-in reaches
-//! there, the repository its remote was forked from, and Check access of an address. Its
-//! integrations are GitHub, GitLab and Bitbucket; a host of another kind is not listed.
+//! there, the repository its remote was forked from, and Check access of an address.
 //!
 //! The hosts are the profile's own rows; nothing is asked for them. A host's repositories are read
 //! when the dialog asks for them (its opening is the user's click), through the sign-in the
@@ -14,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use monolith_core::{ApiAccess, GitHost, GitHostId, HostKind, HostState, SignInMethod, Timestamp};
+use monolith_core::{ApiAccess, GitHost, GitHostId, HostState, SignInMethod, Timestamp};
 use monolith_git::Git;
 use monolith_git::remote_url::RemoteUrl;
 use monolith_hosts::HostError;
@@ -73,18 +72,13 @@ fn view_of(r: HostedRepo) -> HostedRepoView {
 
 /// What can be done with a host here.
 fn access_of(host: &GitHost) -> HostAccess {
-    if host.method == SignInMethod::SshKey || matches!(host.api, ApiAccess::GitOnly | ApiAccess::None) {
+    if host.method == SignInMethod::SshKey || host.api == ApiAccess::GitOnly {
         HostAccess::GitOnly
     } else if host.state == HostState::SignedOut {
         HostAccess::SignedOut
     } else {
         HostAccess::Ready
     }
-}
-
-/// A host of a kind Add a remote lists.
-fn listed(kind: HostKind) -> bool {
-    matches!(kind, HostKind::Github | HostKind::Gitlab | HostKind::Bitbucket)
 }
 
 /// The hosts of the repository's Git profile, as the dialog lists them; nothing is asked.
@@ -98,7 +92,6 @@ pub fn hosts(rt: &Runtime, o: &Opened) -> RemoteHosts {
     let hosts = act
         .hosts
         .iter()
-        .filter(|h| listed(h.kind))
         .map(|h| {
             let access = access_of(h);
             RemoteHostView {
@@ -108,9 +101,8 @@ pub fn hosts(rt: &Runtime, o: &Opened) -> RemoteHosts {
                 address: h.address.clone(),
                 login: h.username.clone().unwrap_or_default(),
                 access,
-                can_create: access == HostAccess::Ready && create::can_create(h.kind),
+                can_create: access == HostAccess::Ready,
                 visibilities: create::visibilities(h.kind).iter().map(|v| visibility(*v)).collect(),
-                describes: create::takes_description(h.kind),
                 ssh: keyed(h),
                 picture: super::avatars::account(rt, None, h, None),
             }
@@ -123,7 +115,7 @@ pub fn hosts(rt: &Runtime, o: &Opened) -> RemoteHosts {
 fn host_in(rt: &Runtime, o: &Opened, id: &GitHostId) -> Result<GitHost, CommandError> {
     let act = rt.git_identities.who(&o.git, &o.checkout).act;
     let act = act.ok_or_else(|| CommandError::refused("noIdentity", "choose a Git profile first"))?;
-    let host = act.hosts.into_iter().find(|h| h.id == *id && listed(h.kind));
+    let host = act.hosts.into_iter().find(|h| h.id == *id);
     host.ok_or_else(|| invalid("not a host of the repository's Git profile"))
 }
 
@@ -142,7 +134,7 @@ fn ask_host<T>(
 ) -> Result<T, CommandError> {
     let asked = rt.git_identities.api(git, &host.id, |api| match api {
         HostApi::Https { client, auth } => {
-            let mut ask = repos::over_https(client, host.kind, &host.address, &auth)?;
+            let mut ask = repos::over_https(client, host.kind, &host.address, &auth);
             f(&mut ask)
         }
         HostApi::Cli { cli, host: at } => {
@@ -163,9 +155,7 @@ fn ask_host<T>(
 /// names the owners of what it listed, else the account.
 fn owners_of(rt: &Runtime, git: &Git, host: &GitHost, repos: &[HostedRepo]) -> Vec<String> {
     let login = host.username.clone().unwrap_or_default();
-    if create::can_create(host.kind)
-        && let Some(path) = create::owners_request(host.kind)
-    {
+    if let Some(path) = create::owners_request(host.kind) {
         let found = ask_host(rt, git, host, |ask| ask(&path));
         return match found {
             Ok(json) => create::parse_owners(host.kind, &login, &json),
@@ -372,13 +362,13 @@ pub async fn git_check_access(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use monolith_core::HostKind;
 
     fn host(kind: HostKind, method: SignInMethod, api: ApiAccess, state: HostState) -> GitHost {
         GitHost {
             id: GitHostId::new("h1"),
             profile_id: monolith_core::GitProfileId::new("p1"),
             kind,
-            flavour: None,
             address: "github.com".into(),
             method,
             machine_sign_in: false,
@@ -405,8 +395,6 @@ mod tests {
         assert_eq!(gh(M::CredentialManager, A::Full, S::SignedOut), HostAccess::SignedOut);
         assert_eq!(gh(M::SshKey, A::GitOnly, S::Connected), HostAccess::GitOnly);
         assert_eq!(gh(M::Token, A::GitOnly, S::SignedOut), HostAccess::GitOnly);
-        assert!([HostKind::Github, HostKind::Gitlab, HostKind::Bitbucket].into_iter().all(listed));
-        assert!(![HostKind::Gitea, HostKind::AzureDevops, HostKind::Ssh, HostKind::Https].into_iter().any(listed));
     }
 
     #[test]

@@ -1122,8 +1122,6 @@ export const commands = {
 	gitLocate: (root: RootId, path: string, options?: InvokeOptions) => typedError<Located, CommandError_Serialize>(__TAURI_INVOKE("git_locate", { root, path }, options)),
 	/**  The open pull requests. Without a connected host there are none to list. */
 	gitPrs: (repo: string, refresh: boolean, options?: InvokeOptions) => typedError<PrList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_prs", { repo, refresh }, options)),
-	/**  Where the repository can be published, and its name there. */
-	gitPublishOptions: (repo: string, options?: InvokeOptions) => typedError<PublishOptions, CommandError_Serialize>(__TAURI_INVOKE("git_publish_options", { repo }, options)),
 	/**  The hosts of a repository's Git profile, for Add a remote; nothing is asked of them. */
 	gitRemoteHosts: (repo: string, options?: InvokeOptions) => typedError<RemoteHosts_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_hosts", { repo }, options)),
 	/**
@@ -1207,6 +1205,12 @@ export const commands = {
 	gitProfileCreate: (label: string, authorName: string, authorEmail: string, options?: InvokeOptions) => typedError<GitProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_create", { label, authorName, authorEmail }, options)),
 	/**  Changes a profile, and what is written of it into its repositories, on the user's click. */
 	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
+	/**
+	 *  Reads the pictures of the hosts' accounts this computer does not keep yet, one request each
+	 *  without a sign-in; the profiles are said to have changed when one came. Asked when Settings ›
+	 *  Git profiles opens and when a profile's picture choice opens, both the user's click.
+	 */
+	gitProfilePictures: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_profile_pictures", undefined, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
 	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
 	/**
@@ -1561,9 +1565,7 @@ export type Answer_Serialize =
 { kind: "refuseAll" };
 
 /**  What a sign-in may do besides git. */
-export type ApiAccess = "full" | "gitOnly" | "unknown" | 
-/**  The host has no API Monolith knows. */
-"none";
+export type ApiAccess = "full" | "gitOnly" | "unknown";
 
 export type AppInfo = AppInfo_Serialize | AppInfo_Deserialize;
 
@@ -2744,17 +2746,12 @@ export type ConnectRequest_Deserialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account?: string | null,
 	token?: string | null,
-	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	/**  Bitbucket: the token's e-mail. */
 	user?: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId?: string | null,
 	/**  With a one-time code instead of the browser. */
 	device?: boolean,
-	/**
-	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
-	 *  reading it.
-	 */
-	repo?: string | null,
 };
 
 /**
@@ -2768,17 +2765,12 @@ export type ConnectRequest_Serialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account: string | null,
 	token: string | null,
-	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	/**  Bitbucket: the token's e-mail. */
 	user: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId: string | null,
 	/**  With a one-time code instead of the browser. */
 	device: boolean,
-	/**
-	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
-	 *  reading it.
-	 */
-	repo: string | null,
 };
 
 /**  Where a file that a chat loaded opens. */
@@ -4431,6 +4423,10 @@ export type GitHostView_Deserialize = {
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
+	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
+	picture?: string | null,
+	/**  Where the host takes a public key of the account (the Signing card's "Verified on hosts"). */
+	keysUrl: string,
 } & GitHost_Deserialize;
 
 /**  A host as the page lists it. */
@@ -4442,6 +4438,10 @@ export type GitHostView_Serialize = {
 	 *  for the account, its no-reply ones.
 	 */
 	commitEmails: string[],
+	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
+	picture: string | null,
+	/**  Where the host takes a public key of the account (the Signing card's "Verified on hosts"). */
+	keysUrl: string,
 } & GitHost_Serialize;
 
 /**  A host a profile signs in to. */
@@ -4449,9 +4449,7 @@ export type GitHost_Deserialize = {
 	id: GitHostId,
 	profileId: GitProfileId,
 	kind: HostKind,
-	/**  What the server calls itself (`Forgejo`). */
-	flavour?: string | null,
-	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	/**  `github.com`, `git.example.com:3000`. */
 	address: string,
 	method: SignInMethod,
 	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
@@ -4481,9 +4479,7 @@ export type GitHost_Serialize = {
 	id: GitHostId,
 	profileId: GitProfileId,
 	kind: HostKind,
-	/**  What the server calls itself (`Forgejo`). */
-	flavour: string | null,
-	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	/**  `github.com`, `git.example.com:3000`. */
 	address: string,
 	method: SignInMethod,
 	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
@@ -4512,7 +4508,7 @@ export type GitHost_Serialize = {
 export type GitOp = GitOp_Serialize | GitOp_Deserialize;
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
 /**  A branch follows a remote's branch from now on, or (`None`) nothing. */
 { op: "branchUpstream"; name: string; upstream?: UpstreamTo | null } | 
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
@@ -4531,7 +4527,7 @@ export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageA
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Deserialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message?: string | null; paths?: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Deserialize } | { op: "undo" } | { op: "redo" };
 
 /**  An operation, started by the user's click or key. */
-export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
+export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | 
 /**  A branch follows a remote's branch from now on, or (`None`) nothing. */
 { op: "branchUpstream"; name: string; upstream: UpstreamTo | null } | 
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
@@ -4566,6 +4562,10 @@ export type GitProfilePatch_Deserialize = {
 	label?: string | null,
 	authorName?: string | null,
 	authorEmail?: string | null,
+	/**  One of the rings' colours. */
+	color?: string | null,
+	/**  A host of the profile's, for its account's picture. */
+	picture?: ProfilePicture | null,
 };
 
 /**  What the user changes of a profile. */
@@ -4573,6 +4573,10 @@ export type GitProfilePatch_Serialize = {
 	label: string | null,
 	authorName: string | null,
 	authorEmail: string | null,
+	/**  One of the rings' colours. */
+	color: string | null,
+	/**  A host of the profile's, for its account's picture. */
+	picture: ProfilePicture | null,
 };
 
 /**  A profile as the page shows it. */
@@ -4587,6 +4591,11 @@ export type GitProfileView_Deserialize = {
 	pending: PendingRepo[],
 	/**  The repositories that have it. */
 	usedBy: number,
+	/**
+	 *  The picture that stands for it, a host's account's as `picture` chooses it (a `data:`
+	 *  address); none: the one its e-mail makes.
+	 */
+	photo?: string | null,
 } & GitProfile_Deserialize;
 
 /**  A profile as the page shows it. */
@@ -4598,6 +4607,11 @@ export type GitProfileView_Serialize = {
 	pending: PendingRepo[],
 	/**  The repositories that have it. */
 	usedBy: number,
+	/**
+	 *  The picture that stands for it, a host's account's as `picture` chooses it (a `data:`
+	 *  address); none: the one its e-mail makes.
+	 */
+	photo: string | null,
 } & GitProfile_Serialize;
 
 /**  Who the user commits and pushes as. */
@@ -4616,6 +4630,8 @@ export type GitProfile_Deserialize = {
 	machine: boolean,
 	position: number,
 	createdAt: Timestamp,
+	/**  Which picture stands for it; a profile kept before there was a choice has Auto. */
+	picture?: ProfilePicture,
 };
 
 /**  Who the user commits and pushes as. */
@@ -4634,6 +4650,8 @@ export type GitProfile_Serialize = {
 	machine: boolean,
 	position: number,
 	createdAt: Timestamp,
+	/**  Which picture stands for it; a profile kept before there was a choice has Auto. */
+	picture: ProfilePicture,
 };
 
 /**  Sent (event name `git-profiles-changed`) after a change: what to read again. */
@@ -4979,14 +4997,11 @@ export type HostInfo_Serialize = {
 	attached: boolean,
 };
 
-/**  What kind of service a Git host is. */
-export type HostKind = "github" | "gitlab" | "bitbucket" | 
-/**  Gitea and Forgejo. */
-"gitea" | "azureDevops" | 
-/**  Any other host, reached over SSH only. */
-"ssh" | 
-/**  Any other host, reached over HTTPS. */
-"https";
+/**
+ *  What kind of service a Git host is: the integrations Monolith knows, each on its own site or
+ *  on a server of one's own (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center).
+ */
+export type HostKind = "github" | "gitlab" | "bitbucket";
 
 /**  What a host offers on this computer. */
 export type HostOptions = HostOptions_Serialize | HostOptions_Deserialize;
@@ -5074,7 +5089,7 @@ export type HostedRepoView = HostedRepoView_Serialize | HostedRepoView_Deseriali
 
 /**  A repository on a host, as Add a remote lists it. */
 export type HostedRepoView_Deserialize = {
-	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	/**  The owner, group path, workspace or project key. */
 	owner: string,
 	name: string,
 	description: string,
@@ -5092,7 +5107,7 @@ export type HostedRepoView_Deserialize = {
 
 /**  A repository on a host, as Add a remote lists it. */
 export type HostedRepoView_Serialize = {
-	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	/**  The owner, group path, workspace or project key. */
 	owner: string,
 	name: string,
 	description: string,
@@ -6668,7 +6683,7 @@ export type OpAnswer = { kind: "programs"; shas: string[] } |
 /**  Bring the changes along. */
 { kind: "carry" } | 
 /**  Stash them. */
-{ kind: "stash" } | { kind: "force"; expected: string } | { kind: "target"; name: string } | { kind: "host"; host: string } | { kind: "remote"; name: string } | { kind: "publish"; to: PublishTo } | { kind: "yes" } | { kind: "mainline"; parent: number };
+{ kind: "stash" } | { kind: "force"; expected: string } | { kind: "target"; name: string } | { kind: "host"; host: string } | { kind: "remote"; name: string } | { kind: "yes" } | { kind: "mainline"; parent: number };
 
 export type OpEvent = OpEvent_Serialize | OpEvent_Deserialize;
 
@@ -6694,12 +6709,12 @@ export type OpEvent_Serialize = { kind: "started"; id: number; cancellable: bool
 export type OpNeed = OpNeed_Serialize | OpNeed_Deserialize;
 
 /**  A question; nothing has changed yet. */
-export type OpNeed_Deserialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost?: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "publish" }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
+export type OpNeed_Deserialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost?: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
 	kind: "worktreeChecks",
 } & RemovalCheck_Deserialize;
 
 /**  A question; nothing has changed yet. */
-export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "publish" }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
+export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
 	kind: "worktreeChecks",
 } & RemovalCheck_Serialize;
 
@@ -7204,7 +7219,7 @@ export type PrItem = {
 	second: boolean,
 	/**
 	 *  Its head can be checked out here: a branch of this repository, or one the host keeps a
-	 *  ref of in it (GitHub, GitLab, Gitea).
+	 *  ref of in it (GitHub, GitLab).
 	 */
 	canCheckOut: boolean,
 	updated: Timestamp,
@@ -7281,6 +7296,15 @@ export type Profile = Profile_Serialize | Profile_Deserialize;
  *  adopted default login.
  */
 export type ProfileId = string;
+
+/**  Which picture stands for a profile. */
+export type ProfilePicture = 
+/**  The account's picture of the first host that has one, else the generated one. */
+{ kind: "auto" } | 
+/**  The picture its e-mail makes in its colour. */
+{ kind: "generated" } | 
+/**  The account's picture of this host of the profile's; Auto once the host is gone. */
+{ kind: "host"; host: GitHostId };
 
 /**  What a change of a profile did. */
 export type ProfileSaved = ProfileSaved_Serialize | ProfileSaved_Deserialize;
@@ -7705,24 +7729,6 @@ export type Prompt_Serialize = {
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
-/**  A host a repository can be published to. */
-export type PublishHost = {
-	hostId: GitHostId,
-	name: string,
-	login: string,
-	owners: string[],
-};
-
-export type PublishOptions = {
-	hosts: PublishHost[],
-	/**  The repository's name there. */
-	name: string,
-};
-
-export type PublishTo = 
-/**  A new repository on a connected host. */
-{ kind: "host"; hostId: GitHostId; owner: string; name: string; private: boolean } | { kind: "address"; address: string };
-
 /**  Where Push goes. */
 export type PushInfo = {
 	remote: string,
@@ -8024,18 +8030,16 @@ export type RemoteHostView = RemoteHostView_Serialize | RemoteHostView_Deseriali
 export type RemoteHostView_Deserialize = {
 	hostId: GitHostId,
 	kind: HostKind,
-	/**  `GitHub`, `Forgejo`. */
+	/**  `GitHub`. */
 	name: string,
-	/**  `github.com`, `dev.azure.com/acme`. */
+	/**  `github.com`, `git.example.com:8443`. */
 	address: string,
 	login: string,
 	access: HostAccess,
 	/**  A new repository can be made there. */
 	canCreate: boolean,
-	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	/**  Who may see a new one, as the host asks it. */
 	visibilities: RepoVisibility[],
-	/**  The host keeps a new one's description. */
-	describes: boolean,
 	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
 	ssh: boolean,
 	/**  The account's picture as this run last kept it (a `data:` address). */
@@ -8046,18 +8050,16 @@ export type RemoteHostView_Deserialize = {
 export type RemoteHostView_Serialize = {
 	hostId: GitHostId,
 	kind: HostKind,
-	/**  `GitHub`, `Forgejo`. */
+	/**  `GitHub`. */
 	name: string,
-	/**  `github.com`, `dev.azure.com/acme`. */
+	/**  `github.com`, `git.example.com:8443`. */
 	address: string,
 	login: string,
 	access: HostAccess,
 	/**  A new repository can be made there. */
 	canCreate: boolean,
-	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	/**  Who may see a new one, as the host asks it. */
 	visibilities: RepoVisibility[],
-	/**  The host keeps a new one's description. */
-	describes: boolean,
 	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
 	ssh: boolean,
 	/**  The account's picture as this run last kept it (a `data:` address). */

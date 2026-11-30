@@ -1,4 +1,4 @@
-//! A repository's open pull requests, and the hosts it can be published to.
+//! A repository's open pull requests.
 //!
 //! The list is of the remote the branch follows, else `origin`, else the only remote, and of a
 //! second remote called `upstream` on a connected host. It is asked of a host only through the
@@ -17,13 +17,12 @@ use monolith_core::{GitHost, GitHostId, HostKind, Timestamp};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::{Checkout, Git};
 use monolith_hosts::HostError;
-use monolith_hosts::create;
 use monolith_hosts::pulls::{self, Pull, PullState, Repo};
 use monolith_store::path_key;
 use tauri::State;
 
 use super::registry::{GitView, Opened};
-use super::views::{PrItem, PrItemState, PrLabel, PrList, PrState, PublishHost, PublishOptions};
+use super::views::{PrItem, PrItemState, PrLabel, PrList, PrState};
 use super::{blocking, lock};
 use crate::git_profiles::hosts::HostApi;
 use crate::runtime::{CommandError, Runtime};
@@ -56,12 +55,12 @@ pub fn cached(rt: &Runtime, checkout: &Checkout, remote: &str, number: u32) -> O
 }
 
 /// The ref a host of `kind` keeps of a pull request's head in the repository itself; Bitbucket
-/// and Azure DevOps keep none of a request from another repository.
+/// keeps none of a request from another repository.
 pub fn head_of(kind: HostKind, number: u32) -> Option<String> {
     match kind {
-        HostKind::Github | HostKind::Gitea => Some(format!("refs/pull/{number}/head")),
+        HostKind::Github => Some(format!("refs/pull/{number}/head")),
         HostKind::Gitlab => Some(format!("refs/merge-requests/{number}/head")),
-        HostKind::Bitbucket | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
+        HostKind::Bitbucket => None,
     }
 }
 
@@ -121,7 +120,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             pulls::pulls(client, host.kind, &host.address, repo, &auth).map_err(|e| missing_of(&e))
         }
         HostApi::Cli { cli, host: at } => {
-            let request = pulls::request(host.kind, &host.address, repo).ok_or(Missing::Scope)?;
+            let request = pulls::request(host.kind, &host.address, repo);
             let body = match &request.body {
                 Some(body) => {
                     let sent = serde_json::to_vec(body).map_err(|e| Missing::Failed(e.to_string()))?;
@@ -135,7 +134,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             };
             let json: serde_json::Value =
                 serde_json::from_slice(&body).map_err(|_| Missing::Failed(HostError::Answer.to_string()))?;
-            pulls::parse(host.kind, &host.address, repo, &json).map_err(|e| missing_of(&e))
+            pulls::parse(host.kind, &host.address, &json).map_err(|e| missing_of(&e))
         }
     });
     match asked {
@@ -183,11 +182,8 @@ fn read(rt: &Runtime, git: &Git, c: &Checkout) -> (PrList, HashMap<String, HostK
     let mut list = PrList { state: PrState::None, label: PrLabel::PullRequests, host_id: None, items: Vec::new() };
     for (n, source) in sources(rt, git, c).into_iter().enumerate() {
         let host = source.host.as_ref().and_then(|id| rt.git_identities.host(id).ok());
-        let kind = host.as_ref().map(|h| h.kind).or_else(|| source.url.kind());
-        let Some(kind) = kind.filter(|k| !matches!(k, HostKind::Ssh | HostKind::Https)) else { continue };
-        let address =
-            host.as_ref().map(|h| h.address.clone()).unwrap_or_else(|| source.url.host.clone().unwrap_or_default());
-        let name = host.as_ref().map_or_else(|| host_name(kind, &address), GitHost::name);
+        let Some(kind) = host.as_ref().map(|h| h.kind).or_else(|| source.url.kind()) else { continue };
+        let name = host.as_ref().map_or_else(|| host_name(kind).to_string(), GitHost::name);
         let Some(repo) = pulls::repo_of(kind, &source.url.path) else { continue };
         if n == 0 {
             list.label = if kind == HostKind::Gitlab { PrLabel::MergeRequests } else { PrLabel::PullRequests };
@@ -286,72 +282,4 @@ pub async fn git_prs(
         Ok(list(&rt, &o, refresh))
     })
     .await
-}
-
-// ---- Publish ----
-
-/// The hosts of the repository's profile that may make it, with who may own it there.
-fn publish_hosts(rt: &Runtime, git: &Git, c: &Checkout) -> Vec<PublishHost> {
-    let hosts = rt.git_identities.who(git, c).act.map(|a| a.hosts).unwrap_or_default();
-    let usable = |h: &GitHost| {
-        create::can_create(h.kind)
-            && h.method != monolith_core::SignInMethod::SshKey
-            && h.state == monolith_core::HostState::Connected
-            && !matches!(h.api, monolith_core::ApiAccess::GitOnly | monolith_core::ApiAccess::None)
-    };
-    hosts
-        .iter()
-        .filter(|h| usable(h))
-        .map(|h| {
-            let login = h.username.clone().unwrap_or_default();
-            let found = rt.git_identities.api(git, &h.id, |api| match api {
-                HostApi::Https { client, auth, .. } => {
-                    create::owners(client, h.kind, &h.address, &login, &auth).map_err(|e| e.to_string())
-                }
-                HostApi::Cli { cli, host } => {
-                    let path = create::owners_request(h.kind).ok_or_else(|| "no owners".to_string())?;
-                    let body = cli.api(&host, &path).map_err(|e| e.line())?;
-                    let json = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-                    Ok(create::parse_owners(h.kind, &login, &json))
-                }
-            });
-            let owners = match found {
-                Ok(Ok(owners)) => owners,
-                // The account itself can own it, whatever else is not known.
-                _ => {
-                    tracing::info!(host = %h.id, "who may own a new repository was not read");
-                    create::parse_owners(h.kind, &login, &serde_json::Value::Null)
-                }
-            };
-            PublishHost { host_id: h.id.clone(), name: h.name(), login, owners }
-        })
-        .filter(|h| !h.owners.is_empty())
-        .collect()
-}
-
-/// Where the repository can be published, and its name there.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_publish_options(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-) -> Result<PublishOptions, CommandError> {
-    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || {
-        let o = view.open(&rt, &repo)?;
-        Ok(options(&rt, &o))
-    })
-    .await
-}
-
-/// Where a checkout can be published, and the name a new repository of it gets: its folder's,
-/// as the hosts take names.
-pub fn options(rt: &Runtime, o: &Opened) -> PublishOptions {
-    let name: String = crate::projects::folder_name(o.dir())
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
-        .collect();
-    let name = name.trim_matches(['.', '-']).to_string();
-    PublishOptions { hosts: publish_hosts(rt, &o.git, &o.checkout), name }
 }

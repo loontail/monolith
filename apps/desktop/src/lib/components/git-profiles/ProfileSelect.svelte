@@ -91,6 +91,7 @@
                 : ''}
             color={face.kind === 'profile' ? face.profile.color : null}
             email={face.kind === 'profile' ? face.profile.authorEmail : null}
+            photo={face.kind === 'profile' ? face.profile.photo : null}
             size={18}
             dot={drifted(identity)}
             dim={writing}

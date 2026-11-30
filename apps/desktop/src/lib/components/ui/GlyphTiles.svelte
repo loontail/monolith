@@ -1,10 +1,13 @@
 <script lang="ts">
   // The signs an AI account or a browser profile can show, each drawn on the mark as it would look,
-  // in rows of eight. Each has a name; arrows, Home and End move and choose.
+  // in rows of eight; or the pictures a Git profile can show, each with its name under it (an
+  // item's `caption`), one that cannot be chosen saying why. Each has a name; arrows, Home and End
+  // move and choose.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
+  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { GlyphTilesProps } from './types';
 
@@ -14,10 +17,14 @@
     items,
     mark,
     round = false,
+    tile = 34,
     onchange,
     class: className,
     ...rest
   }: GlyphTilesProps = $props();
+
+  /** The tiles have their names under them. */
+  let named = $derived(items.some((item) => item.caption !== undefined));
 
   function set(key: string): void {
     const next = fromKey<string>(key);
@@ -26,30 +33,45 @@
   }
 </script>
 
+{#snippet one(item: GlyphTilesProps['items'][number])}
+  <RadioItem
+    value={item.value}
+    aria-label={item.label}
+    why={item.why}
+    {...item.why ? {} : tipProps({ text: item.label })}
+    class={cn(
+      'grid shrink-0 place-items-center border-2 transition-colors data-why:opacity-50',
+      tile === 42 ? 'size-[42px]' : 'size-[34px]',
+      round ? 'rounded-full' : 'rounded-lg',
+      item.value === value
+        ? 'border-fg forced-colors:border-[Highlight]'
+        : 'border-transparent over:border-line-strong',
+    )}
+    data-glyph-tile={item.value}
+  >
+    {@render mark(item.value)}
+  </RadioItem>
+{/snippet}
+
 <RadioGroup.Root bind:value={() => toKey(value), set} orientation="horizontal">
   {#snippet child({ props })}
     <div
       aria-label={label}
       {...mergeProps(props, rest)}
-      class={cn('grid w-max grid-cols-8 gap-1', className)}
+      class={cn(named ? 'flex flex-wrap gap-1' : 'grid w-max grid-cols-8 gap-1', className)}
       data-glyph-tiles
     >
       {#each items as item (item.value)}
-        <RadioItem
-          value={item.value}
-          aria-label={item.label}
-          {...tipProps({ text: item.label })}
-          class={cn(
-            'grid size-[34px] shrink-0 place-items-center border-2 transition-colors',
-            round ? 'rounded-full' : 'rounded-lg',
-            item.value === value
-              ? 'border-fg forced-colors:border-[Highlight]'
-              : 'border-transparent over:border-line-strong',
-          )}
-          data-glyph-tile={item.value}
-        >
-          {@render mark(item.value)}
-        </RadioItem>
+        {#if named}
+          <span class="grid w-16 justify-items-center gap-1">
+            {@render one(item)}
+            <span class="max-w-16 truncate text-caption text-muted" aria-hidden="true" use:fullText>
+              {item.caption}
+            </span>
+          </span>
+        {:else}
+          {@render one(item)}
+        {/if}
       {/each}
     </div>
   {/snippet}

@@ -220,10 +220,10 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitConflict: () => refused('gone'),
     gitLocate: (_root, path) => ok({ kind: 'found', repo: REPO_ID, path }),
     gitPrs: () => ok({ state: { kind: 'none' }, label: 'pullRequests', hostId: null, items: [] }),
-    gitPublishOptions: () => ok({ hosts: [], name: 'atlas' }),
     gitRemoteHosts: () => ok({ profileId: null, profile: null, hosts: [] }),
     gitRemoteRepos: (_repo, hostId) => ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
-    gitRemoteSearch: (_repo, hostId) => ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
+    gitRemoteSearch: (_repo, hostId) =>
+      ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
     gitRemoteParent: () => ok(null),
     gitCheckAccess: () => ok({ kind: 'reachable' as const, branches: 1, head: 'main' }),
     gitAvatars: (_repo, asks) => ok(asks.map((a) => ({ email: a.email, image: null }))),

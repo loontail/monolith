@@ -1,7 +1,8 @@
 <script lang="ts">
   // The right of Add a remote while it makes a repository on the integration chosen on the left:
   // the owner, the name with the address it will have, the description and who may see it, as the
-  // host asks them. It starts empty. What the host refused stands where it was chosen.
+  // host asks them. It starts empty. What the host refused stands where it was chosen; a name it has
+  // offers the next one.
   import { Button, Field, HostAccount, HostLogo, Input, Segmented, Select } from '$lib/components/ui';
   import { Building2, ChevronLeft, CircleAlert, Globe, Info, Lock } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -18,6 +19,8 @@
     /** What the host refused of the last try, of these very choices. */
     refused: 'cannotCreate' | 'repoExists' | null;
     nameError: string | null;
+    /** A name to use instead of one the host has. */
+    suggested?: string | null;
     /** The account's picture. */
     picture: string | null;
     /** This repository's name: its history goes there. */
@@ -38,6 +41,7 @@
     visibility,
     refused,
     nameError,
+    suggested = null,
     picture,
     repoName,
     onowner,
@@ -120,19 +124,24 @@
       />
     {/snippet}
   </Field>
-  {#if host.describes}
-    <Field label={`${t('git.addRemote.description')} · ${t('git.addRemote.optional')}`}>
-      {#snippet children({ id, describedby })}
-        <Input
-          bind:value={() => description, ondescription}
-          {id}
-          size="sm"
-          maxlength={350}
-          aria-describedby={describedby}
-        />
-      {/snippet}
-    </Field>
+  {#if suggested}
+    <div class="-mt-2">
+      <Button variant="link" size="sm" onclick={() => onname(suggested)} data-remote-free-name>
+        {t('git.addRemote.useName', { name: visibleText(suggested) })}
+      </Button>
+    </div>
   {/if}
+  <Field label={`${t('git.addRemote.description')} · ${t('git.addRemote.optional')}`}>
+    {#snippet children({ id, describedby })}
+      <Input
+        bind:value={() => description, ondescription}
+        {id}
+        size="sm"
+        maxlength={350}
+        aria-describedby={describedby}
+      />
+    {/snippet}
+  </Field>
   <div class="flex min-h-[30px] min-w-0 items-center justify-between gap-3 text-row">
     <span class="shrink-0">{t('git.addRemote.visibility')}</span>
     {#if visibilities.length > 0 && visibility !== null}

@@ -107,10 +107,7 @@ pub struct CredentialAsk {
     pub protocol: String,
     /// `host` or `host:port`.
     pub host: String,
-    pub path: Option<String>,
     pub username: Option<String>,
-    /// What the server said when it asked (`Basic realm="Gitea"`).
-    pub wwwauth: Vec<String>,
 }
 
 /// The sign-in of a host is asked for by its account's name: everywhere but GitLab through Git
@@ -131,29 +128,13 @@ fn plain_value(text: &str) -> bool {
 impl CredentialAsk {
     /// An HTTPS host, nothing else known.
     pub fn https(host: &str) -> CredentialAsk {
-        CredentialAsk {
-            protocol: "https".into(),
-            host: host.to_ascii_lowercase(),
-            path: None,
-            username: None,
-            wwwauth: Vec::new(),
-        }
+        CredentialAsk { protocol: "https".into(), host: host.to_ascii_lowercase(), username: None }
     }
 
-    /// What git asks for a profile's host: Azure DevOps by its organization, Gitea and Forgejo
-    /// with their realm (so that Git Credential Manager knows them by any name), the account by
-    /// its name (never for GitLab's browser sign-in, which Git Credential Manager keeps under one
-    /// name for every account).
+    /// What git asks for a profile's host: the account by its name (never for GitLab's browser
+    /// sign-in, which Git Credential Manager keeps under one name for every account).
     pub fn for_host(host: &GitHost) -> CredentialAsk {
-        let (name, org) = match host.address.split_once('/') {
-            Some((name, org)) => (name, Some(org.trim_matches('/').to_string())),
-            None => (host.address.as_str(), None),
-        };
-        let mut ask = CredentialAsk::https(name);
-        ask.path = org.filter(|_| host.kind == HostKind::AzureDevops);
-        if host.kind == HostKind::Gitea {
-            ask.wwwauth.push("Basic realm=\"Gitea\"".to_string());
-        }
+        let mut ask = CredentialAsk::https(&host.address);
         ask.username = host.credential_user.clone().filter(|_| names_account(host));
         ask
     }
@@ -168,16 +149,13 @@ impl CredentialAsk {
 
     /// The address git's settings name the host by.
     pub fn url(&self) -> String {
-        match &self.path {
-            Some(path) => format!("{}://{}/{path}", self.protocol, self.host),
-            None => format!("{}://{}", self.protocol, self.host),
-        }
+        format!("{}://{}", self.protocol, self.host)
     }
 
     /// Nothing here can break the protocol or be read as an option.
     pub fn check(&self) -> Result<(), GitError> {
-        let fields = [Some(&self.protocol), Some(&self.host), self.path.as_ref(), self.username.as_ref()];
-        let plain = fields.iter().flatten().all(|v| plain_value(v)) && self.wwwauth.iter().all(|v| plain_value(v));
+        let fields = [Some(&self.protocol), Some(&self.host), self.username.as_ref()];
+        let plain = fields.iter().flatten().all(|v| plain_value(v));
         let host_ok = !self.host.is_empty() && !self.host.starts_with('-') && !self.host.contains(['/', '@', ' ']);
         if plain && host_ok && self.protocol == "https" {
             Ok(())
@@ -197,12 +175,6 @@ impl CredentialAsk {
         };
         line("protocol", &self.protocol);
         line("host", &self.host);
-        if let Some(path) = &self.path {
-            line("path", path);
-        }
-        for value in &self.wwwauth {
-            line("wwwauth[]", value);
-        }
         match credential {
             Some(c) => {
                 line("username", &c.username);
@@ -562,16 +534,14 @@ mod tests {
 
     #[test]
     fn the_protocol_is_written_and_read_as_git_does() {
-        let mut gitea = host(HostKind::Gitea, "git.example.com:3000", SignInMethod::CredentialManager);
-        gitea.credential_user = Some("sam".into());
-        let ask = CredentialAsk::for_host(&gitea);
+        let mut server = host(HostKind::Bitbucket, "Git.Example.com:3000", SignInMethod::CredentialManager);
+        server.credential_user = Some("sam".into());
+        let ask = CredentialAsk::for_host(&server);
         assert_eq!(
             String::from_utf8(ask.lines(None)).unwrap(),
-            "protocol=https\nhost=git.example.com:3000\nwwwauth[]=Basic realm=\"Gitea\"\nusername=sam\n\n"
+            "protocol=https\nhost=git.example.com:3000\nusername=sam\n\n"
         );
-        let azure = CredentialAsk::for_host(&host(HostKind::AzureDevops, "dev.azure.com/acme", SignInMethod::Token));
-        assert_eq!((azure.host.as_str(), azure.path.as_deref()), ("dev.azure.com", Some("acme")));
-        assert_eq!(azure.url(), "https://dev.azure.com/acme");
+        assert_eq!(ask.url(), "https://git.example.com:3000");
         let mut oauth = host(HostKind::Gitlab, "gitlab.com", SignInMethod::CredentialManager);
         oauth.credential_user = Some("oauth2".into());
         let lab = CredentialAsk::for_host(&oauth);

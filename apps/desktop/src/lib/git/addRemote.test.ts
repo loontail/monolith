@@ -33,7 +33,6 @@ const host = (hostId: string, over: Partial<RemoteHostView> = {}): RemoteHostVie
   access: 'ready',
   canCreate: true,
   visibilities: ['private', 'public'],
-  describes: true,
   ssh: false,
   picture: null,
   ...over,

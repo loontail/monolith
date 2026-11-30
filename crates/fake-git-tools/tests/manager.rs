@@ -66,7 +66,6 @@ impl Bench {
             id: GitHostId::new("h"),
             profile_id: id.clone(),
             kind: HostKind::Github,
-            flavour: None,
             address: "github.com".into(),
             method: SignInMethod::CredentialManager,
             machine_sign_in: false,
@@ -96,6 +95,7 @@ impl Bench {
                 machine: false,
                 position: 0,
                 created_at: Timestamp(0),
+                picture: monolith_core::ProfilePicture::Auto,
             },
         }
     }

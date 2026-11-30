@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card "Hosts" of a Git profile: one row per host,
+  // The card "Integrations" of a Git profile: one row per host,
   // one open at a time, and the row that connects another.
   import { AddRow, CardList } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
@@ -28,7 +28,12 @@
   }
 </script>
 
-<CardList label={t('gitProfiles.hosts')} labelTone="plain" density="settings" data-settings-group="git-hosts">
+<CardList
+  label={t('gitProfiles.integrations')}
+  labelTone="plain"
+  density="settings"
+  data-settings-group="git-hosts"
+>
   {#each profile.hosts as host (host.id)}
     <HostRow
       {profile}

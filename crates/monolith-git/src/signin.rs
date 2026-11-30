@@ -16,7 +16,6 @@ use monolith_core::{ApiAccess, GitHost, HostKind, HostState, HostUser, SignInMet
 use crate::clis::{Cli, CliKind, Logins};
 use crate::config::Config;
 use crate::credential::{Credential, CredentialAsk, GithubLogin, Manager, Secret, chain};
-use crate::errors::FailureCode;
 use crate::keys::{ActAs, SshProgram, provider};
 use crate::run::{CancelToken, Git, GitError};
 use crate::ssh::{HostKey, Ssh};
@@ -95,23 +94,6 @@ impl FlowError {
         }
         FlowError::new(code, e.line())
     }
-
-    /// A repository of the host could not be read with a sign-in: `refused` when the host said
-    /// no to it, else what kept git from asking.
-    fn of_probe(refused: &str, e: &GitError) -> FlowError {
-        match e {
-            GitError::Cancelled { .. } => FlowError::cancelled(),
-            GitError::Timeout(_) => FlowError::new("hostUnreachable", ""),
-            e => match e.cause() {
-                Some(FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::RepoNotFound) => {
-                    FlowError::new(refused, e.line())
-                }
-                Some(FailureCode::TlsFailed) => FlowError::new("tlsFailed", e.line()),
-                Some(FailureCode::HostUnreachable) => FlowError::new("hostUnreachable", e.line()),
-                _ => FlowError::new(refused, e.line()),
-            },
-        }
-    }
 }
 
 /// A code of the hosts' client as the dialog words it (6.19): a host that is no such host, or
@@ -146,9 +128,6 @@ pub struct Target<'a> {
     /// The folders of the other profiles (with their `gh` and `glab`): gh keys a token by its
     /// login alone, so a login of this profile's may be theirs too.
     pub others: &'a [PathBuf],
-    /// A repository of the host's, read to check a sign-in where Monolith knows no interface
-    /// (kind Https).
-    pub probe: Option<&'a str>,
     /// Takes from the profile's own namespace, by name only, what Git Credential Manager keeps
     /// there beyond what its `erase` takes (Bitbucket's renewal token): `(namespace, address)`.
     pub forget: Option<fn(&str, &str)>,
@@ -160,8 +139,7 @@ pub enum Start {
     Connect {
         /// An access token the user typed.
         token: Option<Secret>,
-        /// The user name that goes with it (a host of unknown kind; the e-mail of a Bitbucket
-        /// API token).
+        /// The user name that goes with it (the e-mail of a Bitbucket API token).
         user: Option<String>,
         /// A GitHub account the user's other tools are signed in with, to use as it is.
         account: Option<String>,
@@ -325,7 +303,6 @@ fn apply_found(host: &mut GitHost, found: &HostUser) {
         host.username = Some(found.login.clone());
     }
     host.user_id.clone_from(&found.id);
-    host.flavour = found.flavour.clone().or(host.flavour.take());
     // A Bitbucket Cloud API token goes with the e-mail the user gave; the host tells none.
     let api_token = host.credential_user.as_deref() == Some(BITBUCKET_API_TOKEN_USER);
     if found.email.is_some() || !api_token {
@@ -472,17 +449,14 @@ fn clone_target<'a>(t: &Target<'a>) -> Target<'a> {
         parent: t.parent.clone(),
         askpass: t.askpass,
         others: t.others,
-        probe: t.probe,
         forget: t.forget,
     }
 }
 
-/// How a host takes a token: Bitbucket Cloud's API tokens and Azure DevOps' personal tokens by a
-/// pair, every other one as a bearer.
+/// How a host takes a token: Bitbucket Cloud's API tokens by a pair, every other one as a bearer.
 fn auth_for<'s>(kind: HostKind, address: &str, user: &'s str, token: &'s Secret) -> VerifyAuth<'s> {
     match kind {
         HostKind::Bitbucket if address == "bitbucket.org" && user.contains('@') => VerifyAuth::Basic(user, token),
-        HostKind::AzureDevops => VerifyAuth::Basic(user, token),
         _ => VerifyAuth::Bearer(token),
     }
 }
@@ -505,9 +479,6 @@ pub fn kept_auth<'s>(host: &'s GitHost, credential: &'s Credential) -> VerifyAut
 fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -> Result<SignedIn, FlowError> {
     let m = t.manager(io)?;
     let quiet = t.manager_without_cancel()?;
-    if t.host.kind == HostKind::Https && t.probe.is_none() {
-        return Err(FlowError::new("repoUnknown", ""));
-    }
     let mut ask = CredentialAsk::for_host(t.host);
     ask.username = None;
     // The host's own sign-in, by the name it is kept under.
@@ -557,44 +528,20 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
     };
     let mut stored = None;
     let result = (|| {
-        let found = match t.host.kind {
-            // No interface Monolith knows: a repository of the host is read with it below.
-            HostKind::Https => HostUser {
-                login: credential.username.clone(),
-                id: None,
-                email: None,
-                api: ApiAccess::None,
-                flavour: None,
-                avatar: None,
-            },
-            kind => {
-                let first =
-                    t.verify(io, verify, auth_for(kind, &t.host.address, &credential.username, &credential.password));
-                match first {
-                    Err(e) if e.code == "signInRefused" && kind != HostKind::Gitlab => {
-                        t.verify(io, verify, VerifyAuth::Basic(&credential.username, &credential.password))
-                    }
-                    other => other,
-                }?
+        let kind = t.host.kind;
+        let first = t.verify(io, verify, auth_for(kind, &t.host.address, &credential.username, &credential.password));
+        let found = match first {
+            Err(e) if e.code == "signInRefused" && kind != HostKind::Gitlab => {
+                t.verify(io, verify, VerifyAuth::Basic(&credential.username, &credential.password))
             }
-        };
+            other => other,
+        }?;
         if again && let Some((expected, actual)) = other_account(t.host, &found) {
             take_other(io, expected, actual)?;
         }
         go_on(io)?;
         quiet.store(&ask, &credential).map_err(|e| FlowError::of("noHelper", &e))?;
         stored = Some(credential.username.clone());
-        if t.host.kind == HostKind::Https
-            && let Some(url) = t.probe
-        {
-            io.event(FlowEvent::Checking);
-            let mut host = t.host.clone();
-            host.credential_user = Some(credential.username.clone());
-            let identity = chain(t.user, &t.with(&host), &host, t.tools, false);
-            t.git
-                .ls_remote_as(t.cwd, url, &identity, Some(io.cancel()))
-                .map_err(|e| FlowError::of_probe("signInRefused", &e))?;
-        }
         let user = Some(credential.username.clone()).filter(|u| !u.is_empty());
         let mut done = signed_in(t, &found, user);
         done.host.machine_sign_in = !t.own();
@@ -624,39 +571,19 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
         }
     };
     let token = token.filter(|s| !s.is_empty()).ok_or_else(|| FlowError::new("tokenRefused", ""))?;
-    if t.host.kind == HostKind::Https && t.probe.is_none() {
-        return Err(FlowError::new("repoUnknown", ""));
-    }
-    let found = match t.host.kind {
-        HostKind::Https => None,
-        kind => {
-            let user = typed_user.clone().unwrap_or_default();
-            let auth = auth_for(kind, address, &user, &token);
-            Some(t.verify(io, verify, auth).map_err(|e| match e.code.as_str() {
-                "signInRefused" => FlowError::new("tokenRefused", ""),
-                _ => e,
-            })?)
-        }
-    };
+    let user = typed_user.clone().unwrap_or_default();
+    let auth = auth_for(t.host.kind, address, &user, &token);
+    let found = t.verify(io, verify, auth).map_err(|e| match e.code.as_str() {
+        "signInRefused" => FlowError::new("tokenRefused", ""),
+        _ => e,
+    })?;
     let api_token = bitbucket_cloud && typed_user.as_deref().is_some_and(|u| u.contains('@'));
-    let username = match (t.host.kind, &found) {
-        (HostKind::Bitbucket, _) if api_token => BITBUCKET_API_TOKEN_USER.to_string(),
-        (HostKind::Bitbucket, _) if bitbucket_cloud => BITBUCKET_ACCESS_TOKEN_USER.to_string(),
-        (HostKind::AzureDevops, _) => "pat".to_string(),
-        (HostKind::Https, _) => {
-            typed_user.clone().filter(|u| !u.is_empty()).ok_or_else(|| FlowError::new("nameInvalid", ""))?
-        }
-        (_, Some(found)) if !found.login.is_empty() => found.login.clone(),
+    let username = match t.host.kind {
+        HostKind::Bitbucket if api_token => BITBUCKET_API_TOKEN_USER.to_string(),
+        HostKind::Bitbucket if bitbucket_cloud => BITBUCKET_ACCESS_TOKEN_USER.to_string(),
+        _ if !found.login.is_empty() => found.login.clone(),
         _ => typed_user.clone().unwrap_or_else(|| "x-access-token".into()),
     };
-    let found = found.unwrap_or_else(|| HostUser {
-        login: username.clone(),
-        id: None,
-        email: None,
-        api: ApiAccess::None,
-        flavour: None,
-        avatar: None,
-    });
     if again && let Some((expected, actual)) = other_account(t.host, &found) {
         take_other(io, expected, actual)?;
     }
@@ -688,15 +615,6 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
         let kept = t.git.credential_fill(t.cwd, &ask, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
         if kept.is_none_or(|k| k.password.reveal() != credential.password.reveal()) {
             return Err(FlowError::new("noHelper", ""));
-        }
-        // A host of unknown kind is checked by reading one of its repositories.
-        if t.host.kind == HostKind::Https
-            && let Some(url) = t.probe
-        {
-            io.event(FlowEvent::Checking);
-            t.git
-                .ls_remote_as(t.cwd, url, &identity, Some(io.cancel()))
-                .map_err(|e| FlowError::of_probe("tokenRefused", &e))?;
         }
         go_on(io)
     })();
@@ -767,8 +685,7 @@ fn cli(t: &Target<'_>, kind: CliKind, start: Start, io: &dyn FlowIo) -> Result<S
             return Err(e);
         }
     };
-    let found =
-        HostUser { login: login.clone(), id: None, email: None, api: ApiAccess::Full, flavour: None, avatar: None };
+    let found = HostUser { login: login.clone(), id: None, email: None, api: ApiAccess::Full, avatar: None };
     let same = t.host.username.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(&login));
     let mut done = signed_in(t, &found, Some(login));
     // The command line tells no number; the account's stays when it is the same account.
@@ -848,10 +765,8 @@ fn program_name(command: &str) -> String {
 
 /// The host's SSH name and port.
 fn ssh_address(t: &Target<'_>, auth: &SshAuth) -> (String, Option<u16>) {
-    match (t.host.kind, t.name()) {
-        (HostKind::AzureDevops, _) => ("ssh.dev.azure.com".to_string(), auth.port),
-        (_, name) => (name.split(':').next().unwrap_or(name).to_string(), auth.port),
-    }
+    let name = t.name();
+    (name.split(':').next().unwrap_or(name).to_string(), auth.port)
 }
 
 /// An SSH key: the host's key first (trusted only on the user's word, never a changed one),
@@ -902,31 +817,6 @@ fn ssh(t: &Target<'_>, start: Start, io: &dyn FlowIo) -> Result<SignedIn, FlowEr
     host.state = HostState::Connected;
     host.machine_sign_in = false;
     Ok(SignedIn { host })
-}
-
-impl Git {
-    /// `git ls-remote` of an address as `identity`, which asks nobody: whether a sign-in reads it.
-    pub fn ls_remote_as(
-        &self,
-        dir: &Path,
-        url: &str,
-        identity: &crate::identity::ProcessIdentity,
-        cancel: Option<&CancelToken>,
-    ) -> Result<(), GitError> {
-        let checked = crate::remote_url::check_address(url).map_err(|_| GitError::Invalid("not an address".into()))?;
-        if checked.protocol != monolith_core::RemoteProtocol::Https {
-            return Err(GitError::Invalid("not an https address".into()));
-        }
-        let args = ["ls-remote", "--heads", "--", url];
-        let invocation = self.invocation(dir, &args, crate::invocation::Kind::Net, identity);
-        let mut spec = crate::run::RunSpec::new(invocation, crate::invocation::Kind::Net)
-            .limit(std::time::Duration::from_secs(60));
-        if let Some(cancel) = cancel {
-            spec = spec.cancel(cancel);
-        }
-        let out = self.execute(spec)?;
-        if out.success() { Ok(()) } else { Err(crate::credential::failed("ls-remote", &out)) }
-    }
 }
 
 /// What a sign-out did.
@@ -1044,8 +934,7 @@ pub fn same_place(a: &GitHost, b: &GitHost) -> bool {
         (M::SshKey, M::SshKey) | (M::GitlabCli, M::GitlabCli) => true,
         (M::GithubCli, M::GithubCli) => same_user,
         (M::CredentialManager | M::Token, M::CredentialManager | M::Token) => {
-            let (x, y) = (CredentialAsk::to_forget(a), CredentialAsk::to_forget(b));
-            (x.host.as_str(), &x.path) == (y.host.as_str(), &y.path) && same_user
+            CredentialAsk::to_forget(a).host == CredentialAsk::to_forget(b).host && same_user
         }
         _ => false,
     }
@@ -1068,28 +957,12 @@ pub struct Checked {
 }
 
 /// Looks whether a host of a profile is still signed in, asking nobody anything. What cannot
-/// be told without a question (a key's passphrase, a host of unknown kind with no repository to
-/// read, an SSH program that is not OpenSSH) keeps the state it had.
+/// be told without a question (a key's passphrase, an SSH program that is not OpenSSH) keeps the
+/// state it had.
 pub fn check(t: &Target<'_>, verify: &dyn Verifier) -> Checked {
     let mut host = t.host.clone();
     let state = match t.host.method {
         SignInMethod::CredentialManager | SignInMethod::Token => match t.kept(t.host) {
-            Ok(Some(credential)) if t.host.kind == HostKind::Https => match t.probe {
-                Some(url) => {
-                    let identity = chain(t.user, &t.with(t.host), t.host, t.tools, false);
-                    match t.git.ls_remote_as(t.cwd, url, &identity, None) {
-                        Ok(()) => {
-                            host.username = host.username.or(Some(credential.username.clone()));
-                            HostState::Connected
-                        }
-                        Err(e) => match FlowError::of_probe("signInRefused", &e).code.as_str() {
-                            "signInRefused" => HostState::SignedOut,
-                            _ => HostState::Unreachable,
-                        },
-                    }
-                }
-                None => t.host.state,
-            },
             Ok(Some(credential)) => {
                 let mut answer = verify.verify(t.host, kept_auth(t.host, &credential));
                 if matches!(&answer, Err(code) if code == "unauthorized")
@@ -1201,7 +1074,6 @@ mod tests {
             id: id.map(str::to_string),
             email: None,
             api: ApiAccess::Full,
-            flavour: None,
             avatar: None,
         };
         assert_eq!(other_account(&before, &found("SAM", Some("1"))), None);
@@ -1246,8 +1118,8 @@ mod tests {
         let access =
             Credential { username: BITBUCKET_ACCESS_TOKEN_USER.into(), password: Secret::from_typed("t".into()) };
         assert!(matches!(kept_auth(&bitbucket, &access), VerifyAuth::Bearer(_)));
-        let azure = host(HostKind::AzureDevops, "dev.azure.com/acme", SignInMethod::Token);
-        let pat = Credential { username: "pat".into(), password: Secret::from_typed("t".into()) };
-        assert!(matches!(kept_auth(&azure, &pat), VerifyAuth::Basic("pat", _)));
+        let server = host(HostKind::Bitbucket, "git.example.com", SignInMethod::Token);
+        let token = Credential { username: "sam".into(), password: Secret::from_typed("t".into()) };
+        assert!(matches!(kept_auth(&server, &token), VerifyAuth::Bearer(_)));
     }
 }

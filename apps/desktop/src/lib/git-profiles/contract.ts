@@ -15,6 +15,7 @@ import type {
   HostOptions_Serialize,
   HostSignOut,
   IdentityChanged_Serialize,
+  ProfilePicture,
   ProfileSaved_Serialize,
   ProjectRepo_Serialize,
   RemoveDone_Serialize,
@@ -36,6 +37,7 @@ export type {
   IdentityDrift,
   IdentitySource,
   PendingRepo,
+  ProfilePicture,
   RemovePlan,
   SignInMethod,
   SigningFormat,
@@ -82,6 +84,9 @@ export interface ProfilePatch {
   label?: string;
   authorName?: string;
   authorEmail?: string;
+  /** One of the rings' colours. */
+  color?: string;
+  picture?: ProfilePicture;
 }
 
 /** The host and key commands. A sign-in's id is a number of this run. */

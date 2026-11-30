@@ -183,7 +183,6 @@ const NEEDS = [
   'pushTarget',
   'pushHost',
   'chooseRemote',
-  'publish',
   'unmerged',
   'discard',
   'remoteDelete',
@@ -1127,10 +1126,13 @@ export const scenes = {
     await skipped.scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
+  // Publish is Add a remote on New repository, the push of the branch ticked.
   'git-dialog-publish': tab('git-local', async (page) => {
     await tool(page, 'publish').click();
-    await page.locator('[role="dialog"]').waitFor();
-    await pause(page, 300);
+    await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    same('the push is ticked', await page.locator('[data-remote-push] [aria-checked="true"], [data-remote-push][aria-checked="true"]').count(), 1);
+    same('it publishes', (await page.locator('[data-remote-submit]').textContent())?.trim(), 'Publish');
   }),
   'git-dialog-address': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
@@ -1393,34 +1395,40 @@ export const scenes = {
   }),
   'git-dialog-publish-hosts': tab('git-local', async (page) => {
     await tool(page, 'publish').click();
-    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
+    // Another integration on the left: the form is of that one.
+    await page.locator('[data-remote-source="h-personal-gitlab"]').click();
+    await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
   'git-dialog-publish-owner': tab('git-local', async (page) => {
     await tool(page, 'publish').click();
-    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
-    await page.getByRole('button', { name: 'Owner' }).click();
+    await page.locator('[data-remote-owner-select]').click();
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 400);
   }),
-  'git-dialog-publish-none': tab('git-local,git-publish:none', async (page) => {
+  // No integration makes a repository: an address, pushed to, and Connect an integration.
+  'git-dialog-publish-none': tab('git-local,git-remotes:none', async (page) => {
     await tool(page, 'publish').click();
-    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await page.locator('[data-remote-pane="address"]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    same('the push is offered', await page.locator('[data-remote-push]').count(), 1);
+    same('Connect an integration', await page.locator('[data-remote-connect]').count(), 1);
+  }),
+  'git-dialog-publish-failed': tab('git-local,git-remotes:failed', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
-  'git-dialog-publish-failed': tab('git-local,git-publish:failed', async (page) => {
-    await tool(page, 'publish').click();
-    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
-    await pause(page, 400);
-  }),
+  // The host has the name: it says so where it was typed, and offers the next one.
   'git-dialog-publish-taken': tab('git-local,git-error:repoExists', async (page) => {
     await tool(page, 'publish').click();
-    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
-    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+    await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
+    await page.locator('[data-remote-submit]').click();
     await page.getByText('There is already a repository with this name').waitFor({ timeout: 5000 });
     await pause(page, 400);
-  }),
-  'git-dialog-worktree': tab('', async (page) => {
+    same('the next name', (await page.locator('[data-remote-free-name]').textContent())?.trim(), 'Use atlas-2');
+  }),  'git-dialog-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await pause(page, 600);

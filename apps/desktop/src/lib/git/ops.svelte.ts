@@ -15,7 +15,6 @@ import {
   type OpNeed,
   type OpResult,
   type PromptKind,
-  type PublishTo,
 } from './api';
 import { errorOf, failureOf, isStale } from './errors';
 
@@ -74,18 +73,7 @@ export interface Ask {
   readonly target: OpTarget;
   readonly op: GitOp;
   readonly need: OpNeed;
-  /** What was answered last time and why the host would not take it (Publish). */
-  readonly tried?: Tried | null;
 }
-
-/** A Publish the host refused: the dialog shows it again with what was chosen and why. */
-export interface Tried {
-  readonly to: PublishTo;
-  readonly problem: string;
-}
-
-/** What a host refuses of a new repository, said in the Publish dialog itself. */
-export const PUBLISH_PROBLEMS: readonly string[] = ['repoExists', 'cannotCreate'];
 
 interface Waiting extends Ask {
   readonly resolve: (answer: OpAnswer | null) => void;
@@ -147,24 +135,12 @@ export class GitOps {
   /** Runs an operation; null when the user dismissed its question. */
   async run(target: OpTarget, op: GitOp, answered: Answered = () => null): Promise<OpResult | null> {
     let answer: OpAnswer | null = null;
-    let tried: Tried | null = null;
     for (;;) {
       const result = await this.#once(target, op, answer);
-      // A name the host has, or a sign-in that may not make one: the dialog asks again, with it.
-      if (
-        result?.kind === 'failed' &&
-        answer?.kind === 'publish' &&
-        PUBLISH_PROBLEMS.includes(result.failure.code)
-      ) {
-        target.dismissed();
-        tried = { to: answer.to, problem: result.failure.code };
-        answer = null;
-        continue;
-      }
       if (result === null || result.kind !== 'need') return result;
       const own = answered(result.need);
       if (own === 'dismiss') return null;
-      answer = own ?? (await this.#asked(target, op, result.need, tried));
+      answer = own ?? (await this.#asked(target, op, result.need));
       if (answer === null) return null;
     }
   }
@@ -193,9 +169,9 @@ export class GitOps {
     return result;
   }
 
-  #asked(target: OpTarget, op: GitOp, need: OpNeed, tried: Tried | null = null): Promise<OpAnswer | null> {
+  #asked(target: OpTarget, op: GitOp, need: OpNeed): Promise<OpAnswer | null> {
     return new Promise((resolve) => {
-      this.#asks = [...this.#asks, { target, op, need, tried, resolve }];
+      this.#asks = [...this.#asks, { target, op, need, resolve }];
     });
   }
 
@@ -281,7 +257,6 @@ const CLASSES: Readonly<Partial<Record<GitOp['op'], OpClass>>> = {
   fetch: 'net',
   prune: 'net',
   push: 'net',
-  publish: 'net',
   remoteCreate: 'net',
   forcePush: 'net',
   branchPush: 'net',

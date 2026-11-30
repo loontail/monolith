@@ -30,40 +30,12 @@ pub fn bitbucket() -> String {
     .to_string()
 }
 
-/// Gitea's and Forgejo's pull requests.
-pub fn gitea() -> String {
-    r#"[
-{"number":57,"title":"Git hunks","html_url":"https://codeberg.org/acme/atlas/pulls/57","draft":false,"mergeable":true,"updated_at":"2026-11-25T09:40:00Z","user":{"login":"kim"},"head":{"ref":"task/git-hunks","repo":{"full_name":"acme/atlas"}},"base":{"repo":{"full_name":"acme/atlas"}}},
-{"number":55,"title":"Usage ring","html_url":"https://codeberg.org/acme/atlas/pulls/55","draft":false,"mergeable":true,"updated_at":"2026-11-25T08:10:00Z","user":{"login":"sreed"},"head":{"ref":"task/usage-ring","repo":{"full_name":"acme/atlas"}},"base":{"repo":{"full_name":"acme/atlas"}}}
-]"#
-    .to_string()
-}
-
-/// The reviews of a Gitea pull request.
-pub fn gitea_reviews(number: &str) -> String {
-    if number == "55" { r#"[{"state":"APPROVED"}]"#.to_string() } else { "[]".to_string() }
-}
-
-/// Azure DevOps' pull requests.
-pub fn azure() -> String {
-    r#"{"count":2,"value":[
-{"pullRequestId":57,"title":"Git hunks","isDraft":false,"mergeStatus":"succeeded","creationDate":"2026-11-25T09:40:00Z","sourceRefName":"refs/heads/task/git-hunks","createdBy":{"displayName":"Kim"},"reviewers":[]},
-{"pullRequestId":55,"title":"Usage ring","isDraft":false,"mergeStatus":"succeeded","creationDate":"2026-11-25T08:10:00Z","sourceRefName":"refs/heads/task/usage-ring","createdBy":{"displayName":"Sam Reed"},"reviewers":[{"vote":10}]}
-]}"#
-    .to_string()
-}
-
-/// The organizations of an account (GitHub, Gitea).
+/// The organizations of a GitHub account.
 pub fn orgs() -> String {
-    r#"[{"login":"acme","username":"acme"}]"#.to_string()
+    r#"[{"login":"acme"}]"#.to_string()
 }
 
 /// GitLab's groups an account may make projects in.
 pub fn groups() -> String {
     r#"[{"id":7,"full_path":"acme"}]"#.to_string()
-}
-
-/// Azure DevOps' projects.
-pub fn projects() -> String {
-    r#"{"count":1,"value":[{"id":"p1","name":"web"}]}"#.to_string()
 }

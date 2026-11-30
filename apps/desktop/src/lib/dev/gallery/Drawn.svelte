@@ -8,7 +8,7 @@
     Checkbox,
     Chips,
     ChoiceTiles,
-    HostBadge,
+    HostLogo,
     IconButton,
     Input,
     Keys,
@@ -58,7 +58,7 @@
   let pull = $state<'merge' | 'rebase'>('rebase');
   let view = $state<'edit' | 'diff' | 'blame'>('diff');
   let open = $state<'chat' | 'terminal'>('chat');
-  let host = $state<'github' | 'gitlab' | 'bitbucket' | 'gitea'>('gitlab');
+  let host = $state<'github' | 'gitlab' | 'bitbucket'>('gitlab');
   let theme = $state<'dark' | 'light' | 'system'>('dark');
   let tray = $state(true);
   let start = $state(false);
@@ -249,7 +249,6 @@
       { value: 'github', label: 'GitHub', leading: github },
       { value: 'gitlab', label: 'GitLab', leading: gitlab },
       { value: 'bitbucket', label: 'Bitbucket', leading: bitbucket },
-      { value: 'gitea', label: 'Gitea, Forgejo', leading: gitea },
     ]}
     data-measure="drawn-hosts"
   />
@@ -283,10 +282,9 @@
   <ProfileRing initials="Pe" color={ACCOUNTS[0]} size={44} data-measure="drawn-ring" />
 </Row>
 
-{#snippet github()}<HostBadge letter="G" />{/snippet}
-{#snippet gitlab()}<HostBadge letter="L" />{/snippet}
-{#snippet bitbucket()}<HostBadge letter="B" />{/snippet}
-{#snippet gitea()}<HostBadge letter="F" />{/snippet}
+{#snippet github()}<HostLogo kind="github" />{/snippet}
+{#snippet gitlab()}<HostLogo kind="gitlab" />{/snippet}
+{#snippet bitbucket()}<HostLogo kind="bitbucket" />{/snippet}
 
 {#snippet black()}
   <span class="flex h-full" data-theme="dark">

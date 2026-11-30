@@ -10,6 +10,7 @@
   import IconEditor from './icon-editor/IconEditor.svelte';
   import type { IconEditorProps } from './icon-editor/types';
   import { Pencil } from './icons';
+  import MarkPen from './MarkPen.svelte';
   import Pressable from './Pressable.svelte';
   import PopoverContent from './PopoverContent.svelte';
   import PopoverRoot from './PopoverRoot.svelte';
@@ -93,19 +94,7 @@
       {@render mark()}
       <PopoverTrigger {disabled}>
         {#snippet child({ props })}
-          <Pressable
-            {...props}
-            bind:ref={pen}
-            class={cn(
-              'absolute -right-[5px] -bottom-[5px] grid size-[22px] place-items-center rounded-full border border-line-strong bg-card text-muted ring-2 ring-(--surface) over:border-edge over:bg-selected over:text-fg',
-              open && 'border-edge bg-selected text-fg',
-            )}
-            aria-label={label}
-            {...tipProps({ text: label })}
-            data-mark-pen
-          >
-            <Pencil size={12} />
-          </Pressable>
+          <MarkPen {...props} bind:ref={pen} {label} {open} />
         {/snippet}
       </PopoverTrigger>
     {:else}

@@ -53,8 +53,6 @@ fn every_kind_says_who_a_sign_in_is() {
         (HostKind::Gitlab, "gitlab.com", "sam", Some("sam@example.com"), ApiAccess::Full),
         (HostKind::Bitbucket, "bitbucket.org", "sam", None, ApiAccess::Full),
         (HostKind::Bitbucket, "git.example.com", "sam", None, ApiAccess::Full),
-        (HostKind::Gitea, "codeberg.org", "sam", Some("sam@noreply.127.0.0.1"), ApiAccess::Full),
-        (HostKind::AzureDevops, "dev.azure.com/acme", "sam@example.com", Some("sam@example.com"), ApiAccess::Full),
     ] {
         let found = current_user(&c, kind, address, &Auth::Bearer(&sam)).unwrap();
         assert_eq!(
@@ -75,7 +73,7 @@ fn every_kind_says_who_a_sign_in_is() {
     assert!(found.login.starts_with("user-") && found.id.is_some(), "{found:?}");
     for seen in f.seen() {
         assert_eq!(seen.user_agent.as_deref(), Some("Monolith/0.0.0-test"));
-        if seen.path.starts_with("/api/v4/users/") || seen.path == "/api/forgejo/v1/version" {
+        if seen.path.starts_with("/api/v4/users/") {
             assert_eq!(seen.authorization, None, "a public page gets no sign-in: {}", seen.path);
         }
     }
@@ -127,13 +125,4 @@ fn refusals_are_codes_and_nothing_else() {
     assert_eq!(c.get("https://api.anthropic.com/user", &auth).unwrap_err(), HostError::Banned);
     assert_eq!(c.get("http://git.example.com/x", &auth).unwrap_err(), HostError::Invalid);
     assert_eq!(f.requests(), before);
-    // An answer that says nothing of the sign-in refused it.
-    f.route(
-        "/acme/_apis/connectionData",
-        Route::Answer { status: 203, body: "<html>sign in</html>".into(), headers: Vec::new() },
-    );
-    assert_eq!(
-        current_user(&c, HostKind::AzureDevops, "dev.azure.com/acme", &auth).unwrap_err(),
-        HostError::Unauthorized
-    );
 }

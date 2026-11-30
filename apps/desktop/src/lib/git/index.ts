@@ -40,6 +40,7 @@ export const gitDialogs = new GitDialogs();
 export const git = new GitProjects({
   ops: gitOps,
   storage,
+  askPublish: (repo) => gitDialogs.open({ kind: 'addRemote', repo, publish: true }),
   askWorktree: ({ projectId, repoId, start, oncreated }) =>
     void worktrees.askCreate({
       projectId,

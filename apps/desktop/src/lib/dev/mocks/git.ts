@@ -5,8 +5,8 @@
 //
 // With `ref` the project has one repository; `git-repos` adds five. The project billing-api has its own (`tabs`). The flags put it into each state.
 // `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
-// `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for`n// what reaches a remote, `git-publish:<none|failed>` says where a repository can be published, and
-// `git-remotes:<state>` what Add a remote finds (dev/mocks/remotes.ts).
+// `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for
+// what reaches a remote, and `git-remotes:<state>` what Add a remote finds (dev/mocks/remotes.ts).
 
 import { useGitApi } from '$lib/git/api';
 import { remoteApi } from './remotes';
@@ -632,11 +632,11 @@ const big = (now: number, count: number): Commit[] =>
     };
   });
 
-/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and`n * `git-publish:<state>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish: '', remotes: '' };
+/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>` and `git-prompt:<kind>`, per load. */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '' };
 
 /** The operations that reach a remote, where SSH may ask something. */
-const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish', 'remoteCreate'];
+const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'remoteCreate'];
 /** What the index takes at once (`git-slow` leaves them quick). */
 const STAGING: readonly GitOp['op'][] = [
   'stage',
@@ -672,7 +672,6 @@ function progressOf(op: GitOp): readonly Said[] {
   switch (op.op) {
     case 'push':
     case 'forcePush':
-    case 'publish':
     case 'tagPush':
     case 'branchPush':
       return PUSHING;
@@ -1237,7 +1236,6 @@ class MockGit {
         rewritten: false,
       },
       chooseRemote: { kind: 'chooseRemote', remotes: ['origin', 'upstream'] },
-      publish: { kind: 'publish' },
       unmerged: {
         kind: 'unmerged',
         branch: 'task/git-hunks',
@@ -1277,7 +1275,7 @@ class MockGit {
       const asked = this.#need(need, repo);
       if (asked) return { kind: 'need', need: asked };
     }
-    if (prompt && NETWORK.includes(op.op) && (op.op !== 'publish' || answer !== null)) {
+    if (prompt && NETWORK.includes(op.op)) {
       const asked = ++this.#prompt;
       const kind =
         prompt === 'host'
@@ -1307,9 +1305,9 @@ class MockGit {
         };
       }
     }
-    // What a host refuses of a new repository is said of Publish's answer and of Create and add only.
+    // What a host refuses of a new repository is said of Create and add only.
     const ofHost = error === 'repoExists' || error === 'cannotCreate';
-    if (error && (!ofHost || (op.op === 'publish' && answer !== null) || op.op === 'remoteCreate')) {
+    if (error && (!ofHost || op.op === 'remoteCreate')) {
       this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
       await wait(60);
       return {
@@ -1444,7 +1442,6 @@ class MockGit {
       const files = [...new Set(repo.content.files.filter((f) => !f.untracked).map((f) => f.path))];
       return { kind: 'resetHard', files };
     }
-    if (op.op === 'publish') return { kind: 'publish' };
     if (op.op === 'forcePush') return this.#need('forcePush', repo);
     if (op.op === 'remoteBranchDelete') return { kind: 'remoteDelete', remote: op.remote, name: op.name };
     if (op.op === 'branchDelete') {
@@ -1636,15 +1633,6 @@ class MockGit {
           ...c.remoteBranches.filter((b) => b.name !== name || b.remote !== origin.name),
           { remote: origin.name, name, oid: local.oid },
         ];
-        return null;
-      }
-      case 'publish': {
-        c.remotes = [remote('origin', `sreed/${repo.view.name}`)];
-        const local = this.#local(c);
-        if (local) {
-          local.upstream = `origin/${local.name}`;
-          c.remoteBranches = [{ remote: 'origin', name: local.name, oid: local.oid }];
-        }
         return null;
       }
       case 'switch': {
@@ -2105,21 +2093,6 @@ class MockGit {
           }));
         });
       },
-      gitPublishOptions: async (id) => {
-        await wait(60);
-        const { publish } = gitMockValues;
-        if (publish === 'failed') return refused('hostUnreachable', 'github.com could not be reached');
-        return at(id, (repo) => ({
-          hosts:
-            publish === 'none'
-              ? []
-              : [
-                  { hostId: 'h-github', name: 'GitHub', login: 'sreed', owners: ['sreed', 'atlas-dev'] },
-                  { hostId: 'h-gitlab', name: 'GitLab', login: 'sam.reed', owners: ['sam.reed'] },
-                ],
-          name: repo.view.name,
-        }));
-      },
       gitPromptAnswer: async (asked, answer) => {
         this.#asking.get(asked)?.(answer);
         return ok(null);
@@ -2260,7 +2233,6 @@ export const git: MockArea = {
     gitMockValues.need = '';
     gitMockValues.prs = '';
     gitMockValues.prompt = '';
-    gitMockValues.publish = '';
     gitMockValues.remotes = '';
     if (!world.flags.has('ref')) {
       // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).

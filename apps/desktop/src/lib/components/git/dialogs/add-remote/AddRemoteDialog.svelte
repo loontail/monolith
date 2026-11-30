@@ -3,7 +3,8 @@
   // profile, one of them and its owners, a typed address), on the right what is there or the form
   // of a new one, under both the remote's name and its address. The hosts are asked when it opens;
   // nothing is added, made or pushed but by its button, and the push after Create and add only when
-  // ticked.
+  // ticked. Publish is this dialog on New repository with the push ticked (or, with no integration
+  // that makes one, on an address that is pushed to); the branch follows what it pushed.
   import { onDestroy, untrack } from 'svelte';
   import { Button, Checkbox, Dialog, HostAccount, Input, Segmented, Select } from '$lib/components/ui';
   import { Link, Settings } from '$lib/components/ui/icons';
@@ -13,6 +14,7 @@
   import {
     addressKey,
     addressOf,
+    freeName,
     suggestName,
     type Listed,
     type NameWhy,
@@ -31,10 +33,12 @@
   interface Props {
     open: boolean;
     repo: RepoState;
+    /** Publish: it starts on New repository, the push ticked. */
+    publish?: boolean;
     onclose: () => void;
   }
 
-  let { open, repo, onclose }: Props = $props();
+  let { open, repo, publish = false, onclose }: Props = $props();
   const t = i18n.t;
   const now = Date.now();
 
@@ -99,7 +103,7 @@
   let newName = $state(folderName);
   let description = $state('');
   let visibility = $state<RepoVisibility | null>(null);
-  let push = $state(false);
+  let push = $state(untrack(() => publish));
   let useHttps = $state<boolean | null>(null);
   let creating = $state(false);
   let refused = $state.raw<{
@@ -134,6 +138,8 @@
         ? t('git.dialog.nameTaken')
         : null,
   );
+  /** A name the host has: the next one is offered. */
+  let freeNow = $derived(refusedNow === 'repoExists' ? freeName(newName) : null);
   let head = $derived(repo.head);
   let pushable = $derived(head?.kind === 'branch' && head.oid !== null);
 
@@ -145,6 +151,18 @@
     if (source.kind === 'host' && source.owner !== null) owner = source.owner;
     mode = 'create';
   }
+
+  // Publish starts on New repository once the hosts are known; without an integration that makes
+  // one, on an address.
+  let started = false;
+  $effect(() => {
+    if (!publish || started || (model.hosts === null && model.hostsFailed === null)) return;
+    started = true;
+    untrack(() => {
+      if (creatable.length > 0) startCreate();
+      else source = { kind: 'address' };
+    });
+  });
 
   // ---- The remote ----
 
@@ -200,11 +218,17 @@
     return false;
   });
 
+  /** Publish of an address pushes the branch there, which then follows it. */
+  let pushesAddress = $derived(publish && pane === 'address');
+
   async function add(to: string) {
     const name = remoteName.trim();
+    const pushing = pushesAddress && push && pushable;
     onclose();
     const done = await repo.act({ op: 'remoteAdd', name, address: to });
-    if (done?.kind === 'done' && fetchAfter) repo.fetch(name);
+    if (done?.kind !== 'done') return;
+    if (pushing) void repo.act({ op: 'push' });
+    else if (fetchAfter && !pushesAddress) repo.fetch(name);
   }
 
   async function create() {
@@ -268,7 +292,7 @@
 
 <Dialog
   {open}
-  title={t('git.addRemote.title', { repo: visibleText(repo.view.name) })}
+  title={t(publish ? 'git.dialog.publish' : 'git.addRemote.title', { repo: visibleText(repo.view.name) })}
   size={narrow ? 'xl' : 'wide'}
   steady
   busy={creating}
@@ -332,6 +356,7 @@
           visibility={visibilityNow}
           refused={refusedNow}
           nameError={newNameError}
+          suggested={freeNow}
           picture={model.picture(createHost)}
           repoName={repo.view.name}
           onowner={(o) => (owner = o)}
@@ -438,6 +463,20 @@
             {t('git.addRemote.useHttps')}
           </Checkbox>
         </div>
+      {:else if pushesAddress}
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="w-24 shrink-0 text-row">{t('git.addRemote.then')}</span>
+          <Checkbox
+            size="sm"
+            checked={push && pushable}
+            disabled={!pushable}
+            why={pushable ? undefined : t('git.addRemote.pushNothing')}
+            onchange={(on) => (push = on)}
+            data-remote-push
+          >
+            {t('git.addRemote.push', { branch: visibleText(head?.branch ?? '') })}
+          </Checkbox>
+        </div>
       {:else}
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="w-24 shrink-0"></span>
@@ -459,7 +498,13 @@
       onclick={submit}
       data-remote-submit
     >
-      {t(pane === 'create' ? 'git.addRemote.create' : 'git.addRemote.add')}
+      {t(
+        publish && push && (pane === 'create' || pane === 'address')
+          ? 'git.dialog.publishDo'
+          : pane === 'create'
+            ? 'git.addRemote.create'
+            : 'git.addRemote.add',
+      )}
     </Button>
   {/snippet}
 </Dialog>

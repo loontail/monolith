@@ -572,7 +572,7 @@ mod tests {
         let (planted, mark) = b.helper("planted");
         b.set("credential.helper", &planted);
         // Without Git Credential Manager a token is kept by a helper of the user's.
-        let token = act(false, vec![host(HostKind::Gitea, "git.example.com", SignInMethod::Token)]);
+        let token = act(false, vec![host(HostKind::Gitlab, "git.example.com", SignInMethod::Token)]);
         let ask = "protocol=https\nhost=git.example.com\n\n";
         let told = "protocol=https\nhost=git.example.com\nusername=sam\npassword=TOKEN-SECRET\n\n";
         let key = "credential.https://git.example.com.helper";
@@ -708,7 +708,7 @@ mod tests {
         assert!(variable(&quiet, "SSH_ASKPASS").is_none() && quiet.unset.contains(&"SSH_ASKPASS".to_string()));
         b.tools.prompt = None;
         // With the profile's key.
-        let mut ssh = host(HostKind::Ssh, "git.example.com", SignInMethod::SshKey);
+        let mut ssh = host(HostKind::Gitlab, "git.example.com", SignInMethod::SshKey);
         ssh.ssh = Some(SshAuth {
             user: "git".into(),
             port: None,

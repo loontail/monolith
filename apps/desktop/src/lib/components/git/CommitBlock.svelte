@@ -45,7 +45,7 @@
   let remotes = $derived((repo.detail?.remotes.length ?? 0) > 0);
   let pushTo = $derived(repo.detail?.push?.name ?? null);
   let commitRun = $derived(repo.runs('commit'));
-  let pushRun = $derived(repo.sending === 'push' ? repo.runs('push', 'forcePush', 'publish') : null);
+  let pushRun = $derived(repo.sending === 'push' ? repo.runs('push', 'forcePush') : null);
   let busy = $derived(repo.sending !== null || commitRun !== null);
   let done = $derived(repo.sent !== null && !busy);
   let label = $derived.by(() => {

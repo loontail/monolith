@@ -2,10 +2,12 @@
 //! (`0006_git_profiles.sql`). No password and no token
 //! is stored.
 
-use monolith_core::{AssignmentState, GitAssignment, GitHost, GitHostId, GitProfile, GitProfileId, Timestamp};
+use monolith_core::{
+    AssignmentState, GitAssignment, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, Timestamp,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::codec::enum_text;
+use crate::codec::{enum_from_text, enum_text};
 use crate::{Result, Store, StoreError};
 
 /// The profile of a repository.
@@ -88,12 +90,21 @@ impl Store {
         })
     }
 
-    /// Every host of every profile, by profile and then in the order the user sees them.
+    /// Every host of every profile, by profile and then in the order the user sees them. A row of
+    /// a kind this build does not know (an integration an earlier one had) is passed over and
+    /// stays as it is.
     pub fn git_hosts(&self) -> Result<Vec<GitHost>> {
         let conn = self.lock();
-        let mut stmt = conn.prepare_cached("SELECT data FROM git_hosts ORDER BY profile_id, position, id")?;
-        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+        let mut stmt = conn.prepare_cached("SELECT kind, data FROM git_hosts ORDER BY profile_id, position, id")?;
+        let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        let mut hosts = Vec::new();
+        for row in rows {
+            let (kind, data) = row?;
+            if enum_from_text::<HostKind>(&kind).is_ok() {
+                hosts.push(serde_json::from_str(&data)?);
+            }
+        }
+        Ok(hosts)
     }
 
     /// Inserts or replaces a host. Its profile exists; a profile has an address of a kind once.
@@ -191,8 +202,8 @@ impl Store {
 mod tests {
     use super::*;
     use monolith_core::{
-        ApiAccess, AssignmentSource, HostKind, HostState, KeyLines, KeyValues, SignInMethod, Signing, SigningFormat,
-        SigningKey, Written,
+        ApiAccess, AssignmentSource, HostState, KeyLines, KeyValues, SignInMethod, Signing, SigningFormat, SigningKey,
+        Written,
     };
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
@@ -211,6 +222,7 @@ mod tests {
             machine: false,
             position,
             created_at: Timestamp(5),
+            picture: monolith_core::ProfilePicture::Auto,
         }
     }
 
@@ -219,7 +231,6 @@ mod tests {
             id: GitHostId::new(id),
             profile_id: GitProfileId::new(profile),
             kind: HostKind::Github,
-            flavour: None,
             address: address.into(),
             method: SignInMethod::CredentialManager,
             machine_sign_in: true,
@@ -310,6 +321,28 @@ mod tests {
         assert_eq!(store.git_hosts()?.len(), 2);
         store.delete_git_profile(&GitProfileId::new("a"))?;
         assert_eq!(store.git_hosts()?.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["h3"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_host_of_a_kind_no_longer_known_is_passed_over() -> TestResult {
+        let store = Store::open_in_memory()?;
+        store.upsert_git_profile(&profile("a", "Work", 0))?;
+        let kept = host("h1", "a", "github.com", 1);
+        store.upsert_git_host(&kept)?;
+        // A row an earlier build kept for an integration it had.
+        let mut gone = serde_json::to_value(host("h2", "a", "codeberg.org", 0))?;
+        gone["kind"] = serde_json::json!("gitea");
+        gone["flavour"] = serde_json::json!("Forgejo");
+        store.lock().execute(
+            "INSERT INTO git_hosts (id, profile_id, kind, address, position, data) VALUES ('h2', 'a', 'gitea', ?1, 0, ?2)",
+            params!["codeberg.org", gone.to_string()],
+        )?;
+        assert_eq!(store.git_hosts()?, vec![kept]);
+        // Its profile goes with it all the same.
+        store.delete_git_profile(&GitProfileId::new("a"))?;
+        let left: i64 = store.lock().query_row("SELECT count(*) FROM git_hosts", [], |r| r.get(0))?;
+        assert_eq!(left, 0);
         Ok(())
     }
 

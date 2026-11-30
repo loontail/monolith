@@ -914,7 +914,7 @@ pub struct PrItem {
     /// Of the second remote of the list (`upstream`): its row says so.
     pub second: bool,
     /// Its head can be checked out here: a branch of this repository, or one the host keeps a
-    /// ref of in it (GitHub, GitLab, Gitea).
+    /// ref of in it (GitHub, GitLab).
     pub can_check_out: bool,
     pub updated: Timestamp,
 }
@@ -926,24 +926,6 @@ pub struct PrList {
     pub label: PrLabel,
     pub host_id: Option<GitHostId>,
     pub items: Vec<PrItem>,
-}
-
-/// A host a repository can be published to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct PublishHost {
-    pub host_id: GitHostId,
-    pub name: String,
-    pub login: String,
-    pub owners: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct PublishOptions {
-    pub hosts: Vec<PublishHost>,
-    /// The repository's name there.
-    pub name: String,
 }
 
 // ---- Add a remote ----
@@ -975,18 +957,16 @@ pub enum RepoVisibility {
 pub struct RemoteHostView {
     pub host_id: GitHostId,
     pub kind: HostKind,
-    /// `GitHub`, `Forgejo`.
+    /// `GitHub`.
     pub name: String,
-    /// `github.com`, `dev.azure.com/acme`.
+    /// `github.com`, `git.example.com:8443`.
     pub address: String,
     pub login: String,
     pub access: HostAccess,
     /// A new repository can be made there.
     pub can_create: bool,
-    /// Who may see a new one, as the host asks it; empty where the host decides.
+    /// Who may see a new one, as the host asks it.
     pub visibilities: Vec<RepoVisibility>,
-    /// The host keeps a new one's description.
-    pub describes: bool,
     /// The profile signs in to it with an SSH key: its SSH addresses come first.
     pub ssh: bool,
     /// The account's picture as this run last kept it (a `data:` address).
@@ -1007,7 +987,7 @@ pub struct RemoteHosts {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedRepoView {
-    /// The owner, group path, workspace, project key or (Azure DevOps) project.
+    /// The owner, group path, workspace or project key.
     pub owner: String,
     pub name: String,
     pub description: String,
@@ -1243,7 +1223,6 @@ pub enum GitOp {
     },
     Pull,
     Push,
-    Publish,
     ForcePush,
     Switch {
         to: SwitchTarget,
@@ -1475,7 +1454,6 @@ pub enum OpNeed {
     PushTarget { options: Vec<String> },
     PushHost { host: String, fetch_host: Option<String>, address: String, rewritten: bool },
     ChooseRemote { remotes: Vec<String> },
-    Publish,
     Unmerged { branch: String, subjects: Vec<String>, more: bool },
     Discard { files: Vec<String>, untracked: Vec<String>, snapshot_missing: Vec<String> },
     RemoteDelete { remote: String, name: String },
@@ -1483,21 +1461,6 @@ pub enum OpNeed {
     Markers { files: Vec<String> },
     ResetHard { files: Vec<String> },
     WorktreeChecks(Box<RemovalCheck>),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum PublishTo {
-    /// A new repository on a connected host.
-    Host {
-        host_id: GitHostId,
-        owner: String,
-        name: String,
-        private: bool,
-    },
-    Address {
-        address: String,
-    },
 }
 
 /// The user's answer to an [`OpNeed`].
@@ -1522,9 +1485,6 @@ pub enum OpAnswer {
     },
     Remote {
         name: String,
-    },
-    Publish {
-        to: PublishTo,
     },
     Yes,
     Mainline {
@@ -1769,7 +1729,7 @@ mod tests {
                 "kind",
                 &[
                     OpResult::Done { detail: detail(), refs_moved: true, note: None },
-                    OpResult::Need { need: OpNeed::Publish },
+                    OpResult::Need { need: OpNeed::ChooseRemote { remotes: Vec::new() } },
                     OpResult::Failed { failure, detail: None },
                     OpResult::Cancelled { detail: detail() },
                 ]
@@ -1845,7 +1805,6 @@ mod tests {
             OpNeed::PushTarget { options: files() },
             OpNeed::PushHost { host: name(), fetch_host: None, address: name(), rewritten: false },
             OpNeed::ChooseRemote { remotes: files() },
-            OpNeed::Publish,
             OpNeed::Unmerged { branch: name(), subjects: files(), more: false },
             OpNeed::Discard { files: files(), untracked: files(), snapshot_missing: files() },
             OpNeed::RemoteDelete { remote: name(), name: name() },
@@ -1863,7 +1822,6 @@ mod tests {
                 "pushTarget",
                 "pushHost",
                 "chooseRemote",
-                "publish",
                 "unmerged",
                 "discard",
                 "remoteDelete",
@@ -1874,9 +1832,9 @@ mod tests {
             ]
         );
         assert_eq!(value(&all[2])["isDefault"], true);
-        assert_eq!(value(&all[8])["snapshotMissing"], json!([]));
+        assert_eq!(value(&all[7])["snapshotMissing"], json!([]));
         // A removal's checks stand beside the tag.
-        assert_eq!(value(&all[13])["canRemove"], false);
+        assert_eq!(value(&all[12])["canRemove"], false);
         assert_eq!(value(&all[0])["items"][1]["kind"], "config");
     }
 
@@ -1900,9 +1858,9 @@ mod tests {
             GitOp::Switch { to: SwitchTarget::Pr { remote: "upstream".into(), number: 7 } }
         );
         assert!(op(json!({ "op": "format" })).is_err());
-        let answer: OpAnswer =
-            serde_json::from_value(json!({ "kind": "publish", "to": { "kind": "address", "address": "x" } })).unwrap();
-        assert!(matches!(answer, OpAnswer::Publish { to: PublishTo::Address { .. } }));
+        assert!(op(json!({ "op": "publish" })).is_err(), "Add a remote makes and pushes a new repository");
+        let answer: OpAnswer = serde_json::from_value(json!({ "kind": "remote", "name": "origin" })).unwrap();
+        assert!(matches!(answer, OpAnswer::Remote { .. }));
     }
 
     #[test]
