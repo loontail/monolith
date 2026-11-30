@@ -53,6 +53,7 @@ export { ringFit } from './letters';
 export { default as ProjectMark } from './ProjectMark.svelte';
 export { default as IconEditor } from './icon-editor/IconEditor.svelte';
 export { default as MarkEdit } from './MarkEdit.svelte';
+export { default as MarkPen } from './MarkPen.svelte';
 export type { IconEditorProps, MarkKind, UsedColor } from './icon-editor/types';
 export { default as RefPill } from './RefPill.svelte';
 export { default as StateMark, markName } from './StateMark.svelte';

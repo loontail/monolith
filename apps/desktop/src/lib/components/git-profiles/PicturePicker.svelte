@@ -4,15 +4,7 @@
   // e-mail makes, in each colour of the rings: the colour and the picture in one click. An
   // integration without a picture cannot be chosen, and a line says so. Opening it reads the
   // pictures this computer does not keep yet.
-  import {
-    GlyphTiles,
-    HostAccount,
-    HostLogo,
-    IconButton,
-    IdentityPicture,
-    Popover,
-  } from '$lib/components/ui';
-  import { Pencil } from '$lib/components/ui/icons';
+  import { GlyphTiles, HostAccount, HostLogo, IdentityPicture, MarkPen, Popover } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView, ProfilePatch } from '$lib/git-profiles/contract';
   import { hostLine, hostTitle, pictureHost, refusalText } from '$lib/git-profiles/model';
@@ -82,17 +74,7 @@
   <Popover.Root bind:open>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <IconButton
-          {...props}
-          label={t('gitProfiles.picture.change')}
-          icon={Pencil}
-          iconSize={12}
-          size="xs"
-          variant="corner"
-          round
-          class="absolute -right-1 -bottom-1"
-          data-picture-edit
-        />
+        <MarkPen {...props} label={t('gitProfiles.picture.change')} {open} data-picture-edit />
       {/snippet}
     </Popover.Trigger>
     <Popover.Content width={352} pad="info" label={t('gitProfiles.picture.change')} data-picture-choice>

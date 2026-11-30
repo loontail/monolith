@@ -122,8 +122,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   icon: IconComponent;
   iconSize?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  /** `toggle`: a ghost one with a ground while it is `active`; `corner`: on a picture's corner. */
-  variant?: 'ghost' | 'outline' | 'primary' | 'toggle' | 'corner';
+  /** `toggle`: a ghost one with a ground while it is `active`. */
+  variant?: 'ghost' | 'outline' | 'primary' | 'toggle';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
@@ -546,6 +546,13 @@ export interface BrowserProfileMarkProps extends Root {
   size?: 16 | 18 | 20 | 24 | 26 | 28 | 40 | 44;
   /** Its name does not stand beside it: the mark says it. */
   alone?: boolean;
+}
+
+export interface MarkPenProps extends Omit<PressableProps, 'children' | 'title'> {
+  /** Its name and tooltip: "Change the picture". */
+  label: string;
+  /** What it opened is open: it stays lit. */
+  open?: boolean;
 }
 
 export interface HostLogoProps extends Root {
