@@ -1104,6 +1104,7 @@ fn a_profiles_picture_is_chosen_and_falls_back_when_its_host_goes() {
     let listed = h.ids.saved(&work, Vec::new(), None).unwrap().profile;
     assert!(listed.hosts[0].picture.as_deref().is_some_and(|p| p.starts_with("data:image/png;base64,")));
     assert_eq!(listed.photo, listed.hosts[0].picture);
+    assert_eq!(listed.hosts[0].keys_url, "https://github.com/settings/ssh/new");
     let generated = h.ids.update(Some(&git), &h.f.view, &work, &patch(Some(ProfilePicture::Generated), None)).unwrap();
     assert_eq!(generated.profile.photo, None);
     // What is no colour of the rings, or no host of the profile's, is refused.

@@ -4286,6 +4286,8 @@ export type GitHostView_Deserialize = {
 	commitEmails: string[],
 	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
 	picture?: string | null,
+	/**  Where the host takes a public key of the account (the Signing card's "Verified on hosts"). */
+	keysUrl: string,
 } & GitHost_Deserialize;
 
 /**  A host as the page lists it. */
@@ -4299,6 +4301,8 @@ export type GitHostView_Serialize = {
 	commitEmails: string[],
 	/**  The account's picture as this computer keeps it (a `data:` address); none: its letter. */
 	picture: string | null,
+	/**  Where the host takes a public key of the account (the Signing card's "Verified on hosts"). */
+	keysUrl: string,
 } & GitHost_Serialize;
 
 /**  A host a profile signs in to. */

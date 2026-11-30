@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{
-    MAX_GIT_PROFILES, RING_COLORS, check_author_email, check_author_name, check_label, ring_letters,
+    MAX_GIT_PROFILES, RING_COLORS, check_author_email, check_author_name, check_label, keys_page, ring_letters,
 };
 use monolith_core::{AssignmentState, GitAssignment, GitHost, GitProfile, GitProfileId, ProfilePicture, Signing};
 use monolith_git::{ActAs, Git, tools};
@@ -37,6 +37,8 @@ pub struct GitHostView {
     pub commit_emails: Vec<String>,
     /// The account's picture as this computer keeps it (a `data:` address); none: its letter.
     pub picture: Option<String>,
+    /// Where the host takes a public key of the account (the Signing card's "Verified on hosts").
+    pub keys_url: String,
 }
 
 impl GitHostView {
@@ -47,7 +49,13 @@ impl GitHostView {
                 emails.push(email);
             }
         }
-        GitHostView { name: host.name(), commit_emails: emails, picture, host: host.clone() }
+        GitHostView {
+            name: host.name(),
+            commit_emails: emails,
+            picture,
+            keys_url: keys_page(host.kind, &host.address),
+            host: host.clone(),
+        }
     }
 }
 
