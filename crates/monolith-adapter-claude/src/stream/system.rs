@@ -179,6 +179,10 @@ impl StreamMapper {
                 }
                 if let Some(index) = self.open_thinking {
                     p["blockIndex"] = json!(index);
+                    // The block's final `agentThinking` keeps the last one (assistant.rs).
+                    if let Some(tokens) = v.get("estimated_tokens").and_then(Value::as_u64) {
+                        self.thinking_estimate = Some(tokens);
+                    }
                 }
                 out.events.push(self.event(ts, EventKind::AgentThinkingProgress, p));
             }

@@ -21,7 +21,8 @@
 //!   with `aborted: true` and the text so far: it is the block's final text, marked
 //!   `interrupted`.
 //! - **Thinking time.** A thinking block's final event carries `startedAt` and
-//!   `durationMs` from its `content_block_start`.
+//!   `durationMs` from its `content_block_start`, and `estimatedTokens`: the last
+//!   `system/thinking_tokens` estimate of that block (none came: no field).
 //! - **Tool input.** While a `tool_use` block's input streams, transient
 //!   `toolInputProgress { toolUseId, name, kind, messageId, blockIndex, bytes, started? }`
 //!   events count the bytes (one at the start, then every [`TOOL_INPUT_STEP`] bytes).
@@ -226,6 +227,9 @@ impl StreamMapper {
                     {
                         p["startedAt"] = json!(started.0);
                         p["durationMs"] = json!((ts.0 - started.0).max(0));
+                        if let Some(tokens) = self.thinking_estimate {
+                            p["estimatedTokens"] = json!(tokens);
+                        }
                     }
                     let mut e = self.event(ts, EventKind::AgentThinking, p);
                     e.item_id = Some(ItemId::new(item.clone()));
@@ -281,6 +285,7 @@ impl StreamMapper {
                         // (the text is often omitted) or the final block arrives.
                         self.open_thinking = Some(index);
                         self.thinking_started = Some((index, ts));
+                        self.thinking_estimate = None;
                         out.events.push(self.event(
                             ts,
                             EventKind::AgentThinkingProgress,

@@ -93,6 +93,12 @@
             "number"
           ]
         },
+        "estimatedTokens": {
+          "count": 18,
+          "types": [
+            "number"
+          ]
+        },
         "messageId": {
           "count": 22,
           "types": [

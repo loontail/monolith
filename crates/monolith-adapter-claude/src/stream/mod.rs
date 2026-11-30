@@ -454,6 +454,9 @@ pub struct StreamMapper {
     open_block: Option<u64>,
     /// When the open thinking block began (its index and time).
     thinking_started: Option<(u64, Timestamp)>,
+    /// The CLI's last `system/thinking_tokens` estimate for that block (the estimate restarts
+    /// at each block): its final `agentThinking` keeps it as `estimatedTokens`.
+    thinking_estimate: Option<u64>,
     /// The `message_start` usage and model of the streamed message: the input and cache
     /// counts of its `usageUpdated`, whose output comes from `message_delta`.
     stream_usage: Option<Value>,
@@ -507,6 +510,7 @@ impl StreamMapper {
             reported_mode: None,
             open_block: None,
             thinking_started: None,
+            thinking_estimate: None,
             stream_usage: None,
             stream_model: None,
             open_tool: None,
@@ -668,12 +672,14 @@ impl StreamMapper {
         s(v, "parent_tool_use_id").filter(|p| !p.is_empty()).map(str::to_string)
     }
 
-    /// Forgets the streamed message: its open block, thinking start, usage and tool input.
+    /// Forgets the streamed message: its open block, thinking start and estimate, usage and
+    /// tool input.
     fn end_stream_message(&mut self) {
         self.stream_message = None;
         self.open_thinking = None;
         self.open_block = None;
         self.thinking_started = None;
+        self.thinking_estimate = None;
         self.stream_usage = None;
         self.stream_model = None;
         self.open_tool = None;
