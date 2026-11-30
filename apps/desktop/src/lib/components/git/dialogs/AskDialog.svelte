@@ -91,7 +91,7 @@
     onclose={dismiss}
   >
     <p class="text-muted">{t('git.dialog.replaceText', { upstream })}</p>
-    <NameList names={need.theirs} most={5} more={need.more} danger />
+    <NameList names={need.theirs} most={5} more={need.more} of="commits" />
     {#snippet actions(gate)}
       {@render cancel()}
       <Button
@@ -170,7 +170,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    {#if lost}<NameList names={need.subjects} most={5} more={need.more} danger />{/if}
+    {#if lost}<NameList names={need.subjects} most={5} more={need.more} of="commits" />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'discard'}
   {@const all = [...need.files, ...need.untracked]}
@@ -241,7 +241,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.files} most={8} danger />
+    <NameList names={need.files} most={8} />
   </ConfirmDialog>
 {:else if need.kind === 'worktreeChecks'}
   <!-- The dialog that removes a worktree shows its checks itself; a refusal from elsewhere ends here. -->
@@ -256,7 +256,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.checks.flatMap((c) => c.items)} most={8} danger />
+    <NameList names={need.checks.flatMap((c) => c.items)} most={8} />
   </ConfirmDialog>
 {/if}
 

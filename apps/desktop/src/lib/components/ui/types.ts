@@ -65,8 +65,12 @@ export interface SpinnerProps {
 }
 
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
-  /** `select`: the button of a select (`Select`, and the selects built on `Menu`). */
-  variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'ghostDanger' | 'link';
+  /**
+   * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
+   * answer of a dialog that loses something.
+   */
+  variant?:
+    'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'softDanger' | 'ghostDanger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
@@ -76,7 +80,10 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   leading?: Snippet;
   /** It opens a menu. */
   chevron?: boolean;
-  /** The keys that do the same, after the label: "Ctrl Enter". */
+  /**
+   * The keys that do the same, after the label: "Ctrl Enter". In a dialog's foot they show while it
+   * can be used.
+   */
   hint?: string;
   full?: boolean;
   /** Round, for a `leading` round mark (the account of a chat's header). */
@@ -375,6 +382,20 @@ export interface FieldProps extends Root {
   hint?: string;
   /** Gets what the control inside needs: its id, what describes it, and whether it is invalid. */
   children: Snippet<[{ id: string; describedby: string | undefined; invalid: boolean }]>;
+}
+
+export interface FolderFieldProps extends Omit<Root, 'children'> {
+  label: string;
+  /** The folder; empty while there is none. */
+  path: string;
+  /** What stands in the field while there is no folder. */
+  empty: string;
+  /** The button's words: "Choose…". */
+  choose: string;
+  /** What the folder makes: "Into C:\src\lighthouse". */
+  hint?: string;
+  disabled?: boolean;
+  onchoose: () => void;
 }
 
 export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'children' | 'value'> {
@@ -1013,7 +1034,12 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
-  /** 440, 500, 520, 640, 688 (the icon editor), 720, 820 px. */
+  /** One line under the title: what it is about, or what it asks. */
+  description?: string;
+  /**
+   * 420 a question, 480 a form (the default), 560 a list, 640 what is read, 688 the icon editor,
+   * 720 two panes, 820 a terminal; px.
+   */
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'wide' | 'terminal';
   /** An alert: a click outside does nothing. */
   kind?: 'dialog' | 'alert';
@@ -1041,6 +1067,10 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
    */
   settleOn?: string | null;
   children: Snippet;
+  /**
+   * Cancel, then the action. An action that waits for something has its `why`, which the foot also
+   * shows at its left; one that Enter presses has the hint "Enter".
+   */
   actions?: Snippet<[Gate]>;
   /** Left in the footer. */
   aside?: Snippet;

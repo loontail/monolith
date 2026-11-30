@@ -1,26 +1,32 @@
 <script lang="ts">
-  // A dialog over the dimmed app. The parent decides when it closes: Esc, a
-  // click outside and nothing else ask for it (`onclose`), and neither does while it is `busy`. The
-  // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
-  // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where what it asks
-  // about arrives or changes while it is open, the caller names it (`settleOn`), and the action
-  // settles again from there. Menus and popovers close when it opens: it stands beside the one it is
-  // opened from, not in it.
+  // A dialog over the dimmed app: a card with its title, a line under it that says what it is about,
+  // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
+  // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
+  // (`onclose`), and none of them does while it is `busy`. The buttons are the caller's; with
+  // `settleMs` the action takes a single click of the user, and only once the dialog was on screen
+  // that long (`gate.armed`, `gate.takes(event)`). Where what it asks about arrives or changes while
+  // it is open, the caller names it (`settleOn`), and the action settles again from there. Menus and
+  // popovers close when it opens: it stands beside the one it is opened from, not in it.
   import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
+  import DialogFoot from './DialogFoot.svelte';
   import { scrollStop } from './scroll';
   import { focusables, giveBack, openers } from './focus';
+  import IconButton from './IconButton.svelte';
+  import { X } from './icons';
   import { tv } from './tv';
   import type { DialogProps } from './types';
 
   let {
     open = $bindable(false),
     title,
-    size = 'lg',
+    description,
+    size = 'md',
     kind = 'dialog',
     placement = 'centre',
     steady = false,
@@ -37,32 +43,37 @@
     ...rest
   }: DialogProps = $props();
 
-  const RADIUS = 14;
+  const t = i18n.t;
+  const RADIUS = 12;
   /** Px a dialog keeps from the window's edges (the scrim's padding). */
   const MARGIN = 24;
   setModal();
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-xl border border-line-strong surface-card text-base wrap-anywhere text-fg outline-none',
+      'flex max-w-full flex-col rounded-lg border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
     ],
     variants: {
       size: {
-        sm: 'w-[440px]',
-        md: 'w-[500px]',
-        lg: 'w-[520px]',
+        /** A question: Delete, Stop, Discard. */
+        sm: 'w-[420px]',
+        /** A form. */
+        md: 'w-[480px]',
+        /** A list to pick from, or a form with a list in it. */
+        lg: 'w-[560px]',
+        /** What is read more than answered: an output, a review. */
         xl: 'w-[640px]',
         /** The icon editor in a dialog. */
         icon: 'w-[688px]',
-        /** Two panes: a list of places beside what one of them holds (Add a remote). */
+        /** Two panes, or a list of many columns (Add a remote). */
         wide: 'w-[720px]',
         terminal: 'w-[820px]',
       },
       placement: {
-        centre: 'max-h-[calc(100vh-48px)] gap-4 p-[22px]',
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden shadow-window',
+        centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden',
       },
     },
   });
@@ -202,31 +213,52 @@
             style:max-height={top === null ? undefined : `calc(100vh - ${top}px - ${MARGIN}px)`}
             data-steady={top === null ? undefined : ''}
           >
-            <Dialog.Title class={placement === 'top' ? 'sr-only' : 'shrink-0 text-dialog'}>
-              {title}
-            </Dialog.Title>
             {#if placement === 'top'}
+              <Dialog.Title class="sr-only">{title}</Dialog.Title>
               <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
             {:else}
+              <div class="flex shrink-0 items-start gap-3" data-dialog-head>
+                <div class="grid min-w-0 flex-1 gap-[3px]">
+                  <Dialog.Title
+                    class="text-[calc(var(--fs-title)-1px)] leading-[1.375] font-semibold tracking-[-0.01em]"
+                  >
+                    {title}
+                  </Dialog.Title>
+                  {#if description}
+                    <Dialog.Description class="text-row leading-[1.45] text-muted">
+                      {description}
+                    </Dialog.Description>
+                  {/if}
+                </div>
+                <!-- The close mark's room. -->
+                <span class="w-[19px] shrink-0"></span>
+              </div>
               <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
-                body that scrolls is a tab stop, so the keys reach what has no control. -->
+                body that scrolls is a tab stop, so the keys reach what has no control. A question
+                that its title and line say whole has none. -->
               <div
                 bind:this={body}
                 {@attach scrollStop}
-                class="-mx-[22px] -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] py-1 focus-inset"
+                class="-mx-5 -my-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-1 focus-inset empty:hidden"
                 data-dialog-body
               >
                 {@render children()}
               </div>
-            {/if}
-            {#if actions || aside}
-              <!-- What does not fit goes to the next line, also at the right. -->
-              <div bind:this={footer} class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                {#if aside}
-                  <span class="mr-auto flex min-w-0 flex-wrap items-center gap-2">{@render aside()}</span>
-                {/if}
-                {@render actions?.(gate)}
-              </div>
+              {#if actions || aside}
+                <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>
+              {/if}
+              <!-- The last stop of the Tab key, in the corner. -->
+              <IconButton
+                label={t('ui.close')}
+                icon={X}
+                keys={['Esc']}
+                size="sm"
+                tip="left"
+                disabled={busy}
+                class="absolute top-[15px] right-[13px]"
+                onclick={() => onclose('button')}
+                data-dialog-close
+              />
             {/if}
           </div>
         {/snippet}
