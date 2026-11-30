@@ -75,7 +75,7 @@ async function forceStates(page) {
 }
 
 /**
- * Where a control at rest does not draw its edge in `--edge` (3:1 on every surface): the frame
+ * Where a control at rest does not draw its edge in `--edge` (calm, about 2.2:1): the frame
  * of a field, a text area or the card that is one, a select's button, a box, a ring, a switch that
  * is off. In both halves; before any state is forced.
  */
@@ -95,9 +95,10 @@ const edgeProblems = (page) =>
       const check = (el, color, what) => {
         if (color !== edge) found.push(`${where(el)}: ${what} ${color}, not the edge ${edge}`);
       };
+      // A field that is off draws the strong line instead (Input.svelte): it is not at rest.
       const resting = (el) =>
         el.getClientRects().length > 0 &&
-        !el.matches(':focus-within, :hover, [aria-invalid="true"]') &&
+        !el.matches(':focus-within, :hover, [aria-invalid="true"], :disabled, :has(:disabled)') &&
         !el.querySelector('[aria-invalid="true"]');
       const frames = new Set();
       for (const input of half.querySelectorAll('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"])'))
@@ -120,7 +121,7 @@ const edgeProblems = (page) =>
           check(box, style.borderTopColor, 'its border is');
       }
       for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]'))
-        check(track, getComputedStyle(track).backgroundColor, 'its track is');
+        check(track, getComputedStyle(track).borderTopColor, "its track's edge is");
     }
     return found;
   });
@@ -691,6 +692,13 @@ const SCENES = {
   'design:gallery': gallery('', true),
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
+  // Black's other palettes: every primitive, its edges and what is off in each.
+  ...Object.fromEntries(
+    ['ember', 'midnight', 'dusk', 'pine', 'indigo', 'contrast'].map((palette) => [
+      `design:gallery-${palette}`,
+      gallery(`palette:${palette}`, false),
+    ]),
+  ),
   'design:gallery-125': scaled(1.25),
   'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,
