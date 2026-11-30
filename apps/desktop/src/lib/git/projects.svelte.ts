@@ -140,6 +140,8 @@ export interface WorktreeRequest {
   /** The branch or the commit it starts from. */
   readonly start?: string;
   readonly oncreated?: (worktree: WorktreeRef) => void;
+  /** New chat asks: it starts its chat in the worktree itself, so the dialog offers none. */
+  readonly forChat?: boolean;
 }
 
 export interface ProjectsDeps {

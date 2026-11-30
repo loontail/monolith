@@ -1025,7 +1025,7 @@ export const scenes = {
     await p.locator("[data-worktree-chip]").click();
     await pause(p, 500);
     await startFromHome(p, "Pin the bridge port in its own worktree", 900);
-    await p.locator("[data-worktree-runs]").waitFor();
+    await p.locator("[data-worktree-create]").waitFor();
     await pause(p, 300);
   }),
   "worktree-setup-tab": mock("worktree,demo,worktree-setup-run", async (p) => {

@@ -1433,6 +1433,22 @@ export const scenes = {
     await choose(page, 'New worktree');
     await pause(page, 600);
   }),
+  // Without a name Create says what it waits for, at the foot's left.
+  'git-dialog-worktree-empty': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'New worktree');
+    await page.locator('[data-worktree-branch]').fill('');
+    await page.locator('[data-dialog-why]').waitFor();
+    await pause(page, 400);
+  }),
+  // An existing branch, and the new chat in it ticked (Git offers it; New chat starts in it anyway).
+  'git-dialog-worktree-existing': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'New worktree');
+    await page.getByRole('radio', { name: 'Existing branch' }).click();
+    await page.locator('[data-worktree-chat]').click();
+    await pause(page, 400);
+  }),
   // New chat on a Monolith worktree's row: New chat with that worktree picked in its project chip.
   'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
