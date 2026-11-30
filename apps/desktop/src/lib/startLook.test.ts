@@ -16,7 +16,7 @@ import {
 } from './theme.svelte';
 import SCRIPT from '../../src-tauri/src/look.js?raw';
 
-const GROUNDS = { dark: '#1a1c1f', light: '#f5f7f9' };
+const GROUNDS = { dark: '#1b1b1b', light: '#f5f7f9' };
 
 /** Runs the script as look.rs calls it (the arguments' shape is pinned there). */
 function start(chosen: LookSettings): void {

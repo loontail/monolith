@@ -1,6 +1,6 @@
 /*
- * The colours, sizes and depths of the app: Black (`data-theme='dark'`, the default, a cool
- * graphite) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets the attributes on <html>.
+ * The colours, sizes and depths of the app: Black (`data-theme='dark'`, the default, in Zinc's
+ * neutral greys) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets the attributes on <html>.
  * Every colour of the front end is here: only styles/theme.css turns these into utilities, and only
  * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks the
  * contrast of every pair that carries a meaning. eslint's `monolith/ui-tokens` refuses a colour
@@ -13,65 +13,65 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --ground: #1a1c1f;
-  --side: #111316;
-  --card: #212428;
+  --ground: #1b1b1b;
+  --side: #121212;
+  --card: #232323;
   /* What a control stands on that is neither pressed nor chosen: the composer's plates, a quiet
      button, the track of a segmented control. */
-  --control: #2c2f34;
+  --control: #313131;
   --control-edge: transparent;
   /* The unfolded part of a row. */
-  --detail: #26292d;
-  --selected-ground: #2e333a;
-  --selected-side: #272c32;
+  --detail: #282828;
+  --selected-ground: #343434;
+  --selected-side: #2b2b2b;
   --hover: rgb(255 255 255 / 6%);
   --pressed: rgb(255 255 255 / 10%);
-  --line: #34373b;
-  --line-strong: #494d53;
+  --line: #343434;
+  --line-strong: #4b4b4b;
   /* The edge that makes a control: a field's border, a box, a ring, a switch's track (3:1). */
-  --edge: #7b8187;
+  --edge: #7f7f7f;
   /* What has the focus: the ring the keys show, a focused field's border. A step over the edge,
      never the text colour. */
-  --focus: #a0a5ac;
-  --fg: #f2f4f6;
-  --fg-nav: #d7dbe0;
-  --fg-muted: #b7bdc4;
-  --fg-faint: #999fa7;
+  --focus: #a8a8a8;
+  --fg: #f4f4f4;
+  --fg-nav: #dadada;
+  --fg-muted: #b9b9b9;
+  --fg-faint: #9e9e9e;
   /* What cannot be used now: its words and icons, and the ground of a button that has one. */
-  --fg-disabled: #62676d;
-  --fill-disabled: #1e2124;
-  --primary: #e8ebef;
-  --primary-hover: #cdd1d6;
-  --on-primary: #141619;
+  --fg-disabled: #6b6b6b;
+  --fill-disabled: #2d2d2d;
+  --primary: #ededed;
+  --primary-hover: #d1d1d1;
+  --on-primary: #141414;
 
   /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
      under 3:1, and a soft ground that the text reads on. */
-  --attention-text: #f6b84d;
+  --attention-text: #f5b650;
   --attention-fill: #f5ae39;
   --edge-attention: transparent;
-  --attention-soft: #3f372a;
-  --attention-soft-strong: #4e412b;
-  --ok-text: #63d18f;
-  --ok-fill: #4bc680;
+  --attention-soft: #3d3427;
+  --attention-soft-strong: #4c3f29;
+  --ok-text: #63d08f;
+  --ok-fill: #59bb81;
   --edge-ok: transparent;
-  --ok-soft: #273b34;
-  --error-text: #fb817a;
-  --error-fill: #ef6661;
-  --error-soft: #3e2d30;
+  --ok-soft: #263a30;
+  --error-text: #f9837c;
+  --error-fill: #e57972;
+  --error-soft: #3e2c2c;
   /* What tells without asking: a help, a review that is under way, work that runs. */
-  --info-text: #73b6fa;
-  --info-fill: #58a2f2;
-  --info-soft: #293644;
+  --info-text: #76b6f8;
+  --info-fill: #6aa4df;
+  --info-soft: #283441;
 
   /* What changed in a file: the letters M and R, A, D and the counts of lines added and removed. */
-  --change-mod: #73b6fa;
-  --change-add: #63d18f;
-  --change-del: #fb817a;
+  --change-mod: #76b6f8;
+  --change-add: #63d08f;
+  --change-del: #f9837c;
   /* A diff's rows, and the words that changed in them. */
-  --diff-add: #16362a;
-  --diff-del: #3d2124;
-  --diff-add-strong: #135034;
-  --diff-del-strong: #61272a;
+  --diff-add: #173427;
+  --diff-del: #3c2223;
+  --diff-add-strong: #26533c;
+  --diff-del-strong: #623535;
 
   --thumb: rgb(255 255 255 / 18%);
   --thumb-hover: rgb(255 255 255 / 30%);
@@ -79,10 +79,10 @@
   --terminal-selection-inactive: rgb(255 255 255 / 12%);
 
   /* Code: keywords and primitive types, strings, numbers and comments; the rest is --fg. */
-  --syn-keyword: #c4a7ff;
-  --syn-string: #8fd9b0;
-  --syn-number: #f0c27a;
-  --syn-comment: #999fa7;
+  --syn-keyword: #c7aaff;
+  --syn-string: #93d9b1;
+  --syn-number: #efc37d;
+  --syn-comment: #9e9e9e;
   --editor-selection: rgb(255 255 255 / 10%);
 
   /* The lines of the commit graph: blue, orange, aqua, red, violet, green. One lightness and
@@ -94,16 +94,16 @@
   --lane-3: #e56660;
   --lane-4: #9c7cea;
   --lane-5: #58ab45;
-  --lane-0-soft: #233449;
-  --lane-1-soft: #412d1f;
-  --lane-2-soft: #163937;
-  --lane-3-soft: #432b2c;
-  --lane-4-soft: #342f48;
-  --lane-5-soft: #263927;
+  --lane-0-soft: #243346;
+  --lane-1-soft: #422c1c;
+  --lane-2-soft: #173834;
+  --lane-3-soft: #432a29;
+  --lane-4-soft: #352e44;
+  --lane-5-soft: #273823;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
   --ref-head: #1762b6;
-  --ref-local: #3c4046;
+  --ref-local: #404040;
   --ref-worktree: #057558;
 
   /* Blame's bar of a line changed within the hour; older changes fade into --line. */
@@ -341,13 +341,13 @@
 @media (prefers-contrast: more) {
   :root,
   [data-theme='dark'] {
-    --line: #575b61;
-    --line-strong: #8d939a;
-    --edge: #8d939a;
-    --focus: #bfc4ca;
-    --fg-muted: #ccd1d6;
-    --fg-faint: #b3b8bf;
-    --syn-comment: #b3b8bf;
+    --line: #5b5b5b;
+    --line-strong: #929292;
+    --edge: #929292;
+    --focus: #c3c3c3;
+    --fg-muted: #d0d0d0;
+    --fg-faint: #b7b7b7;
+    --syn-comment: #b7b7b7;
   }
 
   [data-theme='light'] {

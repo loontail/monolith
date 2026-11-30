@@ -28,7 +28,7 @@ use crate::window::MAIN_LABEL;
 const LOOK_KEY: &str = "monolith.look";
 
 /// The grounds of Black and Fog (src/styles/tokens.css `--ground`).
-const BLACK: Color = Color(0x1a, 0x1c, 0x1f, 0xff);
+const BLACK: Color = Color(0x1b, 0x1b, 0x1b, 0xff);
 const FOG: Color = Color(0xf5, 0xf7, 0xf9, 0xff);
 
 /// The family each code font means, in the order of src/lib/theme.svelte.ts.
@@ -171,7 +171,7 @@ mod tests {
             args["fonts"]["consolas"],
             "Consolas, 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, monospace"
         );
-        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#1a1c1f", "light": "#f5f7f9" }));
+        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#1b1b1b", "light": "#f5f7f9" }));
         assert_eq!(args["key"], LOOK_KEY);
         assert_eq!(args.as_object().unwrap().len(), 6);
         // Every code font the script may take from the page is one a setting may hold.
