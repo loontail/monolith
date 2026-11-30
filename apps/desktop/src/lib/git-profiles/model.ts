@@ -135,6 +135,8 @@ export interface MenuRow {
   readonly letters: string;
   /** Null: the neutral ring. */
   readonly color: string | null;
+  /** The profile's author e-mail, whose picture its ring holds; null: its letters. */
+  readonly email: string | null;
   readonly detail: string;
   readonly tone: RowTone;
 }
@@ -165,6 +167,7 @@ export function menuRows(
       label: identity.name || identity.email,
       letters: face.letters,
       color: null,
+      email: null,
       detail: [identity.name, identity.email].filter(Boolean).join(', '),
       tone: 'faint',
     });
@@ -189,6 +192,7 @@ export function menuRows(
       label: profile.label,
       letters: profile.initials,
       color: profile.color,
+      email: profile.authorEmail,
       detail,
       tone,
     });

@@ -1,20 +1,20 @@
 <script lang="ts">
   // The lanes of one row of the graph and what stands on its lane, as GitKraken draws it: a commit's
-  // author in a ring of its line's colour, as their picture from the connected host or else their
-  // letters on their own colour (the user's own profile has its own), a merge as a dot, a stash as a
+  // author in a ring of its line's colour, as their picture from the connected host or else the
+  // picture their address makes (`IdentityPicture`; the user's own profile's, in its colour, for any
+  // address of it), a merge as a dot, a stash as a
   // box, the uncommitted changes as a dashed ring. A gap of the row's ground parts the marks from the
   // lines; the selected row's mark has a ring of the text's colour round that. Lanes wider than the
   // column move with the column's scroll (`--graph-x`).
-  import { ringFit, Tip } from '$lib/components/ui';
+  import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
-  import { personLetters } from '$lib/git-profiles/model';
   import type { Piece } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, nodeX, ROW, rowStrokes, type GraphNode } from '$lib/git/graph/paths';
-  import { identityColor, inkOn, letterGround, ringColor } from '$lib/identity';
+  import { identityColor, ringColor } from '$lib/identity';
 
-  /** An author's mark with its 2 px ring of its line's colour, px; its letters are 12 px. */
+  /** An author's mark with its 2 px ring of its line's colour, px. */
   const AUTHOR = 22;
   /** A dashed line's dash and gap, px. */
   const DASH = 3;
@@ -65,19 +65,15 @@
   /** Where a dashed line's dashes are at a point `y` down the row, so that they go on from the row above. */
   const phase = (y: number) => (((top + y) % (2 * DASH)) + 2 * DASH) % (2 * DASH);
 
-  /** A picture that could not be shown: the letters stand instead. */
+  /** A host's picture that could not be shown: the made one stands instead. */
   let broken = $state<string | null>(null);
 
   let author = $derived.by(() => {
     if (node.kind !== 'commit') return null;
     const profile = gitProfiles.ofEmail(node.email);
-    const letters = [...(profile?.initials ?? personLetters(node.name || node.email))].slice(0, 2);
-    const ground = letterGround(profile ? identityColor(profile.color) : ringColor(node.email || node.name));
     return {
-      letters: letters.join(''),
-      fit: ringFit(letters, AUTHOR - 4, 12),
-      ground,
-      ink: inkOn(ground),
+      picture: profile?.authorEmail ?? (node.email || node.name),
+      color: profile ? identityColor(profile.color) : ringColor(node.email || node.name),
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
       face: node.face && node.face !== broken ? node.face : null,
     };
@@ -121,18 +117,16 @@
             {...props}
             role="img"
             aria-label={author.who}
-            class={['mark avatar', author.face && 'pictured', selected && 'chosen']}
+            class={['mark avatar', selected && 'chosen']}
             style:left="{x - AUTHOR / 2}px"
             style:border-color={color}
-            style:background-color={author.ground}
-            style:color={author.ink}
-            style:--fit={author.fit < 1 ? author.fit.toFixed(2) : undefined}
-            data-letters={author.letters}
             data-git-node="commit"
           >
             {#if author.face}
               {@const face = author.face}
               <img src={face} alt="" draggable="false" onerror={() => (broken = face)} data-git-face />
+            {:else}
+              <IdentityPicture email={author.picture} color={author.color} />
             {/if}
           </span>
         {/snippet}
@@ -188,20 +182,9 @@
     height: 22px;
     border: 2px solid;
     border-radius: 9999px;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
+    background-color: var(--gap);
     user-select: none;
     box-shadow: 0 0 0 2px var(--gap);
-  }
-  .avatar::before {
-    content: attr(data-letters);
-    transform: scaleX(var(--fit, 1));
-  }
-  .avatar.pictured::before {
-    content: none;
   }
   .avatar img {
     width: 100%;

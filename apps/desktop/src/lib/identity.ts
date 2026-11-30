@@ -205,6 +205,218 @@ export function ringColor(email: string): string {
   return AUTHOR_RINGS[hash(email.trim().toLowerCase()) % AUTHOR_RINGS.length] as string;
 }
 
+// ---- A picture made from an e-mail ----
+
+/** The side of the square a made picture is drawn in, units. */
+export const PICTURE_BOX = 80;
+
+/** A shape of a made picture, in a square of `PICTURE_BOX` units; every colour #rrggbb. */
+export type PictureShape =
+  | {
+      readonly kind: 'square';
+      /** Its middle. */
+      readonly cx: number;
+      readonly cy: number;
+      readonly side: number;
+      /** Turned about its middle, degrees. */
+      readonly angle: number;
+      readonly fill: string;
+    }
+  | {
+      readonly kind: 'circle';
+      readonly cx: number;
+      readonly cy: number;
+      readonly r: number;
+      readonly fill: string;
+    }
+  | {
+      readonly kind: 'bar';
+      /** Its top edge, before it is turned about the square's middle. */
+      readonly y: number;
+      readonly height: number;
+      readonly angle: number;
+      readonly fill: string;
+    };
+
+/** A picture made from an e-mail: a ground and three shapes over it, the last on top. */
+export interface IdentityPicture {
+  readonly ground: string;
+  readonly shapes: readonly PictureShape[];
+}
+
+/** The hues of the states (amber, green, red): no tone of a picture goes near them. */
+const STATE_HUES = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
+  (token) => toOklch(parseHex(TOKENS.dark[token]) ?? BLACK)[2],
+);
+
+/** Degrees between two hues. */
+const hueGap = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
+/** A stream of numbers in [0, 1) from a seed (mulberry32): the same seed, the same stream. */
+function stream(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The tones of a picture of a colour, in OKLCH: its deep shade, the colour, a lighter neighbour 28°
+ * along, a pale one 20° back, and a far neighbour 50° along, or 35° or 20° where that keeps it off
+ * the states' hues (the way `way` first, then the other).
+ */
+function pictureTones(rgb: Rgb, way: 1 | -1): { deep: Rgb; main: Rgb; lifted: Rgb; pale: Rgb; far: Rgb } {
+  const [lightness, chroma, hue] = toOklch(rgb);
+  const offStates = (turn: number) => Math.min(...STATE_HUES.map((state) => hueGap(hue + turn, state)));
+  const turns = [50, 35, 20].flatMap((turn) => [turn * way, -turn * way]);
+  const farTurn =
+    turns.find((turn) => offStates(turn) >= 18) ??
+    turns.reduce((best, turn) => (offStates(turn) > offStates(best) ? turn : best));
+  const along = Math.sign(farTurn);
+  return {
+    deep: fromOklch(lightness - 0.13, chroma * 0.95, hue - 8 * along),
+    main: rgb,
+    lifted: fromOklch(Math.min(0.8, lightness + 0.13), chroma * 0.9, hue + 28 * along),
+    pale: fromOklch(Math.min(0.9, lightness + 0.3), chroma * 0.5, hue - 20 * along),
+    far: fromOklch(lightness + 0.03, chroma, hue + farTurn),
+  };
+}
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/** Whether a point of the square is in a shape. */
+function holds(shape: PictureShape, x: number, y: number): boolean {
+  const turned = (cx: number, cy: number, angle: number): [number, number] => {
+    const a = (-angle * Math.PI) / 180;
+    const dx = x - cx;
+    const dy = y - cy;
+    return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
+  };
+  if (shape.kind === 'circle') return (x - shape.cx) ** 2 + (y - shape.cy) ** 2 <= shape.r ** 2;
+  if (shape.kind === 'square') {
+    const [dx, dy] = turned(shape.cx, shape.cy, shape.angle);
+    return Math.abs(dx) <= shape.side / 2 && Math.abs(dy) <= shape.side / 2;
+  }
+  const middle = PICTURE_BOX / 2;
+  const [, dy] = turned(middle, middle, shape.angle);
+  return dy + middle >= shape.y && dy + middle <= shape.y + shape.height;
+}
+
+/**
+ * How much of what a round avatar shows each layer has, the ground first: the share of a grid of
+ * points in the inscribed circle where it is the top one.
+ */
+function shares(shapes: readonly PictureShape[]): number[] {
+  const counts = Array<number>(shapes.length + 1).fill(0);
+  let all = 0;
+  const middle = PICTURE_BOX / 2;
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 16; j++) {
+      const x = (i + 0.5) * (PICTURE_BOX / 16);
+      const y = (j + 0.5) * (PICTURE_BOX / 16);
+      if ((x - middle) ** 2 + (y - middle) ** 2 > middle ** 2) continue;
+      all++;
+      let top = 0;
+      shapes.forEach((shape, k) => {
+        if (holds(shape, x, y)) top = k + 1;
+      });
+      counts[top] = (counts[top] ?? 0) + 1;
+    }
+  return counts.map((n) => n / (all || 1));
+}
+
+/** The least share of the round avatar the ground and each shape keep, by layer. */
+const LEAST = [0.1, 0.12, 0.1, 0.05];
+
+/** One laying out of the shapes, by the numbers of `next`. */
+function layOut(next: () => number, tones: ReturnType<typeof pictureTones>): IdentityPicture {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
+  const span = (from: number, to: number) => from + next() * (to - from);
+  const deepGround = next() < 0.5;
+  const ground = deepGround ? tones.deep : tones.main;
+  // The square and the circle take two of the strong tones, the third shape a light one.
+  const strong = [deepGround ? tones.main : tones.deep, tones.lifted, tones.far];
+  const squareFill = pick(strong);
+  const left = strong.filter((tone) => tone !== squareFill);
+  const circleFill = pick(left);
+  const lightFill =
+    squareFill === tones.lifted || circleFill === tones.lifted
+      ? tones.pale
+      : pick([tones.pale, tones.lifted]);
+  const middle = PICTURE_BOX / 2;
+  const square: PictureShape = {
+    kind: 'square',
+    cx: round(span(22, 58)),
+    cy: round(span(22, 58)),
+    side: round(span(42, 58)),
+    angle: Math.round(span(8, 82)),
+    fill: toHex(squareFill),
+  };
+  const at = span(0, 2 * Math.PI);
+  const off = span(8, 26);
+  const circle: PictureShape = {
+    kind: 'circle',
+    cx: round(middle + off * Math.cos(at)),
+    cy: round(middle + off * Math.sin(at)),
+    r: round(span(14, 22)),
+    fill: toHex(circleFill),
+  };
+  let third: PictureShape;
+  if (next() < 0.65) {
+    const height = round(span(8, 12));
+    third = {
+      kind: 'bar',
+      y: round(middle + span(-14, 14) - height / 2),
+      height,
+      angle: Math.round(span(-60, 60)),
+      fill: toHex(lightFill),
+    };
+  } else {
+    const dotAt = span(0, 2 * Math.PI);
+    const dotOff = span(10, 22);
+    third = {
+      kind: 'circle',
+      cx: round(middle + dotOff * Math.cos(dotAt)),
+      cy: round(middle + dotOff * Math.sin(dotAt)),
+      r: round(span(6, 9)),
+      fill: toHex(lightFill),
+    };
+  }
+  const shapes = next() < 0.5 ? [square, circle, third] : [circle, square, third];
+  return { ground: toHex(ground), shapes };
+}
+
+const pictures = new Map<string, IdentityPicture>();
+
+/**
+ * The picture an e-mail makes in a colour (a Git profile's, or an author's `ringColor`): on the
+ * colour's deep shade or the colour itself, a turned square, a circle and a bar or a dot in other
+ * tones of it, within 60° of its hue and away from the states' hues; where each lies, how large and
+ * how turned comes from the e-mail, case aside. Layouts that leave the ground or a shape hardly seen
+ * in a round avatar are passed over. Opaque, the same in both themes, the same on every computer;
+ * nothing is kept. Whatever is stored that is not #rrggbb draws as slate.
+ */
+export function identityPicture(email: string, color: string): IdentityPicture {
+  const key = email.trim().toLowerCase();
+  const id = `${color}|${key}`;
+  const known = pictures.get(id);
+  if (known) return known;
+  const seed = hash(key);
+  const tones = pictureTones(parseHex(identityColor(color)) ?? [61, 68, 80], seed & 1 ? 1 : -1);
+  let picture = layOut(stream(seed), tones);
+  for (let attempt = 1; attempt < 8; attempt++) {
+    const seen = shares(picture.shapes);
+    if (seen.every((share, layer) => share >= (LEAST[layer] ?? 0))) break;
+    picture = layOut(stream(seed + attempt * 0x9e3779b9), tones);
+  }
+  pictures.set(id, picture);
+  return picture;
+}
+
 /** White or near-black letters, whichever reads better on a #rrggbb ground. */
 export function inkOn(color: string): '#ffffff' | '#14181c' {
   const ground = parseHex(color);

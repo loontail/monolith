@@ -12,6 +12,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
+import { identityPicture, ringColor } from '$lib/identity';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { app, layout } from '$lib/stores';
 import { chat } from '$lib/testing';
@@ -343,7 +344,7 @@ describe('the graph', () => {
     expect(all('[data-git-node="work"]')).toHaveLength(0);
   });
 
-  it('draws an author by their picture from the connected host, one without one by their letters', async () => {
+  it('draws an author by their picture from the connected host, one without one by the picture their address makes', async () => {
     await rows('ref');
     // The rows drawn ask for their authors a moment later.
     for (let i = 0; i < 20 && all('[data-git-face]').length === 0; i++) await settle();
@@ -353,20 +354,23 @@ describe('the graph', () => {
     const kim = marks('k.kim@work.example');
     expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
     // As GitKraken draws them: each in a 2 px ring of its line's colour, the one a line into or out of
-    // the node has; Sam (the user's profile) by his picture, Kim by her letters on her own colour.
+    // the node has; Sam (the user's profile) by his picture from the host, Kim by the picture her
+    // address makes in her own colour.
     for (const mark of [...sam, ...kim]) {
       expect(mark.style.borderColor).toMatch(/^var\(--lane-\d\)$/);
       const lines = [...(mark.closest('[data-git-lanes-cell]')?.querySelectorAll('path') ?? [])];
       expect(lines.map((p) => p.style.stroke)).toContain(mark.style.borderColor);
     }
     for (const mark of sam) {
-      expect(mark.classList.contains('pictured')).toBe(true);
       expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
+      expect(mark.querySelector('[data-identity-picture]')).toBeNull();
     }
+    const made = identityPicture('k.kim@work.example', ringColor('k.kim@work.example'));
     for (const mark of kim) {
-      expect([mark.querySelector('img'), mark.dataset.letters]).toEqual([null, 'Ki']);
-      expect(mark.style.backgroundColor).not.toBe('');
-      expect(mark.style.color).not.toBe('');
+      expect(mark.querySelector('img')).toBeNull();
+      const picture = mark.querySelector('[data-identity-picture]');
+      expect(picture?.querySelector('rect')?.getAttribute('fill')).toBe(made.ground);
+      expect(mark.textContent?.trim()).toBe('');
     }
   });
 

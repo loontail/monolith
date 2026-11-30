@@ -77,7 +77,12 @@
   rename={{ value: profile.label, max: LIMITS.label, validate, save: saveLabel }}
   menuLabel={t('gitProfiles.headMenu')}
 >
-  {#snippet media()}<GitProfileMark letters={profile.initials} color={profile.color} size={44} />{/snippet}
+  {#snippet media()}<GitProfileMark
+      letters={profile.initials}
+      color={profile.color}
+      email={profile.authorEmail}
+      size={44}
+    />{/snippet}
   {#snippet menu()}
     <Menu.Item onselect={() => startRename(document.querySelector('[data-detail-head] button'))}>
       {t('gitProfiles.rename')}

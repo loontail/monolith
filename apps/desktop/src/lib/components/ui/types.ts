@@ -462,9 +462,12 @@ export interface ProjectMarkProps extends Root {
 }
 
 export interface ProfileRingProps extends Root {
+  /** Its letters where it has no picture. */
   initials: string;
   color: string;
-  size?: 18 | 20 | 22 | 24 | 28 | 44;
+  /** The e-mail whose made picture it holds (`identityPicture`); without one, or a colour, its letters. */
+  picture?: string | null;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }
 

@@ -1,12 +1,14 @@
 <script lang="ts">
-  // A Git profile, or an author: initials in a ring of a diagonal of its colour, around a tint of
-  // it, in a shade of it (`identityMark`: the tint and shade by theme). The same diagonal fills an
-  // account (`AccountAvatar`): one is filled with it, the other ringed. Without a colour the ring is
-  // the neutral one of a repository's own identity. Drawn, not text, as in `AccountAvatar`. Up to
-  // 20 px the ring is 1.5 px and holds one letter, from 24 px 2 px and two; the letters grow with
-  // the ring. Two wide letters are narrowed to it.
+  // A Git profile, or an author: a ring of a diagonal of its colour around the picture its e-mail
+  // makes in that colour (`identityPicture`), or, without an e-mail, around a tint of the colour with
+  // its initials in a shade of it (`identityMark`: the tint and shade by theme). The same diagonal
+  // fills an account (`AccountAvatar`): one is filled with it, the other ringed. Without a colour the
+  // ring is the neutral one of a repository's own identity, with its letters. The letters are drawn,
+  // not text, as in `AccountAvatar`. Up to 20 px the ring is 1.5 px and holds one letter, from 24 px
+  // 2 px and two; the letters grow with the ring. Two wide letters are narrowed to it.
   import { identityMark, safeColor } from '$lib/identity';
   import { cn } from '$lib/utils';
+  import IdentityPicture from './IdentityPicture.svelte';
   import { ringFit } from './letters';
   import { named } from './tip';
   import type { ProfileRingProps } from './types';
@@ -19,7 +21,15 @@
     [34, 14],
   ];
 
-  let { initials, color, size = 20, label, class: className, ...rest }: ProfileRingProps = $props();
+  let {
+    initials,
+    color,
+    picture = null,
+    size = 20,
+    label,
+    class: className,
+    ...rest
+  }: ProfileRingProps = $props();
 
   /** A small ring: a thinner line and one letter. */
   let small = $derived(size <= SMALL);
@@ -27,15 +37,18 @@
   let letters = $derived([...initials].slice(0, small ? 1 : 2));
   let fit = $derived(ringFit(letters, size, text));
   let mark = $derived(safeColor(color, '') === '' ? null : identityMark(color));
+  /** Whose picture the ring holds: only a ring of a colour has one. */
+  let pictured = $derived(mark && picture?.trim() ? picture : null);
 </script>
 
 <span
   {...named(label)}
   {...rest}
   class={cn(
-    'inline-flex shrink-0 items-center justify-center rounded-full leading-none font-semibold tracking-[-0.02em] whitespace-nowrap select-none before:content-[attr(data-letters)]',
+    'inline-flex shrink-0 items-center justify-center rounded-full leading-none font-semibold tracking-[-0.02em] whitespace-nowrap select-none',
+    !pictured && 'before:content-[attr(data-letters)]',
     mark ? 'identity-ring' : cn('border-line-strong text-fg', small ? 'border-[1.5px]' : 'border-2'),
-    fit < 1 && 'before:[transform:scaleX(var(--fit))]',
+    fit < 1 && !pictured && 'before:[transform:scaleX(var(--fit))]',
     className,
   )}
   style:width="{size}px"
@@ -48,7 +61,9 @@
   style:--rim-light={mark?.inside.light.ground}
   style:--rim-ink-light={mark?.inside.light.ink}
   style:font-size="{text}px"
-  style={fit < 1 ? `--fit: ${fit.toFixed(2)}` : undefined}
+  style={fit < 1 && !pictured ? `--fit: ${fit.toFixed(2)}` : undefined}
   data-identity
-  data-letters={letters.join('')}
-></span>
+  data-letters={pictured ? undefined : letters.join('')}
+>
+  {#if pictured}<IdentityPicture email={pictured} {color} />{/if}
+</span>

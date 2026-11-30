@@ -4,7 +4,7 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AVATAR_COLORS, identityMark, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
+import { AVATAR_COLORS, identityMark, identityPicture, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
 import {
   AccountAvatar,
   AvatarRing,
@@ -221,7 +221,21 @@ describe('identity', () => {
       '--rim-light': inside.light.ground,
       '--rim-ink-light': inside.light.ink,
     });
-    // Without a colour: the neutral ring, and no colour of its own.
+    // With an e-mail: the picture it makes in the ring's colour instead of the letters.
+    const pictured = show(ProfileRing, {
+      initials: 'Pe',
+      color: RING_COLORS[2],
+      picture: 'Sam@Home.example',
+      size: 24,
+    });
+    expect(tag(pictured)['data-letters']).toBeUndefined();
+    expect(tag(pictured).class).not.toContain('before:content');
+    expect(pictured).toContain('data-identity-picture');
+    expect(pictured).toContain(
+      `fill="${identityPicture('sam@home.example', RING_COLORS[2] as string).ground}"`,
+    );
+    // Without a colour: the neutral ring, its letters, and no colour of its own.
+    expect(tag(show(ProfileRing, { initials: 'Pe', color: '', picture: 'x@y.z' }))['data-letters']).toBe('P');
     const neutral = tag(show(ProfileRing, { initials: 'Pe', color: '', size: 20 }));
     expect(neutral.class).not.toContain('identity-ring');
     expect(neutral.class).toContain('border-line-strong');
