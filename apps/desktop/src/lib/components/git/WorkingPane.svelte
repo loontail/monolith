@@ -41,6 +41,8 @@
   let body = $state<HTMLElement | null>(null);
   /** The rows of a card that stay in sight over the commit block, or all of them where fewer. */
   const LEAST = 2;
+  /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
+  const ROOM = 132;
   let short = $state(false);
   let groups = $derived(repo.groups);
   $effect(() => {
@@ -49,8 +51,10 @@
     // The cards there are.
     void [groups, lists];
     if (!pane || !foot) return;
-    // Sticky or not, the block takes the same room: the cards could not shrink enough.
-    const look = () => (short = pane.scrollHeight > pane.clientHeight + 1);
+    // Not even one card's head and two rows over it, or the cards could not shrink enough (sticky or
+    // not, the block takes the same room).
+    const look = () =>
+      (short = pane.clientHeight < foot.offsetHeight + ROOM || pane.scrollHeight > pane.clientHeight + 1);
     const sizes = new ResizeObserver(look);
     sizes.observe(pane);
     sizes.observe(foot);
