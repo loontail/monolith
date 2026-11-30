@@ -1,15 +1,16 @@
 <script lang="ts">
-  // One tab of the strip, a pill like every other. The head (the chat on screen, or the project's
-  // New chat) is a square without a name, which the side bar's tile and the chat's header show: the
-  // chat's account in the ring of its status, or New chat's pen; its tooltip names it, with what
-  // its status says after it. A document (a file, Git, a page, a chat's plan, Inbox) has its type's
-  // icon, or a mark in the icon's place, and its name. Filled while it shows and under the pointer.
-  // What can be closed has a close mark at its end, on its own fill: the tab on screen keeps the
-  // mark's room, and so does one with unsaved edits, whose dot stands in the mark's place, and New
-  // chat at the head, which has no name to end before the mark; another tab shows the mark only
-  // under the pointer, and its name then ends before it, so nothing moves. It is `role="tab"`, so it
-  // never drags the window; the strip hears its clicks and keys. The chat is renamed in its header
-  // (F2 on the head while the chat shows, which the header hears) and on its tile.
+  // One tab of the strip, a pill like every other, up to 200 px. Each has its type's icon, or a mark
+  // in the icon's place, and its name: the head (the chat on screen, or the project's New chat) the
+  // chat's icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner,
+  // amber or red) where the icon is; New chat its icon and its name. A document (a file, Git, a
+  // page, a chat's plan, Inbox) has its file type's icon or its kind's. Its tooltip names it, with
+  // what its status says after it on the head. Filled while it shows and under the pointer. What
+  // can be closed has a close mark at its end, on its own fill: the tab on screen keeps the mark's
+  // room, and so does one with unsaved edits, whose dot stands in the mark's place, and New chat at
+  // the head; another tab shows the mark only under the pointer, and its name then ends before it,
+  // so nothing moves. It is `role="tab"`, so it never drags the window; the strip hears its clicks
+  // and keys. The chat is renamed in its header (F2 on the head while the chat shows, which the
+  // header hears) and on its tile.
   import { StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markText, MARK_NAME } from '$lib/attention/marks';
@@ -20,7 +21,7 @@
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
   import { TABS, tabLabel, tabTip, tabTitle } from './registry';
-  import TabAvatar from './TabAvatar.svelte';
+  import { TILE_STATUS } from './side';
 
   interface Props {
     tab: TabRef;
@@ -74,15 +75,11 @@
       aria-label={name}
       aria-keyshortcuts={closable ? 'Delete' : undefined}
       class={cn(
-        'group/tab relative flex h-[30px] items-center gap-2 self-center rounded-sm font-medium whitespace-nowrap focus-inset select-none',
-        // The head is a square of 34 px about its mark (the ring's 24, a pen's 16); New chat's close
-        // mark makes it wider, the pen where it was.
-        head
-          ? cn('shrink-0', closable ? 'pl-[9px]' : 'w-[34px] justify-center')
-          : 'max-w-[200px] min-w-[84px] shrink pr-[11px] pl-2',
+        'group/tab relative flex h-[30px] max-w-[200px] min-w-[84px] items-center gap-2 self-center rounded-sm pr-[11px] pl-2 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
-        // The document on screen keeps its width.
-        active && !head && 'shrink-0',
+        // The document on screen keeps its width. The head gives way too, a quarter as readily as the
+        // row of documents, so a narrow window still shows a good part of the chat's title.
+        head ? 'shrink-[0.25]' : active ? 'shrink-0' : 'shrink',
         room && 'pr-[29px]',
       )}
       data-measure={head ? 'tab-head' : 'tab'}
@@ -92,34 +89,29 @@
       data-tab-mark={mark ?? undefined}
       data-tab-dirty={dirty || undefined}
     >
-      {#if tab.kind === 'chat'}
-        <TabAvatar {chat} {mark} />
-      {:else if head}
-        <Icon size={16} class="shrink-0" />
-      {:else if mark}
-        <!-- A mark stands in the icon's place and takes its room, so the name stays where it is. -->
-        <StateMark state={mark} class="w-4" />
+      {#if mark}
+        <!-- A mark stands in the icon's place and takes its room, so the name stays where it is; a
+             chat's as its tile has it. -->
+        <StateMark state={tab.kind === 'chat' ? TILE_STATUS[mark] : mark} class="w-4" />
       {:else if file !== null}
         <FileTypeIcon name={file} />
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
-      {#if !head}
-        <!-- The hidden copy keeps the tab as wide as its name; the one shown ends before the close
-             mark when that shows under the pointer. -->
-        <span class="relative flex min-w-0 items-center">
-          <span class="invisible flex min-w-0 gap-2" aria-hidden="true">{@render named()}</span>
-          <span
-            class={cn(
-              'absolute inset-0 flex items-center gap-2',
-              closable && !room && 'group-hover/tab:right-[18px]',
-            )}
-            data-tab-name
-          >
-            {@render named()}
-          </span>
+      <!-- The hidden copy keeps the tab as wide as its name; the one shown ends before the close
+           mark when that shows under the pointer. -->
+      <span class="relative flex min-w-0 items-center">
+        <span class="invisible flex min-w-0 gap-2" aria-hidden="true">{@render named()}</span>
+        <span
+          class={cn(
+            'absolute inset-0 flex items-center gap-2',
+            closable && !room && 'group-hover/tab:right-[18px]',
+          )}
+          data-tab-name
+        >
+          {@render named()}
         </span>
-      {/if}
+      </span>
       {#if closable}
         <TabClose
           {dirty}

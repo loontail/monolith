@@ -213,7 +213,7 @@ export const focusable = (row: SideRow): boolean =>
  * the user (it needs them, or has a result they have not read), red when it failed, a turn was cut
  * or a limit stopped it; nothing at rest. The mark's own name goes with it (`markText`), so "New
  * result" is not read as "Needs you", and a limit says until when.
- * The tab strip's head rings the chat's account in the same (`TabAvatar.svelte`).
+ * The tab strip's head draws the same in place of its chat icon (`Tab.svelte`).
  */
 export const TILE_STATUS: Readonly<Record<ChatMark, 'working' | 'needsYou' | 'failed'>> = {
   working: 'working',

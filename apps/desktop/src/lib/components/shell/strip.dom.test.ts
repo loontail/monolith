@@ -63,10 +63,12 @@ describe('the strip', () => {
   it('has the head first, a line, then the project’s documents, which scroll', async () => {
     expect(tab('chat').nextElementSibling?.hasAttribute('data-tab-divider')).toBe(true);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // Every tab is a pill of one weight, the head and the documents alike; the head is a square.
+    // Every tab is a pill of one weight up to 200 px, the head and the documents alike.
     expect(['chat', 'git:p1', A].map((id) => tab(id).dataset.measure)).toEqual(['tab-head', 'tab', 'tab']);
-    for (const id of ['chat', 'git:p1', A]) expect(tab(id).classList).toContain('font-medium');
-    expect(tab('chat').classList).toContain('w-[34px]');
+    for (const id of ['chat', 'git:p1', A]) {
+      expect(tab(id).classList).toContain('font-medium');
+      expect(tab(id).classList).toContain('max-w-[200px]');
+    }
     expect(tab('chat').classList).toContain('bg-selected');
     expect(tab(A).classList).toContain('hover:bg-hover');
     layout.forceClose(['git:p1', A]);
@@ -82,31 +84,34 @@ describe('a tab', () => {
     expect(tab('git:p1').getAttribute('aria-label')).toBe('Git: atlas');
     expect(tab(A).dataset.tip).toBe('C:\\src\\p1\\a\\lib.rs');
     expect(tab(A).getAttribute('aria-description')).toBe('C:\\src\\p1\\a\\lib.rs');
-    // The head is the chat's account and no name, which its tooltip is; idle, without a ring.
+    // The head is the chat's icon and its title, which its tooltip is too; idle, without a mark.
     expect(tab('chat').dataset.tabHead).toBe('true');
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime');
     expect([tab('chat').dataset.tip, tab('chat').dataset.tipNote]).toEqual(['Map the runtime', undefined]);
     expect(tab('chat').hasAttribute('aria-description')).toBe(false);
-    expect(tab('chat').querySelector('[data-tab-name]')).toBeNull();
-    expect(tab('chat').querySelector('[data-tab-avatar="work1234"]')?.getAttribute('data-ring')).toBe('none');
+    expect(tab('chat').querySelector('[data-tab-name]')?.textContent?.trim()).toBe('Map the runtime');
+    expect(tab('chat').querySelector('svg.lucide-message-square')).not.toBeNull();
+    expect(tab('chat').querySelector('[data-mark]')).toBeNull();
     expect(tab(A).dataset.tabHead).toBeUndefined();
     app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { openInteractions: 1 })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, Needs you');
     expect([tab('chat').dataset.tip, tab('chat').dataset.tipNote]).toEqual(['Map the runtime', 'Needs you']);
     expect(tab('chat').dataset.tabMark).toBe('needsYou');
-    expect(tab('chat').querySelector('[data-ring="needsYou"]')).not.toBeNull();
+    // The mark stands in the icon's place.
+    expect(tab('chat').querySelector('[data-mark="needsYou"]')).not.toBeNull();
+    expect(tab('chat').querySelector('svg.lucide-message-square')).toBeNull();
     app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
     await settle();
     expect(tab('chat').getAttribute('aria-label')).toBe('x, Interrupted: Monolith closed during its turn');
-    expect(tab('chat').querySelector('[data-ring="failed"]')).not.toBeNull();
+    expect(tab('chat').querySelector('[data-mark="failed"]')).not.toBeNull();
   });
 
   it('of a chat with a result not read is amber, as its tile, and says which it is', async () => {
     ui.unseen.add('c1');
     await settle();
     expect(tab('chat').dataset.tabMark).toBe('result');
-    expect(tab('chat').querySelector('[data-tab-avatar]')?.getAttribute('data-ring')).toBe('needsYou');
+    expect(tab('chat').querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('needsYou');
     expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, New result');
     expect(tab('chat').dataset.tipNote).toBe('New result');
   });
@@ -314,11 +319,11 @@ describe('the temporary tab', () => {
     layout.showNew();
     await settle();
     expect(ids()).toEqual(['new', 'git:p1', A]);
-    // Its pen and the close mark's room, also behind a document: it has no name to end before it.
+    // The chat's icon with a plus, its name and the close mark's room, also behind a document.
     expect(tab('new').dataset.measure).toBe('tab-head');
     expect([tab('new').getAttribute('aria-label'), tab('new').dataset.tip]).toEqual(['New chat', 'New chat']);
-    expect(tab('new').querySelector('svg.lucide-square-pen')).not.toBeNull();
-    expect(tab('new').querySelector('[data-tab-avatar]')).toBeNull();
+    expect(tab('new').querySelector('svg.lucide-message-square-plus')).not.toBeNull();
+    expect(tab('new').querySelector('[data-tab-name]')?.textContent?.trim()).toBe('New chat');
     layout.activate(A);
     await settle();
     expect(tab('new').classList).toContain('pr-[29px]');
@@ -327,12 +332,12 @@ describe('the temporary tab', () => {
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
   });
 
-  it('is the first one while no chat is open, a square without a close mark', async () => {
+  it('is the first one while no chat is open, without a close mark', async () => {
     layout.dropChat('c1');
     await settle();
     expect(ids()[0]).toBe('new');
     expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
-    expect(tab('new').classList).toContain('w-[34px]');
+    expect(tab('new').classList).not.toContain('pr-[29px]');
   });
 });
 
