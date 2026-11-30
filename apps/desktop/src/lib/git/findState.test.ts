@@ -70,15 +70,14 @@ describe('Find of a checkout', () => {
   });
 
   it('looks into the changes on demand, lights what it finds, and stops', async () => {
-    let send: ((c: ChangesChunk) => void) | null = null;
-    let end: (() => void) | null = null;
+    const asked: { send?: (c: ChangesChunk) => void; end?: () => void } = {};
     const gitSearchStop = vi.fn(async () => ok(null));
     const { find } = findWith({
       gitSearchChanges: (_repo, _tips, filter, query, ch) => {
         expect([filter.text, query.text]).toEqual(['', 'clamp(']);
-        send = (c) => ch.onmessage(c);
+        asked.send = (c) => ch.onmessage(c);
         return new Promise((resolve) => {
-          end = () =>
+          asked.end = () =>
             resolve({ status: 'ok', data: { done: 4, total: 9, found: 1, more: false, stopped: true } });
         });
       },
@@ -89,6 +88,7 @@ describe('Find of a checkout', () => {
     const running = find.searchChanges();
     expect(find.search?.running).toBe(true);
     expect(find.lit?.size).toBe(0);
+    const { send, end } = asked;
     if (!send || !end) throw new Error('the look was not asked for');
     send({ done: 4, total: 9, hits: [{ id: 'h1', lines: [], more: 0 }] });
     expect([...(find.lit ?? [])]).toEqual(['h1']);
