@@ -197,7 +197,7 @@
           onclick={() => (find.hide = !find.hide)}
           data-find-only
         >
-          {#if find.hide}<EyeOff size={13} class="shrink-0" />{:else}<Eye size={13} class="shrink-0" />{/if}
+          {#if find.hide}<EyeOff size={14} class="shrink-0" />{:else}<Eye size={14} class="shrink-0" />{/if}
           {t('git.find.only')}
         </Pressable>
       {/snippet}

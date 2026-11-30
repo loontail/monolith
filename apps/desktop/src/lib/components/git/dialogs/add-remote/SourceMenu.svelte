@@ -102,7 +102,6 @@
             detail={one.access === 'signedOut'
               ? t('git.addRemote.expired')
               : t('git.addRemote.hostLine', { host: one.name, address: visibleText(one.address) })}
-            attention={one.access === 'signedOut'}
             mark={one.access === 'signedOut' ? 'needsYou' : one.access === 'gitOnly' ? 'off' : undefined}
             markLabel={one.access === 'signedOut'
               ? t('git.addRemote.expired')

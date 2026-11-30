@@ -66,7 +66,7 @@
               ]}
               aria-label={set ? `${name}: ${value}` : name}
             >
-              {#if Icon}<Icon size={13} class="shrink-0" />{/if}
+              {#if Icon}<Icon size={14} class="shrink-0" />{/if}
               {#if label !== ''}
                 <span class="min-w-0 truncate">
                   {label}{#if set}: <span class="font-semibold">{value}</span>{/if}

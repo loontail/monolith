@@ -107,7 +107,7 @@
   }
 </script>
 
-{#snippet branchMark()}<GitBranchPlus size={15} class="shrink-0 text-muted" />{/snippet}
+{#snippet branchMark()}<GitBranchPlus size={16} class="shrink-0 text-muted" />{/snippet}
 
 <Popover.Root bind:open>
   <Popover.Content
