@@ -1,6 +1,7 @@
 <script lang="ts">
   // "Connect an integration" and "Sign in to {name}": the integration by its logo, its address and
-  // how it signs in; then where the sign-in is, step by step, as the core says.
+  // how it signs in, each label over its field; then where the sign-in is, step by step, as the core
+  // says.
   // Over Settings and over the window alike (an entry of the shell's dialogs). Esc and Cancel end a
   // running sign-in first. A typed token is handed over once.
   import {
@@ -9,6 +10,7 @@
     ChoiceTiles,
     CopyButton,
     Dialog,
+    Field,
     HostLogo,
     Input,
     RadioGroup,
@@ -104,6 +106,16 @@
           : null,
   );
   let changedKey = $derived(flow.failure?.code === 'hostKeyChanged');
+  /** What the primary waits for, where the fields say it nowhere else; null while its ways are read. */
+  let waits = $derived.by(() => {
+    if (running) return undefined;
+    if (step.kind === 'account') return flow.chosen ? undefined : t('gitProfiles.connect.chooseAccount');
+    if (step.kind !== 'form' || flow.ready) return undefined;
+    if (flow.readAddress === null) return addressProblem ? undefined : t('gitProfiles.connect.typeAddress');
+    if (method === 'token' && flow.token.trim() === '') return t('gitProfiles.connect.pasteToken');
+    if (method === 'token' && flow.kind === 'bitbucket') return t('gitProfiles.connect.typeEmail');
+    return undefined;
+  });
   /** "Published by GitHub": the host whose key it is, whatever tile it was reached through. */
   let publishedBy = $derived.by(() => {
     const by = publisherOf(address);
@@ -139,12 +151,11 @@
 <Dialog
   open={flow.open}
   {title}
-  size="lg"
   initialFocus="first"
   onclose={() => void flow.cancel()}
   data-connect-host={step.kind}
 >
-  <form id={form} class="grid gap-4" onsubmit={submit} novalidate>
+  <form id={form} class="grid gap-3.5" onsubmit={submit} novalidate>
     {#if !flow.fixed && step.kind !== 'code' && step.kind !== 'account' && step.kind !== 'hostKey' && step.kind !== 'other'}
       <ChoiceTiles
         label={t('gitProfiles.connect.kinds')}
@@ -186,65 +197,86 @@
         {t('gitProfiles.connect.otherAccount', { actual: step.actual, expected: step.expected })}
       </p>
     {:else}
-      <CardList density="settings">
-        <SettingRow
-          label={t('gitProfiles.connect.address')}
-          detail={addressProblem ?? optionsFailed ?? undefined}
-          detailTone="error"
-        >
+      <Field label={t('gitProfiles.connect.address')} error={addressProblem ?? optionsFailed}>
+        {#snippet children({ id, describedby, invalid })}
           <Input
             bind:value={flow.address}
+            {id}
+            {invalid}
             placeholder={ADDRESS[flow.kind].example}
             disabled={running || flow.fixed}
-            invalid={addressProblem !== null || optionsFailed !== null}
             spellcheck={false}
             maxlength={300}
-            class="w-[250px] shrink"
+            aria-describedby={describedby}
             oninput={() => flow.edited()}
             data-host-address
           />
-        </SettingRow>
-        {#if methods.length > 1}
-          <!-- How it signs in, the default first; the rows a way needs follow. -->
-          <SettingRow label={t('gitProfiles.host.signInWith')}>
+        {/snippet}
+      </Field>
+      {#if methods.length > 1}
+        <!-- How it signs in, the default first; the fields a way needs follow. -->
+        <Field label={t('gitProfiles.host.signInWith')}>
+          {#snippet children({ id })}
             <Select
+              {id}
               label={t('gitProfiles.host.signInWith')}
               value={method}
               items={methods}
+              width="full"
               disabled={running}
               onchange={(next) => flow.use(next)}
               data-sign-in-method
             />
-          </SettingRow>
-        {/if}
-        {#if accounts.length > 0 && !again}
-          <SettingRow label={t('gitProfiles.host.account')}>
+          {/snippet}
+        </Field>
+      {/if}
+      {#if accounts.length > 0 && !again}
+        <Field label={t('gitProfiles.host.account')}>
+          {#snippet children({ id })}
             <Select
+              {id}
               label={t('gitProfiles.host.account')}
               value={flow.account ?? ANOTHER}
               items={accounts}
+              width="full"
               disabled={running}
               onchange={(account) => (flow.account = account === ANOTHER ? null : account)}
             />
-          </SettingRow>
-        {/if}
-        {#if method === 'token'}
-          {#if flow.kind === 'bitbucket'}
-            <!-- A Bitbucket API token goes with the account's e-mail. -->
-            <SettingRow label={t('gitProfiles.connect.email')}>
+          {/snippet}
+        </Field>
+      {/if}
+      {#if method === 'token'}
+        {#if flow.kind === 'bitbucket'}
+          <!-- A Bitbucket API token goes with the account's e-mail. -->
+          <Field label={t('gitProfiles.connect.email')}>
+            {#snippet children({ id, describedby })}
               <Input
                 bind:value={flow.user}
+                {id}
                 type="email"
                 disabled={running}
                 spellcheck={false}
                 maxlength={254}
-                class="w-[250px] shrink"
+                aria-describedby={describedby}
               />
-            </SettingRow>
-          {/if}
-          <SettingRow label={t('gitProfiles.connect.token')}>
-            {#snippet detail()}
-              {#if flow.options?.tokenUrl}
+            {/snippet}
+          </Field>
+        {/if}
+        <Field label={t('gitProfiles.connect.token')}>
+          {#snippet children({ id, describedby })}
+            <Input
+              bind:value={flow.token}
+              {id}
+              type="password"
+              autocomplete="off"
+              disabled={running}
+              spellcheck={false}
+              maxlength={4096}
+              aria-describedby={describedby}
+              data-host-token
+            />
+            {#if flow.options?.tokenUrl}
+              <span class="justify-self-start">
                 <Button
                   variant="link"
                   size="sm"
@@ -252,33 +284,27 @@
                 >
                   {t('gitProfiles.connect.createToken')}
                 </Button>
-              {/if}
-            {/snippet}
-            <Input
-              bind:value={flow.token}
-              type="password"
-              autocomplete="off"
-              disabled={running}
-              spellcheck={false}
-              maxlength={4096}
-              class="w-[250px] shrink"
-              data-host-token
-            />
-          </SettingRow>
-        {/if}
-        {#if method === 'sshKey'}
-          <SettingRow label={t('gitProfiles.host.key')}>
+              </span>
+            {/if}
+          {/snippet}
+        </Field>
+      {/if}
+      {#if method === 'sshKey'}
+        <Field label={t('gitProfiles.host.key')}>
+          {#snippet children({ id })}
             <Select
+              {id}
               label={t('gitProfiles.host.key')}
               value={flow.sshKeyId ?? DEFAULT_KEY}
               items={keyChoices}
+              width="full"
               disabled={running}
               add={{ label: t('gitProfiles.keys.new'), onselect: () => (making = true) }}
               onchange={(id) => (flow.sshKeyId = id === DEFAULT_KEY ? null : id)}
             />
-          </SettingRow>
-        {/if}
-      </CardList>
+          {/snippet}
+        </Field>
+      {/if}
     {/if}
 
     {#if failure}
@@ -316,6 +342,8 @@
         type="submit"
         {form}
         variant="primary"
+        hint={step.kind === 'form' ? 'Enter' : undefined}
+        why={waits}
         disabled={running ||
           (step.kind === 'form' && !flow.ready) ||
           (step.kind === 'account' && !flow.chosen)}

@@ -79,6 +79,7 @@
       value={d.remote}
       problem={(text) => badRemote(d, text)}
       action={t('git.dialog.rename')}
+      waits={t('git.dialog.typeNewName')}
       onsubmit={(to) => {
         close();
         void d.repo.act({ op: 'remoteRename', from: d.remote, to });
@@ -105,6 +106,7 @@
       value={d.name}
       problem={(text) => badBranch(d, text)}
       action={t('git.dialog.rename')}
+      waits={t('git.dialog.typeNewName')}
       onsubmit={(to) => {
         close();
         void d.repo.act({ op: 'branchRename', from: d.name, to });
@@ -131,6 +133,7 @@
       label={t('git.dialog.stashMessage')}
       value={d.stash.message}
       action={t('git.dialog.rename')}
+      waits={t('git.dialog.typeNewMessage')}
       onsubmit={(message) => {
         close();
         void d.repo.act({ op: 'stashRename', oid: d.stash.oid, message });
@@ -156,6 +159,7 @@
       value=""
       problem={(text) => badBranch(d, text)}
       action={t('git.dialog.create')}
+      waits={t('git.dialog.typeName')}
       onsubmit={(name) => {
         close();
         void d.repo.act({ op: 'stashBranch', oid: d.stash.oid, name });
@@ -169,6 +173,7 @@
       label={t('git.dialog.stashMessage')}
       value=""
       action={t('git.dialog.stashDo')}
+      waits={t('git.dialog.typeMessage')}
       onsubmit={(message) => {
         close();
         d.repo.stash(message);

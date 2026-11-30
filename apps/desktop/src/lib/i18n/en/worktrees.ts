@@ -43,6 +43,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.remove.checking': 'Checking the worktree',
   'worktree.remove.branchStays': 'The branch {branch} stays in the repository with its commits.',
   'worktree.remove.confirm': 'Remove',
+  'worktree.remove.tick': 'Tick what could not be checked',
   'worktree.remove.error': 'Not removed: {message}',
   'worktree.remove.more': 'and {count} more',
   'worktree.removed': 'Worktree removed. The branch {branch} stays.',

@@ -169,7 +169,9 @@ describe('Settings › Git profiles', () => {
         return dialog?.kind === 'disconnect' && dialog.plan !== null;
       };
       for (let i = 0; i < 100 && !planned(); i++) await settle();
-      return texts('[role="dialog"] p, [role="alertdialog"] p')[0];
+      // What goes is the line under the question's title.
+      const described = $('[role="alertdialog"]').getAttribute('aria-describedby') ?? '';
+      return document.getElementById(described)?.textContent?.trim();
     };
     show(GitProfilesPage, {});
     await there('[data-host-row]');

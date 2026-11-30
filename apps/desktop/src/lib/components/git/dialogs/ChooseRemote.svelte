@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Where a branch without an upstream goes: the remotes, at the Push
-  // control that is on screen.
-  import { Dialog, PickList, Popover } from '$lib/components/ui';
+  // Where a branch without an upstream goes: the remotes, at the Push control that is on screen, or in
+  // a dialog where none is: there in a card, a click or Enter picks one, and the foot has only Cancel.
+  import { Button, Dialog, PickList, Popover } from '$lib/components/ui';
   import { Cloud } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -52,5 +52,10 @@
     </Popover.Content>
   </Popover.Root>
 {:else}
-  <Dialog {open} title={t('git.dialog.chooseRemote')} size="sm" {onclose}>{@render list()}</Dialog>
+  <Dialog {open} title={t('git.dialog.chooseRemote')} size="lg" {onclose}>
+    <div class="flex min-h-0 flex-col rounded-md border border-line p-1">{@render list()}</div>
+    {#snippet actions()}
+      <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
+    {/snippet}
+  </Dialog>
 {/if}

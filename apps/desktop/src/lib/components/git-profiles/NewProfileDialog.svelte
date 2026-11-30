@@ -1,9 +1,9 @@
 <script lang="ts">
-  // "New Git profile": a name, and the author its commits
-  // carry, prefilled with the first profile's (or the repository's own, from the commit menu). The
-  // new profile is shown, and is Clone's pick when Clone asked for it. Mounted once over the window
+  // "New Git profile": a name, and the author its commits carry, each label over its field,
+  // prefilled with the first profile's (or the repository's own, from the commit menu). The new
+  // profile is shown, and is Clone's pick when Clone asked for it. Mounted once over the window
   // (shell/dialogs.ts), over Settings and over Clone alike.
-  import { Button, CardList, Dialog, Input, SettingRow } from '$lib/components/ui';
+  import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import {
     codeWords,
@@ -88,62 +88,57 @@
 
 {#if opening}
   {#key opening}
-    <Dialog open={asked !== null} title={t('gitProfiles.newTitle')} size="sm" {busy} onclose={close}>
-      <form id={form} onsubmit={(event) => void submit(event)} novalidate>
-        <CardList density="settings">
-          <SettingRow
-            label={t('gitProfiles.field.profile')}
-            detail={shown('label') ?? undefined}
-            detailTone="error"
-          >
+    <Dialog open={asked !== null} title={t('gitProfiles.newTitle')} {busy} onclose={close}>
+      <form id={form} class="grid gap-3.5" onsubmit={(event) => void submit(event)} novalidate>
+        <Field label={t('gitProfiles.field.profile')} error={shown('label')}>
+          {#snippet children({ id, describedby, invalid })}
             <Input
               bind:value={label}
+              {id}
+              {invalid}
               placeholder={t('gitProfiles.field.profileExample')}
               maxlength={LIMITS.label}
-              invalid={shown('label') !== null}
-              class="w-[250px] shrink"
+              aria-describedby={describedby}
               oninput={() => (refused = null)}
               data-new-profile="label"
             />
-          </SettingRow>
-          <SettingRow
-            label={t('gitProfiles.field.author')}
-            detail={shown('name') ?? undefined}
-            detailTone="error"
-          >
+          {/snippet}
+        </Field>
+        <Field label={t('gitProfiles.field.author')} error={shown('name')}>
+          {#snippet children({ id, describedby, invalid })}
             <Input
               bind:value={name}
+              {id}
+              {invalid}
               maxlength={LIMITS.name}
-              invalid={shown('name') !== null}
-              class="w-[250px] shrink"
+              aria-describedby={describedby}
               oninput={() => (refused = null)}
               data-new-profile="name"
             />
-          </SettingRow>
-          <SettingRow
-            label={t('gitProfiles.field.email')}
-            detail={shown('email') ?? undefined}
-            detailTone="error"
-          >
+          {/snippet}
+        </Field>
+        <Field label={t('gitProfiles.field.email')} error={shown('email')}>
+          {#snippet children({ id, describedby, invalid })}
             <Input
               bind:value={email}
+              {id}
+              {invalid}
               type="email"
               maxlength={LIMITS.email}
               spellcheck={false}
-              invalid={shown('email') !== null}
-              class="w-[250px] shrink"
+              aria-describedby={describedby}
               oninput={() => (refused = null)}
               data-new-profile="email"
             />
-          </SettingRow>
-        </CardList>
+          {/snippet}
+        </Field>
         {#if refused && refused.field === null}
-          <p class="pt-3 text-label text-error" role="alert">{refused.text}</p>
+          <p class="text-label text-error" role="alert">{refused.text}</p>
         {/if}
       </form>
       {#snippet actions()}
         <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
-        <Button type="submit" {form} variant="primary" {busy}>{t('gitProfiles.create')}</Button>
+        <Button type="submit" {form} variant="primary" hint="Enter" {busy}>{t('gitProfiles.create')}</Button>
       {/snippet}
     </Dialog>
   {/key}

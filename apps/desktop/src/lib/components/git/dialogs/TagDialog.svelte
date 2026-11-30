@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A tag at a commit: with a message it is an annotated one.
+  // A tag at a commit: with a message it is an annotated one. Create waits for a name; Enter in the
+  // name presses it.
   import { Button, Dialog, Field, Input, Textarea } from '$lib/components/ui';
   import { validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -39,7 +40,7 @@
   }
 </script>
 
-<Dialog {open} title={t('git.dialog.tag')} size="sm" {onclose}>
+<Dialog {open} title={t('git.dialog.tag')} {onclose}>
   <form id={form} class="grid gap-4" onsubmit={submit}>
     <Field label={t('git.dialog.name')} {error}>
       {#snippet children({ id, describedby, invalid })}
@@ -54,6 +55,15 @@
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" disabled={!valid}>{t('git.dialog.create')}</Button>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      hint="Enter"
+      disabled={!valid}
+      why={name.trim() === '' ? t('git.dialog.typeName') : undefined}
+    >
+      {t('git.dialog.create')}
+    </Button>
   {/snippet}
 </Dialog>

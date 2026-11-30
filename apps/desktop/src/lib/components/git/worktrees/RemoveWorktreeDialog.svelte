@@ -1,7 +1,7 @@
 <script lang="ts">
-  // "Remove worktree": the checks run when the dialog
-  // opens and again on the click. What would lose work refuses, with the files; what could not be checked
-  // needs the user's tick; the branch stays.
+  // "Remove worktree": its folder under the title, the checks in a card, run when the dialog opens and
+  // again on the click. What would lose work refuses, with the files; what could not be checked needs
+  // the user's tick, and Remove says so while it waits; the branch stays.
   import { Button, CardList, Checkbox, Dialog, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { checkText } from '$lib/components/worktrees/text';
@@ -25,32 +25,35 @@
   let path = $derived(check?.path ?? (prompt && 'path' in prompt.target ? prompt.target.path : ''));
   let name = $derived(check?.branch ?? path.split(/[\\/]/u).findLast(Boolean) ?? '');
 
+  /** Every check that could not be run is ticked, or Remove waits for that. */
+  let unticked = $derived(
+    check !== null && check.needsConfirm.some((id) => !(prompt?.confirmed.includes(id) ?? false)),
+  );
+
   const close = () => worktrees.cancelRemoval();
 </script>
 
 <Dialog
   open={now !== null}
   title={t('worktree.remove.title', { name: visibleText(name) })}
+  description={path === '' ? undefined : visibleText(path)}
+  size="sm"
   kind="alert"
   initialFocus="safe"
   busy={prompt?.busy === true && check !== null}
   onclose={close}
 >
   <div class="contents" data-worktree-remove>
-    {#if path !== ''}<p class="truncate text-label text-faint select-text">{visibleText(path)}</p>{/if}
     {#if !check && prompt?.busy}
       <LoadingState scale="row" text={t('worktree.remove.checking')} />
     {:else if !check}
       <ErrorState scale="row" text={visibleText(prompt?.error?.message ?? '')} />
     {:else}
-      {#if refused}<p class="text-error">{t('worktree.remove.refused')}</p>{/if}
+      {#if refused}<p class="text-attention">{t('worktree.remove.refused')}</p>{/if}
       <CardList>
         {#each rows as row (row.id)}
           <div
-            class={[
-              'grid gap-1 px-[13px] py-[9px] text-row',
-              row.state === 'blocks' ? 'text-error' : row.state === 'ok' && 'text-muted',
-            ]}
+            class={['grid gap-1 px-[13px] py-[9px] text-row', row.state === 'ok' && 'text-muted']}
             data-worktree-check={row.id}
             data-state={row.state}
           >
@@ -91,9 +94,10 @@
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
     <Button
-      variant={loses ? 'danger' : 'primary'}
+      variant={loses ? 'softDanger' : 'primary'}
       busy={prompt?.busy === true && check !== null}
       disabled={!worktrees.canRemove()}
+      why={!refused && unticked && !prompt?.busy ? t('worktree.remove.tick') : undefined}
       onclick={() => void worktrees.confirmRemove()}
     >
       {t('worktree.remove.confirm')}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Squash: commits of the branch's own line made one. The message is theirs, oldest first, for the
   // user to change. Commits a remote has already are history that was pushed: the next push replaces
-  // it there.
+  // it there. Squash waits for a message; Enter in it starts a new line.
   import { Button, Dialog, Field, Skeleton, Textarea } from '$lib/components/ui';
   import type { CommitView } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -74,6 +74,14 @@
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" disabled={!valid}>{t('git.dialog.squashDo')}</Button>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      disabled={!valid}
+      why={views !== null && message.trim() === '' ? t('git.dialog.typeMessage') : undefined}
+    >
+      {t('git.dialog.squashDo')}
+    </Button>
   {/snippet}
 </Dialog>

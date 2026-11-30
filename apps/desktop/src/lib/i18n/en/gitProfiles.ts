@@ -77,6 +77,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.field.email': 'Email',
   'gitProfiles.create': 'Create',
   'gitProfiles.newKey.name': 'Name',
+  'gitProfiles.newKey.typeName': 'Type a name',
   'gitProfiles.removeTitle': 'Remove {label}?',
   'gitProfiles.removeOne': '{names} goes back to its own Git settings.',
   'gitProfiles.removeMany': '{names} go back to their own Git settings.',
@@ -115,6 +116,10 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.connect.otherAccount': 'You signed in as {actual}. This host was {expected}.',
   'gitProfiles.connect.useToken': 'Use an access token',
   'gitProfiles.connect.useCode': 'Use a code instead',
+  'gitProfiles.connect.typeAddress': 'Type the address',
+  'gitProfiles.connect.pasteToken': 'Paste a token',
+  'gitProfiles.connect.typeEmail': "Type the account's email",
+  'gitProfiles.connect.chooseAccount': 'Choose an account',
 
   'gitProfiles.kind.github': 'GitHub',
   'gitProfiles.kind.gitlab': 'GitLab',
