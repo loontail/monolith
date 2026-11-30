@@ -785,6 +785,27 @@ export const scenes = {
     const head = page.locator('[data-git-stash-row] + [data-git-row]');
     same('beside HEAD', (await middle(stash)) - (await middle(head)), 22);
   }),
+  // HEAD a commit under main, a stash on main: without changes nothing moves aside, all in one lane;
+  // with changes their line keeps lane 0 down to HEAD, main and its stash beside it.
+  'git-stash-ahead': tab('git-clean,git-head-under', async (page) => {
+    await ready(page);
+    const x = async (n) => {
+      const box = await row(page, n).locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : null;
+    };
+    const [stash, main, head] = [await x(0), await x(1), await x(2)];
+    same('one lane', [main === stash, head === stash], [true, true]);
+  }),
+  'git-stash-ahead-changes': tab('git-head-under', async (page) => {
+    await ready(page);
+    const x = async (n) => {
+      const box = await row(page, n).locator('[data-git-node]').boundingBox();
+      return box ? Math.round(box.x + box.width / 2) : 0;
+    };
+    // Row 0 is the changes', on HEAD's lane; the stash and main beside it, HEAD under them.
+    same('beside the line of the changes', [(await x(1)) - (await x(0)), (await x(2)) - (await x(0))], [22, 22]);
+    same('HEAD on it', await x(3), await x(0));
+  }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
   // the column is dragged wider, every row with it, and a double click puts it back.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {

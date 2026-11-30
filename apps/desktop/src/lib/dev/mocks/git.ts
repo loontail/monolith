@@ -763,6 +763,18 @@ class MockGit {
         ...s,
         ref: { ...s.ref, base: main.content.head },
       }));
+    if (on('git-head-under')) {
+      const [top, below] = main.content.commits;
+      if (top && below) {
+        main.content.locals = [
+          ...main.content.locals,
+          { name: 'test-branch', oid: below.id, upstream: null, worktree: null },
+        ];
+        main.content.branch = 'test-branch';
+        main.content.head = below.id;
+        main.content.stashes = main.content.stashes.map((s) => ({ ...s, ref: { ...s.ref, base: top.id } }));
+      }
+    }
     if (on('git-staged')) staged(main);
     if (on('git-conflict')) conflict(main);
     if (on('git-rebase')) rebase(main);
@@ -2201,6 +2213,7 @@ export const git: MockArea = {
     'git-local': 'a repository without a remote',
     'git-clean': 'no changes',
     'git-stash-head': 'the stash was made on HEAD',
+    'git-head-under': 'HEAD on a branch a commit under main, the stash made on main',
     'git-staged': 'everything is staged',
     'git-conflict': 'a merge with conflicts',
     'git-rebase': 'a rebase with conflicts',
