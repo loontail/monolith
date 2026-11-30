@@ -56,12 +56,12 @@ pub fn cached(rt: &Runtime, checkout: &Checkout, remote: &str, number: u32) -> O
 }
 
 /// The ref a host of `kind` keeps of a pull request's head in the repository itself; Bitbucket
-/// and Azure DevOps keep none of a request from another repository.
+/// keeps none of a request from another repository.
 pub fn head_of(kind: HostKind, number: u32) -> Option<String> {
     match kind {
-        HostKind::Github | HostKind::Gitea => Some(format!("refs/pull/{number}/head")),
+        HostKind::Github => Some(format!("refs/pull/{number}/head")),
         HostKind::Gitlab => Some(format!("refs/merge-requests/{number}/head")),
-        HostKind::Bitbucket | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
+        HostKind::Bitbucket => None,
     }
 }
 
@@ -121,7 +121,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             pulls::pulls(client, host.kind, &host.address, repo, &auth).map_err(|e| missing_of(&e))
         }
         HostApi::Cli { cli, host: at } => {
-            let request = pulls::request(host.kind, &host.address, repo).ok_or(Missing::Scope)?;
+            let request = pulls::request(host.kind, &host.address, repo);
             let body = match &request.body {
                 Some(body) => {
                     let sent = serde_json::to_vec(body).map_err(|e| Missing::Failed(e.to_string()))?;
@@ -135,7 +135,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             };
             let json: serde_json::Value =
                 serde_json::from_slice(&body).map_err(|_| Missing::Failed(HostError::Answer.to_string()))?;
-            pulls::parse(host.kind, &host.address, repo, &json).map_err(|e| missing_of(&e))
+            pulls::parse(host.kind, &host.address, &json).map_err(|e| missing_of(&e))
         }
     });
     match asked {
@@ -183,11 +183,8 @@ fn read(rt: &Runtime, git: &Git, c: &Checkout) -> (PrList, HashMap<String, HostK
     let mut list = PrList { state: PrState::None, label: PrLabel::PullRequests, host_id: None, items: Vec::new() };
     for (n, source) in sources(rt, git, c).into_iter().enumerate() {
         let host = source.host.as_ref().and_then(|id| rt.git_identities.host(id).ok());
-        let kind = host.as_ref().map(|h| h.kind).or_else(|| source.url.kind());
-        let Some(kind) = kind.filter(|k| !matches!(k, HostKind::Ssh | HostKind::Https)) else { continue };
-        let address =
-            host.as_ref().map(|h| h.address.clone()).unwrap_or_else(|| source.url.host.clone().unwrap_or_default());
-        let name = host.as_ref().map_or_else(|| host_name(kind, &address), GitHost::name);
+        let Some(kind) = host.as_ref().map(|h| h.kind).or_else(|| source.url.kind()) else { continue };
+        let name = host.as_ref().map_or_else(|| host_name(kind).to_string(), GitHost::name);
         let Some(repo) = pulls::repo_of(kind, &source.url.path) else { continue };
         if n == 0 {
             list.label = if kind == HostKind::Gitlab { PrLabel::MergeRequests } else { PrLabel::PullRequests };
@@ -294,10 +291,9 @@ pub async fn git_prs(
 fn publish_hosts(rt: &Runtime, git: &Git, c: &Checkout) -> Vec<PublishHost> {
     let hosts = rt.git_identities.who(git, c).act.map(|a| a.hosts).unwrap_or_default();
     let usable = |h: &GitHost| {
-        create::can_create(h.kind)
-            && h.method != monolith_core::SignInMethod::SshKey
+        h.method != monolith_core::SignInMethod::SshKey
             && h.state == monolith_core::HostState::Connected
-            && !matches!(h.api, monolith_core::ApiAccess::GitOnly | monolith_core::ApiAccess::None)
+            && h.api != monolith_core::ApiAccess::GitOnly
     };
     hosts
         .iter()

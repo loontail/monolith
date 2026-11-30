@@ -235,7 +235,6 @@ impl GitIdentities {
             id: GitHostId::from_random(random()),
             profile_id: profile.clone(),
             kind: HostKind::Github,
-            flavour: None,
             address: "github.com".to_string(),
             method: SignInMethod::CredentialManager,
             machine_sign_in: true,

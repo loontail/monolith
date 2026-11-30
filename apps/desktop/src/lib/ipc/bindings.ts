@@ -1534,9 +1534,7 @@ export type Answer_Serialize =
 { kind: "refuseAll" };
 
 /**  What a sign-in may do besides git. */
-export type ApiAccess = "full" | "gitOnly" | "unknown" | 
-/**  The host has no API Monolith knows. */
-"none";
+export type ApiAccess = "full" | "gitOnly" | "unknown";
 
 export type AppInfo = AppInfo_Serialize | AppInfo_Deserialize;
 
@@ -2626,17 +2624,12 @@ export type ConnectRequest_Deserialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account?: string | null,
 	token?: string | null,
-	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	/**  Bitbucket: the token's e-mail. */
 	user?: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId?: string | null,
 	/**  With a one-time code instead of the browser. */
 	device?: boolean,
-	/**
-	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
-	 *  reading it.
-	 */
-	repo?: string | null,
 };
 
 /**
@@ -2650,17 +2643,12 @@ export type ConnectRequest_Serialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account: string | null,
 	token: string | null,
-	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	/**  Bitbucket: the token's e-mail. */
 	user: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId: string | null,
 	/**  With a one-time code instead of the browser. */
 	device: boolean,
-	/**
-	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
-	 *  reading it.
-	 */
-	repo: string | null,
 };
 
 /**  Where a file that a chat loaded opens. */
@@ -4308,9 +4296,7 @@ export type GitHost_Deserialize = {
 	id: GitHostId,
 	profileId: GitProfileId,
 	kind: HostKind,
-	/**  What the server calls itself (`Forgejo`). */
-	flavour?: string | null,
-	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	/**  `github.com`, `git.example.com:3000`. */
 	address: string,
 	method: SignInMethod,
 	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
@@ -4340,9 +4326,7 @@ export type GitHost_Serialize = {
 	id: GitHostId,
 	profileId: GitProfileId,
 	kind: HostKind,
-	/**  What the server calls itself (`Forgejo`). */
-	flavour: string | null,
-	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	/**  `github.com`, `git.example.com:3000`. */
 	address: string,
 	method: SignInMethod,
 	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
@@ -4788,14 +4772,11 @@ export type HostInfo_Serialize = {
 	attached: boolean,
 };
 
-/**  What kind of service a Git host is. */
-export type HostKind = "github" | "gitlab" | "bitbucket" | 
-/**  Gitea and Forgejo. */
-"gitea" | "azureDevops" | 
-/**  Any other host, reached over SSH only. */
-"ssh" | 
-/**  Any other host, reached over HTTPS. */
-"https";
+/**
+ *  What kind of service a Git host is: the integrations Monolith knows, each on its own site or
+ *  on a server of one's own (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center).
+ */
+export type HostKind = "github" | "gitlab" | "bitbucket";
 
 /**  What a host offers on this computer. */
 export type HostOptions = HostOptions_Serialize | HostOptions_Deserialize;
@@ -4883,7 +4864,7 @@ export type HostedRepoView = HostedRepoView_Serialize | HostedRepoView_Deseriali
 
 /**  A repository on a host, as Add a remote lists it. */
 export type HostedRepoView_Deserialize = {
-	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	/**  The owner, group path, workspace or project key. */
 	owner: string,
 	name: string,
 	description: string,
@@ -4901,7 +4882,7 @@ export type HostedRepoView_Deserialize = {
 
 /**  A repository on a host, as Add a remote lists it. */
 export type HostedRepoView_Serialize = {
-	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	/**  The owner, group path, workspace or project key. */
 	owner: string,
 	name: string,
 	description: string,
@@ -7011,7 +6992,7 @@ export type PrItem = {
 	second: boolean,
 	/**
 	 *  Its head can be checked out here: a branch of this repository, or one the host keeps a
-	 *  ref of in it (GitHub, GitLab, Gitea).
+	 *  ref of in it (GitHub, GitLab).
 	 */
 	canCheckOut: boolean,
 	updated: Timestamp,
@@ -7819,18 +7800,16 @@ export type RemoteHostView = RemoteHostView_Serialize | RemoteHostView_Deseriali
 export type RemoteHostView_Deserialize = {
 	hostId: GitHostId,
 	kind: HostKind,
-	/**  `GitHub`, `Forgejo`. */
+	/**  `GitHub`. */
 	name: string,
-	/**  `github.com`, `dev.azure.com/acme`. */
+	/**  `github.com`, `git.example.com:8443`. */
 	address: string,
 	login: string,
 	access: HostAccess,
 	/**  A new repository can be made there. */
 	canCreate: boolean,
-	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	/**  Who may see a new one, as the host asks it. */
 	visibilities: RepoVisibility[],
-	/**  The host keeps a new one's description. */
-	describes: boolean,
 	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
 	ssh: boolean,
 	/**  The account's picture as this run last kept it (a `data:` address). */
@@ -7841,18 +7820,16 @@ export type RemoteHostView_Deserialize = {
 export type RemoteHostView_Serialize = {
 	hostId: GitHostId,
 	kind: HostKind,
-	/**  `GitHub`, `Forgejo`. */
+	/**  `GitHub`. */
 	name: string,
-	/**  `github.com`, `dev.azure.com/acme`. */
+	/**  `github.com`, `git.example.com:8443`. */
 	address: string,
 	login: string,
 	access: HostAccess,
 	/**  A new repository can be made there. */
 	canCreate: boolean,
-	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	/**  Who may see a new one, as the host asks it. */
 	visibilities: RepoVisibility[],
-	/**  The host keeps a new one's description. */
-	describes: boolean,
 	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
 	ssh: boolean,
 	/**  The account's picture as this run last kept it (a `data:` address). */

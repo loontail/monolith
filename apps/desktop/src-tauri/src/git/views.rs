@@ -779,7 +779,7 @@ pub struct PrItem {
     /// Of the second remote of the list (`upstream`): its row says so.
     pub second: bool,
     /// Its head can be checked out here: a branch of this repository, or one the host keeps a
-    /// ref of in it (GitHub, GitLab, Gitea).
+    /// ref of in it (GitHub, GitLab).
     pub can_check_out: bool,
     pub updated: Timestamp,
 }
@@ -840,18 +840,16 @@ pub enum RepoVisibility {
 pub struct RemoteHostView {
     pub host_id: GitHostId,
     pub kind: HostKind,
-    /// `GitHub`, `Forgejo`.
+    /// `GitHub`.
     pub name: String,
-    /// `github.com`, `dev.azure.com/acme`.
+    /// `github.com`, `git.example.com:8443`.
     pub address: String,
     pub login: String,
     pub access: HostAccess,
     /// A new repository can be made there.
     pub can_create: bool,
-    /// Who may see a new one, as the host asks it; empty where the host decides.
+    /// Who may see a new one, as the host asks it.
     pub visibilities: Vec<RepoVisibility>,
-    /// The host keeps a new one's description.
-    pub describes: bool,
     /// The profile signs in to it with an SSH key: its SSH addresses come first.
     pub ssh: bool,
     /// The account's picture as this run last kept it (a `data:` address).
@@ -872,7 +870,7 @@ pub struct RemoteHosts {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedRepoView {
-    /// The owner, group path, workspace, project key or (Azure DevOps) project.
+    /// The owner, group path, workspace or project key.
     pub owner: String,
     pub name: String,
     pub description: String,

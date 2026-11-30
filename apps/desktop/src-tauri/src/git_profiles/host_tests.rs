@@ -161,11 +161,10 @@ impl Hosted {
             user: None,
             ssh_key_id: None,
             device: false,
-            repo: None,
         };
         let seen = Seen::default();
         let git = self.git();
-        let started = self.ids.plan_connect(&self.f.rt, &self.f.view, &git, profile, request).and_then(|plan| {
+        let started = self.ids.plan_connect(&git, profile, request).and_then(|plan| {
             let by = monolith_adapter_claude::structured::UserAction::clicked("git_host_connect");
             self.ids.start_flow(&self.f.rt, &self.f.view, plan, by, Box::new(seen.clone()))
         });
@@ -226,7 +225,6 @@ fn host_row(profile: &GitProfileId, kind: HostKind, address: &str, method: SignI
         id: GitHostId::new(format!("{profile}-{address}")),
         profile_id: profile.clone(),
         kind,
-        flavour: None,
         address: address.into(),
         method,
         machine_sign_in: machine,
@@ -254,7 +252,8 @@ fn a_host_offers_the_ways_that_are_on_this_computer() {
     assert_eq!(options.methods, [SignInMethod::Token], "a token is kept by git's store helper");
     assert_eq!(options.default_method, Some(SignInMethod::Token));
     assert!(options.token_url.unwrap().starts_with("https://github.com/settings/tokens/new"));
-    assert_eq!(h.ids.host_options(Some(&git), &work, HostKind::Ssh, "git@git.example.com").unwrap().methods, []);
+    let server = h.ids.host_options(Some(&git), &work, HostKind::Bitbucket, "https://git.example.com/scm/p/r").unwrap();
+    assert_eq!((server.address.as_str(), server.methods.as_slice()), ("git.example.com", &[SignInMethod::Token][..]));
     for (address, code) in
         [("http://github.com", "httpsOnly"), ("-x", "addressInvalid"), ("api.anthropic.com", "bannedHost")]
     {
@@ -263,7 +262,7 @@ fn a_host_offers_the_ways_that_are_on_this_computer() {
     }
     // Nothing keeps a token: nothing is offered.
     std::fs::write(h.f.tmp.path().join("gitconfig"), "[user]\n\tname = T\n\temail = t@x\n").unwrap();
-    assert!(h.ids.host_options(Some(&git), &work, HostKind::Gitea, "codeberg.org").unwrap().methods.is_empty());
+    assert!(h.ids.host_options(Some(&git), &work, HostKind::Gitlab, "gitlab.example.com").unwrap().methods.is_empty());
     let e = h.connect(&work, "fake-sam-1").0.unwrap_err();
     assert_eq!(e.code.as_deref(), Some("methodUnavailable"));
 }
@@ -303,7 +302,6 @@ fn a_token_connects_its_profile_and_nothing_secret_is_left_where_it_should_not_b
         user: None,
         ssh_key_id: None,
         device: false,
-        repo: None,
     };
     assert!(!format!("{request:?}").contains("fake-sam-31"));
     let again = AgainRequest { token: Some("fake-sam-31".into()), ..AgainRequest::default() };
@@ -375,7 +373,7 @@ fn an_ssh_host_goes_back_to_the_key_ssh_chooses() {
     let row = GitHost {
         ssh: Some(monolith_core::SshAuth { user: "git".into(), port: Some(2222), key: Some(key) }),
         checked_at: Some(Timestamp(1)),
-        ..host_row(&work, HostKind::Ssh, "git.example.com", SignInMethod::SshKey, false)
+        ..host_row(&work, HostKind::Gitlab, "git.example.com", SignInMethod::SshKey, false)
     };
     h.put(&row);
     let git = h.git();
@@ -446,7 +444,7 @@ fn the_hosts_interface_gets_the_sign_in_for_one_call() {
         .ids
         .api(&git, &host.host.id, |api| match api {
             HostApi::Https { client, auth } => {
-                let base = monolith_hosts::api_base(host.host.kind, &host.host.address).unwrap();
+                let base = monolith_hosts::api_base(host.host.kind, &host.host.address);
                 client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["login"]
                     .as_str()
                     .unwrap()
@@ -674,7 +672,7 @@ fn add_a_remote_lists_the_hosts_repositories_and_creates_one() {
     assert_eq!(hosts.profile.as_deref(), Some("WORK"));
     let host = hosts.hosts.first().cloned().unwrap();
     assert_eq!((host.name.as_str(), host.login.as_str(), host.access), ("GitHub", "sam", HostAccess::Ready));
-    assert!(host.can_create && host.describes);
+    assert!(host.can_create);
     assert_eq!(host.visibilities, [RepoVisibility::Private, RepoVisibility::Public, RepoVisibility::Internal]);
     let list = r#"[{"name":"atlas","owner":{"login":"acme"},"private":false,"fork":true,
         "clone_url":"https://github.com/acme/atlas.git","ssh_url":"git@github.com:acme/atlas.git",
@@ -776,9 +774,6 @@ fn a_host_is_connected_once_and_signs_in_another_way_in_place() {
     h.put(&key);
     assert_eq!(h.connect(&work, "fake-sam-21").0.unwrap_err().code.as_deref(), Some("hostExists"));
     assert!(!h.kept().contains("fake-sam-21"), "nothing was kept");
-    // A host of unknown kind needs a repository of it to be checked with.
-    let (unknown, _) = h.connect_to(&work, HostKind::Https, "git.example.org", "fake-sam-22");
-    assert_eq!(unknown.unwrap_err().code.as_deref(), Some("repoUnknown"));
     // "Sign in" for pull requests: the same row, with an access token now.
     let request = AgainRequest {
         token: Some("fake-sam-23".into()),
@@ -921,7 +916,7 @@ fn disconnecting_is_said_before() {
     let mine = host_row(&machine, HostKind::Github, "github.com", SignInMethod::Token, true);
     h.put(&mine);
     assert_eq!(h.ids.disconnect_plan(Some(&git), &mine.id).unwrap(), HostSignOut::Forget);
-    let mut key = host_row(&machine, HostKind::Ssh, "git.example.com", SignInMethod::SshKey, false);
+    let mut key = host_row(&machine, HostKind::Gitlab, "git.example.com", SignInMethod::SshKey, false);
     key.id = GitHostId::new("machine-key");
     h.put(&key);
     assert_eq!(h.ids.disconnect_plan(Some(&git), &key.id).unwrap(), HostSignOut::KeyStays);
@@ -948,7 +943,7 @@ fn a_gitlab_token_signs_out_alone() {
     let git = h.git();
     let looked = h.ids.api(&git, &host.host.id, |api| match api {
         HostApi::Https { client, auth } => {
-            let base = monolith_hosts::api_base(host.host.kind, &host.host.address).unwrap();
+            let base = monolith_hosts::api_base(host.host.kind, &host.host.address);
             client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["username"]
                 .as_str()
                 .unwrap()

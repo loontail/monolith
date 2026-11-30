@@ -40,20 +40,7 @@ pub struct GitHostView {
 impl GitHostView {
     pub fn of(host: &GitHost) -> GitHostView {
         let mut emails: Vec<String> = Vec::new();
-        let named = host.account_email.iter().cloned();
-        let gitea =
-            host.account_email.as_ref().filter(|_| host.kind == monolith_core::HostKind::Gitea).and_then(|email| {
-                let found = monolith_core::HostUser {
-                    login: host.username.clone().unwrap_or_default(),
-                    id: None,
-                    email: Some(email.clone()),
-                    api: host.api,
-                    flavour: None,
-                    avatar: None,
-                };
-                monolith_hosts::gitea_no_reply(&found, &host.address)
-            });
-        for email in named.chain(host.no_reply()).chain(gitea) {
+        for email in host.account_email.iter().cloned().chain(host.no_reply()) {
             if !emails.iter().any(|e| e.eq_ignore_ascii_case(&email)) {
                 emails.push(email);
             }

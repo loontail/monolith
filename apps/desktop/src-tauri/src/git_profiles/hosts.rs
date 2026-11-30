@@ -11,16 +11,14 @@ use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{check_author_email, host_address, keys_page, token_page};
 use monolith_core::{
-    ApiAccess, GitHost, GitHostId, GitProfileId, HostKind, HostState, HostUser, RemoteProtocol, SignInMethod, SshAuth,
-    SshKeyRef,
+    ApiAccess, GitHost, GitHostId, GitProfileId, HostKind, HostState, HostUser, SignInMethod, SshAuth, SshKeyRef,
 };
 use monolith_git::credential::{CredentialAsk, chain};
 use monolith_git::hosts::helper_chain;
-use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::signin::{self, SignedOut, Target, Verifier, VerifyAuth};
 use monolith_git::ssh::Ssh;
 use monolith_git::tools::{is_credential_manager, keeps_tokens};
-use monolith_git::{ActAs, Config, Git, RemoteHost};
+use monolith_git::{ActAs, Config, Git};
 use monolith_hosts::{Auth, Client, current_user};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -98,7 +96,6 @@ pub(super) fn draft_host(act: &ActAs, kind: HostKind, address: &str, method: Sig
         id: GitHostId::new("draft"),
         profile_id: act.profile.id.clone(),
         kind,
-        flavour: None,
         address: address.to_string(),
         method,
         machine_sign_in: act.profile.machine,
@@ -127,11 +124,6 @@ pub(super) fn drop_account_emails(row: &mut GitHost, before: &GitHost) {
     if !same && row.commit_email.as_ref().is_some_and(|e| of_before.iter().any(|b| b.eq_ignore_ascii_case(e))) {
         row.commit_email = None;
     }
-}
-
-/// An https address of a repository is on `host`.
-pub(super) fn on_host(url: &RemoteUrl, host: &GitHost) -> bool {
-    RemoteHost::of(url, &|_| None).is_some_and(|r| r.protocol == RemoteProtocol::Https && r.is_on(host))
 }
 
 /// Two copies of a host row are of the same sign-in: what a look at one found holds for the
@@ -289,8 +281,7 @@ impl GitIdentities {
         self.host_of(id).map(|(_, host)| host)
     }
 
-    /// What signs in, connects and looks. `probe`: a repository of a host of unknown kind.
-    #[allow(clippy::too_many_arguments)]
+    /// What signs in, connects and looks.
     pub(super) fn target<'a>(
         &'a self,
         git: &'a Git,
@@ -299,7 +290,6 @@ impl GitIdentities {
         act: &'a ActAs,
         host: &'a GitHost,
         places: &'a Places,
-        probe: Option<&'a str>,
     ) -> Target<'a> {
         Target {
             git,
@@ -312,7 +302,6 @@ impl GitIdentities {
             parent: None,
             askpass: places.askpass.as_deref(),
             others: &places.others,
-            probe,
             forget: Some(forget_entries),
         }
     }
@@ -321,20 +310,6 @@ impl GitIdentities {
     pub(super) fn places(&self, git: &Git, act: &ActAs) -> Places {
         let others = self.known().into_iter().filter(|a| a.profile.id != act.profile.id).map(|a| a.dir).collect();
         Places { cwd: self.paths.git(), home: self.ssh_home(git), askpass: self.askpass(git), others }
-    }
-
-    /// The address of a repository of the profile's on a host of unknown kind: a sign-in there
-    /// is checked by reading it. `None` for a host of another kind, or without one.
-    pub(super) fn probe_of(&self, git: &Git, act: &ActAs, host: &GitHost) -> Option<String> {
-        if host.kind != HostKind::Https {
-            return None;
-        }
-        let rows = self.store.database().ok()?.git_repos_of(&act.profile.id).ok()?;
-        rows.iter().find_map(|row| {
-            let checkout = git.checkout(&row.data.top_level).ok()?;
-            let urls = remote_url::remotes(&checkout.config).into_iter().flat_map(|r| [r.push.url, r.fetch.url]);
-            urls.map(|url| RemoteUrl::parse(&url)).find_map(|url| on_host(&url, host).then(|| url.shown()))
-        })
     }
 
     /// The ways to sign in to `kind` at `address` that work on this computer.
@@ -347,7 +322,7 @@ impl GitIdentities {
     ) -> Result<HostOptions, CommandError> {
         let act = self.acts()?.into_iter().find(|a| a.profile.id == *profile);
         let act = act.ok_or_else(|| CommandError::not_found(format!("no Git profile {profile}")))?;
-        let checked = host_address(kind, address).map_err(address_error)?;
+        let checked = host_address(address).map_err(address_error)?;
         let Some(git) = git else {
             return Ok(HostOptions {
                 address: checked.address,
@@ -379,9 +354,6 @@ impl GitIdentities {
             HostKind::Gitlab => vec![M::Token, M::GitlabCli, M::SshKey],
             HostKind::Bitbucket if name == "bitbucket.org" => vec![M::CredentialManager, M::SshKey, M::Token],
             HostKind::Bitbucket => vec![M::Token, M::SshKey],
-            HostKind::Gitea | HostKind::AzureDevops => vec![M::CredentialManager, M::SshKey, M::Token],
-            HostKind::Ssh => vec![M::SshKey],
-            HostKind::Https => vec![M::CredentialManager, M::Token],
         };
         methods.retain(|m| match m {
             M::CredentialManager => manager,
@@ -409,8 +381,8 @@ impl GitIdentities {
             default_method: methods.first().copied(),
             methods,
             accounts,
-            token_url: token_page(kind, &checked.address),
-            keys_url: keys_page(kind, &checked.address),
+            token_url: Some(token_page(kind, &checked.address)),
+            keys_url: Some(keys_page(kind, &checked.address)),
             address: checked.address,
         })
     }
@@ -566,8 +538,7 @@ impl GitIdentities {
         }
         let places = self.places(git, &act);
         let client = self.client(git)?;
-        let probe = self.probe_of(git, &act, &host);
-        let t = self.target(git, &tools, &user, &act, &host, &places, probe.as_deref());
+        let t = self.target(git, &tools, &user, &act, &host, &places);
         let looked = signin::check(&t, &Hosts(client)).host;
         let kept = self.store.database()?.update_git_host(id, |row| {
             if same_sign_in(row, &host) {
@@ -577,7 +548,6 @@ impl GitIdentities {
                 row.account_email.clone_from(&looked.account_email);
                 row.avatar.clone_from(&looked.avatar);
                 row.api = looked.api;
-                row.flavour.clone_from(&looked.flavour);
                 row.checked_at = Some(now());
             }
         })?;
@@ -603,7 +573,7 @@ impl GitIdentities {
             return Ok(HostSignOut::Forget);
         }
         let places = self.places(git, &act);
-        let t = self.target(git, &tools, &user, &act, &host, &places, None);
+        let t = self.target(git, &tools, &user, &act, &host, &places);
         Ok(match signin::sign_out_plan(&t) {
             SignedOut::Done => HostSignOut::SignOut,
             SignedOut::FolderOnly | SignedOut::Forgotten => HostSignOut::Forget,
@@ -643,7 +613,7 @@ impl GitIdentities {
             return Ok(SignedOut::Forgotten);
         }
         let places = self.places(git, act);
-        let t = self.target(git, &tools, &user, act, host, &places, None);
+        let t = self.target(git, &tools, &user, act, host, &places);
         signin::sign_out(&t)
     }
 
@@ -695,11 +665,8 @@ impl GitIdentities {
             }
             SignInMethod::SshKey => Err(refused("hostScope", "this sign-in cannot list pull requests")),
             SignInMethod::CredentialManager | SignInMethod::Token => {
-                if matches!(host.api, ApiAccess::GitOnly | ApiAccess::None) {
+                if host.api == ApiAccess::GitOnly {
                     return Err(refused("hostScope", "this sign-in cannot list pull requests"));
-                }
-                if monolith_hosts::api_base(host.kind, &host.address).is_none() {
-                    return Err(refused("hostScope", "this host has no interface Monolith knows"));
                 }
                 let user = self.user_config(git)?;
                 if self.reaches_real_manager(&user, &act, &host, &tools) {

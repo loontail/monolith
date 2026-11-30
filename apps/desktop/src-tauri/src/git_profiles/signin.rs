@@ -15,7 +15,6 @@ use std::path::PathBuf;
 use monolith_core::git_profile::{MAX_GIT_HOSTS, host_address};
 use monolith_core::{GitHost, GitHostId, GitProfileId, HostKind, SignInMethod, SshAuth, SshKeyRef};
 use monolith_git::credential::{SIGN_IN_LIMIT, Secret};
-use monolith_git::remote_url::RemoteUrl;
 use monolith_git::signin::{self, FlowAnswer, FlowEvent, FlowIo, SignedIn, Start};
 use monolith_git::ssh::Ssh;
 use monolith_git::{ActAs, CancelToken};
@@ -23,11 +22,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use super::hosts::{Hosts, address_error, draft_host, drop_account_emails, on_host, switched};
+use super::hosts::{Hosts, address_error, draft_host, drop_account_emails, switched};
 use super::import::random;
 use super::profiles::GitHostView;
 use super::{GitIdentities, lock};
-use crate::git::views::RepoId;
 use crate::git::{GitView, blocking, git_error};
 use crate::runtime::{CommandError, Runtime};
 
@@ -89,16 +87,13 @@ pub struct ConnectRequest {
     /// GitHub: an account of the user's other tools (one of `HostOptions.accounts`).
     pub account: Option<String>,
     pub token: Option<String>,
-    /// A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail.
+    /// Bitbucket: the token's e-mail.
     pub user: Option<String>,
     /// An SSH key, by its fingerprint.
     pub ssh_key_id: Option<String>,
     /// With a one-time code instead of the browser.
     #[serde(default)]
     pub device: bool,
-    /// The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
-    /// reading it.
-    pub repo: Option<RepoId>,
 }
 
 impl std::fmt::Debug for ConnectRequest {
@@ -219,8 +214,6 @@ pub(super) struct Plan {
     pub start: Start,
     /// "Sign in again": the host as it is kept until this one signs in.
     pub before: Option<GitHost>,
-    /// A repository of a host of unknown kind, read to check the sign-in.
-    pub probe: Option<String>,
 }
 
 fn refused(code: &str, words: &str) -> CommandError {
@@ -249,8 +242,6 @@ impl GitIdentities {
     /// Checks what the dialog asked for and makes the host it would be.
     pub(super) fn plan_connect(
         &self,
-        rt: &Runtime,
-        view: &GitView,
         git: &monolith_git::Git,
         profile: &GitProfileId,
         request: ConnectRequest,
@@ -260,7 +251,7 @@ impl GitIdentities {
         if act.hosts.len() >= MAX_GIT_HOSTS {
             return Err(refused("tooManyHosts", "no more hosts fit"));
         }
-        let checked = host_address(request.kind, &request.address).map_err(address_error)?;
+        let checked = host_address(&request.address).map_err(address_error)?;
         // A profile has a host of a kind at an address once (the table's own key): another way
         // to sign in to it is "Sign in again" with that way, before any program starts.
         let same = |h: &&GitHost| h.kind == request.kind && h.address.eq_ignore_ascii_case(&checked.address);
@@ -291,20 +282,6 @@ impl GitIdentities {
             }),
             ..draft_host(&act, request.kind, &checked.address, request.method)
         };
-        // A host of unknown kind is checked by reading the repository whose "Sign in" opened
-        // the dialog: its push address, which must be on that host.
-        let probe = match (&request.repo, request.kind) {
-            (Some(repo), HostKind::Https) => {
-                let o = view.open(rt, repo)?;
-                let branch = monolith_git::identity::branch_of(&o.checkout.roots);
-                let address = self.push_plan(&o.git, &o.checkout, branch.as_deref()).map(|p| p.address);
-                address.filter(|a| on_host(&RemoteUrl::parse(a), &host))
-            }
-            _ => None,
-        };
-        if request.kind == HostKind::Https && probe.is_none() {
-            return Err(refused("repoUnknown", "no repository of this host to check the sign-in with"));
-        }
         let start = Start::Connect {
             token: secret(request.token),
             user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
@@ -312,7 +289,7 @@ impl GitIdentities {
             device: request.device,
             key,
         };
-        Ok(Plan { profile: act.profile.id, host, start, before: None, probe })
+        Ok(Plan { profile: act.profile.id, host, start, before: None })
     }
 
     /// Why a way to sign in is not offered.
@@ -369,16 +346,12 @@ impl GitIdentities {
         if self.reaches_real_manager(&user, &act, &host, &tools) {
             return Err(refused("noCredentialManager", "a debug build never asks the real Credential Manager"));
         }
-        let probe = self.probe_of(git, &act, &host);
-        if host.kind == HostKind::Https && probe.is_none() {
-            return Err(refused("repoUnknown", "no repository of this host to check the sign-in with"));
-        }
         let start = Start::Again {
             token: secret(request.token),
             user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
             device: request.device,
         };
-        Ok(Plan { profile: act.profile.id, host, start, before: Some(before), probe })
+        Ok(Plan { profile: act.profile.id, host, start, before: Some(before) })
     }
 
     /// Starts a sign-in; its events go to `sink`. Refused while another one runs.
@@ -465,7 +438,7 @@ impl GitIdentities {
         let user = self.user_config(&git).map_err(fail)?;
         let places = self.places(&git, &act);
         let client = self.client(&git).map_err(fail)?;
-        let mut t = self.target(&git, &tools, &user, &act, &plan.host, &places, plan.probe.as_deref());
+        let mut t = self.target(&git, &tools, &user, &act, &plan.host, &places);
         t.parent = self.parent_window();
         let again = plan.before.is_some();
         tracing::info!(profile = %plan.profile, kind = ?plan.host.kind, method = ?plan.host.method, again, "a Git host signs in");
@@ -567,7 +540,7 @@ pub async fn git_host_connect(
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         let git = rt.git.find(&rt).map_err(git_error)?;
-        let plan = rt.git_identities.plan_connect(&rt, &view, &git, &profile_id, request)?;
+        let plan = rt.git_identities.plan_connect(&git, &profile_id, request)?;
         rt.git_identities.start_flow(&rt, &view, plan, by, Box::new(on_event))
     })
     .await
