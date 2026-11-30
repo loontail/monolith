@@ -1,20 +1,22 @@
 <script lang="ts">
   // The page of one project: its name and folder, the folders its chats get
-  // besides, and its trust. A missing folder can be located; the rest of the page waits for it.
+  // besides, and its trust. A missing folder can be located; the rest of the page waits for it. Its
+  // icon and colour are changed at its mark (the pencil, or the menu's Change icon…).
   import { untrack } from 'svelte';
   import {
     AddRow,
     Button,
     CardList,
     IconButton,
+    MarkEdit,
     Menu,
-    Pressable,
     ProjectMark,
     SettingRow,
   } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
+  import { projectEditor } from '$lib/projects/editor';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
   import type { SessionId } from '$lib/runtime/types';
   import { app, projectMeta, projects, projectSettings, sessions } from '$lib/stores';
@@ -28,6 +30,8 @@
   const t = i18n.t;
 
   let known = $derived(projectSettings.of(project.id));
+  /** The icon editor is open. */
+  let editing = $state(false);
   let unread = $derived(projectSettings.failed[project.id]);
   let missing = $derived(known?.missing ?? project.missing);
 
@@ -147,21 +151,29 @@
 >
   {#snippet media()}
     {@const look = projectMeta.look(project)}
-    <Pressable
-      aria-label={t('project.look.changeOf', { name: project.name })}
-      class="grid place-items-center rounded-md"
-      onclick={() => (projectMeta.editing = { id: project.id })}
+    <MarkEdit
+      bind:open={editing}
+      label={t('project.look.changeOf', { name: project.name })}
+      editor={projectEditor(project, app.projects, projectMeta)}
       data-project-icon
     >
-      <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={40} />
-    </Pressable>
+      {#snippet mark()}
+        <ProjectMark
+          glyph={look.glyph}
+          letters={look.letters}
+          color={look.color}
+          emoji={look.emoji}
+          size={44}
+        />
+      {/snippet}
+    </MarkEdit>
   {/snippet}
   {#snippet menu()}
     <Menu.Item disabled={missing} onselect={() => void projects.reveal(project.id)}>
       {t('settings.projects.open')}
     </Menu.Item>
     <Menu.Item onselect={() => (renaming = true)}>{t('settings.projects.rename')}</Menu.Item>
-    <Menu.Item onselect={() => (projectMeta.editing = { id: project.id })}>
+    <Menu.Item onselect={() => (editing = true)}>
       {t('project.look.change')}
     </Menu.Item>
     <Menu.Item disabled={adding} onselect={() => void add()}>{t('settings.projects.addFolder')}</Menu.Item>

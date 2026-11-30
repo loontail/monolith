@@ -21,7 +21,7 @@
 //! not started ([`reach`]).
 //! - [`Git::probe`] ([`checkout`]): what git says of a folder, remembered until something it
 //!   depends on changes; [`config`] its settings; [`lfs`] files Git LFS keeps, without running it.
-//! - [`status`], [`state`], [`refs`], [`graph`], [`history`], [`diff`], [`blame`], [`blob`],
+//! - [`status`], [`state`], [`refs`], [`graph`] (and [`filter`]), [`history`], [`diff`], [`blame`], [`blob`],
 //!   [`conflicts`], [`submodule`]: the views' reads. Their output formats are git's porcelain
 //!   ones; nothing is decoded that line picks need as bytes.
 //! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
@@ -68,6 +68,7 @@ pub mod diff;
 pub mod discover;
 pub mod errors;
 mod exclude;
+pub mod filter;
 pub mod graph;
 pub mod history;
 pub mod hosts;

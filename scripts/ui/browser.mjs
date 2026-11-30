@@ -786,20 +786,27 @@ export const scenes = {
     await page.getByText('Another profile has this name').waitFor();
     await pause(page, 300);
   }),
-  // A row that is edited to another icon: the form draws each on the profile's circle, the row
-  // shows it once saved (writes browser-profile-look-1-form.png).
+  // A row's mark is the button of its icon editor: the pencil over it on hover
+  // (browser-profile-look-1-pencil.png), the editor with its glyphs and the preview of a profile's
+  // places (browser-profile-look-2-editor.png); Done, and the row shows the sign.
   'browser-profile-look': mock('demo,open:m1,browser', async (page, { shot }) => {
     await pause(page, 1600);
     await openSettings(page, 'Browser profiles');
     await pause(page, 600);
     await page.locator('[data-profile-row="b2"]').hover();
-    await page.locator('[data-profile-menu="b2"]').click();
-    await page.getByRole('menuitem', { name: 'Edit' }).click();
-    await page.locator('[data-profile-form] [data-glyph-tile="briefcase"]').click();
+    await page.locator('[data-profile-look="b2"] [data-mark-pen]').hover();
+    await pause(page, 300);
+    await shot('browser-profile-look-1-pencil');
+    await page.locator('[data-profile-look="b2"] [data-mark-pen]').click();
+    const editor = page.locator('[data-icon-editor="browser"]');
+    await editor.waitFor();
+    await editor.locator('[data-sign-tabs] [role="radio"]', { hasText: 'Glyphs' }).click();
+    await editor.locator('[data-tile="briefcase"]').click();
+    await editor.locator('[data-tile="telescope"]').hover();
     await pause(page, 400);
-    await shot('browser-profile-look-1-form');
-    await page.locator('[data-profile-form] button[type="submit"]').click();
-    await page.locator('[data-profile-form]').waitFor({ state: 'detached' });
+    await shot('browser-profile-look-2-editor');
+    await editor.locator('[data-editor-done]').click();
+    await editor.waitFor({ state: 'detached' });
     await pause(page, 400);
     const sign = await page.locator('[data-profile-row="b2"] [data-identity]').getAttribute('data-glyph');
     if (sign !== 'briefcase') throw new Error(`the row shows ${sign}`);

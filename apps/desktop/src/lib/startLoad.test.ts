@@ -97,6 +97,11 @@ describe('the start', () => {
     ).toEqual([]);
   });
 
+  it('holds the emoji’s pictures’ addresses, not their table, which the icon editor loads', () => {
+    expect(start).toContain('lib/emoji/index.ts');
+    expect(start.filter((m) => m.endsWith('.json'))).toEqual([]);
+  });
+
   it('reads imports as the bundler does', () => {
     expect(
       staticImports(

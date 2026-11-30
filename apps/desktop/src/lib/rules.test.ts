@@ -307,7 +307,10 @@ describe('names from before the redesign', () => {
   it('every CSS variable the sources read is defined', () => {
     const defined = new Set(
       sources.flatMap((f) =>
-        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g)].map((m) => m[1] as string),
+        // A declaration, or a component's `style:--name=` directive.
+        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:|style:--([a-z][a-z0-9-]*)=/g)].map(
+          (m) => (m[1] ?? m[2]) as string,
+        ),
       ),
     );
     const read = sources.flatMap((f) =>

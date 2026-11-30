@@ -127,7 +127,13 @@
     onselect={() => pick(project.id)}
   >
     {#snippet leading()}
-      <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={20} />
+      <ProjectMark
+        glyph={look.glyph}
+        letters={look.letters}
+        color={look.color}
+        emoji={look.emoji}
+        size={20}
+      />
     {/snippet}
     {#snippet right()}
       {#if waits > 0}

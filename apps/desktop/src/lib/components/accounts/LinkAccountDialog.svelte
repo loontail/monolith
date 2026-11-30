@@ -3,14 +3,23 @@
   // CLI's own sign-in. The account exists once that worked; Cancel, Esc and a closed window leave
   // nothing.
   import { tick, untrack } from 'svelte';
-  import { AGENT, MAX_LABEL, PROGRAM } from '$lib/accounts/names';
+  import { accountLetter, AGENT, MAX_LABEL, PROGRAM } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
-  import { Button, CardList, ChoiceTiles, Dialog, Input, SettingRow, Spinner } from '$lib/components/ui';
+  import {
+    AccountAvatar,
+    Button,
+    CardList,
+    ChoiceTiles,
+    Dialog,
+    Input,
+    MarkEdit,
+    SettingRow,
+    Spinner,
+  } from '$lib/components/ui';
   import { Sparkle } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LabelProblem } from '$lib/accounts/names';
-  import { cli, link } from '$lib/stores';
-  import AccountLookPicker from './AccountLookPicker.svelte';
+  import { accounts, cli, link } from '$lib/stores';
   import { programPage } from './program';
   import SignInConsole from './SignInConsole.svelte';
   import SignInSteps from './SignInSteps.svelte';
@@ -135,15 +144,46 @@
             </p>
           </div>
         {/if}
-        <!-- The look it is linked in: its sign over its colour, as the mark of the account shows it. -->
-        <div class="flex min-w-0 items-start justify-between gap-3 px-3.5 py-[11px]" data-link-look>
-          <span class="pt-2">{t('mark.glyphs')}</span>
-          <AccountLookPicker
-            label={link.label}
-            look={link.look}
-            onchange={(change) => link.restyle(change)}
-          />
-        </div>
+        <!-- The look it is linked in: its mark, changed at its pencil. -->
+        <SettingRow label={t('mark.glyphs')} data-link-look>
+          <MarkEdit
+            label={t('mark.editor.changeOf', { name: link.label.trim() || t('mark.glyphs') })}
+            editor={{
+              kind: 'account',
+              name: link.label.trim(),
+              value: {
+                color: link.look.color,
+                glyph: link.look.glyph,
+                emoji: link.look.emoji ?? null,
+                letters: link.look.letters ?? null,
+              },
+              made: accountLetter(link.label),
+              used: accounts.live
+                .filter((v) => !v.removed)
+                .map((v) => ({ color: v.profile.color, name: v.profile.label })),
+              onsave: (look) => {
+                link.restyle({
+                  color: look.color ?? link.look.color,
+                  glyph: look.glyph,
+                  emoji: look.emoji,
+                  letters: look.letters,
+                });
+                return null;
+              },
+            }}
+          >
+            {#snippet mark()}
+              <AccountAvatar
+                letter={accountLetter(link.label)}
+                color={link.look.color}
+                glyph={link.look.glyph}
+                emoji={link.look.emoji}
+                letters={link.look.letters}
+                size={28}
+              />
+            {/snippet}
+          </MarkEdit>
+        </SettingRow>
       {/if}
     </CardList>
   {/if}

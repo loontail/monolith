@@ -191,6 +191,40 @@
   }
 }
 
+/* An emoji on an identity's colour: the same diagonal as a tint over the card, so the emoji's own
+   colours read on it (`AccountAvatar`, `BrowserProfileMark`, `ProjectMark`). */
+@utility identity-plate {
+  --fill-from: var(--edge);
+  --fill-to: var(--edge);
+  background-color: var(--card);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fill-from) 58%, var(--card)),
+    color-mix(in srgb, var(--fill-to) 46%, var(--card))
+  );
+  & > img {
+    display: block;
+    user-select: none;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+}
+
+/* The pencil over a mark that is the button of its icon editor (`MarkEdit`): white on the scrim, in
+   the mark's own corners. */
+@utility mark-cover {
+  border-radius: inherit;
+  background-color: var(--scrim);
+  color: white;
+  @media (forced-colors: active) {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
 /* A Git profile or an author: a ring of the same diagonal around a tint of its colour, the initials
    in a shade of it; the ring is 2 px, or what the mark's style gives (`--rim-width`: thinner in small
    rings). `identityMark` gives the ring's ends, and each theme's tint and shade. A picture inside

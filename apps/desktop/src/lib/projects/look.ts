@@ -1,46 +1,14 @@
-// How a project looks: a rounded square of a tint of its colour with a sign or one or two letters in
-// a shade of it (an AI account is a circle; the shape tells them apart). The user picks the sign,
-// the letters and the colour (`project.meta.<id>`, app/project_meta.rs); without that the letters
-// come from the project's name and the colour from its folder, so a project looks the same on every
-// start. Pure.
+// How a project looks: a rounded square of its colour with a sign, an emoji or one or two letters
+// (an AI account is a circle; the shape tells them apart). The user picks the sign, the emoji, the
+// letters and the colour (`project.meta.<id>`, app/project_meta.rs; the signs and colours are
+// those of every mark, lib/identity.ts); without that the letters come from the project's name and
+// the colour from its folder, so a project looks the same on every start. Pure.
 
+import { emojiShaped } from '$lib/emoji';
+import { glyphOf, paletteColor, type MarkGlyph, type MarkLook } from '$lib/identity';
 import type { ProjectItem } from '$lib/ipc/client';
 
-/**
- * The signs a project can show instead of its letters, in the order the choice offers them; the
- * first is the letters. Plain things, never a product's mark. The core keeps the same names
- * (`project_meta::GLYPHS`).
- */
-export const PROJECT_GLYPHS = [
-  'initial',
-  'map',
-  'box',
-  'layers',
-  'database',
-  'server',
-  'globe',
-  'terminal',
-  'code',
-  'rocket',
-  'leaf',
-  'flask',
-  'cpu',
-  'puzzle',
-  'book',
-  'wrench',
-  'palette',
-  'mountain',
-  'tree',
-  'gem',
-  'hammer',
-  'building',
-  'feather',
-  'flame',
-  'zap',
-] as const;
-export type ProjectGlyph = (typeof PROJECT_GLYPHS)[number];
-
-/** The colours of projects, in the order the choice offers them (the core's `COLORS`). */
+/** The colours a folder gives a project, by a hash of its path (all of the palette). */
 export const PROJECT_COLORS: readonly string[] = [
   '#3d4450', // slate
   '#4a7193', // steel
@@ -55,29 +23,26 @@ export const PROJECT_COLORS: readonly string[] = [
 
 /** The most letters a project shows. */
 export const MAX_LETTERS = 2;
-/** Under this size a tile shows one letter only. */
-export const ONE_LETTER_UNDER = 26;
 
 /** What the core keeps of a project's look. */
 export interface StoredLook {
   glyph: string;
   letters: string | null;
   color: string | null;
+  emoji?: string | null;
 }
 
 /** How a project is drawn. */
 export interface ProjectLook {
-  /** `initial`: its letters. */
-  glyph: ProjectGlyph;
-  /** One or two letters, upper case. */
+  /** `initial`: its letters, or its emoji. */
+  glyph: MarkGlyph;
+  /** One or two letters, upper case: the user's, or those of its name. */
   letters: string;
   /** #rrggbb; null: no colour. */
   color: string | null;
+  /** The emoji the user picked; null: none. */
+  emoji: string | null;
 }
-
-/** A stored sign as one there is; anything else is the letters. */
-export const projectGlyphOf = (stored: string | null | undefined): ProjectGlyph =>
-  (PROJECT_GLYPHS as readonly string[]).includes(stored ?? '') ? (stored as ProjectGlyph) : 'initial';
 
 /** The words of a name: split at dashes, underscores, dots, spaces and a small letter before a capital. */
 function words(name: string): string[] {
@@ -118,13 +83,43 @@ export function projectColor(path: string): string {
 
 /** The look made from the name and the folder: what a project has until the user picks one. */
 export function madeLook(project: Pick<ProjectItem, 'name' | 'path'>): ProjectLook {
-  return { glyph: 'initial', letters: projectLetters(project.name), color: projectColor(project.path) };
+  return {
+    glyph: 'initial',
+    letters: projectLetters(project.name),
+    color: projectColor(project.path),
+    emoji: null,
+  };
 }
 
 /** Letters as the user may type them: one or two letters or digits. */
 export function validLetters(text: string): boolean {
   const chars = [...text.trim()];
   return chars.length > 0 && chars.length <= MAX_LETTERS && chars.every((ch) => /[\p{L}\p{N}]/u.test(ch));
+}
+
+/**
+ * A project's look as the icon editor takes it: the letters its user typed only (those of its name
+ * are the editor's `made`).
+ */
+export function editorLook(
+  project: Pick<ProjectItem, 'name' | 'path'>,
+  stored: StoredLook | null | undefined,
+): MarkLook {
+  const look = projectLook(project, stored);
+  const own = look.glyph === 'initial' && !look.emoji && stored?.letters && validLetters(stored.letters);
+  return {
+    glyph: look.glyph,
+    emoji: look.emoji,
+    letters: own ? (stored?.letters ?? '').trim().toLocaleUpperCase() : null,
+    color: look.color,
+  };
+}
+
+/** What the core keeps of a look the editor made; null: the one made from the name and folder. */
+export function lookToStore(project: Pick<ProjectItem, 'name' | 'path'>, look: MarkLook): StoredLook | null {
+  const made = madeLook(project);
+  if (look.glyph === 'initial' && !look.emoji && !look.letters && look.color === made.color) return null;
+  return { glyph: look.glyph, letters: look.letters, color: look.color, emoji: look.emoji };
 }
 
 /** How a project is drawn: what the user picked over what is made, each part on its own. */
@@ -134,16 +129,14 @@ export function projectLook(
 ): ProjectLook {
   const made = madeLook(project);
   if (!stored) return made;
-  const color = stored.color === null ? null : PROJECT_COLORS.find((c) => c === stored.color?.toLowerCase());
+  const color = stored.color === null ? null : paletteColor(stored.color);
   const letters = stored.letters && validLetters(stored.letters) ? stored.letters.trim() : made.letters;
+  const emoji = emojiShaped(stored.emoji) ? stored.emoji : null;
   return {
-    glyph: projectGlyphOf(stored.glyph),
+    glyph: emoji ? 'initial' : glyphOf(stored.glyph),
     letters: letters.toLocaleUpperCase(),
     // A colour there is not (any more): the made one.
     color: color === undefined ? made.color : color,
+    emoji,
   };
 }
-
-/** The letters a tile of `size` px shows: one under 26 px. */
-export const lettersAt = (letters: string, size: number): string =>
-  size < ONE_LETTER_UNDER ? ([...letters][0] ?? '?') : letters;

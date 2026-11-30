@@ -2,7 +2,7 @@
 // pinned chats (app/project_meta.rs). With `ref` the picture's projects have the looks it draws.
 
 import type { ProjectLookStored, ProjectMeta } from '$lib/ipc/client';
-import { PROJECT_COLORS, PROJECT_GLYPHS } from '$lib/projects/look';
+import { checkedSign, paletteColor } from '$lib/identity';
 import { okData, type MockArea } from './registry';
 import { ADMIN, ATLAS, BILLING, CHAT, LOONTAIL } from './reference';
 import type { MockWorld } from './world';
@@ -58,15 +58,12 @@ export const projectMeta: MockArea = {
       projectSetLook: async (id, look) => {
         if (!world.project(id)) return missing(`project ${id}`);
         if (look === null) return okData(put(id, { ...kept(id), look: null }));
-        if (!(PROJECT_GLYPHS as readonly string[]).includes(look.glyph))
-          return refused('no sign of a project');
+        const sign = checkedSign(look.glyph, look.emoji, look.letters);
+        if (!sign) return refused('no sign of a project');
         const color = look.color ?? null;
-        if (color !== null && !PROJECT_COLORS.includes(color.toLowerCase()))
-          return refused('no colour of a project');
-        const letters = look.glyph === 'initial' && look.letters ? look.letters.trim().toUpperCase() : null;
-        return okData(
-          put(id, { ...kept(id), look: { glyph: look.glyph, letters, color: color?.toLowerCase() ?? null } }),
-        );
+        if (color !== null && paletteColor(color) === undefined) return refused('no colour of a project');
+        const stored = { glyph: sign.glyph, letters: sign.letters, color: color?.toLowerCase() ?? null };
+        return okData(put(id, { ...kept(id), look: sign.emoji ? { ...stored, emoji: sign.emoji } : stored }));
       },
       projectSetPins: async (ids) => {
         const stranger = ids.find((id) => !world.project(id));

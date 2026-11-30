@@ -282,33 +282,6 @@ export class GraphStore {
     }
   }
 
-  /** The rows whose subject, author or hash the text is in, in their order. */
-  find(text: string): number[] {
-    const wanted = text.trim().toLocaleLowerCase();
-    if (wanted === '') return [];
-    const hash = /^[0-9a-f]{4,64}$/u.test(wanted);
-    const hits: number[] = [];
-    this.commits.forEach((c, i) => {
-      if (
-        c.subject.toLocaleLowerCase().includes(wanted) ||
-        c.author.name.toLocaleLowerCase().includes(wanted) ||
-        (hash && c.id.startsWith(wanted))
-      )
-        hits.push(i);
-    });
-    return hits;
-  }
-
-  /** Commits that were not read yet and hold the text, as git finds them. */
-  async findFurther(text: string): Promise<string | null> {
-    try {
-      const r = await this.#deps.api.gitFind(this.#repo, text.trim());
-      return r.status === 'ok' ? (r.data.find((id) => this.indexOf(id) < 0) ?? null) : null;
-    } catch {
-      return null;
-    }
-  }
-
   /** The rows are not those of the checkout any more (it was closed). */
   stop(): void {
     this.#read++;

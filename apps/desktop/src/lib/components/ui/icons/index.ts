@@ -57,6 +57,7 @@ export { default as Box } from '@lucide/svelte/icons/box';
 export { default as Braces } from '@lucide/svelte/icons/braces';
 export { default as Brain } from '@lucide/svelte/icons/brain';
 export { default as Building2 } from '@lucide/svelte/icons/building-2';
+export { default as Calendar } from '@lucide/svelte/icons/calendar';
 export { default as CalendarX } from '@lucide/svelte/icons/calendar-x';
 export { default as Camera } from '@lucide/svelte/icons/camera';
 export { default as CaseSensitive } from '@lucide/svelte/icons/case-sensitive';
@@ -165,6 +166,7 @@ export { default as MessageSquarePlus } from '@lucide/svelte/icons/message-squar
 export { default as MessageSquareText } from '@lucide/svelte/icons/message-square-text';
 export { default as Mic } from '@lucide/svelte/icons/mic';
 export { default as Minimize } from '@lucide/svelte/icons/minimize';
+export { default as Minimize2 } from '@lucide/svelte/icons/minimize-2';
 export { default as Minus } from '@lucide/svelte/icons/minus';
 export { default as Moon } from '@lucide/svelte/icons/moon';
 export { default as Package } from '@lucide/svelte/icons/package';
@@ -227,6 +229,7 @@ export { default as TriangleAlert } from '@lucide/svelte/icons/triangle-alert';
 export { default as Undo2 } from '@lucide/svelte/icons/undo-2';
 export { default as Unlink } from '@lucide/svelte/icons/unlink';
 export { default as Upload } from '@lucide/svelte/icons/upload';
+export { default as User } from '@lucide/svelte/icons/user';
 export { default as UserCheck } from '@lucide/svelte/icons/user-check';
 export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
 export { default as Users } from '@lucide/svelte/icons/users';
@@ -244,31 +247,9 @@ export { default as Workflow } from '@lucide/svelte/icons/workflow';
 export { default as Wrench } from '@lucide/svelte/icons/wrench';
 export { default as X } from '@lucide/svelte/icons/x';
 
-// Lucide's, as the signs an account or a browser profile can have (`MARK_GLYPHS`, lib/identity.ts);
-// Building2, FlaskConical, Globe and Moon are above.
-export { default as Briefcase } from '@lucide/svelte/icons/briefcase';
-export { default as Code } from '@lucide/svelte/icons/code';
-export { default as Coffee } from '@lucide/svelte/icons/coffee';
-export { default as GraduationCap } from '@lucide/svelte/icons/graduation-cap';
-export { default as Heart } from '@lucide/svelte/icons/heart';
+// Lucide's, also signs of marks (./glyphs.ts). `map` is MapIcon: a `Map` would hide the global one.
 export { default as House } from '@lucide/svelte/icons/house';
-export { default as Leaf } from '@lucide/svelte/icons/leaf';
-export { default as Mountain } from '@lucide/svelte/icons/mountain';
-export { default as Rocket } from '@lucide/svelte/icons/rocket';
-export { default as Star } from '@lucide/svelte/icons/star';
-export { default as User } from '@lucide/svelte/icons/user';
-
-// Lucide's, as the signs a project can have (`PROJECT_GLYPHS`, lib/projects/look.ts); the others
-// are above. `map` is MapIcon: a `Map` would hide the global one.
-export { default as Cpu } from '@lucide/svelte/icons/cpu';
-export { default as Database } from '@lucide/svelte/icons/database';
-export { default as Feather } from '@lucide/svelte/icons/feather';
-export { default as Flame } from '@lucide/svelte/icons/flame';
-export { default as Gem } from '@lucide/svelte/icons/gem';
-export { default as Hammer } from '@lucide/svelte/icons/hammer';
 export { default as MapIcon } from '@lucide/svelte/icons/map';
-export { default as TreePine } from '@lucide/svelte/icons/tree-pine';
-export { default as Zap } from '@lucide/svelte/icons/zap';
 
 // Lucide's, for pinning projects and chats.
 export { default as Pin } from '@lucide/svelte/icons/pin';

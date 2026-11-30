@@ -26,7 +26,7 @@
   } from '$lib/components/ui';
   import { AVATAR_COLORS, AUTHOR_RINGS, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
   import { ArrowRight } from '$lib/components/ui/icons';
-  import { PROJECT_COLORS, PROJECT_GLYPHS } from '$lib/projects/look';
+  import { PROJECT_COLORS } from '$lib/projects/look';
   import { ACCOUNTS, RINGS } from './colors';
   import Row from './Row.svelte';
 
@@ -100,7 +100,7 @@
   <AccountAvatar letter="?" color="nonsense" label="A colour that is none" />
 </Row>
 <Row name="accounts, signs">
-  {#each MARK_GLYPHS as glyph, i (glyph)}
+  {#each MARK_GLYPHS.slice(0, 16) as glyph, i (glyph)}
     <AccountAvatar
       letter="P"
       {glyph}
@@ -110,7 +110,7 @@
   {/each}
 </Row>
 <Row name="accounts, signs, 16">
-  {#each MARK_GLYPHS as glyph, i (glyph)}
+  {#each MARK_GLYPHS.slice(0, 16) as glyph, i (glyph)}
     <AccountAvatar
       letter="P"
       {glyph}
@@ -135,9 +135,22 @@
   <ProjectMark glyph="initial" letters="DS" color={null} size={32} label="No colour" />
 </Row>
 <Row name="projects, signs">
-  {#each PROJECT_GLYPHS.filter((g) => g !== 'initial') as glyph, i (glyph)}
+  {#each MARK_GLYPHS.slice(1, 25) as glyph, i (glyph)}
     <ProjectMark {glyph} letters="P" color={PROJECT_COLORS[i % PROJECT_COLORS.length] ?? null} size={24} />
   {/each}
+</Row>
+<Row name="emoji, 3D from 22 px, Flat under">
+  {#each [16, 18, 20, 24, 26, 28, 44] as const as size, i (size)}
+    <AccountAvatar letter="P" color={AVATAR_COLORS[i] ?? ACCOUNTS[0]} emoji="fox" {size} />
+  {/each}
+  <ProjectMark glyph="initial" letters="A" color={PROJECT_COLORS[2] ?? null} emoji="rocket" size={28} />
+  <ProjectMark
+    glyph="initial"
+    letters="A"
+    color={PROJECT_COLORS[4] ?? null}
+    emoji="waving_hand-medium"
+    size={44}
+  />
 </Row>
 <Row name="projects, marks">
   {#each PROJECT_BADGES as badge, i (badge)}
@@ -188,7 +201,7 @@
   <BrowserProfileMark label="A colour that is none" color="nonsense" size={24} alone />
 </Row>
 <Row name="browser profiles, signs">
-  {#each MARK_GLYPHS as glyph, i (glyph)}
+  {#each MARK_GLYPHS.slice(0, 16) as glyph, i (glyph)}
     <BrowserProfileMark
       label="Personal"
       {glyph}

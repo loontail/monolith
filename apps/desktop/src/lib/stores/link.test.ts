@@ -107,7 +107,7 @@ describe('linking an account', () => {
     expect(w.profiles.linkStart).toHaveBeenCalledWith(
       'Claude Side',
       // The colour the core would give it next, and its letter.
-      { color: AVATAR_COLORS[1], glyph: 'initial' },
+      { color: AVATAR_COLORS[1], glyph: 'initial', emoji: null, letters: null },
       { mode: 'browser' },
       expect.any(Function),
     );
@@ -120,11 +120,13 @@ describe('linking an account', () => {
     w.store.open();
     w.store.restyle({ glyph: 'rocket' });
     w.store.restyle({ color: AVATAR_COLORS[4] });
-    expect(w.store.look).toEqual({ color: AVATAR_COLORS[4], glyph: 'rocket' });
+    expect(w.store.look).toEqual({ color: AVATAR_COLORS[4], glyph: 'rocket', emoji: null, letters: null });
     await w.store.signIn();
     expect(vi.mocked(w.profiles.linkStart).mock.calls[0]?.[1]).toEqual({
       color: AVATAR_COLORS[4],
       glyph: 'rocket',
+      emoji: null,
+      letters: null,
     });
     // Once the sign-in runs the look is what was sent.
     w.store.restyle({ glyph: 'moon' });
@@ -132,7 +134,7 @@ describe('linking an account', () => {
     // A new form starts over.
     w.store.cancel();
     w.store.open();
-    expect(w.store.look).toEqual({ color: AVATAR_COLORS[1], glyph: 'initial' });
+    expect(w.store.look).toEqual({ color: AVATAR_COLORS[1], glyph: 'initial', emoji: null, letters: null });
   });
 
   it('is an account only once the core says so, and then shows it', async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The mark of an identity: the browser profile's, or that of one that keeps nothing. Its name stands
   // beside it, but where the mark stands alone.
+  import { signOf } from '$lib/identity';
   import type { Identity } from '$lib/browser/model';
   import { BrowserProfileMark } from '$lib/components/ui';
   import { CircleDashed, EyeOff } from '$lib/components/ui/icons';
@@ -19,7 +20,7 @@
 </script>
 
 {#if profile}
-  <BrowserProfileMark label={profile.label} color={profile.color} glyph={profile.glyph} {size} {alone} />
+  <BrowserProfileMark label={profile.label} color={profile.color} {...signOf(profile)} {size} {alone} />
 {:else}
   <!-- Its own box: a menu sizes the icons of its rows. -->
   <span

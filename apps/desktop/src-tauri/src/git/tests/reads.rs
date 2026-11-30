@@ -6,7 +6,6 @@ use monolith_core::{HostKind, Timestamp};
 use monolith_store::CommitOrder;
 
 use super::*;
-use crate::git::git_error;
 use crate::git::state::set_options;
 use crate::git::views::{
     BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, DiffLineKind, DiffSource, DiffWhat, FileDiff,
@@ -502,7 +501,8 @@ fn commits_are_found_by_words_people_and_ids() {
     f.git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "On a side branch"]);
     let side = f.head();
     f.git(&f.repo, &["switch", "-q", "main"]);
-    let find = |text: &str| read::find(&f.open(&id).unwrap(), text).map_err(git_error).unwrap();
+    let (o, tips) = (f.open(&id).unwrap(), vec![f.head(), side.clone()]);
+    let find = |text: &str| super::find::texts(&o, &tips, text).unwrap();
     assert_eq!(find("clamp"), vec![second.clone()]);
     assert_eq!(find("[limits]"), vec![second.clone()], "words, not patterns");
     assert_eq!(find("ki other"), vec![second.clone()]);
@@ -748,7 +748,7 @@ fn every_read_leaves_the_git_folder_as_it_was() {
     let refs = f.refs(&id);
     let tips: Vec<String> = refs.tips.iter().map(|t| t.oid.clone()).collect();
     f.graph(&id, &tips, 0, 100);
-    read::find(&f.open(&id).unwrap(), "second").unwrap();
+    super::find::texts(&f.open(&id).unwrap(), &tips, "second").unwrap();
     f.view_of(&id, &head);
     f.view_of(&id, &stash);
     let path = || "a.txt".to_string();

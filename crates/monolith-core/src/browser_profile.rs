@@ -1,10 +1,11 @@
-//! Browser profiles: a name, a colour, a sign and a browser data
+//! Browser profiles: a name, a colour, a sign (letters, a drawing or an emoji) and a browser data
 //! folder of its own. They know nothing of AI accounts and Git profiles.
 
 use crate::ids::{BrowserProfileId, Timestamp};
+use crate::mark::Sign;
 
-/// The colours a profile can have, in the order new ones take them (`RING_COLORS` of
-/// src/lib/identity.ts).
+/// The colours new profiles take, in this order (`RING_COLORS` of src/lib/identity.ts). A profile can
+/// have any of the palette (`crate::mark::COLORS`) besides.
 pub const COLORS: [&str; 8] = ["#8457c9", "#2f6fd0", "#12877d", "#b03f8e", "#5a5fd0", "#4a7193", "#b4552d", "#6b7230"];
 /// What the first one is called.
 pub const FIRST_LABEL: &str = "Default";
@@ -16,10 +17,10 @@ pub const MAX_LABEL: usize = 40;
 pub struct BrowserProfile {
     pub id: BrowserProfileId,
     pub label: String,
-    /// One of [`COLORS`].
+    /// One of [`COLORS`] or of the palette.
     pub color: String,
-    /// One of [`crate::mark::GLYPHS`]: what it shows on its colour (`initial`: its letter).
-    pub glyph: String,
+    /// What it shows on its colour; nothing chosen: its letter.
+    pub sign: Sign,
     /// "Stay signed in": its data stays when Monolith closes. Off by default.
     pub keep_data: bool,
     pub created_at: Timestamp,
@@ -33,7 +34,7 @@ impl BrowserProfile {
             id,
             label: FIRST_LABEL.to_string(),
             color: color.to_string(),
-            glyph: crate::mark::INITIAL.to_string(),
+            sign: Sign::default(),
             keep_data: false,
             created_at,
         }
@@ -120,9 +121,10 @@ pub fn same_label(a: &str, b: &str) -> bool {
     seen_of(a) == seen_of(b)
 }
 
-/// A colour as it is stored. `None` when it is none of [`COLORS`].
+/// A colour as it is stored: one of the palette, whatever its case, or of [`COLORS`]. `None` for
+/// anything else.
 pub fn check_color(color: &str) -> Option<&'static str> {
-    COLORS.into_iter().find(|c| *c == color)
+    crate::mark::check_color(color).or_else(|| COLORS.into_iter().find(|c| *c == color))
 }
 
 #[cfg(test)]
@@ -200,12 +202,14 @@ mod tests {
         for color in COLORS {
             assert_eq!(check_color(color), Some(color));
         }
-        for bad in ["", "#8457C9", "#000000", "red", "url(x)"] {
+        assert_eq!(check_color("#8457C9"), Some("#8457c9"), "the palette's, whatever its case");
+        assert_eq!(check_color("#c7454f"), Some("#c7454f"));
+        for bad in ["", "#12877D", "#000000", "red", "url(x)"] {
             assert_eq!(check_color(bad), None, "{bad:?}");
         }
         let first = BrowserProfile::first(BrowserProfileId::new("a"), Timestamp(7));
         assert_eq!((first.label.as_str(), first.color.as_str(), first.keep_data), ("Default", COLORS[0], false));
-        assert_eq!(first.glyph, crate::mark::INITIAL);
+        assert!(first.sign.is_plain());
         assert!(check_label(FIRST_LABEL).is_ok());
     }
 }

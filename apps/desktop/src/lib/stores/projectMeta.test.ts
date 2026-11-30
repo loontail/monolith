@@ -46,7 +46,12 @@ describe('the side bar’s projects', () => {
     expect(s.look(project('a', 'a-name')).letters).toBe('AN');
     await s.load();
     expect([s.loaded, s.isPinned('b'), s.isPinned('a')]).toEqual([true, true, false]);
-    expect(s.look(project('b', 'b-name'))).toEqual({ glyph: 'rocket', letters: 'BN', color: '#2f7d6b' });
+    expect(s.look(project('b', 'b-name'))).toEqual({
+      glyph: 'rocket',
+      letters: 'BN',
+      color: '#2f7d6b',
+      emoji: null,
+    });
   });
 
   it('pin at the end, unpin, and move among the pinned', async () => {

@@ -168,7 +168,12 @@ const ACCOUNT_ROWS: readonly (ThingRow & { readonly has: (facts: AccountFacts) =
     words: 'organization continue move hand off',
     has: (facts) => facts.organization,
   },
-  { row: 'look', label: 'mark.glyphs', words: 'icon colour color avatar sign letter', has: () => true },
+  {
+    row: 'look',
+    label: 'mark.editor.change',
+    words: 'icon colour color avatar sign letter emoji',
+    has: () => true,
+  },
 ];
 
 /** The cards of a project's page, by the row that stands for each (ProjectDetail and its cards). */

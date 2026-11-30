@@ -85,7 +85,7 @@ describe('New folder', () => {
 });
 
 describe('the card of a new project', () => {
-  it('renames on Done, opens the icon dialog from its square, and leaves trust to the first chat', async () => {
+  it('renames on Done, opens the icon editor at its square, and leaves trust to the first chat', async () => {
     const project = app.projects[1];
     if (!project) throw new Error('no project');
     const rename = vi.spyOn(projects, 'rename').mockResolvedValue(null);
@@ -96,9 +96,12 @@ describe('the card of a new project', () => {
     expect($('[data-added-trust]').textContent).toContain('does not trust the folder for you');
     // No control of the card trusts the folder.
     expect(all('[data-added-project] button').some((b) => /trust/iu.test(b.textContent ?? ''))).toBe(false);
-    await click('[data-added-icon]');
-    expect(projectMeta.editing).toEqual({ id: project.id });
-    projectMeta.editing = null;
+    // The pencil on its square opens the icon editor over the card; Cancel leaves the look.
+    await click('[data-added-icon] [data-mark-pen]');
+    expect(all('[data-icon-editor="project"]')).toHaveLength(1);
+    await click('[data-icon-editor] [data-safe]');
+    expect(all('[data-icon-editor]')).toHaveLength(0);
+    expect(projectMeta.of(project.id).look).toBeNull();
     await type('[data-added-name]', 'Beacon 2');
     await submit('[data-added-project]');
     expect(rename).toHaveBeenCalledWith(project.id, 'Beacon 2', true);

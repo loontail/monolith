@@ -163,7 +163,7 @@
 
 <!-- The square and the lines under the name, as the switcher draws them and while it is renamed. -->
 {#snippet mark()}
-  <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={28} />
+  <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
 {/snippet}
 {#snippet under()}
   {#if problem !== null}

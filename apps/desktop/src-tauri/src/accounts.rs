@@ -18,7 +18,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use monolith_adapter_claude::facts::FactsMemory;
 use monolith_adapter_claude::{signin, stream};
-use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp, mark};
+use monolith_core::mark::{self, Sign, SignProblem};
+use monolith_core::{AccountPlan, ProfileId, ProjectId, Timestamp};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -113,22 +114,35 @@ pub struct AccountMeta {
     /// The sign the user chose for the account (`monolith_core::mark::GLYPHS`); `None`: its letter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glyph: Option<String>,
+    /// The emoji the user chose instead (`monolith_core::mark::check_emoji`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    /// One or two letters the user typed instead of its first letter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub letters: Option<String>,
 }
 
 impl AccountMeta {
     /// A plan's word as it is kept; `None` for anything else.
     pub(crate) fn of_word(word: &str, at: Timestamp) -> Option<AccountMeta> {
-        Some(AccountMeta { plan: Some(stream::plan(word)?), plan_at: Some(at), glyph: None })
+        Some(AccountMeta { plan: Some(stream::plan(word)?), plan_at: Some(at), ..AccountMeta::default() })
     }
 
-    /// The sign the account shows: one of the signs, else its letter.
-    pub(crate) fn glyph(&self) -> &'static str {
-        mark::glyph_or_initial(self.glyph.as_deref())
+    /// What the account shows on its colour: what of it there is (still).
+    pub(crate) fn sign(&self) -> Sign {
+        Sign::stored(self.glyph.as_deref(), self.emoji.as_deref(), self.letters.as_deref())
+    }
+
+    /// Keeps a sign: its parts, each where there is one.
+    fn set_sign(&mut self, sign: Sign) {
+        self.glyph = sign.glyph.map(str::to_string);
+        self.emoji = sign.emoji;
+        self.letters = sign.letters;
     }
 
     /// Whether anything is kept: a meta without plan and sign is no row.
     fn is_empty(&self) -> bool {
-        self.plan.is_none() && self.glyph.is_none()
+        self.plan.is_none() && self.glyph.is_none() && self.emoji.is_none() && self.letters.is_none()
     }
 }
 
@@ -171,14 +185,20 @@ pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, word: &str, at: Times
     }
 }
 
-/// How an account looks: one of its colours and one of the signs.
+/// How an account looks: one of the palette's colours, and one of the signs, an emoji or letters.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountLook {
-    /// One of the accounts' colours, #rrggbb.
+    /// One of the palette's colours (`monolith_core::mark::COLORS`), #rrggbb.
     pub color: String,
-    /// One of `monolith_core::mark::GLYPHS`; `initial` is its letter.
+    /// One of `monolith_core::mark::GLYPHS`; `initial` is its letter, or its letters, or its emoji.
     pub glyph: String,
+    /// An emoji of the set instead of the sign.
+    #[serde(default)]
+    pub emoji: Option<String>,
+    /// One or two letters of its own, with `initial`.
+    #[serde(default)]
+    pub letters: Option<String>,
 }
 
 fn look_invalid(what: &str) -> CommandError {
@@ -186,25 +206,29 @@ fn look_invalid(what: &str) -> CommandError {
 }
 
 impl AccountLook {
-    /// The look as it is kept: its colour as the list has it, and its sign (`None`: the letter).
-    /// `lookInvalid` for a colour or a sign there is not.
-    pub(crate) fn checked(&self) -> Result<(&'static str, Option<String>), CommandError> {
-        Ok((self.color()?, self.glyph()?))
+    /// The look as it is kept: its colour as the palette has it, and its sign. `lookInvalid` for a
+    /// colour or a sign there is not.
+    pub(crate) fn checked(&self) -> Result<(&'static str, Sign), CommandError> {
+        Ok((self.color()?, self.sign()?))
     }
 
     fn color(&self) -> Result<&'static str, CommandError> {
-        let color = COLORS.into_iter().find(|c| c.eq_ignore_ascii_case(&self.color));
-        color.ok_or_else(|| look_invalid("no colour of an account"))
+        mark::check_color(&self.color).ok_or_else(|| look_invalid("no colour of an account"))
     }
 
-    fn glyph(&self) -> Result<Option<String>, CommandError> {
-        let glyph = mark::check_glyph(&self.glyph).ok_or_else(|| look_invalid("no sign of an account"))?;
-        Ok((glyph != mark::INITIAL).then(|| glyph.to_string()))
+    fn sign(&self) -> Result<Sign, CommandError> {
+        Sign::check(&self.glyph, self.emoji.as_deref(), self.letters.as_deref()).map_err(|problem| {
+            look_invalid(match problem {
+                SignProblem::Glyph => "no sign of an account",
+                SignProblem::Emoji => "no emoji of the set",
+                SignProblem::Letters => "the letters of an account are one or two letters or digits",
+            })
+        })
     }
 }
 
 /// The colours accounts get, in the order they are linked: the UI's `AVATAR_COLORS`
-/// (lib/identity.ts), which only shows them.
+/// (lib/identity.ts), which only shows them. Any other of the palette is the user's choice.
 pub(crate) const COLORS: [&str; 8] =
     ["#8457c9", "#2f6fd0", "#108178", "#3d4450", "#b03f8e", "#5a5fd0", "#4a7193", "#9c3f6f"];
 
@@ -328,8 +352,9 @@ fn rename(rt: &Runtime, id: &ProfileId, label: &str) -> Result<ProfileView, Comm
     view_of(rt, id)
 }
 
-/// How an account looks: one of the accounts' colours (or the one it has) and one of the signs
-/// (`initial`: its letter). Refused: `lookInvalid`, `profileRemoved`.
+/// How an account looks: one of the palette's colours (or the one it has) and one of the signs
+/// (`initial`: its letter, or the letters given), or an emoji. Refused: `lookInvalid`,
+/// `profileRemoved`.
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_set_look(
@@ -342,7 +367,7 @@ pub async fn profile_set_look(
 }
 
 fn set_look(rt: &Runtime, id: &ProfileId, look: &AccountLook) -> Result<ProfileView, CommandError> {
-    let glyph = look.glyph()?;
+    let sign = look.sign()?;
     let mut profile = get_profile(rt, id)?;
     if is_removed(rt, id) {
         return Err(CommandError::refused("profileRemoved", "the account was removed"));
@@ -355,7 +380,7 @@ fn set_look(rt: &Runtime, id: &ProfileId, look: &AccountLook) -> Result<ProfileV
     {
         let _turn = meta_turn();
         let mut meta = load_meta(rt, id);
-        meta.glyph = glyph;
+        meta.set_sign(sign);
         save_meta(rt, id, &meta)?;
     }
     rt.account_events.account(id);
@@ -395,8 +420,9 @@ fn own_folder(rt: &Runtime, id: &ProfileId) -> Result<std::path::PathBuf, Comman
 }
 
 /// The meta of an account that is being linked: its plan, if the check named one, and its sign.
-pub(crate) fn first_meta(plan: Option<AccountMeta>, glyph: Option<String>) -> Option<AccountMeta> {
-    let meta = AccountMeta { glyph, ..plan.unwrap_or_default() };
+pub(crate) fn first_meta(plan: Option<AccountMeta>, sign: Sign) -> Option<AccountMeta> {
+    let mut meta = plan.unwrap_or_default();
+    meta.set_sign(sign);
     (!meta.is_empty()).then_some(meta)
 }
 
@@ -518,9 +544,24 @@ mod tests {
     #[test]
     fn the_signs_are_the_ones_the_ui_draws() {
         let ui = include_str!("../../src/lib/identity.ts");
-        let list = ui.split("export const MARK_GLYPHS = [").nth(1).and_then(|t| t.split("]").next()).unwrap();
-        let listed: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
+        let groups =
+            ui.split("export const GLYPH_GROUPS = [").nth(1).and_then(|t| t.split("] as const;").next()).unwrap();
+        let mut listed = vec!["initial"];
+        for group in groups.split("glyphs: [").skip(1) {
+            let names = group.split(']').next().unwrap();
+            listed.extend(names.split('\'').skip(1).step_by(2));
+        }
         assert_eq!(listed, mark::GLYPHS);
+    }
+
+    #[test]
+    fn the_palette_is_the_one_the_ui_draws() {
+        let ui = include_str!("../../src/lib/identity.ts");
+        let list = ui.split("export const IDENTITY_COLORS").nth(1).and_then(|t| t.split("];").next()).unwrap();
+        let listed: Vec<&str> = list.split('\'').filter(|t| t.starts_with('#')).collect();
+        assert_eq!(listed, mark::COLORS);
+        // What new accounts take is of it.
+        assert!(COLORS.iter().all(|c| mark::check_color(c) == Some(*c)));
     }
 
     /// The user's colour and sign: checked, kept beside the plan (which a chat may name meanwhile),
@@ -529,7 +570,12 @@ mod tests {
     fn an_account_takes_the_look_the_user_chose() {
         let (_tmp, rt) = runtime();
         let id = profile(&rt, "work1234", None).id;
-        let look = |color: &str, glyph: &str| AccountLook { color: color.into(), glyph: glyph.into() };
+        let look = |color: &str, glyph: &str| AccountLook {
+            color: color.into(),
+            glyph: glyph.into(),
+            emoji: None,
+            letters: None,
+        };
         let code = |r: Result<ProfileView, CommandError>| r.unwrap_err().code.unwrap_or_default();
         assert_eq!(code(set_look(&rt, &id, &look("#123456", "star"))), "lookInvalid", "not a colour of the list");
         assert_eq!(code(set_look(&rt, &id, &look(COLORS[1], "Star"))), "lookInvalid");
@@ -559,6 +605,40 @@ mod tests {
         remove(&rt, "home5678");
         assert_eq!(code(set_look(&rt, &other, &look(COLORS[0], "star"))), "profileRemoved");
         assert_eq!(code(set_look(&rt, &ProfileId::new("none0000"), &look(COLORS[0], "star"))), "");
+    }
+
+    /// An emoji or letters of its own instead of the sign, in any colour of the palette; each kept,
+    /// read back, and refused when it is none.
+    #[test]
+    fn an_account_takes_an_emoji_or_letters() {
+        let (_tmp, rt) = runtime();
+        let id = profile(&rt, "work1234", None).id;
+        let look = |glyph: &str, emoji: Option<&str>, letters: Option<&str>| AccountLook {
+            color: "#C7454F".into(),
+            glyph: glyph.into(),
+            emoji: emoji.map(Into::into),
+            letters: letters.map(Into::into),
+        };
+        let view = set_look(&rt, &id, &look("rocket", Some("waving_hand-dark"), None)).unwrap();
+        assert_eq!(view.profile.color, "#c7454f", "a colour of the palette no new account takes");
+        assert_eq!(
+            (view.glyph.as_str(), view.emoji.as_deref(), view.letters.as_deref()),
+            ("initial", Some("waving_hand-dark"), None)
+        );
+        assert_eq!(
+            rt.store.setting_get(&meta_key(&id)).unwrap(),
+            Some(serde_json::json!({ "plan": null, "planAt": null, "emoji": "waving_hand-dark" }))
+        );
+        let view = set_look(&rt, &id, &look("initial", None, Some("cp"))).unwrap();
+        assert_eq!((view.emoji, view.letters.as_deref()), (None, Some("CP")));
+        let code = |r: Result<ProfileView, CommandError>| r.unwrap_err().code.unwrap_or_default();
+        assert_eq!(code(set_look(&rt, &id, &look("initial", Some("logo"), None))), "lookInvalid");
+        assert_eq!(code(set_look(&rt, &id, &look("initial", None, Some("abc")))), "lookInvalid");
+        assert_eq!(view_of(&rt, &id).unwrap().letters.as_deref(), Some("CP"), "nothing of what was refused");
+        // The wire: what an older window sends, without either.
+        let older: AccountLook =
+            serde_json::from_value(serde_json::json!({ "color": COLORS[0], "glyph": "moon" })).unwrap();
+        assert_eq!((older.emoji, older.letters), (None, None));
     }
 
     /// The memory of a project follows the chats that started, and goes with the project or the

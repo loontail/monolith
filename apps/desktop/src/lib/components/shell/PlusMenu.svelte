@@ -104,7 +104,13 @@
           {@const look = projectMeta.look(project)}
           <PickList.Item value={project.id} label={project.name} onselect={() => onpick(project.id)}>
             {#snippet leading()}
-              <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={20} />
+              <ProjectMark
+                glyph={look.glyph}
+                letters={look.letters}
+                color={look.color}
+                emoji={look.emoji}
+                size={20}
+              />
             {/snippet}
           </PickList.Item>
         {/each}

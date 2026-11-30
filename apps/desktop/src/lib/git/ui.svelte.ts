@@ -48,6 +48,8 @@ export class GitUi {
   split = $state(false);
   /** The files of a commit show as a tree of their folders (kept in `GitStorage`). */
   filesTree = $state(false);
+  /** Where the Find window was dragged to in the Git tab's body; null: its own place (kept). */
+  findAt = $state.raw<{ x: number; y: number } | null>(null);
   /** The checkout a click just opened the Git tab at, a commit or a file in it; not for the view. */
   aimed: string | null = null;
 

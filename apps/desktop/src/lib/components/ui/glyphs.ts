@@ -1,98 +1,16 @@
-// The drawing of each sign an AI account, a browser profile or a project can have instead of its
-// letters (`MARK_GLYPHS`, lib/identity.ts; `PROJECT_GLYPHS`, lib/projects/look.ts), and how it is
-// drawn in a mark of each size: its box, its line and where it stands.
+// How what an AI account, a browser profile or a project shows on its colour is drawn in a mark of
+// each size: a sign (`GLYPH_GROUPS`, lib/identity.ts; its drawing ./icons/glyphs.ts) by its box,
+// its line and where it stands; one or two letters by their size; an emoji by its box
+// (lib/emoji).
 
-import { glyphOf, type MarkGlyph } from '$lib/identity';
-import { projectGlyphOf, type ProjectGlyph } from '$lib/projects/look';
-import {
-  Book,
-  Box,
-  Briefcase,
-  Building2,
-  Code,
-  Coffee,
-  Cpu,
-  Database,
-  Feather,
-  Flame,
-  FlaskConical,
-  Gem,
-  Globe,
-  GraduationCap,
-  Hammer,
-  Heart,
-  House,
-  Layers,
-  Leaf,
-  MapIcon,
-  Moon,
-  Mountain,
-  Palette,
-  Puzzle,
-  Rocket,
-  Server,
-  Star,
-  Terminal,
-  TreePine,
-  User,
-  Wrench,
-  Zap,
-} from './icons';
+import { glyphOf } from '$lib/identity';
+import { GLYPH_DRAWINGS } from './icons/glyphs';
 import type { IconComponent } from './types';
 
-export const GLYPH_ICONS: Readonly<Record<Exclude<MarkGlyph, 'initial'>, IconComponent>> = {
-  user: User,
-  house: House,
-  briefcase: Briefcase,
-  building: Building2,
-  graduation: GraduationCap,
-  code: Code,
-  flask: FlaskConical,
-  rocket: Rocket,
-  globe: Globe,
-  leaf: Leaf,
-  mountain: Mountain,
-  moon: Moon,
-  star: Star,
-  heart: Heart,
-  coffee: Coffee,
-};
+/** The drawing of every sign but the letters. */
+export const GLYPH_ICONS = GLYPH_DRAWINGS;
 
-/** The drawing of each sign a project can have instead of its letters (`PROJECT_GLYPHS`). */
-export const PROJECT_GLYPH_ICONS: Readonly<Record<Exclude<ProjectGlyph, 'initial'>, IconComponent>> = {
-  map: MapIcon,
-  box: Box,
-  layers: Layers,
-  database: Database,
-  server: Server,
-  globe: Globe,
-  terminal: Terminal,
-  code: Code,
-  rocket: Rocket,
-  leaf: Leaf,
-  flask: FlaskConical,
-  cpu: Cpu,
-  puzzle: Puzzle,
-  book: Book,
-  wrench: Wrench,
-  palette: Palette,
-  mountain: Mountain,
-  tree: TreePine,
-  gem: Gem,
-  hammer: Hammer,
-  building: Building2,
-  feather: Feather,
-  flame: Flame,
-  zap: Zap,
-};
-
-/** The drawing of a project's stored sign; null for its letters, and for anything that is no sign. */
-export function projectGlyphIcon(stored: string | null | undefined): IconComponent | null {
-  const glyph = projectGlyphOf(stored);
-  return glyph === 'initial' ? null : PROJECT_GLYPH_ICONS[glyph];
-}
-
-/** The drawing of a stored sign; null for the letter, and for anything that is no sign. */
+/** The drawing of a stored sign; null for the letters, and for anything that is no sign. */
 export function glyphIcon(stored: string | null | undefined): IconComponent | null {
   const glyph = glyphOf(stored);
   return glyph === 'initial' ? null : GLYPH_ICONS[glyph];
@@ -151,6 +69,27 @@ export function glyphWeight(size: number): GlyphWeight {
     line: Math.round((l1 + (l2 - l1) * share) * 20) / 20,
     letter: Math.round(t1 + (t2 - t1) * share),
   };
+}
+
+/** Under this size a mark shows one letter only. */
+export const ONE_LETTER_UNDER = 26;
+
+/** The letters a mark of `size` px shows: one under 26 px. */
+export const lettersAt = (letters: string, size: number): string =>
+  size < ONE_LETTER_UNDER ? ([...letters][0] ?? '?') : letters;
+
+/** Two letters' size from a mark's size on, px; one letter is the steps'. */
+const TWO: readonly (readonly [number, number])[] = [
+  [44, 17],
+  [40, 16],
+  [34, 14],
+  [32, 13],
+  [28, 12],
+];
+
+/** The size of the letters `shown` in a mark of `size` px. */
+export function lettersSize(shown: string, size: number): number {
+  return [...shown].length > 1 ? (TWO.find(([from]) => size >= from)?.[1] ?? 12) : glyphWeight(size).letter;
 }
 
 /**

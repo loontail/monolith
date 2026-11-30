@@ -665,6 +665,24 @@ export const scenes = {
     if (!(await isOpen(page)))
       throw new Error("the trust dialog closed the window");
   }),
+  // A project's icon at the pencil on its mark: the icon editor with a project's places in its preview,
+  // Letters with what its name suggests (settings-project-look-1-letters.png); its menu's Change
+  // icon… opens the same; Escape leaves the look as it was.
+  ...both("settings-project-look", "projects", "", async (page, { shot } = {}) => {
+    await page.locator("[data-project-icon] [data-mark-pen]").click();
+    const editor = page.locator('[data-icon-editor="project"]');
+    await editor.waitFor();
+    await editor.locator("[data-sign-tabs] [role=radio]", { hasText: "Letters" }).click();
+    await editor.locator("[data-letters-suggestion]").first().click();
+    await pause(page, 400);
+    await shot?.("settings-project-look-1-letters");
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "detached" });
+    if (!(await isOpen(page))) throw new Error("Escape of the editor closed the window");
+    await projectMenu(page, "Change icon…");
+    await editor.waitFor();
+    await pause(page, 300);
+  }),
   // Renaming stays in Settings: by the menu and by F2, saved, refused and given up.
   "settings-project-rename": at("projects", "", async (page) => {
     await projectMenu(page, "Rename");

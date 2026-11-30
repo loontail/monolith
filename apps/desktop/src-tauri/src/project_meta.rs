@@ -1,9 +1,9 @@
 //! What the side bar keeps about a project besides its name and folder, under one per-object key
 //! (`project.meta.<id>`), never in the project's folder:
 //!
-//! - **Look**: the sign or letters and the colour the user chose for the project's tile (a
-//!   rounded square, where an AI account is a circle). Without one the UI makes it from the
-//!   project's name and folder.
+//! - **Look**: the sign, emoji or letters and the colour the user chose for the project's tile (a
+//!   rounded square, where an AI account is a circle; `monolith_core::mark`). Without one the UI
+//!   makes it from the project's name and folder.
 //! - **Pin**: its place among the projects pinned to the top of the side bar's rail.
 //! - **Pinned chats**: the project's chats pinned to the top of its list, in their order.
 //!
@@ -12,31 +12,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use monolith_core::mark::{self, Sign, SignProblem};
 use monolith_core::{ProjectId, SessionId};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::ipc::{AppState, IpcError, join_error};
 use crate::store::StoreHandle;
-
-/// The signs a project's tile can show, in the order the choice offers them; `initial` is its
-/// letters. Plain things, never a product's mark; the UI draws them (`PROJECT_GLYPHS` of
-/// src/lib/projects/look.ts: the same names in the same order).
-pub const GLYPHS: [&str; 25] = [
-    "initial", "map", "box", "layers", "database", "server", "globe", "terminal", "code", "rocket", "leaf", "flask",
-    "cpu", "puzzle", "book", "wrench", "palette", "mountain", "tree", "gem", "hammer", "building", "feather", "flame",
-    "zap",
-];
-
-/// The letters: what a project shows until the user chose a sign.
-pub const INITIAL: &str = GLYPHS[0];
-
-/// The colours of project tiles: the UI's `PROJECT_COLORS`, which only shows them.
-pub const COLORS: [&str; 9] =
-    ["#3d4450", "#4a7193", "#2f6fd0", "#5a5fd0", "#9c3f6f", "#b4552d", "#6b7230", "#3f7f3a", "#2f7d6b"];
-
-/// The most letters a tile shows.
-pub const MAX_LETTERS: usize = 2;
 
 /// The most chats a project keeps pinned.
 pub const MAX_PINNED_CHATS: usize = 50;
@@ -49,12 +31,15 @@ fn meta_key(id: &ProjectId) -> String {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectLook {
-    /// One of [`GLYPHS`]; `initial`: its letters.
+    /// One of `monolith_core::mark::GLYPHS`; `initial`: its letters, or its emoji.
     pub glyph: String,
     /// One or two letters or digits the user typed; `None`: the ones made from its name.
     pub letters: Option<String>,
-    /// One of [`COLORS`]; `None`: no colour.
+    /// One of the palette (`monolith_core::mark::COLORS`); `None`: no colour.
     pub color: Option<String>,
+    /// An emoji of the set (`monolith_core::mark::check_emoji`), instead of the sign and letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
 }
 
 /// What is kept of a project for the side bar.
@@ -81,31 +66,24 @@ fn invalid(what: &str) -> IpcError {
 }
 
 impl ProjectLook {
-    /// The look as it is kept: a sign and a colour there are, letters of one or two letters or digits
-    /// (upper case) for the letters only.
+    /// The look as it is kept: a sign, an emoji and a colour there are, letters of one or two letters
+    /// or digits (upper case) for the letters only.
     fn checked(&self) -> Result<ProjectLook, IpcError> {
-        let glyph = GLYPHS.into_iter().find(|g| *g == self.glyph).ok_or_else(|| invalid("no sign of a project"))?;
+        let sign = Sign::check(&self.glyph, self.emoji.as_deref(), self.letters.as_deref()).map_err(|p| match p {
+            SignProblem::Glyph => invalid("no sign of a project"),
+            SignProblem::Emoji => invalid("no emoji of the set"),
+            SignProblem::Letters => invalid("the letters of a project are one or two letters or digits"),
+        })?;
         let color = match &self.color {
             None => None,
-            Some(c) => Some(
-                COLORS
-                    .into_iter()
-                    .find(|known| known.eq_ignore_ascii_case(c))
-                    .ok_or_else(|| invalid("no colour of a project"))?,
-            ),
+            Some(c) => Some(mark::check_color(c).ok_or_else(|| invalid("no colour of a project"))?),
         };
-        let letters = match (&self.letters, glyph == INITIAL) {
-            (Some(text), true) => {
-                let text = text.trim();
-                let count = text.chars().count();
-                if count == 0 || count > MAX_LETTERS || !text.chars().all(char::is_alphanumeric) {
-                    return Err(invalid("the letters of a project are one or two letters or digits"));
-                }
-                Some(text.to_uppercase())
-            }
-            _ => None,
-        };
-        Ok(ProjectLook { glyph: glyph.to_string(), letters, color: color.map(str::to_string) })
+        Ok(ProjectLook {
+            glyph: sign.glyph_name().to_string(),
+            letters: sign.letters,
+            color: color.map(str::to_string),
+            emoji: sign.emoji,
+        })
     }
 }
 
@@ -325,7 +303,34 @@ mod tests {
     }
 
     fn look(glyph: &str, letters: Option<&str>, color: Option<&str>) -> ProjectLook {
-        ProjectLook { glyph: glyph.into(), letters: letters.map(Into::into), color: color.map(Into::into) }
+        ProjectLook { glyph: glyph.into(), letters: letters.map(Into::into), color: color.map(Into::into), emoji: None }
+    }
+
+    #[test]
+    fn an_emoji_stands_for_the_sign_and_the_letters() {
+        let s = store();
+        let p = project(&s, "p1");
+        let fox = ProjectLook { emoji: Some("fox".into()), ..look("rocket", Some("ab"), Some("#C7454F")) };
+        let kept = set_look(&s, &p, Some(&fox)).unwrap();
+        assert_eq!(
+            kept.look,
+            Some(ProjectLook { emoji: Some("fox".into()), ..look("initial", None, Some("#c7454f")) })
+        );
+        assert_eq!(load(&s, &p), kept);
+        // The stored row: no emoji, no key (what earlier versions read stays readable).
+        set_look(&s, &p, Some(&look("gem", None, None))).unwrap();
+        assert_eq!(
+            s.setting_get("project.meta.p1").unwrap(),
+            Some(serde_json::json!({
+                "look": { "glyph": "gem", "letters": null, "color": null }, "pin": null, "chats": []
+            }))
+        );
+        let bad = ProjectLook { emoji: Some("logo".into()), ..look("initial", None, None) };
+        assert!(matches!(set_look(&s, &p, Some(&bad)), Err(IpcError::InvalidValue(_))));
+        // Every colour of the palette, not only those a folder gives.
+        for color in mark::COLORS {
+            assert!(set_look(&s, &p, Some(&look("gem", None, Some(color)))).is_ok(), "{color}");
+        }
     }
 
     #[test]

@@ -135,7 +135,7 @@ fn read_everything(f: &Fixture, id: &str, root: &RootId) -> (RepoDetail, RefsVie
         true
     })
     .unwrap();
-    read::find(&o, "subject").unwrap();
+    super::find::texts(&o, &tips, "subject").unwrap();
     let diff = |source: DiffSource| drop(read::file_diff(&f.rt, &f.view, id, &source, None));
     let blob = |side: BlobSide| drop(read::blob_bytes(&f.rt, &f.view, id, &side));
     for row in chunks.iter().flat_map(|c| &c.rows) {

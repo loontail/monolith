@@ -235,7 +235,7 @@ export const scenes = {
     await pause(page, 400);
   }),
   // A project added: Open a folder… takes the system's picker (the mocks answer at once), then the
-  // new project's card over its New chat; the pencil on its square opens its icon's dialog over it.
+  // new project's card over its New chat; the pencil on its square opens the icon editor over it.
   'side-project-added': checked('side-project-added', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
@@ -247,9 +247,9 @@ export const scenes = {
     same('named as its folder', await page.locator('[data-added-name]').inputValue(), 'picked');
     same('the side bar shows it', await page.locator('[data-side-bar] [data-project-name]').innerText(), 'picked');
     await shot('side-project-added-card');
-    await page.locator('[data-added-icon]').click();
+    await page.locator('[data-added-icon] [data-mark-pen]').click();
     await pause(page, 600);
-    same('the icon over the card', await page.locator('[data-project-look]').count(), 1);
+    same('the icon editor over the card', await page.locator('[data-icon-editor="project"]').count(), 1);
     await shot('side-project-added-icon');
   }),
   // New folder…: beside the project shown, a name; Create makes it, shows it and its card.

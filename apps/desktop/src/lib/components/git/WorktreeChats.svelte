@@ -3,6 +3,7 @@
   // as many as the row has room for, those that need the user first), each in the ring of what goes
   // on with it (a loader turns around it while it works), and how many more there are. Its tooltip
   // names them with their accounts; a click opens the chat, with several a menu of them.
+  import { signOf } from '$lib/identity';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markText } from '$lib/attention/marks';
   import { AccountAvatar, AvatarRing, Menu, Pressable, Tip } from '$lib/components/ui';
@@ -67,7 +68,7 @@
       <AccountAvatar
         letter={accountLetter(row.item.profileLabel)}
         color={row.item.profileColor}
-        glyph={accounts.view(row.item.session.profileId)?.glyph}
+        {...signOf(accounts.view(row.item.session.profileId))}
       />
     </AvatarRing>
   {/each}
@@ -120,7 +121,7 @@
               <AccountAvatar
                 letter={accountLetter(row.item.profileLabel)}
                 color={row.item.profileColor}
-                glyph={accounts.view(row.item.session.profileId)?.glyph}
+                {...signOf(accounts.view(row.item.session.profileId))}
               />
             </AvatarRing>
           {/snippet}

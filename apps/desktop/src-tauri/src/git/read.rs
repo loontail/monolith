@@ -721,35 +721,6 @@ pub fn graph(
     Ok(GraphEnd { total: read.total, more: read.more, ordered: read.ordered })
 }
 
-/// Commits whose subject, body, author or id holds `text`. A newer search ends an older one of the
-/// same checkout.
-pub(super) fn find(o: &Opened, text: &str) -> Result<Vec<Oid>, GitError> {
-    let token = o.looks.child();
-    if let Some(older) = lock(&o.entry.find).replace(token.clone()) {
-        older.cancel();
-    }
-    let git = o.git.until(&token);
-    let refs = git.refs_read(&o.checkout)?;
-    let mut tips: Vec<Oid> = refs.locals.into_iter().map(|b| b.oid).collect();
-    tips.extend(refs.remotes.into_iter().flat_map(|r| r.branches).map(|b| b.oid));
-    tips.extend(refs.tags.into_iter().map(|t| t.oid));
-    tips.extend(git.commit_of(o.dir(), "HEAD")?);
-    tips.sort();
-    tips.dedup();
-    tips.truncate(MAX_TIPS);
-    let text = text.trim();
-    let mut found = Vec::new();
-    if (4..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        found.extend(git.commit_of(o.dir(), text)?);
-    }
-    for id in git.find_commits(o.dir(), &tips, text)? {
-        if !found.contains(&id) {
-            found.push(id);
-        }
-    }
-    Ok(found)
-}
-
 pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandError> {
     check_id(id)?;
     let mut read = None;
@@ -1221,18 +1192,6 @@ pub async fn git_graph(
         graph(&rt, &o, &tips, skip, limit, &mut |chunk| on_chunk.send(chunk).is_ok())
     })
     .await
-}
-
-/// Commits whose subject, body or author holds `text`, or whose id starts with it.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_find(
-    rt: State<'_, Arc<Runtime>>,
-    view: State<'_, Arc<GitView>>,
-    repo: String,
-    text: String,
-) -> Result<Vec<Oid>, CommandError> {
-    opened(rt, view, repo, move |_, _, o| find(o, &text).map_err(git_error)).await
 }
 
 /// One commit (or stash): its message, people, parents and files.

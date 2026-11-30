@@ -1,6 +1,6 @@
 <script lang="ts">
   // The card of a project just added (Open a folder…, New folder…, Clone a repository…): the user
-  // names it and gives it its icon and colour (the pencil on its square opens the icon's dialog over
+  // names it and gives it its icon and colour (the pencil on its square opens the icon editor over
   // the card), and sets what its new chats and commits start with: the AI account of its next new
   // chat (New chat's own pick in this project), the Git profile of its repository where it is one,
   // and the browser profile its pages open as. The picks are made at once, as in Settings › Projects;
@@ -15,18 +15,19 @@
     Dialog,
     Field,
     Input,
+    MarkEdit,
     Menu,
     MonoText,
-    Pressable,
     ProjectMark,
     SettingRow,
   } from '$lib/components/ui';
-  import { Branch, Pencil, Shield } from '$lib/components/ui/icons';
+  import { Branch, Shield } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';
   import { plainTitle } from '$lib/layout/title';
+  import { projectEditor } from '$lib/projects/editor';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
   import { accounts, app, browser, projectMeta, projects, sessions } from '$lib/stores';
   import AccountMark from '../accounts/AccountMark.svelte';
@@ -86,11 +87,6 @@
     projects.added = null;
   }
 
-  /** The icon's dialog, over the card. */
-  function editLook(): void {
-    if (project) projectMeta.editing = { id: project.id };
-  }
-
   async function done(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (!project || busy) return;
@@ -138,20 +134,21 @@
     <form id={form} class="grid gap-4" onsubmit={done}>
       <p class="-mt-2 text-muted">{t('project.added.lead')}</p>
       <div class="flex min-w-0 items-end gap-3">
-        <Pressable
-          aria-label={t('project.look.changeOf', { name: plainTitle(project.name) })}
-          class="relative grid shrink-0 place-items-center rounded-md"
-          onclick={editLook}
+        <MarkEdit
+          label={t('project.look.changeOf', { name: plainTitle(project.name) })}
+          editor={projectEditor(project, app.projects, projectMeta)}
           data-added-icon
         >
-          <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} size={44} />
-          <span
-            class="absolute -right-1.5 -bottom-1.5 grid size-5 place-items-center rounded-sm border border-line-strong surface-card text-muted"
-            aria-hidden="true"
-          >
-            <Pencil size={12} />
-          </span>
-        </Pressable>
+          {#snippet mark()}
+            <ProjectMark
+              glyph={look.glyph}
+              letters={look.letters}
+              color={look.color}
+              emoji={look.emoji}
+              size={44}
+            />
+          {/snippet}
+        </MarkEdit>
         <Field label={t('project.added.name')} error={problem} class="min-w-0 flex-1">
           {#snippet children({ id, describedby, invalid })}
             <Input
