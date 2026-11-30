@@ -21,7 +21,7 @@
 <Dialog
   {open}
   title={t(signedOut ? 'account.signIn.action' : 'account.signIn.again')}
-  size={link.state === 'console' ? 'terminal' : 'sm'}
+  size={link.state === 'console' ? 'terminal' : 'md'}
   onclose={(reason) => {
     if (reason !== 'outside' || !link.running) link.cancel();
   }}
@@ -47,6 +47,6 @@
     <CardList density="settings"><SignInSteps /></CardList>
   {/if}
   {#snippet actions()}
-    <Button variant="ghost" onclick={() => link.cancel()}>{t('common.cancel')}</Button>
+    <Button variant="ghost" data-safe onclick={() => link.cancel()}>{t('common.cancel')}</Button>
   {/snippet}
 </Dialog>

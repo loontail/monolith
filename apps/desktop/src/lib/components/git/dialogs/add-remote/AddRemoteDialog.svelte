@@ -1,13 +1,25 @@
 <script lang="ts">
-  // Add a remote: on the left where the repository is (every integration of the repository's Git
-  // profile, one of them and its owners, a typed address), on the right what is there or the form
-  // of a new one, under both the remote's name and its address. The hosts are asked when it opens;
-  // nothing is added, made or pushed but by its button, and the push after Create and add only when
-  // ticked. Publish is this dialog on New repository with the push ticked (or, with no integration
-  // that makes one, on an address that is pushed to); the branch follows what it pushed.
+  // Add a remote: three ways in three tabs. From your integrations lists what the integrations of the
+  // repository's Git profile reach (one of them, or one owner, chosen beside the search); New
+  // repository makes one on an integration that can; By address takes a typed one. Under each the
+  // remote's name, and at the foot one line that says, and opens, the kind of address and what follows
+  // the adding (a fetch, or the push of a new repository). The hosts are asked when it opens; nothing
+  // is added, made or pushed but by its button, and the push only when ticked. Publish is this dialog
+  // on New repository with the push ticked (or, with no integration that makes one, on an address
+  // that is pushed to); the branch follows what it pushed.
   import { onDestroy, untrack } from 'svelte';
-  import { Button, Checkbox, Dialog, HostAccount, Input, Segmented, Select } from '$lib/components/ui';
-  import { Link, Settings } from '$lib/components/ui/icons';
+  import {
+    Button,
+    Checkbox,
+    Dialog,
+    HostAccount,
+    Input,
+    LoadingState,
+    Pressable,
+    Segmented,
+    Tabs,
+  } from '$lib/components/ui';
+  import { ChevronDown, ChevronRight, Link, Plus, Settings } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { RepoVisibility } from '$lib/git/api';
@@ -27,7 +39,6 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import AddressCheck from './AddressCheck.svelte';
   import NewRepoForm from './NewRepoForm.svelte';
-  import RemoteSources from './RemoteSources.svelte';
   import RepoList from './RepoList.svelte';
 
   interface Props {
@@ -40,6 +51,7 @@
 
   let { open, repo, publish = false, onclose }: Props = $props();
   const t = i18n.t;
+  const uid = $props.id();
   const now = Date.now();
 
   const model = new AddRemote(untrack(() => repo.id));
@@ -48,13 +60,13 @@
 
   // ---- Where, and what is chosen ----
 
+  type Tab = 'list' | 'create' | 'address';
+  let tab = $state<Tab>('list');
+  /** What the list shows: all the integrations, one of them, or one owner of one. */
   let source = $state.raw<Source>({ kind: 'all' });
-  let mode = $state<'list' | 'create'>('list');
   let text = $state('');
   let picked = $state.raw<Listed | null>(null);
   let address = $state('');
-  let innerWidth = $state(1280);
-  let narrow = $derived(innerWidth < 800);
 
   let remotes = $derived(repo.detail?.remotes ?? []);
   let taken = $derived(remotes.map((r) => r.name));
@@ -77,18 +89,13 @@
   let host = $derived(source.kind === 'host' ? model.host(source.hostId) : undefined);
   let creatable = $derived(model.ready.filter((h) => h.canCreate));
   let profile = $derived(model.hosts?.profile ?? null);
+  let known = $derived(model.hosts !== null || model.hostsFailed !== null);
 
   // The repository a remote was forked from stands chosen once it is known, unless something is.
   $effect(() => {
     const suggestion = model.suggested({ kind: 'all' }, '');
     if (suggestion && untrack(() => picked === null) && takenBy(suggestion) === null) picked = suggestion;
   });
-
-  function choose(next: Source) {
-    source = next;
-    if (next.kind !== 'host' || model.host(next.hostId)?.canCreate !== true) mode = 'list';
-    if (mode === 'create' && next.kind === 'host' && next.owner !== null) owner = next.owner;
-  }
 
   // ---- The new repository ----
 
@@ -99,12 +106,14 @@
       .replace(/^[.-]+|[.-]+$/gu, '')
       .slice(0, 100),
   );
+  /** The integration it is made on; null: the first that can. */
+  let createOn = $state<string | null>(null);
   let owner = $state('');
   let newName = $state(folderName);
   let description = $state('');
   let visibility = $state<RepoVisibility | null>(null);
   let push = $state(untrack(() => publish));
-  let useHttps = $state<boolean | null>(null);
+  let createProtocol = $state<'ssh' | 'https' | null>(null);
   let creating = $state(false);
   let refused = $state.raw<{
     code: 'cannotCreate' | 'repoExists';
@@ -112,7 +121,7 @@
     owner: string;
     name: string;
   } | null>(null);
-  let createHost = $derived(host?.canCreate ? host : undefined);
+  let createHost = $derived(creatable.find((h) => h.hostId === createOn) ?? creatable[0]);
   let owners = $derived(createHost ? model.owners(createHost) : []);
   let ownerNow = $derived(owners.find((o) => o.toLowerCase() === owner.toLowerCase()) ?? owners[0] ?? '');
   let visibilityNow = $derived(
@@ -122,6 +131,8 @@
         : (createHost.visibilities[0] ?? null)
       : null,
   );
+  /** SSH where the profile signs in to the host with a key. */
+  let createProtocolNow = $derived(createProtocol ?? (createHost?.ssh ? 'ssh' : 'https'));
   let refusedNow = $derived(
     refused && createHost && refused.hostId === createHost.hostId
       ? refused.code === 'cannotCreate' && refused.owner === ownerNow
@@ -143,33 +154,39 @@
   let head = $derived(repo.head);
   let pushable = $derived(head?.kind === 'branch' && head.oid !== null);
 
-  function startCreate() {
-    const into = createHost ?? creatable[0];
-    if (!into) return;
-    if (source.kind !== 'host' || source.hostId !== into.hostId)
-      source = { kind: 'host', hostId: into.hostId, owner: null };
-    if (source.kind === 'host' && source.owner !== null) owner = source.owner;
-    mode = 'create';
+  function show(next: Tab) {
+    // A new one goes where the list looks, where that integration can make one.
+    if (next === 'create' && tab !== 'create' && source.kind === 'host') {
+      if (model.host(source.hostId)?.canCreate) createOn = source.hostId;
+      if (source.owner !== null) owner = source.owner;
+    }
+    tab = next;
   }
 
   // Publish starts on New repository once the hosts are known; without an integration that makes
   // one, on an address.
   let started = false;
   $effect(() => {
-    if (!publish || started || (model.hosts === null && model.hostsFailed === null)) return;
+    if (!publish || started || !known) return;
     started = true;
-    untrack(() => {
-      if (creatable.length > 0) startCreate();
-      else source = { kind: 'address' };
-    });
+    untrack(() => show(creatable.length > 0 ? 'create' : 'address'));
   });
 
   // ---- The remote ----
 
+  type Pane = 'list' | 'create' | 'address' | 'signedOut' | 'gitOnly' | 'none';
+  let pane = $derived.by((): Pane => {
+    if (tab === 'address') return 'address';
+    if (tab === 'create') return createHost ? 'create' : 'none';
+    if (host?.access === 'signedOut') return 'signedOut';
+    if (host?.access === 'gitOnly') return 'gitOnly';
+    return 'list';
+  });
+
   let edited = $state<string | null>(null);
   let suggestion = $derived.by((): { name: string; why: NameWhy } => {
-    if (mode === 'create' && createHost) return suggestName(taken, ownerNow, false);
-    if (source.kind === 'address') {
+    if (pane === 'create' && createHost) return suggestName(taken, ownerNow, false);
+    if (pane === 'address') {
       const key = addressKey(address);
       const path = key.split('/').slice(1, -1).join('/');
       return suggestName(taken, address.trim() === '' || path === '' ? null : path, false);
@@ -199,15 +216,31 @@
   let pickedAddress = $derived(picked ? addressOf(picked.repo, protocolNow === 'ssh') : null);
   let fetchAfter = $state(true);
 
-  // ---- What the button does ----
+  /** Publish of an address pushes the branch there, which then follows it. */
+  let pushesAddress = $derived(publish && pane === 'address');
+  /** What follows the adding is the push of a branch, not a fetch. */
+  let pushes = $derived(pane === 'create' || pushesAddress);
+  let branchName = $derived(visibleText(head?.branch ?? ''));
 
-  type Pane = 'list' | 'create' | 'address' | 'signedOut' | 'gitOnly';
-  let pane = $derived.by((): Pane => {
-    if (source.kind === 'address') return 'address';
-    if (host?.access === 'signedOut') return 'signedOut';
-    if (host?.access === 'gitOnly') return 'gitOnly';
-    return mode === 'create' && createHost ? 'create' : 'list';
+  // ---- The line at the foot: the kind of address and what follows ----
+
+  let more = $state(false);
+  let summary = $derived.by(() => {
+    const parts: string[] = [];
+    if (pane === 'list' && picked)
+      parts.push(t(protocolNow === 'ssh' ? 'git.addRemote.ssh' : 'git.addRemote.https'));
+    if (pane === 'create')
+      parts.push(t(createProtocolNow === 'ssh' ? 'git.addRemote.ssh' : 'git.addRemote.https'));
+    if (pushes)
+      parts.push(
+        push && pushable ? t('git.addRemote.sumPush', { branch: branchName }) : t('git.addRemote.sumNoPush'),
+      );
+    else parts.push(t(fetchAfter ? 'git.addRemote.sumFetch' : 'git.addRemote.sumNoFetch'));
+    const line = parts.join(' · ');
+    return line.charAt(0).toUpperCase() + line.slice(1);
   });
+
+  // ---- What the button does ----
 
   let ready = $derived.by(() => {
     if (remoteName.trim() === '' || nameError !== null) return false;
@@ -217,9 +250,15 @@
       return validRepoName(newName) && ownerNow !== '' && refusedNow === null && !creating;
     return false;
   });
-
-  /** Publish of an address pushes the branch there, which then follows it. */
-  let pushesAddress = $derived(publish && pane === 'address');
+  /** What the button waits for that nothing on the form says yet. */
+  let waits = $derived.by((): string | undefined => {
+    if (pane === 'list' && picked === null) return t('git.addRemote.pick');
+    if (pane === 'address' && address.trim() === '') return t('git.addRemote.typeAddress');
+    if (pane === 'create' && newName === '') return t('git.addRemote.typeName');
+    if ((pane === 'list' || pane === 'address' || pane === 'create') && remoteName.trim() === '')
+      return t('git.addRemote.nameRemote');
+    return undefined;
+  });
 
   async function add(to: string) {
     const name = remoteName.trim();
@@ -244,7 +283,7 @@
         description: description.trim(),
         visibility: visibilityNow,
         remote: remoteName.trim(),
-        ssh: !(useHttps ?? !createHost.ssh),
+        ssh: createProtocolNow === 'ssh',
         push: push && pushable,
       },
     });
@@ -278,223 +317,260 @@
     connectHost(repo);
   }
 
-  let sources = $derived([
-    { value: 'all', label: t('git.addRemote.all') },
-    ...(model.hosts?.hosts ?? []).map((h) => ({
-      value: h.hostId,
-      label: `${visibleText(h.login)} · ${h.name}`,
-    })),
-    { value: 'address', label: t('git.addRemote.enterAddress') },
+  let tabs = $derived([
+    { value: 'list' as const, label: t('git.addRemote.tabList') },
+    {
+      value: 'create' as const,
+      label: t('git.addRemote.newRepo'),
+      why: known && creatable.length === 0 ? t('git.addRemote.noCreator') : undefined,
+    },
+    { value: 'address' as const, label: t('git.addRemote.tabAddress') },
   ]);
+  const row = 'flex min-w-0 items-center gap-2.5';
+  const label = 'w-24 shrink-0 text-row text-muted';
 </script>
 
-<svelte:window bind:innerWidth />
+{#snippet hostState()}
+  {#if host}
+    <div
+      class="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-md border border-line px-9 py-6 text-center"
+      data-remote-state={pane}
+    >
+      <HostAccount name={host.login || host.name} picture={host.picture} kind={host.kind} size={40} />
+      <div class="font-semibold">
+        {pane === 'signedOut'
+          ? t('git.addRemote.expiredTitle', { address: visibleText(host.address) })
+          : t('git.addRemote.gitOnlyTitle', { login: visibleText(host.login), host: host.name })}
+      </div>
+      <p class="text-label text-muted">
+        {pane === 'signedOut'
+          ? t('git.addRemote.expiredText', { login: visibleText(host.login), host: host.name })
+          : t('git.addRemote.gitOnlyText')}
+      </p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <Button size="sm" icon={Settings} onclick={settings}>{t('git.addRemote.openSettings')}</Button>
+        <Button variant="ghost" size="sm" icon={Link} onclick={() => show('address')}>
+          {t('git.addRemote.tabAddress')}
+        </Button>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet about()}
+  {#if model.hostsFailed !== null}
+    <span class="text-error">{t('git.dialog.hostsFailed', { reason: visibleText(model.hostsFailed) })}</span>
+  {:else if model.hosts && model.hosts.profileId === null}
+    {t('git.addRemote.noProfile')}
+  {:else if profile}
+    {t('git.addRemote.profileOf')}
+    <span class="font-medium text-fg">{visibleText(profile)}</span> ·
+    <Pressable
+      class="text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
+      onclick={settings}
+      data-remote-manage
+    >
+      {t('git.addRemote.manage')}
+    </Pressable>
+  {/if}
+{/snippet}
 
 <Dialog
   {open}
   title={t(publish ? 'git.dialog.publish' : 'git.addRemote.title', { repo: visibleText(repo.view.name) })}
-  size={narrow ? 'xl' : 'wide'}
+  description={known ? about : undefined}
+  size="xl"
   steady
   busy={creating}
   {onclose}
   data-add-remote
 >
-  <p class="-mt-2 text-label text-muted">
-    {#if model.hostsFailed !== null}
-      <span class="text-error">
-        {t('git.dialog.hostsFailed', { reason: visibleText(model.hostsFailed) })}
-      </span>
-    {:else if model.hosts && model.hosts.profileId === null}
-      {t('git.addRemote.noProfile')}
-    {:else if profile}
-      {t('git.addRemote.profileOf')} <span class="font-medium text-fg">{visibleText(profile)}</span>
-    {/if}
-  </p>
-  {#if narrow}
-    <Select
-      value={source.kind === 'host' ? source.hostId : source.kind}
-      label={t('git.addRemote.sources')}
-      width="full"
-      items={sources}
-      onchange={(v) =>
-        choose(v === 'all' || v === 'address' ? { kind: v } : { kind: 'host', hostId: v, owner: null })}
-    />
-  {/if}
+  <Tabs
+    value={tab}
+    label={t('git.addRemote.sources')}
+    items={tabs}
+    controls="{uid}-panel"
+    onchange={show}
+    class="-mx-5 -mt-1.5"
+    data-remote-tabs
+  />
   <div
-    class={[
-      'grid h-[420px] shrink-0 overflow-hidden rounded-md border border-line',
-      narrow ? 'grid-cols-1' : 'grid-cols-[222px_minmax(0,1fr)]',
-    ]}
+    id="{uid}-panel"
+    role="tabpanel"
+    aria-label={tabs.find((one) => one.value === tab)?.label}
+    class={['flex min-w-0 shrink-0 flex-col gap-2.5', tab === 'list' ? 'h-[316px]' : 'min-h-[316px]']}
+    data-remote-pane={pane}
   >
-    {#if !narrow}
-      <div class="flex min-h-0 flex-col border-r border-line">
-        <RemoteSources {model} {source} onsource={choose} onconnect={connect} />
-      </div>
-    {/if}
-    <div class="flex min-h-0 min-w-0 flex-col" data-remote-pane={pane}>
-      {#if pane === 'list'}
-        <RepoList
-          {model}
-          {source}
-          {text}
-          picked={picked?.key ?? null}
-          {takenBy}
-          newWhy={creatable.length === 0 ? t('git.addRemote.noCreator') : null}
-          {now}
-          ontext={(v) => (text = v)}
-          onpick={(listed) => (picked = listed)}
-          onnew={startCreate}
-          onsettings={settings}
-        />
-      {:else if pane === 'create' && createHost}
-        <NewRepoForm
-          host={createHost}
-          {owners}
-          owner={ownerNow}
-          name={newName}
-          {description}
-          visibility={visibilityNow}
-          refused={refusedNow}
-          nameError={newNameError}
-          suggested={freeNow}
-          picture={model.picture(createHost)}
-          repoName={repo.view.name}
-          onowner={(o) => (owner = o)}
-          onname={(n) => (newName = n)}
-          ondescription={(d) => (description = d)}
-          onvisibility={(v) => (visibility = v)}
-          onback={() => (mode = 'list')}
-        />
-      {:else if pane === 'address'}
-        <AddressCheck
-          repoId={repo.id}
-          {address}
-          {profile}
-          hosts={model.hosts?.hosts ?? []}
-          onaddress={(a) => (address = a)}
-        />
-      {:else if host}
-        <div
-          class="flex h-full flex-col items-center justify-center gap-2.5 px-9 py-6 text-center"
-          data-remote-state={pane}
-        >
-          <HostAccount name={host.login || host.name} picture={host.picture} kind={host.kind} size={40} />
-          <div class="font-semibold">
-            {pane === 'signedOut'
-              ? t('git.addRemote.expiredTitle', { address: visibleText(host.address) })
-              : t('git.addRemote.gitOnlyTitle', { login: visibleText(host.login), host: host.name })}
-          </div>
-          <p class="text-label text-muted">
-            {pane === 'signedOut'
-              ? t('git.addRemote.expiredText', { login: visibleText(host.login), host: host.name })
-              : t('git.addRemote.gitOnlyText')}
-          </p>
+    {#if tab === 'list'}
+      <RepoList
+        {model}
+        {source}
+        {text}
+        picked={picked?.key ?? null}
+        {takenBy}
+        {now}
+        ontext={(v) => (text = v)}
+        onpick={(listed) => (picked = listed)}
+        onsource={(next) => (source = next)}
+        onconnect={connect}
+        onsettings={settings}
+        blocked={pane === 'signedOut' || pane === 'gitOnly' ? hostState : undefined}
+      />
+    {:else if pane === 'create' && createHost}
+      <NewRepoForm
+        host={createHost}
+        hosts={creatable}
+        {owners}
+        owner={ownerNow}
+        name={newName}
+        {description}
+        visibility={visibilityNow}
+        refused={refusedNow}
+        nameError={newNameError}
+        suggested={freeNow}
+        picture={(h) => model.picture(h)}
+        repoName={repo.view.name}
+        onhost={(id) => (createOn = id)}
+        onowner={(o) => (owner = o)}
+        onname={(n) => (newName = n)}
+        ondescription={(d) => (description = d)}
+        onvisibility={(v) => (visibility = v)}
+      />
+    {:else if pane === 'address'}
+      <AddressCheck
+        repoId={repo.id}
+        {address}
+        {profile}
+        hosts={model.hosts?.hosts ?? []}
+        onaddress={(a) => (address = a)}
+      />
+    {:else if pane === 'none'}
+      {#if !known}
+        <LoadingState scale="row" />
+      {:else}
+        <div class="flex flex-1 flex-col items-center justify-center gap-2.5 px-9 text-center">
+          <p class="text-muted">{t('git.addRemote.noCreator')}</p>
           <div class="flex flex-wrap justify-center gap-2">
-            <Button size="sm" icon={Settings} onclick={settings}>{t('git.addRemote.openSettings')}</Button>
-            <Button variant="ghost" size="sm" icon={Link} onclick={() => choose({ kind: 'address' })}>
-              {t('git.addRemote.enterAddress')}
+            <Button size="sm" icon={Plus} onclick={connect}>{t('git.addRemote.connect')}</Button>
+            <Button variant="ghost" size="sm" icon={Settings} onclick={settings}>
+              {t('git.addRemote.openSettings')}
             </Button>
           </div>
         </div>
       {/if}
-    </div>
+    {/if}
   </div>
 
   {#if pane === 'list' || pane === 'create' || pane === 'address'}
-    <div class="grid gap-2" data-remote-foot>
-      <div class="flex min-w-0 items-center gap-2.5">
-        <label for="add-remote-name" class="w-24 shrink-0 text-row">{t('git.addRemote.remoteName')}</label>
-        <Input
-          id="add-remote-name"
-          bind:value={() => remoteName, (v) => (edited = v)}
-          size="sm"
-          class="w-[170px] shrink-0"
-          maxlength={255}
-          invalid={nameError !== null}
-          aria-describedby="add-remote-name-hint"
-          data-remote-name
-        />
-        <span
-          id="add-remote-name-hint"
-          class={['min-w-0 truncate text-label', nameError ? 'text-error' : 'text-faint']}
-        >
-          {nameError ?? nameHint ?? ''}
-        </span>
-      </div>
-      {#if pane === 'list'}
-        <div class="flex min-w-0 items-center gap-2.5">
-          <span class="w-24 shrink-0 text-row">{t('git.addRemote.address')}</span>
-          <Segmented
-            value={protocolNow}
-            label={t('git.addRemote.protocol')}
-            size="sm"
-            disabled={picked === null}
-            items={[
-              { value: 'ssh', label: t('git.addRemote.ssh'), disabled: picked !== null && !picked.repo.ssh },
-              {
-                value: 'https',
-                label: t('git.addRemote.https'),
-                disabled: picked !== null && !picked.repo.https,
-              },
-            ]}
-            onchange={(v) => (protocol = v)}
-          />
-          <span class="mono min-w-0 flex-1 truncate text-code text-muted" data-remote-address>
-            {pickedAddress ? visibleText(pickedAddress) : ''}
-          </span>
-          <Checkbox size="sm" checked={fetchAfter} onchange={(on) => (fetchAfter = on)}>
-            {t('git.addRemote.fetch')}
-          </Checkbox>
-        </div>
-      {:else if pane === 'create' && createHost}
-        <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <span class="w-24 shrink-0 text-row">{t('git.addRemote.then')}</span>
-          <Checkbox
-            size="sm"
-            checked={push && pushable}
-            disabled={!pushable}
-            why={pushable ? undefined : t('git.addRemote.pushNothing')}
-            onchange={(on) => (push = on)}
-            data-remote-push
-          >
-            {t('git.addRemote.push', { branch: visibleText(head?.branch ?? '') })}
-          </Checkbox>
-          <Checkbox size="sm" checked={useHttps ?? !createHost.ssh} onchange={(on) => (useHttps = on)}>
-            {t('git.addRemote.useHttps')}
-          </Checkbox>
-        </div>
-      {:else if pushesAddress}
-        <div class="flex min-w-0 items-center gap-2.5">
-          <span class="w-24 shrink-0 text-row">{t('git.addRemote.then')}</span>
-          <Checkbox
-            size="sm"
-            checked={push && pushable}
-            disabled={!pushable}
-            why={pushable ? undefined : t('git.addRemote.pushNothing')}
-            onchange={(on) => (push = on)}
-            data-remote-push
-          >
-            {t('git.addRemote.push', { branch: visibleText(head?.branch ?? '') })}
-          </Checkbox>
-        </div>
-      {:else}
-        <div class="flex min-w-0 items-center gap-2.5">
-          <span class="w-24 shrink-0"></span>
-          <Checkbox size="sm" checked={fetchAfter} onchange={(on) => (fetchAfter = on)}>
-            {t('git.addRemote.fetch')}
-          </Checkbox>
-        </div>
-      {/if}
+    <div class={row} data-remote-foot>
+      <label for="{uid}-name" class={label}>{t('git.addRemote.remoteName')}</label>
+      <Input
+        id="{uid}-name"
+        bind:value={() => remoteName, (v) => (edited = v)}
+        size="sm"
+        class="w-[170px] shrink-0"
+        maxlength={255}
+        invalid={nameError !== null}
+        aria-describedby="{uid}-name-hint"
+        data-remote-name
+      />
+      <span
+        id="{uid}-name-hint"
+        class={['min-w-0 truncate text-label', nameError ? 'text-error' : 'text-faint']}
+      >
+        {nameError ?? nameHint ?? ''}
+      </span>
     </div>
+    {#if more}
+      <div id="{uid}-more" class="grid gap-2.5 rounded-md border border-line px-3 py-2.5" data-remote-more>
+        {#if pane === 'list'}
+          <div class={row}>
+            <span class={label}>{t('git.addRemote.address')}</span>
+            <Segmented
+              value={protocolNow}
+              label={t('git.addRemote.protocol')}
+              size="sm"
+              disabled={picked === null}
+              items={[
+                {
+                  value: 'ssh',
+                  label: t('git.addRemote.ssh'),
+                  disabled: picked !== null && !picked.repo.ssh,
+                },
+                {
+                  value: 'https',
+                  label: t('git.addRemote.https'),
+                  disabled: picked !== null && !picked.repo.https,
+                },
+              ]}
+              onchange={(v) => (protocol = v)}
+            />
+            <span class="mono min-w-0 flex-1 truncate text-code text-muted" data-remote-address>
+              {pickedAddress ? visibleText(pickedAddress) : ''}
+            </span>
+          </div>
+        {:else if pane === 'create'}
+          <div class={row}>
+            <span class={label}>{t('git.addRemote.address')}</span>
+            <Segmented
+              value={createProtocolNow}
+              label={t('git.addRemote.protocol')}
+              size="sm"
+              items={[
+                { value: 'ssh', label: t('git.addRemote.ssh') },
+                { value: 'https', label: t('git.addRemote.https') },
+              ]}
+              onchange={(v) => (createProtocol = v)}
+              data-remote-protocol
+            />
+          </div>
+        {/if}
+        <div class={row}>
+          <span class={label}>{t('git.addRemote.then')}</span>
+          {#if pushes}
+            <Checkbox
+              size="sm"
+              checked={push && pushable}
+              disabled={!pushable}
+              why={pushable ? undefined : t('git.addRemote.pushNothing')}
+              onchange={(on) => (push = on)}
+              data-remote-push
+            >
+              {t('git.addRemote.push', { branch: branchName })}
+            </Checkbox>
+          {:else}
+            <Checkbox size="sm" checked={fetchAfter} onchange={(on) => (fetchAfter = on)} data-remote-fetch>
+              {t('git.addRemote.fetch')}
+            </Checkbox>
+          {/if}
+        </div>
+      </div>
+    {/if}
   {/if}
 
+  {#snippet aside()}
+    {#if pane === 'list' || pane === 'create' || pane === 'address'}
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={more ? ChevronDown : ChevronRight}
+        class="min-w-0 shrink"
+        aria-expanded={more}
+        aria-controls={more ? `${uid}-more` : undefined}
+        onclick={() => (more = !more)}
+        data-remote-options
+      >
+        <span class="min-w-0 truncate">{summary}</span>
+      </Button>
+    {/if}
+  {/snippet}
   {#snippet actions()}
     <Button variant="ghost" data-safe disabled={creating} onclick={onclose}>{t('ui.cancel')}</Button>
     <Button
       variant="primary"
       disabled={!ready}
       busy={creating}
-      why={pane === 'list' && picked === null ? t('git.addRemote.pick') : undefined}
+      why={waits}
       onclick={submit}
       data-remote-submit
     >

@@ -1,5 +1,6 @@
 // The dialogs of one field: Rename opens on the name as it is, without
-// saying it is taken; another name that is taken says so, and Rename waits for a new one.
+// saying it is taken, its foot saying what it waits for; another name that is taken says so, and
+// Rename waits for a new one.
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,6 +25,7 @@ function rename(value: string) {
       value,
       problem: (text: string) => (TAKEN.includes(text) ? 'There is already a remote with this name' : null),
       action: 'Rename',
+      waits: 'Type a new name',
       onsubmit: () => {},
       onclose: () => {},
     },
@@ -31,8 +33,11 @@ function rename(value: string) {
   flushSync();
 }
 
+const why = () => all('[data-dialog-why]')[0]?.textContent?.trim() ?? null;
+const off = (button: HTMLButtonElement) => button.getAttribute('aria-disabled') === 'true' || button.disabled;
+
 const action = () => {
-  const button = all('button').find((b) => b.textContent?.trim() === 'Rename');
+  const button = all('button').find((b) => b.textContent?.trim().startsWith('Rename'));
   if (!button) throw new Error('no Rename');
   return button as HTMLButtonElement;
 };
@@ -50,7 +55,8 @@ describe('a rename', () => {
     await settle();
     expect(document.body.textContent).not.toContain('There is already');
     expect($('[role="dialog"] input').getAttribute('aria-invalid')).not.toBe('true');
-    expect(action().disabled).toBe(true);
+    expect(off(action())).toBe(true);
+    expect(why()).toBe('Type a new name');
   });
 
   it('says so for another name that is taken, and takes a free one', async () => {
@@ -58,9 +64,12 @@ describe('a rename', () => {
     await settle();
     await type('upstream');
     expect(document.body.textContent).toContain('There is already a remote with this name');
-    expect(action().disabled).toBe(true);
+    // The error says it: the foot does not say it again.
+    expect(off(action())).toBe(true);
+    expect(why()).toBe(null);
     await type('mirror');
     expect(document.body.textContent).not.toContain('There is already');
-    expect(action().disabled).toBe(false);
+    expect(off(action())).toBe(false);
+    expect(action().textContent?.replace(/\s+/gu, ' ').trim()).toBe('Rename Enter');
   });
 });

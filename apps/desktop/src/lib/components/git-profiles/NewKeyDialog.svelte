@@ -1,7 +1,7 @@
 <script lang="ts">
   // "New SSH key": a name, and the key is made in the
   // user's ~/.ssh by ssh-keygen, which asks for its passphrase itself. Never over a file. Made for a
-  // profile, the key's comment is the profile's e-mail.
+  // profile, the key's comment is the profile's e-mail. Create waits for a name; Enter presses it.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
@@ -37,7 +37,7 @@
   }
 </script>
 
-<Dialog {open} title={t('gitProfiles.keys.new')} size="sm" {busy} onclose={() => onclose()}>
+<Dialog {open} title={t('gitProfiles.keys.new')} {busy} onclose={() => onclose()}>
   <form id={form} onsubmit={(event) => void submit(event)}>
     <Field label={t('gitProfiles.newKey.name')} error={problem ?? refused}>
       {#snippet children({ id, describedby, invalid })}
@@ -56,7 +56,15 @@
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={() => onclose()}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" {busy} disabled={problem !== null || name.trim() === ''}>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      hint="Enter"
+      {busy}
+      disabled={problem !== null || name.trim() === ''}
+      why={problem === null && name.trim() === '' ? t('gitProfiles.newKey.typeName') : undefined}
+    >
       {t('gitProfiles.create')}
     </Button>
   {/snippet}

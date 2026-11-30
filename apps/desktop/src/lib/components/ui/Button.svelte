@@ -29,6 +29,9 @@
         select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         danger:
           'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)]',
+        /** The answer of a dialog that loses something: red words on a soft red ground. */
+        softDanger:
+          'bg-error-soft text-error over:veil-hover down:veil-pressed disabled:bg-disabled-fill data-why:bg-disabled-fill [--spinner-head:var(--error-text)]',
         /** A ghost in red: a quiet Stop beside a view's title (the Agents panel). */
         ghostDanger: 'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)]',
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',
@@ -51,6 +54,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';
+  import { dialogFoot } from './around';
   import { ChevronDown } from './icons';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
@@ -69,6 +73,8 @@
     pill = false,
     steady = false,
     busy = false,
+    why,
+    disabled,
     class: className,
     children,
     ...rest
@@ -76,12 +82,23 @@
 
   // Every button's chevron is of one size, the smallest icon beside words.
   const chevronSize = 12;
+
+  // The action of a dialog says at the foot's left why it waits; its keys show once it can be used.
+  const foot = dialogFoot();
+  let waits = $derived(why !== undefined && why !== '');
+  let action = $derived(variant === 'primary' || variant === 'softDanger' || variant === 'danger');
+  let keys = $derived(foot && (waits || disabled === true) ? undefined : hint);
+  $effect(() => {
+    if (foot && action && waits && why) return foot.wait(why);
+  });
 </script>
 
 <Pressable
   bind:ref
   {busy}
-  aria-keyshortcuts={ariaKeys(hint?.split(' '))}
+  {why}
+  {disabled}
+  aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   {...rest}
   class={cn(look({ size, variant, full, pill, steady }), className)}
 >
@@ -95,8 +112,8 @@
   {:else}
     {@render children?.()}
   {/if}
-  {#if hint}
-    <span class="text-caption leading-none font-medium opacity-65" aria-hidden="true">{hint}</span>
+  {#if keys}
+    <span class="text-caption leading-none font-medium opacity-65" aria-hidden="true">{keys}</span>
   {/if}
   {#if chevron}
     {#if busy && !Icon && !leading}

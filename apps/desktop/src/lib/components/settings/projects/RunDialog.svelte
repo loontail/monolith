@@ -54,7 +54,7 @@
   }
 </script>
 
-<Dialog {open} title={t('settings.projects.worktree.run')} size="lg" {busy} onclose={() => onclose()}>
+<Dialog {open} title={t('settings.projects.worktree.run')} {busy} onclose={() => onclose()}>
   <form id={form} class="grid gap-1.5" onsubmit={(event) => void submit(event)} novalidate>
     <Input
       bind:value={() => text, (next) => ((text = next), (refused = null))}
@@ -70,7 +70,7 @@
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={() => onclose()}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" {busy} disabled={problem !== null}>
+    <Button type="submit" {form} variant="primary" {busy} disabled={problem !== null} hint="Enter">
       {t('common.save')}
     </Button>
   {/snippet}

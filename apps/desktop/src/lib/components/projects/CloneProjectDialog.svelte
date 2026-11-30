@@ -152,7 +152,6 @@
 <Dialog
   {open}
   title={t('project.clone.title')}
-  size="sm"
   steady
   {busy}
   onclose={() => void cancel()}
@@ -217,7 +216,7 @@
     >
       {t('ui.cancel')}
     </Button>
-    <Button type="submit" {form} variant="primary" {busy} disabled={!valid || !place}>
+    <Button type="submit" {form} variant="primary" hint="Enter" {busy} disabled={!valid || !place}>
       {made ? t('ui.tryAgain') : t('git.dialog.cloneDo')}
     </Button>
   {/snippet}

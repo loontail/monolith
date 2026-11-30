@@ -124,15 +124,14 @@
 <Dialog
   open={project !== undefined}
   title={project ? t('project.added.title', { name: plainTitle(project.name) }) : ''}
-  size="sm"
+  description={t('project.added.lead')}
   steady
   {busy}
   onclose={close}
   data-added-project
 >
   {#if project && look}
-    <form id={form} class="grid gap-4" onsubmit={done}>
-      <p class="-mt-2 text-muted">{t('project.added.lead')}</p>
+    <form id={form} class="grid gap-3.5" onsubmit={done}>
       <div class="flex min-w-0 items-end gap-3">
         <MarkEdit
           label={t('project.look.changeOf', { name: plainTitle(project.name) })}
@@ -253,6 +252,6 @@
   {/if}
   {#snippet actions()}
     <Button variant="ghost" data-safe disabled={busy} onclick={close}>{t('project.added.later')}</Button>
-    <Button type="submit" {form} variant="primary" {busy}>{t('project.added.done')}</Button>
+    <Button type="submit" {form} variant="primary" {busy} hint="Enter">{t('project.added.done')}</Button>
   {/snippet}
 </Dialog>

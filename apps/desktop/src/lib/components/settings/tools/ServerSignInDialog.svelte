@@ -65,22 +65,22 @@
     {/if}
     {#snippet actions()}
       {#if flow.phase === 'failed'}
-        <Button variant="ghost" onclick={inConsole} data-tools-sign-in-console>
+        <Button variant="ghost" data-safe onclick={() => tools.closeSignIn()}>{t('ui.close')}</Button>
+        <Button variant="quiet" onclick={inConsole} data-tools-sign-in-console>
           {t('tools.signIn.console')}
         </Button>
-        <Button variant="ghost" data-safe onclick={() => tools.closeSignIn()}>{t('ui.close')}</Button>
         <Button variant="primary" onclick={(e: MouseEvent) => void tools.retrySignIn(e)}>
           {t('tools.menu.signIn')}
         </Button>
       {:else if flow.phase === 'ended' || flow.phase === 'done'}
         <Button variant="primary" data-safe onclick={() => tools.closeSignIn()}>{t('ui.close')}</Button>
       {:else}
+        <Button variant="ghost" data-safe onclick={() => tools.closeSignIn()}>{t('ui.cancel')}</Button>
         {#if flow.phase === 'browser' && !flow.console}
-          <Button variant="ghost" onclick={inConsole} data-tools-sign-in-console>
+          <Button variant="quiet" onclick={inConsole} data-tools-sign-in-console>
             {t('tools.signIn.console')}
           </Button>
         {/if}
-        <Button variant="ghost" data-safe onclick={() => tools.closeSignIn()}>{t('ui.cancel')}</Button>
       {/if}
     {/snippet}
   </Dialog>

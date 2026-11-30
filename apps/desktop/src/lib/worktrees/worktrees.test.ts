@@ -330,6 +330,23 @@ describe('WorktreesStore', () => {
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
   });
 
+  it('opens a new chat in the new worktree only where the user ticked it, after the rest', async () => {
+    const rt = worktreeRuntime();
+    const store = new WorktreesStore(() => rt, deps());
+    const seen: string[] = [];
+    const ask = () =>
+      asked({
+        oncreated: () => void seen.push('created'),
+        chat: (made) => void seen.push(`chat ${made.id}`),
+      });
+    await store.askCreate(ask());
+    expect(await store.confirmCreate(NEW, 'main')).toBe(true);
+    expect(seen).toEqual(['created']);
+    await store.askCreate(ask());
+    expect(await store.confirmCreate(NEW, 'main', { chat: true })).toBe(true);
+    expect(seen).toEqual(['created', 'created', 'chat w1']);
+  });
+
   it('a project without a repository says why and cannot create', async () => {
     const rt = worktreeRuntime({ plan: vi.fn(async () => ok(planOf({ problem: 'notARepository' }))) });
     const store = new WorktreesStore(() => rt, deps());

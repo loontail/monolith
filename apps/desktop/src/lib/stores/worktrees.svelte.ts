@@ -34,6 +34,11 @@ export interface NewWorktree {
   /** The branch or the commit it starts from; null: the plan's default. */
   start: string | null;
   oncreated: (worktree: Worktree) => unknown;
+  /**
+   * Opens a new chat in it, after `oncreated`, where the user ticks it. Only Git offers it: New chat
+   * starts its chat in the worktree anyway.
+   */
+  chat?: (worktree: Worktree) => unknown;
 }
 
 /** The dialog of a new worktree: the plan it shows. */
@@ -168,10 +173,10 @@ export class WorktreesStore {
 
   /**
    * Create (the user's click): git makes the worktree, and what asked for it goes on (New chat picks
-   * it). A chat in it asks for the new folder's own trust when it starts, unless it runs exactly what
-   * the trusted project does.
+   * it), then a new chat opens in it where the user ticked that. A chat in it asks for the new folder's
+   * own trust when it starts, unless it runs exactly what the trusted project does.
    */
-  async confirmCreate(branch: WorktreeBranch, base: string): Promise<boolean> {
+  async confirmCreate(branch: WorktreeBranch, base: string, then: { chat?: boolean } = {}): Promise<boolean> {
     const prompt = this.create;
     if (!prompt?.plan || prompt.busy || prompt.plan.problem !== null || !prompt.plan.trusted) return false;
     const { request, plan } = prompt;
@@ -195,6 +200,7 @@ export class WorktreesStore {
     this.create = null;
     if (warning) this.#deps.notify('error', this.#deps.t('worktree.created.warning', { message: warning }));
     await request.oncreated(worktree);
+    if (then.chat) await request.chat?.(worktree);
     return true;
   }
 

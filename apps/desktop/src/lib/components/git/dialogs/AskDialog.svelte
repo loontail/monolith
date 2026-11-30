@@ -41,6 +41,7 @@
   <Dialog
     {open}
     title={t('git.dialog.programs', { repo: name })}
+    size="sm"
     kind="alert"
     initialFocus="safe"
     settleMs={SETTLE}
@@ -84,18 +85,19 @@
   <Dialog
     {open}
     title={t('git.dialog.replace', { upstream })}
+    description={t('git.dialog.replaceText', { upstream })}
+    size="sm"
     kind="alert"
     initialFocus="safe"
     settleMs={SETTLE}
     class={need.isDefault ? 'replaces-default' : undefined}
     onclose={dismiss}
   >
-    <p class="text-muted">{t('git.dialog.replaceText', { upstream })}</p>
-    <NameList names={need.theirs} most={5} more={need.more} danger />
+    <NameList names={need.theirs} most={5} more={need.more} of="commits" />
     {#snippet actions(gate)}
       {@render cancel()}
       <Button
-        variant="danger"
+        variant="softDanger"
         disabled={!gate.armed}
         onclick={(e: MouseEvent) => {
           if (gate.takes(e)) answer({ kind: 'force', expected });
@@ -108,7 +110,7 @@
 {:else if need.kind === 'pushTarget'}
   {@const options = need.options}
   {@const picked = target ?? options[0] ?? ''}
-  <Dialog {open} title={t('git.dialog.pushTo')} size="sm" onclose={dismiss}>
+  <Dialog {open} title={t('git.dialog.pushTo')} size="lg" onclose={dismiss}>
     <RadioGroup value={picked} label={t('git.dialog.pushTo')} onchange={(v) => (target = v)}>
       <CardList>
         {#each options as option, i (option)}
@@ -132,12 +134,13 @@
   <Dialog
     {open}
     title={t('git.dialog.pushHost', { host: visibleText(host) })}
+    description={t(need.rewritten ? 'git.dialog.pushRewritten' : 'git.dialog.pushHostText')}
+    size="sm"
     kind="alert"
     initialFocus="safe"
     settleMs={SETTLE}
     onclose={dismiss}
   >
-    <p class="text-muted">{t(need.rewritten ? 'git.dialog.pushRewritten' : 'git.dialog.pushHostText')}</p>
     <MonoText text={visibleText(need.address)} />
     {#snippet actions(gate)}
       {@render cancel()}
@@ -170,7 +173,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    {#if lost}<NameList names={need.subjects} most={5} more={need.more} danger />{/if}
+    {#if lost}<NameList names={need.subjects} most={5} more={need.more} of="commits" />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'discard'}
   {@const all = [...need.files, ...need.untracked]}
@@ -179,14 +182,14 @@
     title={all.length === 1
       ? t('git.dialog.discardOne', { file: fileName(all[0] ?? '') })
       : t('git.dialog.discardMany')}
+    text={need.untracked.length > 0 ? t('git.dialog.discardNew') : undefined}
     confirm={{ label: t('git.dialog.discard'), danger: true }}
     onconfirm={yes}
     oncancel={dismiss}
   >
     {#if all.length > 1}<NameList names={all} most={8} />{/if}
-    {#if need.untracked.length > 0}<p class="text-muted">{t('git.dialog.discardNew')}</p>{/if}
     {#if need.snapshotMissing.length > 0}
-      <p class="text-error">{t('git.dialog.discardGone', { files: names(need.snapshotMissing) })}</p>
+      <p class="text-attention">{t('git.dialog.discardGone', { files: names(need.snapshotMissing) })}</p>
     {/if}
   </ConfirmDialog>
 {:else if need.kind === 'remoteDelete'}
@@ -200,7 +203,7 @@
   />
 {:else if need.kind === 'mergeParent'}
   {@const parents = need.parents}
-  <Dialog {open} title={t('git.dialog.side')} size="sm" onclose={dismiss}>
+  <Dialog {open} title={t('git.dialog.side')} size="lg" onclose={dismiss}>
     <RadioGroup value={parent} label={t('git.dialog.side')} onchange={(v) => (parent = v)}>
       <CardList>
         {#each parents as side, i (side.id)}
@@ -241,7 +244,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.files} most={8} danger />
+    <NameList names={need.files} most={8} />
   </ConfirmDialog>
 {:else if need.kind === 'worktreeChecks'}
   <!-- The dialog that removes a worktree shows its checks itself; a refusal from elsewhere ends here. -->
@@ -256,7 +259,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.checks.flatMap((c) => c.items)} most={8} danger />
+    <NameList names={need.checks.flatMap((c) => c.items)} most={8} />
   </ConfirmDialog>
 {/if}
 

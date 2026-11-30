@@ -63,6 +63,7 @@
 <Dialog
   open={prompt !== null}
   title={t('quit.title')}
+  size="sm"
   initialFocus="safe"
   busy={ending}
   onclose={() => void quitFlow.cancel()}
@@ -110,13 +111,6 @@
       {t('quit.failed', { reason: quitFlow.error })}
     </p>
   {/if}
-  {#snippet aside()}
-    {#if unsaved.length > 0}
-      <Button variant="ghost" disabled={!asking} onclick={() => void quitFlow.discard()} data-quit-discard>
-        {t('quit.dontSave')}
-      </Button>
-    {/if}
-  {/snippet}
   {#snippet actions()}
     <Button
       variant="ghost"
@@ -127,8 +121,13 @@
     >
       {t('common.cancel')}
     </Button>
+    {#if unsaved.length > 0}
+      <Button variant="quiet" disabled={!asking} onclick={() => void quitFlow.discard()} data-quit-discard>
+        {t('quit.dontSave')}
+      </Button>
+    {/if}
     <Button
-      variant={unsaved.length > 0 ? 'primary' : 'danger'}
+      variant={unsaved.length > 0 ? 'primary' : 'softDanger'}
       disabled={!asking}
       onclick={() => void quitFlow.confirm()}
       data-quit-confirm

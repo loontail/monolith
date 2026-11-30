@@ -122,7 +122,7 @@
             <Button
               variant="primary"
               busy={s.searching}
-              disabled={s.query.trim() === ''}
+              why={s.query.trim() === '' ? t('tools.add.typeQuery') : undefined}
               onclick={(e: MouseEvent) => void s.search(e)}
               data-tools-search
             >
@@ -132,7 +132,8 @@
             <Button
               variant="primary"
               busy={s.phase === 'planning'}
-              disabled={s.phase !== 'form' || s.name.trim() === ''}
+              why={s.phase === 'form' && s.name.trim() === '' ? t('tools.add.typeName') : undefined}
+              disabled={s.phase !== 'form'}
               onclick={(e: MouseEvent) => void s.review(e)}
               data-tools-review
             >
@@ -160,7 +161,8 @@
         <Button
           variant="primary"
           busy={flow.skill.busy === 'create'}
-          disabled={flow.skill.name.trim() === '' || flow.skill.busy === 'folder'}
+          why={flow.skill.name.trim() === '' ? t('tools.add.typeName') : undefined}
+          disabled={flow.skill.busy === 'folder'}
           onclick={create}
           data-tools-skill-create
         >
@@ -196,7 +198,7 @@
         <Button
           variant="primary"
           busy={flow.hook.busy}
-          disabled={flow.hook.command.trim() === ''}
+          why={flow.hook.command.trim() === '' ? t('tools.add.typeCommand') : undefined}
           onclick={saveHook}
           data-tools-hook-save
         >

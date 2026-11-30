@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A label over its control, for stacked forms. The control takes the id and
-  // the description it is handed: `{#snippet children({ id, describedby, invalid })}<Input {id}
-  // aria-describedby={describedby} {invalid} …/>{/snippet}`.
+  // A label over its control, for stacked forms, quieter than what is typed in it. The control takes
+  // the id and the description it is handed: `{#snippet children({ id, describedby, invalid })}<Input
+  // {id} aria-describedby={describedby} {invalid} …/>{/snippet}`.
   import { cn } from '$lib/utils';
   import { noRowLabel } from './around';
   import type { FieldProps } from './types';
@@ -16,7 +16,7 @@
 
 <!-- Words without a place to break (a path, an address) break anywhere: they must not widen the control. -->
 <div {...rest} class={cn('grid grid-cols-[minmax(0,1fr)] gap-1.5', className)}>
-  <label for="{uid}-control" class="wrap-anywhere">{label}</label>
+  <label for="{uid}-control" class="text-label font-medium wrap-anywhere text-muted">{label}</label>
   {@render children({
     id: `${uid}-control`,
     describedby: [errorId, hintId].filter(Boolean).join(' ') || undefined,

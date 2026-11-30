@@ -106,6 +106,7 @@
 <Dialog
   open={sessions.trust !== null}
   {title}
+  description={folder || undefined}
   size="lg"
   initialFocus="safe"
   settleMs={700}
@@ -115,7 +116,6 @@
   data-trust-dialog
 >
   {#if prompt}
-    {#if folder}<p class="-mt-2 text-label text-muted"><MonoText text={folder} path /></p>{/if}
     {#if !status && prompt.busy}
       <LoadingState scale="row" />
     {:else if !status && prompt.error}
@@ -203,7 +203,7 @@
       </Button>
       <!-- Taking a trust back runs nothing: it needs no settle time. -->
       <Button
-        variant="danger"
+        variant="softDanger"
         busy={prompt?.busy === true}
         onclick={() => void sessions.revokeTrust()}
         data-trust-revoke

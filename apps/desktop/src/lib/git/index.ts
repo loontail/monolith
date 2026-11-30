@@ -1,7 +1,7 @@
 // The app's Git state: the projects' repositories, the operations in them, and the dialogs they ask for.
 // Nothing else of this folder's stores is made elsewhere.
 
-import { layout, ui, worktrees } from '$lib/stores';
+import { layout, sessions, ui, worktrees } from '$lib/stores';
 import { gitApi, type WorktreeRef } from './api';
 import { GitDialogs } from './dialogs.svelte';
 import { errorOf } from './errors';
@@ -34,7 +34,7 @@ export const git = new GitProjects({
   ops: gitOps,
   storage,
   askPublish: (repo) => gitDialogs.open({ kind: 'addRemote', repo, publish: true }),
-  askWorktree: ({ projectId, repoId, start, oncreated }) =>
+  askWorktree: ({ projectId, repoId, start, oncreated, forChat }) =>
     void worktrees.askCreate({
       projectId,
       repoId: repoId ?? null,
@@ -60,6 +60,13 @@ export const git = new GitProjects({
         };
         oncreated?.(ref);
       },
+      // New chat with the new worktree chosen in its project menu; nothing is sent.
+      chat: forChat
+        ? undefined
+        : (made) => {
+            sessions.home.pickWorktree(projectId, made.id);
+            ui.newChat(projectId);
+          },
     }),
   askRemoval: (target) => void worktrees.openRemoval(target),
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),

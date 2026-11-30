@@ -99,7 +99,7 @@ const SETTINGS = {
   },
 };
 const LINK = {
-  'the link dialog': { at: '[data-link-dialog]', w: 500, radius: 14 },
+  'the link dialog': { at: '[data-link-dialog]', w: 420, radius: 12 },
   'its address': { at: '[data-link-address]', h: 36, radius: 8 },
 };
 /** Beside the chat: 42 % of the content column, 1180 px wide in the pictures. */

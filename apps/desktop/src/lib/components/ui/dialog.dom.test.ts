@@ -31,7 +31,8 @@ describe('the focus of a dialog', () => {
     await cleanup();
     show(Settling, { log, kind: 'confirm' });
     await click('#opener');
-    expect(focused()).toBe('Remove');
+    // Enter presses it: it says so.
+    expect(focused()).toBe('Remove Enter');
   });
 
   it.each(['alert', 'text'] as const)('without a control starts on its safe button, %s', async (kind) => {
@@ -160,11 +161,22 @@ describe('what closes a dialog', () => {
     expect(seen).toEqual(['esc']);
   });
 
+  it('is its close mark too, the last stop of the Tab key', async () => {
+    show(Settling, { log, kind: 'form' });
+    await click('#opener');
+    const mark = $('[data-dialog-close]');
+    expect(mark.getAttribute('aria-label')).toBe('Close');
+    expect([...$('[role="dialog"]').querySelectorAll('button')].at(-1)).toBe(mark);
+    await click(mark);
+    expect(seen).toEqual(['button']);
+  });
+
   it('is nothing while it is busy', async () => {
     show(Settling, { log, kind: 'form', busy: true });
     await click('#opener');
     await press('Escape');
     await click($('[data-overlay="dialog"]'));
+    expect($('[data-dialog-close]').hasAttribute('disabled')).toBe(true);
     expect(seen).toEqual([]);
     expect($('[role="dialog"]').getAttribute('aria-busy')).toBe('true');
   });
@@ -215,6 +227,30 @@ describe('a dialog', () => {
     await click('#opener');
     const id = $('[role="alertdialog"]').getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(id)?.textContent?.trim()).toBe('From atlas');
+  });
+
+  it('is described by the line under its title', async () => {
+    show(Settling, { log, kind: 'waits' });
+    await click('#opener');
+    const id = $('[role="dialog"]').getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(id)?.textContent?.trim()).toBe('Where it fetches from');
+  });
+
+  it('whose action waits says why at the left of its foot, and its keys once it can be used', async () => {
+    show(Settling, { log, kind: 'waits' });
+    await click('#opener');
+    const add = () => all('button').find((b) => b.textContent?.trim().startsWith('Add'));
+    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type a name');
+    expect($('[data-dialog-why]').getAttribute('aria-hidden')).toBe('true');
+    expect(add()?.getAttribute('aria-description')).toBe('Type a name');
+    expect(add()?.textContent?.trim()).toBe('Add');
+    const field = $('#name') as HTMLInputElement;
+    field.value = 'origin';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(all('[data-dialog-why]')).toEqual([]);
+    expect(add()?.textContent?.replace(/\s+/gu, ' ').trim()).toBe('Add Enter');
+    expect(add()?.getAttribute('aria-keyshortcuts')).toBe('Enter');
   });
 
   it('is named by its title, also where the title is not drawn', async () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Edit author" of a Git profile: the name and the e-mail its commits carry, the label over each
-  // field so that a long e-mail fits. Saving writes them into every repository of the profile; what
-  // could not be written is said on the page.
+  // field so that a long e-mail fits, and under the title where they are written. Saving writes them
+  // into every repository of the profile; what could not be written is said on the page.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitProfileView } from '$lib/git-profiles/contract';
@@ -72,7 +72,7 @@
 <Dialog
   {open}
   title={t('gitProfiles.author.title', { label: profile.label })}
-  size="sm"
+  description={written}
   {busy}
   onclose={() => onclose()}
   data-author-dialog
@@ -106,11 +106,10 @@
         />
       {/snippet}
     </Field>
-    <p class="text-label text-muted">{written}</p>
     {#if refused}<p class="text-label text-error" role="alert">{refused}</p>{/if}
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={() => onclose()}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" {busy}>{t('gitProfiles.author.save')}</Button>
+    <Button type="submit" {form} variant="primary" hint="Enter" {busy}>{t('gitProfiles.author.save')}</Button>
   {/snippet}
 </Dialog>

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Enter an address: the field says what kind of address it is and on which host, and whether that
-  // host is one of the profile's integrations; Check access reads it with `git ls-remote` as the
-  // repository's Git profile, only on the click, and says what it found.
+  // By address, in Add a remote: the field says what kind of address it is and on which host, and
+  // whether that host is one of the profile's integrations; Check access reads it with `git
+  // ls-remote` as the repository's Git profile, only on the click, and says what it found.
   import { Button, Field, Input } from '$lib/components/ui';
   import { CircleCheck, CircleX, Plug } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -88,7 +88,7 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5" data-remote-address-pane>
+<div class="grid gap-3" data-remote-address-pane>
   <Field label={t('git.addRemote.address')} error={problem === null ? null : t(PROBLEMS[problem])} {hint}>
     {#snippet children({ id, describedby, invalid })}
       <Input
@@ -96,7 +96,6 @@
         {id}
         {invalid}
         mono
-        size="sm"
         maxlength={2048}
         aria-describedby={describedby}
         data-git-address

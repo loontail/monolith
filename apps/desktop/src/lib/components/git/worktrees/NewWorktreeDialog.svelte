@@ -1,19 +1,23 @@
 <script lang="ts">
-  // "New worktree": a branch, new or existing, in a folder of
-  // its own, with the files it copies and the command its first chat runs (Settings › Projects). Git
-  // runs the repository's hooks, so Create waits for the project's trust; nothing is made before the
-  // click.
+  // "New worktree": one line on what a worktree is, then its branch, new or existing, the base a new
+  // one starts from and the folder it gets, labels in one column. The folder is the core's, shown short
+  // with a copy of the whole. Asked from Git, it offers to open a new chat in it (New chat starts in
+  // it anyway). Git runs the repository's hooks, so Create waits for the project's trust; nothing is
+  // made before the click.
   import { untrack } from 'svelte';
   import {
     Button,
+    Checkbox,
+    CopyButton,
     Dialog,
     ErrorState,
-    Field,
     Input,
     LoadingState,
     Segmented,
     Select,
+    fullText,
   } from '$lib/components/ui';
+  import { Folder, GitBranch } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { problemText } from '$lib/components/worktrees/text';
   import { git } from '$lib/git';
@@ -40,6 +44,7 @@
   let name = $state('');
   let base = $state<string | null>(null);
   let existing = $state<string | null>(null);
+  let chat = $state(false);
   /** The request the fields are of, and the name its last plan offered. */
   let request: NewWorktree | null = null;
   let planned = '';
@@ -52,6 +57,7 @@
         asked === request
           ? keptChoice({ mode, name, base, existing }, planned, read, asked.start)
           : firstChoice(read, asked.start);
+      if (asked !== request) chat = false;
       request = asked;
       planned = read.branch;
       mode = choice.mode;
@@ -61,10 +67,20 @@
     });
   });
 
+  /** The repository's folder: what the worktree is a second checkout of. */
+  let repoName = $derived(plan?.checkout?.split(/[\\/]/u).findLast(Boolean) ?? '');
   let names = $derived((plan?.bases ?? []).map((b) => b.name));
+  let checkedOut = $derived(t('worktree.new.checkedOut', { repo: visibleText(repoName) }));
   let bases = $derived([
-    ...(base !== null && !names.includes(base) ? [{ value: base, label: base.slice(0, 7) }] : []),
-    ...names.map((value) => ({ value, label: visibleText(value) })),
+    ...(base !== null && !names.includes(base)
+      ? [{ value: base, label: base.slice(0, 7), icon: GitBranch }]
+      : []),
+    ...(plan?.bases ?? []).map((b) => ({
+      value: b.name,
+      label: visibleText(b.name),
+      icon: GitBranch,
+      detail: b.current ? checkedOut : b.upstream ? visibleText(b.upstream) : undefined,
+    })),
   ]);
   let used = $derived.by(() => {
     const refs = prompt?.request.repoId ? git.repo(prompt.request.repoId)?.refs : null;
@@ -75,6 +91,7 @@
     names.map((value) => ({
       value,
       label: visibleText(value),
+      icon: GitBranch,
       why: used.has(value) ? t('worktree.new.elsewhere') : undefined,
     })),
   );
@@ -91,16 +108,38 @@
       error === null &&
       (mode === 'existing' || base !== null),
   );
+  /** What Create waits for that nothing else on the form says. */
+  let waits = $derived.by(() => {
+    if (plan === null || plan.problem !== null || !plan.trusted || error !== null) return undefined;
+    // An existing one is picked in a select that says it already.
+    return mode === 'new' && name === '' ? t('worktree.new.typeName') : undefined;
+  });
+  let folder = $derived(plan ? folderFor(plan, branch) : '');
+  /** The folder split where its own name starts: that is what is read. */
+  let folderParts = $derived.by(() => {
+    const at = Math.max(folder.lastIndexOf('\\'), folder.lastIndexOf('/')) + 1;
+    return { parent: folder.slice(0, at), own: folder.slice(at) };
+  });
 
   const close = () => worktrees.cancelCreate();
   function create(event: SubmitEvent) {
     event.preventDefault();
     if (!valid || !plan?.trusted) return;
-    void worktrees.confirmCreate({ kind: mode, name: branch }, mode === 'new' ? (base ?? '') : branch);
+    void worktrees.confirmCreate({ kind: mode, name: branch }, mode === 'new' ? (base ?? '') : branch, {
+      chat: chat && prompt?.request.chat !== undefined,
+    });
   }
+
+  const label = 'text-row text-muted';
 </script>
 
-<Dialog {open} title={t('worktree.new.title')} busy={prompt?.busy === true && plan !== null} onclose={close}>
+<Dialog
+  {open}
+  title={t('worktree.new.title')}
+  description={repoName ? t('worktree.new.about', { repo: visibleText(repoName) }) : undefined}
+  busy={prompt?.busy === true && plan !== null}
+  onclose={close}
+>
   {#if plan === null && prompt?.error}
     <ErrorState scale="row" text={visibleText(prompt.error.message)} />
   {:else if plan === null}
@@ -109,71 +148,74 @@
     <p class="text-muted">{t('worktree.new.problem', { reason: problemText(plan.problem, t) })}</p>
     {#if plan.problemDetail}<p class="text-label text-faint">{visibleText(plan.problemDetail)}</p>{/if}
   {:else}
-    <form id={form} class="grid gap-4" onsubmit={create} data-worktree-create>
-      <div class="flex items-center justify-between gap-3">
-        <span>{t('worktree.new.branch')}</span>
+    <form id={form} class="grid gap-3.5" onsubmit={create} data-worktree-create>
+      <div class="grid grid-cols-[58px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3">
+        <span class={label} id="{form}-branch">{t('worktree.new.branch')}</span>
         <Segmented
           value={mode}
           label={t('worktree.new.branch')}
+          class="flex w-full *:flex-1 *:justify-center"
           items={[
-            { value: 'new', label: t('worktree.new.new') },
-            { value: 'existing', label: t('worktree.new.existing') },
+            { value: 'new', label: t('worktree.new.newBranch') },
+            { value: 'existing', label: t('worktree.new.existingBranch') },
           ]}
           onchange={(next) => (mode = next)}
         />
-      </div>
-      {#if mode === 'new'}
-        <Field label={t('worktree.new.name')} {error}>
-          {#snippet children({ id, describedby, invalid })}
+        {#if mode === 'new'}
+          <label for="{form}-name" class={label}>{t('worktree.new.name')}</label>
+          <div class="grid min-w-0 gap-1.5">
             <Input
               bind:value={() => name, (text) => (name = dashed(text))}
-              {id}
-              {invalid}
+              id="{form}-name"
+              invalid={error !== null}
               maxlength={255}
-              aria-describedby={describedby}
+              aria-describedby={error ? `${form}-name-error` : undefined}
               data-worktree-branch
             />
-          {/snippet}
-        </Field>
-        <div class="flex min-w-0 items-center justify-between gap-3">
-          <span class="shrink-0">{t('worktree.new.from')}</span>
+            {#if error}
+              <p id="{form}-name-error" class="text-label wrap-anywhere text-error" role="alert">{error}</p>
+            {/if}
+          </div>
+          <span class={label}>{t('worktree.new.from')}</span>
           <Select
             value={base}
             label={t('worktree.new.from')}
             items={bases}
-            width={260}
+            width="full"
             onchange={(value) => (base = value)}
           />
-        </div>
-      {:else}
-        <div class="flex min-w-0 items-center justify-between gap-3">
-          <span class="shrink-0">{t('worktree.new.existing')}</span>
+        {:else}
+          <span class={label}>{t('worktree.new.name')}</span>
           <Select
             value={existing}
-            label={t('worktree.new.existing')}
+            label={t('worktree.new.existingBranch')}
             items={free}
-            width={260}
+            width="full"
+            placeholder={t('worktree.new.pickBranch')}
             empty={t('worktree.new.none')}
             onchange={(value) => (existing = value)}
           />
+        {/if}
+        <span class={label}>{t('worktree.new.folder')}</span>
+        <div
+          class="flex h-8 min-w-0 items-center gap-2 rounded-md bg-control pr-[3px] pl-2.5 text-label"
+          data-worktree-folder
+        >
+          <Folder size={16} class="shrink-0 text-muted" />
+          <!-- Cut on the left, where it says least: the worktree's own folder stays in sight. -->
+          <span
+            class="block min-w-0 flex-1 truncate text-left text-faint [direction:rtl]"
+            use:fullText={visibleText(folder)}
+            data-worktree-path
+          >
+            <bdi dir="ltr">
+              {visibleText(folderParts.parent)}<span class="font-medium text-fg">
+                {visibleText(folderParts.own)}
+              </span>
+            </bdi>
+          </span>
+          <CopyButton text={folder} label={t('worktree.new.copyPath')} size="sm" />
         </div>
-      {/if}
-      <div class="grid gap-1 text-label text-faint">
-        <span class="block truncate" data-worktree-path>{visibleText(folderFor(plan, branch))}</span>
-        {#if plan.includesTotal > 0}
-          {@const more = plan.includesTotal - plan.includes.length}
-          <span class="wrap-anywhere">
-            {t('worktree.new.copies', { files: plan.includes.map(visibleText).join(', ') })}
-            {#if more > 0}{t('worktree.remove.more', { count: more })}{/if}
-          </span>
-        {/if}
-        {#if plan.run}
-          <!-- With its first chat, after the worktree's own trust. -->
-          <span class="flex min-w-0 gap-1" data-worktree-runs>
-            <span class="shrink-0">{t('worktree.new.runs')}</span>
-            <span class="mono min-w-0 truncate">{visibleText(plan.run)}</span>
-          </span>
-        {/if}
       </div>
       {#if !plan.trusted}
         <div class="flex items-center gap-3" data-worktree-untrusted>
@@ -188,13 +230,22 @@
       {/if}
     </form>
   {/if}
+  {#snippet aside()}
+    {#if plan !== null && plan.problem === null && prompt?.request.chat}
+      <Checkbox size="sm" checked={chat} onchange={(on) => (chat = on)} data-worktree-chat>
+        {t('worktree.new.chat')}
+      </Checkbox>
+    {/if}
+  {/snippet}
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={close}>{t('ui.cancel')}</Button>
     <Button
       type="submit"
       {form}
       variant="primary"
+      hint="Enter"
       busy={prompt?.busy === true && plan !== null}
+      why={waits}
       disabled={!valid || plan?.trusted !== true}
     >
       {t('worktree.new.create')}

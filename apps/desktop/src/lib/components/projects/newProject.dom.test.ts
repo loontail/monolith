@@ -50,11 +50,14 @@ describe('New folder', () => {
     show(NewProjectDialogs, {});
     projects.making = { kind: 'folder', near: near.id };
     await until(() => all('[data-new-folder-name]').length > 0);
-    expect($('[data-new-folder-place]').textContent?.trim()).toBe(parentFolder(near.path));
-    // Nothing is made without a name.
-    expect((primary('[data-new-folder-name]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('[data-new-folder-place] [data-folder-path]').textContent?.trim()).toBe(parentFolder(near.path));
+    // Nothing is made without a name: Create says so.
+    expect(primary('[data-new-folder-name]').getAttribute('aria-disabled')).toBe('true');
+    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type a name');
     await type('[data-new-folder-name]', ' beacon ');
-    expect($('[data-new-folder-path]').textContent).toContain(inFolder(parentFolder(near.path), 'beacon'));
+    expect($('[data-new-folder-place] [data-folder-hint]').textContent).toContain(
+      inFolder(parentFolder(near.path), 'beacon'),
+    );
     await submit('[data-new-folder]');
     await until(() => projects.added !== null);
     const made = app.projects.find((p) => p.name === 'beacon');

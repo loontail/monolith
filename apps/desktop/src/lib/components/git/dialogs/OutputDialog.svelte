@@ -1,6 +1,6 @@
 <script lang="ts">
-  // What an operation printed: text only. A commit a hook stopped can be
-  // made without the hooks from here, this once.
+  // What an operation printed: text only, with Copy aside. A commit a hook stopped can be made
+  // without the hooks from here, this once: then that is the action, after Close.
   import { Button, CopyButton, Dialog, LoadingState } from '$lib/components/ui';
   import { gitOps } from '$lib/git';
   import type { GitOp } from '$lib/git/api';
@@ -32,7 +32,10 @@
     };
   });
 
-  function anyway() {
+  /** A hook stopped this commit: it can be made without the hooks. */
+  let anyway = $derived(hook && of.op === 'commit');
+
+  function commitAnyway() {
     onclose();
     void repo.commit(true);
   }
@@ -49,12 +52,12 @@
       data-git-output><VisibleText {text} /></pre>
   {/if}
   {#snippet aside()}
-    {#if hook && of.op === 'commit'}
-      <Button variant="danger" onclick={anyway}>{t('git.dialog.commitAnyway')}</Button>
-    {/if}
+    {#if text}<CopyButton {text} words="ghost" />{/if}
   {/snippet}
   {#snippet actions()}
-    {#if text}<CopyButton {text} words="ghost" />{/if}
-    <Button variant="quiet" data-safe onclick={onclose}>{t('git.dialog.close')}</Button>
+    <Button variant={anyway ? 'ghost' : 'quiet'} data-safe onclick={onclose}>{t('git.dialog.close')}</Button>
+    {#if anyway}
+      <Button variant="softDanger" onclick={commitAnyway}>{t('git.dialog.commitAnyway')}</Button>
+    {/if}
   {/snippet}
 </Dialog>

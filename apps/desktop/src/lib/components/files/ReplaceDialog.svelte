@@ -81,14 +81,13 @@
 <Dialog
   open={plan !== null}
   title={count === 1 ? t('find.confirm.titleOne') : t('find.confirm.title', { n: count })}
+  description={s.replacement === '' ? t('find.confirm.delete') : undefined}
   size="lg"
   initialFocus="primary"
   onclose={oncancel}
   data-replace-dialog
 >
-  {#if s.replacement === ''}
-    <p>{t('find.confirm.delete')}</p>
-  {:else}
+  {#if s.replacement !== ''}
     <div class="flex min-w-0 flex-col gap-1 font-mono text-code" data-replace-words>
       <span class="truncate rounded-xs bg-diff-del px-1.5 line-through">
         {s.ran?.options.pattern ?? s.query}
@@ -116,8 +115,10 @@
         {/if}
       </div>
     {/each}
+    {#if count > SHOWN}
+      <div class="px-[13px] py-2 text-muted">{t('find.confirm.more', { n: count - SHOWN })}</div>
+    {/if}
   </CardList>
-  {#if count > SHOWN}<p class="text-muted">{t('find.confirm.more', { n: count - SHOWN })}</p>{/if}
   {#if plan && plan.leftOut > 0}
     <p class="text-muted">
       {plan.leftOut === 1 ? t('find.confirm.leftOutOne') : t('find.confirm.leftOut', { n: plan.leftOut })}
@@ -128,6 +129,7 @@
     <Button variant="ghost" onclick={oncancel} data-safe>{t('ui.cancel')}</Button>
     <Button
       variant="primary"
+      hint="Enter"
       onclick={() => {
         if (plan) onconfirm(plan);
       }}

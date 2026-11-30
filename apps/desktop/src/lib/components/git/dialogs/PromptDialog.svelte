@@ -34,12 +34,13 @@
   <Dialog
     {open}
     title={t('git.prompt.host', { host })}
+    description={t('git.prompt.hostText', { host })}
+    size="sm"
     kind="alert"
     initialFocus="safe"
     settleMs={SETTLE}
     onclose={() => send(null)}
   >
-    <p class="text-muted">{t('git.prompt.hostText', { host })}</p>
     <MonoText text={visibleText(kind.key)} />
     {#snippet actions(gate)}
       <Button variant="ghost" data-safe onclick={() => send(null)}>{t('ui.cancel')}</Button>
@@ -61,7 +62,6 @@
     title={key
       ? t(pin ? 'git.prompt.pinOf' : 'git.prompt.passphraseOf', { key })
       : t(pin ? 'git.prompt.pin' : 'git.prompt.passphrase')}
-    size="sm"
     onclose={() => send(null)}
   >
     <form id={form} onsubmit={submit}>
@@ -81,7 +81,7 @@
     </form>
     {#snippet actions()}
       <Button variant="ghost" data-safe onclick={() => send(null)}>{t('ui.cancel')}</Button>
-      <Button type="submit" {form} variant="primary">{t('git.prompt.continue')}</Button>
+      <Button type="submit" {form} variant="primary" hint="Enter">{t('git.prompt.continue')}</Button>
     {/snippet}
   </Dialog>
 {/if}

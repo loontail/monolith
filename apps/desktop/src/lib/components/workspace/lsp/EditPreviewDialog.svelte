@@ -39,11 +39,12 @@
 <Dialog
   open={pending !== null}
   title={plan ? t('intel.preview.title', { label: plan.label }) : ''}
+  description={plan ? summary(plan.count, plan.files.length) : undefined}
+  size="xl"
   onclose={() => lspUi.answer(false)}
   data-lsp-preview
 >
   {#if plan}
-    <p class="text-muted" data-lsp-summary>{summary(plan.count, plan.files.length)}</p>
     <div class="flex max-h-[50vh] min-h-0 flex-col gap-3 overflow-y-auto" data-lsp-preview-files>
       {#each plan.files as file (file.uri)}
         <section class="flex min-w-0 flex-col gap-1.5">

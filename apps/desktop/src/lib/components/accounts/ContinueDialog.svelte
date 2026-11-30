@@ -278,6 +278,7 @@
       <Button
         bind:ref={yesButton}
         variant="primary"
+        hint={amber ? undefined : 'Enter'}
         busy={working}
         disabled={!ready || !preview?.allowed}
         onclick={() => void continuing.confirm()}

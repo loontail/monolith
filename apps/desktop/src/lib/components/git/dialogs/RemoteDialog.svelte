@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The address of a remote that is there. A new one is Add a remote's (add-remote/).
+  // The address of a remote that is there. A new one is Add a remote's (add-remote/). Save waits for
+  // another address than the one it has; what is wrong with one is said under the field.
   import { Button, Dialog } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { addressProblem } from '$lib/git/names';
@@ -25,6 +26,13 @@
   let valid = $derived(
     address.trim() !== '' && addressProblem(address) === null && address.trim() !== remote.address,
   );
+  let waits = $derived(
+    address.trim() === ''
+      ? t('git.dialog.typeAddress')
+      : address.trim() === remote.address
+        ? t('git.dialog.changeAddress')
+        : undefined,
+  );
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -34,12 +42,14 @@
   }
 </script>
 
-<Dialog {open} title={t('git.dialog.editAddress', { name: visibleText(remote.name) })} size="sm" {onclose}>
+<Dialog {open} title={t('git.dialog.editAddress', { name: visibleText(remote.name) })} {onclose}>
   <form id={form} class="grid gap-4" onsubmit={submit}>
     <AddressField value={address} onchange={(text) => (address = text)} />
   </form>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={onclose}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" disabled={!valid}>{t('git.dialog.save')}</Button>
+    <Button type="submit" {form} variant="primary" hint="Enter" disabled={!valid} why={waits}>
+      {t('git.dialog.save')}
+    </Button>
   {/snippet}
 </Dialog>

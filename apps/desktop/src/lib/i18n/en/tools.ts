@@ -54,6 +54,7 @@ export const tools = area(['tools.'], {
   'tools.options.none': 'This plugin has no options',
   'tools.options.keep': 'Empty keeps the saved value',
   'tools.options.save': 'Save',
+  'tools.options.waits': 'Change an option',
   'tools.options.saved': 'Saved. Chats use it from their next start.',
 
   'tools.update.title': 'Update {name}?',
@@ -70,6 +71,9 @@ export const tools = area(['tools.'], {
 
   // Add.
   'tools.add.title': 'Add',
+  'tools.add.typeName': 'Type a name',
+  'tools.add.typeQuery': 'Type what to look for',
+  'tools.add.typeCommand': 'Type a command',
   'tools.edit.title': 'Edit {name}',
   'tools.kind.server': 'MCP server',
   'tools.kind.skill': 'Skill',

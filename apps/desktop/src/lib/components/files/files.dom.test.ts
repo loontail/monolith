@@ -415,7 +415,9 @@ describe('the tree’s questions', () => {
     return tree;
   }
 
-  const question = () => document.querySelector('[role="alertdialog"] p')?.textContent ?? null;
+  /** What the question says under its title. */
+  const question = () =>
+    document.querySelector('[role="alertdialog"] [data-dialog-description]')?.textContent ?? null;
 
   it('names in Delete what the row shows, its hidden characters as tokens', async () => {
     tree();
@@ -550,8 +552,9 @@ describe('the tree’s drag', () => {
   const dialog = () => document.querySelector<HTMLElement>('[data-move-dialog]');
   const clash = () => document.querySelector<HTMLElement>('[data-clash-dialog]');
   const answer = async (label: string) => {
+    // Its name: its words without the keys it shows.
     const button = all('[data-move-dialog] button, [data-clash-dialog] button').find(
-      (b) => b.textContent?.trim() === label,
+      (b) => b.textContent?.trim().replace(/\s*Enter$/u, '') === label,
     );
     if (!button) throw new Error(`no ${label}`);
     await trusted(button);
@@ -610,7 +613,9 @@ describe('the tree’s drag', () => {
     expect(all('[data-drop-top]')).toHaveLength(1);
     pointer(document, 'pointerup', 30);
     await settle();
-    expect(dialog()?.querySelector('p')?.textContent).toBe('n.md moves into the top folder.');
+    expect(dialog()?.querySelector('[data-dialog-description]')?.textContent).toBe(
+      'n.md moves into the top folder.',
+    );
     await answer('Move');
     expect(renamed).toEqual([['docs/n.md', 'n.md']]);
     expect(layout.tabs.find((t) => t.kind === 'file')?.target?.path).toBe('n.md');
@@ -639,7 +644,8 @@ describe('the tree’s drag', () => {
     expect(dialog()).toBeNull();
     expect(clash()?.textContent).toContain('Replace 1 file?');
     expect(all('[data-clash-names] li').map((li) => li.textContent?.trim())).toEqual(['A.rs']);
-    expect(document.activeElement?.textContent?.trim()).toBe('Replace');
+    // Replace is the answer Enter gives: it has the focus, and says so.
+    expect(document.activeElement?.textContent?.replace(/\s+/gu, ' ').trim()).toBe('Replace Enter');
     await answer('Replace');
     expect(trashed).toEqual([['docs/A.rs']]);
     expect(renamed).toEqual([

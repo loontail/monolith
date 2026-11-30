@@ -42,14 +42,14 @@ const PAGE = {
   },
 };
 const DIALOG = {
-  // The picture's 364 less its two rows of tiles of the hosts that went (three integrations stand
-  // in one row), plus the row "Sign in with" (spec 2.2): every computer has more than one way to
-  // sign in to gitlab.com, the picture draws the address alone.
+  // The form of the one dialog style (review 4, 6 A): the tiles of the three integrations in one row,
+  // the address and "Sign in with" with their labels over them (every computer has more than one way
+  // to sign in to gitlab.com).
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
-    w: 520,
-    h: 364 - 2 * 56 + 49,
-    radius: 14,
+    w: 480,
+    h: 319.5,
+    radius: 12,
   },
   "a tile": {
     at: '[data-measure="host-tiles"] [role="radio"]',
@@ -200,7 +200,6 @@ const edit = async (p, row) => {
   await p.locator('[role="dialog"]').last().waitFor();
   await pause(p, 400);
 };
-/** Throws unless `check` in the page says true. */
 /** New chat's project menu, then its New worktree: Git's dialog over New chat. */
 const newWorktree = async (p) => {
   await pause(p, 400);
@@ -211,6 +210,7 @@ const newWorktree = async (p) => {
   await pause(p, 500);
 };
 
+/** Throws unless `check` in the page says true. */
 const expectThat = async (p, what, check, arg) => {
   const said = await p.evaluate(check, arg);
   if (said !== true) throw new Error(`${what}: ${said}`);
@@ -1030,10 +1030,9 @@ export const scenes = {
   }),
 
   // ---- A new worktree runs the project's command with its first chat (6.16) ----
-  // New chat's project menu, New worktree: the dialog says what its first chat runs.
+  // New chat's project menu, New worktree: the dialog over New chat.
   "worktree-new-runs": mock("worktree,demo,worktree-setup-run", async (p) => {
     await newWorktree(p);
-    await p.locator("[data-worktree-runs]").waitFor();
     await pause(p, 300);
   }),
   // Create picks it for the draft; the first chat in it runs the command in a tab of its own.

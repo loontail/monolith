@@ -297,6 +297,7 @@
       if (id)
         git.newWorktree({
           projectId: id,
+          forChat: true,
           oncreated: (made) => made.worktreeId && home.pickWorktree(id, made.worktreeId),
         });
     }}

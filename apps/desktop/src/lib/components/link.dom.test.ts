@@ -13,7 +13,8 @@ let shows: boolean;
 let answer: (() => void) | null;
 let before: LinkPane | null;
 
-const buttons = () => all('[data-link-dialog] button').map((b) => b.textContent?.trim());
+const buttons = () =>
+  all('[data-link-dialog] button:not([data-dialog-close])').map((b) => b.textContent?.trim());
 const title = () => $('[data-link-dialog] [role="heading"]').textContent?.trim();
 
 beforeEach(() => {
@@ -50,7 +51,7 @@ describe('the link dialog', () => {
     answer?.();
     await settle();
     expect(($('[data-link-pane]') as HTMLButtonElement).disabled).toBe(false);
-    expect(focused()).toBe('Open here');
+    expect(focused()).toBe('Open here Enter');
     expect([opened, system.mock.calls.length]).toEqual([[], 0]);
     await click('[data-link-pane]');
     expect(opened).toEqual(['https://tracker.example.org/issues/214']);
@@ -63,7 +64,7 @@ describe('the link dialog', () => {
     await settle();
     answer?.();
     await settle();
-    expect(buttons()).toEqual(['Cancel', 'System browser']);
+    expect(buttons()).toEqual(['Cancel', 'System browser Enter']);
     expect($('[data-link-system]').className).toContain('bg-primary');
     expect($('[data-link-dialog]').dataset.linkDialog).toBe('system');
   });
@@ -72,8 +73,8 @@ describe('the link dialog', () => {
     links.request('https://example.org/', { pane: false });
     await settle();
     expect(answer).toBeNull();
-    expect(buttons()).toEqual(['Cancel', 'System browser']);
-    expect(focused()).toBe('System browser');
+    expect(buttons()).toEqual(['Cancel', 'System browser Enter']);
+    expect(focused()).toBe('System browser Enter');
   });
 
   it('marks an address that is not encrypted', async () => {
@@ -96,7 +97,9 @@ describe('the link dialog', () => {
     links.request('javascript:alert(1)');
     await settle();
     expect(title()).toBe('This link does not open');
-    expect($('[data-link-dialog] p').textContent?.trim()).toBe('Only http and https addresses open.');
+    expect($('[data-link-dialog] [data-dialog-description]').textContent?.trim()).toBe(
+      'Only http and https addresses open.',
+    );
     expect(buttons()).toEqual(['Close']);
     await click('[data-link-close]');
     expect([links.problem, all('[data-link-dialog]').length]).toEqual([null, 0]);
@@ -113,6 +116,6 @@ describe('the link dialog', () => {
     expect($('[data-link-dialog] [role="alert"]').textContent?.trim()).toBe(
       'The system browser could not be started: no browser',
     );
-    expect(buttons()).toEqual(['Cancel', 'System browser']);
+    expect(buttons()).toEqual(['Cancel', 'System browser Enter']);
   });
 });

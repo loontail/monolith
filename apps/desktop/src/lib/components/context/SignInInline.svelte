@@ -117,7 +117,7 @@
   {#snippet actions()}
     <Button
       variant="ghost"
-      size="sm"
+      data-safe
       bind:ref={close}
       onclick={() => sessions.extensions.closeConsole(session)}
       data-sign-in-close

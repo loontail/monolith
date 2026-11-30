@@ -40,7 +40,7 @@
 <Dialog
   open={ask !== null}
   title={t('files.password.title', { name: visibleText(ask?.name ?? '') })}
-  size="sm"
+  description={t('files.password.kept')}
   busy={ask?.busy ?? false}
   onclose={cancel}
   data-archive-password
@@ -62,10 +62,16 @@
       {/snippet}
     </Field>
   </form>
-  <p class="text-label text-muted">{t('files.password.kept')}</p>
   {#snippet actions()}
     <Button variant="ghost" data-safe disabled={ask?.busy} onclick={cancel}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" busy={ask?.busy} disabled={!secret}>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      busy={ask?.busy}
+      why={secret ? undefined : t('files.password.waits')}
+      hint="Enter"
+    >
       {t('files.password.open')}
     </Button>
   {/snippet}

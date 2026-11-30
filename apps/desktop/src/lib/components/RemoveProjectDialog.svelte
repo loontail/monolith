@@ -10,7 +10,6 @@
   import { app, projects, sessions } from '$lib/stores';
 
   const t = i18n.t;
-  const id = $props.id();
 
   let project = $derived(projects.removing ? app.project(projects.removing) : undefined);
   let chats = $derived(app.sessions.filter((c) => c.session.projectId === project?.id));
@@ -24,6 +23,23 @@
   /** What the core counts. */
   let held = $state(0);
   let running = $derived(Math.max(working, held));
+  /** Under the title: what runs, else that the folder stays and what goes with the project. */
+  let said = $derived(
+    running > 0
+      ? running === 1
+        ? t('settings.projects.remove.runningOne')
+        : t('settings.projects.remove.running', { count: running })
+      : [
+          t('settings.projects.remove.stays'),
+          ...(chats.length === 0
+            ? []
+            : [
+                chats.length === 1
+                  ? t('settings.projects.remove.chatsOne')
+                  : t('settings.projects.remove.chats', { count: chats.length }),
+              ]),
+        ].join(' '),
+  );
   let busy = $state(false);
   let failed = $state<string | null>(null);
 
@@ -64,30 +80,13 @@
 <Dialog
   open={project !== undefined}
   title={t('settings.projects.remove.title', { name: project?.name ?? '' })}
+  description={said}
+  size="sm"
   initialFocus="safe"
   {busy}
   onclose={close}
-  aria-describedby="{id}-text"
   data-remove-project
 >
-  <div id="{id}-text" class="grid gap-1 text-muted">
-    {#if running > 0}
-      <p>
-        {running === 1
-          ? t('settings.projects.remove.runningOne')
-          : t('settings.projects.remove.running', { count: running })}
-      </p>
-    {:else}
-      <p>{t('settings.projects.remove.stays')}</p>
-      {#if chats.length > 0}
-        <p>
-          {chats.length === 1
-            ? t('settings.projects.remove.chatsOne')
-            : t('settings.projects.remove.chats', { count: chats.length })}
-        </p>
-      {/if}
-    {/if}
-  </div>
   {#if failed !== null && running === 0}
     <p class="text-error wrap-anywhere select-text" role="alert">
       {t('settings.projects.notRemoved', { reason: failed })}
@@ -98,7 +97,7 @@
       <Button variant="ghost" data-safe onclick={close}>{t('ui.close')}</Button>
     {:else}
       <Button variant="ghost" data-safe disabled={busy} onclick={close}>{t('ui.cancel')}</Button>
-      <Button variant="danger" {busy} onclick={() => void remove()}>
+      <Button variant="softDanger" {busy} onclick={() => void remove()}>
         {failed === null ? t('settings.projects.remove') : t('ui.tryAgain')}
       </Button>
     {/if}

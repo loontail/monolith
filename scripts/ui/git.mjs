@@ -1261,12 +1261,26 @@ export const scenes = {
     const name = await page.locator('input[data-remote-name]').inputValue();
     same('the name of the fork’s parent', name, 'upstream');
   }),
-  // New repository on GitHub sreed for loontail-labs, which the host refuses.
+  // The integrations and their owners beside the search, in one menu.
+  'git-dialog-add-remote-sources': tab('', async (page) => {
+    await addRemote(page);
+    await page.locator('[data-remote-sources]').click();
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 300);
+  }),
+  // The foot's line opened: the kind of address, the address, and the fetch after adding.
+  'git-dialog-add-remote-options': tab('', async (page) => {
+    await addRemote(page);
+    await page.locator('[data-remote-options]').click();
+    await page.locator('[data-remote-address]').waitFor();
+    await pause(page, 300);
+  }),
+  // New repository for loontail-labs, the owner the list shows, which the host refuses.
   'git-dialog-add-remote-create': tab('git-error:cannotCreate', async (page) => {
     await addRemote(page);
-    await page.locator('[data-remote-source="h-personal-github"]').click();
-    await page.locator('[data-remote-owner="loontail-labs"]').click();
-    await page.locator('[data-remote-new]').click();
+    await page.locator('[data-remote-sources]').click();
+    await page.getByRole('menuitemradio').filter({ hasText: 'loontail-labs' }).click();
+    await page.getByRole('tab', { name: 'New repository' }).click();
     await page.locator('[data-remote-form]').waitFor();
     await page.locator('[data-remote-submit]').click();
     await page.locator('[data-remote-form] [role="alert"]').waitFor({ timeout: 5000 });
@@ -1274,13 +1288,14 @@ export const scenes = {
   }),
   'git-dialog-add-remote-expired': tab('', async (page) => {
     await addRemote(page);
-    await page.locator('[data-remote-source="h-loontail-gitlab"]').click();
+    await page.locator('[data-remote-sources]').click();
+    await page.getByRole('menuitemradio').filter({ hasText: 'The sign-in has expired' }).click();
     await page.locator('[data-remote-state="signedOut"]').waitFor();
     await pause(page, 300);
   }),
   'git-dialog-add-remote-address': tab('', async (page) => {
     await addRemote(page);
-    await page.locator('[data-remote-source="address"]').click();
+    await page.getByRole('tab', { name: 'By address' }).click();
     await page.locator('[data-remote-address-pane] [data-git-address]').fill('git@git.example.org:infra/atlas.git');
     await page.locator('[data-remote-check]').click();
     await page.locator('[data-remote-access="failed"]').waitFor({ timeout: 5000 });
@@ -1297,6 +1312,7 @@ export const scenes = {
   'git-dialog-publish': tab('git-local', async (page) => {
     await tool(page, 'publish').click();
     await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
+    await page.locator('[data-remote-options]').click();
     await pause(page, 400);
     same('the push is ticked', await page.locator('[data-remote-push] [aria-checked="true"], [data-remote-push][aria-checked="true"]').count(), 1);
     same('it publishes', (await page.locator('[data-remote-submit]').textContent())?.trim(), 'Publish');
@@ -1563,8 +1579,9 @@ export const scenes = {
   'git-dialog-publish-hosts': tab('git-local', async (page) => {
     await tool(page, 'publish').click();
     await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
-    // Another integration on the left: the form is of that one.
-    await page.locator('[data-remote-source="h-personal-gitlab"]').click();
+    // Another integration that makes repositories: the form is of that one.
+    await page.locator('[data-remote-on]').click();
+    await page.getByRole('menuitemradio').filter({ hasText: 'GitLab' }).first().click();
     await page.locator('[data-remote-new-name]').waitFor({ timeout: 5000 });
     await pause(page, 400);
   }),
@@ -1574,13 +1591,18 @@ export const scenes = {
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 400);
   }),
-  // No integration makes a repository: an address, pushed to, and Connect an integration.
+  // No integration makes a repository: an address, pushed to; New repository says why.
   'git-dialog-publish-none': tab('git-local,git-remotes:none', async (page) => {
     await tool(page, 'publish').click();
     await page.locator('[data-remote-pane="address"]').waitFor({ timeout: 5000 });
+    await page.locator('[data-remote-options]').click();
     await pause(page, 400);
     same('the push is offered', await page.locator('[data-remote-push]').count(), 1);
-    same('Connect an integration', await page.locator('[data-remote-connect]').count(), 1);
+    same(
+      'New repository says why',
+      await page.getByRole('tab', { name: 'New repository' }).getAttribute('aria-description'),
+      'No integration of the profile can create repositories',
+    );
   }),
   'git-dialog-publish-failed': tab('git-local,git-remotes:failed', async (page) => {
     await tool(page, 'publish').click();
@@ -1599,6 +1621,22 @@ export const scenes = {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await pause(page, 600);
+  }),
+  // Without a name Create says what it waits for, at the foot's left.
+  'git-dialog-worktree-empty': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'New worktree');
+    await page.locator('[data-worktree-branch]').fill('');
+    await page.locator('[data-dialog-why]').waitFor();
+    await pause(page, 400);
+  }),
+  // An existing branch, and the new chat in it ticked (Git offers it; New chat starts in it anyway).
+  'git-dialog-worktree-existing': tab('', async (page) => {
+    await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
+    await choose(page, 'New worktree');
+    await page.getByRole('radio', { name: 'Existing branch' }).click();
+    await page.locator('[data-worktree-chat]').click();
+    await pause(page, 400);
   }),
   // New chat on a Monolith worktree's row: New chat with that worktree picked in its project chip.
   'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {

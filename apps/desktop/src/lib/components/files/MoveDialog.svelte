@@ -58,17 +58,17 @@
   <Dialog
     open={plan !== null}
     title={t('files.moveTitle')}
+    description={moves}
     kind="alert"
     size="sm"
     initialFocus="primary"
     onclose={oncancel}
     data-move-dialog
   >
-    <p class="text-muted">{moves}</p>
     {#if kept}<p class="text-muted" data-clash-kept>{kept}</p>{/if}
     {#snippet actions()}
       <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
-      <Button variant="primary" disabled={(plan?.steps.length ?? 0) === 0} onclick={onmove}>
+      <Button variant="primary" hint="Enter" disabled={(plan?.steps.length ?? 0) === 0} onclick={onmove}>
         {t('files.moveConfirm')}
       </Button>
     {/snippet}

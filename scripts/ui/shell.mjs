@@ -176,16 +176,23 @@ const expectFocusInCard = async (page, what) => {
 /** The chat of the first tab. */
 const shownChat = (page) =>
   page.locator('[data-center-view="chat"]:not([inert]) section[aria-label]').getAttribute('aria-label');
-/** New folder… from the project switcher, named beacon: where it goes. */
-const newFolder = async (page) => {
+/** New folder… from the project switcher: Create waits for a name, then beacon: where it goes. */
+const newFolder = async (page, shot) => {
   await pause(page, 900);
   await page.locator('[data-side-bar] [data-side-row="project"]').click();
   await pause(page, 400);
   await page.locator('[data-pick-add][data-value="new-folder"]').click();
   await pause(page, 500);
+  // Without a name Create waits, and says for what at the foot's left.
+  same('what Create waits for', await page.locator('[data-dialog-why]').innerText(), 'Type a name');
+  if (shot) await shot('side-new-folder-empty');
   await page.locator('[data-new-folder-name]').fill('beacon');
   await pause(page, 200);
-  same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
+  same(
+    'where it goes',
+    await page.locator('[data-new-folder-place] [data-folder-hint]').innerText(),
+    'Makes C:\\src\\beacon',
+  );
 };
 
 export const scenes = {
@@ -265,7 +272,7 @@ export const scenes = {
   }),
   // New folder…: beside the project shown, a name (side-new-folder); Create makes it, shows it and
   // its card (side-new-folder-made).
-  'side-new-folder': checked('side-new-folder', 'ref,open:done', (page) => newFolder(page)),
+  'side-new-folder': checked('side-new-folder', 'ref,open:done', (page, { shot }) => newFolder(page, shot)),
   'side-new-folder-made': checked('side-new-folder-made', 'ref,open:done', async (page) => {
     await newFolder(page);
     await page.locator('[data-new-folder-name]').press('Enter');

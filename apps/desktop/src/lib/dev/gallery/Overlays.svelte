@@ -573,20 +573,18 @@
       <SettingRow label="Value {i}"><Input class="w-[200px]" aria-label="Value {i}" /></SettingRow>
     {/each}
   </CardList>
-  {#snippet aside()}<Button variant="ghost" onclick={() => closed('button')}>Cancel</Button>{/snippet}
   {#snippet actions()}
+    <Button variant="ghost" onclick={() => closed('button')}>Cancel</Button>
     <Button>Save as…</Button>
     <Button variant="primary">Save</Button>
   {/snippet}
 </Dialog>
 <Dialog open={dialog === 'words'} title="Delete {LONG}?" kind="alert" size="sm" onclose={closed} data-narrow>
   <p class="text-muted">It is only on this computer: {LONG}</p>
-  {#snippet aside()}
-    <Button variant="ghost" onclick={() => closed('button')}>Cancel and keep the old one</Button>
-  {/snippet}
   {#snippet actions()}
+    <Button variant="ghost" onclick={() => closed('button')}>Cancel and keep the old one</Button>
     <Button onclick={() => closed('button')}>Open in the system browser instead</Button>
-    <Button variant="danger" onclick={() => closed('button')}>Delete it on this computer</Button>
+    <Button variant="softDanger" onclick={() => closed('button')}>Delete it on this computer</Button>
   {/snippet}
 </Dialog>
 <Dialog open={dialog === 'search'} title="Search" placement="top" size="xl" onclose={closed}>

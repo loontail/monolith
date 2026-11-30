@@ -21,8 +21,9 @@ const PAGE = {
   'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
-  'link-dialog': { w: 440, radius: 14, pad: '22px' },
-  'link-name': { w: 200, h: 32 },
+  'link-dialog': { w: 480, radius: 12, pad: '18px 20px 20px' },
+  // The name over its field, the field as wide as the dialog's content.
+  'link-name': { w: 440, h: 32 },
 };
 // A pill.
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
@@ -37,7 +38,7 @@ const MENU = {
   // avatar, on one line.
   'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 326, h: 34, radius: 6 },
 };
-const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
+const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 12 } };
 
 // ---- Getting there ----
 
@@ -107,9 +108,9 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 520, radius: 14, pad: '22px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 12, pad: '18px 20px 20px' },
   // Two cards beside each other, the one it continues in drawn stronger.
-  'where it continues': { at: '[data-continue-side="to"]', w: 216, radius: 8, pad: '12px 12px 14px' },
+  'where it continues': { at: '[data-continue-side="to"]', w: 238, radius: 8, pad: '12px 12px 14px' },
   // The arrow between them, in its round frame.
   'the arrow': { at: '[data-continue-arrow]', w: 28, h: 28, radius: 14 },
 };
@@ -648,7 +649,7 @@ export const scenes = {
   // ---- Linking ----
   ...accounts('link-starting', ',link-wait', (page) => signIn(page, 150)),
   ...accounts('link-browser', ',link-wait', (page) => signIn(page, 700)),
-  // After 20 s other ways are offered; the question is read whole in the 440 dialog.
+  // After 20 s other ways are offered; the question is read whole in the 480 dialog.
   ...accounts('link-slow', ',link-wait', async (page) => {
     await signIn(page, 0);
     await page.locator('[data-link-slow]').waitFor({ timeout: 25_000 });
@@ -668,8 +669,14 @@ export const scenes = {
   // An icon and a colour chosen before the sign-in.
   ...accounts('link-look', '', async (page) => {
     await openLink(page);
-    await page.locator('[data-link-look] [data-glyph-tile="briefcase"]').click();
-    await page.locator('[data-link-look]').getByRole('radio', { name: 'Indigo' }).click();
+    // The icon editor opens at the pencil on the mark.
+    const editor = page.locator('[data-icon-editor="account"]');
+    await page.locator('[data-link-look] [data-mark-pen]').click();
+    await editor.locator('[data-sign-tabs] [role="radio"]', { hasText: 'Glyphs' }).click();
+    await editor.locator('[data-tile="briefcase"]').click();
+    await editor.locator('[data-step="color"]').click();
+    await editor.locator('[data-color]', { hasText: 'Indigo' }).click();
+    await editor.locator('[data-editor-done]').click();
     await pause(page, 300);
   }),
   ...accounts('link-empty', '', async (page) => {
@@ -686,13 +693,13 @@ export const scenes = {
     const before = await dialog.boundingBox();
     await page.keyboard.press('Control+A');
     await page.keyboard.type('Claude Work');
-    await page.locator('[data-link-error]').waitFor();
+    await page.locator('[data-link-account] [role="alert"]').waitFor();
     await pause(page, 200);
     const after = await dialog.boundingBox();
     if (Math.abs((after?.y ?? 0) - (before?.y ?? 0)) > 0.5) throw new Error(`the dialog moved ${before?.y} → ${after?.y}`);
     await expectThat(page, 'the error stands under the field', () => {
       const field = document.querySelector('[data-measure="link-name"]')?.getBoundingClientRect();
-      const error = document.querySelector('[data-link-error]')?.getBoundingClientRect();
+      const error = document.querySelector('[data-link-account] [role="alert"]')?.getBoundingClientRect();
       if (!field || !error) return 'one is missing';
       if (Math.abs(error.left - field.left) > 0.5 || error.top < field.bottom) return `it is at ${error.left}, ${error.top}`;
       return error.height < 20 || `it takes ${error.height} px`;

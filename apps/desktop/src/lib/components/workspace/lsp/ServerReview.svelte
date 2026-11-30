@@ -39,13 +39,14 @@
 <Dialog
   open={preview !== null}
   title={preview ? t('intel.confirm.title', { name: preview.launch.name }) : ''}
+  description={t('intel.confirm.local')}
+  size="sm"
   settleMs={READ_MS}
   initialFocus="safe"
   onclose={close}
   data-lsp-review
 >
   {#if preview}
-    <p>{t('intel.confirm.local')}</p>
     <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label">
       <dt class="text-muted">{t('intel.confirm.program')}</dt>
       <dd class="font-mono wrap-anywhere select-text" data-lsp-program>{command}</dd>

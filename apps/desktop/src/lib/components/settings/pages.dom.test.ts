@@ -25,8 +25,9 @@ const gone = async (selector: string) => {
 const row = (id: string) => $(`[data-setting-row="${id}"]`);
 const button = (inside: string | HTMLElement, name: string) => {
   const root = typeof inside === 'string' ? $(inside) : inside;
+  // Its words without the keys it shows, or its name.
   const found = [...root.querySelectorAll<HTMLElement>('button')].find(
-    (b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name,
+    (b) => b.textContent?.trim().replace(/\s*Enter$/u, '') === name || b.getAttribute('aria-label') === name,
   );
   if (!found) throw new Error(`no button ${name}`);
   return found;
@@ -126,7 +127,7 @@ describe('Projects', () => {
 
   it('asks the core what runs: a background task, or a refusal for one, leaves only Close', async () => {
     const buttons = (dialog: HTMLElement) =>
-      [...dialog.querySelectorAll('button')].map((b) => b.textContent?.trim());
+      [...dialog.querySelectorAll('button:not([data-dialog-close])')].map((b) => b.textContent?.trim());
     // A chat whose turn is over holds a background shell: the side bar shows it idle, the core does not.
     core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 1 });
     await openProjects('web-admin');
@@ -184,7 +185,9 @@ describe('Projects', () => {
     await projectMenu('Remove');
     const asks = await there('[data-remove-project]');
     expect(asks.textContent).toContain('A chat is running');
-    expect([...asks.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Close']);
+    expect(
+      [...asks.querySelectorAll('button:not([data-dialog-close])')].map((b) => b.textContent?.trim()),
+    ).toEqual(['Close']);
     await click(button(asks, 'Close'));
     await gone('[data-remove-project]');
     await openProjects('web-admin');

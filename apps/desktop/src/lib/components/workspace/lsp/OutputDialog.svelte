@@ -14,11 +14,12 @@
 <Dialog
   open={output !== null}
   title={output ? t('intel.output.title', { name: output.name }) : ''}
+  description={t('intel.output.note')}
+  size="xl"
   onclose={() => (lspUi.output = null)}
   data-lsp-output
 >
   {#if output}
-    <p class="text-muted">{t('intel.output.note')}</p>
     {#if output.text}
       <div class="max-h-[40vh] min-h-0 overflow-y-auto">
         <CodeBlock code={output.text} data-lsp-stderr />
