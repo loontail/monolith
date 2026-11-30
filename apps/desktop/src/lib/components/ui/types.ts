@@ -1140,6 +1140,8 @@ export interface KeyValueRowProps extends Plain {
 
 export interface BarRowProps extends Plain {
   name: string;
+  /** Where it comes from, muted after its name ("project", "plugin issue-kit"). */
+  source?: string | null;
   /** Null: no bar. */
   percent: number | null;
   value: string;

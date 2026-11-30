@@ -55,6 +55,7 @@
       {@const line = lines.get(item.key)}
       <BarRow
         name={item.name}
+        source={item.source}
         percent={line?.percent ?? 1}
         value={line?.value ?? ''}
         tone="muted"

@@ -12,6 +12,7 @@
 
   let {
     name,
+    source = null,
     percent,
     value,
     tone,
@@ -24,7 +25,9 @@
 </script>
 
 {#snippet content()}
-  <span class="min-w-0 flex-1 truncate" use:fullText>{name}</span>
+  <span class="min-w-0 flex-1 truncate" use:fullText>
+    {name}{#if source}<span class="ml-[7px] text-label text-muted">{source}</span>{/if}
+  </span>
   {#if percent !== null}<ProgressBar value={percent} {tone} width={110} label={name} />{/if}
   <span class="min-w-11 shrink-0 text-right whitespace-nowrap tabular-nums">{value}</span>
 {/snippet}

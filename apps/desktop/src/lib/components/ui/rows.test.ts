@@ -145,7 +145,7 @@ describe('a row', () => {
       show(KidRow, { title: hostile, value: hostile }),
       show(SettingRow, { label: hostile, detail: hostile, value: hostile }),
       show(KeyValueRow, { name: hostile, value: hostile }),
-      show(BarRow, { name: hostile, percent: 3, value: hostile }),
+      show(BarRow, { name: hostile, source: hostile, percent: 3, value: hostile }),
       show(FileRow, { status: 'R', from: hostile, name: hostile, path: hostile, onclick: nothing }),
       show(LogRow, { time: hostile, kind: hostile, text: hostile }),
       show(NavRow, { label: hostile, onclick: nothing }),
