@@ -127,9 +127,12 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     assert_eq!(p["skills"]["included"], 2);
     assert_eq!(p["skills"]["items"][1]["pluginName"], "issue-kit");
     assert_eq!(p["agents"][0]["agentType"], "reviewer");
-    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown"] {
+    for dropped in ["gridRows", "color", "apiUsage"] {
         assert!(!p.to_string().contains(dropped), "{dropped}");
     }
+    // The kinds of the conversation's tokens stay (the Messages page of the panel).
+    assert_eq!(p["messageBreakdown"]["toolCallsByType"], json!([]));
+    assert!(p["messageBreakdown"]["userMessageTokens"].as_u64().unwrap() > 0);
 
     // The view stays open and calls again before a turn ends: nothing more is written.
     for _ in 0..3 {

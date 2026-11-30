@@ -613,6 +613,130 @@
             "Project"
           ]
         },
+        "messageBreakdown": {
+          "count": 6,
+          "types": [
+            "object"
+          ]
+        },
+        "messageBreakdown.assistantMessageTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.attachmentTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.attachmentsByType": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "messageBreakdown.attachmentsByType[]": {
+          "count": 27,
+          "types": [
+            "object"
+          ]
+        },
+        "messageBreakdown.attachmentsByType[].name": {
+          "count": 27,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "agent_listing_delta",
+            "credential_org",
+            "date",
+            "deferred_tools_delta",
+            "deferred_tools_record",
+            "environment",
+            "instructions",
+            "mcp_instructions_delta",
+            "model",
+            "prompt_snapshot",
+            "queued_command",
+            "remote_session_change",
+            "session_context",
+            "skill_listing",
+            "total_tokens_reminder"
+          ]
+        },
+        "messageBreakdown.attachmentsByType[].tokens": {
+          "count": 27,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.redirectedContextTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.toolCallTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.toolCallsByType": {
+          "count": 6,
+          "types": [
+            "list"
+          ]
+        },
+        "messageBreakdown.toolCallsByType[]": {
+          "count": 3,
+          "types": [
+            "object"
+          ]
+        },
+        "messageBreakdown.toolCallsByType[].callTokens": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.toolCallsByType[].name": {
+          "count": 3,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "EnterWorktree",
+            "Read",
+            "ToolSearch"
+          ]
+        },
+        "messageBreakdown.toolCallsByType[].resultTokens": {
+          "count": 3,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.toolResultTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.unattributedTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
+        "messageBreakdown.userMessageTokens": {
+          "count": 6,
+          "types": [
+            "number"
+          ]
+        },
         "model": {
           "count": 6,
           "types": [

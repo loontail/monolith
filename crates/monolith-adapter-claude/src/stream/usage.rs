@@ -3,11 +3,11 @@
 //! `context_usage` of a `/context` answer), the `/usage` answer's `usage_report`, and the
 //! plan usage of `get_usage`.
 //!
-//! Each projection keeps the fields the Usage tab and the report tables show, cleaned and
-//! capped, and drops the rest unread: display fields (`color`, `gridRows`), the message
-//! breakdown, `apiUsage`, the usage-credits spend (`extra_usage`) and anything new. The
-//! two context shapes (camelCase from the control request, snake_case on the assistant
-//! message) map to one.
+//! Each projection keeps the fields the Context panel and the report tables show, cleaned and
+//! capped, and drops the rest unread: display fields (`color`, `gridRows`), `apiUsage`, the
+//! usage-credits spend (`extra_usage`) and anything new. The two context shapes (camelCase
+//! from the control request, snake_case on the assistant message) map to one; only the
+//! control request's carries the message breakdown.
 
 use serde_json::{Map, Value, json};
 
@@ -70,7 +70,7 @@ const CATEGORY_KINDS: &[&str] = &["used", "free", "buffer", "deferred"];
 /// memoryFiles[{path, type, tokens}], mcpTools[{name, serverName, tokens, loaded?}],
 /// mcpInstructions[{serverName, tokens}], agents[{agentType, source, pluginId?, path?, tokens}],
 /// skills{total?, included?, tokens?, items[{name, source, pluginName?, pluginId?, path?,
-/// tokens}]}}`.
+/// tokens}]}, messageBreakdown?}` ([`message_breakdown`]).
 pub fn context_usage(v: &Value) -> Value {
     let mut m = Map::new();
     put(&mut m, "model", json!(text(v, &["model"], MAX_NAME)));
@@ -169,6 +169,50 @@ pub fn context_usage(v: &Value) -> Value {
         .collect();
     s.insert("items".into(), Value::Array(items));
     m.insert("skills".into(), Value::Object(s));
+    if let Some(b) = pick(v, &["messageBreakdown", "message_breakdown"]).filter(|b| b.is_object()) {
+        m.insert("messageBreakdown".into(), message_breakdown(b));
+    }
+    Value::Object(m)
+}
+
+/// The kinds of the conversation's own tokens (`messageBreakdown` of `get_context_usage`), as
+/// the CLI estimates them apart from the total: `{toolCallTokens, toolResultTokens,
+/// attachmentTokens, assistantMessageTokens, userMessageTokens, redirectedContextTokens,
+/// unattributedTokens, toolCallsByType[{name, callTokens, resultTokens}],
+/// attachmentsByType[{name, tokens}]}`. The attachments' names are the CLI's own words
+/// (`skill_listing`, `prompt_snapshot`…).
+fn message_breakdown(b: &Value) -> Value {
+    let mut m = Map::new();
+    for (key, snake) in [
+        ("toolCallTokens", "tool_call_tokens"),
+        ("toolResultTokens", "tool_result_tokens"),
+        ("attachmentTokens", "attachment_tokens"),
+        ("assistantMessageTokens", "assistant_message_tokens"),
+        ("userMessageTokens", "user_message_tokens"),
+        ("redirectedContextTokens", "redirected_context_tokens"),
+        ("unattributedTokens", "unattributed_tokens"),
+    ] {
+        m.insert(key.into(), json!(count(b, &[key, snake]).unwrap_or(0)));
+    }
+    let tools: Vec<Value> = rows(b, &["toolCallsByType", "tool_calls_by_type"])
+        .map(|t| {
+            json!({
+                "name": text(t, &["name"], MAX_NAME).unwrap_or_default(),
+                "callTokens": count(t, &["callTokens", "call_tokens"]).unwrap_or(0),
+                "resultTokens": count(t, &["resultTokens", "result_tokens"]).unwrap_or(0),
+            })
+        })
+        .collect();
+    m.insert("toolCallsByType".into(), Value::Array(tools));
+    let attachments: Vec<Value> = rows(b, &["attachmentsByType", "attachments_by_type"])
+        .map(|a| {
+            json!({
+                "name": text(a, &["name"], MAX_NAME).unwrap_or_default(),
+                "tokens": count(a, &["tokens"]).unwrap_or(0),
+            })
+        })
+        .collect();
+    m.insert("attachmentsByType".into(), Value::Array(attachments));
     Value::Object(m)
 }
 
@@ -270,7 +314,9 @@ mod tests {
             "skills": { "totalSkills": 4, "includedSkills": 3, "tokens": 600,
                 "skillFrontmatter": [{ "name": "release", "source": "plugin", "pluginName": "ship", "pluginId": "ship@m", "path": "y", "tokens": 200 }] },
             "autoCompactThreshold": 167_000, "isAutoCompactEnabled": true,
-            "messageBreakdown": { "toolCallTokens": 1 },
+            "messageBreakdown": { "toolCallTokens": 49, "toolResultTokens": -2, "assistantMessageTokens": 354,
+                "toolCallsByType": [{ "name": "Read", "callTokens": 49, "resultTokens": 29, "color": "x" }, "odd"],
+                "attachmentsByType": [{ "name": "skill_listing\u{202e}", "tokens": 4743 }] },
             "apiUsage": { "input_tokens": 5, "output_tokens": 6, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0 },
             "env": { "SECRET": "value" }
         });
@@ -302,8 +348,19 @@ mod tests {
                 { "name": "release", "source": "plugin", "pluginName": "ship", "pluginId": "ship@m", "path": "y", "tokens": 200 }
             ] })
         );
+        // The kinds of the conversation's tokens: every count, 0 where it is missing or wrong;
+        // the rows cleaned, a row that is no object skipped.
+        assert_eq!(
+            p["messageBreakdown"],
+            json!({
+                "toolCallTokens": 49, "toolResultTokens": 0, "attachmentTokens": 0, "assistantMessageTokens": 354,
+                "userMessageTokens": 0, "redirectedContextTokens": 0, "unattributedTokens": 0,
+                "toolCallsByType": [{ "name": "Read", "callTokens": 49, "resultTokens": 29 }],
+                "attachmentsByType": [{ "name": "skill_listing", "tokens": 4743 }]
+            })
+        );
         let text = p.to_string();
-        for dropped in ["gridRows", "color", "messageBreakdown", "apiUsage", "SECRET"] {
+        for dropped in ["gridRows", "color", "apiUsage", "SECRET"] {
             assert!(!text.contains(dropped), "{dropped} in {text}");
         }
     }
@@ -327,6 +384,7 @@ mod tests {
         assert_eq!(p["agents"][0]["agentType"], "explorer");
         assert_eq!(p["skills"], json!({ "items": [{ "name": "notes", "source": "userSettings", "tokens": 9 }] }));
         assert!(p.get("autoCompactThreshold").is_none());
+        assert!(p.get("messageBreakdown").is_none(), "the answer's copy carries none");
         // Lists are capped.
         let many: Vec<Value> =
             (0..500).map(|i| json!({ "name": format!("t{i}"), "server_name": "s", "tokens": 1 })).collect();
