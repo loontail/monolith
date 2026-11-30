@@ -11,8 +11,13 @@
   // New folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, after a question), drag to move
   // (after a question, which also asks how to go on where a name is taken: Replace sends what is
   // there to the Recycle Bin, Keep both, Skip), the paths, Show in Explorer, Add to message (the open
-  // chat's draft; nothing is sent). Open tabs follow a rename or a move; clean tabs of deleted or
-  // replaced files close. There is no undo of a move: dragging it back is one.
+  // chat's draft; nothing is sent), Compress (a new archive beside them). Open tabs follow a rename or
+  // a move; clean tabs of deleted or replaced files close. There is no undo of a move: dragging it
+  // back is one.
+  //
+  // Archives: entries dragged from an archive's tree onto a folder here are extracted into it (its
+  // row spins meanwhile); rows dragged onto a writable archive's tree are added to it. A taken name
+  // is asked about next to the folder.
   import { tick, untrack } from 'svelte';
   import { visibleText } from '$lib/cards/visibleText';
   import { mention, mentionPath } from '$lib/chat/mentions';
@@ -32,8 +37,12 @@
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
   import { app, layout, notices, sessions } from '$lib/stores';
+  import type { CreateFormat } from '$lib/ipc/bindings';
   import { workspace } from '$lib/workspace';
   import { joinPath } from '$lib/workspace/agents';
+  import { archiveDrag, type DragSource } from '$lib/workspace/archiveDrag.svelte';
+  import { archiveOps } from '$lib/workspace/archiveOps.svelte';
+  import { archiveStem } from '$lib/workspace/archives';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { copyText } from '$lib/workspace/external';
   import { files } from '$lib/workspace/files';
@@ -62,6 +71,7 @@
   } from '$lib/workspace/tree';
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
   import type { TreeState } from '$lib/workspace/treeState.svelte';
+  import ArchiveQuestion from './ArchiveQuestion.svelte';
   import MoveDialog, { type MoveAnswer } from './MoveDialog.svelte';
   import NameBox from './NameBox.svelte';
   import TreeMenu, { type TreeMenuActions, type TreeMenuTarget } from './TreeMenu.svelte';
@@ -222,6 +232,44 @@
         await focusRow(path);
       });
     });
+  });
+
+  // ---- A drop place for archives ----
+
+  $effect(() => {
+    const key = root.path.toLowerCase();
+    archiveDrag.trees.set(key, root);
+    return () => {
+      if (archiveDrag.trees.get(key) === root) archiveDrag.trees.delete(key);
+    };
+  });
+
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  /** The folder an archive's entries would go into, while they are dragged over this tree. */
+  let dropFolder = $derived.by(() => {
+    const over = archiveDrag.current?.over;
+    return over?.kind === 'files' && same(over.base, root.path) ? over.folder : null;
+  });
+  /** The folder being written into. */
+  let writing = $derived(
+    archiveOps.busy && same(archiveOps.busy.base, root.path) ? archiveOps.busy.path : null,
+  );
+  /** The question of an archive operation, asked next to its folder here. */
+  let question = $derived(
+    archiveOps.question?.place.kind === 'files' && same(archiveOps.question.place.base, root.path)
+      ? archiveOps.question
+      : null,
+  );
+  /** Where the question stands: under its folder's row, inside the view. */
+  let questionTop = $derived.by(() => {
+    if (!question) return 0;
+    const at = question.folder ? rows.findIndex((r) => r.path === question.folder) : -1;
+    const y = (at + 1) * ROW - scrollTop + 4;
+    return Math.max(4, Math.min(y, viewHeight - 160));
+  });
+  $effect(() => {
+    if (question && !question.folder) return;
+    if (question?.folder && !tree.open.has(question.folder)) tree.expand(question.folder);
   });
 
   // ---- Opening and selecting ----
@@ -568,6 +616,27 @@
     notices.push('info', t('file.added', { text: visibleText(what) }));
   }
 
+  /** The name a new archive of `paths` most likely gets. */
+  function archiveName(paths: readonly string[], ext: string): string {
+    return `${archiveStem(paths, (p) => !!entryAt(p)?.isDir, root.name)}.${ext}`;
+  }
+
+  /** Compress: a new archive beside them, then its row selected. */
+  async function compress(paths: readonly string[], format: CreateFormat, ext: string): Promise<void> {
+    const real = [...paths];
+    if (real.length === 0) return;
+    if (archiveOps.running) {
+      notices.push('info', t('files.archive.busy'));
+      return;
+    }
+    const done = await archiveOps.create({ root, paths: real, format, target: archiveName(real, ext) });
+    const made = done?.top[0];
+    if (!made) return;
+    await tree.list(parentOf(made), true);
+    select(made, null);
+    void focusRow(made);
+  }
+
   // Delete: a question, then one Recycle Bin operation for all of them. What agents read as they
   // start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
@@ -691,8 +760,10 @@
 
   /** Where a drop would go now: a folder it may go into ('' the top), else null. */
   let dropAt = $derived(drag?.active && drag.can ? drag.over : null);
+  /** The folder marked as the drop place: a move's, or that of an archive's entries dragged here. */
+  let marked = $derived(dropAt ?? dropFolder);
   const insideDrop = (path: string): boolean =>
-    !!dropAt && path.toLowerCase().startsWith(`${dropAt.toLowerCase()}/`);
+    !!marked && path.toLowerCase().startsWith(`${marked.toLowerCase()}/`);
   const isDragged = (path: string): boolean =>
     !!drag?.active && drag.paths.some((p) => movedPath(path, p, p) !== null);
   let dragLabel = $derived(
@@ -745,6 +816,7 @@
   function stopDrag(): void {
     const d = drag;
     drag = null;
+    if (archiveDrag.current?.source.kind === 'files') archiveDrag.cancel();
     if (resting) clearTimeout(resting.timer);
     resting = null;
     cancelAnimationFrame(frameId);
@@ -782,6 +854,11 @@
     edgeScroll();
   }
 
+  /** What a drag from here carries to an archive's tree. */
+  function dragSource(paths: readonly string[]): DragSource {
+    return { kind: 'files', root, paths, names: paths.map(nameOf) };
+  }
+
   /** What is under the pointer: the folder it would drop into, and whether it may. */
   function aim(): void {
     const d = drag;
@@ -789,6 +866,18 @@
     const box = frame?.getBoundingClientRect();
     d.lx = d.px - (box?.left ?? 0);
     d.ly = d.py - (box?.top ?? 0);
+    // Over an archive's tree: an add to it, not a move.
+    const source = dragSource(d.paths);
+    const place = archiveDrag.placeAt(d.px, d.py, source);
+    if (place.over || place.refused) {
+      archiveDrag.move(source, d.px, d.py);
+      d.over = null;
+      d.can = false;
+      if (resting) clearTimeout(resting.timer);
+      resting = null;
+      return;
+    }
+    if (archiveDrag.current?.source.kind === 'files') archiveDrag.cancel();
     const hit = document
       .elementsFromPoint(d.px, d.py)
       .map((e) => (e as HTMLElement).closest<HTMLElement>('[data-file-row],[data-tree-top]'))
@@ -851,10 +940,14 @@
   function ondragup(event: PointerEvent): void {
     if (event.pointerId !== pointer) return;
     const d = drag;
+    // Over an archive's tree: the files go into it.
+    const intoArchive =
+      d?.active === true && archiveDrag.current?.source.kind === 'files' && !!archiveDrag.current.over;
+    if (intoArchive) void archiveDrag.drop();
     stopDrag();
     unlisten();
     pointer = null;
-    if (d?.active && d.can && d.over !== null) void askToMove(d.paths, d.over);
+    if (!intoArchive && d?.active && d.can && d.over !== null) void askToMove(d.paths, d.over);
     // A click right after a drag is not a click.
     setTimeout(() => (dragMoved = false), 0);
   }
@@ -983,6 +1076,8 @@
     remove: (paths) => askDelete([...paths]),
     collapseAll: () => tree.collapseAll(),
     refresh: () => tree.refresh(),
+    compress: root.readOnly ? null : (paths, format, ext) => void compress(paths, format, ext),
+    archiveName,
   });
 
   // The question names what the rows show: a name's hidden characters as tokens.
@@ -1047,14 +1142,15 @@
           open={tree.open.has(row.path)}
           name={entry.name}
           {status}
-          selected={tree.selected.has(row.path) || dropAt === row.path}
-          drop={dropAt === row.path
+          selected={tree.selected.has(row.path) || marked === row.path}
+          drop={marked === row.path
             ? 'target'
             : isDragged(row.path)
               ? 'moving'
               : insideDrop(row.path)
                 ? 'inside'
                 : null}
+          busy={writing !== null && entry.isDir && same(writing, row.path)}
           ignored={entry.ignored || entry.hidden}
           dirty={dirty.has(row.path.toLowerCase())}
           tabindex={tree.focused === row.path ? 0 : -1}
@@ -1090,7 +1186,13 @@
   {/if}
 {/snippet}
 
-<div bind:this={frame} class="relative flex min-h-0 flex-1 flex-col" data-file-tree>
+<div
+  bind:this={frame}
+  class="relative flex min-h-0 flex-1 flex-col"
+  data-file-tree
+  data-tree-base={root.path}
+  data-archive-target={dropFolder === '' ? 'top' : undefined}
+>
   {#if tree.failed}
     <ErrorState
       text={t('files.rootFailed')}
@@ -1147,14 +1249,14 @@
       </ContextMenu.Trigger>
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
-    {#if dropAt === ''}
+    {#if marked === ''}
       <div
         class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-edge ring-inset"
         aria-hidden="true"
         data-drop-top
       ></div>
     {/if}
-    {#if drag?.active}
+    {#if drag?.active && archiveDrag.current?.source.kind !== 'files'}
       <div
         class="pointer-events-none absolute z-tip max-w-60 truncate rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
         style:left="{drag.lx + 14}px"
@@ -1165,6 +1267,11 @@
         {dragLabel}
       </div>
     {/if}
+  {/if}
+  {#if question}
+    <div class="absolute inset-x-2 z-float" style:top="{questionTop}px">
+      <ArchiveQuestion {question} folder={question.folder ? nameOf(question.folder) : root.name} />
+    </div>
   {/if}
 </div>
 

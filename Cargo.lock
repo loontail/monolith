@@ -2693,6 +2693,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "monolith-archive"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "ruzstd",
+ "tar",
+ "zip",
+]
+
+[[package]]
 name = "monolith-bridge"
 version = "0.1.0"
 dependencies = [
@@ -2818,6 +2828,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "minisign-verify",
+ "monolith-archive",
  "monolith-core",
  "monolith-pty",
  "rcgen",
@@ -2889,6 +2900,7 @@ dependencies = [
  "chardetng",
  "csv",
  "encoding_rs",
+ "flate2",
  "frizbee",
  "getrandom 0.4.3",
  "globset",
@@ -2899,6 +2911,7 @@ dependencies = [
  "image",
  "infer",
  "memchr",
+ "monolith-archive",
  "monolith-core",
  "monolith-preview",
  "notify",
@@ -2906,6 +2919,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2 0.11.1",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",

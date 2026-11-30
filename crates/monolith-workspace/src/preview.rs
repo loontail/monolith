@@ -5,13 +5,19 @@
 //!
 //! One large file is read and parsed at a time (`gate`), so several tabs restored at once do
 //! not add up.
+//!
+//! An entry of an archive has its own address ([`entry_address`]): the archive opens through
+//! the guard, the entry is unpacked into memory under the entry cap (`TooLarge` beyond) and
+//! read like a file by every preview, so a workbook, a database or a book inside a zip shows in
+//! its own viewer. Nothing is written.
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use monolith_core::RootId;
+use monolith_core::archive::split_entry_address;
 use monolith_core::preview::{
     ArchiveListing, DataPage, DataTables, DocumentPreview, EntryHeader, EntryView, EpubPreview, FontPreview,
     NotebookPreview,
@@ -26,9 +32,8 @@ use monolith_preview::{archive, docx, font, notebook, odf, pptx, tree};
 
 use crate::{FsResult, Workspace, guard, kinds, text, version_tag, win};
 
-/// Text of an archive entry shown, and bytes shown as hex.
-pub const ENTRY_TEXT: usize = 1 << 20;
-pub const ENTRY_HEX: usize = 64 << 10;
+/// How much of an entry's start is looked at to tell text from bytes.
+const ENTRY_HEAD: usize = 64 << 10;
 /// Previews kept open.
 const HELD: usize = 6;
 
@@ -111,6 +116,30 @@ impl Previews {
     }
 }
 
+/// What a preview reads: a file through its checked handle, or an archive's entry in memory.
+enum Source {
+    File(File),
+    Entry(Cursor<Vec<u8>>),
+}
+
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Source::File(f) => f.read(buf),
+            Source::Entry(c) => c.read(buf),
+        }
+    }
+}
+
+impl Seek for Source {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        match self {
+            Source::File(f) => f.seek(pos),
+            Source::Entry(c) => c.seek(pos),
+        }
+    }
+}
+
 /// A file opened for a preview.
 struct Opened {
     root: RootId,
@@ -119,7 +148,7 @@ struct Opened {
     file: (u32, u64),
     tag: String,
     size: u64,
-    f: File,
+    f: Source,
 }
 
 impl Opened {
@@ -144,7 +173,13 @@ impl Opened {
     }
 
     fn head(&self, n: u64) -> FsResult<Vec<u8>> {
-        crate::read_at(&self.f, 0, n)
+        match &self.f {
+            Source::File(f) => crate::read_at(f, 0, n),
+            Source::Entry(c) => {
+                let all = c.get_ref();
+                Ok(all[..all.len().min(usize::try_from(n).unwrap_or(usize::MAX))].to_vec())
+            }
+        }
     }
 }
 
@@ -156,6 +191,9 @@ enum Tables {
 
 impl Workspace {
     fn open_preview(&self, id: &RootId, rel: &str) -> FsResult<Opened> {
+        if let Some((archive, index)) = split_entry_address(rel) {
+            return self.open_entry(id, rel, archive, index);
+        }
         let r = self.resolve(id, rel)?;
         if r.info.is_dir() {
             return Err(FsErrorCode::Invalid);
@@ -171,7 +209,31 @@ impl Workspace {
             file: (r.info.volume, r.info.index),
             tag: version_tag(r.info.size, r.info.write_time),
             size: r.info.size,
-            f: win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?,
+            f: Source::File(win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?),
+        })
+    }
+
+    /// An archive's entry, unpacked into memory: read by the previews as if it were a file. Its
+    /// version is the archive's and its place; a credential file's name is refused before
+    /// anything of it is unpacked.
+    fn open_entry(&self, id: &RootId, address: &str, archive: &str, index: u32) -> FsResult<Opened> {
+        let mut o = self.open_preview(id, archive)?;
+        let name = o.name.clone();
+        let rules = self.rules();
+        let allow = |entry: &str| !rules.is_protected_entry(entry);
+        let (entry, body, more) =
+            monolith_preview::guarded(|| archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, &allow))?;
+        if more {
+            return Err(FsErrorCode::TooLarge);
+        }
+        Ok(Opened {
+            root: id.clone(),
+            path: address.to_string(),
+            name: entry.rsplit(['/', '\\']).next().unwrap_or_default().to_string(),
+            file: o.file,
+            tag: format!("{}#{index}", o.tag),
+            size: body.len() as u64,
+            f: Source::Entry(Cursor::new(body)),
         })
     }
 
@@ -244,15 +306,18 @@ impl Workspace {
         Ok(list)
     }
 
-    /// One entry of an archive, for showing: text (decoded), a picture the webview draws, or
-    /// the first bytes.
+    /// One entry of an archive, whole, as it unpacks (`TooLarge` above the entry cap), with what
+    /// it looks like: text and its encoding, a picture the webview draws, or bytes.
     pub fn preview_archive_entry(&self, id: &RootId, rel: &str, index: u32) -> FsResult<(EntryHeader, Vec<u8>)> {
         let mut o = self.open_preview(id, rel)?;
         let name = o.name.clone();
         let rules = self.rules();
         let allow = |entry: &str| !rules.is_protected_entry(entry);
-        let (entry, mut body, more) =
+        let (entry, body, more) =
             monolith_preview::guarded(|| archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, &allow))?;
+        if more {
+            return Err(FsErrorCode::TooLarge);
+        }
         let size = body.len() as u64;
         let ext = kinds::extension(entry.rsplit(['/', '\\']).next().unwrap_or("")).unwrap_or_default();
         let picture = match picture_mime(&body) {
@@ -260,33 +325,17 @@ impl Workspace {
             None if ext == "svg" && looks_like_svg(&body) => Some("image/svg+xml"),
             None => None,
         };
-        // Half a picture is not a picture.
-        if let Some(mime) = picture.filter(|_| !more) {
-            let h =
-                EntryHeader { view: EntryView::Image, mime: mime.to_string(), truncated: false, size, encoding: None };
-            return Ok((h, body));
+        if let Some(mime) = picture {
+            return Ok((EntryHeader { view: EntryView::Image, mime: mime.to_string(), size, encoding: None }, body));
         }
-        let mut truncated = more;
-        if body.len() > ENTRY_TEXT {
-            truncated = true;
-        }
-        let head = &body[..body.len().min(ENTRY_TEXT)];
-        if !body.is_empty()
-            && let Ok((enc, _, bom)) = text::detect_head(head, self.tld.as_deref())
-        {
-            let shown = enc.decode_without_bom_handling(&head[bom..]).0.into_owned();
-            let h = EntryHeader {
-                view: EntryView::Text,
-                mime: String::new(),
-                truncated,
-                size,
-                encoding: Some(enc.name().to_string()),
-            };
-            return Ok((h, shown.into_bytes()));
-        }
-        truncated |= body.len() > ENTRY_HEX;
-        body.truncate(ENTRY_HEX);
-        Ok((EntryHeader { view: EntryView::Hex, mime: String::new(), truncated, size, encoding: None }, body))
+        let head = &body[..body.len().min(ENTRY_HEAD)];
+        let encoding = if body.is_empty() {
+            Some("UTF-8".to_string())
+        } else {
+            text::detect_head(head, self.tld.as_deref()).ok().map(|(enc, _, _)| enc.name().to_string())
+        };
+        let view = if encoding.is_some() { EntryView::Text } else { EntryView::Hex };
+        Ok((EntryHeader { view, mime: String::new(), size, encoding }, body))
     }
 
     /// A DOCX, PPTX, ODT or ODP as an outline.

@@ -1,7 +1,8 @@
 //! The preview commands: plain models of spreadsheets, databases, documents, books,
-//! notebooks, archives and fonts. Each takes a root id and a relative path; the workspace
-//! guard opens the file, `monolith-preview` parses it under its caps. Nothing here takes SQL,
-//! writes a file or opens another one.
+//! notebooks, archives and fonts. Each takes a root id and a relative path, or an archive
+//! entry's address (`monolith_core::archive::entry_address`: the entry is unpacked into memory
+//! and read like a file); the workspace guard opens the file, `monolith-preview` parses it
+//! under its caps. Nothing here takes SQL, writes a file or opens another one.
 
 use std::sync::Arc;
 
@@ -52,8 +53,9 @@ pub async fn preview_archive(ws: Ws<'_>, root: RootId, path: String) -> Result<A
     blocking(move || ws.preview_archive(&root, &path).map_err(fs_error)).await
 }
 
-/// One entry of an archive: a little-endian `u32` length, that many bytes of JSON
-/// (`EntryHeader`), then UTF-8 text, a picture, or the first bytes.
+/// One entry of an archive, whole (`tooLarge` above the entry cap): a little-endian `u32`
+/// length, that many bytes of JSON (`EntryHeader`: text and its encoding, a picture, or bytes),
+/// then the entry's bytes as they unpack.
 #[tauri::command]
 #[specta::specta]
 pub async fn preview_archive_entry(

@@ -3,7 +3,7 @@
   // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes come
   // through `monolith-fs`. The font is used inside this view only. The sample shows at every size
   // and is typed over in place; no bar. Family, style, version and glyphs go to the file popover. A
-  // new version on disk is loaded again.
+  // new version on disk is loaded again. A font inside an archive is loaded from its bytes.
   import { Button, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -14,7 +14,7 @@
   import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat, onfacts } = $derived(props);
+  let { root, target, stat, onfacts, entry } = $derived(props);
   const t = i18n.t;
   const SIZES = [14, 20, 28, 40, 64];
   const STEP = 480;
@@ -89,14 +89,15 @@
   $effect(() => {
     const url = fileUrl(root, target.path);
     const tag = stat.version.tag;
-    if (!url) {
+    const bytes = entry?.bytes ?? null;
+    if (!url && !bytes) {
       loaded = 'refused';
       return;
     }
     let added: FontFace | null = null;
     let alive = true;
-    const source = url.startsWith('http') ? `${url}?v=${encodeURIComponent(tag)}` : url;
-    const ff = new FontFace(family, `url("${source}")`, { weight: '1 1000' });
+    const source = url?.startsWith('http') ? `${url}?v=${encodeURIComponent(tag)}` : url;
+    const ff = new FontFace(family, bytes ? bytes.slice().buffer : `url("${source}")`, { weight: '1 1000' });
     ff.load()
       .then((f) => {
         if (!alive) return;

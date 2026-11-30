@@ -146,6 +146,15 @@ const caretOn = async (page, line, word) => {
   await pause(page, 200);
 };
 
+/** The tree's menu on crates/runtime, at Compress. */
+const compressMenu = async (page) => {
+  await unfold(page, ['crates', 'crates/runtime']);
+  await row(page, 'crates/runtime').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Compress' }).hover();
+  await page.locator('[data-compress="zip"]').waitFor({ timeout: 5000 });
+  await pause(page, 500);
+};
+
 /** The tree as the pictures `files` and `term` draw it: those folders open, nothing selected. */
 const drawn = async (page) => {
   await unfold(page);
@@ -178,6 +187,24 @@ export const scenes = {
     await row(page, 'README.md').click();
     await row(page, 'README.md').press('Delete');
     await pause(page, 500);
+  }),
+  // Compress: the formats with the names the new archives get; then the new one selected, with its
+  // card (Open), or the card while it is written.
+  'files-compress': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+  }),
+  'files-compressed': mock(SCREEN, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="zip"]').click();
+    await page.locator(`${PANEL} [data-archive-card="done"]`).waitFor({ timeout: 10_000 });
+    await row(page, 'crates/runtime.zip').waitFor({ timeout: 5000 });
+    await pause(page, 500);
+  }),
+  'files-compressing': mock(`${SCREEN},archive-slow`, async (page) => {
+    await compressMenu(page);
+    await page.locator('[data-compress="tarGz"]').click();
+    await page.locator(`${PANEL} [data-archive-card="running"]`).waitFor({ timeout: 10_000 });
+    await pause(page, 3200);
   }),
   // Drag to move: the folder a drop goes into ringed with what is in it, what moves dimmed beside
   // its label; then the question where a name is taken there.
@@ -519,7 +546,10 @@ export const scenes = {
   // The viewer's Copy says what came of it at itself, also after Enter. (The mocks' chart.png is
   // SVG text, which no clipboard takes as PNG: here it says the clipboard could not be used.)
   'preview-media-copied': checked('preview-media-copied', 'demo,previews,images,open:m1', async (page) => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write'])
+      .catch(() => {});
     await openMarkdownImage(page);
     const copy = page.locator('[data-media-copy]');
     await copy.focus();
@@ -531,7 +561,13 @@ export const scenes = {
     const [at, under] = [await copy.boundingBox(), await tip.boundingBox()];
     same(
       'the tooltip is under the Copy button',
-      Boolean(at && under && under.y >= at.y + at.height && under.x <= at.x + at.width && under.x + under.width >= at.x),
+      Boolean(
+        at &&
+        under &&
+        under.y >= at.y + at.height &&
+        under.x <= at.x + at.width &&
+        under.x + under.width >= at.x,
+      ),
       true,
     );
   }),
@@ -543,7 +579,9 @@ export const scenes = {
   'preview-media-files': mock('demo,previews,images,open:m1', async (page) => {
     await openMarkdownImage(page);
     await page.locator('[data-media-files]').click();
-    await page.locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]').waitFor({ timeout: 10_000 });
+    await page
+      .locator('[data-files-panel] [data-file-row="docs/previews/chart.png"]')
+      .waitFor({ timeout: 10_000 });
     await pause(page, 700);
   }),
   // A chat column 370 px wide (as beside a docked panel): the bar fits, the file's actions are one

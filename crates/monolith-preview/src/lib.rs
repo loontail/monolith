@@ -12,8 +12,10 @@
 //! - **Time.** Streams that must be walked (tar) and SQLite queries stop at a deadline.
 //! - **XML** (`xml.rs`) has no DTD support: a `DOCTYPE` is skipped, an entity it would declare
 //!   stays as its name (no XXE, no entity expansion), and depth and event counts are capped.
-//! - **Archives** are listed and one entry is read into memory. Nothing here can write a file,
-//!   so a path with `..` has nowhere to go; it is marked for the user.
+//! - **Archives** are listed and one entry is read into memory, or entries are streamed to an
+//!   extraction ([`archive::each`]). Nothing here can write a file: a path with `..` is marked
+//!   for the user, and the extraction (`monolith-workspace`) makes each name safe or leaves it
+//!   out.
 //! - **Panics** in a parser become `Damaged` ([`guarded`]); no parser here recurses on the
 //!   input without a depth cap, so a nested file cannot overflow the stack.
 //! - Nothing is logged.

@@ -23,10 +23,12 @@
   const STEP = 1.25;
 
   let props: ViewerProps = $props();
-  let { root, target, stat, viewer, onfacts } = $derived(props);
+  let { root, target, stat, viewer, onfacts, entry } = $derived(props);
 
-  // The version in the file's address: a changed file is not the browser's cached one.
+  // The version in the file's address: a changed file is not the browser's cached one. An archive's
+  // entry is its own bytes.
   let src = $derived.by(() => {
+    if (entry) return entry.url;
     const url = viewer === 'picture' ? pictureUrl(root, target.path) : fileUrl(root, target.path);
     if (!url?.startsWith('http')) return url;
     return `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(stat.version.tag)}`;

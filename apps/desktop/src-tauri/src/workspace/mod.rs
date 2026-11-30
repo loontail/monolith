@@ -42,6 +42,7 @@ use tauri::ipc::Channel;
 use crate::ipc::AppState;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
+pub mod archive;
 pub mod drafts;
 pub mod fs;
 pub mod ops;
@@ -101,6 +102,7 @@ pub fn fs_error(code: FsErrorCode) -> CommandError {
         FsErrorCode::Unavailable => (CommandErrorKind::Platform, "the file system call failed"),
         FsErrorCode::Outside => (CommandErrorKind::Refused, "the place is not in a writable folder of the project"),
         FsErrorCode::Full => (CommandErrorKind::Refused, "there is no more room for it"),
+        FsErrorCode::Stopped => (CommandErrorKind::Refused, "stopped before it was done"),
     };
     CommandError::new(kind, Some(code.as_str()), message)
 }

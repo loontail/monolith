@@ -3,7 +3,8 @@
   // the tab on screen belongs to (beside New chat the one its chat would start in), the results in
   // place of the tree while the field has text, and the Problems and References lists. Each folder
   // keeps its tree and its search for the run; an open panel watches its folder and looks at the
-  // checkouts in it (its marks stay fresh).
+  // checkouts in it (its marks stay fresh). An archive operation that writes here has its card in
+  // the panel's corner, and a drag between an archive and the tree its label at the pointer.
   import { tick, untrack } from 'svelte';
   import { EmptyState } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -28,7 +29,12 @@
   import { folderGlob } from '$lib/workspace/find/session.svelte';
   import { checkoutsAt, lookAt, marksOf } from '$lib/workspace/gitMarks';
   import { refusals } from '$lib/workspace/refused.svelte';
+  import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
+  import { archiveOps, shownAt } from '$lib/workspace/archiveOps.svelte';
+  import { openFile } from '$lib/workspace/open';
   import { addProject } from '../shell/actions';
+  import ArchiveCard from './ArchiveCard.svelte';
+  import DragLabel from './DragLabel.svelte';
   import type { PanelContext } from '../shell/registry';
   import FileTree from './FileTree.svelte';
   import FindField from './FindField.svelte';
@@ -226,7 +232,7 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-files-panel>
+<div class="relative flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-files-panel>
   {#if !project}
     <EmptyState
       text={t('files.noProject')}
@@ -268,7 +274,20 @@
       <EmptyState text={t('files.rootFailed')} actions={[{ label: t('ui.tryAgain'), onclick: retry }]} />
     {/if}
   {/if}
+  {#if place && archiveOps.card && shownAt(archiveOps.card, { kind: 'files', base: place.root.path })}
+    {@const root = place}
+    <div class="absolute inset-x-2 bottom-2 z-float">
+      <ArchiveCard
+        card={archiveOps.card}
+        onopen={(path) => openFile({ scope: root.scope, base: root.root.path, path }, null, { keep: true })}
+      />
+    </div>
+  {/if}
 </div>
+
+{#if archiveDrag.current && (archiveDrag.current.over || archiveDrag.current.refused || archiveDrag.current.source.kind === 'archive')}
+  <DragLabel drag={archiveDrag.current} />
+{/if}
 
 {#if find}
   <ReplaceDialog

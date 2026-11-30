@@ -4,6 +4,7 @@
 //! redaction. No IO: callers pass in environment values, time and randomness.
 
 pub mod adapter;
+pub mod archive;
 pub mod browser_profile;
 pub mod context;
 pub mod error;

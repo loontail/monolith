@@ -128,7 +128,7 @@ export class FileDoc implements AutosaveTarget {
   touched = $state(0);
   /** What the preview's viewer knows of the file, for the popover. */
   facts = $state.raw<readonly ViewerFact[]>([]);
-  /** The preview's own control in the header, after the folders (the table picker). */
+  /** The preview's own control in the header, after the folders (the table picker, an archive's Extract all). */
   header = $state.raw<Snippet | null>(null);
   /** Unsaved edits. */
   isDirty = $state(false);

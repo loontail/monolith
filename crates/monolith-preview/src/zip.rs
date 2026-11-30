@@ -57,6 +57,13 @@ pub struct ZipDir {
     base: u64,
 }
 
+impl ZipDir {
+    /// Bytes come before the archive (a self-extracting program).
+    pub fn has_stub(&self) -> bool {
+        self.base > 0
+    }
+}
+
 fn io(_: std::io::Error) -> FsErrorCode {
     FsErrorCode::Damaged
 }
@@ -223,6 +230,17 @@ pub fn measure<R: Read + Seek>(r: &mut R, dir: &ZipDir, e: &ZipEntry, cap: u64) 
         let n = std::io::copy(&mut data.take(cap + 1), &mut std::io::sink()).map_err(io)?;
         if n > cap { Err(FsErrorCode::TooLarge) } else { Ok(n) }
     })
+}
+
+/// Unpacks an entry as a stream: `f` reads as much of it as it wants (an extraction caps what
+/// it writes itself).
+pub fn stream_entry<R: Read + Seek, T>(
+    r: &mut R,
+    dir: &ZipDir,
+    e: &ZipEntry,
+    f: impl FnOnce(&mut dyn Read) -> Result<T>,
+) -> Result<T> {
+    with_entry(r, dir, e, f)
 }
 
 fn with_entry<R: Read + Seek, T>(

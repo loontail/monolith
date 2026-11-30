@@ -15,15 +15,17 @@ export function unframe(buffer: ArrayBuffer): { header: string; body: Uint8Array
   };
 }
 
-/** The header of `preview_archive_entry`'s body (monolith-core's `EntryHeader`). */
+/**
+ * The header of `preview_archive_entry`'s body (monolith-core's `EntryHeader`); the body is the
+ * entry's bytes as they unpack.
+ */
 export interface EntryHeader {
   view: 'text' | 'image' | 'hex';
   /** The image type ("" otherwise). */
   mime: string;
-  /** The body is the beginning of the entry only. */
-  truncated: boolean;
-  /** Bytes the entry unpacked to (as far as it was read). */
+  /** Bytes the entry unpacked to. */
   size: number;
+  /** A text's encoding, as WHATWG names it (TextDecoder takes it). */
   encoding: string | null;
 }
 

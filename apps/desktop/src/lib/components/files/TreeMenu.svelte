@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { CreateFormat } from '$lib/ipc/bindings';
+
   /** What a right click in the tree is on. */
   export type TreeMenuTarget =
     | { kind: 'file'; path: string; asText: boolean }
@@ -20,20 +22,44 @@
     remove(paths: readonly string[]): void;
     collapseAll(): void;
     refresh(): void;
+    /** Compress into a new archive beside them; null in a read-only folder (the item is left out). */
+    compress: ((paths: readonly string[], format: CreateFormat, ext: string) => void) | null;
+    /** The name the new archive most likely gets. */
+    archiveName(paths: readonly string[], ext: string): string;
   }
 </script>
 
 <script lang="ts">
   // The menu of a right click in the Files tree: on a file, a folder, several
   // rows, or the empty area. Every item works on the user's click only; Delete asks
-  // first. A file agents read as they start, or a managed one, has no Rename and no Delete.
+  // first. A file agents read as they start, or a managed one, has no Rename and no Delete. Compress
+  // lists its formats with the name each new archive gets and where it opens.
   import { ContextMenu } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { CREATE_FORMATS } from '$lib/workspace/archives';
   import { isViewOnly, parentOf } from '$lib/workspace/tree';
 
   let { target, actions: a }: { target: TreeMenuTarget | null; actions: TreeMenuActions } = $props();
   const t = i18n.t;
 </script>
+
+{#snippet compress(paths: readonly string[])}
+  {#if a.compress}
+    {@const run = a.compress}
+    <ContextMenu.Divider />
+    <ContextMenu.Sub>
+      <ContextMenu.SubTrigger>{t('files.archive.compress')}</ContextMenu.SubTrigger>
+      <ContextMenu.SubContent label={t('files.archive.compress')}>
+        {#each CREATE_FORMATS as f (f.format)}
+          {@const name = a.archiveName(paths, f.ext)}
+          <ContextMenu.Item file={{ name }} detail={t(f.hint)} onselect={() => run(paths, f.format, f.ext)}>
+            <span data-compress={f.format}>{name}</span>
+          </ContextMenu.Item>
+        {/each}
+      </ContextMenu.SubContent>
+    </ContextMenu.Sub>
+  {/if}
+{/snippet}
 
 <ContextMenu.Content label={t('files.menu')}>
   {#if target?.kind === 'file'}
@@ -57,6 +83,7 @@
       {@const add = a.addToMessage}
       <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
     {/if}
+    {@render compress([path])}
     <ContextMenu.Divider />
     <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
@@ -80,6 +107,7 @@
       {@const add = a.addToMessage}
       <ContextMenu.Item onselect={() => add([path])}>{t('files.addToMessage')}</ContextMenu.Item>
     {/if}
+    {@render compress([path])}
     <ContextMenu.Divider />
     <ContextMenu.Item onselect={() => a.copyPaths([path], false)}>{t('files.copyPath')}</ContextMenu.Item>
     <ContextMenu.Item onselect={() => a.copyPaths([path], true)}>{t('files.copyRelative')}</ContextMenu.Item>
@@ -96,6 +124,8 @@
       {@const add = a.addToMessage}
       <ContextMenu.Item onselect={() => add(paths)}>{t('files.addToMessage')}</ContextMenu.Item>
     {/if}
+    {@render compress(paths)}
+    <ContextMenu.Divider />
     <ContextMenu.Item onselect={() => a.copyPaths(paths, false)}>{t('files.copyPaths')}</ContextMenu.Item>
     {#if paths.some((p) => !isViewOnly(p))}
       <ContextMenu.Divider />

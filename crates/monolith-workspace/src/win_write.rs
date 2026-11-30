@@ -1,5 +1,6 @@
 //! The Win32 calls of the write path: chain folders held without delete sharing,
-//! new files, `ReplaceFileW`, moves without replacing, folders, attributes, the folder
+//! new files, `ReplaceFileW`, moves without replacing, folders (made, and removed when empty),
+//! attributes, the folder
 //! scan's listing handle and the Recycle Bin (`IFileOperation`). Errors are plain
 //! `io::Error`s with the OS code; callers map them to codes and never log them with a path.
 
@@ -13,7 +14,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
     FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     FILE_TRAVERSE, MOVE_FILE_FLAGS, MOVEFILE_WRITE_THROUGH, MoveFileExW, OPEN_EXISTING,
-    REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW, SYNCHRONIZE, SetFileAttributesW,
+    REPLACEFILE_IGNORE_MERGE_ERRORS, RemoveDirectoryW, ReplaceFileW, SYNCHRONIZE, SetFileAttributesW,
 };
 use windows::core::PCWSTR;
 
@@ -102,6 +103,13 @@ pub fn create_dir(path: &str) -> io::Result<()> {
     let w = wide(path);
     // SAFETY: a NUL-terminated string.
     unsafe { CreateDirectoryW(PCWSTR(w.as_ptr()), None) }.map_err(os_error)
+}
+
+/// Removes an empty folder (one that holds anything stays: `ERROR_DIR_NOT_EMPTY`).
+pub fn remove_dir(path: &str) -> io::Result<()> {
+    let w = wide(path);
+    // SAFETY: a NUL-terminated string.
+    unsafe { RemoveDirectoryW(PCWSTR(w.as_ptr())) }.map_err(os_error)
 }
 
 pub fn delete_file(path: &str) -> io::Result<()> {

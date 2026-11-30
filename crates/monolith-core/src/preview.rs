@@ -162,6 +162,26 @@ pub struct ArchiveListing {
     /// The sizes the entries declare, summed.
     pub unpacked: u64,
     pub notes: Vec<PreviewNote>,
+    /// Whether files can be added to it.
+    pub write: ArchiveWrite,
+}
+
+/// Whether an archive takes new entries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ArchiveWrite {
+    /// A zip or a plain tar: entries are added and replaced cheaply.
+    InPlace,
+    /// A compressed tar: a change writes all of it again.
+    Rewrite,
+    /// A signed or checksummed package (jar, apk, vsix, whl, nupkg, crate): writing would break
+    /// it, so it is only extracted from.
+    Signed,
+    /// One compressed file, not a container.
+    Single,
+    /// A format not written here (tar.xz, a self-extracting zip).
+    ReadOnly,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,12 +208,12 @@ pub struct ArchiveEntry {
     pub previewable: bool,
 }
 
-/// How an archive entry's bytes are shown.
+/// What an archive entry's bytes look like.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum EntryView {
-    /// UTF-8 text (decoded already).
+    /// Text in `encoding`.
     Text,
     /// A picture the webview draws through `<img>` (`mime` says which).
     Image,
@@ -201,7 +221,7 @@ pub enum EntryView {
     Hex,
 }
 
-/// The header of `preview_archive_entry`'s body.
+/// The header of `preview_archive_entry`'s body, which is the entry's bytes as they unpack.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -209,10 +229,9 @@ pub struct EntryHeader {
     pub view: EntryView,
     /// The image type ("" otherwise).
     pub mime: String,
-    /// The body is the beginning of the entry only.
-    pub truncated: bool,
-    /// Bytes the entry unpacked to (as far as it was read).
+    /// Bytes the entry unpacked to.
     pub size: u64,
+    /// The text's encoding, as WHATWG names it (a text entry only).
     pub encoding: Option<String>,
 }
 

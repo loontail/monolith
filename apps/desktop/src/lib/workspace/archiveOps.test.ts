@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ArchiveDone, ArchiveEvent, RootInfo } from '$lib/ipc/bindings';
+import {
+  type ArchiveJob,
+  type ArchiveOutcome,
+  useWorkspace,
+  workspace,
+  workspaceBindings,
+  type WorkspaceApi,
+} from '$lib/workspace';
+import { ArchiveOps } from './archiveOps.svelte';
+
+const root = { id: 'r1', path: 'C:\\src\\atlas', name: 'atlas', kind: 'project' } as RootInfo;
+const done = (over: Partial<ArchiveDone> = {}): ArchiveDone => ({
+  op: 7,
+  files: 3,
+  replaced: 0,
+  renamed: 0,
+  skipped: [],
+  skippedCount: 0,
+  top: ['out/src'],
+  bytes: 30,
+  undo: 'full',
+  complete: true,
+  ...over,
+});
+
+/** A port whose archive operations answer from `answers`, one per call, and remember the jobs. */
+function fake(answers: ArchiveOutcome[], extra: Partial<WorkspaceApi> = {}) {
+  const jobs: ArchiveJob[] = [];
+  let waiting: ((e: ArchiveEvent) => void) | null = null;
+  useWorkspace({
+    ...workspaceBindings,
+    runArchive: async (job: ArchiveJob, on: (e: ArchiveEvent) => void) => {
+      jobs.push(job);
+      on({ kind: 'started', op: 7 });
+      waiting = on;
+      return answers.shift() ?? { ok: false, code: 'other' };
+    },
+    ...extra,
+  });
+  return { jobs, progress: (e: ArchiveEvent) => waiting?.(e) };
+}
+
+const extract = (ops: ArchiveOps) =>
+  ops.extract({
+    archive: { root, path: 'a.zip' },
+    entries: [1, 2],
+    strip: 'src',
+    to: root,
+    into: 'out',
+    place: { kind: 'files', base: root.path },
+    target: 'out',
+  });
+
+afterEach(() => useWorkspace(workspaceBindings));
+
+describe('the archive operation', () => {
+  it('asks when a name is taken, then runs with the answer', async () => {
+    const ask: ArchiveOutcome = {
+      ok: true,
+      run: {
+        kind: 'ask',
+        plan: { files: 2, bytes: 20, clashes: ['out/a.rs'], clashCount: 1, large: [], rewrite: null },
+      },
+    };
+    const { jobs } = fake([ask, { ok: true, run: { kind: 'done', done: done({ replaced: 1 }) } }]);
+    const ops = new ArchiveOps();
+    const running = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ops.question?.plan.clashCount).toBe(1);
+    expect(ops.question?.folder).toBe('out');
+    expect(ops.running).toBe(true);
+    ops.answer({ clash: 'replace', large: false });
+    const result = await running;
+    expect(result?.replaced).toBe(1);
+    expect(jobs.map((j) => (j.kind === 'extract' ? j.spec.clash : null))).toEqual(['ask', 'replace']);
+    expect(ops.card?.kind).toBe('done');
+    expect(ops.question).toBeNull();
+    ops.dismiss();
+    expect(ops.card).toBeNull();
+  });
+
+  it('writes nothing when the question is cancelled', async () => {
+    const ask: ArchiveOutcome = {
+      ok: true,
+      run: {
+        kind: 'ask',
+        plan: { files: 1, bytes: 0, clashes: [], clashCount: 0, large: ['data/zeros.bin'], rewrite: null },
+      },
+    };
+    const { jobs } = fake([ask]);
+    const ops = new ArchiveOps();
+    const running = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    ops.answer(null);
+    expect(await running).toBeNull();
+    expect(jobs.length).toBe(1);
+    expect(ops.card).toBeNull();
+  });
+
+  it('shows how far it is, stops by its id, and says why it failed', async () => {
+    let stopped: number | null = null;
+    let finish: (o: ArchiveOutcome) => void = () => {};
+    useWorkspace({
+      ...workspaceBindings,
+      runArchive: (_job: ArchiveJob, on: (e: ArchiveEvent) => void) => {
+        on({ kind: 'started', op: 9 });
+        on({ kind: 'progress', done: 1, total: 4, bytes: 10, totalBytes: 40, name: 'a.rs' });
+        return new Promise<ArchiveOutcome>((r) => (finish = r));
+      },
+      archiveStop: async (op: number) => {
+        stopped = op;
+        return { status: 'ok', data: null } as never;
+      },
+    });
+    const ops = new ArchiveOps();
+    const running = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ops.card).toMatchObject({ kind: 'running', op: 9, done: 1, total: 4, name: 'a.rs' });
+    expect(ops.busy).toEqual({ base: root.path, path: 'out' });
+    // One operation at a time.
+    expect(await extract(ops)).toBeNull();
+    ops.stop();
+    expect(stopped).toBe(9);
+    finish({ ok: false, code: 'stopped' });
+    expect(await running).toBeNull();
+    expect(ops.card).toMatchObject({ kind: 'failed', code: 'stopped' });
+    expect(ops.busy).toBeNull();
+  });
+
+  it('undoes what it did', async () => {
+    fake([{ ok: true, run: { kind: 'done', done: done() } }], {
+      archiveUndo: async () => ({ status: 'ok', data: { removed: 3, restored: 0, kept: 0 } }) as never,
+    });
+    const ops = new ArchiveOps();
+    await extract(ops);
+    const undone = await ops.undo();
+    expect(undone?.removed).toBe(3);
+    expect(ops.card?.kind).toBe('undone');
+    expect(workspace.runArchive).toBeDefined();
+  });
+});

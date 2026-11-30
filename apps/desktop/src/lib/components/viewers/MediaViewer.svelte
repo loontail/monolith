@@ -56,7 +56,7 @@
   import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
-  let { root, target, stat, viewer, visible, onfacts }: ViewerProps = $props();
+  let { root, target, stat, viewer, visible, onfacts, entry }: ViewerProps = $props();
   const t = i18n.t;
 
   /** The bar's width at most, px: a video's, and a sound's without Fit and full screen. */
@@ -67,6 +67,7 @@
   const REST_MS = 2000;
 
   let src = $derived.by(() => {
+    if (entry) return entry.url;
     const url = fileUrl(root, target.path);
     if (!url?.startsWith('http')) return url;
     return `${url}?v=${encodeURIComponent(stat.version.tag)}`;
