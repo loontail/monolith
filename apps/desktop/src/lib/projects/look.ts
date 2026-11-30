@@ -5,21 +5,21 @@
 // the colour from its folder, so a project looks the same on every start. Pure.
 
 import { emojiShaped } from '$lib/emoji';
-import { glyphOf, paletteColor, type MarkGlyph, type MarkLook } from '$lib/identity';
+import { glyphOf, identityTone, paletteColor, type MarkGlyph, type MarkLook } from '$lib/identity';
 import type { ProjectItem } from '$lib/ipc/client';
 
 /** The colours a folder gives a project, by a hash of its path (all of the palette). */
 export const PROJECT_COLORS: readonly string[] = [
-  '#3d4450', // slate
-  '#4a7193', // steel
-  '#2f6fd0', // blue
-  '#5a5fd0', // indigo
-  '#9c3f6f', // plum
-  '#b4552d', // rust
-  '#6b7230', // olive
-  '#3f7f3a', // green
-  '#2f7d6b', // sea
-];
+  'slate',
+  'steel',
+  'blue',
+  'indigo',
+  'plum',
+  'rust',
+  'olive',
+  'green',
+  'sea',
+].map(identityTone);
 
 /** The most letters a project shows. */
 export const MAX_LETTERS = 2;

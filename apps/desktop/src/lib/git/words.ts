@@ -627,9 +627,9 @@ export function hostName(remote: Pick<RemoteView, 'kind' | 'host'>): string {
 }
 
 export const PR_STATES: Readonly<
-  Record<PrItemState, { text: MessageKey; tone: 'attention' | 'ok' | 'error' | 'faint' }>
+  Record<PrItemState, { text: MessageKey; tone: 'info' | 'ok' | 'error' | 'faint' }>
 > = {
-  review: { text: 'git.pr.review', tone: 'attention' },
+  review: { text: 'git.pr.review', tone: 'info' },
   approved: { text: 'git.pr.approved', tone: 'ok' },
   changes: { text: 'git.pr.changes', tone: 'error' },
   failed: { text: 'git.pr.failed', tone: 'error' },

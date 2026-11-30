@@ -62,7 +62,7 @@
       <Pressable
         class={[
           ...look,
-          'inline cursor-pointer text-left text-fg underline decoration-fg/30 underline-offset-[3px] over:decoration-fg',
+          'inline cursor-pointer text-left text-fg underline decoration-line-strong underline-offset-[3px] over:decoration-fg',
         ]}
         data-tip={href}
         data-tip-side="top"

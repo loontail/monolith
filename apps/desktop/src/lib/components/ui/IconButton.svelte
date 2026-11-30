@@ -4,7 +4,7 @@
   // A button that is an icon. The 20 px one, a tab's close mark, is pressed
   // within 24 px.
   export const iconButton = tv({
-    base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors disabled:opacity-[0.38] data-why:opacity-[0.38]',
+    base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors',
     variants: {
       size: {
         xs: 'relative hit-area size-5 rounded-sm',
@@ -19,7 +19,7 @@
         toggle:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:bg-disabled-fill data-why:bg-disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
       },
       active: { true: 'text-fg' },
       /** A circle: the composer's Send and Stop. */

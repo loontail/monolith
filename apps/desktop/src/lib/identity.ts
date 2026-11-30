@@ -39,6 +39,13 @@ export const IDENTITY_COLORS: readonly { readonly id: string; readonly value: st
   { id: 'slate', value: '#3d4450' },
 ];
 
+/** The palette's colour of a name it has (`slate`, `blue`); a name it has not is a mistake. */
+export function identityTone(id: string): string {
+  const found = IDENTITY_COLORS.find((c) => c.id === id);
+  if (!found) throw new Error(`no colour ${id} in the palette`);
+  return found.value;
+}
+
 /** The palette's colour of a stored one, whatever its case; undefined for one it has not. */
 export const paletteColor = (stored: string | null | undefined): string | undefined =>
   IDENTITY_COLORS.find((c) => c.value === stored?.toLowerCase())?.value;

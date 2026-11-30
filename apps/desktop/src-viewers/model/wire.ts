@@ -11,6 +11,7 @@ import type {
   ModelUp,
   Theme,
 } from '../../src/lib/viewers/protocol';
+import type { SceneTones } from './tones';
 
 export interface ModelStats {
   format: ModelFormat;
@@ -56,6 +57,8 @@ export type ToWorker =
       height: number;
       dpr: number;
       theme: Theme;
+      /** The scene's colours, from the page's tokens. */
+      tones: SceneTones;
       name: string;
       size: number;
       data: ArrayBuffer | null;

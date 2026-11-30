@@ -2,13 +2,13 @@
   import type { TreeRowProps } from './types';
 
   const NAME: Readonly<Record<NonNullable<TreeRowProps['status']>, string>> = {
-    M: 'text-attention',
-    T: 'text-attention',
-    R: 'text-attention',
-    C: 'text-attention',
-    A: 'text-ok',
-    '?': 'text-ok',
-    D: 'text-error',
+    M: 'text-change-mod',
+    T: 'text-change-mod',
+    R: 'text-change-mod',
+    C: 'text-change-mod',
+    A: 'text-change-add',
+    '?': 'text-change-add',
+    D: 'text-change-del',
     '!': 'text-error',
   };
 </script>
@@ -98,7 +98,7 @@
       <span
         class={cn(
           'mx-0.5 size-2 shrink-0 rounded-full',
-          status === 'A' || status === '?' ? 'dot-ok' : 'dot-attention',
+          status === 'A' || status === '?' ? 'bg-change-add' : 'bg-change-mod',
         )}
         role="img"
         aria-label={t('ui.status.inside')}

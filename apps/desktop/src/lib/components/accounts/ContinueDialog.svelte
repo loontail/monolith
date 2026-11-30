@@ -235,7 +235,7 @@
         {#each lines as line (line.key)}
           {#if line.amber}
             <li
-              class="flex items-start gap-[11px] rounded-md border border-attention/35 bg-attention-fill/8 px-3.5 py-[11px]"
+              class="flex items-start gap-[11px] rounded-md border border-line bg-attention-soft px-3.5 py-[11px]"
               data-continue-line={line.key}
             >
               <TriangleAlert size={16} class="mt-0.5 shrink-0 text-attention" />

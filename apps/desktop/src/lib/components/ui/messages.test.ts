@@ -77,7 +77,7 @@ describe('a state', () => {
       return [...html.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) =>
         (m[1] as string).includes('bg-primary')
           ? 'primary'
-          : (m[1] as string).includes('bg-selected text-fg')
+          : (m[1] as string).includes('bg-control text-fg')
             ? 'quiet'
             : 'ghost',
       );
@@ -221,8 +221,8 @@ describe('a diff', () => {
     // One column of numbers: an unchanged line's new one.
     expect(text(show(DiffRow, { row: same }))).toBe('11 fn main() {');
     // The sign stands beside the number in its colour, also where there are no numbers.
-    expect(show(DiffRow, { row: add })).toContain('text-ok');
-    expect(show(DiffRow, { row: del })).toContain('text-error');
+    expect(show(DiffRow, { row: add })).toContain('text-change-add');
+    expect(show(DiffRow, { row: del })).toContain('text-change-del');
     expect(text(show(DiffRow, { row: add, gutter: 'none' }))).toBe('+ Added let x = 1;');
   });
 

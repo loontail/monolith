@@ -55,7 +55,7 @@
     sub && 'py-[7px]',
     control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
     muted && 'text-muted aria-selected:text-fg',
-    disabled && 'opacity-45',
+    disabled && 'disabled-ink',
   )}
   onclick={() => {
     if (!disabled) onselect();

@@ -146,8 +146,7 @@
     height: 34px;
   }
   rect.off {
-    fill: var(--fg-faint);
-    opacity: 0.45;
+    fill: var(--line-strong);
   }
   rect.on {
     fill: var(--fg);

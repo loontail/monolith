@@ -46,7 +46,7 @@
     stroke-width: 5.2;
   }
   .high .ring {
-    stroke: color-mix(in srgb, var(--attention-fill) 60%, transparent);
+    stroke: var(--attention-ring);
   }
   .high .wedge {
     stroke: var(--attention-fill);

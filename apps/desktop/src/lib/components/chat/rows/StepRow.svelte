@@ -286,8 +286,8 @@
               {/if}
               {#if counts}
                 <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
-                  {#if counts.added}<span class="text-ok">+{counts.added}</span>{/if}
-                  {#if counts.removed}<span class="text-error">−{counts.removed}</span>{/if}
+                  {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
+                  {#if counts.removed}<span class="text-change-del">−{counts.removed}</span>{/if}
                 </span>
               {/if}
             </span>

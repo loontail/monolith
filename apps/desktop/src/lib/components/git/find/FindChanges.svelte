@@ -99,7 +99,7 @@
               </span>
               {#each hit.lines as line, i (i)}
                 <span class="flex min-w-0 gap-1.5 text-caption">
-                  <span class="shrink-0 mono {line.added ? 'text-ok' : 'text-error'}">
+                  <span class="shrink-0 mono {line.added ? 'text-change-add' : 'text-change-del'}">
                     {line.added ? '+' : '−'}
                   </span>
                   <span class="min-w-0 truncate mono text-muted">{visibleText(line.text.trim())}</span>

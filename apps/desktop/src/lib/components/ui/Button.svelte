@@ -15,10 +15,11 @@
         chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal',
       },
       variant: {
+        // Off, a filled look is a quiet ground near the panel's, not a grey slab.
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:bg-disabled-fill data-why:bg-disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
         quiet:
-          'bg-selected text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover',
+          'bg-control text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover disabled:bg-disabled-fill data-why:bg-disabled-fill',
         ghost:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
         outline:
@@ -27,7 +28,7 @@
         // choice is written in 400.
         select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         danger:
-          'border-line-strong text-error over:bg-error/10 down:veil-pressed aria-expanded:bg-error/10 [--spinner-head:var(--error-text)]',
+          'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)]',
         /** A ghost in red: a quiet Stop beside a view's title (the Agents panel). */
         ghostDanger: 'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)]',
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',

@@ -53,7 +53,7 @@
     color: var(--on-window-close);
   }
   .close :global(button:active) {
-    background: color-mix(in srgb, var(--window-close) 90%, transparent);
-    color: color-mix(in srgb, var(--on-window-close) 70%, transparent);
+    background: var(--window-close-pressed);
+    color: var(--on-window-close-pressed);
   }
 </style>

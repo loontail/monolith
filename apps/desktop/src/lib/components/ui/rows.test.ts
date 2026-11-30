@@ -409,7 +409,7 @@ describe('a tree row', () => {
   it('that is selected has the colour of the text, unless its status or Git gives it another', () => {
     expect(classes(row({}))).toContain('text-nav');
     expect(classes(row({ selected: true }))).toContain('text-fg');
-    expect(classes(row({ selected: true, status: 'M' }))).toContain('text-attention');
+    expect(classes(row({ selected: true, status: 'M' }))).toContain('text-change-mod');
     expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
   });
 
@@ -438,7 +438,7 @@ describe('a tree row', () => {
     expect(tag(row({ status: 'M' }), 'role="img"')['aria-label']).toBe('Modified');
     const folder = row({ kind: 'folder', status: 'A' });
     expect(tag(folder, 'role="img"')['aria-label']).toBe('Changed inside');
-    expect(classes(folder, 'role="img"')).toContain('dot-ok');
+    expect(classes(folder, 'role="img"')).toContain('bg-change-add');
     expect(tag(row({ dirty: true, status: 'M' }), 'role="img"')['aria-label']).toBe('Unsaved');
   });
 

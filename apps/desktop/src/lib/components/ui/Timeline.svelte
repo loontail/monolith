@@ -86,7 +86,7 @@
   aria-disabled={off || undefined}
   class={cn(
     'relative flex h-5 min-w-0 touch-none items-center rounded-xs select-none',
-    off ? 'opacity-45' : 'cursor-pointer',
+    !off && 'cursor-pointer',
     className,
   )}
   {onpointerdown}
@@ -109,12 +109,18 @@
       ></div>
     {/each}
     <div
-      class="absolute inset-y-0 left-0 rounded-full bg-fg forced-colors:bg-[Highlight]"
+      class={cn(
+        'absolute inset-y-0 left-0 rounded-full forced-colors:bg-[Highlight]',
+        off ? 'bg-disabled' : 'bg-fg',
+      )}
       style:width="{played * 100}%"
       data-timeline-played
     ></div>
     <div
-      class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg forced-colors:bg-[CanvasText]"
+      class={cn(
+        'absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full forced-colors:bg-[CanvasText]',
+        off ? 'bg-disabled' : 'bg-fg',
+      )}
       style:left="{played * 100}%"
     ></div>
   </div>

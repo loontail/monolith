@@ -1,58 +1,105 @@
 /*
- * The colours, sizes and depths of the app: Black
- * (`data-theme='dark'`, the default) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets
- * the attributes on <html>. Only styles/theme.css turns these into utilities, and only
- * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks
- * the contrast of every text colour on every ground it stands on.
+ * The colours, sizes and depths of the app: Black (`data-theme='dark'`, the default, a cool
+ * graphite) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets the attributes on <html>.
+ * Every colour of the front end is here: only styles/theme.css turns these into utilities, and only
+ * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks the
+ * contrast of every pair that carries a meaning. eslint's `monolith/ui-tokens` refuses a colour
+ * written anywhere else.
+ *
+ * Both themes have one ladder of depth: the side panels under the centre's ground, cards and
+ * controls over it, each step about 0.04 of OKLCH lightness.
  */
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --ground: #000000;
-  --side: #0a0a0a;
-  --card: #101010;
-  --selected-base: #1c1c1c;
-  --selected-side: #1c1c1c;
+  --ground: #1a1c1f;
+  --side: #111316;
+  --card: #212428;
+  /* What a control stands on that is neither pressed nor chosen: the composer's plates, a quiet
+     button, the track of a segmented control. */
+  --control: #2c2f34;
+  --control-edge: transparent;
+  /* The unfolded part of a row. */
+  --detail: #26292d;
+  --selected-ground: #2e333a;
+  --selected-side: #272c32;
   --hover: rgb(255 255 255 / 6%);
   --pressed: rgb(255 255 255 / 10%);
-  --line: #232323;
-  --line-strong: #3a3a3a;
+  --line: #34373b;
+  --line-strong: #494d53;
   /* The edge that makes a control: a field's border, a box, a ring, a switch's track (3:1). */
-  --edge: #6b6b6b;
-  --fg: #f5f5f5;
-  --fg-nav: #d4d4d4;
-  --fg-muted: #b0b0b0;
-  --fg-faint: #8c8c8c;
-  --primary: #f5f5f5;
-  --primary-hover: #d8d8d8;
-  --on-primary: #000000;
-  --attention-text: #f0b03f;
-  --attention-fill: #f0b03f;
+  --edge: #7b8187;
+  /* What has the focus: the ring the keys show, a focused field's border. A step over the edge,
+     never the text colour. */
+  --focus: #a0a5ac;
+  --fg: #f2f4f6;
+  --fg-nav: #d7dbe0;
+  --fg-muted: #b7bdc4;
+  --fg-faint: #999fa7;
+  /* What cannot be used now: its words and icons, and the ground of a button that has one. */
+  --fg-disabled: #62676d;
+  --fill-disabled: #1e2124;
+  --primary: #e8ebef;
+  --primary-hover: #cdd1d6;
+  --on-primary: #141619;
+
+  /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
+     under 3:1, and a soft ground that the text reads on. */
+  --attention-text: #f6b84d;
+  --attention-fill: #f5ae39;
   --edge-attention: transparent;
-  --ok-text: #4cc38a;
-  --ok-fill: #4cc38a;
+  --attention-soft: #3f372a;
+  --attention-soft-strong: #4e412b;
+  --ok-text: #63d18f;
+  --ok-fill: #4bc680;
   --edge-ok: transparent;
-  --error-text: #f2776c;
-  --error-fill: #f2776c;
+  --ok-soft: #273b34;
+  --error-text: #fb817a;
+  --error-fill: #ef6661;
+  --error-soft: #3e2d30;
+  /* What tells without asking: a help, a review that is under way, work that runs. */
+  --info-text: #73b6fa;
+  --info-fill: #58a2f2;
+  --info-soft: #293644;
+
+  /* What changed in a file: the letters M and R, A, D and the counts of lines added and removed. */
+  --change-mod: #73b6fa;
+  --change-add: #63d18f;
+  --change-del: #fb817a;
+  /* A diff's rows, and the words that changed in them. */
+  --diff-add: #16362a;
+  --diff-del: #3d2124;
+  --diff-add-strong: #135034;
+  --diff-del-strong: #61272a;
+
   --thumb: rgb(255 255 255 / 18%);
   --thumb-hover: rgb(255 255 255 / 30%);
+  --terminal-selection: rgb(255 255 255 / 20%);
+  --terminal-selection-inactive: rgb(255 255 255 / 12%);
 
   /* Code: keywords and primitive types, strings, numbers and comments; the rest is --fg. */
   --syn-keyword: #c4a7ff;
   --syn-string: #8fd9b0;
   --syn-number: #f0c27a;
-  --syn-comment: #8c8c8c;
-  --editor-selection: rgb(255 255 255 / 14%);
+  --syn-comment: #999fa7;
+  --editor-selection: rgb(255 255 255 / 10%);
 
   /* The lines of the commit graph: blue, orange, aqua, red, violet, green. One lightness and
-     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). */
+     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). Each
+     has a soft ground of its own (text reads on it) for what belongs to its line. */
   --lane-0: #4895f3;
   --lane-1: #de721e;
   --lane-2: #05ab96;
   --lane-3: #e56660;
   --lane-4: #9c7cea;
   --lane-5: #58ab45;
+  --lane-0-soft: #233449;
+  --lane-1-soft: #412d1f;
+  --lane-2-soft: #163937;
+  --lane-3-soft: #432b2c;
+  --lane-4-soft: #342f48;
+  --lane-5-soft: #263927;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
   --ref-head: #1762b6;
@@ -91,38 +138,63 @@
 
 [data-theme='light'] {
   color-scheme: light;
-  --ground: #eef0f2;
-  --side: #e2e6e9;
-  --card: #f8f9fa;
-  --selected-base: #dde2e6;
-  --selected-side: #d0d7dd;
+  --ground: #f5f7f9;
+  --side: #e8ebef;
+  --card: #ffffff;
+  --control: #dce0e6;
+  --control-edge: transparent;
+  --detail: #eceff2;
+  --selected-ground: #dce2ea;
+  --selected-side: #cdd3dc;
   --hover: rgb(0 0 0 / 5%);
-  --pressed: rgb(0 0 0 / 9%);
-  --line: #d0d6db;
-  --line-strong: #adb6bf;
-  --edge: #6e7882;
-  --fg: #14181c;
-  --fg-nav: #2a3138;
-  --fg-muted: #48515a;
-  --fg-faint: #525c66;
-  --primary: #14181c;
-  --primary-hover: #33363a;
-  --on-primary: #eef0f2;
-  --attention-text: #825200;
-  --attention-fill: #e8a51f;
-  --edge-attention: #b0770e;
-  --ok-text: #156b39;
-  --ok-fill: #2c9a5c;
-  --edge-ok: #1f8049;
-  --error-text: #b02a19;
-  --error-fill: #b02a19;
+  --pressed: rgb(0 0 0 / 8%);
+  --line: #d2d6dc;
+  --line-strong: #b5bbc2;
+  --edge: #707780;
+  --focus: #585e67;
+  --fg: #15191e;
+  --fg-nav: #2c3137;
+  --fg-muted: #3b424a;
+  --fg-faint: #545a62;
+  --fg-disabled: #9399a0;
+  --fill-disabled: #dee2e7;
+  --primary: #1d2228;
+  --primary-hover: #33383f;
+  --on-primary: #ffffff;
+
+  --attention-text: #874c02;
+  --attention-fill: #f5a420;
+  --edge-attention: #b97515;
+  --attention-soft: #fef2e0;
+  --attention-soft-strong: #fde4bc;
+  --ok-text: #166837;
+  --ok-fill: #259f56;
+  --edge-ok: #227c45;
+  --ok-soft: #e0f2e7;
+  --error-text: #ad2724;
+  --error-fill: #c9302d;
+  --error-soft: #f7e2e2;
+  --info-text: #115aae;
+  --info-fill: #2072d5;
+  --info-soft: #e0ebf9;
+
+  --change-mod: #115aae;
+  --change-add: #166837;
+  --change-del: #ad2724;
+  --diff-add: #cbe5d8;
+  --diff-del: #f0d3d3;
+  --diff-add-strong: #a2d4b8;
+  --diff-del-strong: #ebafad;
+
   --thumb: rgb(0 0 0 / 20%);
   --thumb-hover: rgb(0 0 0 / 34%);
+  --terminal-selection: rgb(0 0 0 / 12%);
+  --terminal-selection-inactive: rgb(0 0 0 / 8%);
 
   --syn-keyword: #6d35c9;
-  --syn-string: #036a34;
-  --syn-number: #805202;
-  --syn-comment: #525c66;
+  --syn-string: #026933;
+  --syn-number: #7f5101;
+  --syn-comment: #545a62;
   --editor-selection: rgb(0 0 0 / 11%);
 
   --lane-0: #2474cf;
@@ -131,6 +203,12 @@
   --lane-3: #c04442;
   --lane-4: #7d5cc7;
   --lane-5: #378a21;
+  --lane-0-soft: #d4e2f2;
+  --lane-1-soft: #ebddd1;
+  --lane-2-soft: #cee5e4;
+  --lane-3-soft: #eddadc;
+  --lane-4-soft: #e2def1;
+  --lane-5-soft: #d7e6d6;
 
   --ref-head: #0961bb;
   --ref-local: #4d535b;
@@ -165,33 +243,54 @@
 /* Derived values stand on every element that carries a theme, so a themed subtree is right. */
 :root,
 [data-theme] {
-  --selected: var(--selected-base);
+  --selected: var(--selected-ground);
   --surface: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
-  /* What has the focus: the ring the keys show, a focused field's border. One step over a field's
-     edge, never the text colour. */
-  --focus: var(--fg-faint);
   --on-attention: #1c1303;
   --scrim: rgb(0 0 0 / 55%);
   /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */
   --scrim-picture: rgb(0 0 0 / 90%);
   --paper: #ffffff;
   --paper-ink: #14181c;
-  --diff-add: color-mix(in srgb, var(--ok-text) 15%, transparent);
-  --diff-del: color-mix(in srgb, var(--error-text) 15%, transparent);
-  --diff-add-strong: color-mix(in srgb, var(--ok-text) 30%, transparent);
-  --diff-del-strong: color-mix(in srgb, var(--error-text) 30%, transparent);
+  /* Text selected in the page. */
+  --selection: color-mix(in srgb, var(--fg) 22%, transparent);
   --diff-hunk: var(--hover);
   --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
   --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
   --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
+  /* The ring of a meter that is nearly full (`PieMeter`): amber, under its wedge. */
+  --attention-ring: color-mix(in srgb, var(--attention-fill) 60%, transparent);
+  /* A spinner's track on the primary button. */
+  --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
+  /* Blame's bars by age, from a change within the hour to one older than a month
+     (lib/git/blame.ts `HEAT_STEPS`). */
+  --blame-heat-0: var(--blame-heat);
+  --blame-heat-1: color-mix(in srgb, var(--blame-heat) 82%, var(--line));
+  --blame-heat-2: color-mix(in srgb, var(--blame-heat) 65%, var(--line));
+  --blame-heat-3: color-mix(in srgb, var(--blame-heat) 45%, var(--line));
+  --blame-heat-4: color-mix(in srgb, var(--blame-heat) 30%, var(--line));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);
-  /* The window's close button under the pointer, as Windows draws it. */
+  /* Letters and signs on an identity's colour (lib/identity.ts: white reads on each). */
+  --on-identity: #ffffff;
+  /* The window's close button under the pointer, as Windows draws it, and pressed. */
   --window-close: #c42b1c;
   --on-window-close: #ffffff;
+  --window-close-pressed: color-mix(in srgb, var(--window-close) 90%, transparent);
+  --on-window-close-pressed: color-mix(in srgb, var(--on-window-close) 70%, transparent);
+  /* The 3D viewer (src-viewers/model/tones.ts): its ground, grid and lines are the surfaces' and
+     lines'; a mesh without colours of its own, its edges and points, the axes X, Y and Z, and the
+     light that falls on it. */
+  --mesh: #aeb4bd;
+  --mesh-line: #8fb4e8;
+  --axis-x: #ff4d4f;
+  --axis-y: #52c41a;
+  --axis-z: #4096ff;
+  --model-light: #ffffff;
+  /* A PDF page over the viewer's ground. */
+  --depth-page: 0 1px 4px rgb(0 0 0 / 35%);
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
 }
@@ -242,20 +341,22 @@
 @media (prefers-contrast: more) {
   :root,
   [data-theme='dark'] {
-    --line: #4d4d4d;
-    --line-strong: #8a8a8a;
-    --edge: #8a8a8a;
-    --fg-muted: #c8c8c8;
-    --fg-faint: #a8a8a8;
-    --syn-comment: #a8a8a8;
+    --line: #575b61;
+    --line-strong: #8d939a;
+    --edge: #8d939a;
+    --focus: #bfc4ca;
+    --fg-muted: #ccd1d6;
+    --fg-faint: #b3b8bf;
+    --syn-comment: #b3b8bf;
   }
 
   [data-theme='light'] {
-    --line: #8d98a3;
-    --line-strong: #5f6a75;
-    --edge: #5f6a75;
-    --fg-muted: #343c44;
-    --fg-faint: #404a54;
-    --syn-comment: #404a54;
+    --line: #8e959d;
+    --line-strong: #5d646d;
+    --edge: #5d646d;
+    --focus: #3d434b;
+    --fg-muted: #2d333a;
+    --fg-faint: #3d434b;
+    --syn-comment: #3d434b;
   }
 }

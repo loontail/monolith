@@ -37,7 +37,7 @@
       aria-label={label}
       {...mergeProps(props, rest)}
       class={cn(
-        'inline-flex shrink-0 bg-selected',
+        'inline-flex shrink-0 bg-control',
         icons
           ? 'h-[26px] gap-0.5 rounded-sm p-0.5'
           : small
@@ -54,7 +54,7 @@
           why={item.why}
           {...icons ? { 'aria-label': item.label, ...tipProps({ text: item.label }) } : {}}
           class={cn(
-            'inline-flex items-center gap-1.5 whitespace-nowrap text-muted transition-colors select-none over:text-fg aria-checked:bg-ground aria-checked:text-fg aria-checked:ring-1 aria-checked:ring-line-strong forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none',
+            'inline-flex items-center gap-1.5 whitespace-nowrap text-muted transition-colors select-none over:text-fg aria-checked:bg-card aria-checked:text-fg aria-checked:ring-1 aria-checked:ring-line-strong forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none',
             icons
               ? 'w-6 justify-center rounded-xs'
               : small

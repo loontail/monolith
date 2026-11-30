@@ -1,5 +1,5 @@
 // The design system's lint rules (apps/desktop/eslint-rules),
-// through ESLint with the app's parsers: `monolith/ui-tokens`, and what only the primitives may
+// through ESLint with the app's parsers: `monolith/ui-tokens`, `monolith/ui-colours`, and what only the primitives may
 // do (primitives.js).
 
 import assert from "node:assert/strict";
@@ -21,6 +21,7 @@ const { Linter } = require("eslint");
 const svelte = await load(require.resolve("eslint-plugin-svelte"));
 const ts = await load(require.resolve("typescript-eslint"));
 const rules = await load(join(app, "eslint-rules", "ui.js"));
+const cssParser = await load(join(app, "eslint-rules", "css.js"));
 const { PRIMITIVES_ONLY } = await import(
   pathToFileURL(join(app, "eslint-rules", "primitives.js")).href
 );
@@ -51,7 +52,7 @@ const inClass = (classes) => found(`<p class="${classes}">x</p>`);
 test("the new names pass", () => {
   assert.deepEqual(
     inClass(
-      "surface-card text-caption text-muted hover:bg-hover border-line-strong bg-attention-fill/8 ring-error/50 " +
+      "surface-card text-caption text-muted hover:bg-hover border-line-strong bg-attention-soft ring-error " +
         "rounded-sm rounded-t-md z-pop shadow-pop bg-diff-add text-code text-hero max-w-[420px] p-[3px] " +
         "data-[state=open]:animate-in ease-standard-not duration grid-cols-[auto_1fr] transition-colors",
     ),
@@ -208,15 +209,136 @@ test("classes in expressions and in scripts are read too", () => {
   );
 });
 
-test("a component holds no colour values", () => {
-  assert.deepEqual(found(`<path fill="#ff0000" />`), ["hex"]);
-  assert.deepEqual(found(`<script>const c = '#a3a3a3cc';</script>`), ["hex"]);
-  assert.deepEqual(found(`<p>x</p><style>p { color: #c42b1c; }</style>`), [
-    "hex",
+test("a token at a share of its own does not pass: soft grounds are tokens", () => {
+  for (const name of [
+    "bg-error/10",
+    "hover:bg-attention-fill/15",
+    "border-ok-fill/[0.55]",
+    "decoration-fg/30",
+    "data-[x=y]:ring-line/(--share)",
+  ])
+    assert.deepEqual(inClass(name), ["alpha"], name);
+  // A named text size's line height is no share of a colour.
+  assert.deepEqual(inClass("w-1/2 basis-1/3"), []);
+});
+
+/** What `monolith/ui-colours` says about a source: the message ids, in order. */
+const colourConfig = [
+  ...svelte.configs.base,
+  { files: ["**/*.ts"], languageOptions: { parser: ts.parser } },
+  {
+    files: ["**/*.svelte"],
+    languageOptions: { parserOptions: { parser: ts.parser } },
+  },
+  { files: ["**/*.css"], languageOptions: { parser: cssParser } },
+  {
+    files: ["**/*.svelte", "**/*.ts", "**/*.css"],
+    plugins: { monolith: rules },
+    rules: { "monolith/ui-colours": "error" },
+  },
+];
+function colours(source, filename = "x.svelte") {
+  const messages = linter.verify(source, colourConfig, { filename });
+  for (const m of messages)
+    assert.ok(m.ruleId === "monolith/ui-colours", `${filename}: ${m.message}`);
+  return messages.map((m) => m.messageId);
+}
+
+test("every colour is a token: nothing writes one of its own", () => {
+  // In a component: an attribute, a script, a style block, a style attribute.
+  assert.deepEqual(colours(`<path fill="#ff0000" />`), ["raw"]);
+  assert.deepEqual(colours(`<path fill="white" />`), ["named"]);
+  assert.deepEqual(colours(`<script>const c = '#a3a3a3cc';</script>`), ["raw"]);
+  assert.deepEqual(colours(`<p>x</p><style>p { color: #c42b1c; }</style>`), [
+    "raw",
   ]);
-  // Text with a hash, an id, a colour in a module: fine.
-  assert.deepEqual(found(`<a href="#top">Issue #123456 is text</a>`), []);
-  assert.deepEqual(found(`export const c = '#a3a3a3';`, "x.ts"), []);
+  assert.deepEqual(
+    colours(`<p style="background: rgb(0 0 0 / 5%); color: black">x</p>`),
+    ["raw", "named"],
+  );
+  assert.deepEqual(colours(`<p style:color="red">x</p>`), ["named"]);
+  // In a module: every shape of a colour, a named one as a colour's value.
+  for (const value of [
+    "#abc",
+    "#000",
+    "#a3a3a3",
+    "#a3a3a3cc",
+    "rgba(255, 255, 255, 0.2)",
+    "hsl(1 2% 3%)",
+    "oklch(0.6 0.1 250)",
+    "color(srgb 1 0 0)",
+  ])
+    assert.deepEqual(
+      colours(`export const c = '${value}';`, "x.ts"),
+      ["raw"],
+      value,
+    );
+  assert.deepEqual(
+    colours(
+      `export const theme = { '.a': { backgroundColor: 'white', color: 'var(--fg)' } };`,
+      "x.ts",
+    ),
+    ["named"],
+  );
+  // A derived colour is a named token; a three.js colour is read from the tokens.
+  assert.deepEqual(
+    colours(
+      `export const c = 'color-mix(in srgb, var(--fg) 10%, transparent)';`,
+      "x.ts",
+    ),
+    ["mix"],
+  );
+  assert.deepEqual(
+    colours(
+      `import { Color } from 'three'; export const c = new Color(0xff4d4f);`,
+      "x.ts",
+    ),
+    ["number"],
+  );
+  assert.deepEqual(colours(`export const m = { color: 0x8fb4e8 };`, "x.ts"), [
+    "number",
+  ]);
+  // What is off is dimmed by its tokens, not by opacity.
+  assert.deepEqual(
+    colours(`<p class="disabled:opacity-45 data-why:opacity-45">x</p>`),
+    ["off", "off"],
+  );
+  // Text with a hash, an id, a word, a number, the system's colours, a mask: fine.
+  assert.deepEqual(colours(`<a href="#top">Issue #123 is text</a>`), []);
+  assert.deepEqual(
+    colours(
+      `export const a = 'Issue #123, #12'; export const b = 'white-space'; export const n = 0x811c9dc5 + 0x10ffff;`,
+      "x.ts",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    colours(
+      `<p class="forced-colors:bg-[Highlight] bg-transparent text-current opacity-60">x</p>`,
+    ),
+    [],
+  );
+});
+
+test("a stylesheet names tokens too; only the palette derives with color-mix", () => {
+  assert.deepEqual(
+    colours(
+      `a { color: #fff; background: rgb(0 0 0 / 5%); border-color: red; }\nb:disabled { opacity: 0.4; }`,
+      "src/styles/x.css",
+    ),
+    ["raw", "raw", "named", "off"],
+  );
+  const mix = `c { background: color-mix(in srgb, var(--fg) 10%, transparent); }`;
+  assert.deepEqual(colours(mix, "src/styles/x.css"), ["mix"]);
+  assert.deepEqual(colours(mix, "src/styles/theme.css"), []);
+  assert.deepEqual(
+    colours(
+      `/* #fff in a comment */ d { color: var(--fg); mask-image: linear-gradient(black, transparent); }\n` +
+        `@media (forced-colors: active) { e { color: CanvasText; background: Canvas; } }`,
+      "src/styles/x.css",
+    ),
+    [],
+  );
 });
 
 test("no text under 12 px", () => {

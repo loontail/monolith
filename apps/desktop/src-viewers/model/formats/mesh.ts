@@ -27,26 +27,36 @@ import { MATERIALS_MAX, POINTS_MAX, TEXT_MAX, TRIANGLES_MAX, VERTICES_MAX, atMos
 import type { Siblings } from '../refs';
 import { ascii, decodeText, looksBinary } from '../sniff';
 import type { TextureSet } from '../textures';
+import type { PlainTone } from '../tones';
 
-/** What a model without materials wears. Both sides: scans and CAD exports flip faces. */
+/**
+ * What a model without materials wears. Both sides: scans and CAD exports flip faces. Its colour is
+ * the scene's (`--mesh`), which the viewer paints (`PlainTone`); one with colours of its own keeps
+ * white, which tints them nothing.
+ */
 export function plain(vertexColors: boolean, flat = false): MeshStandardMaterial {
-  return new MeshStandardMaterial({
-    color: vertexColors ? 0xffffff : 0xaeb4bd,
+  const material = new MeshStandardMaterial({
     roughness: 0.65,
     metalness: 0.05,
     side: DoubleSide,
     vertexColors,
     flatShading: flat,
   });
+  if (!vertexColors) material.userData.plain = 'mesh' satisfies PlainTone;
+  return material;
 }
 
 export function pointsMaterial(vertexColors: boolean): PointsMaterial {
-  return new PointsMaterial({
-    color: vertexColors ? 0xffffff : 0x8fb4e8,
-    size: 2,
-    sizeAttenuation: false,
-    vertexColors,
-  });
+  const material = new PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors });
+  if (!vertexColors) material.userData.plain = 'line' satisfies PlainTone;
+  return material;
+}
+
+/** The lines of a model that gave them no material: the scene's (`--mesh-line`). */
+function lineMaterial(): LineBasicMaterial {
+  const material = new LineBasicMaterial();
+  material.userData.plain = 'line' satisfies PlainTone;
+  return material;
 }
 
 // ---- STL ---------------------------------------------------------------------------------
@@ -314,7 +324,7 @@ export async function loadObj(
   };
   root.traverse((o) => {
     if (o instanceof Mesh) dress(o, () => plain(o.geometry.hasAttribute('color')));
-    else if (o instanceof LineSegments) dress(o, () => new LineBasicMaterial({ color: 0x8fb4e8 }));
+    else if (o instanceof LineSegments) dress(o, lineMaterial);
     else if (o instanceof Points) dress(o, () => pointsMaterial(o.geometry.hasAttribute('color')));
   });
   const group = new Group();

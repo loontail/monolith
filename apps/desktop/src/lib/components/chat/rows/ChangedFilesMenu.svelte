@@ -63,8 +63,8 @@
 
 {#snippet numbers(file: TurnFile)}
   <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
-    {#if file.added}<span class="text-ok">+{file.added}</span>{/if}
-    {#if file.removed}<span class="text-error">−{file.removed}</span>{/if}
+    {#if file.added}<span class="text-change-add">+{file.added}</span>{/if}
+    {#if file.removed}<span class="text-change-del">−{file.removed}</span>{/if}
   </span>
 {/snippet}
 
