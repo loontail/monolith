@@ -14,8 +14,9 @@
 //!   beside it under the next free name.
 //! - **Adding** writes the archive again beside itself (the old entries copied unchanged, see
 //!   `monolith-archive`) and puts the new one in its place with `ReplaceFileW`, after checking
-//!   the archive is still the version it read. Only zip and tar take entries; compressed tars
-//!   are written again whole (the plan says how large); signed packages never.
+//!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
+//!   copied packed); compressed tars are written again whole (the plan says how large); signed
+//!   packages never.
 //! - **Compressing** walks the chosen files like find in files does (no link entered, no
 //!   protected name, no `.git`, nothing `.gitignore` ignores) and writes a new archive beside
 //!   them under the next free name.
@@ -925,41 +926,45 @@ impl Workspace {
             );
         };
         let mut failure: Option<FsErrorCode> = None;
-        let written = monolith_archive::write(kind, out, stop, &progress, |sink| {
-            if let Some((old, keep)) = old {
-                sink.copy(old, &mut |n| keep(n))?;
-            }
-            for p in items {
-                if p.dir {
-                    sink.dir(&p.name, p.mtime_ms)?;
-                    continue;
+        // A panic of a writer (copying a hostile old archive) is a damaged archive, logged by its
+        // place only.
+        let written = monolith_preview::guarded(|| {
+            Ok(monolith_archive::write(kind, out, stop, &progress, |sink| {
+                if let Some((old, keep)) = old {
+                    sink.copy(old, &mut |n| keep(n))?;
                 }
-                *current.lock().unwrap_or_else(PoisonError::into_inner) = p.name.clone();
-                let r = match self.resolve(from, &p.path) {
-                    Ok(r) if !r.info.is_dir() => r,
-                    Ok(_) => continue,
-                    Err(code) => {
-                        failure = Some(code);
-                        return Err(ArchiveError::Stopped);
+                for p in items {
+                    if p.dir {
+                        sink.dir(&p.name, p.mtime_ms)?;
+                        continue;
                     }
-                };
-                let mut src = match win::reopen_read(&r.handle) {
-                    Ok(f) => f,
-                    Err(e) => {
-                        failure = Some(guard::io_code(&e));
-                        return Err(ArchiveError::Stopped);
-                    }
-                };
-                let mtime = p.mtime_ms.or(Some(crate::filetime_ms(r.info.write_time)));
-                sink.file(&p.name, mtime, r.info.size, &mut src)?;
-                done.fetch_add(1, Ordering::Relaxed);
-            }
-            Ok(())
+                    *current.lock().unwrap_or_else(PoisonError::into_inner) = p.name.clone();
+                    let r = match self.resolve(from, &p.path) {
+                        Ok(r) if !r.info.is_dir() => r,
+                        Ok(_) => continue,
+                        Err(code) => {
+                            failure = Some(code);
+                            return Err(ArchiveError::Stopped);
+                        }
+                    };
+                    let mut src = match win::reopen_read(&r.handle) {
+                        Ok(f) => f,
+                        Err(e) => {
+                            failure = Some(guard::io_code(&e));
+                            return Err(ArchiveError::Stopped);
+                        }
+                    };
+                    let mtime = p.mtime_ms.or(Some(crate::filetime_ms(r.info.write_time)));
+                    sink.file(&p.name, mtime, r.info.size, &mut src)?;
+                    done.fetch_add(1, Ordering::Relaxed);
+                }
+                Ok(())
+            }))
         });
         match (written, failure) {
-            (_, Some(code)) => Err(code),
-            (Err(e), None) => Err(archive_code(e)),
-            (Ok(f), None) => {
+            (_, Some(code)) | (Err(code), None) => Err(code),
+            (Ok(Err(e)), None) => Err(archive_code(e)),
+            (Ok(Ok(f)), None) => {
                 ticker.lock().unwrap_or_else(PoisonError::into_inner).tell(
                     done.load(Ordering::Relaxed),
                     moved.load(Ordering::Relaxed),
@@ -992,6 +997,7 @@ impl Workspace {
         let kind = match (listing.write, listing.format) {
             (ArchiveWrite::InPlace, ArchiveFormat::Zip) => Kind::Zip,
             (ArchiveWrite::InPlace, ArchiveFormat::Tar) => Kind::Tar,
+            (ArchiveWrite::InPlace, ArchiveFormat::SevenZ) => Kind::SevenZ,
             (ArchiveWrite::Rewrite, ArchiveFormat::TarGz) => Kind::TarGz,
             (ArchiveWrite::Rewrite, ArchiveFormat::TarZst) => Kind::TarZst,
             _ => return Err(FsErrorCode::Unsupported),
@@ -1163,6 +1169,7 @@ impl Workspace {
             CreateFormat::Zip => Kind::Zip,
             CreateFormat::TarGz => Kind::TarGz,
             CreateFormat::TarZst => Kind::TarZst,
+            CreateFormat::SevenZ => Kind::SevenZ,
         };
         let packed = self.pack(kind, out, id, &items, None, stop, on);
         let file = match packed {

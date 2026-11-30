@@ -149,7 +149,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 ## LSP and terminals
 
-- `crates/monolith-archive`: `names.rs` (`safe_relative`, the entry-name rule the LSP extractor and the project's extraction share; `unique_name`), `write.rs` (zip, tar, tar.gz, tar.zst writers; copying an old archive's entries into a new one).
+- `crates/monolith-archive`: `names.rs` (`safe_relative`, the entry-name rule the LSP extractor and the project's extraction share; `unique_name`), `write.rs` (zip, tar, tar.gz, tar.zst and 7z writers; copying an old archive's entries into a new one), `seven.rs` (the 7z writer: solid blocks, packed blocks copied as they are).
 - `crates/monolith-lsp-manager`: `catalog/servers.toml` (`catalog::EMBEDDED`, npm locks `catalog/npm/<id>/`), `Manager`, `net.rs` `Fetcher` (its only network client), `host/` (`MAX_MESSAGE`), `grant.rs` `UserClick`; tests `tests/catalog.rs`, opt-in `tests/live.rs` (`MONOLITH_LSP_LIVE=1`); catalog update `scripts/update-lsp-catalog.mjs`. App `app/lsp_manager.rs`; UI `ui/lsp/`, `ui/workspace/lsp/`.
 - ConPTY `monolith_pty::PtySession` runs only sign-in consoles and user shells (`app/shells/`); shell input only through `InputGate` (`ui/terminal/input.ts`); `shells_and_sessions_do_not_know_each_other` (`app/shells/tests.rs`).
 

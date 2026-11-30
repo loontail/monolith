@@ -67,6 +67,7 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.archive.busy': 'An archive operation runs already: wait for it, or stop it.',
   'files.archive.hint.zip': 'Opens everywhere',
   'files.archive.hint.tarGz': 'Linux, macOS, sources',
+  'files.archive.hint.sevenZ': 'Smallest; 7-Zip, Windows 11',
   'files.archive.hint.tarZst': 'Fastest; newer Linux',
   'files.archive.running.extract': 'Extracting into {target}',
   'files.archive.running.add': 'Adding to {target}',

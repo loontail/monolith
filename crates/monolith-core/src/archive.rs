@@ -167,6 +167,7 @@ pub enum CreateFormat {
     Zip,
     TarGz,
     TarZst,
+    SevenZ,
 }
 
 impl CreateFormat {
@@ -175,6 +176,7 @@ impl CreateFormat {
             CreateFormat::Zip => "zip",
             CreateFormat::TarGz => "tar.gz",
             CreateFormat::TarZst => "tar.zst",
+            CreateFormat::SevenZ => "7z",
         }
     }
 }
@@ -209,6 +211,7 @@ mod tests {
         let p = ArchiveEvent::Progress { done: 1, total: 2, bytes: 3, total_bytes: 4, name: "a".into() };
         assert_eq!(serde_json::to_value(p).unwrap()["totalBytes"], serde_json::json!(4));
         assert_eq!(CreateFormat::TarZst.extension(), "tar.zst");
+        assert_eq!(serde_json::to_value(CreateFormat::SevenZ).unwrap(), serde_json::json!("sevenZ"));
     }
 
     #[test]

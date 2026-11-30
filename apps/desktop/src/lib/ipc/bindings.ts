@@ -958,8 +958,8 @@ export const commands = {
 	 */
 	archiveExtract: (spec: ExtractSpec, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_extract", { spec, events }, options)),
 	/**
-	 *  Adds files and folders of root `from` to the archive `path` (a zip or a tar; a compressed tar
-	 *  is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
+	 *  Adds files and folders of root `from` to the archive `path` (a zip, a tar or a 7z; a compressed
+	 *  tar is written again whole), into its folder `into`. With `clash` = `ask`, a name the archive
 	 *  holds brings the plan back (with the archive's size when it is written again whole).
 	 */
 	archiveAdd: (root: RootId, path: string, from: RootId, sources: string[], into: string, clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_add", { root, path, from, sources, into, clash, events }, options)),
@@ -1808,8 +1808,11 @@ export type ArchiveRun_Serialize = { kind: "ask"; plan: ArchivePlan_Serialize } 
 
 /**  Whether an archive takes new entries. */
 export type ArchiveWrite = 
-/**  A zip or a plain tar: entries are added and replaced cheaply. */
-"inPlace" |
+/**
+ *  A zip, a plain tar or a 7z: entries are added and replaced cheaply (a 7z's packed blocks
+ *  are copied as they are; only a solid block that loses a replaced entry is packed again).
+ */
+"inPlace" | 
 /**  A compressed tar: a change writes all of it again. */
 "rewrite" | 
 /**
@@ -2973,7 +2976,7 @@ export type ContinueWarning =
 "sameSignIn";
 
 /**  The formats a new archive can have. */
-export type CreateFormat = "zip" | "tarGz" | "tarZst";
+export type CreateFormat = "zip" | "tarGz" | "tarZst" | "sevenZ";
 
 export type DataColumn = {
 	name: string,

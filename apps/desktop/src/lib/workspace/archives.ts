@@ -10,6 +10,7 @@ import type { ArchiveNode } from './previewData';
 export const CREATE_FORMATS: readonly { format: CreateFormat; ext: string; hint: MessageKey }[] = [
   { format: 'zip', ext: 'zip', hint: 'files.archive.hint.zip' },
   { format: 'tarGz', ext: 'tar.gz', hint: 'files.archive.hint.tarGz' },
+  { format: 'sevenZ', ext: '7z', hint: 'files.archive.hint.sevenZ' },
   { format: 'tarZst', ext: 'tar.zst', hint: 'files.archive.hint.tarZst' },
 ];
 

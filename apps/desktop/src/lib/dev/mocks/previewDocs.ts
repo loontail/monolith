@@ -269,13 +269,13 @@ const PACKAGE: ArchiveListing = {
   ],
 } as ArchiveListing;
 
-/** A 7z: one solid block, its packed bytes shared out by the entries' sizes. */
+/** A 7z: one solid block, its packed bytes shared out by the entries' sizes; files go into it. */
 const SEVEN: ArchiveListing = {
   format: 'sevenZ',
   total: 7,
   unpacked: 3_412_000,
   notes: [],
-  write: 'readOnly',
+  write: 'inPlace',
   entries: [
     entry(0, 'backup', 0, { isDir: true, packed: 0, previewable: false }),
     entry(1, 'backup/notes.md', 1280, { packed: 300 }),

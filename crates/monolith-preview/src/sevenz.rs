@@ -399,7 +399,7 @@ mod tests {
         for solid in [false, true] {
             let z = build(PARTS, solid);
             let l = list(&mut Cursor::new(&z), "a.7z").unwrap();
-            assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::ReadOnly));
+            assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::InPlace));
             let mut names: Vec<(&str, bool, u64)> =
                 l.entries.iter().map(|e| (e.path.as_str(), e.is_dir, e.size)).collect();
             names.sort_unstable();

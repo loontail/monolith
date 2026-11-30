@@ -239,7 +239,8 @@ export const scenes = {
       await pickEntry(page, 'docs/report.xlsx', '[data-archive-entry-view="data"] [role="gridcell"]');
     }),
   ),
-  // A 7z lists as the others do, 7Z in the header; an entry of its solid block in its viewer.
+  // A 7z lists as the others do, 7Z in the header, and takes files; an entry of its solid block in
+  // its viewer.
   ...both(
     'viewer-archive-7z',
     open('backup.7z', '[data-archive-entry]', async (page) => {
@@ -248,6 +249,8 @@ export const scenes = {
         'backup/src/main.rs',
         '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
       );
+      const writable = await page.locator('[data-archive-tree]').getAttribute('data-archive-writable');
+      if (writable === 'no') throw new Error('a 7z takes no files');
     }),
   ),
   // A signed package: Read-only in the header, a note at the bottom, no drop place.

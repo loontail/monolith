@@ -6,13 +6,14 @@
 //! | module | what |
 //! |---|---|
 //! | [`names`] | [`safe_relative`] (what a stored name may become on disk), [`unique_name`] (`a (1).zip`) |
-//! | [`write`] | zip, tar, tar.gz and tar.zst writers; copying an archive's entries into a new one |
+//! | [`write`] | zip, tar, tar.gz, tar.zst and 7z writers; copying an archive's entries into a new one |
 //!
-//! Every input is hostile: an old archive's entries are copied without being unpacked (zip) or
-//! byte for byte with their headers (tar), under an entry cap; nothing is allocated from a size
-//! the archive declares beyond the caps here.
+//! Every input is hostile: an old archive's entries are copied without being unpacked (zip, a 7z's
+//! blocks) or byte for byte with their headers (tar), under an entry cap; nothing is allocated
+//! from a size the archive declares beyond the caps here.
 
 pub mod names;
+mod seven;
 pub mod write;
 
 pub use names::{safe_relative, unique_name};

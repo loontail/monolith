@@ -140,6 +140,7 @@ pub fn write_of(format: ArchiveFormat, name: &str, stub: bool) -> ArchiveWrite {
         ArchiveFormat::Zip => ArchiveWrite::ReadOnly,
         ArchiveFormat::Tar => ArchiveWrite::InPlace,
         ArchiveFormat::TarGz | ArchiveFormat::TarZst => ArchiveWrite::Rewrite,
+        ArchiveFormat::SevenZ if ext == "7z" => ArchiveWrite::InPlace,
         ArchiveFormat::TarXz | ArchiveFormat::SevenZ => ArchiveWrite::ReadOnly,
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => ArchiveWrite::Single,
     }
@@ -694,7 +695,8 @@ mod tests {
             (F::TarGz, "serde-1.0.0.crate", false, W::Signed),
             (F::TarZst, "a.tar.zst", false, W::Rewrite),
             (F::TarXz, "a.tar.xz", false, W::ReadOnly),
-            (F::SevenZ, "a.7z", false, W::ReadOnly),
+            (F::SevenZ, "a.7Z", false, W::InPlace),
+            (F::SevenZ, "a.7z.001", false, W::ReadOnly),
             (F::Gz, "a.csv.gz", false, W::Single),
         ] {
             assert_eq!(write_of(format, name, stub), want, "{name}");

@@ -561,7 +561,7 @@ async function runArchiveMock(
         : !isDir && own.lastIndexOf('.') > 0
           ? own.slice(0, own.lastIndexOf('.'))
           : own;
-    const ext = { zip: 'zip', tarGz: 'tar.gz', tarZst: 'tar.zst' }[job.format];
+    const ext = { zip: 'zip', tarGz: 'tar.gz', sevenZ: '7z', tarZst: 'tar.zst' }[job.format];
     const inside = Object.keys(tree).filter(
       (p) => job.paths.some((s) => p === s || p.startsWith(`${s}/`)) && tree[p] !== null,
     );
