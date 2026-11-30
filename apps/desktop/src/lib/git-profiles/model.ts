@@ -137,6 +137,8 @@ export interface MenuRow {
   readonly color: string | null;
   /** The profile's author e-mail, whose picture its ring holds; null: its letters. */
   readonly email: string | null;
+  /** The account's picture its ring holds instead (`GitProfileView.photo`). */
+  readonly photo: string | null;
   readonly detail: string;
   readonly tone: RowTone;
 }
@@ -168,6 +170,7 @@ export function menuRows(
       letters: face.letters,
       color: null,
       email: null,
+      photo: null,
       detail: [identity.name, identity.email].filter(Boolean).join(', '),
       tone: 'faint',
     });
@@ -193,6 +196,7 @@ export function menuRows(
       letters: profile.initials,
       color: profile.color,
       email: profile.authorEmail,
+      photo: profile.photo,
       detail,
       tone,
     });
@@ -236,9 +240,27 @@ export function firstFreeKind(profile: Pick<GitProfileView, 'hosts'>): HostKind 
   return TILE_KINDS.find((kind) => !profile.hosts.some((h) => h.kind === kind)) ?? 'github';
 }
 
-/** What a host's second line says, before its state is said. */
-export const hostLine = (host: Pick<GitHostView, 'username' | 'address'>): string =>
-  host.username ? `${host.username}, ${host.address}` : host.address;
+/** What a host's row is called: its account, else the host's name before anything signed in. */
+export const hostTitle = (host: Pick<GitHostView, 'username' | 'name'>): string => host.username || host.name;
+
+/** What a host's second line says, before its state is said: "GitHub · github.com". */
+export const hostLine = (host: Pick<GitHostView, 'name' | 'address'>): string =>
+  `${host.name} · ${host.address}`;
+
+/**
+ * The host whose account's picture stands for a profile (the core's `ProfilePicture::host`): the
+ * chosen one while it has a picture, Auto's first host with one, none for the generated picture.
+ */
+export function pictureHost(profile: Pick<GitProfileView, 'picture' | 'hosts'>): GitHostView | null {
+  const first = profile.hosts.find((h) => h.picture !== null) ?? null;
+  const choice = profile.picture;
+  if (choice.kind === 'generated') return null;
+  if (choice.kind === 'host') {
+    const chosen = profile.hosts.find((h) => h.id === choice.host);
+    if (chosen) return chosen.picture !== null ? chosen : null;
+  }
+  return first;
+}
 
 // eslint-disable-next-line no-control-regex
 const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;

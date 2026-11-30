@@ -15,6 +15,9 @@
       variant: {
         ghost: 'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:text-fg',
         outline: 'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
+        /** On a picture's corner (a Git profile's pencil): a ground of its own over the picture. */
+        corner:
+          'border-line-strong surface-card text-muted over:bg-selected over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg',
         /** A switch whose on is seen at once: a ground while it is on (a status line's). */
         toggle:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',

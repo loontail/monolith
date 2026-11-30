@@ -29,7 +29,7 @@
   let shown = $derived(picture !== null && picture.startsWith('data:image/') ? picture : null);
   let letter = $derived(([...name.trim()][0] ?? '?').toUpperCase());
   let fill = $derived(identityMark(colourOf(name)).fill);
-  let badge = $derived(size >= 40 ? 18 : 14);
+  let badge = $derived(size >= 40 ? 18 : size >= 34 ? 17 : 14);
 </script>
 
 <span
@@ -46,7 +46,7 @@
       square ? 'rounded-xs' : 'rounded-full',
       shown ? 'bg-selected' : 'identity-fill before:content-[attr(data-letters)]',
     )}
-    style:font-size="{size >= 40 ? 16 : 12}px"
+    style:font-size="{size >= 34 ? 16 : 12}px"
     style:--fill-from={shown ? undefined : fill[0]}
     style:--fill-mid={shown ? undefined : fill[1]}
     style:--fill-to={shown ? undefined : fill[2]}
@@ -61,7 +61,7 @@
       style:height="{badge}px"
       aria-hidden="true"
     >
-      <HostLogo {kind} size={size >= 40 ? 12 : 10} />
+      <HostLogo {kind} size={size >= 34 ? 12 : 10} />
     </span>
   {/if}
 </span>

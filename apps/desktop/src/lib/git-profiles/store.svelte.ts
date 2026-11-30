@@ -216,6 +216,14 @@ export class GitProfilesStore {
     return null;
   }
 
+  /**
+   * The pictures of the hosts' accounts this computer does not keep yet are read (Settings or a
+   * picture choice opened, the user's click); the list follows when one came.
+   */
+  readPictures(): void {
+    void this.#port().readPictures();
+  }
+
   /** "Try again" of what is not written yet. */
   async retry(id: string): Promise<CommandError | null> {
     const saved = await this.#port().retry(id);

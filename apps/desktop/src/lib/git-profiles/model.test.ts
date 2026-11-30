@@ -18,10 +18,13 @@ import {
   listNames,
   firstLine,
   hostKeys,
+  hostLine,
   hostName,
+  hostTitle,
   menuRows,
   nameProblem,
   personLetters,
+  pictureHost,
   profileLetters,
   profileOfEmail,
   publisherOf,
@@ -53,6 +56,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -71,10 +76,12 @@ const profile = (
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: profileLetters(label),
   hosts: [],
   pending: [],
   usedBy: 0,
+  photo: null,
   ...over,
 });
 
@@ -217,6 +224,7 @@ describe('the chip and the menu of a repository', () => {
       letters: 'SR',
       color: null,
       email: null,
+      photo: null,
       detail: 'Sam Reed, sam@laptop.example',
       tone: 'faint',
     });
@@ -368,6 +376,31 @@ describe('addresses', () => {
   it('start the grid at the first kind the profile has not connected', () => {
     expect(firstFreeKind({ hosts: [] })).toBe('github');
     expect(firstFreeKind({ hosts: [host(), host({ kind: 'gitlab' })] })).toBe('bitbucket');
+  });
+});
+
+describe('the picture of a profile', () => {
+  it('is the chosen account’s while it has one, else Auto’s first, none for the generated one', () => {
+    const [a, b, c] = [
+      host({ id: 'a', picture: null }),
+      host({ id: 'b', kind: 'gitlab', picture: 'data:image/png;base64,b' }),
+      host({ id: 'c', kind: 'bitbucket', picture: 'data:image/png;base64,c' }),
+    ];
+    const of = (picture: GitProfileView['picture']) =>
+      pictureHost({ picture, hosts: [a, b, c] as GitHostView[] })?.id ?? null;
+    expect(of({ kind: 'auto' })).toBe('b');
+    expect(of({ kind: 'generated' })).toBeNull();
+    expect(of({ kind: 'host', host: 'c' })).toBe('c');
+    expect(of({ kind: 'host', host: 'a' })).toBeNull();
+    expect(of({ kind: 'host', host: 'gone' })).toBe('b');
+  });
+
+  it('names a host’s row by its account and the host', () => {
+    expect(hostTitle(host({ username: 'sreed' }))).toBe('sreed');
+    expect(hostTitle(host({ username: null, name: 'GitHub' }))).toBe('GitHub');
+    expect(hostLine(host({ name: 'GitLab', address: 'gitlab.work.example' }))).toBe(
+      'GitLab · gitlab.work.example',
+    );
   });
 });
 

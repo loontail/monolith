@@ -34,6 +34,7 @@ import {
   emailProblem,
   labelProblem,
   nameProblem,
+  pictureHost,
   profileLetters,
   pushHostOf,
   readAddress,
@@ -59,6 +60,24 @@ const NAMES: Readonly<Record<HostKind, string>> = {
 };
 
 let hostIds = 0;
+
+/** A made-up account picture: a head and shoulders on a ground, as a `data:` SVG. */
+function portrait(ground: string, skin: string, hair: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${ground}"/>` +
+    `<path d="M8 64c2-15 12-22 24-22s22 7 24 22z" fill="#e3e9ee"/><circle cx="32" cy="27" r="12" fill="${skin}"/>` +
+    `<path d="M19 26c0-10 6-15 13-15s13 5 13 14c-4-4-8-5-13-5s-9 2-13 6z" fill="${hair}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** The pictures of the accounts of the pictures' profiles. */
+const PORTRAITS = {
+  samReed: portrait('#3d6b8f', '#e9bf98', '#4a2f1e'),
+  samreed: portrait('#a8743f', '#e9bf98', '#2b2b2b'),
+};
+
+/** The picture that stands for a profile, as the core resolves it (`ProfilePicture::host`). */
+const withPhoto = (p: GitProfileView): GitProfileView => ({ ...p, photo: pictureHost(p)?.picture ?? null });
 
 /** The addresses a host gives an account, as the core works them out. */
 function commitEmailsOf(
@@ -100,6 +119,8 @@ function host(
     position: hostIds,
     name: NAMES[kind],
     commitEmails: [],
+    picture: null,
+    keysUrl: KEY_PAGES[kind](address),
     ...over,
   };
   return { ...made, commitEmails: over.commitEmails ?? commitEmailsOf(made) };
@@ -124,10 +145,12 @@ function profile(
     machine,
     position: 0,
     createdAt: at,
+    picture: { kind: 'auto' },
     initials: profileLetters(label),
     hosts: [],
     pending: [],
     usedBy: 0,
+    photo: null,
   };
 }
 
@@ -144,18 +167,22 @@ function pictured(now: number): GitProfileView[] {
   );
   personal.signing = { on: true, key: null };
   personal.hosts = [
-    host('personal', 'github', 'github.com', 'sam-reed', { machineSignIn: true }),
-    host('personal', 'gitlab', 'gitlab.com', 'samreed', { machineSignIn: true, api: 'gitOnly' }),
+    host('personal', 'github', 'github.com', 'sam-reed', { machineSignIn: true, picture: PORTRAITS.samReed }),
+    host('personal', 'gitlab', 'gitlab.com', 'samreed', {
+      machineSignIn: true,
+      api: 'gitOnly',
+      picture: PORTRAITS.samreed,
+    }),
     host('personal', 'bitbucket', 'bitbucket.org', 'sreed', { api: 'gitOnly' }),
   ];
   const work = profile('work', 'Work', '#2f6fd0', 'Sam Reed', 's.reed@work.example', false, now - 60 * DAY);
   work.hosts = [
     host('work', 'gitlab', 'gitlab.work.example', 's.reed', { method: 'token', name: 'GitLab' }),
-    host('work', 'github', 'github.work.example', 'sreed-work', { name: 'GitHub Enterprise' }),
+    host('work', 'github', 'github.work.example', 'sreed-work'),
   ];
   const oss = profile('oss', 'Open source', '#12877d', 'sreed', 'sreed@oss.example', false, now - 30 * DAY);
   oss.hosts = [host('oss', 'github', 'github.com', 'sreed')];
-  return [personal, work, oss].map((p, i) => ({ ...p, position: i, usedBy: i === 2 ? 0 : 2 }));
+  return [personal, work, oss].map((p, i) => withPhoto({ ...p, position: i, usedBy: i === 2 ? 0 : 2 }));
 }
 
 /** An SSH key of the pretend computer's `.ssh` folder: its fingerprint is its id. */
@@ -262,6 +289,8 @@ class MockProfiles {
     hostIds = 0;
     this.profiles = on('git-profiles-empty') || on('git-profiles-import') ? [] : pictured(this.#now);
     this.importing = on('git-profiles-import');
+    // The pretend computer has the keys made on it only.
+    if (on('git-keys-none')) this.#keys = [];
     const tool = (path: string, version: string) => ({ path, version, usable: true });
     this.tools = {
       git: on('git-profiles-nogit') ? null : tool('C:\\Program Files\\Git\\cmd\\git.exe', '2.51.0'),
@@ -311,7 +340,7 @@ class MockProfiles {
 
   #edit(id: string, change: (p: GitProfileView) => GitProfileView): GitProfileView | null {
     let edited: GitProfileView | null = null;
-    this.profiles = this.profiles.map((p) => (p.id === id ? (edited = change(p)) : p));
+    this.profiles = this.profiles.map((p) => (p.id === id ? (edited = withPhoto(change(p))) : p));
     return edited;
   }
 
@@ -366,13 +395,20 @@ class MockProfiles {
         if (patch.authorEmail !== undefined && emailProblem(patch.authorEmail))
           return refused('emailInvalid');
         if (patch.authorName !== undefined && nameProblem(patch.authorName)) return refused('nameInvalid');
+        if (patch.color !== undefined && !RING_COLORS.includes(patch.color)) return refused('colorInvalid');
         this.#edit(id, (p) => ({
           ...p,
           ...(patch.label !== undefined ? { label: patch.label, initials: profileLetters(patch.label) } : {}),
           ...(patch.authorName !== undefined ? { authorName: patch.authorName } : {}),
           ...(patch.authorEmail !== undefined ? { authorEmail: patch.authorEmail } : {}),
+          ...(patch.color !== undefined ? { color: patch.color } : {}),
+          ...(patch.picture !== undefined ? { picture: patch.picture } : {}),
         }));
         return this.#saved(id);
+      },
+      readPictures: async () => {
+        await wait(60);
+        return ok(null);
       },
       retry: async (id) => {
         await wait(400);
@@ -513,7 +549,7 @@ class MockProfiles {
         settings: false,
         email: k.comment.toLowerCase(),
       })),
-      ...OTHER_KEYS,
+      ...(this.#flags.has('git-keys-none') ? [] : OTHER_KEYS),
     ];
     // The one picked without a question: the user's own setting on the machine's profile, else the
     // one GPG key, then the one SSH key, of the profile's e-mail, else the one SSH key there is.
@@ -704,7 +740,12 @@ class MockProfiles {
         await wait(200);
         const owner = this.profiles.find((p) => p.hosts.some((h) => h.id === hostId));
         if (!owner) return refused('notFound');
-        this.#edit(owner.id, (p) => ({ ...p, hosts: p.hosts.filter((h) => h.id !== hostId) }));
+        // The picture of an account that went is no choice any more.
+        this.#edit(owner.id, (p) => ({
+          ...p,
+          hosts: p.hosts.filter((h) => h.id !== hostId),
+          picture: p.picture.kind === 'host' && p.picture.host === hostId ? { kind: 'auto' } : p.picture,
+        }));
         return this.#saved(owner.id);
       },
       signingKeys: async (profileId) => {
@@ -812,6 +853,7 @@ export const gitProfilesMocks: MockArea = {
     'git-project-failed': 'the repositories of a project cannot be listed',
     'git-project-unreadable': 'git cannot read the second repository of the project',
     'git-sign-failed': 'signing with the chosen key fails',
+    'git-keys-none': 'this computer has no SSH or GPG key until one is made',
     'git-host-browser': 'a sign-in waits for the browser',
     'git-host-window': 'a sign-in waits for a window of Git Credential Manager',
     'git-host-code': 'a sign-in shows a code',

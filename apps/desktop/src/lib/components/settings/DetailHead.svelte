@@ -18,6 +18,7 @@
     mono = false,
     rename,
     renaming = $bindable(false),
+    actions,
     menu,
     menuLabel,
   }: {
@@ -35,6 +36,8 @@
       save: (value: string) => Promise<string | null>;
     };
     renaming?: boolean;
+    /** Buttons before the menu ("Edit author"). */
+    actions?: Snippet;
     /** Its rows. */
     menu?: Snippet;
     /** The name of the menu's button, where "More" says too little. */
@@ -162,6 +165,7 @@
       {/if}
     {/if}
   </div>
+  {@render actions?.()}
   {#if menu}
     <Menu.Root kind="action">
       <Menu.Trigger>

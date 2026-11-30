@@ -1,17 +1,20 @@
 <script lang="ts">
-  // A host of a Git profile: its logo, its name, and
-  // whose and where it is, or that it is signed out or could not be reached. Opened, it says how it
+  // An integration of a Git profile: its logo in its colour, the account, the host and where it is
+  // (or that it is signed out or could not be reached), whether its picture is the profile's, and
+  // the account's picture. Opened, it says how it
   // signs in, with which account, which e-mail its commits carry and which key it uses, and offers to
   // sign in again or disconnect. Opening it checks the sign-in, at most every five minutes.
   import { tick } from 'svelte';
   import {
     Button,
     CopyButton,
+    HostAccount,
     HostLogo,
     Input,
     Select,
     SettingRow,
     Spinner,
+    Tag,
     type Choice,
   } from '$lib/components/ui';
   import { ChevronRight } from '$lib/components/ui/icons';
@@ -30,7 +33,9 @@
     FIELD_WORDS,
     hostKeys,
     hostLine,
+    hostTitle,
     METHOD_NAME,
+    pictureHost,
     refusalText,
     sshKeyDetail,
   } from '$lib/git-profiles/model';
@@ -76,6 +81,8 @@
     host.state === 'signedOut' ? 'error' : host.state === 'unreachable' ? 'attention' : 'muted',
   );
   let ssh = $derived(host.method === 'sshKey');
+  /** Its account's picture stands for the profile. */
+  let pictured = $derived(pictureHost(profile)?.id === host.id);
 
   // Without Git there is nothing to check.
   $effect(() => {
@@ -191,7 +198,7 @@
 </script>
 
 <SettingRow
-  label={host.name}
+  label={hostTitle(host)}
   detail={line}
   detailTone={tone}
   tight
@@ -202,7 +209,13 @@
   data-measure="host-row"
   onclick={ontoggle}
 >
-  {#snippet leading()}<HostLogo kind={host.kind} tile />{/snippet}
+  {#snippet leading()}<HostLogo kind={host.kind} tile label={host.name} />{/snippet}
+  {#if pictured}<Tag text={t('gitProfiles.host.picture')} data-host-pictured />{/if}
+  {#if host.picture}
+    <HostAccount name={hostTitle(host)} picture={host.picture} size={22} />
+  {:else}
+    <span class="shrink-0 text-label text-faint" data-host-no-picture>{t('gitProfiles.host.noPicture')}</span>
+  {/if}
   {#if checking}
     <Spinner />
   {:else}

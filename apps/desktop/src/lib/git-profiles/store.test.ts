@@ -40,6 +40,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -53,10 +55,12 @@ const profile = (id: string, label: string, email: string, hosts: GitHostView[] 
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: label.slice(0, 2),
   hosts,
   pending: [],
   usedBy: 0,
+  photo: null,
 });
 
 const identity = (over: Partial<RepoIdentity> = {}): RepoIdentity => ({
@@ -115,6 +119,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
     update: vi.fn((id: string) =>
       ok({ profile: profiles.find((p) => p.id === id) as GitProfileView, pending: [] }),
     ),
+    readPictures: vi.fn(() => ok(null)),
     retry: vi.fn((id: string) =>
       ok({ profile: profiles.find((p) => p.id === id) as GitProfileView, pending: [] }),
     ),

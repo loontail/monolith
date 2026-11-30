@@ -122,8 +122,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   icon: IconComponent;
   iconSize?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  /** `toggle`: a ghost one with a ground while it is `active`. */
-  variant?: 'ghost' | 'outline' | 'primary' | 'toggle';
+  /** `toggle`: a ghost one with a ground while it is `active`; `corner`: on a picture's corner. */
+  variant?: 'ghost' | 'outline' | 'primary' | 'toggle' | 'corner';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
@@ -286,15 +286,20 @@ export interface ColorDotsProps extends Root {
 }
 
 export interface GlyphTilesProps extends Root {
-  /** One of `MARK_GLYPHS`. */
+  /** One of `MARK_GLYPHS`, or of the pictures offered. */
   value?: string;
   label: string;
-  /** Each sign, and its name. */
-  items: readonly { value: string; label: string }[];
+  /**
+   * Each sign, and its name; `caption`: the name drawn under it (a Git profile's integrations);
+   * `why`: it cannot be chosen, for this reason.
+   */
+  items: readonly { value: string; label: string; caption?: string; why?: string }[];
   /** A sign as it looks on the mark it is for. */
   mark: Snippet<[glyph: string]>;
   /** The marks are circles (AI accounts): the ring of the chosen one is round too. */
   round?: boolean;
+  /** The tile's side: 42 holds a 34 px picture. */
+  tile?: 34 | 42;
   onchange?: (value: string) => void;
 }
 
@@ -516,6 +521,8 @@ export interface ProfileRingProps extends Root {
   color: string;
   /** The e-mail whose made picture it holds (`identityPicture`); without one, or a colour, its letters. */
   picture?: string | null;
+  /** A `data:` address of an account's picture it holds instead (a Git profile's integration). */
+  photo?: string | null;
   size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }
@@ -547,7 +554,7 @@ export interface HostAccountProps extends Root {
   picture?: string | null;
   /** The host whose mark stands at its corner; none: no mark. */
   kind?: HostMark | null;
-  size?: 18 | 22 | 40;
+  size?: 18 | 22 | 34 | 40;
   /** An organization or a group: a rounded square. */
   square?: boolean;
   label?: string;

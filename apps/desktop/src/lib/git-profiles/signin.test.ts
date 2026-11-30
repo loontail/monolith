@@ -36,6 +36,8 @@ const host = (over: Partial<GitHostView> = {}): GitHostView => ({
   position: 0,
   name: 'GitHub',
   commitEmails: [],
+  picture: null,
+  keysUrl: 'https://github.com/settings/ssh/new',
   ...over,
 });
 
@@ -49,10 +51,12 @@ const profile = (hosts: GitHostView[] = []): GitProfileView => ({
   machine: false,
   position: 0,
   createdAt: 0,
+  picture: { kind: 'auto' },
   initials: 'Wo',
   hosts,
   pending: [],
   usedBy: 0,
+  photo: null,
 });
 
 function setup() {

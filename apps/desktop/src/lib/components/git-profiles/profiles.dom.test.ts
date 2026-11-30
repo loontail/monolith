@@ -1,6 +1,7 @@
 // Git profiles in a DOM over the dev mocks: the
-// page's list, head, author and hosts, their keys, New profile, and the profile of a commit that
-// shows a pick at once and goes back when it cannot be written.
+// page's list, head (the picture and its choice, the author and Edit author), integrations, their
+// keys, New profile, and the profile of a commit that shows a pick at once and goes back when it
+// cannot be written.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
@@ -37,65 +38,75 @@ describe('Settings › Git profiles', () => {
     await there('[data-detail-head]');
     expect(texts('[role="tab"]')).toEqual(['Personal', 'Work', 'Open source']);
     expect($('[data-detail-head] h3').textContent).toBe('Personal');
-    expect(texts('[data-setting-row="git-profile-name"]')[0]).toContain('Sam Reed');
+    expect($('[data-detail-head]').textContent).toContain('Sam Reed · sam@home.example');
+    // The account first, then the host; the picture's integration says so, one without says that.
     expect(texts('[data-host-row]')).toEqual([
-      'GitHub sam-reed, github.com',
-      'GitLab samreed, gitlab.com',
-      'Bitbucket sreed, bitbucket.org',
+      'sam-reed GitHub · github.com Picture',
+      'samreed GitLab · gitlab.com',
+      'sreed Bitbucket · bitbucket.org No picture',
     ]);
-    expect($('[data-detail-head] button').getAttribute('aria-label')).toBe('Rename, remove');
+    expect(all('[data-host-row] [data-host-logo]').map((el) => el.getAttribute('data-host-logo'))).toEqual([
+      'github',
+      'gitlab',
+      'bitbucket',
+    ]);
+    expect($('[data-detail-head] button[aria-haspopup="menu"]').getAttribute('aria-label')).toBe(
+      'Rename, remove',
+    );
+    // Its picture is the account's of GitHub.
+    expect($('[data-detail-head] [data-photo]')).toBeTruthy();
   });
 
-  it('chooses with the arrows and renames with F2', async () => {
+  it('edits the author in a dialog: what is wrong stands under its field, Save writes it', async () => {
     show(GitProfilesPage, {});
     await there('[data-detail-head]');
-    $('[role="tab"][aria-selected="true"]').focus();
-    await press('ArrowDown');
-    expect(document.activeElement?.textContent).toContain('Work');
-    expect($('[data-detail-head] h3').textContent).toBe('Work');
-    await press('F2');
+    await click('[data-edit-author]');
+    const email = (await there('[data-author-field="email"]')) as HTMLInputElement;
+    expect(($('[data-author-field="name"]') as HTMLInputElement).value).toBe('Sam Reed');
+    expect(email.value).toBe('sam@home.example');
+    expect($('[data-author-dialog]').textContent).toContain(
+      'Written into the 2 repositories of this profile.',
+    );
+    email.value = 'nobody';
+    email.dispatchEvent(new Event('input', { bubbles: true }));
+    email.form?.requestSubmit();
     await settle();
-    expect(all('[data-detail-head] input')).toHaveLength(1);
+    expect($('[data-author-dialog]').textContent).toContain('Enter an email');
+    email.value = 'sam@new.example';
+    email.dispatchEvent(new Event('input', { bubbles: true }));
+    email.form?.requestSubmit();
+    for (let i = 0; i < 20 && all('[data-author-field]').length; i++) await settle();
+    expect(gitProfiles.view('personal')?.authorEmail).toBe('sam@new.example');
+    expect($('[data-detail-head]').textContent).toContain('Sam Reed · sam@new.example');
   });
 
-  it('edits the e-mail in its row: what is wrong stands under the label, Esc keeps the old one', async () => {
+  it('chooses the picture with the pencil: an account’s or a generated one in a colour', async () => {
     show(GitProfilesPage, {});
     await there('[data-detail-head]');
-    await click($('[data-setting-row="git-profile-email"]'));
-    const field = $('[data-setting-row="git-profile-email"] input') as HTMLInputElement;
-    expect(field.value).toBe('sam@home.example');
-    field.value = 'nobody';
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.focus();
-    await press('Enter');
-    expect($('[data-setting-row="git-profile-email"] [role="alert"]').textContent).toBe('Enter an email');
-    await press('Escape');
-    expect(texts('[data-setting-row="git-profile-email"]')[0]).toContain('sam@home.example');
+    await click('[data-picture-edit]');
+    await there('[data-picture-choice]');
+    // The account without a picture is offered but cannot be chosen, and a line says why.
+    const tiles = all('[data-picture-hosts] [data-glyph-tile]');
+    expect(tiles.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect(tiles[2]?.hasAttribute('data-why')).toBe(true);
+    expect($('[data-picture-choice]').textContent).toContain(
+      'Bitbucket has no picture of sreed on bitbucket.org.',
+    );
+    await click(tiles[1] as HTMLElement);
+    for (let i = 0; i < 20 && all('[data-picture-choice]').length; i++) await settle();
+    const gitlab = gitProfiles.view('personal')?.hosts[1];
+    expect(gitProfiles.view('personal')?.picture).toEqual({ kind: 'host', host: gitlab?.id });
+    expect(gitProfiles.view('personal')?.photo).toBe(gitlab?.picture);
+    await click('[data-picture-edit]');
+    await there('[data-picture-choice]');
+    await click('[data-picture-colours] [data-glyph-tile="#12877d"]');
+    for (let i = 0; i < 20 && all('[data-picture-choice]').length; i++) await settle();
+    expect(gitProfiles.view('personal')).toMatchObject({
+      picture: { kind: 'generated' },
+      color: '#12877d',
+      photo: null,
+    });
   });
-
-  it('makes the value itself the field, the caret at its end, and keeps it on a press beside it', async () => {
-    show(GitProfilesPage, {});
-    await there('[data-detail-head]');
-    await click($('[data-setting-row="git-profile-name"]'));
-    await settle();
-    const field = $('[data-setting-row="git-profile-name"] [data-inline-input]') as HTMLInputElement;
-    expect(document.activeElement).toBe(field);
-    expect(field.value).toBe('Sam Reed');
-    expect([field.selectionStart, field.selectionEnd]).toEqual([8, 8]);
-    // The value's place is the field's: a press there is not a blur that saves.
-    const place = field.parentElement as HTMLElement;
-    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
-    place.dispatchEvent(down);
-    expect(down.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(field);
-    field.value = 'Sam R.';
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    await press('Enter');
-    for (let i = 0; i < 20 && all('[data-setting-row="git-profile-name"] [data-inline-input]').length; i++)
-      await settle();
-    expect(texts('[data-setting-row="git-profile-name"]')[0]).toContain('Sam R.');
-  });
-
   it('renames the profile with a double click on its name', async () => {
     show(GitProfilesPage, {});
     await there('[data-detail-head]');

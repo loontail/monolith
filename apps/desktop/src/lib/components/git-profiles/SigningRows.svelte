@@ -1,12 +1,27 @@
 <script lang="ts">
-  // "Sign commits" and, while it is on, "Signing key". Switching it on without exactly one key that
-  // fits opens the key menu at once; closing it without a choice turns the switch back off. A key is
-  // tried once when it is chosen, so a wrong or locked one is found before the first commit.
-  import { CopyButton, Select, SettingRow, Switch, type Choice } from '$lib/components/ui';
+  // The rows of the card "Signing": "Sign commits" with the key that signs, the key menu while it is
+  // on, and its switch; with an SSH key that signs, "Verified on hosts" with Copy public key and a
+  // button to each integration's page of the account's keys. Without any key on this computer, one
+  // line with New SSH key instead. Switching it on without exactly one key that fits opens the key
+  // menu at once; closing it without a choice turns the switch back off. A key is tried once when it
+  // is chosen, so a wrong or locked one is found before the first commit.
+  import {
+    Button,
+    CopyButton,
+    fullText,
+    HostLogo,
+    Select,
+    SettingRow,
+    Switch,
+    Tip,
+    type Choice,
+  } from '$lib/components/ui';
+  import { ExternalLink, KeyRound, Plus } from '$lib/components/ui/icons';
   import type { GitProfileView, SigningKeyView } from '$lib/git-profiles/contract';
   import { gitProfiles } from '$lib/git-profiles';
-  import { firstLine, refusalText } from '$lib/git-profiles/model';
+  import { firstLine, hostTitle, refusalText } from '$lib/git-profiles/model';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { links } from '$lib/stores';
   import NewKeyDialog from './NewKeyDialog.svelte';
 
   let { profile, disabled }: { profile: GitProfileView; disabled: boolean } = $props();
@@ -35,6 +50,14 @@
   let current = $derived(keys?.find((k) => k.current) ?? null);
   /** Its public half can be copied: an SSH key of this computer, not one the user's settings name. */
   let copyable = $derived(current?.format === 'ssh' && !current.settings);
+  /** There is no key on this computer at all: one line offers to make one. */
+  let keyless = $derived(keys !== null && keys.length === 0 && !profile.signing.on && !choosing);
+  /** Which key signs, under "Sign commits". */
+  let signsWith = $derived(
+    profile.signing.on && current
+      ? t('gitProfiles.signing.with', { key: current.label, detail: current.detail })
+      : null,
+  );
   let groups = $derived([
     {
       label: t('gitProfiles.keys.ssh'),
@@ -62,8 +85,9 @@
     return read.data;
   }
 
+  // Whether there is a key at all is known once they are read.
   $effect(() => {
-    if (keyShown && keys === null) void readKeys();
+    if (keys === null && !disabled) void readKeys();
   });
 
   async function set(next: boolean): Promise<void> {
@@ -142,40 +166,90 @@
   }
 </script>
 
-<SettingRow label={t('gitProfiles.signCommits')} data-setting-row="git-profile-signing">
-  <Switch bind:ref={switcher} checked={on} {busy} {disabled} onchange={(next) => void set(next)} />
-</SettingRow>
-{#if keyShown}
-  <SettingRow
-    label={t('gitProfiles.signingKey')}
-    detail={failed ?? keysFailed ?? undefined}
-    detailTone="error"
-    data-setting-row="git-profile-signing-key"
-  >
-    {#if copyable}
-      <CopyButton text={publicKey} label={t('gitProfiles.copyPublicKey')} words="ghost" size="sm" />
-    {/if}
-    <Select
-      bind:open
-      label={t('gitProfiles.signingKey')}
-      value={current?.id ?? null}
-      {groups}
-      placeholder={t('gitProfiles.keys.none')}
-      {disabled}
-      busy={busy && choosing}
-      menuWidth={322}
-      class="max-w-[220px]"
-      add={{
-        label: t('gitProfiles.keys.new'),
-        onselect: () => {
-          making = true;
-        },
-      }}
-      onchange={(id) => void use(id)}
-    />
-  </SettingRow>
-{/if}
+{#snippet keyMark()}
+  <span class="grid size-[26px] shrink-0 place-items-center bg-selected text-muted" style:border-radius="7px">
+    <KeyRound size={14} />
+  </span>
+{/snippet}
 
+{#snippet keyLine()}
+  <!-- One line: the key's name first, its fingerprint as far as it goes. -->
+  <span class="block truncate" use:fullText>{signsWith}</span>
+{/snippet}
+
+{#if keyless}
+  <SettingRow
+    label={t('gitProfiles.signing.needsKey')}
+    leading={keyMark}
+    data-setting-row="git-profile-signing-none"
+  >
+    <Button variant="outline" size="sm" icon={Plus} {disabled} onclick={() => (making = true)}>
+      {t('gitProfiles.keys.new')}
+    </Button>
+  </SettingRow>
+{:else}
+  <SettingRow
+    label={t('gitProfiles.signCommits')}
+    detail={failed ?? keysFailed ?? (signsWith ? keyLine : undefined)}
+    detailTone={(failed ?? keysFailed) ? 'error' : undefined}
+    leading={keyMark}
+    data-setting-row="git-profile-signing"
+  >
+    {#if keyShown}
+      <Select
+        bind:open
+        label={t('gitProfiles.signingKey')}
+        value={current?.id ?? null}
+        {groups}
+        placeholder={t('gitProfiles.keys.none')}
+        {disabled}
+        busy={busy && choosing}
+        menuWidth={322}
+        class="max-w-[180px]"
+        add={{
+          label: t('gitProfiles.keys.new'),
+          onselect: () => {
+            making = true;
+          },
+        }}
+        onchange={(id) => void use(id)}
+        data-signing-key
+      />
+    {/if}
+    <Switch bind:ref={switcher} checked={on} {busy} {disabled} onchange={(next) => void set(next)} />
+  </SettingRow>
+  {#if profile.signing.on && copyable}
+    <SettingRow
+      label={t('gitProfiles.signing.verified')}
+      detail={t('gitProfiles.signing.verifiedDetail')}
+      data-setting-row="git-profile-verified"
+    >
+      <CopyButton text={publicKey} label={t('gitProfiles.copyPublicKey')} words="ghost" size="sm" />
+    </SettingRow>
+    {#if profile.hosts.length > 0}
+      <!-- Each account takes the key on its own host's page: a click opens it. -->
+      <div class="flex flex-wrap gap-1.5 px-3.5 pb-3" data-attached data-signing-hosts>
+        {#each profile.hosts as host (host.id)}
+          <Tip text={t('gitProfiles.signing.keysOf', { user: hostTitle(host), address: host.address })}>
+            {#snippet children({ props })}
+              <Button
+                {...props}
+                variant="outline"
+                size="chip"
+                onclick={() => links.request(host.keysUrl)}
+                data-signing-host={host.id}
+              >
+                {#snippet leading()}<HostLogo kind={host.kind} size={12} />{/snippet}
+                {hostTitle(host)}
+                <ExternalLink size={12} class="shrink-0 text-faint" />
+              </Button>
+            {/snippet}
+          </Tip>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+{/if}
 <NewKeyDialog
   open={making}
   profileId={profile.id}
