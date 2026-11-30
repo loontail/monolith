@@ -1493,22 +1493,25 @@ impl Workspace {
             return Err(FsErrorCode::TooLarge);
         }
         let plan = crate::archive_edit::plan(&names.0, edits)?;
-        if plan.changed == 0 && plan.folders.is_empty() {
-            return Err(FsErrorCode::Invalid);
-        }
+        let moving = plan.changed.saturating_sub(plan.replaced.len() as u32);
+        // Files of the same name to replace, or what stays where it is (a file and a folder of one
+        // name): asked about, or said, first. Where nothing would move the question says why.
         let rewrite = kind.compressed().then_some(at.size);
-        if clash == Clash::Ask && !plan.replaced.is_empty() {
+        if clash == Clash::Ask && (!plan.replaced.is_empty() || !plan.kept.is_empty()) {
             return Ok(ArchiveRun::Ask {
                 plan: ArchivePlan {
-                    files: plan.changed,
+                    files: moving,
                     bytes: 0,
                     clashes: plan.replaced.iter().take(LISTED).cloned().collect(),
                     clash_count: plan.replaced.len() as u32,
-                    kept: Vec::new(),
+                    kept: plan.kept.iter().take(LISTED).cloned().collect(),
                     large: Vec::new(),
                     rewrite,
                 },
             });
+        }
+        if plan.changed == 0 && plan.folders.is_empty() {
+            return Err(FsErrorCode::Invalid);
         }
         let folders: Vec<Packed> = plan
             .folders

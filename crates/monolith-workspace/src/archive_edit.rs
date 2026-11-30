@@ -7,6 +7,10 @@
 //! (it gets an entry of its own), as a folder on disk would; one whose contents all went into a
 //! folder of the same name (a merge) goes. Names compare exactly, as archives store them.
 //!
+//! As in the Files tree, a file and a folder of one name are never merged or replaced by a move:
+//! what would land on the other kind stays where it is (in a merge, only that part), and the plan
+//! names it (`kept`) for the question.
+//!
 //! A move or a rename writes new names, so it is refused (`Invalid`) for an entry whose stored
 //! name would not come back as it is shown: one that climbs out of its folder, or holds control or
 //! direction characters. Such an entry can still be deleted. New names pass the guard's rules for a
@@ -33,6 +37,8 @@ pub struct EditPlan {
     pub folders: Vec<String>,
     /// Files whose places moved files take.
     pub replaced: Vec<String>,
+    /// What a move left where it is: a file or a folder where the other kind has its name.
+    pub kept: Vec<String>,
     /// Entries that move or go.
     pub changed: u32,
 }
@@ -81,6 +87,7 @@ struct Plan {
     /// Folders made, by their path now.
     made: Vec<String>,
     replaced: Vec<String>,
+    kept: Vec<String>,
 }
 
 impl Plan {
@@ -235,9 +242,18 @@ impl Plan {
         Ok(())
     }
 
+    /// What stays where it is, named once.
+    fn stays(&mut self, path: &str) {
+        if !self.kept.iter().any(|k| k == path) {
+            self.kept.push(path.to_string());
+        }
+    }
+
     fn move_file(&mut self, from: &str, to: &str) -> FsResult<()> {
+        // A folder has its name there: the file stays.
         if self.is_dir(to) {
-            return Err(FsErrorCode::Exists);
+            self.stays(from);
+            return Ok(());
         }
         let ids: Vec<usize> = self.live().filter(|(_, p, dir)| !dir && *p == from).map(|(i, _, _)| i).collect();
         if self.is_file(to) {
@@ -251,10 +267,12 @@ impl Plan {
 
     /// A folder to `to`: renamed where the name is free, merged into the folder there otherwise
     /// (its files replacing those of their names; its own folder entries going where the folder
-    /// there has the same).
+    /// there has the same). A file of its name there keeps it where it is; in a merge, a part that
+    /// meets the other kind there stays, with the folders that hold it.
     fn move_folder(&mut self, from: &str, to: &str) -> FsResult<()> {
         if self.is_file(to) {
-            return Err(FsErrorCode::Exists);
+            self.stays(from);
+            return Ok(());
         }
         let ids = self.under(from);
         if !self.is_dir(to) {
@@ -264,35 +282,52 @@ impl Plan {
             return Err(FsErrorCode::Invalid);
         }
         // Where each lands, checked against what is there and not moving.
-        let mut plan: Vec<(usize, String)> = Vec::new();
+        let mut landing: Vec<(usize, String, bool, bool)> = Vec::new();
         for i in &ids {
-            let (Some(p), dir) = (self.nodes[*i].now.as_deref(), self.nodes[*i].dir) else { continue };
+            let Some(p) = self.nodes[*i].now.as_deref() else { continue };
             let new = moved(p, from, to);
             let file_there = self.live().any(|(j, q, d)| !d && q == new && !ids.contains(&j));
             let dir_there =
                 self.live().any(|(j, q, d)| !ids.contains(&j) && ((d && q == new) || (within(q, &new) && q != new)))
                     || self.made.iter().any(|m| within(m, &new));
-            if dir {
-                if file_there {
-                    return Err(FsErrorCode::Exists);
+            landing.push((*i, new, file_there, dir_there));
+        }
+        // The parts that meet the other kind there, by their path now: they stay, with what they hold.
+        let mut staying: Vec<String> = Vec::new();
+        for (i, _, file_there, dir_there) in &landing {
+            let dir = self.nodes[*i].dir;
+            if (dir && *file_there) || (!dir && *dir_there) {
+                let at = self.nodes[*i].now.clone().unwrap_or_default();
+                if !staying.iter().any(|s| within(&at, s)) {
+                    staying.retain(|s| !within(s, &at));
+                    staying.push(at);
                 }
-                plan.push((*i, if dir_there { String::new() } else { new }));
-            } else {
-                if dir_there {
-                    return Err(FsErrorCode::Exists);
-                }
-                if file_there {
-                    self.replace(&new);
-                }
-                plan.push((*i, new));
             }
         }
-        for (i, new) in plan {
-            // A folder entry the folder there already has goes with the merge.
-            self.nodes[i].now = if new.is_empty() { None } else { Some(new) };
+        // A folder entry that holds something that stays stays too.
+        let holds = |p: &str| staying.iter().any(|s| within(s, p));
+        for (i, new, file_there, _) in &landing {
+            let Some(at) = self.nodes[*i].now.clone() else { continue };
+            if staying.iter().any(|s| within(&at, s)) || (self.nodes[*i].dir && holds(&at)) {
+                continue;
+            }
+            if self.nodes[*i].dir {
+                // A folder entry the folder there already has goes with the merge.
+                let there = self.live().any(|(j, q, d)| d && q == new && !ids.contains(&j));
+                self.nodes[*i].now = if there { None } else { Some(new.clone()) };
+            } else {
+                if *file_there {
+                    self.replace(new);
+                }
+                self.nodes[*i].now = Some(new.clone());
+            }
+        }
+        for s in &staying {
+            let at = s.clone();
+            self.stays(&at);
         }
         for m in &mut self.made {
-            if within(m, from) {
+            if within(m, from) && !staying.iter().any(|s| within(m, s)) {
                 *m = moved(m, from, to);
             }
         }
@@ -313,7 +348,7 @@ pub fn plan(entries: &[Named], edits: &[ArchiveEdit]) -> FsResult<EditPlan> {
             Node { now: Some(shown.clone()), shown, dir: e.dir, clean }
         })
         .collect();
-    let mut p = Plan { nodes, made: Vec::new(), replaced: Vec::new() };
+    let mut p = Plan { nodes, made: Vec::new(), replaced: Vec::new(), kept: Vec::new() };
     for edit in edits {
         match edit {
             ArchiveEdit::Move { paths, into } => p.move_into(paths, into.trim_matches('/'))?,
@@ -355,7 +390,7 @@ pub fn plan(entries: &[Named], edits: &[ArchiveEdit]) -> FsResult<EditPlan> {
             folders.push(m.clone());
         }
     }
-    Ok(EditPlan { names, folders, replaced: p.replaced, changed })
+    Ok(EditPlan { names, folders, replaced: p.replaced, kept: p.kept, changed })
 }
 
 #[cfg(test)]
@@ -415,10 +450,45 @@ mod tests {
         assert_eq!(names(&p), [Some("b/x/1.txt"), None]);
         // `a` stays, as a folder on disk would.
         assert_eq!(p.folders, ["a"]);
-        // A file where a folder of its name is, or the other way round, is refused.
+        // A file where a folder of its name is, or the other way round, stays where it is, named.
         let e = named(&["a/x", "b/x/1.txt", "c/x/1.txt", "d/x"]);
-        assert_eq!(plan(&e, &[mv(&["a/x"], "b")]), Err(FsErrorCode::Exists));
-        assert_eq!(plan(&e, &[mv(&["c/x"], "d")]), Err(FsErrorCode::Exists));
+        let p = plan(&e, &[mv(&["a/x"], "b"), mv(&["c/x"], "d")]).unwrap();
+        assert_eq!((p.changed, p.kept.clone()), (0, vec!["a/x".to_string(), "c/x".to_string()]));
+        assert_eq!(names(&p), [Some("a/x"), Some("b/x/1.txt"), Some("c/x/1.txt"), Some("d/x")]);
+    }
+
+    #[test]
+    fn in_a_merge_only_what_meets_the_other_kind_stays() {
+        // `a/x/sub` meets a file `b/x/sub`; `a/x/f` meets a folder `b/x/f`; the rest merges.
+        let e = named(&[
+            "a/",
+            "a/x/",
+            "a/x/sub/",
+            "a/x/sub/1.txt",
+            "a/x/f",
+            "a/x/ok.txt",
+            "b/x/",
+            "b/x/sub",
+            "b/x/f/2.txt",
+        ]);
+        let p = plan(&e, &[mv(&["a/x"], "b")]).unwrap();
+        assert_eq!(
+            names(&p),
+            [
+                Some("a/"),
+                // The folder entry holds what stays: it stays too.
+                Some("a/x/"),
+                Some("a/x/sub/"),
+                Some("a/x/sub/1.txt"),
+                Some("a/x/f"),
+                Some("b/x/ok.txt"),
+                Some("b/x/"),
+                Some("b/x/sub"),
+                Some("b/x/f/2.txt"),
+            ]
+        );
+        assert_eq!(p.kept, ["a/x/sub", "a/x/f"]);
+        assert_eq!((p.changed, p.replaced.len()), (1, 0));
     }
 
     #[test]

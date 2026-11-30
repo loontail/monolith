@@ -596,11 +596,11 @@ async function runArchiveMock(
         run: {
           kind: 'ask',
           plan: {
-            files: plan.clashes.length,
+            files: plan.changed,
             bytes: 0,
             clashes: plan.clashes,
             clashCount: plan.clashes.length,
-            kept: [],
+            kept: plan.kept,
             large: [],
             rewrite: listing.write === 'rewrite' ? 124_000_000 : null,
           },
@@ -609,7 +609,7 @@ async function runArchiveMock(
     if (!(await steps(world, op, [], on, 0))) return { ok: false, code: 'stopped' };
     const before = mockSnapshot(job.path);
     const made = mockEdit(job.path, job.edits, job.clash === 'replace');
-    if (!('changed' in made)) return { ok: false, code: 'other' };
+    if (!('replaced' in made)) return { ok: false, code: 'other' };
     archiveBefore.set(op, before);
     put(job.root, job.path, treeOf(job.root)[job.path] ?? '');
     return ok({

@@ -15,8 +15,9 @@
   //
   // An archive that takes files also changes inside: its entries and folders move by a drag within
   // the tree (the folder a drop goes into ringed, the tree scrolling at its edges, Esc ends it; a
-  // folder merges with one of its name, files of the same name are asked about), and Rename (F2,
-  // in place), Delete (Del, after a question) and New folder are in the rows' menu. Each change
+  // folder merges with one of its name, files of the same name are asked about, and what lands on
+  // the other kind of its name stays where it is, the question saying so), and Rename (F2, in
+  // place), Delete (Del, after a question) and New folder are in the rows' menu. Each change
   // writes the archive again once (changes made meanwhile go together in the next write), with
   // Undo; an encrypted archive stays encrypted with its password. Nothing is extracted or written
   // except by the user's own gesture. A new version on disk is listed again with the same folders

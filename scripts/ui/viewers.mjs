@@ -510,6 +510,19 @@ export const scenes = {
       await pause(page, 300);
     }),
   ),
+  // A folder dropped where a file of its name is stays where it is, and the question says why.
+  ...both(
+    'viewer-archive-move-kept',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      await page.locator('[data-archive-entry="assets"]').click();
+      await dragWithin(page, 'data', 'assets');
+      await page.mouse.up();
+      await page.locator('[data-clash-dialog] [data-clash-kept]').waitFor({ timeout: 10_000 });
+      const move = page.locator('[data-clash-dialog] [data-clash-confirm]');
+      if (!(await move.isDisabled())) throw new Error('Move is on with nothing to move');
+      await pause(page, 300);
+    }),
+  ),
   ...both(
     'viewer-archive-delete',
     open('source.zip', '[data-archive-entry]', async (page) => {

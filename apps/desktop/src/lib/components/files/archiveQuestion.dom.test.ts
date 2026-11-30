@@ -89,4 +89,17 @@ describe('the archive question', () => {
     });
     expect(got).toEqual([{ large: true }]);
   });
+
+  it('says what a move inside an archive leaves where it is, with Move off where nothing moves', async () => {
+    const got = await answers(async () => {
+      const plan = { files: 0, clashes: [], clashCount: 0, kept: ['data'] };
+      show(ArchiveQuestion as never, { question: { ...question(plan), what: 'edit' }, folder: 'assets' });
+      await settle();
+      expect(q('[data-clash-dialog]')?.textContent).toContain('Move here?');
+      expect(q('[data-clash-kept]')?.textContent).toContain('data stays where it is');
+      expect(q<HTMLButtonElement>('[data-clash-confirm]')?.disabled).toBe(true);
+      q<HTMLButtonElement>('[data-clash-dialog] [data-safe]')?.click();
+    });
+    expect(got).toEqual([null]);
+  });
 });

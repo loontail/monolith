@@ -234,7 +234,7 @@ const entry = (index: number, path: string, size: number, extra: object = {}) =>
 
 const ARCHIVE: ArchiveListing = {
   format: 'zip',
-  total: 15,
+  total: 16,
   unpacked: 4_295_015_000,
   notes: [
     { code: 'unsafePaths', count: 1 },
@@ -259,6 +259,7 @@ const ARCHIVE: ArchiveListing = {
     entry(12, '../../evil.dll', 40_960, { unsafePath: true }),
     entry(13, 'docs/report.xlsx', 18_000),
     entry(14, 'docs/README.md', 640, { packed: 330 }),
+    entry(15, 'assets/data', 120, { packed: 90 }),
   ],
 } as ArchiveListing;
 
@@ -373,7 +374,10 @@ export function mockEdit(
   edits: readonly ArchiveEdit[],
   replace: boolean,
   commit = true,
-): { clashes: string[] } | { changed: number; replaced: number } | { code: string } {
+):
+  | { clashes: string[]; kept: string[]; changed: number }
+  | { changed: number; replaced: number }
+  | { code: string } {
   // The entries as they are stored, before a password's marks.
   const ext = extensionOf(path);
   const stored =
@@ -384,6 +388,8 @@ export function mockEdit(
     p === '' ||
     all.some((e) => (e.isDir && cleanPath(e.path) === p) || cleanPath(e.path).startsWith(`${p}/`));
   const clashes: string[] = [];
+  /** A file and a folder of one name are never merged: what would meet the other kind stays. */
+  const stayed: string[] = [];
   let changed = 0;
   const shift = (from: string, to: string) => {
     for (const e of all) {
@@ -419,7 +425,13 @@ export function mockEdit(
       if (isFile(to) || isDir(to)) return { code: 'exists' };
       shift(edit.path, to);
     } else {
-      for (const p of edit.paths) {
+      const moves = edit.paths.filter((p) => {
+        const to = joinPaths(edit.into, nameOfPath(p));
+        const stays = isFile(p) ? isDir(to) : isFile(to);
+        if (stays) stayed.push(p);
+        return !stays;
+      });
+      for (const p of moves) {
         const to = joinPaths(edit.into, nameOfPath(p));
         if (isFile(p) && isFile(to)) clashes.push(to);
         for (const e of all) {
@@ -428,15 +440,18 @@ export function mockEdit(
           if (!e.isDir && q.startsWith(`${p}/`) && isFile(there)) clashes.push(there);
         }
       }
-      if (clashes.length > 0 && !replace) continue;
+      if ((clashes.length > 0 || stayed.length > 0) && !replace) continue;
       for (const c of clashes) {
         const at = all.findIndex((e) => !e.isDir && cleanPath(e.path) === c);
         if (at >= 0) all.splice(at, 1);
       }
-      for (const p of edit.paths) shift(p, joinPaths(edit.into, nameOfPath(p)));
+      for (const p of moves) shift(p, joinPaths(edit.into, nameOfPath(p)));
     }
   }
-  if (clashes.length > 0 && !replace) return { clashes };
+  if ((clashes.length > 0 || stayed.length > 0) && !replace) {
+    const moved = edits.flatMap((e) => (e.kind === 'move' ? e.paths : [])).length - stayed.length;
+    return { clashes, kept: stayed, changed: Math.max(0, moved) };
+  }
   // A folder twice after a merge stays once; the places are the listing's order again.
   const seen = new Set<string>();
   const kept = all.filter((e) => {

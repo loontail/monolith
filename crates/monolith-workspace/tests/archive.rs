@@ -686,6 +686,17 @@ fn entries_move_rename_and_go_inside_an_archive_in_one_rewrite() {
         // Undo of the first change brings the archive back as it was.
         assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().kept, 1, "{rel}: changed since");
     }
+    // A folder onto a file of its name stays where it is: the question says so, and where something
+    // else moves, the answer moves only that.
+    put(&c, "k.zip", &zip(&[("f/", b""), ("f/in.txt", b"in"), ("to/f", b"file"), ("x.txt", b"x")]));
+    let kept_only = [mv(&["f"], "to")];
+    let Ok(ArchiveRun::Ask { plan }) = edit(&c, "k.zip", &kept_only, Clash::Ask) else { panic!("asked") };
+    assert_eq!((plan.files, plan.clash_count, plan.kept.as_slice()), (0, 0, &["f".to_string()][..]));
+    let both = [mv(&["f", "x.txt"], "to")];
+    let Ok(ArchiveRun::Ask { plan }) = edit(&c, "k.zip", &both, Clash::Ask) else { panic!("asked") };
+    assert_eq!((plan.files, plan.kept.as_slice()), (1, &["f".to_string()][..]));
+    done(edit(&c, "k.zip", &both, Clash::Replace));
+    assert_eq!(zip_names(&c, "k.zip"), ["f/", "f/in.txt", "to/f", "to/x.txt"]);
     // A taken name is refused; a signed package is never changed.
     let r = edit(&c, "e.zip", &[ArchiveEdit::Rename { path: "a".into(), name: "new".into() }], Clash::Ask);
     assert_eq!(r.err(), Some(FsErrorCode::Exists));
