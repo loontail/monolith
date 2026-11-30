@@ -13,7 +13,7 @@
 
 <style>
   .held {
-    background-image: radial-gradient(circle, var(--fg-muted) 0 2px, transparent 2.5px);
+    background-image: radial-gradient(circle, var(--control) 0 2px, transparent 2.5px);
   }
   @media (forced-colors: active) {
     .held {

@@ -309,28 +309,39 @@ describe('contrast', () => {
     }
   });
 
-  it('the edge of a control has 3:1 on every ground it stands on, and so has a switch’s knob on it', () => {
-    // A field's border, a box, a ring and a switch's track; a selected row holds no field.
+  // Edges are calm: a field's border, a box, a ring and the track of a switch that is
+  // off are seen, about 2.2:1 to their ground, and do not outline the page. What says a control is
+  // there besides: a box and a ring draw it 1.5 px wide, a switch that is off its thumb in muted
+  // text on a control's ground (switch.ts).
+  it('the edge of a control is calm and still seen on every ground it stands on', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];
-      expectReadable(t.edge, grounds(t), 3, `edge (${theme})`);
-      expect(contrast(rgb(t.ground), rgb(t.edge)), `a switch's knob (${theme})`).toBeGreaterThanOrEqual(3);
+      expectReadable(t.edge, grounds(t), 1.55, `edge (${theme})`);
       // What draws a control's edge from the line of a card would be lost again.
       expect(contrast(rgb(t.edge), rgb(t.card))).toBeGreaterThan(
-        contrast(rgb(t['line-strong']), rgb(t.card)),
+        contrast(rgb(t['line-strong']), rgb(t.card)) + 0.2,
       );
+      expect(
+        contrast(rgb(t['fg-muted']), rgb(t.control)),
+        `an off switch's thumb (${theme})`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
+    const sheet = readFileSync(new URL('./components/ui/switch.ts', import.meta.url), 'utf8');
+    expect(sheet).toContain("'border-edge bg-control'");
+    expect(sheet).toMatch(/: 'bg-muted /);
   });
 
-  it('the focus is a step over a field’s edge on every ground, and never the text colour', () => {
+  it('the focus is clearly over a field’s edge on every ground, and never the text colour', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];
       const focus = t.focus;
       expect([focus === t.fg, focus === t.primary], theme).toEqual([false, false]);
-      for (const [name, ground] of Object.entries(grounds(t)))
+      for (const [name, ground] of Object.entries(grounds(t))) {
+        expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThanOrEqual(3);
         expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThan(
-          contrast(rgb(t.edge), ground),
+          contrast(rgb(t.edge), ground) + 0.5,
         );
+      }
     }
   });
 
@@ -372,8 +383,9 @@ describe('contrast', () => {
       ['a selected row to side', of('selected-side', 'side'), 1.25],
       ['a selected graph row to ground', of('selected-ground', 'ground'), 1.18],
       ['line to card', of('line', 'card'), 1.25],
-      ['strong line to card', of('line-strong', 'card'), 1.7],
-      ['a field’s edge to card', of('edge', 'card'), 3],
+      ['strong line to ground', of('line-strong', 'ground'), 1.5, 1.95],
+      ['a field’s edge to card', of('edge', 'card'), 2, 2.6],
+      ['a field’s edge to ground', of('edge', 'ground'), 2, 2.6],
       ['a disabled button to side', of('fill-disabled', 'side'), 1.05, 1.45],
       ['its words', of('fg-disabled', 'fill-disabled'), 2.2, 3.8],
       ['amber words on side', of('attention-text', 'side'), 4.5],

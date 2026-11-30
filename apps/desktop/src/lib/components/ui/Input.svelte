@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   // A line of text to type. `--field` is the ground: `card`, in popovers
-  // `ground`. Its edge has 3:1 on every surface. The focus is the border, without an outline.
+  // `ground`. Its edge is calm (`--edge`); the focus is the border, clearly brighter, without an outline.
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. A name renamed in place is an `InlineInput`.
   const look = tv({

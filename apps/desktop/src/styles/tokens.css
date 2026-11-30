@@ -27,9 +27,10 @@
   --hover: rgb(255 255 255 / 6%);
   --pressed: rgb(255 255 255 / 10%);
   --line: #343434;
-  --line-strong: #4b4b4b;
-  /* The edge that makes a control: a field's border, a box, a ring, a switch's track (3:1). */
-  --edge: #7f7f7f;
+  --line-strong: #424242;
+  /* The edge that makes a control: a field's border, a box, a ring, the track of a switch that is
+     off. Calm, about 2.2:1 to its ground: a field is seen by it, it does not outline the page. */
+  --edge: #555555;
   /* What has the focus: the ring the keys show, a focused field's border. A step over the edge,
      never the text colour. */
   --focus: #a8a8a8;
@@ -149,8 +150,8 @@
   --hover: rgb(0 0 0 / 5%);
   --pressed: rgb(0 0 0 / 8%);
   --line: #d2d6dc;
-  --line-strong: #b5bbc2;
-  --edge: #707780;
+  --line-strong: #c3c8ce;
+  --edge: #a4aab1;
   --focus: #585e67;
   --fg: #15191e;
   --fg-nav: #2c3137;
