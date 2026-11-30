@@ -96,6 +96,10 @@
   --text-hero--line-height: 1.2;
   --text-hero--font-weight: 600;
   --text-hero--letter-spacing: -0.02em;
+  --text-display: var(--fs-display);
+  --text-display--line-height: 1.1;
+  --text-display--font-weight: 600;
+  --text-display--letter-spacing: -0.032em;
   --text-code: var(--fs-code);
   --text-code--line-height: var(--lh-code);
 
