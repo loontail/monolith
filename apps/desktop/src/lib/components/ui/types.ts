@@ -1034,8 +1034,8 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
-  /** One line under the title: what it is about, or what it asks. */
-  description?: string;
+  /** One line under the title: what it is about, or what it asks; a snippet where a part of it acts. */
+  description?: string | Snippet;
   /**
    * 420 a question, 480 a form (the default), 560 a list, 640 what is read, 688 the icon editor,
    * 720 two panes, 820 a terminal; px.

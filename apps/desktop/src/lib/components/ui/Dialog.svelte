@@ -225,8 +225,12 @@
                     {title}
                   </Dialog.Title>
                   {#if description}
-                    <Dialog.Description class="text-row leading-[1.45] text-muted">
-                      {description}
+                    <Dialog.Description>
+                      {#snippet child({ props })}
+                        <p {...props} class="text-row leading-[1.45] text-muted">
+                          {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
+                        </p>
+                      {/snippet}
                     </Dialog.Description>
                   {/if}
                 </div>

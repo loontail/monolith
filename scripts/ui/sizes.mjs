@@ -289,16 +289,19 @@ export const LAYER_SIZES = {
     'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '6px 8px' },
   },
   cont: {
-    dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' },
-    move: { w: 474, h: 64.4, radius: 8, pad: '13px 16px' },
+    dialog: { w: 480, h: 253.9, radius: 12, pad: '18px 20px 20px' },
+    move: { w: 438, h: 64.4, radius: 8, pad: '13px 16px' },
   },
-  confirm: { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14, pad: '22px' } },
-  'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440 } },
-  long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 440, h: 852, radius: 14 } },
-  words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14 } },
+  // Round one of review 4, 6 A: one card for every dialog, its width by kind.
+  confirm: {
+    'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 12, pad: '18px 20px 20px' },
+  },
+  'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420 } },
+  long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 420, h: 852, radius: 12 } },
+  words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 12 } },
   names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 12 } },
   info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
-  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
+  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 12 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
   media: {
     'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
