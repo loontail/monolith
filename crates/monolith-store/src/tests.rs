@@ -808,6 +808,17 @@ fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
     store.append_event(&mut other)?;
     assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::Other("titleChanged".into()))?.map(|x| x.0), Some(7));
     assert_eq!(store.last_seq(&sid("s1"))?, Some(7));
+    // An answer by its item id, of its kind only: the latest such event, payload and all.
+    let text = store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-5")?.unwrap();
+    assert_eq!((text.seq, text.kind, text.payload), (5, EventKind::AgentText, json!({ "ts": 5 })));
+    assert_eq!(text.item_id.as_ref().map(|i| i.as_str()), Some("u-5"));
+    assert!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-4")?.is_none(), "a user message");
+    assert!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-9")?.is_none());
+    assert!(store.event_of_item(&sid("s2"), &EventKind::AgentText, "u-5")?.is_none(), "another chat's");
+    let mut again = event("s1", 8, EventKind::AgentText);
+    again.item_id = Some(ItemId::new("u-5"));
+    store.append_event(&mut again)?;
+    assert_eq!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-5")?.map(|e| e.seq), Some(8));
     Ok(())
 }
 
