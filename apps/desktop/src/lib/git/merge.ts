@@ -25,7 +25,9 @@ const PATTERNS: readonly RegExp[] = [
   // GitLab: "Merge branch 'x' into 'y'".
   pattern(String.raw`Merge branch '(?<from>[^']+)' into '(?<into>[^']+)'`),
   // git: "Merge branch 'x'", "… of <address>", "… into y"; and its remote-tracking twin.
-  pattern(String.raw`Merge (?:remote-tracking )?branch '(?<from>[^']+)'(?: of \S+)?(?: into (?<into>${NAME}))?`),
+  pattern(
+    String.raw`Merge (?:remote-tracking )?branch '(?<from>[^']+)'(?: of \S+)?(?: into (?<into>${NAME}))?`,
+  ),
   // GitHub: "Merge pull request #57 from owner/branch".
   pattern(String.raw`Merge pull request #\d+ from [^/\s]+\/(?<from>${NAME})`),
   // Written by hand: "Merge x into y", "Merge x".

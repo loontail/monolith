@@ -19,7 +19,9 @@ describe('the branches of a merge', () => {
 
   it('end at the name: what follows a colon is what the merge brought', () => {
     expect(
-      namesOf("Merge branch 'worktree-agent-ae6e7cf370904ce11': GitHub, GitLab and Bitbucket the only integrations"),
+      namesOf(
+        "Merge branch 'worktree-agent-ae6e7cf370904ce11': GitHub, GitLab and Bitbucket the only integrations",
+      ),
     ).toEqual({
       from: 'worktree-agent-ae6e7cf370904ce11',
       into: null,
@@ -61,7 +63,11 @@ describe('the branches of a merge', () => {
       { id: 'b', parents: [] },
     ];
     const tip = [{ name: 'main', oid: 'm', current: true }];
-    expect(mergeNames('m', "Merge branch 'fix'", commits, tip)).toEqual({ from: 'fix', into: 'main', summary: null });
+    expect(mergeNames('m', "Merge branch 'fix'", commits, tip)).toEqual({
+      from: 'fix',
+      into: 'main',
+      summary: null,
+    });
     expect(mergeNames('m', "Merge branch 'fix': what it brought", commits, tip)).toEqual({
       from: 'fix',
       into: 'main',
