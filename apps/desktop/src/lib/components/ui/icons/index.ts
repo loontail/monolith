@@ -16,6 +16,7 @@ export { default as FileTypeIcon } from './FileTypeIcon.svelte';
 export { default as Booklet } from './Booklet.svelte';
 export { default as BottomPanel } from './BottomPanel.svelte';
 export { default as Branch } from './Branch.svelte';
+export { default as FileOff } from './FileOff.svelte';
 export { default as Git } from './Git.svelte';
 export { default as PanelAgents } from './PanelAgents.svelte';
 export { default as PanelChanges } from './PanelChanges.svelte';

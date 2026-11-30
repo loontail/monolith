@@ -183,7 +183,7 @@
   <div class="flex h-full min-h-0 flex-col" data-data-viewer={first || failed ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if failed}
-        <CannotShow {root} path={target.path} text={t('preview.data.pageFailed')} failed />
+        <CannotShow {root} path={target.path} {stat} text={t('preview.data.pageFailed')} failed />
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else if !first}

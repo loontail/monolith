@@ -5,8 +5,9 @@
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
 // states. The player plays the mocks' own video and tune from data addresses. An HTML file previews
 // without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
-// (CAD, bytes of no known kind, a document that needs a password) says so, and its first action is
-// Show in Explorer (Show in Finder where the core was built for macOS).
+// (CAD, bytes of no known kind, a document that needs a password) says so on the one page of a file
+// that cannot be shown, and its last action is Show in Explorer (Show in Finder where the core was
+// built for macOS).
 
 import { findInChat, mock, pause, same } from './lib.mjs';
 
@@ -38,14 +39,20 @@ const open =
     await pause(page, 400);
   };
 
-/** The block of a file that cannot be shown: its first action shows the file in the file manager. */
+/**
+ * The page of a file that cannot be shown: "Can't open <name>", and its last action shows the file in
+ * the file manager, after what Monolith can do with it here.
+ */
 const fallsBack =
   (label = 'Show in Explorer') =>
   async (page) => {
-    const first = page.locator('[data-file-preview] [data-cannot-show] button').first();
-    await first.waitFor({ timeout: 10_000 });
-    const text = (await first.innerText()).trim();
-    if (text !== label) throw new Error(`the first action is "${text}", not "${label}"`);
+    const block = page.locator('[data-file-preview] [data-cannot-show]');
+    const last = block.locator('button').last();
+    await last.waitFor({ timeout: 10_000 });
+    const text = (await last.innerText()).trim();
+    if (text !== label) throw new Error(`the last action is "${text}", not "${label}"`);
+    const title = (await block.locator('[data-cannot-show-title]').innerText()).trim();
+    if (!title.startsWith('Can’t open ')) throw new Error(`the title is "${title}"`);
   };
 
 /** A text file shows its tree, rendering or grid behind the Preview chip. */
@@ -75,6 +82,7 @@ const VIEWERS = [
   ['picture', 'scan.tiff', '[data-image-viewer="picture"] img', BAR],
   ['media', 'intro.mp4', '[data-media-viewer] [data-preview-video]:not(.invisible)', BAR],
   ['audio', 'theme.wav', '[data-media-viewer] [data-media-duration]', BAR],
+  ['unplayable', 'clip.mkv', '[data-media-viewer] [data-cannot-show]', undefined, fallsBack()],
   ['markdown', 'guide.md', '[data-markdown-viewer] article'],
   ['tree', 'package.json', '[data-json-viewer="ok"] [role="treeitem"]', BAR],
   ['yaml', 'ci.yaml', '[data-json-viewer="ok"]', BAR],

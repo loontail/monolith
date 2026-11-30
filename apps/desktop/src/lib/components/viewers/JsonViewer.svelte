@@ -238,9 +238,10 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={message}
       failed
-      instead={asText
+      action={asText
         ? {
             label: t('viewer.do.asText'),
             onclick: () => openFile(target, null, { mode: 'edit', keep: true }),

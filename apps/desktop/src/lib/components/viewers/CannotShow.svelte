@@ -1,45 +1,84 @@
 <script lang="ts">
-  // Where a file's tab cannot show its file: a centred block that says plainly which limit the file
-  // is past (its size, its format, a read that failed), and the way out, Show in Explorer (Finder, the
-  // file manager), first. A view of Monolith's own that still shows the file (Open as text) comes
-  // before it; what else can be done (Show bytes, Try again) after it.
-  import { EmptyState, ErrorState, type StateViewProps } from '$lib/components/ui';
-  import type { RootInfo } from '$lib/ipc/bindings';
+  // Where a file's tab cannot show its file, one page for every reason (its type, its format, its
+  // size, a read that failed, a file another program holds): centred a little above the middle, the
+  // glyph of a file not shown on its plate, "Can't open <name>", the reason in one plain sentence,
+  // the file's type and size as its name's popover says them, then the buttons: what Monolith can do
+  // here first (Show bytes, Open as text, Try again), then Show in Explorer (Finder, the file
+  // manager) wherever the file has a folder. A failure and what the file is look the same; only the
+  // words differ, and a failure is an alert to screen readers.
+  import type { HTMLAttributes } from 'svelte/elements';
+  import { Button } from '$lib/components/ui';
+  import { FileOff } from '$lib/components/ui/icons';
+  import { formatBytes } from '$lib/chat/composer';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { FsStat, RootInfo } from '$lib/ipc/bindings';
+  import { cn } from '$lib/utils';
   import { reveal, revealLabel } from '$lib/workspace/external';
+  import { kindText } from '$lib/workspace/fileFacts';
 
   type Action = { label: string; busy?: boolean; onclick: () => void };
 
   let {
     root,
     path,
+    name: given,
+    stat = null,
     text,
     failed = false,
-    instead = null,
-    more = [],
+    action = null,
+    class: className,
     ...rest
-  }: Omit<StateViewProps, 'scale' | 'text' | 'actions' | 'details'> & {
+  }: Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> & {
     /** The file, as the core knows it; none: there is no folder to show it in. */
     root: Pick<RootInfo, 'id'> | null;
     path: string;
-    /** Which limit it is past, in one plain sentence. */
+    /** Its name, where the path has none (a file that is its own root). */
+    name?: string;
+    /** What the disk says of it: its type and size under the reason. */
+    stat?: Pick<FsStat, 'kind' | 'size'> | null;
+    /** Why, in one plain sentence. */
     text: string;
     /** Something went wrong (a read, a view), not what the file is. */
     failed?: boolean;
-    /** Monolith's own other view of the file, which comes first. */
-    instead?: Action | null;
-    /** What else can be done, after Show in Explorer. */
-    more?: readonly Action[];
+    /** What Monolith can do here instead: it comes first. */
+    action?: Action | null;
   } = $props();
+  const t = i18n.t;
 
-  let actions = $derived([
-    ...(instead ? [instead] : []),
-    ...(root ? [{ label: revealLabel(), onclick: () => void reveal(root, path) }] : []),
-    ...more,
-  ]);
+  let name = $derived(given || path.split('/').pop() || path);
+  let facts = $derived(stat ? [kindText(stat.kind), formatBytes(stat.size)].join(' · ') : '');
 </script>
 
-{#if failed}
-  <ErrorState scale="page" {text} {actions} {...rest} data-cannot-show />
-{:else}
-  <EmptyState scale="page" {text} {actions} {...rest} data-cannot-show />
-{/if}
+<div
+  {...rest}
+  role={failed ? 'alert' : 'status'}
+  class={cn(
+    'flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-7 pt-6 pb-10 text-center',
+    className,
+  )}
+  data-state-view={failed ? 'error' : 'empty'}
+  data-cannot-show
+>
+  <div
+    class="grid size-[72px] shrink-0 place-items-center rounded-xl border border-line surface-card text-muted"
+  >
+    <FileOff size={40} class="ui-plate" />
+  </div>
+  <div class="mt-[18px] max-w-full text-title font-semibold wrap-anywhere" data-cannot-show-title>
+    {t('preview.cannot.title', { name })}
+  </div>
+  <div class="mt-1 max-w-[340px] text-balance wrap-anywhere text-muted">{text}</div>
+  {#if facts}
+    <div class="mt-0.5 text-label text-faint tabular-nums" data-cannot-show-facts>{facts}</div>
+  {/if}
+  {#if action || root}
+    <div class="mt-[18px] flex flex-wrap items-center justify-center gap-2">
+      {#if action}
+        <Button variant="primary" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
+      {/if}
+      {#if root}
+        <Button variant="quiet" onclick={() => void reveal(root, path)}>{revealLabel()}</Button>
+      {/if}
+    </div>
+  {/if}
+</div>

@@ -119,6 +119,8 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   // frames show: without the core's viewer origin the mocks show their state (frames not available).
   'docs/previews/intro.mp4': 'mp4'.padEnd(LANDSCAPE_BYTES, '.'),
   'docs/previews/theme.wav': 'RIFF'.padEnd(TUNE_BYTES, '.'),
+  // A video the player may not take, and does not here: the page of a file that cannot be shown.
+  'docs/previews/clip.mkv': 'MKV'.padEnd(43_120, '.'),
   'docs/previews/spec.pdf': '%PDF-1.7',
   'docs/previews/bracket.stl': 'solid bracket\nendsolid bracket\n',
   'docs/previews/part.step': 'ISO-10303-21;',

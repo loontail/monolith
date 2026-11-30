@@ -416,12 +416,12 @@ export const scenes = {
     if (actions.join() !== 'reveal:Show in Explorer') throw new Error(`the strip offers ${actions.join()}`);
     await pause(page, 300);
   }),
-  // A text that cannot be read: why, then Show in Explorer, then Try again.
+  // A text that cannot be read: why, then Try again, then Show in Explorer.
   'file-unreadable': mock(`${FLAGS},file-unreadable`, async (page) => {
     const block = page.locator('[data-file-edit="failed"] [data-cannot-show]');
     await block.waitFor({ timeout: 15_000 });
     const labels = await block.locator('button').evaluateAll((all) => all.map((el) => el.innerText.trim()));
-    if (labels.join() !== 'Show in Explorer,Try again') throw new Error(`it offers ${labels.join()}`);
+    if (labels.join() !== 'Try again,Show in Explorer') throw new Error(`it offers ${labels.join()}`);
     await pause(page, 300);
   }),
   // Unsaved files, saving and drafts.

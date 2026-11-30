@@ -10,6 +10,7 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'preview.image.zoomOut': 'Zoom out',
   'preview.image.checker': 'Checkerboard behind transparency',
   'preview.image.failed': 'This image could not be shown.',
+  'preview.cannot.title': 'Can’t open {name}',
   'preview.media.failed': 'This file could not be played.',
   'preview.media.unsupported': 'The player does not support this format.',
   'preview.media.maybe': 'This format may not play here',

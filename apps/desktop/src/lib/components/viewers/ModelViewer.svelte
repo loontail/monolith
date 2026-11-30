@@ -353,6 +353,7 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={available.reason === 'notBuilt'
         ? t('frame.unavailable.notBuilt')
         : t('frame.unavailable.noHandler')}
@@ -362,6 +363,7 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={t('model3d.refused', { size: `${(stat.size / 2 ** 30).toFixed(2)} GB` })}
       data-model-message
     />
@@ -369,8 +371,9 @@
     <CannotShow
       {root}
       path={target.path}
+      {stat}
       text={t('model3d.large', { size: formatBytes(stat.size) })}
-      instead={{ label: t('model3d.showAnyway'), onclick: showAnyway }}
+      action={{ label: t('model3d.showAnyway'), onclick: showAnyway }}
       data-model-message
     />
   {:else}
@@ -384,7 +387,7 @@
         </div>
       {:else if status === 'failed'}
         <div class="absolute inset-0 z-sticky flex surface-card" data-model-error={error ?? 'render'}>
-          <CannotShow {root} path={target.path} text={errorText(error)} failed />
+          <CannotShow {root} path={target.path} {stat} text={errorText(error)} failed />
         </div>
       {/if}
       {#if available && status === 'shown' && camera}

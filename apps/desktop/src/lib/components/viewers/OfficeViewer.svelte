@@ -55,9 +55,10 @@
     <CannotShow
       root={props.root}
       path={props.target.path}
+      stat={props.stat}
       {text}
       failed={office.errorKey !== null}
-      instead={pages}
+      action={pages}
       data-office-pages
     />
   {/if}

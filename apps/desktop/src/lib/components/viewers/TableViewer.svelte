@@ -100,7 +100,7 @@
 
 <div class="flex h-full min-h-0 flex-col" data-table-viewer>
   {#if failed && !first}
-    <CannotShow {root} path={target.path} text={t('layout.viewer.failed')} failed />
+    <CannotShow {root} path={target.path} {stat} text={t('layout.viewer.failed')} failed />
   {:else if !first}
     <LoadingState scale="page" />
   {:else}

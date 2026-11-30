@@ -103,7 +103,7 @@
     };
   });
 
-  let again = $derived([{ label: t('file.do.retry'), onclick: () => void look() }]);
+  let again = $derived({ label: t('file.do.retry'), onclick: () => void look() });
   let reload = $derived({ label: t('file.do.retry'), onclick: () => (attempt += 1) });
   // Through the close guard: edits made in Edit are not lost with the tab.
   let away = $derived([{ label: t('file.do.closeTab'), onclick: () => layout.close(tab.id) }]);
@@ -111,7 +111,14 @@
 
 <div class="flex min-h-0 flex-1 flex-col" data-file-preview={viewer ?? status}>
   {#if status === 'failed'}
-    <CannotShow root={doc.root} path={doc.target.path} text={t('file.state.failed')} failed more={again} />
+    <CannotShow
+      root={doc.root}
+      path={doc.target.path}
+      stat={doc.stat}
+      text={t('file.state.failed')}
+      failed
+      action={again}
+    />
   {:else if status === 'gone'}
     <EmptyState scale="page" text={t('file.state.gone')} actions={away} />
   {:else if status === 'refused'}
@@ -122,9 +129,10 @@
     <CannotShow
       root={doc.root}
       path={doc.target.path}
+      stat={doc.stat}
       text={t('file.state.viewFailed')}
       failed
-      instead={reload}
+      action={reload}
     />
   {:else if module && viewer === module.kind && doc.root && doc.stat && tab.target}
     {@const Viewer = module.module.default}

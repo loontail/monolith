@@ -391,6 +391,11 @@
   .ui-icon.ui-caption {
     stroke-width: 1px;
   }
+  /* The glyph on a plate of a page that cannot show its file, 40 px: a heavier line, near 2 px, so a
+     thin one does not get lost on its plate (viewers/CannotShow.svelte). */
+  .ui-icon.ui-plate {
+    stroke-width: 1.75px;
+  }
 }
 
 /* Over a live browser page a menu neither moves nor throws a shadow (5.7). */

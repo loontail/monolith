@@ -7,7 +7,8 @@
   // video plays and the pointer rests. Keys where the player has the focus: Space plays and pauses,
   // Left and Right go 5 s, Up and Down the volume, M mutes, F is full screen. Containers the player
   // may not take (MKV, AVI, WMV) are tried, with a note; nothing plays until the user presses play;
-  // one that does not play offers Show in Explorer. Duration and dimensions go to the file popover.
+  // one that does not play offers its bytes and Show in Explorer. Duration and dimensions go to the
+  // file popover.
   import { onDestroy } from 'svelte';
   import {
     Button,
@@ -50,6 +51,7 @@
   import { mayNotPlay } from '$lib/workspace/preview';
   import BarGap from './BarGap.svelte';
   import CannotShow from './CannotShow.svelte';
+  import HexViewer from './HexViewer.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
   import ViewerNote from './ViewerNote.svelte';
@@ -73,6 +75,8 @@
   let unsure = $derived(mayNotPlay(name));
   let video = $derived(viewer === 'video');
   let failed = $state(false);
+  /** One that does not play shows its bytes on a click. */
+  let bytes = $state(false);
   let media = $state<HTMLMediaElement | null>(null);
   let stage = $state<HTMLElement | null>(null);
 
@@ -314,12 +318,18 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full min-h-0 flex-col" data-media-viewer={viewer}>
-  {#if !src || failed}
+  {#if bytes}
+    <HexViewer {root} {target} {stat} {viewer} {visible} />
+  {:else if !src || failed}
+    <!-- A format the player does not take is what the file is; any other failure went wrong. -->
     <CannotShow
       {root}
       path={target.path}
+      {name}
+      {stat}
       text={unsure ? t('preview.media.unsupported') : t('preview.media.failed')}
-      failed
+      failed={!unsure}
+      action={{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }}
     />
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
