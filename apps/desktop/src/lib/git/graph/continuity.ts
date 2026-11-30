@@ -1,10 +1,9 @@
 // For the tests: whether a graph's lines are whole, as they are laid out and as each row draws them.
 // Every line from a commit goes down, piece after piece, to the node of a parent of it; every end of
-// a stroke meets another stroke, a node, or the top or foot of the list; a turn on an edge between
-// two rows is drawn by both.
+// a stroke meets another stroke, a node, or the top or foot of the list.
 
 import type { CellRow, CommitLike, Piece } from './layout';
-import { edgeOf, nodeX, ROW, rowStrokes, turnPath } from './paths';
+import { nodeX, ROW, rowStrokes } from './paths';
 
 const MID = ROW / 2;
 
@@ -77,14 +76,11 @@ function shape(d: string): { start: Point; end: Point; downs: [number, number, n
   return { start, end: [x, y], downs };
 }
 
-/**
- * The ends of the strokes that meet nothing, as the rows draw them (`rowStrokes` with the rows
- * beside each), and the turns on an edge that one of its two rows leaves out.
- */
+/** The ends of the strokes that meet nothing, as the rows draw them (`rowStrokes`). */
 export function looseEnds(rows: readonly CellRow[], work = false): string[] {
   const pieces = seen(rows, work);
   const drawn = pieces.map((row, r) =>
-    rowStrokes(row, pieces[r - 1], pieces[r + 1]).map((s) => {
+    rowStrokes(row).map((s) => {
       const top = r * ROW;
       const { start, end, downs } = shape(s.d);
       const abs = (p: Point): Point => [p[0], p[1] + top];
@@ -103,9 +99,6 @@ export function looseEnds(rows: readonly CellRow[], work = false): string[] {
     // A point of a row is drawn by it or by the rows beside it.
     const all = drawn.slice(Math.max(0, stroke.row - 1), stroke.row + 2).flat();
     for (const [x, y] of stroke.ends) {
-      const inside = y >= stroke.top && y <= stroke.top + ROW;
-      // The half of a turn in the row beside: that row draws it too (checked below).
-      if (!inside) continue;
       const node = rows[stroke.row];
       if (node && x === nodeX(node.lane) && y === stroke.top + MID) continue;
       if (y === 0 || y === last) continue;
@@ -118,14 +111,6 @@ export function looseEnds(rows: readonly CellRow[], work = false): string[] {
             other.downs.some(([ox, a, b]) => ox === x && y >= a && y <= b)),
       );
       if (!met) loose.push(`row ${stroke.row}: ${stroke.d} ends at ${x} ${y - stroke.top} on nothing`);
-    }
-  }
-  for (let r = 0; r + 1 < pieces.length; r++) {
-    for (const turn of edgeOf(pieces[r], pieces[r + 1]).turns) {
-      if (!drawn[r]?.some((s) => s.d === turnPath(turn, ROW)))
-        loose.push(`row ${r}: the upper half of ${turn.from}>${turn.to} is not drawn`);
-      if (!drawn[r + 1]?.some((s) => s.d === turnPath(turn, 0)))
-        loose.push(`row ${r + 1}: the lower half of ${turn.from}>${turn.to} is not drawn`);
     }
   }
   return loose;

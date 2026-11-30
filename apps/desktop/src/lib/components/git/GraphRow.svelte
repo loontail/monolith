@@ -1,6 +1,7 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
   // muted) and when. Without `commit` it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
+  // A faint row (Solo, Hide) has its names, message and when faint, its mark and lines too.
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
@@ -22,9 +23,6 @@
     repo?: string;
     commit: GraphCommit | null;
     cells: CellRow;
-    /** The pieces of the rows over and under it, where there are any: lines turn between rows. */
-    above?: readonly Piece[];
-    below?: readonly Piece[];
     /** How far down the list it stands, px. */
     top?: number;
     lanes: number;
@@ -35,6 +33,10 @@
     selected: boolean;
     /** It is one of what was searched for. */
     hit?: boolean;
+    /** Its commit is faint: the branches in Solo do not reach it, or only hidden ones do. */
+    faint?: boolean;
+    /** The pieces of its lines drawn faint. */
+    faintPieces?: ReadonlySet<Piece>;
     /** There are changes: the row of the uncommitted ones says so, and their line is drawn. */
     dirty?: boolean;
     /** With the click: Ctrl and Shift select several. */
@@ -56,14 +58,14 @@
     repo,
     commit,
     cells,
-    above,
-    below,
     top = 0,
     lanes,
     tips = [],
     remotes = [],
     selected,
     hit = false,
+    faint = false,
+    faintPieces,
     dirty = false,
     onclick,
     onpill,
@@ -76,7 +78,7 @@
   const t = i18n.t;
 
   let merge = $derived(commit !== null && !commit.stash && commit.parents.length > 1);
-  /** The author the row stands for: not of a merge (a dot) or a stash. */
+  /** The author the row stands for: not of a merge (a ring) or a stash. */
   let author = $derived(commit && !commit.stash && !merge ? commit.author : null);
   // A row that is drawn asks for its author's picture.
   $effect(() => {
@@ -108,18 +110,18 @@
     'flex h-8 min-w-0 items-center text-row',
     selected ? 'bg-selected' : 'over:bg-hover',
     !selected && hit && 'bg-hover',
+    faint && 'faint',
   )}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
+  data-git-faint={faint ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
   <GraphRefs {tips} {remotes} {locals} {worktrees} room={refsWidth} onrow={onclick} {onpill} {onopen} />
-  <span class="relative h-full shrink-0" style:width="var(--col-graph)">
+  <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
     <GraphCell
       pieces={cells.pieces}
-      {above}
-      {below}
       {top}
       lane={cells.lane}
       hue={cells.hue}
@@ -127,6 +129,8 @@
       {node}
       work={dirty}
       {selected}
+      {faint}
+      {faintPieces}
     />
   </span>
   {#if commit}
@@ -156,3 +160,10 @@
     </span>
   {/if}
 </div>
+
+<style>
+  /* A faint row: its names, message and when; the lanes' cell draws its own. */
+  .faint > :global(:not([data-git-graph-cell])) {
+    opacity: 0.4;
+  }
+</style>

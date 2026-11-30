@@ -156,14 +156,18 @@ export const ANSI: Readonly<Record<Theme, readonly string[]>> = {
   ],
 };
 
-/** The lines of the commit graph: blue, amber, green, violet, red, teal. */
+/** The lines of the commit graph: blue, orange, aqua, red, violet, green. */
 export const LANES: Readonly<Record<Theme, readonly string[]>> = {
-  dark: ['#5b9dff', '#e8a33d', '#4cc38a', '#c58bff', '#f2776c', '#3fb5ac'],
-  light: ['#0c5fd1', '#8d5901', '#037439', '#8441c7', '#bc2e27', '#01716b'],
+  dark: ['#4895f3', '#de721e', '#05ab96', '#e56660', '#9c7cea', '#58ab45'],
+  light: ['#2474cf', '#b45700', '#038777', '#c04442', '#7d5cc7', '#378a21'],
 };
 
-/** The grounds of ref pills, the same in both themes, under white text. */
-export const REFS = { head: '#2a5ea8', local: '#7a5310', worktree: '#1d6a45', ink: '#ffffff' } as const;
+/** The grounds of ref pills in each theme, under white text (`--on-ref`, the same in both). */
+export const REFS: Readonly<Record<Theme, { head: string; local: string; worktree: string }>> = {
+  dark: { head: '#1762b6', local: '#3c4046', worktree: '#057558' },
+  light: { head: '#0961bb', local: '#4d535b', worktree: '#016f53' },
+};
+export const REF_INK = '#ffffff';
 
 // ---- The terminal ----
 

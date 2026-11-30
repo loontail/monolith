@@ -19,7 +19,7 @@ import type {
   UndoOff,
   UndoView,
 } from './api';
-import { pillKindOf, pillNameOf, splitRemote, syncOf, type RefLabel, type Sync } from './refs';
+import { fullNamesOf, pillKindOf, pillNameOf, splitRemote, syncOf, type RefLabel, type Sync } from './refs';
 import type { RepoState } from './repo.svelte';
 
 /** How a branch stands with its upstream, in words: what there is to push and to pull, or at one. */
@@ -33,19 +33,28 @@ export function syncText({ ahead, behind, upstream: name }: Sync): string {
 }
 
 /**
- * A pill of the names at a commit, as the graph and the commit's pane draw it: its kind, its name, a
- * detached HEAD's mark, and at its end how a local branch stands with its upstream (`locals`).
+ * A pill of the names at a commit, as the graph draws it: its kind, its name without a remote's, a
+ * check at HEAD's branch, where the branch is (here, on its remote, in another worktree), and in its
+ * tooltip the whole names and how a local branch stands with its upstream (`locals`).
  */
 export function refPill(
   label: RefLabel,
   locals: readonly LocalRef[],
-): Pick<RefPillProps, 'kind' | 'name' | 'detached' | 'sync'> {
+): Pick<RefPillProps, 'kind' | 'name' | 'current' | 'detached' | 'places' | 'tip'> {
   const sync = syncOf(label, locals);
+  const branch = label.kind === 'branch';
+  const names = fullNamesOf(label).map(visibleText);
+  const lines = branch && label.local ? [names[0] ?? ''] : names;
+  if (sync) lines.push(syncText(sync));
   return {
     kind: pillKindOf(label),
     name: visibleText(pillNameOf(label)),
+    current: label.current && branch,
     detached: label.kind === 'head',
-    sync: sync ? { ahead: sync.ahead, behind: sync.behind, label: syncText(sync) } : undefined,
+    ...(branch
+      ? { places: { local: label.local, remote: label.remotes.length > 0, worktree: label.worktree } }
+      : {}),
+    tip: lines.filter(Boolean).join('\n'),
   };
 }
 

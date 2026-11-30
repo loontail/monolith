@@ -108,6 +108,7 @@ export const scenes = {
       .click({ modifiers: ['Shift'] });
     await pause(page, 300);
     same('picked', await page.locator('[data-git-diff] [aria-selected="true"]').count(), 3);
+    same('the button counts them', (await page.locator('[data-git-lines="stage"]').innerText()).trim(), 'Stage 3 lines');
     await shot('picked');
     await page.locator('[data-git-lines="stage"]').click();
     await page
@@ -126,6 +127,24 @@ export const scenes = {
       (await groupOf(page, 'tab', 'Changes')).find((r) => r.includes('session.rs')),
       'M session.rs crates/runtime/src +2 −1',
     );
+  }),
+  // Picked lines: their number cells filled. Without a pick nothing is marked, and a commit's diff,
+  // which is only read, marks nothing at all.
+  'git-diff-picked': tab('', async (page) => {
+    await open(page, 'tab', 'session.rs');
+    same('nothing marked', await page.locator('[data-git-diff] [data-diff-picked]').count(), 0);
+    same('the strip', (await page.locator('[data-git-lines="stage"]').innerText()).trim(), 'Stage this change');
+    await page
+      .locator('[data-git-diff] [data-diff="add"]', { hasText: 'last_size.store' })
+      .locator('[data-diff-number="new"]')
+      .click();
+    await page
+      .locator('[data-git-diff] [data-diff="add"]', { hasText: 'self.pty.resize' })
+      .locator('[data-diff-number="new"]')
+      .click({ modifiers: ['Shift'] });
+    await pause(page, 300);
+    same('picked', await page.locator('[data-git-diff] [data-diff-picked]').count(), 2);
+    same('counted', (await page.locator('[data-git-lines="stage"]').innerText()).trim(), 'Stage 2 lines');
   }),
   // The keys of a diff (2.13): J to the next run, Enter stages it, Esc back to the graph.
   'git-diff-keys': tab('', async (page) => {

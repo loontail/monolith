@@ -6,16 +6,18 @@
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
-  import { Branch, Cloud, Folder, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
   import { chatsIn, commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
+  import RefsCreate from './RefsCreate.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
@@ -83,7 +85,7 @@
     local: Branch,
     remote: Cloud,
     prs: GitPullRequest,
-    worktrees: Folder,
+    worktrees: FolderGit2,
     stashes: Stash,
     tags: Tag,
   };
@@ -106,15 +108,22 @@
     if (repo.centre) repo.centre = null;
   }
 
+  /** The other worktree a local branch's row is checked out in. */
+  const elsewhereOf = (row: Row) =>
+    row.kind === 'local' && row.branch.worktree !== null
+      ? (repo.refs?.worktrees.find((w) => w.branch === row.branch.name && !w.shown) ?? null)
+      : null;
+
   /** The chats in a worktree's row, or in the worktree a local branch's row is checked out in. */
   function chatsOf(row: Row) {
-    const worktree =
-      row.kind === 'worktree'
-        ? row.worktree
-        : row.kind === 'local' && row.branch.worktree !== null
-          ? repo.refs?.worktrees.find((w) => w.branch === row.branch.name && !w.shown)
-          : undefined;
+    const worktree = row.kind === 'worktree' ? row.worktree : elsewhereOf(row);
     return worktree ? chatsIn(worktree, app.sessions) : [];
+  }
+
+  /** Whether a row's branch is in Solo, or hidden, in the graph. */
+  function focusedOf(row: Row): 'solo' | 'hide' | null {
+    const key = focusKeyOf(row);
+    return key !== null && repo.focus?.names.includes(key) ? repo.focus.mode : null;
   }
 
   /** Rows that do something at once, instead of being selected. */
@@ -242,13 +251,16 @@
   data-measure="git-refs"
   data-git-refs
 >
-  <SearchField
-    bind:ref={field}
-    bind:value={filter}
-    placeholder={t('git.ref.filter')}
-    class="shrink-0"
-    onkeydown={onfilterkey}
-  />
+  <div class="flex shrink-0 gap-2">
+    <SearchField
+      bind:ref={field}
+      bind:value={filter}
+      placeholder={t('git.ref.filter')}
+      class="min-w-0 flex-1"
+      onkeydown={onfilterkey}
+    />
+    <RefsCreate {projectId} {repo} />
+  </div>
   {#if repo.refs === null}
     <div class="pt-3">
       {#if repo.refsError}
@@ -296,6 +308,8 @@
                       id={idOf(row)}
                       {row}
                       chats={chatsOf(row)}
+                      elsewhere={elsewhereOf(row)}
+                      focused={focusedOf(row)}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
                       merges={repo.prs?.label === 'mergeRequests'}

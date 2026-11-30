@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  // The highlighter loads once, on the first diff of a known language ($lib/chat/highlight).
+  type Highlighter = typeof import('$lib/chat/highlight');
+  let loading: Promise<Highlighter> | null = null;
+  const load = () =>
+    (loading ??= import('$lib/chat/highlight').catch((e: unknown) => {
+      // A failed load stays plain and is tried again by the next diff.
+      loading = null;
+      throw e;
+    }));
+</script>
+
 <script lang="ts">
   // A file's diff: the changed lines with three around each change,
   // longer runs folded into a row that opens, unified or the two sides beside each other. Lines are picked
@@ -5,7 +17,10 @@
   // discarded from the Git tab's line strip (`tools: 'strip'`) or from a small bar over the picked lines
   // (`tools: 'bar'`, the file tab). Windowed: some 120 rows are in the page, the tints reach the end of
   // the longest line. The text is the repository's: hidden characters show as tokens. The edge between
-  // the two sides moves; the window keeps the old side's share.
+  // the two sides moves; the window keeps the old side's share. Unchanged lines are quiet, changed
+  // ones in their syntax colours (each side's lines read as one text, so a run that began in a line
+  // that is not shown may be coloured wrong). Only where lines can be staged are picked ones drawn:
+  // their number cells filled, the buttons counting them; a diff that is only read marks nothing.
   import { untrack } from 'svelte';
   import {
     Button,
@@ -17,7 +32,7 @@
     Notice,
     ResizeHandle,
   } from '$lib/components/ui';
-  import type { DiffLine as RowLine } from '$lib/components/ui';
+  import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Maximize2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -31,6 +46,7 @@
   import { layout as windowLayout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
   import { copyText } from '$lib/workspace/external';
+  import { languageFor } from '$lib/workspace/languages';
   import VisibleText from '../cards/VisibleText.svelte';
   import ImageDiff from './ImageDiff.svelte';
   import LineStrip from './LineStrip.svelte';
@@ -101,6 +117,55 @@
   let rows = $derived(all.filter((r): r is Exclude<Row, { kind: 'note' }> => r.kind !== 'note'));
   let notes = $derived(all.filter((r) => r.kind === 'note').map((r) => r.note));
   let actions = $derived(doc.actions());
+  /** Lines can be staged or unstaged here: picked ones are drawn, and the buttons count them. */
+  let stages = $derived(actions === 'work' || actions === 'staged');
+
+  // ---- Syntax ----
+
+  const NEWLINE = String.fromCharCode(10);
+
+  /** The runs of each changed line's text, by the line; none while the highlighter loads. */
+  let syntax = $state.raw<ReadonlyMap<number, readonly DiffRun[]> | null>(null);
+  $effect(() => {
+    const lines = doc.lines;
+    const language = languageFor(source.path);
+    syntax = null;
+    if (!language || lines.length === 0) return;
+    let gone = false;
+    load()
+      .then((h) => {
+        if (gone) return;
+        const out: [number, readonly DiffRun[]][] = [];
+        // Each side as one text: the unchanged lines with the added, and with the removed.
+        for (const kind of ['add', 'del'] as const) {
+          const side = lines.filter((l) => l.kind === 'context' || l.kind === kind);
+          if (!side.some((l) => l.kind === kind)) continue;
+          const runs = h.highlight(language, side.map((l) => l.text).join(NEWLINE));
+          if (!runs) continue;
+          let at = 0;
+          let row: DiffRun[] = [];
+          for (const run of runs)
+            run.text.split(NEWLINE).forEach((part, i) => {
+              if (i > 0) {
+                const line = side[at];
+                if (line?.kind === kind) out.push([line.at, row]);
+                row = [];
+                at++;
+              }
+              if (part) row.push({ text: part, token: run.token });
+            });
+          const last = side[at];
+          if (last?.kind === kind) out.push([last.at, row]);
+        }
+        syntax = new Map(out);
+      })
+      .catch(() => {
+        // Plain text: the lines are all there.
+      });
+    return () => {
+      gone = true;
+    };
+  });
 
   // ---- Geometry ----
 
@@ -150,8 +215,8 @@
         : doc.lines.filter((l) => l.kind === 'context' || l.kind === (side === 'old' ? 'del' : 'add')),
       isHidden,
     );
-  /** How wide a half of the two sides is with its widest line. */
-  const half = (n: number) => `calc(46px + ${gutter(digits)} + ${n}ch)`;
+  /** How wide a half of the two sides is with its widest line: its edges, number, sign and gaps. */
+  const half = (n: number) => `calc(64px + ${gutter(digits)} + ${n}ch)`;
   let halves = $derived({ old: half(widest('old')), new: half(widest('new')) });
   /** The old side's share of the split, per mille. */
   const SPLIT = PANES.diffSplit;
@@ -161,7 +226,7 @@
    * scrolls sideways as far as a half reaches past its own; both halves move together.
    */
   let width = $derived.by(() => {
-    if (layout === 'unified') return `max(100%, calc(56px + 2 * ${gutter(digits)} + ${widest('both')}ch))`;
+    if (layout === 'unified') return `max(100%, calc(64px + ${gutter(digits)} + ${widest('both')}ch))`;
     const a = share / 10;
     return `max(100%, calc(${100 - a}% + ${halves.old}), calc(${a}% + ${halves.new}))`;
   });
@@ -196,7 +261,7 @@
     return row.right ?? row.left;
   }
 
-  /** A line has the bar at its edge: picked, or, while none is, of the current run in the Git tab. */
+  /** A line an action applies to: picked, or, while none is, of the current run in the Git tab. */
   const marked = (line: Line | null) =>
     line !== null &&
     (doc.picked.has(line.at) ||
@@ -329,7 +394,8 @@
       return;
     }
     const line = lineOf(row, layout === 'split' ? side : null);
-    if (!line) return;
+    // A diff that is only read picks nothing: its numbers are as its text.
+    if (!line || !stages) return;
     event.preventDefault();
     // The pointer's focus: no ring, the bars say what is picked.
     scroller?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
@@ -377,8 +443,6 @@
   let unchanged = $state<number | null>(null);
   /** What the menu acts on: the picked lines, else the current run, else nothing. */
   let menuActs = $derived(unchanged === null ? actions : 'none');
-
-  const NEWLINE = String.fromCharCode(10);
 
   /** The text of some lines, one under the other. */
   const textOf = (lines: readonly number[]): string =>
@@ -506,6 +570,20 @@
 
 {#snippet text(value: string)}<VisibleText text={value} />{/snippet}
 
+<!-- The picked lines, counted; else the current run of changes. -->
+{#snippet lineWords(op: 'stage' | 'unstage')}
+  {@const n = doc.picked.size}
+  {#if op === 'stage'}
+    {n === 0 ? t('git.lines.stage') : n === 1 ? t('git.lines.stageOne') : t('git.lines.stageMany', { n })}
+  {:else}
+    {n === 0
+      ? t('git.lines.unstage')
+      : n === 1
+        ? t('git.lines.unstageOne')
+        : t('git.lines.unstageMany', { n })}
+  {/if}
+{/snippet}
+
 {#snippet lineButtons(strip: boolean)}
   {#if actions === 'work'}
     <Button
@@ -526,7 +604,7 @@
       onclick={() => act('stage', strip ? undefined : [...doc.picked])}
       data-git-lines="stage"
     >
-      {t('git.lines.stage')}
+      {@render lineWords('stage')}
     </Button>
   {:else if actions === 'staged'}
     <Button
@@ -537,7 +615,7 @@
       onclick={() => act('unstage', strip ? undefined : [...doc.picked])}
       data-git-lines="unstage"
     >
-      {t('git.lines.unstage')}
+      {@render lineWords('unstage')}
     </Button>
   {:else if actions === 'showUnstaged' && onsource}
     <Button variant="quiet" size="sm" onclick={showUnstaged} data-git-lines="unstaged">
@@ -656,7 +734,13 @@
                 >
                   {#if blank(row)}<span class="sr-only">{t('git.diff.blank')}</span>{/if}
                   {#if row.kind === 'line'}
-                    <DiffRow row={rowLine(row.line)} selected={marked(row.line)} {text} />
+                    <DiffRow
+                      row={rowLine(row.line)}
+                      selected={stages && doc.picked.has(row.line.at)}
+                      current={marked(row.line)}
+                      runs={syntax?.get(row.line.at)}
+                      {text}
+                    />
                   {:else if row.kind === 'pair'}
                     <!-- In what is seen of the list; each half's lines move by what it was scrolled. -->
                     <div
@@ -673,7 +757,14 @@
                                 name
                               ]}); transform: translateX(calc(-1 * var(--diff-x)))"
                             >
-                              <DiffRow row={rowLine(line)} gutter={name} selected={marked(line)} {text} />
+                              <DiffRow
+                                row={rowLine(line)}
+                                gutter={name}
+                                selected={stages && doc.picked.has(line.at)}
+                                current={marked(line)}
+                                runs={syntax?.get(line.at)}
+                                {text}
+                              />
                             </div>
                           {:else}
                             <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
@@ -719,9 +810,9 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content label={t('git.lines.menu')}>
         {#if menuActs === 'work'}
-          <ContextMenu.Item onselect={() => act('stage')}>{t('git.lines.stage')}</ContextMenu.Item>
+          <ContextMenu.Item onselect={() => act('stage')}>{@render lineWords('stage')}</ContextMenu.Item>
         {:else if menuActs === 'staged'}
-          <ContextMenu.Item onselect={() => act('unstage')}>{t('git.lines.unstage')}</ContextMenu.Item>
+          <ContextMenu.Item onselect={() => act('unstage')}>{@render lineWords('unstage')}</ContextMenu.Item>
         {/if}
         <ContextMenu.Item
           keys="Ctrl C"

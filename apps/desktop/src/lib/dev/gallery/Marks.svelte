@@ -243,16 +243,19 @@
   <RefPill kind="local" name="task/a-branch-with-a-long-name" data-measure="ref-cut" />
   <RefPill kind="head" name="HEAD" detached />
 </Row>
-<Row name="refs with their upstream">
-  <RefPill kind="head" name="main" sync={{ ahead: 2, behind: 0, label: '2 to push to origin/main' }} />
-  <RefPill kind="head" name="main" sync={{ ahead: 0, behind: 0, label: 'In sync with origin/main' }} />
+<Row name="refs where they are">
   <RefPill
-    kind="local"
-    name="task/repo-scan"
-    sync={{ ahead: 1, behind: 3, label: '1 to push to origin/task/repo-scan, 3 to pull' }}
+    kind="head"
+    name="main"
+    current
+    places={{ local: true, remote: true }}
+    tip="In sync with origin/main"
   />
-  <RefPill kind="local" name="task/usage-ring" sync={{ ahead: 0, behind: 0, label: 'In sync' }} />
-  <RefPill kind="worktree" name="task/git-hunks" sync={{ ahead: 0, behind: 4, label: '4 to pull' }} />
+  <RefPill kind="head" name="main" current places={{ local: true }} tip="2 to push to origin/main" />
+  <RefPill kind="remote" name="main" places={{ remote: true }} tip="origin/main" />
+  <RefPill kind="local" name="task/usage-ring" places={{ local: true, remote: true }} />
+  <RefPill kind="worktree" name="task/git-hunks" places={{ local: true, worktree: true }} />
+  <RefPill kind="remote" name="fix/flaky-migration" places={{ remote: true }} />
 </Row>
 <Row name="tags">
   <Tag text="runs a program" tone="attention" data-measure="tag" />

@@ -549,14 +549,16 @@ export interface CountBadgeProps extends Root {
 
 export interface RefPillProps extends Root {
   kind: 'head' | 'local' | 'remote' | 'tag' | 'worktree';
+  /** A branch's name without its remote's, a tag's, `HEAD`. */
   name: string;
-  /** HEAD at a commit, on no branch: a commit's mark instead of a branch's. */
+  /** HEAD's branch: a check before its name. */
+  current?: boolean;
+  /** HEAD at a commit, on no branch: a commit's mark before it. */
   detached?: boolean;
-  /**
-   * How a branch stands with its upstream, at the pill's end on a darker ground: a cloud where they
-   * are at one commit, else what there is to push (↑) and to pull (↓). `label` says it in words.
-   */
-  sync?: { ahead: number; behind: number; label: string };
+  /** Where the branch is, after its name: here (a computer), on its remote (a cloud), checked out in another worktree. */
+  places?: { local?: boolean; remote?: boolean; worktree?: boolean };
+  /** The tooltip: its whole names, how it stands with its upstream. */
+  tip?: string;
 }
 
 /** Git's letters: modified, type changed, added, deleted, renamed, copied, untracked, conflict. */
@@ -1475,11 +1477,25 @@ export type DiffLine =
   /** `count` unchanged lines from `from` are folded away. */
   | { kind: 'fold'; from: number; count: number; text?: string };
 
+/** A run of a line's text with its syntax token (`keyword`, `string` …; null: plain). */
+export interface DiffRun {
+  readonly text: string;
+  readonly token: string | null;
+}
+
 export interface DiffRowProps {
   row: DiffLine;
-  /** The numbers drawn: both, one side's (a half of a split diff), or none. */
+  /**
+   * The numbers drawn: one column of both sides (the new number, a removed line's old one), one
+   * side's (a half of a split diff), or none.
+   */
   gutter?: 'both' | 'old' | 'new' | 'none';
+  /** Picked to be staged: its number cell is filled and the row lit a little. */
   selected?: boolean;
+  /** What an action of the view applies to (`aria-current`); it is not drawn. */
+  current?: boolean;
+  /** A changed line's text in its syntax colours; without them it is plain. */
+  runs?: readonly DiffRun[] | null;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;
   onunfold?: () => void;

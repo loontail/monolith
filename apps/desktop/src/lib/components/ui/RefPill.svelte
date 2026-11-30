@@ -16,50 +16,69 @@
 </script>
 
 <script lang="ts">
-  // A branch or a tag at its commit, by its kind's colour and one mark: the branch that is checked
-  // out (in bold), a local one, one checked out in another worktree, a remote one, a tag. A long name
-  // is cut. A branch's pill ends in how it stands with its upstream, on a darker ground: a cloud where
-  // they are at one commit, else ↑ what there is to push and ↓ what there is to pull.
+  // A branch or a tag at its commit, by its kind's colour: HEAD's branch (in bold, a check before
+  // its name), a local one, one checked out in another worktree, a remote's alone, a tag (its mark
+  // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
+  // local branch and its remote's at one commit are one pill), and the folder with a branch of
+  // another worktree, small. Its tooltip says the whole names and how it stands with its upstream.
+  import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { Branch, Cloud, Folder, GitCommitHorizontal, Tag } from './icons';
+  import { Check, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag } from './icons';
   import { fullText } from './text';
   import { tipProps } from './tip';
-  import type { IconComponent, RefPillProps } from './types';
+  import type { RefPillProps } from './types';
 
-  let { kind, name, detached = false, sync, class: className, ...rest }: RefPillProps = $props();
+  let {
+    kind,
+    name,
+    current = false,
+    detached = false,
+    places,
+    tip,
+    class: className,
+    ...rest
+  }: RefPillProps = $props();
+  const t = i18n.t;
 
-  const ICONS: Readonly<Record<RefPillProps['kind'], IconComponent>> = {
-    head: Branch,
-    local: Branch,
-    worktree: Folder,
-    remote: Cloud,
-    tag: Tag,
-  };
-  let Icon = $derived(detached ? GitCommitHorizontal : ICONS[kind]);
+  let filled = $derived(kind === 'head' || kind === 'local' || kind === 'worktree');
+  let marks = $derived(
+    (['local', 'worktree', 'remote'] as const).filter((place) => places?.[place] === true),
+  );
+  const WORDS = { local: 'ui.ref.local', worktree: 'ui.ref.worktree', remote: 'ui.ref.remote' } as const;
+  let where = $derived(marks.map((place) => t(WORDS[place])).join(', '));
 </script>
 
-<span {...rest} class={cn(look({ kind }), className)} data-ref={kind}>
-  <span class="flex min-w-0 items-center gap-1 pr-1.5 pl-[5px]">
-    <Icon
-      size={12}
-      class={cn('shrink-0', kind === 'remote' || kind === 'tag' ? 'text-muted' : 'opacity-85')}
-    />
+<span
+  {...rest}
+  {...tip ? tipProps({ text: tip, lines: true }) : {}}
+  class={cn(look({ kind }), className)}
+  data-ref={kind}
+>
+  <span
+    class={cn('flex min-w-0 items-center gap-1 pl-[5px]', marks.length > 0 && filled ? 'pr-1' : 'pr-1.5')}
+  >
+    {#if detached}
+      <GitCommitHorizontal size={12} class="shrink-0 opacity-85" />
+    {:else if current}
+      <span class="shrink-0" role="img" aria-label={t('ui.ref.current')}><Check size={12} /></span>
+    {:else if kind === 'tag'}
+      <Tag size={12} class="shrink-0 text-muted" />
+    {/if}
     <span class="min-w-0 truncate leading-[18px]" use:fullText>{name}</span>
   </span>
-  {#if sync}
+  {#if marks.length > 0}
     <span
-      {...tipProps({ text: sync.label })}
-      class="flex shrink-0 items-center gap-[3px] bg-ref-tail px-[5px] tabular-nums"
+      class={cn(
+        'flex shrink-0 items-center gap-[3px] pr-[5px]',
+        filled ? 'bg-ref-tail pl-[5px]' : '-ml-0.5 text-muted',
+      )}
       role="img"
-      aria-label={sync.label}
-      data-ref-sync={sync.ahead + sync.behind === 0 ? 'even' : `${sync.ahead} ${sync.behind}`}
+      aria-label={where}
+      data-ref-places={marks.join(' ')}
     >
-      {#if sync.ahead + sync.behind === 0}
-        <Cloud size={12} />
-      {:else}
-        {#if sync.ahead > 0}<span>↑{sync.ahead}</span>{/if}
-        {#if sync.behind > 0}<span>↓{sync.behind}</span>{/if}
-      {/if}
+      {#if places?.local}<Laptop size={12} />{/if}
+      {#if places?.worktree}<FolderGit2 size={10} />{/if}
+      {#if places?.remote}<Cloud size={12} />{/if}
     </span>
   {/if}
 </span>

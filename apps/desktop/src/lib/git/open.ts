@@ -218,8 +218,13 @@ export function openPr(
   pr: Pick<PrItem, 'url' | 'remote'>,
 ): void {
   const remote = remotes.find((r) => r.name === pr.remote);
-  if (remote && pageOnHost(pr.url, remote)) browser.open(pr.url, { project: projectId });
-  else links.request(pr.url);
+  openPage(projectId, remote, pr.url);
+}
+
+/** A page of a remote's host opens in Monolith's browser; any other page through the link dialog. */
+export function openPage(projectId: ProjectId, remote: RemoteView | undefined, url: string): void {
+  if (remote && pageOnHost(url, remote)) browser.open(url, { project: projectId });
+  else links.request(url);
 }
 
 const plain = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/u, '');

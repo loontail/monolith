@@ -234,11 +234,7 @@ describe('a diff (2.4, 2.7)', () => {
     await press(' ');
     // Shift+F10 and the menu key: the list's own event, without a place of the pointer.
     const items = await menuOn(list, { clientX: 0, clientY: 0 });
-    expect(items.map((i) => i.replace(/ Ctrl C| Del/u, ''))).toEqual([
-      'Stage these lines',
-      'Copy',
-      'Discard',
-    ]);
+    expect(items.map((i) => i.replace(/ Ctrl C| Del/u, ''))).toEqual(['Stage 1 line', 'Copy', 'Discard']);
   });
 
   it('picks the line of the half that was clicked in Split', async () => {

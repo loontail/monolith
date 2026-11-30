@@ -2,10 +2,12 @@
   // The lanes of one row of the graph and what stands on its lane, as GitKraken draws it: a commit's
   // author in a ring of its line's colour, as their picture from the connected host or else the
   // picture their address makes (`IdentityPicture`; the user's own profile's, in its colour, for any
-  // address of it), a merge as a dot, a stash as a
-  // box, the uncommitted changes as a dashed ring. A gap of the row's ground parts the marks from the
-  // lines; the selected row's mark has a ring of the text's colour round that. Lanes wider than the
-  // column move with the column's scroll (`--graph-x`).
+  // address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
+  // changes as a dashed ring. The marks stand on the lines with no gap, so a line between two commits
+  // is seen whole; the selected row's mark has a ring of the text's colour, parted from it by the row's
+  // ground. Lanes wider than the column move with the column's scroll (`--graph-x`). Under Solo or Hide
+  // a faint row's mark and the lines from faint commits are drawn faint; the mark keeps a disc of the
+  // ground under it, so no line shows through.
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -15,19 +17,18 @@
   import { identityColor, ringColor } from '$lib/identity';
 
   /** An author's mark with its 2 px ring of its line's colour, px. */
-  const AUTHOR = 22;
+  const AUTHOR = 20;
   /** A dashed line's dash and gap, px. */
   const DASH = 3;
-  /** A merge's dot, its edge of the ground, and the ring of the selected one (2 px off it), px. */
-  const DOT = 4;
+  /** A merge's ring (its middle, 11 px across, drawn 2 px wide), the changes' dashed one, px. */
+  const MERGE = 5.5;
   const WORK = 5;
+  /** The selected mark's ring, 2 px off its mark, px wide. */
   const RING = 1.5;
+  const GAP = 2;
 
   interface Props {
     pieces: readonly Piece[];
-    /** The pieces of the rows over and under it: turns on its edges are half its own. */
-    above?: readonly Piece[];
-    below?: readonly Piece[];
     /** How far down the list the row stands, px: dashes go on from row to row. */
     top?: number;
     lane: number;
@@ -40,12 +41,14 @@
     work?: boolean;
     /** The row is selected: its mark has a ring. */
     selected?: boolean;
+    /** Its commit is faint (Solo, Hide): its mark is. */
+    faint?: boolean;
+    /** The pieces drawn faint: those of lines from faint commits. */
+    faintPieces?: ReadonlySet<Piece>;
   }
 
   let {
     pieces,
-    above,
-    below,
     top = 0,
     lane,
     hue,
@@ -53,13 +56,14 @@
     node,
     work = true,
     selected = false,
+    faint = false,
+    faintPieces,
   }: Props = $props();
 
   void gitProfiles.ensure();
 
-  const seen = (row: readonly Piece[] | undefined) => (work || !row ? row : row.filter((p) => !p.work));
   let width = $derived(lanesWidth(lanes));
-  let strokes = $derived(rowStrokes(seen(pieces) ?? [], seen(above), seen(below)));
+  let strokes = $derived(rowStrokes(work ? pieces : pieces.filter((p) => !p.work)));
   let x = $derived(nodeX(lane));
   let color = $derived(laneColor(hue));
   /** Where a dashed line's dashes are at a point `y` down the row, so that they go on from the row above. */
@@ -92,22 +96,37 @@
     >
       {#each strokes as stroke, i (i)}
         <path
+          class={faintPieces?.has(stroke.piece) ? 'faint' : undefined}
           d={stroke.d}
           style:stroke={laneColor(stroke.hue)}
           stroke-dasharray={stroke.dashed ? `${DASH} ${DASH}` : undefined}
           stroke-dashoffset={stroke.dashed ? phase(stroke.y) : undefined}
         />
       {/each}
-      {#if node.kind === 'merge'}
-        <circle class="merge" cx={x} cy={ROW / 2} r={DOT} style:fill={color} data-git-node="merge" />
+      {#if faint && node.kind === 'stash'}
+        <rect class="back" x={x - 9} y={7} width={18} height={18} rx={5} />
+      {:else if faint}
+        <circle
+          class="back"
+          cx={x}
+          cy={ROW / 2}
+          r={node.kind === 'commit' ? AUTHOR / 2 : (node.kind === 'merge' ? MERGE : WORK) + 1}
+        />
+      {/if}
+      {#if node.kind === 'merge' || node.kind === 'work'}
+        {@const r = node.kind === 'merge' ? MERGE : WORK}
         {#if selected}
-          <circle class="ring" cx={x} cy={ROW / 2} r={DOT + 0.75 + 2 + RING / 2} data-git-ring />
+          <circle class="gap" cx={x} cy={ROW / 2} r={r + 1 + GAP / 2} />
+          <circle class="ring" cx={x} cy={ROW / 2} r={r + 1 + GAP + RING / 2} data-git-ring />
         {/if}
-      {:else if node.kind === 'work'}
-        <circle class="work" cx={x} cy={ROW / 2} r={WORK} style:stroke={color} data-git-node="work" />
-        {#if selected}
-          <circle class="ring" cx={x} cy={ROW / 2} r={WORK + 1 + 2 + RING / 2} data-git-ring />
-        {/if}
+        <circle
+          class={[node.kind, faint && 'faint-node']}
+          cx={x}
+          cy={ROW / 2}
+          {r}
+          style:stroke={color}
+          data-git-node={node.kind}
+        />
       {/if}
     </svg>
     {#if author}
@@ -117,7 +136,7 @@
             {...props}
             role="img"
             aria-label={author.who}
-            class={['mark avatar', selected && 'chosen']}
+            class={['mark avatar', selected && 'chosen', faint && 'faint-node']}
             style:left="{x - AUTHOR / 2}px"
             style:border-color={color}
             data-git-node="commit"
@@ -133,7 +152,7 @@
       </Tip>
     {:else if node.kind === 'stash'}
       <span
-        class={['mark stash surface-ground text-muted', selected && 'chosen']}
+        class={['mark stash surface-ground text-muted', selected && 'chosen', faint && 'faint-node']}
         style:left="{x - 9}px"
         style:border-color={color}
         data-git-node="stash"
@@ -157,14 +176,27 @@
     fill: none;
     stroke-width: 2px;
   }
-  .merge {
-    stroke: var(--gap);
-    stroke-width: 1.5px;
+  path.faint {
+    opacity: 0.28;
   }
+  .faint-node {
+    opacity: 0.35;
+  }
+  .back {
+    fill: var(--gap);
+  }
+  .merge,
   .work {
     fill: var(--gap);
     stroke-width: 2px;
+  }
+  .work {
     stroke-dasharray: 3 2;
+  }
+  .gap {
+    fill: none;
+    stroke: var(--gap);
+    stroke-width: 2px;
   }
   .ring {
     fill: none;
@@ -177,14 +209,13 @@
     place-items: center;
   }
   .avatar {
-    top: 5px;
-    width: 22px;
-    height: 22px;
+    top: 6px;
+    width: 20px;
+    height: 20px;
     border: 2px solid;
     border-radius: 9999px;
     background-color: var(--gap);
     user-select: none;
-    box-shadow: 0 0 0 2px var(--gap);
   }
   .avatar img {
     width: 100%;
@@ -206,14 +237,16 @@
   }
   @media (forced-colors: active) {
     path,
+    .merge,
     .work,
     .ring,
     .mark {
       stroke: CanvasText !important;
       border-color: CanvasText !important;
     }
-    .merge {
-      fill: CanvasText !important;
+    .merge,
+    .work {
+      fill: Canvas !important;
     }
   }
 </style>

@@ -61,19 +61,27 @@ describe('a commit', () => {
     expect(words('[data-git-co-authors]')).toBe('Co-author Kim');
   });
 
-  it('shows the names at it under its message, as the graph’s pills', async () => {
+  it('leaves the names at it to the graph, and names its parent', async () => {
     await details('Clamp terminal resize to the runtime limits');
-    expect(all('[data-git-details-refs] [data-git-ref]').map((p) => p.dataset.gitRef)).toContain(
-      'refs/heads/main',
-    );
-    // main ends, as in the graph, in what it has to push to origin.
-    const sync = document.querySelector<HTMLElement>(
-      '[data-git-details-refs] [data-git-ref="refs/heads/main"] [data-ref-sync]',
-    );
-    expect(sync?.getAttribute('aria-label')).toMatch(/^\d+ to push to origin\/main$/u);
-    await cleanup();
-    await details('Add a resize test');
-    expect(document.querySelector('[data-git-details-refs]')).toBeNull();
+    expect(all('[data-git-details] [data-ref]')).toHaveLength(0);
+    expect(all('[data-git-merge]')).toHaveLength(0);
+    expect(words('[data-git-details] [data-git-parent]')).toMatch(/^[0-9a-f]{7}$/u);
+    expect($('[data-git-parent]').closest('[data-measure], div')?.textContent).toContain('Parent');
+  });
+
+  it('says a merge is one, what it took in and where, its parents as Into and From', async () => {
+    await details('Merge task/portability');
+    expect(words('[data-git-merge-badge]')).toBe('Merge');
+    expect(all('[data-git-merge] [data-git-merge-branch]').map((b) => b.dataset.gitMergeBranch)).toEqual([
+      'task/portability',
+      'main',
+    ]);
+    const text = $('[data-git-details]').textContent ?? '';
+    expect(text).toContain('Into');
+    expect(text).toContain('From');
+    expect(text).not.toContain('Parent');
+    expect(all('[data-git-parent]')).toHaveLength(2);
+    expect(words('[data-git-files-against]')).toBe('against main');
   });
 
   it('counts its files and their lines at the head of the card', async () => {

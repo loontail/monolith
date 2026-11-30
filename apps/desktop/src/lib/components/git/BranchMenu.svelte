@@ -1,9 +1,13 @@
 <script lang="ts">
   // Finding a branch to switch to, or making one. `pick` only chooses:
-  // "Cherry-pick onto". The list draws its first rows, and more as its end comes into sight.
+  // "Cherry-pick onto". The list draws its first rows, and more as its end comes into sight. A branch
+  // is drawn as its pill is: HEAD's with a check, a computer for one here, a cloud where its remote's
+  // stands at the same commit, how many commits there are to push and to pull; the remotes' group
+  // has only what is not here too, by its name without the remote's (another remote than the one
+  // after it).
   import type { Attachment } from 'svelte/attachments';
   import { PickList, Popover } from '$lib/components/ui';
-  import { Branch, Check, Folder } from '$lib/components/ui/icons';
+  import { Branch, Check, Cloud, FolderGit2, Laptop } from '$lib/components/ui/icons';
   import type { LocalRef } from '$lib/git/api';
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -52,6 +56,8 @@
   let text = $derived(typed.trim().toLocaleLowerCase());
   const has = (name: string) => name.toLocaleLowerCase().includes(text);
   let allLocals = $derived((repo.refs?.locals ?? []).filter((b) => has(b.name)));
+  let here = $derived(new Set((repo.refs?.locals ?? []).map((b) => b.name)));
+  let several = $derived((repo.refs?.remotes.length ?? 0) > 1);
   let allRemotes = $derived(
     mode === 'pick'
       ? []
@@ -63,8 +69,10 @@
               full: `${group.name}/${b.name}`,
             })),
           )
-          .filter((b) => has(b.full)),
+          .filter((b) => !here.has(b.name) && has(b.full)),
   );
+  /** A local branch at the same commit as the remote branch it follows: one pill, a computer and a cloud. */
+  const even = (b: LocalRef) => b.upstream !== null && !b.gone && b.ahead === 0 && b.behind === 0;
   /** How many rows are drawn, for what is typed now: the local ones first. */
   let asked = $state.raw({ text: '', count: STEP });
   let count = $derived(asked.text === text ? asked.count : STEP);
@@ -150,14 +158,15 @@
               <PickList.Item
                 value="local {b.name}"
                 label={b.name}
-                icon={Branch}
+                icon={b.current ? Check : Branch}
                 onselect={() => done(() => onpick(b))}
               >
                 {#snippet right()}
-                  {#if b.ahead}<span class="text-ok">↑</span>{/if}
-                  {#if b.behind}<span class="text-attention">↓</span>{/if}
-                  {#if b.worktree}<Folder size={14} />{/if}
-                  {#if b.current}<Check size={16} class="text-fg" />{/if}
+                  <Laptop size={14} />
+                  {#if b.worktree}<FolderGit2 size={12} />{/if}
+                  {#if even(b)}<Cloud size={14} />{/if}
+                  {#if b.ahead}<span class="text-ok tabular-nums">↑{b.ahead}</span>{/if}
+                  {#if b.behind}<span class="text-attention tabular-nums">↓{b.behind}</span>{/if}
                 {/snippet}
               </PickList.Item>
             {/each}
@@ -168,8 +177,9 @@
             {#each remotes as b (b.full)}
               <PickList.Item
                 value="remote {b.full}"
-                label={b.full}
-                icon={Branch}
+                label={b.name}
+                detail={several ? b.remote : undefined}
+                icon={Cloud}
                 onselect={() => done(() => onremote?.(b.remote, b.name))}
               />
             {/each}

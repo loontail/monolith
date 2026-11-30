@@ -195,8 +195,6 @@
               repo={repoId}
               {row}
               cells={cell}
-              above={cells[i - 1]?.pieces}
-              below={cells[i + 1]?.pieces}
               top={i * ROW}
               {lanes}
               active={i === active}

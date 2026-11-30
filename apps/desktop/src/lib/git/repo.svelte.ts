@@ -42,6 +42,7 @@ import {
   type RunningOp,
 } from './ops.svelte';
 import { tipsByCommit } from './refs';
+import type { Focus } from './solo';
 import type { GitStorage } from './storage';
 import { DONE_MS, stripOf, type Done, type StripState } from './strip';
 
@@ -131,6 +132,8 @@ export class RepoState implements OpTarget {
   centre = $state.raw<Centre | null>(null);
   /** The commit the graph is asked to go to. */
   reveal = $state.raw<{ readonly id: string } | null>(null);
+  /** The branches in Solo, or hidden: the graph draws the rest, or them, faint. */
+  focus = $state.raw<Focus | null>(null);
   running = $state.raw<readonly RunningOp[]>([]);
   failure = $state.raw<{ readonly failure: GitFailure; readonly op: GitOp } | null>(null);
   note = $state.raw<OpNote | null>(null);

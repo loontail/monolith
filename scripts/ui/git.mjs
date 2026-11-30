@@ -797,6 +797,13 @@ export const scenes = {
     await tool(page, 'branch').click();
     await pause(page, 400);
   }),
+  // The one "+" beside the refs' filter: everything that can be made here.
+  'git-refs-create': tab('', async (page) => {
+    await ready(page);
+    await page.locator('[data-git-refs-create]').click();
+    await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
+    await pause(page, 300);
+  }),
   'git-branch-here': tab('', async (page) => {
     await row(page, 3).click();
     await page.getByRole('button', { name: 'Branch here' }).click();
@@ -825,6 +832,41 @@ export const scenes = {
     same('the plain branch', await page.locator('[data-ref-row="local task/usage-ring"] [role="img"]').count(), 0);
     await menuOf(page, local);
     same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
+  }),
+  // A merge's details: the badge and what it took in and where; its parents are Into and From.
+  'git-details-merge': tab('', async (page) => {
+    await ready(page);
+    await page.locator('[data-git-row]', { hasText: 'Merge task/portability' }).click();
+    await page.locator('[data-git-merge-badge]').waitFor();
+    same(
+      'what into what',
+      await page.locator('[data-git-merge] [data-git-merge-branch]').evaluateAll((els) =>
+        els.map((el) => el.getAttribute('data-git-merge-branch')),
+      ),
+      ['task/portability', 'main'],
+    );
+    same('no pills', await page.locator('[data-git-details] [data-ref]').count(), 0);
+    await pause(page, 300);
+  }),
+  // A branch's pill: Solo and Hide right after Check out.
+  'git-menu-pill': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'Portability audit' }).locator('[data-ref]').first();
+    // Its name is cut: under the pointer the whole one stands over it, where the click lands.
+    await pill.click({ button: 'right', force: true });
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 200);
+    same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
+  }),
+  // In Solo nothing moves: what the branch does not reach goes faint, a strip says what is in it.
+  'git-solo': tab('', async (page) => {
+    await ready(page);
+    await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
+    await choose(page, 'Solo');
+    await page.locator('[data-git-focus="solo"]').waitFor();
+    same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
+    same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    await pause(page, 300);
   }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
   'git-menu-remotes': tab('', (page) =>
@@ -1001,8 +1043,8 @@ export const scenes = {
     await menuOf(page, row(page, 3));
     same('what applies to both', await page.getByRole('menuitem', { name: 'Squash 2 commits…' }).count(), 1);
   }),
-  // A commit of three people over many folders (13 A): the names at it under its message, one line
-  // of co-authors, its files as a list with their folders, or as their tree (kept).
+  // A commit of three people over many folders (13 A): no names at it (the graph's row has them), one
+  // line of co-authors, its files as a list with their folders, or as their tree (kept).
   ...Object.fromEntries(
     ['list', 'tree'].map((shape) => [
       `git-commit-${shape}`,
@@ -1012,7 +1054,7 @@ export const scenes = {
         await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
         const words = async (at) => (await pane.locator(at).textContent())?.replace(/\s+/gu, ' ').trim();
         same('who with', await words('[data-git-co-authors]'), 'Co-authors Lee Park, Sam Reed');
-        same('the names at it', await pane.locator('[data-git-details-refs] [data-git-ref]').count(), 1);
+        same('no names at it', await pane.locator('[data-ref]').count(), 0);
         await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
         await pause(page, 300);
         same('the shape', await pane.locator('[data-git-tree]').count(), shape === 'tree' ? 1 : 0);
