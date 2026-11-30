@@ -2,7 +2,8 @@
 //! `window.bounds`, a setting of the core's own that the UI neither reads nor writes.
 //!
 //! - It is stored half a second after the last move or resize, and when the window closes. A hidden
-//!   or minimized window has no place, so it stores none.
+//!   or minimized window has no place, so it stores none; nor has one in full screen (a video's): it
+//!   goes back to where it was, which stays the place.
 //! - While the window is maximized its place is the one it goes back to, on the screen it is on.
 //! - At the next start the window is there again, unless less than [`ENOUGH`] px of it would be on a
 //!   screen (a monitor is gone): then it is in the middle of its screen at its first size (1280 x 820,
@@ -108,15 +109,17 @@ fn centred(area: Screen, outer: (u32, u32), inner: (u32, u32)) -> (PhysicalPosit
 struct Seen {
     visible: bool,
     minimized: bool,
+    /// It covers its monitor (a page's element in full screen).
+    fullscreen: bool,
     /// Its place as it is drawn, whether it fills a screen, and that screen.
     bounds: Bounds,
     screen: Option<Screen>,
 }
 
-/// The place to keep: none of a window that has none, and of one that fills its screen the place it
-/// goes back to there.
+/// The place to keep: none of a window that has none or is in full screen, and of one that fills its
+/// screen the place it goes back to there.
 fn place(seen: Seen, last: Option<Bounds>) -> Option<Bounds> {
-    if !seen.visible || seen.minimized {
+    if !seen.visible || seen.minimized || seen.fullscreen {
         return None;
     }
     if !seen.bounds.maximized {
@@ -257,6 +260,7 @@ fn see(window: &WebviewWindow) -> tauri::Result<Seen> {
     Ok(Seen {
         visible: window.is_visible()?,
         minimized: window.is_minimized()?,
+        fullscreen: window.is_fullscreen()?,
         bounds: Bounds { x: at.x, y: at.y, width: size.width, height: size.height, maximized: window.is_maximized()? },
         screen: window.current_monitor()?.as_ref().map(Screen::from),
     })
@@ -304,7 +308,7 @@ mod tests {
         Bounds { x, y, width: 1280, height: 820, maximized: false }
     }
     fn shown(bounds: Bounds, screen: Screen) -> Seen {
-        Seen { visible: true, minimized: false, bounds, screen: Some(screen) }
+        Seen { visible: true, minimized: false, fullscreen: false, bounds, screen: Some(screen) }
     }
     fn filling(screen: Screen) -> Seen {
         let Screen { x, y, width, height } = screen;
@@ -343,6 +347,24 @@ mod tests {
         keeper.keep(shown(at(5, 6), MAIN), &store);
         keeper.keep(Seen { minimized: true, ..shown(at(-32000, -32000), MAIN) }, &store);
         assert_eq!(load(&store, &[MAIN]), Some(at(5, 6)));
+    }
+
+    /// A video in full screen: the window covers the monitor and goes back afterwards, also at the
+    /// next start when the app ends meanwhile.
+    #[test]
+    fn a_window_in_full_screen_keeps_the_place_it_goes_back_to() {
+        let store = StoreHandle::memory(false);
+        let keeper = Keeper::default();
+        keeper.keep(shown(at(300, 100), MAIN), &store);
+        let covering = Seen { fullscreen: true, ..shown(Bounds { width: 1920, height: 1080, ..at(0, 0) }, MAIN) };
+        keeper.keep(covering, &store);
+        assert_eq!(load(&store, &[MAIN]), Some(at(300, 100)));
+        // Maximized before: it opens maximized, over the place it had before that.
+        keeper.keep(filling(MAIN), &store);
+        keeper.keep(covering, &store);
+        assert_eq!(load(&store, &[MAIN]), Some(Bounds { maximized: true, ..at(300, 100) }));
+        keeper.keep(filling(MAIN), &store);
+        assert_eq!(load(&store, &[MAIN]), Some(Bounds { maximized: true, ..at(300, 100) }));
     }
 
     #[test]

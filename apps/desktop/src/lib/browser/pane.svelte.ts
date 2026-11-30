@@ -7,6 +7,8 @@
 //   page stays live and takes the mouse around it. An engine without holes (`cutouts`) shows a still
 //   picture under menus and popovers instead, and makes a notice's rows the end of the pane.
 // - A dialog or the settings window dims the page: a still picture stands in, the window hides.
+// - An element of the app in full screen (a video) that is not the pane's own hides the window: the
+//   tab still counts as shown, and is there again as the element leaves.
 // - Tooltips are nothing to it.
 // - While the picture stands in, the tab still counts as shown: nothing on screen is suspended.
 //
@@ -49,6 +51,12 @@ const same = (a: Place, b: Place) =>
 const rectOf = (el: Element): Rect => {
   const r = el.getBoundingClientRect();
   return { x: r.x, y: r.y, width: r.width, height: r.height };
+};
+
+/** Another element of the app fills the screen: nothing around it is seen. */
+const elsewhereFullscreen = (slot: HTMLElement) => {
+  const el = document.fullscreenElement;
+  return el instanceof Element && !el.contains(slot);
 };
 
 /** What dims the page: it is never seen through a hole. */
@@ -149,6 +157,7 @@ export class PaneController {
     sizes.observe(slot);
     const stopOverlays = overlays.onchange(soon);
     window.addEventListener('resize', soon);
+    document.addEventListener('fullscreenchange', soon);
     // A click in the page, or another program: menus and popovers close, as native ones do.
     const blur = () => overlays.closeFloating();
     window.addEventListener('blur', blur);
@@ -156,6 +165,7 @@ export class PaneController {
       sizes.disconnect();
       stopOverlays();
       window.removeEventListener('resize', soon);
+      document.removeEventListener('fullscreenchange', soon);
       window.removeEventListener('blur', blur);
       cancelAnimationFrame(this.#frame);
       this.#frame = 0;
@@ -177,6 +187,11 @@ export class PaneController {
     if (!slot || tab === null || this.#hold) {
       if (this.covered) this.#unfreeze();
       this.#place(HIDDEN);
+      return;
+    }
+    if (elsewhereFullscreen(slot)) {
+      if (this.covered) this.#unfreeze();
+      this.#place({ ...HIDDEN, shown: tab });
       return;
     }
     const box = rectOf(slot);
