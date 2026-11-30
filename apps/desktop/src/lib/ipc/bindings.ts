@@ -1781,6 +1781,8 @@ export type ArchivePlan_Deserialize = {
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite?: number | null,
+	/**  The taken names where both sides are files (the first ones): what Compare opens. */
+	compare: ClashPair[],
 };
 
 /**  What an operation would do, before anything is written: what the user is asked about. */
@@ -1796,6 +1798,8 @@ export type ArchivePlan_Serialize = {
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite: number | null,
+	/**  The taken names where both sides are files (the first ones): what Compare opens. */
+	compare: ClashPair[],
 };
 
 /**  What [`ArchiveDone`] answers, or the plan to ask about first. */
@@ -2538,6 +2542,17 @@ export type Clash =
 "keepBoth" | 
 /**  The taken names are left out. */
 "skip";
+
+/**  A taken name where an entry of the archive and a file on disk meet. */
+export type ClashPair = {
+	/**  The entry's place in the archive's listing. */
+	entry: number,
+	/**
+	 *  The file: its path in the root the operation writes into (extracting) or takes files
+	 *  from (adding).
+	 */
+	path: string,
+};
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 

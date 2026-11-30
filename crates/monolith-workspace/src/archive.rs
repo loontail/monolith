@@ -39,7 +39,8 @@ use std::time::{Duration, Instant};
 use monolith_archive::{ArchiveError, Kind, safe_relative, unique_name};
 use monolith_core::RootId;
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped, UndoDone, UndoKind,
+    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, ClashPair, CreateFormat, SkipReason, Skipped, UndoDone,
+    UndoKind,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::{FileVersion, FsErrorCode};
@@ -583,15 +584,19 @@ impl Workspace {
         order.sort_unstable();
         let mut clashes = Vec::new();
         let mut clash_count = 0u32;
+        let mut compare = Vec::new();
         for chunk in order.chunks(crate::STAT_CAP) {
             let rels: Vec<String> = chunk.iter().filter_map(|i| plan.files.get(i).map(|t| t.rel.clone())).collect();
             let found = self.stat(req.to, &rels)?;
             for (i, r) in chunk.iter().zip(found) {
-                if let (Ok(_), Some(t)) = (r, plan.files.get_mut(i)) {
+                if let (Ok(stat), Some(t)) = (r, plan.files.get_mut(i)) {
                     t.taken = true;
                     clash_count += 1;
                     if clashes.len() < LISTED {
                         clashes.push(t.rel.clone());
+                    }
+                    if !stat.is_dir && compare.len() < LISTED {
+                        compare.push(ClashPair { entry: *i, path: t.rel.clone() });
                     }
                 }
             }
@@ -607,6 +612,7 @@ impl Workspace {
                     clash_count,
                     large: plan.large_names,
                     rewrite: None,
+                    compare,
                 },
             });
         }
@@ -1038,6 +1044,15 @@ impl Workspace {
             items.iter().filter(|p| !p.dir && held.contains(&p.name)).map(|p| p.name.clone()).collect();
         let rewrite = (kind.compressed()).then_some(size);
         if req.clash == Clash::Ask && !taken.is_empty() {
+            // The archive's file of each taken name and the file that would take its place.
+            let entries: HashMap<&str, u32> =
+                listing.entries.iter().filter(|e| !e.is_dir).map(|e| (e.path.as_str(), e.index)).collect();
+            let compare = items
+                .iter()
+                .filter(|p| !p.dir)
+                .filter_map(|p| entries.get(p.name.as_str()).map(|i| ClashPair { entry: *i, path: p.path.clone() }))
+                .take(LISTED)
+                .collect();
             return Ok(ArchiveRun::Ask {
                 plan: ArchivePlan {
                     files: items.iter().filter(|p| !p.dir).count() as u32,
@@ -1046,6 +1061,7 @@ impl Workspace {
                     clash_count: taken.len() as u32,
                     large: Vec::new(),
                     rewrite,
+                    compare,
                 },
             });
         }

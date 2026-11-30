@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Corpus, SECRET, corpus, write};
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
+    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, ClashPair, CreateFormat, SkipReason, UndoKind, entry_address,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::FsErrorCode;
@@ -215,6 +215,12 @@ fn a_taken_name_is_asked_about_then_replaced_and_undone() {
     write(&c.proj.join("out/README.md"), "mine\n");
     let Ok(ArchiveRun::Ask { plan }) = extract(&c, "s.zip", &[], "", "out", Clash::Ask) else { panic!() };
     assert_eq!((plan.clash_count, plan.clashes.as_slice(), plan.files), (1, &["out/README.md".to_string()][..], 3));
+    // Compare opens the entry and the file it would replace; a folder in a file's place is
+    // asked about, never compared.
+    assert_eq!(plan.compare, [ClashPair { entry: 3, path: "out/README.md".into() }]);
+    std::fs::create_dir_all(c.proj.join("f/README.md")).unwrap();
+    let Ok(ArchiveRun::Ask { plan: folder }) = extract(&c, "s.zip", &[3], "", "f", Clash::Ask) else { panic!() };
+    assert_eq!((folder.clashes.as_slice(), folder.compare.as_slice()), (&["f/README.md".to_string()][..], &[][..]));
     assert!(!c.proj.join("out/src").exists(), "nothing is written while it asks");
     // Skip.
     let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Skip));
@@ -319,6 +325,7 @@ fn files_are_added_to_a_zip_and_undone() {
     let before = std::fs::read(c.proj.join("a.zip")).unwrap();
     let Ok(ArchiveRun::Ask { plan }) = add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Ask) else { panic!() };
     assert_eq!((plan.clashes.as_slice(), plan.rewrite), (&["docs/ok.txt".to_string()][..], None));
+    assert_eq!(plan.compare, [ClashPair { entry: 1, path: "ok.txt".into() }]);
     let d = done(add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Replace));
     assert_eq!((d.files, d.replaced, d.undo), (2, 1, UndoKind::Full));
     assert_eq!(zip_names(&c, "a.zip"), ["docs/", "keep.txt", "docs/ok.txt", "docs/src/", "docs/src/main.rs"]);

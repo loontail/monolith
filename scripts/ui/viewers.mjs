@@ -345,6 +345,47 @@ export const scenes = {
     undefined,
     'panel:files',
   ),
+  // Compare, from the question: the archive's file beside the one on disk; closing it leaves the
+  // question to be answered.
+  ...both(
+    'viewer-archive-compare',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      for (let i = 0; i < 2; i++) {
+        await dragEntry(page, 'README.md', 'docs/previews/guide.md');
+        await page.mouse.up();
+        await pause(page, 1200);
+      }
+      const question = page.locator('[data-files-panel] [data-archive-question]');
+      await question.waitFor({ timeout: 10_000 });
+      await question.locator('[data-archive-compare-open]').click();
+      await page.locator('[data-archive-compare="text"] [data-text-compare] .cm-content').first().waitFor({
+        timeout: 10_000,
+      });
+      await pause(page, 500);
+    }),
+    undefined,
+    'panel:files',
+  ),
+  ...both(
+    'viewer-archive-compared',
+    open('source.zip', '[data-archive-entry]', async (page) => {
+      for (let i = 0; i < 2; i++) {
+        await dragEntry(page, 'README.md', 'docs/previews/guide.md');
+        await page.mouse.up();
+        await pause(page, 1200);
+      }
+      const question = page.locator('[data-files-panel] [data-archive-question]');
+      await question.waitFor({ timeout: 10_000 });
+      await question.locator('[data-archive-compare-open]').click();
+      await page.locator('[data-archive-compare="text"]').waitFor({ timeout: 10_000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-archive-compare-dialog]').waitFor({ state: 'detached', timeout: 5000 });
+      same('the question stays', await question.count(), 1);
+      await pause(page, 300);
+    }),
+    undefined,
+    'panel:files',
+  ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.
   ...Object.fromEntries(
     [

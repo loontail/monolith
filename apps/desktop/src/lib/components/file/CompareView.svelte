@@ -16,7 +16,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';
-  import { appHighlight, darkExtension, textTheme } from '$lib/workspace/editor/theme';
+  import { appHighlight, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
@@ -35,30 +35,6 @@
     layout.setPaneWidth('compareSplit', next === SPLIT.default ? null : next);
   }
 
-  // The diff's colours: the disk's side is what goes, the text's what comes;
-  // the changed words stronger. The text keeps the editor's colours on both, except on the changed
-  // words: there the strong tint lies over the line's, and only the text colour keeps 4.5:1.
-  const theme = EditorView.theme({
-    '&.cm-merge-a .cm-changedLine': { backgroundColor: 'var(--diff-del)' },
-    '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
-    '&.cm-merge-a .cm-changedText': { background: 'var(--diff-del-strong)' },
-    '&.cm-merge-b .cm-changedText': { background: 'var(--diff-add-strong)' },
-    '.cm-changedText, .cm-changedText *': { color: 'var(--fg)' },
-    // The disk's side has no caret: the keys find it by the ring `focus-inset` draws.
-    ':root[data-keys] &.cm-merge-a .cm-content:focus-visible': {
-      outline: '1px solid var(--focus)',
-      outlineOffset: '-2px',
-    },
-    '.cm-gapGutter': { width: '10px' },
-    '.cm-collapsedLines': {
-      background: 'var(--hover)',
-      color: 'var(--fg-muted)',
-      fontFamily: 'var(--font-sans)',
-      fontSize: 'var(--fs-caption)',
-      cursor: 'default',
-    },
-  });
-
   onMount(() => {
     if (!host || !buffer.pending) return;
     const nonce = pageNonce();
@@ -72,7 +48,7 @@
       colours,
       dark.of(darkExtension()),
       textTheme,
-      theme,
+      compareTheme,
       nonce ? EditorView.cspNonce.of(nonce) : [],
     ];
     // Each side is named by its heading and reached by the keys, the one to read too.

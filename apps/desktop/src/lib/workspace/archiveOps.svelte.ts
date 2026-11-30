@@ -2,8 +2,9 @@
 // adding files to an archive, compressing files. It runs in the core; this keeps what the
 // window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
 // Open), the folder it writes into (a spinner in its row), and the question when a name is taken
-// or an entry needs a yes. Everything here starts from a user's drop, menu item or button; the
-// question waits for the user's answer, nothing answers it for them.
+// or an entry needs a yes, with what Compare reads for a taken name. Everything here starts from a
+// user's drop, menu item or button; the question waits for the user's answer, nothing answers it
+// for them.
 
 import type {
   ArchiveDone,
@@ -40,6 +41,12 @@ export type Card =
   | { kind: 'failed'; what: What; target: string; place: Place; code: string }
   | { kind: 'undone'; what: What; place: Place; undone: UndoDone };
 
+/** Where Compare reads the two files of a taken name: the archive, and the root of the files. */
+export interface CompareSides {
+  archive: { root: RootInfo; path: string };
+  disk: RootInfo;
+}
+
 export interface Question {
   what: What;
   plan: ArchivePlan_Serialize;
@@ -48,6 +55,8 @@ export interface Question {
   place: Place;
   /** The archive is written again whole (its size). */
   rewrite: number | null;
+  /** What Compare reads; null where nothing is compared. */
+  sides: CompareSides | null;
 }
 
 /** The user's answer: what to do with taken names, and whether the large entries come too. */
@@ -103,6 +112,7 @@ export class ArchiveOps {
     place: Place,
     folder: string,
     busy: { base: string; path: string } | null,
+    sides: CompareSides | null,
     job: (answer: Answer | null) => ArchiveJob,
   ): Promise<ArchiveDone | null> {
     if (this.running) return null;
@@ -139,7 +149,7 @@ export class ArchiveOps {
       }
       this.#show(null);
       const plan = out.run.plan;
-      this.question = { what, plan, folder, place, rewrite: plan.rewrite ?? null };
+      this.question = { what, plan, folder, place, rewrite: plan.rewrite ?? null, sides };
       answer = await new Promise<Answer | null>((resolve) => (this.#answer = resolve));
       this.question = null;
       this.#answer = null;
@@ -167,7 +177,8 @@ export class ArchiveOps {
     target: string;
   }): Promise<ArchiveDone | null> {
     const busy = o.into && !o.fresh ? { base: o.to.path, path: o.into } : null;
-    return this.#run('extract', o.target, o.place, o.into, busy, (a) => ({
+    const sides = { archive: o.archive, disk: o.to };
+    return this.#run('extract', o.target, o.place, o.into, busy, sides, (a) => ({
       kind: 'extract',
       spec: {
         root: o.archive.root.id,
@@ -192,7 +203,7 @@ export class ArchiveOps {
     place: Place;
     target: string;
   }): Promise<ArchiveDone | null> {
-    return this.#run('add', o.target, o.place, o.into, null, (a) => ({
+    return this.#run('add', o.target, o.place, o.into, null, { archive: o.archive, disk: o.from }, (a) => ({
       kind: 'add',
       root: o.archive.root.id,
       path: o.archive.path,
@@ -212,7 +223,7 @@ export class ArchiveOps {
     target: string;
   }): Promise<ArchiveDone | null> {
     const place: Place = { kind: 'files', base: o.root.path };
-    const done = await this.#run('create', o.target, place, '', null, () => ({
+    const done = await this.#run('create', o.target, place, '', null, null, () => ({
       kind: 'create',
       root: o.root.id,
       paths: [...o.paths],
