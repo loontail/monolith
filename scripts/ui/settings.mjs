@@ -171,6 +171,15 @@ const pickProject = async (page, name) => {
 };
 
 export const scenes = {
+  // Its cross has no tooltip: a cross that closes says so itself.
+  "settings-close-plain": mock("ref,open:done", async (page) => {
+    await pause(page, 900);
+    await openSettings(page, "General");
+    await page.getByRole("button", { name: "Close settings" }).hover();
+    await pause(page, 700);
+    const tip = page.locator('[role="tooltip"]');
+    if ((await tip.count()) > 0) throw new Error(`the cross says ${await tip.innerText()}`);
+  }),
   // The reference.
   ...ref("set", { run: byPointer, sizes: { ...WINDOW, ...ROWS } }),
   ...ref("slook", { run: byPointer, sizes: { ...WINDOW, ...TILES } }),
