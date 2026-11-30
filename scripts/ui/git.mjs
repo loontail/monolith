@@ -666,6 +666,20 @@ export const scenes = {
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Filtered');
     same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
   }),
+  // Hide: only Kim's commits, each run of the rest one row, the lines through them dashed.
+  'git-filter-hide': tab('', async (page) => {
+    await settled(page);
+    await row(page, 0).click();
+    await press(page, 'Control+KeyF');
+    await page.keyboard.type('author:kim ');
+    await page.locator('[data-find-mode]').getByRole('radio', { name: 'Hide' }).click();
+    await press(page, 'Escape', 'Escape');
+    await page.locator('[data-find-chip]').waitFor();
+    await pause(page, 500);
+    same('kept', await page.locator('[data-git-rows] [data-git-row]').count(), 5);
+    same('runs', await page.locator('[data-git-gap]').count(), 4);
+    same('older', await page.locator('[data-git-hidden-older]').count(), 1);
+  }),
   // The look into the changes, held while it runs; then what it found, with its lines.
   'git-find-changes': tab('git-search-slow', async (page) => {
     await settled(page);

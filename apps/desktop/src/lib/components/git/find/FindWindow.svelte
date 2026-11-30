@@ -3,6 +3,7 @@
   // Enter, slow); when, who, which branches (Solo), which paths, merges or not; how many of the
   // commits are kept, the previous and the next of them, Clear all. The graph follows at once. It
   // is not modal: the graph and the commit keep their keys. Esc empties the text, then folds it.
+  // What is not kept is faint (Dim) or hidden, a row for each run of it (Hide).
   import { tick, untrack } from 'svelte';
   import {
     ChipToggle,
@@ -18,6 +19,8 @@
     ChevronDown,
     ChevronUp,
     Clock,
+    Eye,
+    EyeOff,
     Folder,
     GitMerge,
     GripVertical,
@@ -156,6 +159,17 @@
       {t('git.find.title', { repo: visibleText(name) })}
     </span>
     {#if find.busy}<Spinner />{/if}
+    <Segmented
+      size="sm"
+      label={t('git.find.dimOrHide')}
+      value={find.hide ? 'hide' : 'dim'}
+      items={[
+        { value: 'dim', label: t('git.find.dim'), icon: Eye },
+        { value: 'hide', label: t('git.find.hide'), icon: EyeOff },
+      ]}
+      onchange={(mode) => (find.hide = mode === 'hide')}
+      data-find-mode
+    />
     <IconButton
       label={t('git.find.fold')}
       icon={Minimize2}

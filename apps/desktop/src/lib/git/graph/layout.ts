@@ -9,7 +9,8 @@
 // changes, or a commit nothing above leads to); else beside it: in a free lane next to it, or in
 // one opened there for its rows, the lanes right of it stepping aside meanwhile. Each line has one of the colours, another than the lines beside it,
 // than the one it leaves (a merge's line to what it took in) and than the line that ended last in
-// its lane. The state survives between pages: a page goes on where the last one ended.
+// its lane. A line to a parent through commits that are hidden (Find's Hide) is dashed. The state
+// survives between pages: a page goes on where the last one ended.
 
 /** Colours of the lines. */
 export const HUES = 6;
@@ -20,6 +21,8 @@ export interface CommitLike {
   readonly parents: readonly string[];
   /** Its lines to its parents are dashed: a stash, drawn beside the commit it was made on. */
   readonly dashed?: boolean;
+  /** By parent: its line goes through commits that are hidden, and is dashed. */
+  readonly through?: readonly boolean[];
 }
 
 /**
@@ -138,7 +141,7 @@ export function createLayout(head: string | null, changes = true): Layout {
     return shut;
   }
 
-  function row({ id, parents, dashed }: CommitLike): CellRow {
+  function row({ id, parents, dashed, through }: CommitLike): CellRow {
     const pieces: Piece[] = [];
     let lane = -1;
     for (let l = 0; l < waiting.length; l++) {
@@ -173,9 +176,9 @@ export function createLayout(head: string | null, changes = true): Layout {
     }
     drawn.add(id);
 
-    const own = dashed ? DASHED : SOLID;
     let kept = false;
     parents.forEach((parent, i) => {
+      const own = dashed || through?.[i] ? DASHED : SOLID;
       // One that stands above (an unordered history) or is named twice: its line ends here.
       if (drawn.has(parent) || parents.indexOf(parent) < i) return;
       let to = lane;
