@@ -8,8 +8,10 @@
   import { split } from '$lib/git/changes';
   import type { Ask } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { overwriteText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import ChooseRemote from './ChooseRemote.svelte';
+  import FewFiles from './FewFiles.svelte';
   import NameList from './NameList.svelte';
 
   let { ask, open }: { ask: Ask; open: boolean } = $props();
@@ -71,12 +73,26 @@
     {/snippet}
   </Dialog>
 {:else if need.kind === 'overwritten'}
-  <Dialog {open} title={t('git.dialog.overwritten')} kind="alert" initialFocus="primary" onclose={dismiss}>
-    <NameList names={[...need.files, ...need.untracked]} most={8} />
+  <!-- Both answers stash every uncommitted change, new files too, as "Before <what was tried>", and
+    then run it; Bring them along pops them back after it, where a clash leaves conflicts and the
+    copy in the stash. Stash them can clash with nothing, so it is the one Enter gives. -->
+  {@const files = [...need.files, ...need.untracked]}
+  <Dialog
+    {open}
+    title={overwriteText(ask.op, repo, files.length)}
+    description={t('git.dialog.keptEither')}
+    kind="alert"
+    initialFocus="primary"
+    onclose={dismiss}
+    data-overwritten
+  >
+    <FewFiles paths={files} />
     {#snippet actions()}
       {@render cancel()}
-      <Button variant="quiet" onclick={() => answer({ kind: 'stash' })}>{t('git.dialog.stashThem')}</Button>
-      <Button variant="primary" onclick={() => answer({ kind: 'carry' })}>{t('git.dialog.carry')}</Button>
+      <Button onclick={() => answer({ kind: 'carry' })} data-carry>{t('git.dialog.carry')}</Button>
+      <Button variant="primary" hint="Enter" onclick={() => answer({ kind: 'stash' })} data-stash>
+        {t('git.dialog.stashThem')}
+      </Button>
     {/snippet}
   </Dialog>
 {:else if need.kind === 'forcePush'}

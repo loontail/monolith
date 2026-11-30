@@ -365,6 +365,49 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
   }
 }
 
+/**
+ * The title of the question about changes in an operation's way: what was tried and how many files
+ * it would write over ("Switching to main would overwrite 3 files"). Only what can take the changes
+ * along asks it (the core's `GitOp::carries`); anything else is "This".
+ */
+export function overwriteText(op: GitOp, repo: Pick<RepoState, 'detail'>, count: number): string {
+  const upstream = repo.detail?.upstream?.name ?? '';
+  const what = ((): string => {
+    switch (op.op) {
+      case 'switch':
+        return t('git.run.switch', { to: visibleText(switchName(op.to)) });
+      case 'branchCreate':
+        return t('git.run.switch', { to: visibleText(op.name) });
+      case 'branchForward':
+        return t('git.ask.forward', { name: visibleText(op.name) });
+      case 'merge':
+        return t('git.run.merge', { name: visibleText(op.name) });
+      case 'pull':
+        return upstream ? t('git.ask.pull', { upstream: visibleText(upstream) }) : t('git.ask.pullHere');
+      case 'rebase':
+        return t('git.run.rebase', { onto: visibleText(op.onto) });
+      case 'cherryPick':
+        return t('git.run.cherryPick');
+      case 'revert':
+        return t('git.run.revert');
+      case 'cherryPickMany':
+        return t('git.run.cherryPickMany', { n: op.commits.length });
+      case 'revertMany':
+        return t('git.run.revertMany', { n: op.commits.length });
+      case 'stashPop':
+      case 'stashApply':
+        return t('git.ask.pop');
+      case 'undo':
+        return t('git.run.undo');
+      case 'redo':
+        return t('git.run.redo');
+      default:
+        return t('git.ask.this');
+    }
+  })();
+  return count === 1 ? t('git.dialog.overwrite.one', { what }) : t('git.dialog.overwrite', { what, count });
+}
+
 /** What the card says of an operation that ran and went well, of the state it began in. */
 export function doneText(op: GitOp, before: RepoDetail | null): string {
   const upstream = before?.upstream?.name ?? before?.push?.name ?? '';
