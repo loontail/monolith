@@ -4,6 +4,7 @@ import { useConflictKeeper } from '$lib/git/conflict/kept';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import { app, layout, sessions, settings } from '$lib/stores';
 import type { ChatLike } from './agents';
+import { archiveLocks } from './archiveLocks.svelte';
 import { Drafts } from './drafts.svelte';
 import { followAutosave } from './saving.svelte';
 import { type FileDoc, FilesStore, followTextView } from './store.svelte';
@@ -19,6 +20,10 @@ function chatLike(s: LiveSession) {
 
 export const files: FilesStore = new FilesStore({
   chats: () => [...sessions.live.values()].map(chatLike),
+  // An archive's password goes with its last tab.
+  released: (doc) => {
+    if (doc.root && !files.docAt(doc.target)) archiveLocks.forget(doc.root, doc.target.path);
+  },
 });
 
 /** Reads a doc's file and its draft in the editor's chunk. */

@@ -386,6 +386,29 @@ export const scenes = {
     undefined,
     'panel:files',
   ),
+  // A 7z with an encrypted header asks for its password as it opens; a wrong one says so, the right
+  // one lists it.
+  ...both(
+    'viewer-archive-password',
+    open('vault.7z', '[data-archive-password-field]', async (page) => {
+      await page.locator('[data-archive-password-field]').fill('wrong');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-archive-password]').getByText('Wrong password').waitFor({ timeout: 5000 });
+    }),
+  ),
+  ...both(
+    'viewer-archive-unlocked',
+    open('vault.7z', '[data-archive-password-field]', async (page) => {
+      await page.locator('[data-archive-password-field]').fill('secret');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-archive-password]').waitFor({ state: 'detached', timeout: 5000 });
+      await pickEntry(
+        page,
+        'backup/src/main.rs',
+        '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
+      );
+    }),
+  ),
   // The edge of the Hex viewer's facts, and of an archive's tree, move.
   ...Object.fromEntries(
     [

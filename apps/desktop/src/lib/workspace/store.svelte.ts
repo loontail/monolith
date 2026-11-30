@@ -316,6 +316,8 @@ interface Watch {
 export interface FilesDeps {
   /** The live chats (the sessions store). */
   chats(): Iterable<ChatLike>;
+  /** A tab's file went (its tab closed): what is held for it elsewhere goes too. */
+  released?(doc: FileDoc): void;
 }
 
 export class FilesStore {
@@ -385,6 +387,7 @@ export class FilesStore {
     doc.buffer = null;
     this.docs.delete(key);
     this.#untrack(doc);
+    this.#deps.released?.(doc);
   }
 
   /** A file whose root is known hears its changes (one watch per root for all open files). */

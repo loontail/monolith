@@ -88,10 +88,13 @@ export type WorkspaceApi = Pick<
   | 'officeStatus'
   | 'officeConvert'
   | 'officeDiscard'
-  // Archive operations: Stop, Undo, and the folder dialog of Extract to….
+  // Archive operations: Stop, Undo, and the folder dialog of Extract to…; an encrypted archive's
+  // password, kept in the core's memory while its tab is open.
   | 'archiveStop'
   | 'archiveUndo'
   | 'archivePickFolder'
+  | 'archiveUnlock'
+  | 'archiveLock'
 > & {
   /**
    * An archive operation with its progress: `onEvent` hears `started` (the id Stop takes) and

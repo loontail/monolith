@@ -30,6 +30,41 @@ const RATIO: u64 = 200;
 const RATIO_MIN: u64 = 10 << 20;
 const NAME_CAP: usize = 1024;
 
+/// A password the user typed for an archive (a 7z's AES). It stays in memory: its `Debug` shows
+/// nothing, and its bytes are wiped when it is dropped.
+#[derive(Clone)]
+pub struct Secret(zeroize::Zeroizing<String>);
+
+impl Secret {
+    pub fn new(text: String) -> Secret {
+        Secret(zeroize::Zeroizing::new(text))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The password itself, for the 7z reader and writer only.
+    pub fn text(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+/// Whether `password` opens the archive `r` holds (see [`sevenz::check_password`]); `Unsupported`
+/// for a format whose passwords are not read here.
+pub fn check_password<R: Read + Seek>(r: &mut R, password: &Secret) -> Result<bool> {
+    match detect(r)? {
+        ArchiveFormat::SevenZ => sevenz::check_password(r, password),
+        _ => Err(FsErrorCode::Unsupported),
+    }
+}
+
 /// The container, by its first bytes.
 pub fn detect<R: Read + Seek>(r: &mut R) -> Result<ArchiveFormat> {
     let head = head(r, 512)?;
@@ -147,8 +182,9 @@ pub fn write_of(format: ArchiveFormat, name: &str, stub: bool) -> ArchiveWrite {
 }
 
 /// Lists an archive. `name` is the file's own name (a single compressed file is listed as it
-/// without its last extension).
-pub fn list<R: Read + Seek>(r: &mut R, name: &str) -> Result<ArchiveListing> {
+/// without its last extension); `password` opens a 7z's encrypted header, and its encrypted
+/// entries are previewable with it.
+pub fn list<R: Read + Seek>(r: &mut R, name: &str, password: Option<&Secret>) -> Result<ArchiveListing> {
     let format = detect(r)?;
     let mut stub = false;
     let (entries, total, truncated) = match format {
@@ -197,7 +233,7 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str) -> Result<ArchiveListing> {
             (list, total, end != End::Done)
         }
         ArchiveFormat::SevenZ => {
-            let z = SevenZ::read(r)?;
+            let z = SevenZ::read(r, password)?;
             let list: Vec<ArchiveEntry> = (0..z.len().min(LIST_CAP))
                 .filter_map(|i| {
                     let f = z.facts(i)?;
@@ -273,12 +309,14 @@ fn inner_name<R: Read + Seek>(r: &mut R, f: ArchiveFormat, name: &str) -> Result
 }
 
 /// One entry's name and bytes, at most `cap`, and whether there was more. `allow` sees the
-/// entry's stored name before anything of it is unpacked (a credential file's name is refused).
+/// entry's stored name before anything of it is unpacked (a credential file's name is refused);
+/// `password` opens a 7z's encrypted header and entry.
 pub fn read<R: Read + Seek>(
     r: &mut R,
     name: &str,
     index: u32,
     cap: u64,
+    password: Option<&Secret>,
     allow: &dyn Fn(&str) -> bool,
 ) -> Result<(String, Vec<u8>, bool)> {
     let cap = cap.min(ENTRY_CAP);
@@ -313,7 +351,7 @@ pub fn read<R: Read + Seek>(
             })?;
             found.ok_or(FsErrorCode::NotFound)
         }
-        ArchiveFormat::SevenZ => SevenZ::read(r)?.read_entry(r, index, cap, &check),
+        ArchiveFormat::SevenZ => SevenZ::read(r, password)?.read_entry(r, index, cap, &check),
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
             if index != 0 {
                 return Err(FsErrorCode::NotFound);
@@ -354,7 +392,10 @@ pub struct Item<'a> {
     pub packed: u64,
     pub mtime_ms: Option<i64>,
     pub encrypted: bool,
-    /// Its bytes can be unpacked here (a file, not encrypted, a known method).
+    /// Encrypted where a password would open it here (a 7z's), and none was given.
+    pub locked: bool,
+    /// Its bytes can be unpacked here (a file, a known method, not encrypted or opened by the
+    /// password given).
     pub readable: bool,
 }
 
@@ -387,8 +428,15 @@ pub struct Caps {
 /// whose bytes it wants and reads them as a stream (nothing is held in memory here). `name` is
 /// the file's own name, as for [`list`]. True when the walk reached the archive's end (or the
 /// visitor stopped it); false at a cap or where the archive broke off. A 7z's visitor is asked
-/// about a whole block's entries before it reads the bytes of any ([`SevenZ::each`]).
-pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn Visitor) -> Result<bool> {
+/// about a whole block's entries before it reads the bytes of any ([`SevenZ::each`]); `password`
+/// opens its encrypted header and entries.
+pub fn each<R: Read + Seek>(
+    r: &mut R,
+    name: &str,
+    caps: Caps,
+    password: Option<&Secret>,
+    visitor: &mut dyn Visitor,
+) -> Result<bool> {
     let format = detect(r)?;
     match format {
         ArchiveFormat::Zip => {
@@ -409,6 +457,7 @@ pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn
                     packed: e.packed,
                     mtime_ms: e.mtime_ms,
                     encrypted: e.encrypted(),
+                    locked: false,
                     readable: kind == ItemKind::File && e.readable(),
                 };
                 match visitor.wants(&item) {
@@ -443,6 +492,7 @@ pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn
                     packed: 0,
                     mtime_ms: e.mtime_ms,
                     encrypted: false,
+                    locked: false,
                     readable: kind == ItemKind::File,
                 };
                 match visitor.wants(&item) {
@@ -454,7 +504,7 @@ pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn
             })?;
             Ok(end == End::Done)
         }
-        ArchiveFormat::SevenZ => SevenZ::read(r)?.each(r, caps, visitor),
+        ArchiveFormat::SevenZ => SevenZ::read(r, password)?.each(r, caps, visitor),
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
             let inner = inner_name(r, format, name)?;
             let item = Item {
@@ -465,6 +515,7 @@ pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn
                 packed: 0,
                 mtime_ms: None,
                 encrypted: false,
+                locked: false,
                 readable: true,
             };
             if visitor.wants(&item) == Want::Take {
@@ -488,7 +539,7 @@ mod tests {
 
     /// Any name.
     fn read<R: Read + Seek>(r: &mut R, name: &str, index: u32, cap: u64) -> Result<(String, Vec<u8>, bool)> {
-        super::read(r, name, index, cap, &|_| true)
+        super::read(r, name, index, cap, None, &|_| true)
     }
 
     fn gz(data: &[u8]) -> Vec<u8> {
@@ -515,7 +566,7 @@ mod tests {
             "nul\u{0}x",
         ];
         let z = build(&names.iter().map(|n| Part::new(n, "x")).collect::<Vec<_>>());
-        let l = list(&mut Cursor::new(&z), "a.zip").unwrap();
+        let l = list(&mut Cursor::new(&z), "a.zip", None).unwrap();
         let bad: Vec<bool> = l.entries.iter().map(|e| e.unsafe_path).collect();
         assert_eq!(bad, [true, true, true, true, true, false, true, true, true]);
         assert_eq!(codes(&l), [(PreviewNoteCode::UnsafePaths, 8)]);
@@ -535,7 +586,7 @@ mod tests {
         }
         let z = build(&parts);
         assert!(z.len() < 1 << 20);
-        let l = list(&mut Cursor::new(&z), "bomb.zip").unwrap();
+        let l = list(&mut Cursor::new(&z), "bomb.zip", None).unwrap();
         assert_eq!(l.entries.len(), 31);
         assert!(codes(&l).contains(&(PreviewNoteCode::HighRatio, 31)));
         let (_, body, more) = read(&mut Cursor::new(&z), "bomb.zip", 3, u64::MAX).unwrap();
@@ -550,7 +601,7 @@ mod tests {
             tars::entry("../up.txt", b'0', b"x", None),
         ]);
         for (bytes, format) in [(t.clone(), ArchiveFormat::Tar), (gz(&t), ArchiveFormat::TarGz)] {
-            let l = list(&mut Cursor::new(&bytes), "a.tar").unwrap();
+            let l = list(&mut Cursor::new(&bytes), "a.tar", None).unwrap();
             assert_eq!(l.format, format);
             assert_eq!(
                 l.entries.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
@@ -600,7 +651,7 @@ mod tests {
             (z, vec![ItemKind::Dir, ItemKind::File, ItemKind::File]),
         ] {
             let mut v = Collect { pick: |n: &str| n.ends_with("a.txt"), seen: vec![], taken: vec![] };
-            assert!(each(&mut Cursor::new(&bytes), "x", caps, &mut v).unwrap());
+            assert!(each(&mut Cursor::new(&bytes), "x", caps, None, &mut v).unwrap());
             assert_eq!(v.seen.iter().map(|s| s.2).collect::<Vec<_>>(), kinds);
             assert_eq!(v.seen.iter().map(|s| s.0).collect::<Vec<_>>(), (0..kinds.len() as u32).collect::<Vec<_>>());
             assert_eq!(v.taken, [("src/a.txt".to_string(), b"hello".to_vec())]);
@@ -613,6 +664,7 @@ mod tests {
 ")),
                 "data.csv.gz",
                 caps,
+                None,
                 &mut v
             )
             .unwrap()
@@ -628,13 +680,13 @@ mod tests {
         );
         // A cap on the entries ends the walk short.
         let mut v = Collect { pick: |_: &str| false, seen: vec![], taken: vec![] };
-        assert!(!each(&mut Cursor::new(&t), "x", Caps { entries: 2, bytes: 1 << 20 }, &mut v).unwrap());
+        assert!(!each(&mut Cursor::new(&t), "x", Caps { entries: 2, bytes: 1 << 20 }, None, &mut v).unwrap());
     }
 
     #[test]
     fn single_compressed_files() {
         let g = gz(b"one,two\n1,2\n");
-        let l = list(&mut Cursor::new(&g), "data.csv.gz").unwrap();
+        let l = list(&mut Cursor::new(&g), "data.csv.gz", None).unwrap();
         assert_eq!((l.format, l.entries[0].path.as_str()), (ArchiveFormat::Gz, "data.csv"));
         assert_eq!(read(&mut Cursor::new(&g), "data.csv.gz", 0, 7).unwrap().1, b"one,two");
         // 64 MB of zeros in a few KB stop at the cap.
@@ -642,10 +694,10 @@ mod tests {
         let (_, body, more) = read(&mut Cursor::new(&bomb), "x.gz", 0, u64::MAX).unwrap();
         assert_eq!((body.len() as u64, more), (ENTRY_CAP, true));
         // xz (by liblzma) and zstd.
-        let x = list(&mut Cursor::new(&XZ[..]), "a.txt.xz").unwrap();
+        let x = list(&mut Cursor::new(&XZ[..]), "a.txt.xz", None).unwrap();
         assert_eq!(x.format, ArchiveFormat::Xz);
         assert_eq!(read(&mut Cursor::new(&XZ[..]), "a.txt.xz", 0, 100).unwrap().1, b"hello preview\n");
-        let z = list(&mut Cursor::new(&ZST[..]), "a.txt.zst").unwrap();
+        let z = list(&mut Cursor::new(&ZST[..]), "a.txt.zst", None).unwrap();
         assert_eq!(z.format, ArchiveFormat::Zst);
         assert_eq!(read(&mut Cursor::new(&ZST[..]), "a.txt.zst", 0, 100).unwrap().1, b"hello preview\n");
     }
@@ -667,17 +719,17 @@ mod tests {
     fn a_window_past_the_cap_is_refused_before_it_is_allocated() {
         // A zstd frame that asks for a 2 GiB window.
         let frame = [0x28, 0xB5, 0x2F, 0xFD, 0x00, 0xA8, 0x01, 0, 0];
-        assert!(list(&mut Cursor::new(&frame[..]), "x.zst").is_err());
+        assert!(list(&mut Cursor::new(&frame[..]), "x.zst", None).is_err());
     }
 
     #[test]
     fn a_refused_name_is_never_unpacked() {
         let no = |n: &str| !n.contains("secret");
         let z = build(&[Part::new("a/secret.json", "x")]);
-        assert_eq!(super::read(&mut Cursor::new(&z), "a.zip", 0, 10, &no), Err(FsErrorCode::Denied));
+        assert_eq!(super::read(&mut Cursor::new(&z), "a.zip", 0, 10, None, &no), Err(FsErrorCode::Denied));
         let t = tars::archive(&[tars::entry("secret", b'0', b"x", None)]);
-        assert_eq!(super::read(&mut Cursor::new(&t), "a.tar", 0, 10, &no), Err(FsErrorCode::Denied));
-        assert_eq!(super::read(&mut Cursor::new(&gz(b"x")), "secret.gz", 0, 10, &no), Err(FsErrorCode::Denied));
+        assert_eq!(super::read(&mut Cursor::new(&t), "a.tar", 0, 10, None, &no), Err(FsErrorCode::Denied));
+        assert_eq!(super::read(&mut Cursor::new(&gz(b"x")), "secret.gz", 0, 10, None, &no), Err(FsErrorCode::Denied));
     }
 
     #[test]
@@ -702,22 +754,22 @@ mod tests {
             assert_eq!(write_of(format, name, stub), want, "{name}");
         }
         let z = build(&[Part::new("a", "x")]);
-        assert_eq!(list(&mut Cursor::new(&z), "a.zip").unwrap().write, W::InPlace);
+        assert_eq!(list(&mut Cursor::new(&z), "a.zip", None).unwrap().write, W::InPlace);
     }
 
     #[test]
     fn other_containers_are_unsupported() {
         for b in [&b"Rar!\x1A\x07\x00"[..], b"BZh91AY&SY", b"MSCF\0\0\0\0", b""] {
-            assert_eq!(list(&mut Cursor::new(b), "x"), Err(FsErrorCode::Unsupported));
+            assert_eq!(list(&mut Cursor::new(b), "x", None), Err(FsErrorCode::Unsupported));
         }
         // A 7z of a version not read here.
-        assert_eq!(list(&mut Cursor::new(b"7z\xBC\xAF\x27\x1C\x01\x04"), "x"), Err(FsErrorCode::Unsupported));
+        assert_eq!(list(&mut Cursor::new(b"7z\xBC\xAF\x27\x1C\x01\x04"), "x", None), Err(FsErrorCode::Unsupported));
     }
 
     #[test]
     fn bidi_and_control_characters_in_names_are_escaped() {
         let z = build(&[Part::new("invoice\u{202E}fdp.exe", "x")]);
-        let l = list(&mut Cursor::new(&z), "a.zip").unwrap();
+        let l = list(&mut Cursor::new(&z), "a.zip", None).unwrap();
         assert_eq!(l.entries[0].path, "invoice\\u{202e}fdp.exe");
     }
 
@@ -729,7 +781,7 @@ mod tests {
                 for v in [0u8, 0xFF, base[i] ^ 0x40] {
                     let mut bad = base.clone();
                     bad[i] = v;
-                    if let Ok(l) = list(&mut Cursor::new(&bad), "x") {
+                    if let Ok(l) = list(&mut Cursor::new(&bad), "x", None) {
                         for e in &l.entries {
                             let _ = read(&mut Cursor::new(&bad), "x", e.index, 1000);
                         }

@@ -52,6 +52,7 @@ export const documents = area(
     'preview.archive.warn.unsafe': 'Its path leads out of the folder: never extracted',
     'preview.archive.warn.large': 'Unpacks to {size} from {packed}: asked about before it is extracted',
     'preview.archive.warn.encrypted': 'Needs a password: not shown, not extracted',
+    'preview.archive.warn.locked': 'Needs the archive’s password: asked for when it is opened or extracted',
     'preview.archive.warn.link': 'A link to {target}: listed, never followed',
     'preview.archive.packed': '{size} packed',
     'preview.archive.extractAll': 'Extract all',

@@ -8,6 +8,7 @@ import {
   workspaceBindings,
   type WorkspaceApi,
 } from '$lib/workspace';
+import { archiveLocks } from './archiveLocks.svelte';
 import { ArchiveOps } from './archiveOps.svelte';
 
 const root = { id: 'r1', path: 'C:\\src\\atlas', name: 'atlas', kind: 'project' } as RootInfo;
@@ -145,6 +146,34 @@ describe('the archive operation', () => {
     expect(await running).toBeNull();
     expect(ops.card).toMatchObject({ kind: 'failed', code: 'stopped' });
     expect(ops.busy).toBeNull();
+  });
+
+  it('asks for the password of an encrypted archive first, and writes nothing without it', async () => {
+    const { jobs } = fake(
+      [
+        { ok: false, code: 'encrypted' },
+        { ok: true, run: { kind: 'done', done: done() } },
+        { ok: false, code: 'encrypted' },
+      ],
+      { archiveUnlock: async () => ({ status: 'ok', data: true }) as never },
+    );
+    const ops = new ArchiveOps();
+    const running = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(archiveLocks.ask?.path).toBe('a.zip');
+    expect(ops.running).toBe(true);
+    // The core takes the password: the extraction runs again.
+    await archiveLocks.submit('secret');
+    expect((await running)?.files).toBe(3);
+    expect(jobs.length).toBe(2);
+    expect(archiveLocks.holds(root, 'a.zip')).toBe(true);
+    // Cancel: nothing more is written.
+    const again = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    archiveLocks.cancel();
+    expect(await again).toBeNull();
+    expect(jobs.length).toBe(3);
+    expect(ops.card).toBeNull();
   });
 
   it('undoes what it did', async () => {

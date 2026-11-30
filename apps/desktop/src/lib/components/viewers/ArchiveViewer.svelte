@@ -11,7 +11,9 @@
   // Entries dragged onto a folder of the Files panel are extracted there; files dragged from the
   // Files panel onto a folder of this tree are added to the archive (zip and tar; a compressed tar
   // is written again whole). Nothing is extracted or written except by the user's own gesture. A new
-  // version on disk is listed again with the same folders open.
+  // version on disk is listed again with the same folders open. An encrypted 7z asks for its password
+  // in Monolith's own dialog (its header when the archive opens, its entries when one is opened); the
+  // core keeps it in memory while the tab is open, and the tree shows its entries then.
   import { type Snippet, untrack } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
@@ -31,6 +33,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
   import { archiveDrag } from '$lib/workspace/archiveDrag.svelte';
+  import { archiveLocks } from '$lib/workspace/archiveLocks.svelte';
   import { archiveKey, archiveOps, shownAt } from '$lib/workspace/archiveOps.svelte';
   import { dragPick, formatLabel, writable } from '$lib/workspace/archives';
   import { filesPanel, trees } from '$lib/workspace/filesPanel.svelte';
@@ -40,6 +43,7 @@
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import ArchiveEntryView from './ArchiveEntryView.svelte';
   import ArchiveOverview from './ArchiveOverview.svelte';
+  import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerNote from './ViewerNote.svelte';
@@ -55,6 +59,10 @@
 
   let listing = $state.raw<ArchiveListing | null>(null);
   let problem = $state<string | null>(null);
+  /** Listed again once a password is given. */
+  let unlocks = $state(0);
+  /** The password was asked for as the archive opened. */
+  let asked = false;
   let filter = $state('');
   let open = $state.raw<ReadonlySet<string>>(new Set());
   let picked = $state.raw<ArchiveEntry | null>(null);
@@ -75,6 +83,7 @@
     const id = root.id;
     const path = target.path;
     void stat.version.tag;
+    void unlocks;
     let alive = true;
     void workspace
       .previewArchive(id, path)
@@ -82,6 +91,11 @@
         if (!alive) return;
         if (r.status !== 'ok') {
           problem = r.error.code ?? 'other';
+          // Its header is encrypted: the password is asked for once as it opens.
+          if (problem === 'encrypted' && !asked) {
+            asked = true;
+            void untrack(() => unlock());
+          }
           return;
         }
         problem = null;
@@ -185,6 +199,11 @@
   /** A control of the picked entry's viewer (a workbook's sheets), in the entry's own header row. */
   let entryPart = $state.raw<Snippet | null>(null);
 
+  /** Asks for the archive's password; the core takes a right one and the archive is listed again. */
+  async function unlock(): Promise<void> {
+    if (await archiveLocks.request(root, target.path)) unlocks += 1;
+  }
+
   /** Lists the Files panel's folder again and shows what came. */
   function showIn(base: string, folder: string, path: string | undefined): void {
     void trees.of(base).list(folder, true);
@@ -252,9 +271,17 @@
       return;
     }
     chosen = new Set();
-    if (row.node.entry) picked = row.node.entry;
-    else if (!filter.trim()) toggle(row.node.path, !row.open);
+    const entry = row.node.entry;
+    if (entry) {
+      picked = entry;
+      // A 7z's encrypted entry: its password first.
+      if (locked(entry)) void unlock();
+    } else if (!filter.trim()) toggle(row.node.path, !row.open);
   }
+
+  /** An entry that opens with the archive's password, none given yet. */
+  const locked = (entry: ArchiveEntry): boolean =>
+    entry.encrypted && !entry.previewable && listing?.format === 'sevenZ';
 
   function toggle(path: string, on: boolean): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a new set replaces the old one
@@ -358,7 +385,7 @@
 
   function mark(entry: ArchiveEntry): string | null {
     if (entry.unsafePath) return t('preview.archive.unsafe');
-    if (entry.encrypted) return t('preview.archive.encrypted');
+    if (entry.encrypted && !entry.previewable) return t('preview.archive.encrypted');
     if (entry.link !== null && entry.link !== undefined)
       return entry.link
         ? t('preview.archive.link', { target: entry.link })
@@ -423,7 +450,18 @@
   </span>
 {/snippet}
 
-{#if problem}
+{#if problem === 'encrypted'}
+  <div class="flex h-full min-h-0 flex-col" data-archive-viewer="locked">
+    <CannotShow
+      {root}
+      path={target.path}
+      {name}
+      {stat}
+      text={t('preview.problem.encrypted')}
+      action={{ label: t('files.password.enter'), onclick: () => void unlock() }}
+    />
+  </div>
+{:else if problem}
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
@@ -485,7 +523,7 @@
                   open={row.open}
                   name={row.node.name}
                   status={entry?.unsafePath ? '!' : null}
-                  ignored={!!entry?.encrypted}
+                  ignored={!!entry?.encrypted && !entry.previewable}
                   icon={entry?.encrypted ? Lock : link ? Link2 : undefined}
                   selected={(entry !== null && picked?.index === entry.index) ||
                     chosen.has(row.node.id) ||
@@ -550,7 +588,7 @@
               size="sm"
               icon={Download}
               label={t('preview.archive.extractEntry')}
-              disabled={!entry.previewable || entry.unsafePath}
+              disabled={(!entry.previewable && !locked(entry)) || entry.unsafePath}
               onclick={() => void extractEntry(entry)}
               data-archive-extract-entry
             />
@@ -564,6 +602,7 @@
               {entry}
               {visible}
               onextract={() => void extractEntry(entry)}
+              onunlock={listing.format === 'sevenZ' ? () => void unlock() : null}
               onheader={(part) => (entryPart = part)}
             />
           </div>

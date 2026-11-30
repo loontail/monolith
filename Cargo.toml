@@ -107,11 +107,13 @@ calamine = { version = "=0.38.0", default-features = false }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 snap = "=1.1.2"
 lzma-rust2 = { version = "=0.26.0", default-features = false, features = ["std", "xz"] }
-# 7z, read and written: LZMA2, LZMA, PPMd, the BCJ filters and delta. No AES (an entry that
-# needs a password is named and left out), no bzip2 (its port, libbz2-rs-sys, is under the
-# bzip2 licence, not on deny.toml's list), no deflate (it would put flate2 on zlib-rs for every
-# crate).
-sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["compress", "ppmd"] }
+# 7z, read and written: LZMA2, LZMA, PPMd, the BCJ filters, delta and AES-256 (an encrypted
+# header or entry opens with the password the user types; an archive that was encrypted stays
+# so when files are added). No bzip2 (its port, libbz2-rs-sys, is under the bzip2 licence, not
+# on deny.toml's list), no deflate (it would put flate2 on zlib-rs for every crate).
+sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["compress", "ppmd", "aes256"] }
+# An archive's password in memory: wiped when it is dropped.
+zeroize = "1.9.2"
 quick-xml = { version = "=0.42.0", default-features = false }
 brotli-decompressor = { version = "=6.3.2", default-features = false, features = ["std"] }
 base64 = "0.23.1"
@@ -209,6 +211,11 @@ opt-level = 3
 [profile.dev.package.lzma-rust2]
 opt-level = 3
 [profile.dev.package.sevenz-rust2]
+opt-level = 3
+# A 7z password's key is 2^19 rounds of SHA-256 (sha2 is optimized below), its blocks AES-CBC.
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.cbc]
 opt-level = 3
 [profile.dev.package.ppmd-rust]
 opt-level = 3

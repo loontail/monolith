@@ -17,6 +17,12 @@
 //!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
 //!   copied packed); compressed tars are written again whole (the plan says how large); signed
 //!   packages never.
+//! - **Passwords**: a 7z's AES opens with the password the user typed in the window
+//!   ([`Workspace::archive_unlock`] checks it first). It is kept in memory per archive, never
+//!   written or logged, until [`Workspace::archive_lock`] (its tab closed) or its project goes;
+//!   previews, extraction and adding use it. Without it an encrypted header, an extraction of
+//!   encrypted entries or an add to an encrypted 7z is `Encrypted`; an add keeps the archive
+//!   encrypted with the same password.
 //! - **Compressing** takes the chosen files and folders as they are on disk, what `.gitignore`
 //!   ignores, `.git` and `node_modules` too (adding to an archive takes them the same way). Only
 //!   links (never entered; named in the result), protected names, what the deny list refuses and
@@ -44,7 +50,7 @@ use monolith_core::archive::{
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::{FileVersion, FsErrorCode};
-use monolith_preview::archive::{self as reader, Item, ItemKind, Visitor, Want};
+use monolith_preview::archive::{self as reader, Item, ItemKind, Secret, Visitor, Want};
 
 use crate::roots::Root;
 use crate::walk::{Found, Walk};
@@ -121,15 +127,26 @@ struct Replaced {
     tag: String,
 }
 
-/// Running operations and their Undo.
+/// Running operations and their Undo, and the passwords of encrypted archives.
 #[derive(Default)]
 pub struct Ops {
     next: AtomicU32,
     running: Mutex<HashMap<u32, Arc<AtomicBool>>>,
     undos: Mutex<VecDeque<(u32, Record)>>,
+    /// By the archive's root and folded path; in memory only (see the module docs).
+    secrets: Mutex<HashMap<(RootId, String), Secret>>,
 }
 
 impl Ops {
+    fn secrets(&self) -> std::sync::MutexGuard<'_, HashMap<(RootId, String), Secret>> {
+        self.secrets.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The passwords of archives of these roots go (their project went).
+    pub(crate) fn forget(&self, roots: &[RootId]) {
+        self.secrets().retain(|(root, _), _| !roots.contains(root));
+    }
+
     fn keep(&self, op: u32, record: Record) {
         let mut u = self.undos.lock().unwrap_or_else(PoisonError::into_inner);
         u.push_back((op, record));
@@ -181,6 +198,7 @@ fn archive_code(e: ArchiveError) -> FsErrorCode {
         ArchiveError::Unsupported => FsErrorCode::Unsupported,
         ArchiveError::Changed => FsErrorCode::Conflict,
         ArchiveError::Stopped => FsErrorCode::Stopped,
+        ArchiveError::Encrypted => FsErrorCode::Encrypted,
     }
 }
 
@@ -250,6 +268,8 @@ struct Planner<'a> {
     large_names: Vec<String>,
     skipped: Vec<Skipped>,
     skipped_count: u32,
+    /// Files that need a password none was given for.
+    locked: u32,
     stop: &'a AtomicBool,
 }
 
@@ -299,7 +319,11 @@ impl Visitor for Planner<'_> {
                 }
                 return Want::Skip;
             }
-            ItemKind::File if item.encrypted => Some(SkipReason::Encrypted),
+            ItemKind::File if item.locked => {
+                self.locked += 1;
+                return Want::Skip;
+            }
+            ItemKind::File if item.encrypted && !item.readable => Some(SkipReason::Encrypted),
             ItemKind::File if !item.readable => Some(SkipReason::Unsupported),
             ItemKind::File => None,
         };
@@ -511,6 +535,38 @@ impl Workspace {
         Ok((found.info(), paths::relative_original(&verbatim, found.comps.len())))
     }
 
+    /// The password kept for the archive `rel` of root `id`.
+    pub(crate) fn archive_secret(&self, id: &RootId, rel: &str) -> Option<Secret> {
+        self.archives.secrets().get(&(id.clone(), paths::fold(rel.trim_matches('/')))).cloned()
+    }
+
+    /// Checks a password the user typed against the archive `rel` of root `id` (a 7z's encrypted
+    /// header, else its encrypted entry quickest to read): a right one is kept in memory for the
+    /// archive until [`Workspace::archive_lock`]; false for a wrong one; `Unsupported` for an
+    /// archive whose passwords are not read here.
+    pub fn archive_unlock(&self, id: &RootId, rel: &str, password: String) -> FsResult<bool> {
+        let secret = Secret::new(password);
+        if secret.is_empty() {
+            return Ok(false);
+        }
+        let (mut f, _, _, _) = self.open_archive(id, rel)?;
+        let right = monolith_preview::guarded(|| reader::check_password(&mut f, &secret))?;
+        if right {
+            self.archives.secrets().insert((id.clone(), paths::fold(rel.trim_matches('/'))), secret);
+            tracing::debug!(root = %id, "an archive was unlocked");
+        }
+        Ok(right)
+    }
+
+    /// Forgets the password of the archive `rel` of root `id` (its tab closed), and the previews
+    /// of its entries kept in memory.
+    pub fn archive_lock(&self, id: &RootId, rel: &str) {
+        let gone = self.archives.secrets().remove(&(id.clone(), paths::fold(rel.trim_matches('/'))));
+        if gone.is_some() {
+            self.forget_entries(id, rel);
+        }
+    }
+
     /// The archive `rel` of root `id`, opened through the guard, and its name.
     fn open_archive(&self, id: &RootId, rel: &str) -> FsResult<(File, String, String, u64)> {
         let r = self.resolve(id, rel)?;
@@ -560,6 +616,7 @@ impl Workspace {
         let strip = req.strip.trim_matches('/');
         let strip = if strip.is_empty() { String::new() } else { safe_relative(strip).ok_or(FsErrorCode::Invalid)? };
         let (mut f, name, _, _) = self.open_archive(id, req.archive)?;
+        let secret = self.archive_secret(id, req.archive);
         let caps = reader::Caps { entries: EXTRACT_ENTRIES, bytes: EXTRACT_STREAM };
 
         // The plan.
@@ -574,10 +631,15 @@ impl Workspace {
             large_names: Vec::new(),
             skipped: Vec::new(),
             skipped_count: 0,
+            locked: 0,
             stop,
         };
-        let complete = monolith_preview::guarded(|| reader::each(&mut f, &name, caps, &mut plan))?;
+        let complete = monolith_preview::guarded(|| reader::each(&mut f, &name, caps, secret.as_ref(), &mut plan))?;
         stopped(stop)?;
+        // Entries that need the password: it is asked for first.
+        if plan.locked > 0 {
+            return Err(FsErrorCode::Encrypted);
+        }
         // Which targets are taken: a file there is a clash, a folder where a file goes cannot be
         // replaced (it fails at its write).
         let mut order: Vec<u32> = plan.files.keys().copied().collect();
@@ -643,7 +705,7 @@ impl Workspace {
             stop,
             failed: None,
         };
-        let walked = monolith_preview::guarded(|| reader::each(&mut f, &name, caps, &mut ex));
+        let walked = monolith_preview::guarded(|| reader::each(&mut f, &name, caps, secret.as_ref(), &mut ex));
         let failed = ex.failed.or_else(|| stop.load(Ordering::Relaxed).then_some(FsErrorCode::Stopped));
         let walked = match (walked, failed) {
             (_, Some(code)) | (Err(code), None) => Err(code),
@@ -943,8 +1005,8 @@ impl Workspace {
         // place only.
         let written = monolith_preview::guarded(|| {
             Ok(monolith_archive::write(kind, out, stop, &progress, |sink| {
-                if let Some((old, keep)) = old {
-                    sink.copy(old, &mut |n| keep(n))?;
+                if let Some((old, password, keep)) = old {
+                    sink.copy(old, password.map(Secret::text), &mut |n| keep(n))?;
                 }
                 for p in items {
                     if p.dir {
@@ -1018,7 +1080,16 @@ impl Workspace {
         let rules = self.rules();
         let parts = write::target_parts(&rules, &root, req.archive)?;
         let (mut f, name, tag, size) = self.open_archive(id, req.archive)?;
-        let listing = monolith_preview::guarded(|| reader::list(&mut f, &name))?;
+        let secret = self.archive_secret(id, req.archive);
+        let listing = monolith_preview::guarded(|| reader::list(&mut f, &name, secret.as_ref()))?;
+        // An encrypted 7z takes files only with its password (they are encrypted with it too):
+        // the one kept must still open it.
+        if listing.format == ArchiveFormat::SevenZ && listing.entries.iter().any(|e| e.encrypted) {
+            let Some(secret) = secret.as_ref() else { return Err(FsErrorCode::Encrypted) };
+            if !monolith_preview::guarded(|| reader::check_password(&mut f, secret))? {
+                return Err(FsErrorCode::Encrypted);
+            }
+        }
         let kind = match (listing.write, listing.format) {
             (ArchiveWrite::InPlace, ArchiveFormat::Zip) => Kind::Zip,
             (ArchiveWrite::InPlace, ArchiveFormat::Tar) => Kind::Tar,
@@ -1115,7 +1186,7 @@ impl Workspace {
         let tmp = chain.child(&write::temp_name(own[0])?);
         let out = ww::create_new(&tmp).map_err(|e| guard::io_code(&e))?;
         let keep = |n: &str| !replace.contains(n.replace('\\', "/").trim_end_matches('/'));
-        let packed = self.pack(kind, out, req.from, &items, Some((&mut f, &keep)), stop, on);
+        let packed = self.pack(kind, out, req.from, &items, Some((&mut f, secret.as_ref(), &keep)), stop, on);
         drop(f);
         let (file, left_out) = match packed {
             Ok(packed) => packed,
@@ -1347,8 +1418,9 @@ impl Workspace {
     }
 }
 
-/// An archive being written again, and which of its entries stay (by stored name).
-type Old<'a> = (&'a mut File, &'a dyn Fn(&str) -> bool);
+/// An archive being written again, the password that opens it, and which of its entries stay
+/// (by stored name).
+type Old<'a> = (&'a mut File, Option<&'a Secret>, &'a dyn Fn(&str) -> bool);
 
 /// A file or folder that goes into an archive.
 struct Packed {

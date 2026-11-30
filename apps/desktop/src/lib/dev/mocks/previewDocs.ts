@@ -1,8 +1,9 @@
 // DEV ONLY. The previews in the dev mocks: one canned answer per family (a spreadsheet, a
 // database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
 // presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
-// extension, and a database of many tables (`billing`). Placeholders only; nothing here reads a
-// file, and no process starts.
+// extension, and a database of many tables (`billing`). A 7z named `vault` has an encrypted header
+// and `sealed` encrypted entries; any password but `wrong` opens them. Placeholders only; nothing
+// here reads a file, and no process starts.
 
 import type {
   ArchiveListing,
@@ -34,6 +35,8 @@ type Mocked = Pick<
   | 'officeStatus'
   | 'officeConvert'
   | 'officeDiscard'
+  | 'archiveUnlock'
+  | 'archiveLock'
 >;
 
 const fail = (code: string) =>
@@ -287,12 +290,35 @@ const SEVEN: ArchiveListing = {
   ],
 } as ArchiveListing;
 
+/** Encrypted 7z mocks the user gave the password of, by path. */
+const unlocked = new Set<string>();
+
+/** An encrypted 7z mock: its header too (`vault`), or its entries only (`sealed`). */
+const lockOf = (path: string): 'header' | 'entries' | null =>
+  extensionOf(path) !== '7z'
+    ? null
+    : path.includes('vault')
+      ? 'header'
+      : path.includes('sealed')
+        ? 'entries'
+        : null;
+
 /** The listing the mocks answer for an archive, by its name. */
 export function mockArchive(path: string): ArchiveListing {
   const ext = extensionOf(path);
-  if (ext === '7z') return SEVEN;
+  if (ext === '7z') {
+    if (!lockOf(path)) return SEVEN;
+    const open = unlocked.has(path);
+    return {
+      ...SEVEN,
+      entries: SEVEN.entries.map((e) => (e.isDir ? e : { ...e, encrypted: true, previewable: open })),
+    };
+  }
   return ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
 }
+
+/** The archive needs its password (an encrypted header, or entries to read). */
+export const mockLocked = (path: string): boolean => !!lockOf(path) && !unlocked.has(path);
 
 const README = `# source
 
@@ -610,10 +636,12 @@ export const PREVIEW_DOCS: Mocked = {
         ? billingPage(start, count)
         : page(extensionOf(fileOf(path)), table, start, count),
     ) as never,
-  previewArchive: async (_root, path) => okData(mockArchive(path)) as never,
+  previewArchive: async (_root, path) =>
+    lockOf(path) === 'header' && mockLocked(path) ? fail('encrypted') : (okData(mockArchive(path)) as never),
   previewArchiveEntry: async (_root, path, index) => {
     const at = mockArchive(path).entries[index];
     if (!at) return fail('notFound');
+    if (mockLocked(path)) return fail('encrypted');
     if (at.size > 16 * 1024 * 1024) return fail('tooLarge');
     const { view, mime, body } = entryBody(at.path);
     const header = { view, mime, size: body.length, encoding: view === 'text' ? 'UTF-8' : null };
@@ -638,6 +666,16 @@ export const PREVIEW_DOCS: Mocked = {
   previewFont: async () => okData(FONT) as never,
   previewTree: async () => okData(JSON.stringify(TREE)) as never,
   previewRelease: async () => okData(null) as never,
+  archiveUnlock: async (_root, path, password) => {
+    if (!lockOf(path)) return fail('unsupported');
+    if (password === 'wrong') return okData(false) as never;
+    unlocked.add(path);
+    return okData(true) as never;
+  },
+  archiveLock: async (_root, path) => {
+    unlocked.delete(path);
+    return okData(null) as never;
+  },
   // No LibreOffice in the mocks, and nothing to start.
   officeStatus: async () => okData({ installed: false }) as never,
   officeConvert: async () => fail('notInstalled'),

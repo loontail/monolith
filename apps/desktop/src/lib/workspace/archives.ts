@@ -87,7 +87,7 @@ export function lookFirst(entries: readonly ArchiveEntry[], limit = 8): Warning[
   for (const e of entries) {
     if (e.unsafePath) out.push({ kind: 'unsafe', path: e.path });
     else if (isBomb(e)) out.push({ kind: 'large', path: e.path, size: e.size, packed: e.packed });
-    else if (e.encrypted) out.push({ kind: 'encrypted', path: e.path });
+    else if (e.encrypted && !e.previewable) out.push({ kind: 'encrypted', path: e.path });
     else if (e.link !== null && e.link !== undefined)
       out.push({ kind: 'link', path: e.path, target: e.link });
   }

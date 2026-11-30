@@ -399,6 +399,68 @@ fn a_7z_is_made_added_to_and_undone() {
     no_temps(&c);
 }
 
+/// A 7z of `parts` in one solid block, encrypted with `password` (its header too with `sealed`).
+fn locked_7z(parts: &[(&str, &[u8])], password: &str, sealed: bool) -> Vec<u8> {
+    use sevenz_rust2::encoder_options::AesEncoderOptions;
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, EncoderMethod, SourceReader};
+    let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+    w.set_content_methods(vec![AesEncoderOptions::new(password.into()).into(), EncoderMethod::LZMA2.into()]);
+    w.set_encrypt_header(sealed);
+    let files = parts.iter().map(|(n, _)| ArchiveEntry::new_file(n)).collect();
+    let readers = parts.iter().map(|(_, b)| SourceReader::new(*b)).collect();
+    w.push_archive_entries(files, readers).unwrap();
+    w.finish().unwrap().into_inner()
+}
+
+#[test]
+fn an_encrypted_7z_opens_with_the_password_kept_until_its_tab_closes() {
+    let c = corpus();
+    let r = &c.root.id;
+    for (sealed, rel) in [(true, "sealed.7z"), (false, "entries.7z")] {
+        put(&c, rel, &locked_7z(&[("a.txt", b"alpha\n"), ("b.txt", b"beta\n")], "пароль", sealed));
+        // Without the password: a sealed header is not listed; encrypted entries are listed, not
+        // read, not extracted, and nothing is added.
+        if sealed {
+            assert_eq!(c.ws.preview_archive(r, rel).err(), Some(FsErrorCode::Encrypted));
+        } else {
+            let l = c.ws.preview_archive(r, rel).unwrap();
+            assert!(l.entries.iter().all(|e| e.encrypted && !e.previewable));
+            assert_eq!(c.ws.preview_archive_entry(r, rel, 0).err(), Some(FsErrorCode::Encrypted));
+        }
+        assert_eq!(extract(&c, rel, &[], "", "x", Clash::Ask).err(), Some(FsErrorCode::Encrypted));
+        assert_eq!(add(&c, rel, &["ok.txt"], "", Clash::Ask).err(), Some(FsErrorCode::Encrypted));
+        // A wrong one is refused and not kept.
+        assert_eq!(c.ws.archive_unlock(r, rel, "parol".into()), Ok(false));
+        assert_eq!(c.ws.archive_unlock(r, rel, String::new()), Ok(false));
+        assert_eq!(c.ws.preview_archive_entry(r, rel, 0).err(), Some(FsErrorCode::Encrypted));
+        // The right one opens everything.
+        assert_eq!(c.ws.archive_unlock(r, rel, "пароль".into()), Ok(true));
+        let l = c.ws.preview_archive(r, rel).unwrap();
+        assert!(l.entries.iter().all(|e| e.encrypted && e.previewable), "{rel}");
+        assert_eq!(c.ws.preview_archive_entry(r, rel, 1).unwrap().1, b"beta\n");
+        let into = format!("{rel}-out");
+        let d = done(extract(&c, rel, &[], "", &into, Clash::Ask));
+        assert_eq!((d.files, read(&c, &format!("{into}/a.txt")).as_str()), (2, "alpha\n"));
+        // Added files are encrypted with it, the header too where it was.
+        let d = done(add(&c, rel, &["ok.txt"], "", Clash::Ask));
+        assert_eq!(d.files, 1);
+        let bytes = std::fs::read(c.proj.join(rel)).unwrap();
+        let open = sevenz_rust2::Archive::read(&mut Cursor::new(&bytes), &sevenz_rust2::Password::empty());
+        assert_eq!(matches!(open, Err(sevenz_rust2::Error::PasswordRequired)), sealed, "{rel}");
+        let h = sevenz_rust2::Archive::read(&mut Cursor::new(&bytes), &"пароль".into()).unwrap();
+        assert!((0..h.files.len()).all(|i| h.is_file_encrypted(i)), "{rel}");
+        let ok = listed(&c, rel).into_iter().find(|(n, _)| n == "ok.txt").unwrap();
+        assert_eq!(ok.1, b"hello\n");
+        // Closed: forgotten.
+        c.ws.archive_lock(r, rel);
+        assert_eq!(c.ws.preview_archive_entry(r, rel, 0).err(), Some(FsErrorCode::Encrypted));
+    }
+    // A zip's passwords are not read here.
+    put(&c, "a.zip", &zip(&[("a", b"x")]));
+    assert_eq!(c.ws.archive_unlock(r, "a.zip", "x".into()), Err(FsErrorCode::Unsupported));
+    no_temps(&c);
+}
+
 #[test]
 fn compressed_tars_are_written_again_and_packages_never() {
     let c = corpus();

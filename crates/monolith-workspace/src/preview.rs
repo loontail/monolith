@@ -111,6 +111,14 @@ impl Previews {
         self.lock().retain(|e| !(e.root == *root && e.path == path));
     }
 
+    /// What is kept of the entries of the archive `archive`.
+    fn release_entries(&self, root: &RootId, archive: &str) {
+        let archive = crate::paths::fold(archive.trim_matches('/'));
+        self.lock().retain(|e| {
+            e.root != *root || split_entry_address(&e.path).is_none_or(|(a, _)| crate::paths::fold(a) != archive)
+        });
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.lock().len()
     }
@@ -221,8 +229,10 @@ impl Workspace {
         let name = o.name.clone();
         let rules = self.rules();
         let allow = |entry: &str| !rules.is_protected_entry(entry);
-        let (entry, body, more) =
-            monolith_preview::guarded(|| archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, &allow))?;
+        let secret = self.archive_secret(id, archive);
+        let (entry, body, more) = monolith_preview::guarded(|| {
+            archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, secret.as_ref(), &allow)
+        })?;
         if more {
             return Err(FsErrorCode::TooLarge);
         }
@@ -298,7 +308,8 @@ impl Workspace {
     pub fn preview_archive(&self, id: &RootId, rel: &str) -> FsResult<ArchiveListing> {
         let mut o = self.open_preview(id, rel)?;
         let name = o.name.clone();
-        let mut list = monolith_preview::guarded(|| archive::list(&mut o.f, &name))?;
+        let secret = self.archive_secret(id, rel);
+        let mut list = monolith_preview::guarded(|| archive::list(&mut o.f, &name, secret.as_ref()))?;
         let rules = self.rules();
         let before = list.entries.len();
         list.entries.retain(|e| !rules.is_protected_entry(&e.path));
@@ -313,8 +324,10 @@ impl Workspace {
         let name = o.name.clone();
         let rules = self.rules();
         let allow = |entry: &str| !rules.is_protected_entry(entry);
-        let (entry, body, more) =
-            monolith_preview::guarded(|| archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, &allow))?;
+        let secret = self.archive_secret(id, rel);
+        let (entry, body, more) = monolith_preview::guarded(|| {
+            archive::read(&mut o.f, &name, index, archive::ENTRY_CAP, secret.as_ref(), &allow)
+        })?;
         if more {
             return Err(FsErrorCode::TooLarge);
         }
@@ -431,6 +444,11 @@ impl Workspace {
     /// The tab of a preview closed: what it kept goes.
     pub fn preview_release(&self, id: &RootId, rel: &str) {
         self.previews.release(id, rel);
+    }
+
+    /// Lets go of the previews of an archive's entries.
+    pub(crate) fn forget_entries(&self, id: &RootId, archive: &str) {
+        self.previews.release_entries(id, archive);
     }
 
     /// Previews kept now (tests and diagnostics).

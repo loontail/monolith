@@ -106,6 +106,7 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.archive.why.conflict': 'A file changed while it was read.',
   'files.archive.why.inUse': 'Another program holds a file.',
   'files.archive.why.undo': 'Undo could not run.',
+  'files.archive.why.encrypted': 'The archive’s password does not open it.',
   'files.archive.why.other': 'Something went wrong.',
   'files.archive.reason.unsafePath': 'unsafe paths',
   'files.archive.reason.link': 'links',
@@ -149,6 +150,14 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.archive.drag.readOnly': 'This archive takes no new files',
   'files.archive.and': 'and',
   'files.archive.more': '{n} more',
+  'files.password.title': 'Password for {name}',
+  'files.password.label': 'Password',
+  'files.password.wrong': 'Wrong password',
+  'files.password.unsupported': 'Monolith does not read this archive’s password.',
+  'files.password.failed': 'The archive could not be read.',
+  'files.password.kept': 'Monolith keeps it in memory while the archive’s tab is open, and never saves it.',
+  'files.password.open': 'Open',
+  'files.password.enter': 'Enter password',
 
   // ---- Find in files ----
   'find.placeholder': 'Find in files',

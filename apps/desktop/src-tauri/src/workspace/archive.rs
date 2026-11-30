@@ -3,8 +3,10 @@
 //! action in the window (a drop, a menu item, a button) and through `monolith-workspace`, whose
 //! write path refuses protected and view-only names, never follows a link, asks before it
 //! replaces (`Clash::Ask` brings the plan back) and sends a replaced file to the Recycle Bin.
-//! Progress goes over the call's channel; its first event names the operation for Stop. Nothing
-//! here writes to a chat (hard constraint 4).
+//! Progress goes over the call's channel; its first event names the operation for Stop. An
+//! encrypted 7z's password, typed in Monolith's own dialog, is checked and kept in the core's memory
+//! until the archive's tab closes (`archive_unlock`, `archive_lock`). Nothing here writes to a chat
+//! (hard constraint 4).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -143,6 +145,25 @@ pub async fn archive_create(
 ) -> Result<ArchiveDone, CommandError> {
     run(&ws, events, move |ws, op, stop, on| ws.archive_create(&root, &paths, format, op, stop, on).map_err(fs_error))
         .await
+}
+
+/// The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES):
+/// checked against the archive, and when right kept in memory for it until `archive_lock` (its
+/// tab closed). Never written, never logged. False for a wrong one; `unsupported` for an archive
+/// whose passwords are not read here.
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_unlock(ws: Ws<'_>, root: RootId, path: String, password: String) -> Result<bool, CommandError> {
+    let ws = Arc::clone(&ws);
+    blocking(move || ws.archive_unlock(&root, &path, password).map_err(fs_error)).await
+}
+
+/// Forgets an archive's password (its tab closed).
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_lock(ws: Ws<'_>, root: RootId, path: String) -> Result<(), CommandError> {
+    ws.archive_lock(&root, &path);
+    Ok(())
 }
 
 /// Stops a running operation (the user's Stop); what it wrote is removed.

@@ -975,6 +975,15 @@ export const commands = {
 	 *  protected files and links stay out.
 	 */
 	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
+	/**
+	 *  The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES):
+	 *  checked against the archive, and when right kept in memory for it until `archive_lock` (its
+	 *  tab closed). Never written, never logged. False for a wrong one; `unsupported` for an archive
+	 *  whose passwords are not read here.
+	 */
+	archiveUnlock: (root: RootId, path: string, password: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("archive_unlock", { root, path, password }, options)),
+	/**  Forgets an archive's password (its tab closed). */
+	archiveLock: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("archive_lock", { root, path }, options)),
 	/**  Stops a running operation (the user's Stop); what it wrote is removed. */
 	archiveStop: (op: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("archive_stop", { op }, options)),
 	/**

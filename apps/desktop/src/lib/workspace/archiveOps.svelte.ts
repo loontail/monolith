@@ -2,9 +2,10 @@
 // adding files to an archive, compressing files. It runs in the core; this keeps what the
 // window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
 // Open), the folder it writes into (a spinner in its row), and the question when a name is taken
-// or an entry needs a yes, with what Compare reads for a taken name. Everything here starts from a
-// user's drop, menu item or button; the question waits for the user's answer, nothing answers it
-// for them.
+// or an entry needs a yes, with what Compare reads for a taken name. An encrypted archive's password
+// is asked for first where the core needs it (archiveLocks). Everything here starts from a user's
+// drop, menu item or button; the questions wait for the user's answer, nothing answers them for
+// them.
 
 import type {
   ArchiveDone,
@@ -16,6 +17,7 @@ import type {
   UndoDone,
 } from '$lib/ipc/bindings';
 import { type ArchiveJob, workspace } from '$lib/workspace';
+import { archiveLocks } from './archiveLocks.svelte';
 
 /** Where a card or a question shows: the Files panel, or an archive's tab (by its key). */
 export type Place = { kind: 'files'; base: string } | { kind: 'archive'; key: string };
@@ -74,10 +76,12 @@ export class ArchiveOps {
   busy = $state.raw<{ base: string; path: string } | null>(null);
   question = $state.raw<Question | null>(null);
   #answer: ((a: Answer | null) => void) | null = null;
+  /** The archive's password is being asked for. */
+  #locked = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   get running(): boolean {
-    return this.card?.kind === 'running' || this.question !== null;
+    return this.card?.kind === 'running' || this.question !== null || this.#locked;
   }
 
   /** Shows `card`; a done one goes after a while. */
@@ -104,7 +108,8 @@ export class ArchiveOps {
 
   /**
    * Runs `job`; with a plan back, asks (`folder` and `place` say where) and runs it again with
-   * the answer. The result, or null when it failed, stopped or the user said no.
+   * the answer; where the archive of `sides` needs its password, asks for that first. The result,
+   * or null when it failed, stopped or the user said no.
    */
   async #run(
     what: What,
@@ -117,6 +122,7 @@ export class ArchiveOps {
   ): Promise<ArchiveDone | null> {
     if (this.running) return null;
     let answer: Answer | null = null;
+    let unlocked = false;
     for (;;) {
       this.#show({
         kind: 'running',
@@ -134,6 +140,16 @@ export class ArchiveOps {
       this.busy = busy;
       const out = await workspace.runArchive(job(answer), (e) => this.#heard(e)).catch(() => null);
       this.busy = null;
+      const archive = sides?.archive;
+      if (out?.ok === false && out.code === 'encrypted' && archive && !unlocked) {
+        // The password first; Cancel ends it with nothing written.
+        this.#show(null);
+        this.#locked = true;
+        unlocked = await archiveLocks.request(archive.root, archive.path);
+        this.#locked = false;
+        if (!unlocked) return null;
+        continue;
+      }
       if (!out || !out.ok) {
         this.#show({ kind: 'failed', what, target, place, code: out?.ok === false ? out.code : 'other' });
         return null;

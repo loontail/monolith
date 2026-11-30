@@ -297,13 +297,13 @@ fn run(kind: &str, b: &[u8]) -> bool {
         "yaml" => tree::to_json(tree::TreeFormat::Yaml, &String::from_utf8_lossy(b)).is_ok(),
         "toml" => tree::to_json(tree::TreeFormat::Toml, &String::from_utf8_lossy(b)).is_ok(),
         "xml" => tree::to_json(tree::TreeFormat::Xml, &String::from_utf8_lossy(b)).is_ok(),
-        "tar" => archive::list(&mut Cursor::new(b), "x").is_ok(),
+        "tar" => archive::list(&mut Cursor::new(b), "x", None).is_ok(),
         // Its header and every entry are checked against their CRCs: damage in the packed bytes
         // still lists, and the entries it reaches fail to read.
         "7z" => guarded(|| {
-            let l = archive::list(&mut Cursor::new(b), "a.7z")?;
+            let l = archive::list(&mut Cursor::new(b), "a.7z", None)?;
             for e in l.entries.iter().filter(|e| !e.is_dir) {
-                let _ = archive::read(&mut Cursor::new(b), "a.7z", e.index, 4096, &|_| true);
+                let _ = archive::read(&mut Cursor::new(b), "a.7z", e.index, 4096, None, &|_| true);
             }
             Ok(())
         })
@@ -312,9 +312,9 @@ fn run(kind: &str, b: &[u8]) -> bool {
     };
     // Anything may be asked for as an archive or a font.
     let _ = guarded(|| {
-        let l = archive::list(&mut Cursor::new(b), "x")?;
+        let l = archive::list(&mut Cursor::new(b), "x", None)?;
         for e in l.entries.iter().take(3) {
-            let _ = archive::read(&mut Cursor::new(b), "x", e.index, 4096, &|_| true);
+            let _ = archive::read(&mut Cursor::new(b), "x", e.index, 4096, None, &|_| true);
         }
         Ok(())
     });

@@ -41,7 +41,7 @@ import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { type ArchiveJob, type ArchiveOutcome, openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { mockMediaUrl } from './previewMedia';
-import { mockArchive, PREVIEW_DOCS } from './previewDocs';
+import { mockArchive, mockLocked, PREVIEW_DOCS } from './previewDocs';
 import { REFERENCE_TREES } from './referenceFiles';
 import { mockFind } from './find';
 import { okData, type MockArea } from './registry';
@@ -584,6 +584,7 @@ async function runArchiveMock(
   if (job.kind === 'add') {
     const listing = mockArchive(job.path);
     if (listing.write !== 'inPlace' && listing.write !== 'rewrite') return { ok: false, code: 'unsupported' };
+    if (mockLocked(job.path)) return { ok: false, code: 'encrypted' };
     const held = new Set(listing.entries.map((e) => e.path));
     const names = job.sources.map((s) => joinPath(job.into, s.slice(s.lastIndexOf('/') + 1)));
     const taken = names.filter((n) => held.has(n));
@@ -624,6 +625,7 @@ async function runArchiveMock(
   const { spec } = job;
   const tree = treeOf(spec.to);
   const listing = mockArchive(spec.path);
+  if (mockLocked(spec.path)) return { ok: false, code: 'encrypted' };
   let into = spec.into;
   if (spec.fresh && into)
     into = joinPath(
