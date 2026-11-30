@@ -130,7 +130,8 @@ pub async fn archive_add(
 }
 
 /// Compresses files and folders of one folder into a new archive beside them (the next free
-/// name). Protected files, links and what `.gitignore` ignores stay out.
+/// name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
+/// protected files and links stay out.
 #[tauri::command]
 #[specta::specta]
 pub async fn archive_create(

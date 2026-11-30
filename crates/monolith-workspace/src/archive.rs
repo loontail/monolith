@@ -17,9 +17,12 @@
 //!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
 //!   copied packed); compressed tars are written again whole (the plan says how large); signed
 //!   packages never.
-//! - **Compressing** walks the chosen files like find in files does (no link entered, no
-//!   protected name, no `.git`, nothing `.gitignore` ignores) and writes a new archive beside
-//!   them under the next free name.
+//! - **Compressing** takes the chosen files and folders as they are on disk, what `.gitignore`
+//!   ignores, `.git` and `node_modules` too (adding to an archive takes them the same way). Only
+//!   links (never entered; named in the result), protected names, what the deny list refuses and
+//!   the save path's temp files stay out; a file that is gone or held by another program by the
+//!   time it is packed is left out and named. The new archive goes beside them under the next
+//!   free name.
 //! - **Undo** keeps, per operation, what it created and the old bytes of what it replaced (up to
 //!   [`UNDO_KEEP`] in memory): created files go to the Recycle Bin, replaced files are written
 //!   back, but only where they are still what the operation left (another change is kept).
@@ -852,7 +855,8 @@ impl Workspace {
                 rules: &rules,
                 root: &root,
                 siblings: &siblings,
-                include_ignored: false,
+                include_ignored: true,
+                include_vcs: true,
                 exclude: None,
                 stop,
                 threads: 4,
@@ -897,7 +901,9 @@ impl Workspace {
         Ok(out)
     }
 
-    /// Writes `items` (and, with `old`, the old archive's kept entries first) into `out`.
+    /// Writes `items` (and, with `old`, the old archive's kept entries first) into `out`; the
+    /// archive, and the files left out because they were gone or held by another program by the
+    /// time their turn came.
     #[allow(clippy::too_many_arguments)]
     fn pack(
         &self,
@@ -908,7 +914,7 @@ impl Workspace {
         old: Option<Old<'_>>,
         stop: &AtomicBool,
         on: Events<'_>,
-    ) -> FsResult<File> {
+    ) -> FsResult<(File, Vec<String>)> {
         let files: Vec<&Packed> = items.iter().filter(|p| !p.dir).collect();
         let total_bytes = files.iter().map(|p| p.size).fold(0u64, u64::saturating_add);
         let ticker = Mutex::new(Ticker { on, last: Instant::now(), total: files.len() as u32, total_bytes });
@@ -926,6 +932,7 @@ impl Workspace {
             );
         };
         let mut failure: Option<FsErrorCode> = None;
+        let mut left_out: Vec<String> = Vec::new();
         // A panic of a writer (copying a hostile old archive) is a damaged archive, logged by its
         // place only.
         let written = monolith_preview::guarded(|| {
@@ -939,9 +946,15 @@ impl Workspace {
                         continue;
                     }
                     *current.lock().unwrap_or_else(PoisonError::into_inner) = p.name.clone();
+                    // Gone or held since the walk found it (a lock file of git or a build): left
+                    // out and named, the rest goes on.
                     let r = match self.resolve(from, &p.path) {
                         Ok(r) if !r.info.is_dir() => r,
                         Ok(_) => continue,
+                        Err(FsErrorCode::NotFound | FsErrorCode::InUse) => {
+                            left_out.push(p.path.clone());
+                            continue;
+                        }
                         Err(code) => {
                             failure = Some(code);
                             return Err(ArchiveError::Stopped);
@@ -949,10 +962,16 @@ impl Workspace {
                     };
                     let mut src = match win::reopen_read(&r.handle) {
                         Ok(f) => f,
-                        Err(e) => {
-                            failure = Some(guard::io_code(&e));
-                            return Err(ArchiveError::Stopped);
-                        }
+                        Err(e) => match guard::io_code(&e) {
+                            FsErrorCode::NotFound | FsErrorCode::InUse => {
+                                left_out.push(p.path.clone());
+                                continue;
+                            }
+                            code => {
+                                failure = Some(code);
+                                return Err(ArchiveError::Stopped);
+                            }
+                        },
                     };
                     let mtime = p.mtime_ms.or(Some(crate::filetime_ms(r.info.write_time)));
                     sink.file(&p.name, mtime, r.info.size, &mut src)?;
@@ -971,7 +990,7 @@ impl Workspace {
                     "",
                     true,
                 );
-                Ok(f)
+                Ok((f, left_out))
             }
         }
     }
@@ -1082,13 +1101,16 @@ impl Workspace {
         let keep = |n: &str| !replace.contains(n.replace('\\', "/").trim_end_matches('/'));
         let packed = self.pack(kind, out, req.from, &items, Some((&mut f, &keep)), stop, on);
         drop(f);
-        let file = match packed {
-            Ok(file) => file,
+        let (file, left_out) = match packed {
+            Ok(packed) => packed,
             Err(code) => {
                 let _ = ww::delete_file(&tmp);
                 return Err(code);
             }
         };
+        for path in &left_out {
+            push_skip(&mut skipped, &mut skipped_count, path, SkipReason::Failed);
+        }
         let synced = file.sync_all().map_err(|e| guard::io_code(&e));
         drop(file);
         // Still the version that was read, then in its place.
@@ -1104,7 +1126,7 @@ impl Workspace {
             return Err(code);
         }
         let after = tag_at(&target).unwrap_or_default();
-        let files = items.iter().filter(|p| !p.dir).count() as u32;
+        let files = (items.iter().filter(|p| !p.dir).count() - left_out.len()) as u32;
         let undo = if old.is_some() { UndoKind::Full } else { UndoKind::None };
         self.archives.keep(op, Record::Archive { root: id.clone(), path: req.archive.to_string(), old, tag: after });
         tracing::debug!(root = %root.id, files, "files were added to an archive");
@@ -1172,13 +1194,16 @@ impl Workspace {
             CreateFormat::SevenZ => Kind::SevenZ,
         };
         let packed = self.pack(kind, out, id, &items, None, stop, on);
-        let file = match packed {
-            Ok(f) => f,
+        let (file, left_out) = match packed {
+            Ok(packed) => packed,
             Err(code) => {
                 let _ = ww::delete_file(&tmp);
                 return Err(code);
             }
         };
+        for path in &left_out {
+            push_skip(&mut skipped, &mut skipped_count, path, SkipReason::Failed);
+        }
         let synced = file.sync_all().map_err(|e| guard::io_code(&e));
         drop(file);
         if let Err(code) = synced.and_then(|()| {
@@ -1191,7 +1216,7 @@ impl Workspace {
             return Err(code);
         }
         let tag = tag_at(&target).unwrap_or_default();
-        let files = items.iter().filter(|p| !p.dir).count() as u32;
+        let files = (items.iter().filter(|p| !p.dir).count() - left_out.len()) as u32;
         let bytes = items.iter().map(|p| p.size).fold(0u64, u64::saturating_add);
         self.archives.keep(
             op,

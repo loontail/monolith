@@ -965,7 +965,8 @@ export const commands = {
 	archiveAdd: (root: RootId, path: string, from: RootId, sources: string[], into: string, clash: Clash, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_add", { root, path, from, sources, into, clash, events }, options)),
 	/**
 	 *  Compresses files and folders of one folder into a new archive beside them (the next free
-	 *  name). Protected files, links and what `.gitignore` ignores stay out.
+	 *  name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
+	 *  protected files and links stay out.
 	 */
 	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
 	/**  Stops a running operation (the user's Stop); what it wrote is removed. */

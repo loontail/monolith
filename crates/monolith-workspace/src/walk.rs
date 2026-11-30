@@ -1,4 +1,4 @@
-//! A parallel walk of a root for the file index and find in files.
+//! A parallel walk of a root for the file index, find in files and Compress.
 //!
 //! It lists folders the way `Workspace::list` does and leaves out what a listing leaves out,
 //! and a little more:
@@ -8,8 +8,10 @@
 //!   link or junction is reported as an entry but never entered (pnpm's `node_modules`
 //!   junctions, a link to a share).
 //! - **Never listed:** protected names anywhere, paths the deny list refuses (checked by path
-//!   only in folders where a path can be denied, [`DenyRules::may_deny_below`]), the VCS
-//!   folders (`.git`, `.hg`, `.svn`) and the save path's temp files.
+//!   only in folders where a path can be denied, [`DenyRules::may_deny_below`]) and the save
+//!   path's temp files.
+//! - **Left out unless asked** (`include_vcs`): the VCS folders (`.git`, `.hg`, `.svn`), whose
+//!   contents are not the project's files to an index or a search; Compress takes them.
 //! - **Left out unless asked** (`include_ignored`): what `.gitignore` and the root's
 //!   `.git/info/exclude` ignore (each file read through the guard; an ignored folder is not
 //!   entered), and the folders the watcher drops (`node_modules` and other generated folders,
@@ -72,6 +74,7 @@ pub struct Walk<'a> {
     pub root: &'a Arc<Root>,
     pub siblings: &'a [Arc<Root>],
     pub include_ignored: bool,
+    pub include_vcs: bool,
     /// Paths (and folders) left out, matched against the relative path.
     pub exclude: Option<&'a GlobSet>,
     /// Set from outside to stop (a cancel); the walk also sets it when `visit` says stop.
@@ -244,7 +247,7 @@ impl Walk<'_> {
                 continue;
             }
             let folded = paths::fold(&e.name);
-            if is_save_temp(&folded) || VCS.contains(&folded.as_str()) {
+            if is_save_temp(&folded) || (!self.include_vcs && VCS.contains(&folded.as_str())) {
                 continue;
             }
             let is_dir = e.is_dir();

@@ -450,6 +450,52 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
 }
 
 #[test]
+fn compressing_takes_ignored_files_git_and_generated_folders() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let c = corpus();
+    let w = c.proj.join("w");
+    write(&w.join(".gitignore"), "*.log\nbuild/\n");
+    write(&w.join(".git").join("HEAD"), "ref: refs/heads/main\n");
+    write(&w.join("node_modules").join("p").join("index.js"), "module.exports = 1;\n");
+    write(&w.join("build").join("out.o"), "obj");
+    write(&w.join("target").join("t.o"), "obj");
+    write(&w.join("x.log"), "log\n");
+    write(&w.join("src").join("a.rs"), "fn a() {}\n");
+    write(&w.join(".credentials.json"), SECRET);
+    write(&w.join("held.txt"), "held\n");
+    // Another program holds one file without sharing it: it is left out and named.
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(w.join("held.txt")).unwrap();
+    let stop = AtomicBool::new(false);
+    let (op, _) = c.ws.begin_archive_op();
+    let d = c.ws.archive_create(&c.root.id, &["w".to_string()], CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    drop(held);
+    let mut names = zip_names(&c, "w.zip");
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "w/",
+            "w/.git/",
+            "w/.git/HEAD",
+            "w/.gitignore",
+            "w/build/",
+            "w/build/out.o",
+            "w/node_modules/",
+            "w/node_modules/p/",
+            "w/node_modules/p/index.js",
+            "w/src/",
+            "w/src/a.rs",
+            "w/target/",
+            "w/target/t.o",
+            "w/x.log",
+        ]
+    );
+    let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    assert_eq!(why, [("w/held.txt", SkipReason::Failed)]);
+    assert_eq!(d.files, 7);
+}
+
+#[test]
 fn an_entry_address_opens_in_the_previews() {
     let c = corpus();
     let mut db = rusqlite::Connection::open_in_memory().unwrap();
