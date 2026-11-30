@@ -168,7 +168,9 @@
    whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
    Under forced colours: an outline. */
 @utility identity-fill {
-  /* Where the mark's style gives none: neutral. */
+  /* Where the mark's style gives none: neutral, the sign's line of the smallest mark, unmoved. */
+  --glyph-line: 1.25px;
+  --glyph-nudge: none;
   --fill-from: var(--edge);
   --fill-mid: var(--edge);
   --fill-to: var(--edge);
@@ -176,8 +178,8 @@
   background-image: linear-gradient(135deg, var(--fill-from), var(--fill-mid) 50%, var(--fill-to));
   color: white;
   & > svg {
-    stroke-width: var(--glyph-line, 1.25px);
-    translate: var(--glyph-nudge, none);
+    stroke-width: var(--glyph-line);
+    translate: var(--glyph-nudge);
   }
   @media (forced-colors: active) {
     forced-color-adjust: none;
@@ -192,7 +194,8 @@
    rings). `identityMark` gives the ring's ends, and each theme's tint and shade. A picture inside
    covers the tint. */
 @utility identity-ring {
-  /* Where the mark's style gives none: neutral. */
+  /* Where the mark's style gives none: neutral, a 2 px ring. */
+  --rim-width: 2px;
   --rim-from: var(--line-strong);
   --rim-to: var(--line-strong);
   --rim-dark: var(--card);
@@ -200,7 +203,7 @@
   --rim-ink-dark: var(--fg);
   --rim-ink-light: var(--fg);
   --rim-inside: light-dark(var(--rim-light), var(--rim-dark));
-  border: var(--rim-width, 2px) solid transparent;
+  border: var(--rim-width) solid transparent;
   background:
     linear-gradient(var(--rim-inside), var(--rim-inside)) padding-box,
     linear-gradient(135deg, var(--rim-from), var(--rim-to)) border-box;

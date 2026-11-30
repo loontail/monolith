@@ -67,7 +67,8 @@
   data-drop={drop ?? undefined}
   class={cn(
     'focus-inset flex h-7 min-w-0 items-center gap-[9px] rounded-sm pr-2 text-row select-none',
-    selected ? 'bg-selected' : drop === 'inside' ? 'bg-hover' : 'hover:bg-hover',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    !selected && drop === 'inside' && 'bg-hover',
     drop === 'target' && 'ring-1 ring-edge ring-inset',
     drop === 'moving' && 'opacity-50',
     focused && 'focus-cursor',

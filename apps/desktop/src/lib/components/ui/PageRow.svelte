@@ -33,7 +33,7 @@
   {...rest}
 >
   <span class="grid size-8 shrink-0 place-items-center rounded-md bg-selected text-nav">
-    <Icon size={17} />
+    <Icon size={16} />
   </span>
   <span class="grid min-w-0 flex-1 gap-px">
     <span class="truncate text-row leading-[1.45] font-medium" use:fullText>{label}</span>

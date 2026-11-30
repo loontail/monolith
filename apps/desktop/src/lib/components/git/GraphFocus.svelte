@@ -65,7 +65,11 @@
     {#each names as name (name)}
       {@const hue = hueOf(name)}
       {@const Icon = iconOf(name)}
-      <span class="chip" style:--c={hue === null ? undefined : laneColor(hue)} data-git-focus-chip={name}>
+      <span
+        class="chip"
+        style:--chip-line={hue === null ? undefined : laneColor(hue)}
+        data-git-focus-chip={name}
+      >
         <Icon size={12} class="shrink-0" />
         <span class="min-w-0 truncate text-fg">{visibleText(label(name))}</span>
         <IconButton
@@ -107,6 +111,8 @@
 <style>
   /* A branch's chip: its line's colour, faint, under the text's; neutral before its tip was read. */
   .chip {
+    /* Its line's colour, set by its tip once read; unset (so each use's fallback) before. */
+    --chip-line: initial;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -114,10 +120,10 @@
     max-width: 180px;
     height: 24px;
     padding: 0 2px 0 6px;
-    border: 1px solid color-mix(in srgb, var(--c, var(--line-strong)) 55%, var(--line-strong));
+    border: 1px solid color-mix(in srgb, var(--chip-line, var(--line-strong)) 55%, var(--line-strong));
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--c, transparent) 14%, transparent);
-    color: var(--c, var(--fg-muted));
+    background: color-mix(in srgb, var(--chip-line, transparent) 14%, transparent);
+    color: var(--chip-line, var(--fg-muted));
   }
   @media (forced-colors: active) {
     .chip {
