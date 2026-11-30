@@ -109,6 +109,13 @@ const choose = async (page, name) => {
   await page.getByRole('menuitem', { name, exact: true }).click();
   await pause(page, 400);
 };
+/** Add a remote from the Remote group's menu, once its lists are there. */
+const addRemote = async (page) => {
+  await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
+  await choose(page, 'Add a remote');
+  await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
+  await pause(page, 300);
+};
 
 const TABS = 'ref,open:working,tabs:git=atlas';
 const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
@@ -888,7 +895,49 @@ export const scenes = {
   }),
   'git-dialog-add-remote': tab('git-local', async (page) => {
     await page.locator('[data-ref-row="addRemote"]').click();
+    await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
     await pause(page, 400);
+  }),
+  // Add a remote from the Remote group's menu: the parent of the fork origin is is suggested, and
+  // stands chosen as upstream; sreed/atlas is origin already.
+  'git-dialog-add-remote-pick': tab('', async (page) => {
+    await addRemote(page);
+    await page.locator('input[data-remote-search]').fill('atlas');
+    await pause(page, 300);
+    const name = await page.locator('input[data-remote-name]').inputValue();
+    same('the name of the fork’s parent', name, 'upstream');
+  }),
+  // New repository on GitHub sreed for loontail-labs, which the host refuses.
+  'git-dialog-add-remote-create': tab('git-error:cannotCreate', async (page) => {
+    await addRemote(page);
+    await page.locator('[data-remote-source="h-personal-github"]').click();
+    await page.locator('[data-remote-owner="loontail-labs"]').click();
+    await page.locator('[data-remote-new]').click();
+    await page.locator('[data-remote-form]').waitFor();
+    await page.locator('[data-remote-submit]').click();
+    await page.locator('[data-remote-form] [role="alert"]').waitFor({ timeout: 5000 });
+    await pause(page, 300);
+  }),
+  'git-dialog-add-remote-expired': tab('', async (page) => {
+    await addRemote(page);
+    await page.locator('[data-remote-source="h-loontail-gitlab"]').click();
+    await page.locator('[data-remote-state="signedOut"]').waitFor();
+    await pause(page, 300);
+  }),
+  'git-dialog-add-remote-address': tab('', async (page) => {
+    await addRemote(page);
+    await page.locator('[data-remote-source="address"]').click();
+    await page.locator('[data-remote-address-pane] [data-git-address]').fill('git@git.example.org:infra/atlas.git');
+    await page.locator('[data-remote-check]').click();
+    await page.locator('[data-remote-access="failed"]').waitFor({ timeout: 5000 });
+    await pause(page, 300);
+  }),
+  'git-dialog-add-remote-failed': tab('git-remotes:failed', async (page) => {
+    await addRemote(page);
+    const skipped = page.locator('[data-remote-skipped="h-personal-gitlab"]');
+    await skipped.waitFor({ timeout: 5000 });
+    await skipped.scrollIntoViewIfNeeded();
+    await pause(page, 300);
   }),
   'git-dialog-publish': tab('git-local', async (page) => {
     await tool(page, 'publish').click();

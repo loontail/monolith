@@ -131,6 +131,10 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-publish': (state) => {
     gitMockValues.publish = state;
   },
+  /** `git-remotes:none|failed|cut|slow`: what Add a remote finds (dev/mocks/remotes.ts). */
+  'git-remotes': (state) => {
+    gitMockValues.remotes = state;
+  },
   /** `link:<address>`: the link dialog, as a click on a link in a chat opens it once the window is there. */
   link: (url) => void setTimeout(() => links.request(url), 600),
   /** `settings:<section>`, `settings:<section>=<row>`. */
