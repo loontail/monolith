@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The paths in the Find window: files, folders or masks (`*.svelte`, `crates/**/tests/`), any of
-  // them; each with a mark that takes it out, and a field that adds one on Enter.
+  // The menu of Find's Path chip: a field that adds a file, a folder or a mask (`*.svelte`,
+  // `crates/**/tests/`) on Enter, and the paths given, any of them, each with a × that takes it out.
   import { fullText, IconButton, Input } from '$lib/components/ui';
   import { File, Folder, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -31,10 +31,22 @@
   }
 </script>
 
-<div class="grid gap-1" data-find-paths>
+<div class="grid gap-1 p-0.5" data-find-paths>
+  <Input
+    bind:value={typed}
+    size="sm"
+    placeholder={t('git.find.addPath')}
+    aria-label={t('git.find.addPath')}
+    spellcheck={false}
+    {onkeydown}
+    data-find-add-path
+  />
+  {#if paths.length === 0}
+    <p class="px-1.5 py-1 text-label text-faint">{t('git.find.pathHint')}</p>
+  {/if}
   {#each paths as path (path)}
     {@const Icon = path.endsWith('/') ? Folder : File}
-    <div class="flex h-7 items-center gap-2 pl-0.5" data-find-path={path}>
+    <div class="flex h-8 items-center gap-2 pr-0.5 pl-1.5" data-find-path={path}>
       <Icon size={14} class="shrink-0 text-muted" />
       <span class="min-w-0 flex-1 truncate mono" use:fullText>{visibleText(path)}</span>
       <IconButton
@@ -45,14 +57,4 @@
       />
     </div>
   {/each}
-  <Input
-    bind:value={typed}
-    size="xs"
-    placeholder={t('git.find.addPath')}
-    aria-label={t('git.find.addPath')}
-    spellcheck={false}
-    {onkeydown}
-    onblur={add}
-    data-find-add-path
-  />
 </div>

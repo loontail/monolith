@@ -3,8 +3,8 @@
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
-  // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint, and a
-  // strip over the table says which and ends it. So do the commits Find does not keep, the found
+  // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint (Find's
+  // strip says which). So do the commits Find does not keep, the found
   // words of a message marked; F3 and the arrows of Find go from one kept commit to the next. Under
   // Find's Hide only the kept commits stand, each run of the rest one row that says how many.
   import { tick, untrack } from 'svelte';
@@ -28,12 +28,11 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dimmedOf, faintOf, tipsOf } from '$lib/git/solo';
+  import { dimmedOf, faintOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
   import GraphGap from './GraphGap.svelte';
-  import GraphFocus from './GraphFocus.svelte';
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
   import RefMenu from './RefMenu.svelte';
@@ -62,7 +61,7 @@
     cells: graph.cells,
     indexOf: (id: string) => graph.indexOf(id),
   });
-  /** What Solo or Hide makes faint: the strip over the table says which branches. */
+  /** What Solo or Hide makes faint: Find's Branch chip says which branches. */
   let focused = $derived(
     dimmedOf(repo.focus, rows, repo.refs?.tips ?? [], repo.refs?.locals ?? [], graph.head),
   );
@@ -194,12 +193,6 @@
   const marksAt = (subject: string) => marksOf(subject, find.conditions);
   /** The row of the uncommitted changes: its line is faint with it. */
   let workFaint = $derived(dimmed?.work ? new Set(first.pieces) : undefined);
-  /** The colour of a branch's line in Solo: that of its tip's row, where it was read. */
-  function hueOf(name: string): number | null {
-    const [oid] = tipsOf([name], repo.refs?.tips ?? [], repo.refs?.locals ?? []).get(name) ?? [];
-    const index = oid === undefined ? -1 : graph.indexOf(oid);
-    return index < 0 ? null : (graph.cells[index]?.hue ?? null);
-  }
   /** The previous or the next commit the branches in Solo reach, from the selected row. */
   function step(by: 1 | -1) {
     if (!focused) return;
@@ -495,9 +488,6 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
-  {#if focused}
-    <GraphFocus {repo} names={focused.names} {hueOf} onstep={step} />
-  {/if}
   <ColumnHeads
     {columns}
     heads={[

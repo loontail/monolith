@@ -1,9 +1,10 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
 // until they are cleared or the app starts again; the commits the conditions keep, read again when
 // they or the tips change; each author's commits and the whole history's as the bars of a
-// histogram; and the look into what
-// commits changed, which runs on Enter, says how far it got and stops on Stop; whether the window
-// is open, a chip, or closed. Only Dim or Hide is kept, for every checkout (`GitStorage`).
+// histogram; the look into what commits changed, which runs on Enter, says how far it got and stops
+// on Stop; whether its strip over the graph shows: once it was opened, and while anything filters,
+// so what filters is always in sight; it goes with all of that at once. Only Only matches is kept,
+// for every checkout (`GitStorage`).
 
 import { untrack } from 'svelte';
 import {
@@ -49,9 +50,6 @@ export interface ChangesSearch {
   readonly error: GitError | null;
 }
 
-/** The window: open, folded into its chip, or closed. */
-export type FindShown = 'open' | 'chip' | 'closed';
-
 export interface FindDeps {
   api: GitApi;
   storage: GitStorage;
@@ -64,7 +62,7 @@ const NO_BARS: Bars = { counts: [], days: 1 };
 export class FindState {
   #conditions = $state.raw<Conditions>(NO_CONDITIONS);
   #focus = $state.raw<Focus | null>(null);
-  #shown = $state<FindShown>('closed');
+  #open = $state(false);
   #hide = $state(false);
   /** The commits the conditions keep, newest first; null until read, or when nothing filters. */
   matched = $state.raw<ReadonlySet<string> | null>(null);
@@ -81,8 +79,8 @@ export class FindState {
   busy = $state(false);
   error = $state.raw<GitError | null>(null);
   search = $state.raw<ChangesSearch | null>(null);
-  /** Counts up when the text field is asked to take the focus (Ctrl+F). */
-  focusAsked = $state(0);
+  /** Its text field is to take the focus (Ctrl+F); the strip takes it and says so. */
+  wantsFocus = $state(false);
   /** The graph's way to the previous or the next commit that is kept; set while it shows. */
   stepper: ((by: 1 | -1) => void) | null = null;
 
@@ -93,6 +91,9 @@ export class FindState {
   #searchRead = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #tips: readonly string[] = [];
+  /** Every author a read counted, by key: the counts follow the text, the words typed do not. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when words are typed, never shown
+  readonly #everyone = new Map<string, AuthorCount>();
 
   constructor(repo: string, deps: Pick<FindDeps, 'storage'> & Partial<FindDeps>) {
     this.#repo = repo;
@@ -132,15 +133,12 @@ export class FindState {
     this.#focus = next;
   }
 
-  get shown(): FindShown {
-    return this.#shown;
+  /** Its strip over the graph shows: it was opened, or something filters. */
+  get shown(): boolean {
+    return this.#open || this.filtering;
   }
 
-  set shown(next: FindShown) {
-    this.#shown = next;
-  }
-
-  /** What is not kept is hidden, with a row for each run of it, instead of faint (kept). */
+  /** Only matches: what is not kept is hidden, a row for each run of it, instead of faint (kept). */
   get hide(): boolean {
     return this.#hide;
   }
@@ -155,6 +153,11 @@ export class FindState {
     return filters(this.#conditions) || this.search !== null;
   }
 
+  /** Something filters, the branches in Solo or hidden too, or a text waits to be looked for. */
+  get filtering(): boolean {
+    return this.active || this.#focus !== null || this.#conditions.text.trim() !== '';
+  }
+
   /** The commits that are lit; null: no filter of Find (Solo aside). */
   readonly lit: ReadonlySet<string> | null = $derived.by(() => {
     const { search } = this;
@@ -164,29 +167,52 @@ export class FindState {
     return this.matched ?? EMPTY;
   });
 
-  /** Opens the window; `text`: its field takes the focus. */
+  /** Each lit commit's place among them, from 1, newest first. */
+  readonly #places: ReadonlyMap<string, number> = $derived.by(() => {
+    const ids = this.search ? this.search.hits.map((h) => h.id) : this.order;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made again with what it is of
+    return new Map(ids.map((id, i) => [id, i + 1]));
+  });
+
+  /** Every author a read of this run counted, for the words typed (`author:kim`). */
+  get everyone(): readonly AuthorCount[] {
+    return [...this.#everyone.values()];
+  }
+
+  /** A commit's place among those lit, from 1; 0: it is not one of them. */
+  placeOf(id: string): number {
+    return this.#places.get(id) ?? 0;
+  }
+
+  /** Opens the strip; `text`: its field takes the focus. */
   open(text = true): void {
-    this.shown = 'open';
-    if (text) this.focusAsked++;
+    this.#open = true;
+    if (text) this.wantsFocus = true;
   }
 
-  /** Folds the window: into its chip while something filters, else away (Solo has its strip). */
-  fold(): void {
-    this.shown = this.active ? 'chip' : 'closed';
+  /** The toolbar's Find: opens the strip; open with nothing in it, closes it; else to its field. */
+  toggle(): void {
+    if (this.shown && !this.filtering) this.#open = false;
+    else this.open();
   }
 
-  /** Every condition and the branches' focus go; the window stays as it is. */
+  /** Every condition and the branches' focus go; the strip stays. */
   clear(): void {
     this.stopChanges();
     this.#dropSearch();
-    this.conditions = { ...NO_CONDITIONS, look: this.#conditions.look };
+    this.conditions = NO_CONDITIONS;
     this.focus = null;
-    if (this.#shown === 'chip') this.shown = 'closed';
+  }
+
+  /** Its × and Esc: everything it filters by goes with it. */
+  close(): void {
+    this.clear();
+    this.#open = false;
   }
 
   // ---- What the menus add ----
 
-  /** A menu's Filter by <author>: with the authors there are, and the window open. */
+  /** A menu's Filter by <author>: with the authors there are, and the strip open. */
   byAuthor(name: string, email: string): void {
     const key = authorKey(name, email);
     const { authors } = this.#conditions;
@@ -224,12 +250,12 @@ export class FindState {
 
   /**
    * The commits the conditions keep from `tips`, read again when they or the tips are others, a
-   * moment after the last change. Call it in an effect while the graph shows: it reads the
-   * conditions and whether the window is open.
+   * moment after the last change. Call it in an effect while the tab shows: it reads the
+   * conditions and whether the strip shows.
    */
   follow(tips: readonly string[]): void {
     const conditions = this.#conditions;
-    const open = this.#shown === 'open';
+    const open = this.shown;
     untrack(() => {
       this.#tips = tips;
       const wanted = filters(conditions);
@@ -283,6 +309,7 @@ export class FindState {
         this.total = r.data.total;
         this.more = r.data.more;
         this.authors = r.data.authors;
+        for (const author of r.data.authors) this.#everyone.set(author.key, author);
         this.bars = { counts: r.data.days, days: Math.max(1, r.data.barDays) };
         this.error = null;
       } else if (r.error.code !== 'cancelled') {

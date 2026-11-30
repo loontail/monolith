@@ -1,22 +1,22 @@
-// What the Find window of the Git tab filters a repository's graph by: the text and where it is
-// looked for, the time, the authors, the paths and the merges; how they become the core's filter;
-// the marks of the found words; the bars of the time histogram; and the words that can be typed for
-// them (`author:kim since:7d`).
-// Conditions of different kinds hold together, several values of one kind any of them. The
-// branches are Solo (`solo.ts`), beside. Days are the user's local ones. Pure.
+// What Find in the Git tab filters a repository's graph by: the text (in the messages, the hashes
+// and the authors, or in what the commits changed), the time, the authors, the paths and the
+// merges; how they become the core's filter; the marks of the found words; the bars of the time
+// histogram; and the words that can be typed for them (`author:kim since:7d`). Conditions of
+// different kinds hold together, several values of one kind any of them. The branches are Solo
+// (`solo.ts`), beside. Days are the user's local ones. Pure.
 
 import type { GraphFilter } from './api';
 
-/** Where the text is looked for, besides the changes. */
-export type Look = 'messages' | 'hashes' | 'authors';
-export const LOOKS: readonly Look[] = ['messages', 'hashes', 'authors'];
-
-/** A time: any, today, the last days, a range of days (`to` included), one day. */
+/**
+ * A time: any, today, the last days, a range of days (`to` included), one day, or after a tag was
+ * made (`at`, ms).
+ */
 export type When =
   | { readonly kind: 'any' }
   | { readonly kind: 'today' }
   | { readonly kind: 'days'; readonly days: number }
-  | { readonly kind: 'range'; readonly from: number | null; readonly to: number | null };
+  | { readonly kind: 'range'; readonly from: number | null; readonly to: number | null }
+  | { readonly kind: 'tag'; readonly name: string; readonly at: number };
 
 export type Merges = 'all' | 'only' | 'without';
 
@@ -27,9 +27,9 @@ export interface FindAuthor {
 }
 
 export interface Conditions {
+  /** Looked for in the messages, the hashes and the authors. */
   readonly text: string;
-  readonly look: readonly Look[];
-  /** The text is looked for in what the commits changed: slow, on Enter. */
+  /** The text is looked for in what the commits changed instead: slow, on Enter. */
   readonly changes: boolean;
   /** Letter case counts. */
   readonly cased: boolean;
@@ -42,7 +42,6 @@ export interface Conditions {
 
 export const NO_CONDITIONS: Conditions = {
   text: '',
-  look: LOOKS,
   changes: false,
   cased: false,
   regex: false,
@@ -84,11 +83,14 @@ export function rangeOf(when: When, now: number): { since: number | null; until:
         since: when.from === null ? null : dayOf(when.from),
         until: when.to === null ? null : daysAfter(when.to, 1),
       };
+    case 'tag':
+      // After the second it was made in: not the commit it names.
+      return { since: Math.floor(when.at / 1000) * 1000 + 1000, until: null };
   }
 }
 
 /** The text filters the graph now: the changes are looked into on Enter only. */
-const textCounts = (c: Conditions) => c.text.trim() !== '' && !c.changes && c.look.length > 0;
+const textCounts = (c: Conditions) => c.text.trim() !== '' && !c.changes;
 
 /** The kinds of condition that are given: the badge of the toolbar's Find counts them. */
 export function kindsOf(c: Conditions): number {
@@ -109,11 +111,7 @@ export function filterOf(c: Conditions, now: number): GraphFilter {
   const { since, until } = rangeOf(c.when, now);
   return {
     text: textCounts(c) ? c.text.trim() : '',
-    lookIn: {
-      messages: c.look.includes('messages'),
-      hashes: c.look.includes('hashes'),
-      authors: c.look.includes('authors'),
-    },
+    lookIn: { messages: true, hashes: true, authors: true },
     case: c.cased,
     regex: c.regex,
     authors: c.authors.map((a) => a.key),
@@ -127,7 +125,7 @@ export function filterOf(c: Conditions, now: number): GraphFilter {
 /** The places of the text in a subject, to mark: plain, or a pattern's matches; [] when none. */
 export function marksOf(subject: string, c: Conditions): readonly (readonly [number, number])[] {
   const text = c.text.trim();
-  if (text === '' || c.changes || !c.look.includes('messages')) return [];
+  if (text === '' || c.changes) return [];
   let re: RegExp;
   try {
     re = c.regex

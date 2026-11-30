@@ -132,11 +132,8 @@
 
   function toggleFind() {
     if (!repo) return;
-    if (repo.find.shown === 'open') repo.find.fold();
-    else {
-      repo.centre = null;
-      repo.find.open();
-    }
+    repo.centre = null;
+    repo.find.toggle();
   }
 
   function cancelOf(run: RunningOp | null): (() => void) | undefined {
@@ -283,7 +280,7 @@
             })
           : t('git.find.toolTip')}
         keys={['Ctrl', 'F']}
-        on={repo.find.shown === 'open'}
+        on={repo.find.shown}
         badge={filtered}
         onclick={toggleFind}
       />

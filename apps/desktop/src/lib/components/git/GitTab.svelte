@@ -2,18 +2,20 @@
   // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
-  // Find floats over them (Ctrl+F; Ctrl+Shift+F in the changes; F3 to the next commit it keeps).
+  // Find stands on top of the graph (Ctrl+F; Ctrl+Shift+F in the changes; F3 to the next commit it
+  // keeps), and filters it whether it shows or a file stands in its place.
   import { tick, untrack } from 'svelte';
   import { ResizeHandle } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { gitColumns } from '$lib/git/columns';
+  import { scopeOf } from '$lib/git/solo';
   import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
   import CommitColumn from './CommitColumn.svelte';
-  import FindFloat from './find/FindFloat.svelte';
+  import FindStrip from './find/FindStrip.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
   import GraphView from './GraphView.svelte';
@@ -47,6 +49,12 @@
   let several = $derived(git.repositories(projectId).length > 1);
   $effect(() => {
     if (visible && repo) return repo.look('tab');
+  });
+  // While the tab shows, Find reads the commits it keeps from where the branches' focus says.
+  $effect(() => {
+    const refs = repo?.refs;
+    if (visible && repo && refs)
+      repo.find.follow(scopeOf(repo.focus, refs.tips, refs.locals, repo.graph.head));
   });
 
   let root = $state<HTMLElement>();
@@ -164,6 +172,7 @@
         {#if repo.centre}
           <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
         {:else}
+          {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
           <GraphView {projectId} {repo} {visible} />
         {/if}
         <OpStatus {projectId} {repo} look="card" />
@@ -185,7 +194,6 @@
         />
       </div>
       <CommitColumn {projectId} {repo} />
-      <FindFloat {projectId} {repo} {visible} />
     </div>
     {#if request}
       {@const asked = request}
