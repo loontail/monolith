@@ -1139,6 +1139,11 @@ export interface CardListProps extends Plain {
   mark?: MarkState;
   /** The rows are read again: they stay, and the label row has a spinner. */
   busy?: boolean;
+  /**
+   * It fills the height it is given, down to its head and this much of its rows, px (all of them
+   * where they take less): its rows scroll in the card's child marked `data-fill`.
+   */
+  fill?: number;
   density?: 'panel' | 'page' | 'settings';
   children: Snippet;
 }

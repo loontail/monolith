@@ -673,6 +673,8 @@ pub struct CommitView {
     /// Against the first parent.
     pub files: Vec<ChangeEntry>,
     pub files_truncated: bool,
+    /// Of a merge: the commits it brought in (its other parents reach them, its first does not).
+    pub brought_in: Option<u32>,
     /// HEAD contains it.
     pub in_head: bool,
     /// A remote branch contains it.

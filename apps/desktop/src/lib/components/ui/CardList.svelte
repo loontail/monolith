@@ -7,6 +7,7 @@
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
+      card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
     },
     variants: {
       density: {
@@ -16,6 +17,14 @@
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
+      // What stands beside the label gives way to it: the label stays whole.
+      beside: { true: { name: 'shrink-0' } },
+      fills: {
+        true: {
+          root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
+          card: 'flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0',
+        },
+      },
     },
   });
 </script>
@@ -24,6 +33,10 @@
   // A label and a bordered list under it: what panels, pages and settings
   // are made of. The rows are split by a line; what belongs to the row above it is not. A card that
   // holds a bare text area is that field: its border is a field's edge and shows the focus.
+  //
+  // One that fills is as high as it is given: its card shrinks to that and its rows scroll in their
+  // scroller (the card's child `data-fill`). It does not shrink past its head and `fill` px of its
+  // rows, or all of them where they take less: there the panel it stands in scrolls instead.
   import { cn } from '$lib/utils';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
@@ -44,6 +57,7 @@
     onfold,
     mark,
     busy = false,
+    fill,
     density = 'panel',
     class: className,
     children,
@@ -53,7 +67,13 @@
   const id = $props.id();
 
   let s = $derived(
-    look({ density, tone: labelTone ?? (density === 'settings' ? 'plain' : 'strong'), folds: fold }),
+    look({
+      density,
+      tone: labelTone ?? (density === 'settings' ? 'plain' : 'strong'),
+      folds: fold,
+      beside: Boolean(beside),
+      fills: fill !== undefined,
+    }),
   );
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
 
@@ -61,9 +81,53 @@
     if (onfold) onfold(!open);
     else open = !open;
   }
+
+  let root = $state<HTMLElement>();
+  /** Of one that fills: the height it does not shrink past, px. */
+  let least = $state<number | null>(null);
+  $effect(() => {
+    const box = root;
+    const rows = fill;
+    if (!box || rows === undefined) return;
+    let scroller: HTMLElement | null = null;
+    const sizes = new ResizeObserver(() => look());
+    function look() {
+      const found = box?.querySelector<HTMLElement>(':scope > [data-card] > [data-fill]') ?? null;
+      if (found !== scroller) {
+        sizes.disconnect();
+        scroller = found;
+        // Its rows change their height (more of them, a folder folded): so does the least.
+        for (const kid of found?.children ?? []) sizes.observe(kid);
+      }
+      least = box && scroller ? leastOf(box, scroller, rows ?? 0) : null;
+    }
+    const kids = new MutationObserver(look);
+    kids.observe(box, { childList: true, subtree: true });
+    look();
+    return () => {
+      sizes.disconnect();
+      kids.disconnect();
+    };
+  });
+
+  /** What stands over the scroller, `rows` px of what it holds (all where that is less), what is under it. */
+  function leastOf(box: HTMLElement, scroller: HTMLElement, rows: number): number {
+    const card = scroller.parentElement;
+    let under = card?.clientTop ?? 0;
+    for (let at = scroller.nextElementSibling; at instanceof HTMLElement; at = at.nextElementSibling)
+      under += at.offsetHeight;
+    const over = scroller.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    return Math.ceil(over + Math.min(scroller.scrollHeight, rows) + under);
+  }
 </script>
 
-<section class={cn(s.root(), className)} aria-labelledby={label ? id : undefined} {...rest}>
+<section
+  bind:this={root}
+  class={cn(s.root(), className)}
+  style:min-height={least === null ? undefined : `${least}px`}
+  aria-labelledby={label ? id : undefined}
+  {...rest}
+>
   {#if label}
     <div class={s.head()}>
       {#if fold}
@@ -81,7 +145,9 @@
         <span {id} class={s.name()} use:fullText>{label}</span>
         {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
       {/if}
-      {#if beside}<span class="flex shrink-0 items-center gap-1 text-label text-muted">
+      {#if beside}<span
+          class="flex min-w-0 items-center gap-1 overflow-hidden text-label whitespace-nowrap text-muted"
+        >
           {@render beside()}
         </span>{/if}
       {#if busy}<Spinner />{/if}
@@ -94,11 +160,7 @@
   {/if}
   {@render note?.()}
   {#if !fold || open}
-    <div
-      id="{id}-card"
-      data-card
-      class="overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
-    >
+    <div id="{id}-card" data-card class={s.card()}>
       {@render children()}
     </div>
   {/if}

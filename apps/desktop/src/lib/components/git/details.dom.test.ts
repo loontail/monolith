@@ -1,7 +1,8 @@
 // The commit pane in a DOM: the names at a commit under its message, one line of co-authors (and
-// their trailers not twice), its files as a list with their folders or as their tree, the choice
-// kept for every commit, the tree's keys; several commits with what they are on, by whom, their
-// files together and what their menu offers.
+// their trailers not twice), the author's picture from the host, a merge with what it took in and
+// where, its files as a list with their folders or as their tree, the choice kept for every commit,
+// the tree's keys; several commits with what they are on, by whom, their files together and what
+// their menu offers.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,7 @@ afterEach(async () => {
 let stop: () => void = () => {};
 
 async function details(subject: string) {
+  await vi.waitFor(() => expect(commit(subject)).not.toBe(''));
   const id = commit(subject);
   show(CommitDetails, { projectId: ATLAS, repo, id });
   await repo.needCommit(id);
@@ -76,12 +78,24 @@ describe('a commit', () => {
       'task/portability',
       'main',
     ]);
+    expect(words('[data-git-details] h2')).toBe('Merge task/portability');
     const text = $('[data-git-details]').textContent ?? '';
-    expect(text).toContain('Into');
-    expect(text).toContain('From');
     expect(text).not.toContain('Parent');
     expect(all('[data-git-parent]')).toHaveLength(2);
-    expect(words('[data-git-files-against]')).toBe('against main');
+    expect(words('[data-git-side="into"]')).toMatch(/^Into main [0-9a-f]{7}$/u);
+    expect(words('[data-git-side="from"]')).toMatch(/^From task\/portability [0-9a-f]{7}$/u);
+    expect(all('[data-git-no-branch]')).toHaveLength(0);
+    expect(words('[data-git-brought-in]')).toBe('Brought in 1 commit');
+    expect(words('[data-git-files-against]')).toBe('Against main before the merge');
+  });
+
+  it('holds its author’s picture from the connected host, as the graph does', async () => {
+    await details('Clamp terminal resize to the runtime limits');
+    await vi.waitFor(() =>
+      expect($('[data-git-author] img[data-photo]').getAttribute('src')).toMatch(/^data:image\/svg/u),
+    );
+    // Kim, its co-author, has no picture there: the one their address makes.
+    expect(all('[data-git-co-authors] img[data-photo]')).toHaveLength(0);
   });
 
   it('counts its files and their lines at the head of the card', async () => {

@@ -745,6 +745,7 @@ pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandErr
         committed_at: secs(c.committed_at),
         files: c.files.into_iter().map(commit_file).collect(),
         files_truncated: c.files_truncated,
+        brought_in: c.brought_in,
         in_head: c.in_head,
         pushed,
         refs: c.refs,

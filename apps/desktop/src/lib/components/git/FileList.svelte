@@ -1,8 +1,8 @@
 <script lang="ts">
   // A card of changed files: the groups of a pane, the files of a
-  // commit or a stash. A long one draws the rows that are seen; one with something under it is so high
-  // at most and scrolls on its own (`capped`). The arrows go from row to row, also into the next list
-  // of the pane. A grid (a list box's option cannot hold buttons): each row
+  // commit or a stash. A long one draws the rows that are seen; one that fills is as high as the panel
+  // lets it be, down to so many rows, and scrolls on its own (`fill`). The arrows go from row to row,
+  // also into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
   import { CardList, FileRow, Tip, type FileRowProps } from '$lib/components/ui';
@@ -25,14 +25,19 @@
     head?: Snippet;
     /** Beside the label: its figures. */
     beside?: Snippet;
+    /** Under the label: a line about all of them. */
+    note?: Snippet;
     /** The last row: what is not listed. */
     more?: string;
     /** It is the first list of its pane: Tab stops at its first row. */
     first?: boolean;
     /** Ctrl and Shift select several, which the row button, Space and the menu act on. */
     multiple?: boolean;
-    /** Something stands under it that a long list would push away: it scrolls on its own. */
-    capped?: boolean;
+    /**
+     * It is as high as the panel it stands in lets it be, down to this many rows (all where they are
+     * fewer), and scrolls on its own (`CardList`).
+     */
+    fill?: number;
   }
 
   let {
@@ -45,10 +50,11 @@
     ondblclick,
     head,
     beside,
+    note,
     more,
     first = false,
     multiple = false,
-    capped = false,
+    fill,
   }: Props = $props();
 
   const HEIGHT = 38;
@@ -98,10 +104,16 @@
   }
 </script>
 
-<CardList {label} {beside} action={head} data-git-files={label}>
-  {#if capped}
-    <!-- Eight rows and a half: the cut one says there are more. -->
-    <div class="max-h-[331px] overflow-y-auto" data-git-scroll data-git-capped>{@render rows()}</div>
+<CardList
+  {label}
+  {beside}
+  {note}
+  action={head}
+  fill={fill === undefined ? undefined : fill * HEIGHT}
+  data-git-files={label}
+>
+  {#if fill !== undefined}
+    <div class="min-h-0 overflow-y-auto" data-git-scroll data-git-capped data-fill>{@render rows()}</div>
   {:else}
     {@render rows()}
   {/if}

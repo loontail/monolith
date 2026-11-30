@@ -2,7 +2,10 @@
   // The files of a commit or a stash, as a list with their folders or as a tree of them (the head's
   // toggle, kept for every commit): a click shows the diff in place of the graph, a click on the
   // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
-  // Its menu filters the graph by the file or its folder (Find).
+  // Its menu filters the graph by the file or its folder (Find). The card reaches down to the foot of
+  // the panel and scrolls on its own; where what stands over it leaves less room than seven rows,
+  // the panel scrolls instead.
+  import type { Snippet } from 'svelte';
   import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
   import { List, ListTree, Pencil } from '$lib/components/ui/icons';
   import { setFilesTree } from '$lib/git';
@@ -27,11 +30,11 @@
     source: (entry: ChangeEntry) => DiffSource;
     /** The commit a version can be restored from; null: several, none of whose versions is the one. */
     commit: string | null;
-    /** What the files are against, where it is not plain: a merge's first parent's branch. */
-    against?: string | null;
+    /** Under the label: what the files are against, where it is not plain (a merge's first parent). */
+    note?: Snippet;
   }
 
-  let { projectId, repo, files, truncated, source, commit, against = null }: Props = $props();
+  let { projectId, repo, files, truncated, source, commit, note }: Props = $props();
   const t = i18n.t;
 
   let added = $derived(files.reduce((n, e) => n + (e.added ?? 0), 0));
@@ -146,11 +149,6 @@
     {#if added}<span class="text-change-add tabular-nums">+{added}</span>{/if}
     {#if removed}<span class="text-change-del tabular-nums">−{removed}</span>{/if}
   {/if}
-  {#if against !== null}
-    <span class="min-w-0 truncate text-faint" data-git-files-against>
-      {t('git.files.against', { name: visibleText(against) })}
-    </span>
-  {/if}
 {/snippet}
 
 {#snippet shape()}
@@ -168,14 +166,15 @@
 {/snippet}
 
 {#if files.length === 0}
-  <CardList label={t('git.details.files')}>
+  <CardList label={t('git.details.files')} {note}>
     <EmptyState scale="row" text={t('git.details.noFiles')} />
   </CardList>
 {:else}
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
-        <div {...props} bind:this={list} {oncontextmenucapture} {onkeydown} {onfocusin}>
+        <!-- No box of its own: the card is the panel's, to fill it. -->
+        <div {...props} bind:this={list} class="contents" {oncontextmenucapture} {onkeydown} {onfocusin}>
           {#if gitUi.filesTree}
             <ChangeTree
               label={t('git.details.files')}
@@ -184,6 +183,7 @@
               onopen={toggle}
               ondblclick={edit}
               beside={figures}
+              {note}
               head={shape}
               more={truncated ? t('git.files.more') : undefined}
             />
@@ -196,10 +196,11 @@
               edit={editor}
               ondblclick={edit}
               beside={figures}
+              {note}
               head={shape}
               more={truncated ? t('git.files.more') : undefined}
               first
-              capped
+              fill={7}
             />
           {/if}
         </div>

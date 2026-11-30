@@ -1,8 +1,9 @@
 <script lang="ts">
   // The uncommitted changes of a checkout: conflicts, changes and what
   // is staged as cards, and the commit at the foot. The Changes panel and the Git tab's column are the
-  // same pane. A card with another one under it scrolls on its own: a long list of changes never
-  // pushes what is staged away.
+  // same pane. The cards share the room over the commit block, each down to its head and two rows,
+  // and scroll on their own: a long list of changes never pushes what is staged away, and no card goes
+  // under the commit block. Where even that leaves too little room, the block scrolls with them.
   import { tick } from 'svelte';
   import {
     Button,
@@ -38,21 +39,25 @@
 
   let lists = $state<HTMLElement>();
   let body = $state<HTMLElement | null>(null);
-  /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
-  const ROOM = 132;
+  /** The rows of a card that stay in sight over the commit block, or all of them where fewer. */
+  const LEAST = 2;
   let short = $state(false);
+  let groups = $derived(repo.groups);
   $effect(() => {
     const pane = body;
     const foot = pane?.querySelector<HTMLElement>(':scope > [data-foot]');
+    // The cards there are.
+    void [groups, lists];
     if (!pane || !foot) return;
-    const look = () => (short = pane.clientHeight < foot.offsetHeight + ROOM);
+    // Sticky or not, the block takes the same room: the cards could not shrink enough.
+    const look = () => (short = pane.scrollHeight > pane.clientHeight + 1);
     const sizes = new ResizeObserver(look);
     sizes.observe(pane);
     sizes.observe(foot);
+    for (const card of lists?.children ?? []) sizes.observe(card);
     look();
     return () => sizes.disconnect();
   });
-  let groups = $derived(repo.groups);
   let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
   let empty = $derived(order.length === 0);
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
@@ -316,10 +321,11 @@
     <ContextMenu.Root>
       <ContextMenu.Trigger>
         {#snippet child({ props })}
+          <!-- No box of its own: the cards are the pane's, to share its room. -->
           <div
             {...props}
             bind:this={lists}
-            class="grid grid-cols-[minmax(0,1fr)] gap-[18px]"
+            class="contents"
             {oncontextmenucapture}
             {onkeydown}
             {onfocusin}
@@ -336,7 +342,7 @@
                 ondblclick={edit}
                 multiple
                 first
-                capped={groups.changes.length + groups.staged.length > 0}
+                fill={LEAST}
               />
             {/if}
             {#if groups.changes.length > 0}
@@ -351,7 +357,7 @@
                 multiple
                 {more}
                 first={groups.conflicts.length === 0}
-                capped={groups.staged.length > 0}
+                fill={LEAST}
               >
                 {#snippet head()}
                   <Button
@@ -377,6 +383,7 @@
                 multiple
                 more={groups.changes.length === 0 ? more : undefined}
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
+                fill={LEAST}
               >
                 {#snippet head()}
                   <Button

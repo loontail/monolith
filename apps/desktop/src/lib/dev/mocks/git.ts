@@ -313,6 +313,33 @@ const worktreeRef = (
   ...over,
 });
 
+/**
+ * The merge of the usage ring as an agent's is written: its subject names the worktree's branch, gone
+ * since, and says what it brought; its files are many.
+ */
+function agentMerge(repo: Repo): void {
+  const merge = repo.content.commits.find((c) => c.subject === 'Merge task/usage-ring');
+  if (!merge) return;
+  merge.subject =
+    "Merge branch 'worktree-agent-5f3c9e21b7d04a86': Usage ring popover, tokens by model, a reset timer in the side bar and the Context panel’s Usage page";
+  merge.files = [
+    change('apps/desktop/src/lib/usage/ring.svelte', 'M', 84, 12),
+    change('crates/runtime/src/session.rs', 'M', 11, 6),
+    change('crates/runtime/src/lifecycle.rs', 'M', 8, 20),
+    change('crates/runtime/src/usage/meter.rs', 'A', 140, 0),
+    change('crates/runtime/src/usage/tokens.rs', 'D', 0, 81),
+    change('apps/desktop/src/lib/usage/models.ts', 'M', 9, 52),
+    change('apps/desktop/src/lib/shell/SideBar.svelte', 'M', 16, 15),
+    change('crates/runtime/src/usage/reset.rs', 'M', 1, 2),
+    change('apps/desktop/src/lib/context/UsagePage.svelte', 'M', 11, 53),
+    change('crates/runtime/Cargo.toml', 'M', 1, 1),
+    change('docs/usage.md', 'A', 64, 0),
+    change('apps/desktop/src/lib/usage/store.ts', 'M', 22, 9),
+    change('crates/runtime/src/events.rs', 'M', 30, 4),
+    change('scripts/check.ps1', 'M', 3, 1),
+  ].map((f) => ({ ...f, group: 'staged' as const }));
+}
+
 /** A repository of a team that never deletes a branch: long lists in every tile of the refs. */
 function manyRefs(repo: Repo): void {
   const c = repo.content;
@@ -785,6 +812,7 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-behind')) main.content.behind = 2;
+    if (on('git-merge-agent')) agentMerge(main);
     if (on('git-stash-orphan')) orphanStash(main, this.#now);
     // Diffs that are not text, of each kind.
     if (on('git-diff-states'))
@@ -1970,6 +1998,8 @@ class MockGit {
         const found = c?.commits.find((x) => x.id === commit);
         if (!repo || !c || (!found && !stash)) return refused('gone', 'this commit is not here');
         const byId = new Map(c.commits.map((x) => [x.id, x]));
+        const [first = null, ...others] = found?.parents ?? [];
+        const before = this.#reach(c, [first]);
         const view: CommitView = {
           id: commit,
           parents: (found?.parents ?? []).map((p) => ({ id: p, subject: byId.get(p)?.subject ?? '' })),
@@ -1982,6 +2012,8 @@ class MockGit {
           committedAt: found?.at ?? 0,
           files: found?.files ?? stash?.files ?? [],
           filesTruncated: false,
+          broughtIn:
+            others.length === 0 ? null : [...this.#reach(c, others)].filter((x) => !before.has(x)).length,
           inHead: this.#reach(c, [c.head]).has(commit),
           pushed: this.#reach(
             c,
@@ -2224,6 +2256,8 @@ export const git: MockArea = {
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
+    'git-merge-agent':
+      'the merge of the usage ring is an agent’s: “Merge branch …: what it brought”, of a branch gone since',
     'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',
     'git-identity-none': 'Git has no name or e-mail for the repository',
     'git-identity-drift': 'something else changed the profile written into the repository',

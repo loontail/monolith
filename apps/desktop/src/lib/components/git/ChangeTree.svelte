@@ -2,7 +2,8 @@
   // A card of changed files as a tree of their folders, as an explorer shows them: the rows of the
   // list (the file's icon, its status letter, its counts) under folders that fold. The tree has the
   // keys of the Files tree (up, down, Home, End, Left, Right, Enter); a click on a file opens it, on
-  // a folder folds it. It scrolls on its own and draws the rows that are seen.
+  // a folder folds it. It is as high as the panel lets it be, at least as high as seven rows of the
+  // list, and scrolls on its own; it draws the rows that are seen.
   import type { Snippet } from 'svelte';
   import { CardList, TreeRow } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
@@ -17,16 +18,20 @@
     ondblclick?: (entry: ChangeEntry) => void;
     /** Beside the label: its figures. */
     beside?: Snippet;
+    /** Under the label: a line about all of them. */
+    note?: Snippet;
     /** The label row's control. */
     head?: Snippet;
     /** The last row: what is not listed. */
     more?: string;
   }
 
-  let { label, entries, selected, onopen, ondblclick, beside, head, more }: Props = $props();
+  let { label, entries, selected, onopen, ondblclick, beside, note, head, more }: Props = $props();
   const uid = $props.id();
 
   const ROW = 28;
+  /** It shows at least as much as seven rows of the list (`FileList`), px, or all of it where less. */
+  const LEAST = 7 * 38;
   /** More rows than these are drawn as they are seen. */
   const WHOLE = 200;
   const OVER = 8;
@@ -106,12 +111,12 @@
   }
 </script>
 
-<CardList {label} {beside} action={head} data-git-files={label}>
+<CardList {label} {beside} {note} action={head} fill={LEAST} data-git-files={label}>
   <!-- A tree has the keys of its rows; the one they are at is its active descendant. -->
   <div
     bind:this={box}
     bind:clientHeight={height}
-    class="max-h-[331px] overflow-y-auto py-1 pr-1.5 focus-inset"
+    class="min-h-0 overflow-y-auto py-1 pr-1.5 focus-inset"
     role="tree"
     aria-label={label}
     aria-activedescendant={lines.length > 0 ? id(at) : undefined}
@@ -124,6 +129,7 @@
     data-git-scroll
     data-git-capped
     data-git-tree
+    data-fill
   >
     <div
       style:padding-top={windowed ? `${from * ROW}px` : undefined}
