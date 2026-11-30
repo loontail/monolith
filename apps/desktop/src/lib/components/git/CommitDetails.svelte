@@ -134,7 +134,7 @@
           <Tip text={who}>
             {#snippet children({ props })}
               <span {...props} class="flex min-w-0 items-center gap-2">
-                <AuthorMark name={author.name} email={author.email} bare />
+                <AuthorMark name={author.name} email={author.email} repo={repo.id} commit={id} bare />
                 <span class="truncate">{visibleText(author.name)}</span>
               </span>
             {/snippet}
@@ -160,7 +160,7 @@
                 <span {...props} class="flex min-w-0 items-center gap-2">
                   <span class="flex shrink-0 -space-x-1">
                     {#each coAuthors.slice(0, FACES) as p, i (i)}
-                      <AuthorMark name={p.name} email={p.email} bare />
+                      <AuthorMark name={p.name} email={p.email} repo={repo.id} bare />
                     {/each}
                   </span>
                   <span class="truncate">

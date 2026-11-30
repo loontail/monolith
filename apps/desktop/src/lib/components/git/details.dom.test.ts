@@ -1,7 +1,7 @@
 // The commit pane in a DOM: the names at a commit under its message, one line of co-authors (and
-// their trailers not twice), its files as a list with their folders or as their tree, the choice
-// kept for every commit, the tree's keys; several commits with what they are on, by whom, their
-// files together and what their menu offers.
+// their trailers not twice), the author's picture from the host, its files as a list with their
+// folders or as their tree, the choice kept for every commit, the tree's keys; several commits with
+// what they are on, by whom, their files together and what their menu offers.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,15 @@ describe('a commit', () => {
     expect(text).not.toContain('Parent');
     expect(all('[data-git-parent]')).toHaveLength(2);
     expect(words('[data-git-files-against]')).toBe('against main');
+  });
+
+  it('holds its author’s picture from the connected host, as the graph does', async () => {
+    await details('Clamp terminal resize to the runtime limits');
+    await vi.waitFor(() =>
+      expect($('[data-git-author] img[data-photo]').getAttribute('src')).toMatch(/^data:image\/svg/u),
+    );
+    // Kim, its co-author, has no picture there: the one their address makes.
+    expect(all('[data-git-co-authors] img[data-photo]')).toHaveLength(0);
   });
 
   it('counts its files and their lines at the head of the card', async () => {
