@@ -229,6 +229,7 @@ export { default as TriangleAlert } from '@lucide/svelte/icons/triangle-alert';
 export { default as Undo2 } from '@lucide/svelte/icons/undo-2';
 export { default as Unlink } from '@lucide/svelte/icons/unlink';
 export { default as Upload } from '@lucide/svelte/icons/upload';
+export { default as User } from '@lucide/svelte/icons/user';
 export { default as UserCheck } from '@lucide/svelte/icons/user-check';
 export { default as UserPlus } from '@lucide/svelte/icons/user-plus';
 export { default as Users } from '@lucide/svelte/icons/users';
