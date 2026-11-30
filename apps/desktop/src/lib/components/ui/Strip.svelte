@@ -42,12 +42,12 @@
   {#if actions || onclose}
     <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
       {@render actions?.()}
-      <!-- Its tooltip opens over the header: under the strip may lie a page that covers it. -->
+      <!-- A cross that closes says so itself: no tooltip. -->
       {#if onclose}<IconButton
           label={t('ui.close')}
           aria-label={closeLabel ?? t('ui.close')}
           icon={X}
-          tip="top"
+          tip={false}
           onclick={onclose}
         />{/if}
     </div>

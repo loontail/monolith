@@ -123,6 +123,46 @@ describe('the pointer', () => {
     expect(shown()).toBe('Working');
   });
 
+  it('opens none that only repeats what its element shows whole, and one where it is cut', () => {
+    const name = element('span', tipProps({ text: 'main' }));
+    name.textContent = ' main ';
+    const more = element('span', tipProps({ text: 'Rename…' }));
+    more.textContent = 'Rename';
+    pointer('pointerover', name);
+    wait(1000);
+    expect(shown()).toBeNull();
+    pointer('pointerover', more);
+    wait(1000);
+    expect(shown()).toBeNull();
+    // Keys or a note say more than the words.
+    const keyed = element('button', tipProps({ text: 'Send', keys: ['Enter'] }));
+    keyed.textContent = 'Send';
+    pointer('pointerover', keyed);
+    wait(300);
+    expect(shown()).toBe('Send Enter');
+    pointer('pointerover', document.body);
+    wait(1000);
+    // Cut, it says the whole name.
+    const cut = element('span', {
+      ...tipProps({ text: 'feature/a-long-branch' }),
+      style: 'overflow: hidden',
+    });
+    cut.textContent = 'feature/a-long-branch';
+    Object.defineProperty(cut, 'scrollWidth', { value: 200 });
+    Object.defineProperty(cut, 'clientWidth', { value: 80 });
+    pointer('pointerover', cut);
+    wait(300);
+    expect(shown()).toBe('feature/a-long-branch');
+    // A name that is not the element's words is shown.
+    pointer('pointerover', document.body);
+    wait(1000);
+    const other = element('span', tipProps({ text: 'Branch main' }));
+    other.textContent = 'main';
+    pointer('pointerover', other);
+    wait(300);
+    expect(shown()).toBe('Branch main');
+  });
+
   it('is not disturbed by the focus of other elements', () => {
     // A menu's rows take the focus from the pointer.
     const row = element('div', { ...tipProps({ text: 'It is signed out' }), tabindex: '-1' });

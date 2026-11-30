@@ -1,6 +1,6 @@
 <script lang="ts">
   // The mark of one kind (an AI account's circle, a browser profile's or a project's square) in a
-  // look, at a size: what the icon editor draws in its preview, its steps and its colours.
+  // look, at a size: what the icon editor draws in its steps and its colours.
   import type { MarkLook } from '$lib/identity';
   import AccountAvatar from '../AccountAvatar.svelte';
   import BrowserProfileMark from '../BrowserProfileMark.svelte';

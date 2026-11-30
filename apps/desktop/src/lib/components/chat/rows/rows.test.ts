@@ -496,13 +496,12 @@ describe('lines and the foot', () => {
     expect(closed).toContain('aria-expanded="false"');
   });
 
-  it('the foot copies the last answer; without changed files there is no menu', () => {
+  it('the foot copies the last answer', () => {
     const answer = new TextItem('t:m2:0', null, 1);
     answer.text = 'Here it is';
-    const html = render(TurnFoot, { props: { files: [], answer: [answer] } }).body;
+    const html = render(TurnFoot, { props: { answer: [answer] } }).body;
     expect(html).toContain('data-copy-answer');
     expect(html).toContain('aria-label="Copy answer"');
-    expect(html).not.toContain('data-changed-files');
     // It stands there, not only under the pointer.
     expect(html).not.toMatch(/opacity-0|group-hover/u);
   });

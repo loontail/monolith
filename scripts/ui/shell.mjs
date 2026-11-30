@@ -176,6 +176,17 @@ const expectFocusInCard = async (page, what) => {
 /** The chat of the first tab. */
 const shownChat = (page) =>
   page.locator('[data-center-view="chat"]:not([inert]) section[aria-label]').getAttribute('aria-label');
+/** New folder… from the project switcher, named beacon: where it goes. */
+const newFolder = async (page) => {
+  await pause(page, 900);
+  await page.locator('[data-side-bar] [data-side-row="project"]').click();
+  await pause(page, 400);
+  await page.locator('[data-pick-add][data-value="new-folder"]').click();
+  await pause(page, 500);
+  await page.locator('[data-new-folder-name]').fill('beacon');
+  await pause(page, 200);
+  same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
+};
 
 export const scenes = {
   ...ref('work', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
@@ -252,17 +263,11 @@ export const scenes = {
     same('the icon editor over the card', await page.locator('[data-icon-editor="project"]').count(), 1);
     await shot('side-project-added-icon');
   }),
-  // New folder…: beside the project shown, a name; Create makes it, shows it and its card.
-  'side-new-folder': checked('side-new-folder', 'ref,open:done', async (page, { shot }) => {
-    await pause(page, 900);
-    await page.locator('[data-side-bar] [data-side-row="project"]').click();
-    await pause(page, 400);
-    await page.locator('[data-pick-add][data-value="new-folder"]').click();
-    await pause(page, 500);
-    await page.locator('[data-new-folder-name]').fill('beacon');
-    await pause(page, 200);
-    same('where it goes', await page.locator('[data-new-folder-path]').innerText(), 'Makes C:\\src\\beacon');
-    await shot('side-new-folder-form');
+  // New folder…: beside the project shown, a name (side-new-folder); Create makes it, shows it and
+  // its card (side-new-folder-made).
+  'side-new-folder': checked('side-new-folder', 'ref,open:done', (page) => newFolder(page)),
+  'side-new-folder-made': checked('side-new-folder-made', 'ref,open:done', async (page) => {
+    await newFolder(page);
     await page.locator('[data-new-folder-name]').press('Enter');
     await pause(page, 700);
     same('its card', await page.locator('[data-added-name]').inputValue(), 'beacon');

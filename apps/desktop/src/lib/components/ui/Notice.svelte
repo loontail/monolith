@@ -42,7 +42,7 @@
         <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
       {/if}
       {@render actions?.()}
-      {#if onclose}<IconButton label={t('ui.close')} icon={X} size="sm" onclick={onclose} />{/if}
+      {#if onclose}<IconButton label={t('ui.close')} icon={X} size="sm" tip={false} onclick={onclose} />{/if}
     </div>
   {/if}
 </div>

@@ -19,7 +19,7 @@
     outputText,
     webLinks,
   } from '$lib/chat/tools';
-  import { editPath } from '$lib/chat/turnFiles';
+  import { editPath } from '$lib/chat/edits';
   import { modeText, scopeName } from '$lib/cards/decision';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';

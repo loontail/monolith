@@ -66,11 +66,12 @@
       {/if}
     </div>
     {#if onclose}
+      <!-- A cross that closes says so itself; one that does something else (Cancel) says what. -->
       <IconButton
         label={closeLabel ?? t('ui.close')}
         icon={X}
         size="sm"
-        tip="top"
+        tip={closeLabel ? 'top' : false}
         class="-my-[5px] -mr-0.5"
         disabled={closeOff}
         onclick={onclose}

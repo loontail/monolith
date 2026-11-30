@@ -348,6 +348,7 @@
             label={t('browser.profiles.more', { name: profile.label })}
             icon={Ellipsis}
             iconSize={16}
+            tip={false}
             busy={going}
             data-profile-menu={profile.id}
           />

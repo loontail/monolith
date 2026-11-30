@@ -99,10 +99,11 @@
               <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
               <!-- The last stop of the Tab key, above the page. -->
               <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
+                <!-- A cross that closes says so itself: no tooltip. -->
                 <IconButton
                   label={closeLabel ?? t('ui.close')}
                   icon={X}
-                  tip="left"
+                  tip={false}
                   onclick={() => onclose('button')}
                 />
               </div>

@@ -370,7 +370,7 @@
       {:else if r.kind === 'withdrawn'}
         <WithdrawnLine item={r.item} open={r.open} onToggle={() => toggle(r, [r.item.key])} />
       {:else if r.kind === 'foot'}
-        <TurnFoot files={r.files} answer={r.answer} />
+        <TurnFoot answer={r.answer} />
       {:else if r.kind === 'record'}
         <RecordRow record={r.record} requestId={r.requestId} />
       {:else if r.kind === 'line'}

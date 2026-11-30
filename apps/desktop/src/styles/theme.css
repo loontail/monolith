@@ -380,7 +380,65 @@
     user-select: none;
   }
 
-  button {
+  /* What a click does something on shows the hand: a button, a link, a row of a menu, a list, a
+     tree or a tab strip, a check box, a radio and a switch and the label that holds one, and an
+     element that is pressed without a role of its own (`data-press`). A text field keeps the caret;
+     what is disabled the arrow. A resize handle, a drag area or a stage says its own with a
+     `cursor-*` utility, which wins over this layer. */
+  :where(
+    button,
+    summary,
+    a[href],
+    select,
+    input:is(
+      [type='checkbox'],
+      [type='radio'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='color']
+    ),
+    label:has(
+      input:is([type='checkbox'], [type='radio']),
+      [role='checkbox'],
+      [role='radio'],
+      [role='switch']
+    ),
+    [role='button'],
+    [role='link'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='treeitem'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [data-press]
+  ) {
+    cursor: pointer;
+  }
+
+  :where(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='range'],
+      [type='color']
+    ),
+    textarea,
+    [contenteditable='true']
+  ) {
+    cursor: text;
+  }
+
+  :is(:disabled, [aria-disabled='true']) {
     cursor: default;
   }
 

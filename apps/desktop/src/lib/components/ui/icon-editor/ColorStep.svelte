@@ -1,8 +1,7 @@
 <script lang="ts">
   // The icon editor's second step: the palette's 24 colours, each as the finished mark with the sign
   // chosen, in the order of their hues; the chosen one ringed and ticked, those the others of its
-  // kind have marked with a dot (their names in its tooltip). A colour under the pointer or the focus
-  // is tried in the preview; arrows move in the grid of six.
+  // kind have marked with a dot (their names in its tooltip). Arrows move in the grid of six.
   import { colorName } from '$lib/glyphNames';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { IDENTITY_COLORS, type MarkLook } from '$lib/identity';
@@ -19,7 +18,6 @@
     name,
     made,
     used = [],
-    onhover,
     onpick,
   }: {
     kind: MarkKind;
@@ -27,7 +25,6 @@
     name: string;
     made: string;
     used?: readonly UsedColor[];
-    onhover: (color: string | null) => void;
     onpick: (color: string) => void;
   } = $props();
 
@@ -74,7 +71,6 @@
   class="grid grid-cols-6 gap-0.5"
   role="group"
   aria-label={t('mark.editor.colour')}
-  onpointerleave={() => onhover(null)}
   {onkeydown}
   data-color-step
 >
@@ -93,9 +89,6 @@
         ? `${label}, ${t('mark.editor.usedBy', { names: others.join(', ') })}`
         : label}
       {...others.length > 0 ? tipProps({ text: t('mark.editor.usedBy', { names: others.join(', ') }) }) : {}}
-      onpointerenter={() => onhover(color.value)}
-      onfocus={() => onhover(color.value)}
-      onblur={() => onhover(null)}
       onclick={() => onpick(color.value)}
       data-color={color.value}
     >

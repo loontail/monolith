@@ -1,8 +1,8 @@
 <script lang="ts">
   // The icon editor's grid of signs or emoji: groups one after the other, each under its head, nine
   // tiles a row. Only the rows in view are drawn, and two before and after: the whole set of emoji
-  // is some 190 rows. A tile under the pointer or the focus is tried in the preview; a click picks
-  // it. One tile takes the Tab key; the arrows, Home and End move between them.
+  // is some 190 rows. A click picks a tile. One tile takes the Tab key; the arrows, Home and End move
+  // between them.
   import { tick } from 'svelte';
   import { emojiUrl } from '$lib/emoji';
   import { cn } from '$lib/utils';
@@ -30,7 +30,6 @@
     label,
     scroll = $bindable(0),
     active = $bindable(null),
-    onhover,
     onpick,
   }: {
     sections: readonly Section[];
@@ -43,7 +42,6 @@
     scroll?: number;
     /** The section at the top of the view. */
     active?: string | null;
-    onhover: (tile: Tile | null) => void;
     onpick: (tile: Tile) => void;
   } = $props();
 
@@ -131,7 +129,6 @@
   role="group"
   aria-label={label}
   onscroll={() => view && (scroll = view.scrollTop)}
-  onpointerleave={() => onhover(null)}
   {onkeydown}
   {@attach placed}
   data-sign-grid
@@ -165,12 +162,7 @@
               aria-label={tile.label}
               aria-pressed={on}
               {...tipProps({ text: tile.label })}
-              onpointerenter={() => onhover(tile)}
-              onfocus={() => {
-                focusAt = at;
-                onhover(tile);
-              }}
-              onblur={() => onhover(null)}
+              onfocus={() => (focusAt = at)}
               onclick={() => onpick(tile)}
               data-tile-at={at}
               data-tile={tile.id}

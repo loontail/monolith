@@ -31,7 +31,6 @@ import type {
   TurnEndItem,
   UserItem,
 } from './timeline.svelte';
-import type { TurnFile } from './turnFiles';
 
 /** A text of so many characters is content, not narration: it never folds. */
 export const LONG_TEXT = 800;
@@ -121,7 +120,7 @@ export type ViewRow = RowBase &
     /** `end`: the key of its turn's end. */
     | { kind: 'text'; item: TextItem; end: string | null }
     | { kind: 'withdrawn'; item: TextItem; open: boolean }
-    | { kind: 'foot'; files: readonly TurnFile[]; answer: readonly TextItem[] }
+    | { kind: 'foot'; answer: readonly TextItem[] }
     | { kind: 'record'; record: CardRecord; requestId: string }
     /** `asked`: a message of the user's began its turn, which Try again sends again. */
     | { kind: 'line'; line: LineData; last: boolean; asked: boolean }
@@ -522,8 +521,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   else if (end.kind === 'stopped')
     rows.push({ kind: 'line', key: end.key, space: 'block', line: { kind: 'stopped' }, last: f.last, asked });
   const answer = f.last ? answerTexts(blocks) : [];
-  if (end.files.length > 0 || answer.length > 0)
-    rows.push({ kind: 'foot', key: `foot:${end.key}`, space: 'block', files: end.files, answer });
+  if (answer.length > 0) rows.push({ kind: 'foot', key: `foot:${end.key}`, space: 'block', answer });
   return apart(rows.out, turn);
 }
 

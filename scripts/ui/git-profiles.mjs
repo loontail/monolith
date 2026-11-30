@@ -201,6 +201,16 @@ const edit = async (p, row) => {
   await pause(p, 400);
 };
 /** Throws unless `check` in the page says true. */
+/** New chat's project menu, then its New worktree: Git's dialog over New chat. */
+const newWorktree = async (p) => {
+  await pause(p, 400);
+  await p.getByRole("button", { name: /^Project:/u }).click();
+  await pause(p, 400);
+  await p.getByRole("option", { name: "New worktree" }).click();
+  await p.locator("[data-worktree-create]").waitFor();
+  await pause(p, 500);
+};
+
 const expectThat = async (p, what, check, arg) => {
   const said = await p.evaluate(check, arg);
   if (said !== true) throw new Error(`${what}: ${said}`);
@@ -1020,28 +1030,26 @@ export const scenes = {
   }),
 
   // ---- A new worktree runs the project's command with its first chat (6.16) ----
+  // New chat's project menu, New worktree: the dialog says what its first chat runs.
   "worktree-new-runs": mock("worktree,demo,worktree-setup-run", async (p) => {
-    await pause(p, 400);
-    await p.locator("[data-worktree-chip]").click();
-    await pause(p, 500);
-    await startFromHome(p, "Pin the bridge port in its own worktree", 900);
+    await newWorktree(p);
     await p.locator("[data-worktree-runs]").waitFor();
     await pause(p, 300);
   }),
+  // Create picks it for the draft; the first chat in it runs the command in a tab of its own.
   "worktree-setup-tab": mock("worktree,demo,worktree-setup-run", async (p) => {
-    await pause(p, 400);
-    await p.locator("[data-worktree-chip]").click();
-    await pause(p, 500);
-    await startFromHome(p, "Pin the bridge port in its own worktree", 900);
+    await newWorktree(p);
     await p.getByRole("button", { name: "Create", exact: true }).click();
-    await pause(p, 900);
+    await p.locator("[data-worktree-create]").waitFor({ state: "detached" });
+    await pause(p, 600);
+    await startFromHome(p, "Pin the bridge port in its own worktree", 900);
     // The new worktree asks for its own trust first: only after it does the setup open.
     await expectThat(
       p,
       "no setup before the worktree's trust",
       () => !document.body.textContent?.includes("Setup, "),
     );
-    await p.getByRole("button", { name: "Trust this folder" }).click();
+    await p.getByRole("button", { name: "Trust", exact: true }).click();
     await p.getByText("Done in 3.4s").waitFor({ timeout: 10_000 });
     await pause(p, 600);
   }),

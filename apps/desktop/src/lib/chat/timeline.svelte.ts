@@ -32,7 +32,6 @@ import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
 import { TurnOutput } from './output.svelte';
 import { toolDiffs, type ToolPhase } from './tools';
-import { turnFiles, type TurnFile } from './turnFiles';
 
 /** Runs a flush later: one animation frame in the app, by hand in tests. */
 export type Schedule = (run: () => void) => void;
@@ -277,13 +276,10 @@ export class CardItem {
   }
 }
 
-/** The end of a turn of the CLI, and the files it changed. */
+/** The end of a turn of the CLI. */
 abstract class TurnEnd {
   /** Which turn of its timeline it ends, 0 for the first. */
   turn = 0;
-  /** What the turn's finished edits and writes are (its agents' too). */
-  edits = $state.raw<readonly ToolItem[]>([]);
-  readonly files: readonly TurnFile[] = $derived(turnFiles(this.edits));
   constructor(
     readonly key: string,
     readonly ts: number,
@@ -558,8 +554,6 @@ export class ChatTimeline {
   readonly #waitingFor = new Set<string>();
   /** What this process warned of, by code: the sentence of a refusal that ended it. */
   readonly #warned = new Map<string, string>();
-  /** The ends of turns, by their number (an edit may finish after its turn did). */
-  readonly #ends = new Map<number, TurnEndItem>();
   readonly #pending = new Map<StreamedItem, string>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
   readonly #queued: UserItem[] = [];
@@ -764,8 +758,6 @@ export class ChatTimeline {
   /** What ends the turn that runs, at its place in the conversation (or before `before`). */
   #end(item: TurnEndItem, before?: ChatItem): void {
     item.turn = this.#turns;
-    item.edits = this.edits.filter((edit) => edit.turn === this.#turns);
-    this.#ends.set(item.turn, item);
     if (!before) {
       this.#append(null, item);
       return;
@@ -1047,8 +1039,6 @@ export class ChatTimeline {
           item.durationMs = e.durationMs ?? Math.max(0, e.ts - item.startedAt);
           if (item.toolKind === 'edit' || item.toolKind === 'write') {
             this.edits = [...this.edits, item];
-            const end = this.#ends.get(item.turn);
-            if (end) end.edits = [...end.edits, item];
           }
         } else if (item instanceof SubagentItem) {
           if (e.background) {

@@ -170,7 +170,13 @@
     <Menu.Root kind="action">
       <Menu.Trigger>
         {#snippet child({ props })}
-          <IconButton {...props} label={menuLabel ?? t('ui.more')} icon={Ellipsis} iconSize={16} />
+          <IconButton
+            {...props}
+            label={menuLabel ?? t('ui.more')}
+            icon={Ellipsis}
+            iconSize={16}
+            tip={false}
+          />
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="end">{@render menu()}</Menu.Content>

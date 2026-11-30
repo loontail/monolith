@@ -8,7 +8,7 @@ import type { CardEntry } from '$lib/stores/cards.svelte';
 import { patchOf, readFacts } from './cards';
 import { formatTook } from './format';
 import type { DenialItem, SubagentItem, ThinkingItem, ToolItem } from './timeline.svelte';
-import { editCounts, editPath } from './turnFiles';
+import { editCounts, editPath } from './edits';
 import { fetchTarget, groupKind, toolView, verbKey, type ToolView } from './tools';
 
 export type T = (key: MessageKey, params?: Params) => string;

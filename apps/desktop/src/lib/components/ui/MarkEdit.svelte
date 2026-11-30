@@ -37,8 +37,8 @@
     [key: `data-${string}`]: unknown;
   } = $props();
 
-  /** The editor's box, px: two columns, its steps and its foot, and the panel's border. */
-  const WIDTH = 642;
+  /** The editor's box, px: its column of steps and its foot, and the panel's border. */
+  const WIDTH = 394;
   const HEIGHT = 522;
   /** Px it keeps from the window's edges, and from its pencil. */
   const EDGE = 8;

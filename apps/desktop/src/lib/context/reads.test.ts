@@ -72,11 +72,13 @@ describe('the Context panel’s reads (2.4)', () => {
     ]);
   });
 
-  it('Loaded: the files and mcp_status once on open; again on focus, a turn’s end, another process or chat', async () => {
+  it('Loaded: the files, mcp_status and the breakdown once on open; again on focus, a turn’s end, another process or chat', async () => {
     const s = setup();
     await s.show();
     expect(s.files.mock.calls).toEqual([['s1']]);
     expect(s.mcp.mock.calls).toEqual([['s1', true]]);
+    // Its skills and instruction files come from the context report, also when it is opened first.
+    expect(s.usage.mock.calls).toEqual([['s1']]);
     // Re-rendering with nothing new asks nothing.
     await s.show();
     expect(s.mcp).toHaveBeenCalledTimes(1);
@@ -90,7 +92,7 @@ describe('the Context panel’s reads (2.4)', () => {
     await s.show({ id: 's2' });
     expect(s.files.mock.calls.at(-1)).toEqual(['s2']);
     expect(s.mcp.mock.calls.at(-1)).toEqual(['s2', true]);
-    expect(s.usage).not.toHaveBeenCalled();
+    expect(s.usage.mock.calls.at(-1)).toEqual(['s2']);
   });
 
   it('a change Monolith made to the shown chat’s settings files reads them once, and nothing else', async () => {
@@ -178,9 +180,9 @@ describe('the Context panel’s reads (2.4)', () => {
 });
 
 describe('the pages of the Context panel (32a)', () => {
-  it('say what they ask for: the home both, Loaded the servers, Usage and its pages the breakdown', () => {
+  it('say what they ask for: the home and Loaded both, Usage and its pages the breakdown', () => {
     expect(pageReads('home')).toEqual({ mcp: true, usage: true });
-    expect(pageReads('loaded')).toEqual({ mcp: true, usage: false });
+    expect(pageReads('loaded')).toEqual({ mcp: true, usage: true });
     expect(pageReads('usage')).toEqual({ mcp: false, usage: true });
     expect(pageReads('usage:skills')).toEqual({ mcp: false, usage: true });
     expect(pageReads('usage:mcp_tools')).toEqual({ mcp: true, usage: true });
@@ -192,25 +194,26 @@ describe('the pages of the Context panel (32a)', () => {
     const s = setup();
     await s.show({ page: 'home' });
     expect([s.mcp.mock.calls, s.usage.mock.calls]).toEqual([[['s1', true]], [['s1']]]);
-    // Loaded shows the servers the home showed; Usage and a consumer's page the breakdown.
+    // Loaded shows what the home showed; Usage and a consumer's page the breakdown.
     await s.show({ page: 'loaded' });
     await s.show({ page: 'home' });
-    expect(s.mcp).toHaveBeenCalledTimes(1);
-    expect(s.usage).toHaveBeenCalledTimes(2);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([1, 1]);
     await s.show({ page: 'usage' });
     await s.show({ page: 'usage:skills' });
     await s.show({ page: 'usage' });
-    expect(s.usage).toHaveBeenCalledTimes(2);
+    expect(s.usage).toHaveBeenCalledTimes(1);
     // Back home from a page without the servers: they are asked for again; a turn's end asks both.
     await s.show({ page: 'home' });
-    expect(s.mcp).toHaveBeenCalledTimes(2);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([2, 1]);
     await s.show({ turns: 1 });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 3]);
-    // Session and Log ask nothing, across turns.
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 2]);
+    // Session and Log ask nothing, across turns; Loaded after them asks for both again.
     await s.show({ page: 'session' });
     for (let turns = 2; turns <= 4; turns++) await s.show({ turns });
     await s.show({ page: 'log', turns: 5 });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 3]);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 2]);
+    await s.show({ page: 'loaded' });
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([4, 3]);
   });
 });
 

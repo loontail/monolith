@@ -152,7 +152,15 @@
         <Menu.Root kind="action" bind:open={more}>
           <Menu.Trigger>
             {#snippet child({ props })}
-              <IconButton {...props} size="sm" label={t('ui.more')} icon={Ellipsis} active={more} steady />
+              <IconButton
+                {...props}
+                size="sm"
+                label={t('ui.more')}
+                icon={Ellipsis}
+                active={more}
+                steady
+                tip={false}
+              />
             {/snippet}
           </Menu.Trigger>
           <Menu.Content align="end" offset={6} label={t('ui.more')}>

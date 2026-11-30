@@ -484,9 +484,8 @@ export const scenes = {
     await pause(page, 300);
   }),
   // Its icon and colour, at the pencil on its mark: the icon editor's emoji (found by a word), its
-  // colours as finished marks with the preview in the colour under the pointer
-  // (accounts-look-1-emoji.png, accounts-look-2-colour.png); Done, and every mark of the account
-  // follows, the side bar's too.
+  // colours as finished marks (accounts-look-1-emoji.png, accounts-look-2-colour.png); Done, and
+  // every mark of the account follows, the side bar's too.
   ...accounts('accounts-look', '', async (page, { shot } = {}) => {
     await page.locator('[data-detail-head] [data-mark-pen]').click();
     const editor = page.locator('[data-icon-editor="account"]');

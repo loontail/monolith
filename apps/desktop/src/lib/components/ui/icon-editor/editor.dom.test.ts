@@ -1,7 +1,6 @@
-// The icon editor in a DOM: its preview of the places of each kind, the two steps behind their
-// buttons, the tabs of the signs and a search over all three, the skin tone, the letters a name
-// suggests, the colours as finished marks with those of the others marked; Done gives the draft,
-// Cancel and Escape nothing.
+// The icon editor in a DOM: the two steps behind their buttons, the tabs of the signs and a search
+// over all three, the skin tone, the letters a name suggests, the colours as finished marks with
+// those of the others marked; Done gives the draft, Cancel and Escape nothing.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +17,6 @@ function editor(props: Partial<IconEditorProps> = {}) {
   show(IconEditor as unknown as Component<Record<string, unknown>>, {
     kind: 'account',
     name: 'Claude Personal',
-    sub: 'someone@example.com',
     value: VIOLET,
     made: 'C',
     used: [
@@ -44,7 +42,8 @@ const search = async (text: string): Promise<void> => {
   field.dispatchEvent(new Event('input', { bubbles: true }));
   await settle();
 };
-const preview = (): HTMLElement[] => all('[data-mark-preview] [data-identity]');
+/** The draft's mark on the sign's button. */
+const mark = (): HTMLElement => $('[data-step="sign"] [data-identity]');
 const tableLoaded = () =>
   vi.waitFor(() => expect(all('[data-sign-grid] [data-tile-kind="emoji"]').length).toBeGreaterThan(0), {
     timeout: 8000,
@@ -54,39 +53,25 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('the icon editor', () => {
-  it('shows the mark in the places of its kind, at their sizes', async () => {
+  it('is one column of its two steps, their buttons without arrows', async () => {
     editor();
     await settle();
-    const captions = all('[data-mark-preview] .text-caption > span:first-child').map((s) => s.textContent);
-    expect(captions).toEqual(['Settings', 'Menus', 'Chat header', 'Side bar']);
-    expect(preview().map((m) => m.style.width)).toEqual(['44px', '26px', '18px', '16px', '16px']);
-    expect(preview().every((m) => m.dataset.letters === 'C')).toBe(true);
-    await cleanup();
-    editor({ kind: 'project', name: 'atlas', sub: 'C:\\src\\atlas', made: 'A' });
-    await settle();
-    expect(all('[data-mark-preview] [data-project-mark]').map((m) => m.style.width)).toEqual([
-      '44px',
-      '28px',
-      '26px',
-      '16px',
-    ]);
-    await cleanup();
-    editor({ kind: 'browser', name: 'Work', made: 'W' });
-    await settle();
-    expect(preview().map((m) => m.style.width)).toEqual(['24px', '18px', '26px']);
+    expect(all('[data-mark-preview]')).toEqual([]);
+    expect(all('[data-editor-steps] [data-step]').map((s) => s.dataset.step)).toEqual(['sign', 'color']);
+    expect(
+      all('[data-editor-steps] .lucide-chevron-left, [data-editor-steps] .lucide-chevron-right'),
+    ).toEqual([]);
+    expect(mark().dataset.letters).toBe('C');
+    await click('[data-step="color"]');
+    expect(all('[data-editor-steps] svg')).toEqual([]);
   });
 
-  it('tries a sign under the pointer, keeps a click, and gives the draft on Done', async () => {
+  it('keeps a click, and gives the draft on Done', async () => {
     const { onsave } = editor();
     await tab('Glyphs');
-    $('[data-tile="landmark"]').dispatchEvent(new PointerEvent('pointerenter'));
-    await settle();
-    expect(preview()[0]?.dataset.glyph).toBe('landmark');
-    $('[data-sign-grid]').dispatchEvent(new PointerEvent('pointerleave'));
-    await settle();
-    expect(preview()[0]?.dataset.letters).toBe('C');
     await click('[data-tile="briefcase"]');
     expect($('[data-step="sign"]').textContent).toContain('Briefcase');
+    expect(mark().dataset.glyph).toBe('briefcase');
     await click('[data-editor-done]');
     expect(onsave).toHaveBeenCalledWith({ ...VIOLET, glyph: 'briefcase' });
     // What was chosen leads Recent the next time.
@@ -130,9 +115,9 @@ describe('the icon editor', () => {
       'C',
     ]);
     await click('[data-letters-suggestion="CP"]');
-    expect(preview()[0]?.dataset.letters).toBe('CP');
+    expect($('[data-step="sign"]').textContent).toContain('CP');
     // Under 26 px one letter.
-    expect(preview()[3]?.dataset.letters).toBe('C');
+    expect(mark().dataset.letters).toBe('C');
     const field = $('[data-letters-field]') as HTMLInputElement;
     field.value = 'a!';
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -161,9 +146,6 @@ describe('the icon editor', () => {
       '#2f6fd0',
     ]);
     expect($('[data-color="#2f6fd0"]').getAttribute('aria-label')).toBe('Blue, Also Claude Work');
-    $('[data-color="#178357"]').dispatchEvent(new PointerEvent('pointerenter'));
-    await settle();
-    expect($('[data-mark-preview]').textContent).toContain('Emerald');
     await click('[data-color="#c7454f"]');
     expect($('[data-step="color"]').textContent).toContain('Crimson');
     // Back to the sign: the same button.
@@ -177,7 +159,7 @@ describe('the icon editor', () => {
     const reset: MarkLook = { glyph: 'initial', emoji: null, letters: null, color: '#677181' };
     const { onsave, oncancel } = editor({ value: { ...VIOLET, glyph: 'rocket' }, reset });
     await click('[data-editor-reset]');
-    expect(preview()[0]?.dataset.letters).toBe('C');
+    expect(mark().dataset.letters).toBe('C');
     await click('[data-editor-done]');
     expect(onsave).toHaveBeenCalledWith(reset);
     await cleanup();

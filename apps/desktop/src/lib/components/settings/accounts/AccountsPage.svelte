@@ -154,13 +154,6 @@
     accounts.live
       .filter((v) => v.profile.id !== id && !v.removed)
       .map((v) => ({ color: v.profile.color, name: v.profile.label }));
-
-  /** A few of the account's chats, the latest first: the side bar of the editor's preview. */
-  const chatsOf = (id: string): string[] =>
-    app.sessions
-      .filter((s) => s.session.profileId === id && s.session.title.trim() !== '')
-      .slice(0, 2)
-      .map((s) => s.session.title);
 </script>
 
 <MasterDetail
@@ -208,11 +201,9 @@
           editor={{
             kind: 'account',
             name: view.profile.label,
-            sub: view.email ?? planText(view),
             value: lookOf(view),
             made: accountLetter(view.profile.label),
             used: othersOf(id),
-            chats: chatsOf(id),
             onsave: (look) => restyle(id, look),
           }}
           data-setting-row="look"
