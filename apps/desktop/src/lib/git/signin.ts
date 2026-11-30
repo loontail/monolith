@@ -26,7 +26,7 @@ export function signIn(
   const identity = gitProfiles.identityOf(repo);
   const need = identity?.signIn ?? null;
   const kind = need?.kind ?? remote?.kind ?? undefined;
-  // The remote's whole address: Azure DevOps keeps its organization in the path.
+  // The remote's address, the host the sign-in is for.
   const address =
     need?.address ??
     remote?.pushAddress ??

@@ -120,19 +120,17 @@
       />
     {/snippet}
   </Field>
-  {#if host.describes}
-    <Field label={`${t('git.addRemote.description')} · ${t('git.addRemote.optional')}`}>
-      {#snippet children({ id, describedby })}
-        <Input
-          bind:value={() => description, ondescription}
-          {id}
-          size="sm"
-          maxlength={350}
-          aria-describedby={describedby}
-        />
-      {/snippet}
-    </Field>
-  {/if}
+  <Field label={`${t('git.addRemote.description')} · ${t('git.addRemote.optional')}`}>
+    {#snippet children({ id, describedby })}
+      <Input
+        bind:value={() => description, ondescription}
+        {id}
+        size="sm"
+        maxlength={350}
+        aria-describedby={describedby}
+      />
+    {/snippet}
+  </Field>
   <div class="flex min-h-[30px] min-w-0 items-center justify-between gap-3 text-row">
     <span class="shrink-0">{t('git.addRemote.visibility')}</span>
     {#if visibilities.length > 0 && visibility !== null}

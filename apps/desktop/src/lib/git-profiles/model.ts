@@ -206,30 +206,14 @@ export const drifted = (identity: RepoIdentity | null): boolean =>
 
 // ---- Hosts ----
 
-/** The kinds of the Connect dialog's grid, in its order. */
-export const TILE_KINDS = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'] as const;
-export type TileKind = (typeof TILE_KINDS)[number];
-
-/** The letter of a host's badge (2.1). */
-export const HOST_LETTER: Readonly<Record<HostKind, string>> = {
-  github: 'G',
-  gitlab: 'L',
-  bitbucket: 'B',
-  gitea: 'F',
-  azureDevops: 'A',
-  ssh: 'S',
-  https: 'H',
-};
+/** The kinds of the Connect dialog's grid, in its order: the integrations. */
+export const TILE_KINDS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket'];
 
 /** What a kind is called on its tile (2.9). */
 export const KIND_NAME: Readonly<Record<HostKind, MessageKey>> = {
   github: 'gitProfiles.kind.github',
   gitlab: 'gitProfiles.kind.gitlab',
   bitbucket: 'gitProfiles.kind.bitbucket',
-  gitea: 'gitProfiles.kind.gitea',
-  azureDevops: 'gitProfiles.kind.azureDevops',
-  ssh: 'gitProfiles.kind.ssh',
-  https: 'gitProfiles.kind.https',
 };
 
 export const METHOD_NAME: Readonly<Record<SignInMethod, MessageKey>> = {
@@ -245,14 +229,10 @@ export const ADDRESS: Readonly<Record<HostKind, { readonly value: string; readon
   github: { value: 'github.com', example: 'github.com' },
   gitlab: { value: 'gitlab.com', example: 'gitlab.com' },
   bitbucket: { value: 'bitbucket.org', example: 'bitbucket.org' },
-  gitea: { value: '', example: 'git.example.com' },
-  azureDevops: { value: 'dev.azure.com/', example: 'dev.azure.com/organization' },
-  ssh: { value: '', example: 'git@git.example.com' },
-  https: { value: '', example: 'git.example.com' },
 };
 
 /** The first kind of the grid this profile has not connected. */
-export function firstFreeKind(profile: Pick<GitProfileView, 'hosts'>): TileKind {
+export function firstFreeKind(profile: Pick<GitProfileView, 'hosts'>): HostKind {
   return TILE_KINDS.find((kind) => !profile.hosts.some((h) => h.kind === kind)) ?? 'github';
 }
 
@@ -261,13 +241,13 @@ export const hostLine = (host: Pick<GitHostView, 'username' | 'address'>): strin
   host.username ? `${host.username}, ${host.address}` : host.address;
 
 // eslint-disable-next-line no-control-regex
-const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;
 
 export type AddressProblem = 'empty' | 'addressInvalid' | 'httpsOnly';
 
 /** An address read: what is sent and shown, and the host's address as the core keeps it. */
 export interface ReadAddress {
-  /** `github.com`, `dev.azure.com/acme`, `git@git.example.com:2222`. */
+  /** `github.com`, `git.example.com:8443`, `ssh://git@git.example.com`. */
   readonly address: string;
   /** `HostAddress.address` of the core: lower case, no user, no SSH port. */
   readonly kept: string;
@@ -287,12 +267,10 @@ function plainHost(host: string): boolean {
 }
 
 /**
- * An address as the core takes it (6.9, `host_address`): `https://`, `ssh://` and a path are cut
- * off, so is the path of `git@host:owner/repo`; the host in lower case, a port kept; a user only
- * for SSH (an `ssh://` address with a user stays one); Azure keeps its organization, also from
- * `<org>.visualstudio.com`. A banned host is the core's to refuse.
+ * An address read as the core reads one; `ssh`: an address without a scheme is SSH's (a remote's
+ * `user@host`), whose user and port are not the host's.
  */
-export function readAddress(kind: HostKind, typed: string): ReadAddress | { problem: AddressProblem } {
+function parseAddress(typed: string, ssh: boolean): ReadAddress | { problem: AddressProblem } {
   const invalid = { problem: 'addressInvalid' } as const;
   const text = typed.trim();
   if (text === '') return { problem: 'empty' };
@@ -302,12 +280,12 @@ export function readAddress(kind: HostKind, typed: string): ReadAddress | { prob
   if (lowered.startsWith('http://')) return { problem: 'httpsOnly' };
   const scheme = lowered.indexOf('://');
   let rest = text;
-  let ssh = kind === 'ssh';
+  let viaSsh = ssh;
   if (scheme >= 0) {
     const name = lowered.slice(0, scheme);
     if (name !== 'https' && name !== 'ssh') return invalid;
     rest = text.slice(scheme + 3);
-    ssh = name === 'ssh';
+    viaSsh = name === 'ssh';
   }
   // `git@host:owner/repo`: what follows the colon is a path when it is no port.
   const colon = rest.indexOf(':');
@@ -320,57 +298,44 @@ export function readAddress(kind: HostKind, typed: string): ReadAddress | { prob
     !before.includes('/') &&
     portOf(after.split('/')[0] ?? '') === null;
   const slash = rest.indexOf('/');
-  const [authority, path] = scp
-    ? [before, after]
-    : slash >= 0
-      ? [rest.slice(0, slash), rest.slice(slash + 1)]
-      : [rest, ''];
+  const authority = scp ? before : slash >= 0 ? rest.slice(0, slash) : rest;
   const at = authority.lastIndexOf('@');
   const user = at >= 0 ? authority.slice(0, at) : null;
   const host = (at >= 0 ? authority.slice(at + 1) : authority).toLowerCase();
   if (user !== null && (user === '' || user.startsWith('-') || user.includes(':'))) return invalid;
   if (!plainHost(host)) return invalid;
-  if (kind === 'ssh' || (ssh && user !== null)) {
+  if (ssh || (viaSsh && user !== null)) {
     const portAt = host.lastIndexOf(':');
     const name = portAt >= 0 ? host.slice(0, portAt) : host;
     const port = portAt >= 0 ? portOf(host.slice(portAt + 1)) : null;
     const shown = `${user === null ? '' : `${user}@`}${name}${port !== null && port !== 22 ? `:${port}` : ''}`;
-    return { address: kind === 'ssh' ? shown : `ssh://${shown}`, kept: name };
+    return { address: ssh ? shown : `ssh://${shown}`, kept: name };
   }
   const plain = host.endsWith(':443') ? host.slice(0, -':443'.length) : host;
-  if (kind !== 'azureDevops') return { address: plain, kept: plain };
-  // Azure DevOps: the organization is part of the address.
-  const org = plain.endsWith('.visualstudio.com')
-    ? plain.slice(0, -'.visualstudio.com'.length)
-    : plain === 'dev.azure.com'
-      ? path.split('/').find(Boolean)
-      : undefined;
-  if (!org || org.length > 100 || !/^[a-z0-9._-]+$/iu.test(org)) return invalid;
-  const address = `dev.azure.com/${org.toLowerCase()}`;
-  return { address, kept: address };
+  return { address: plain, kept: plain };
+}
+
+/**
+ * An address as the core takes it (6.9, `host_address`): `https://`, `ssh://` and a path are cut
+ * off, so is the path of `git@host:owner/repo`; the host in lower case, a port kept; a user only
+ * for SSH (an `ssh://` address with a user stays one). A banned host is the core's to refuse.
+ */
+export function readAddress(typed: string): ReadAddress | { problem: AddressProblem } {
+  return parseAddress(typed, false);
 }
 
 /** The host name of an address, a URL or `user@host:path`, lower case, without a port. */
 export function hostName(address: string): string {
-  const read = readAddress('ssh', address.replace(/^https:\/\//iu, 'ssh://'));
+  const read = parseAddress(address.replace(/^https:\/\//iu, 'ssh://'), true);
   return 'kept' in read ? read.kept : address.trim().toLowerCase();
 }
 
 /** The kind a known address is of (6.9); null for any other. */
-export function kindOfAddress(address: string): TileKind | null {
+export function kindOfAddress(address: string): HostKind | null {
   const host = hostName(address);
   if (host === 'github.com' || host.startsWith('github.')) return 'github';
   if (host === 'gitlab.com' || host.startsWith('gitlab.')) return 'gitlab';
   if (host === 'bitbucket.org') return 'bitbucket';
-  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com') || host === 'ssh.dev.azure.com')
-    return 'azureDevops';
-  if (
-    host === 'codeberg.org' ||
-    host === 'gitea.com' ||
-    host.startsWith('gitea.') ||
-    host.startsWith('forgejo.')
-  )
-    return 'gitea';
   return null;
 }
 
@@ -383,10 +348,9 @@ const USUAL_NAME: Readonly<Record<string, string>> = {
 
 /**
  * The host a repository's remote is on, as the Connect dialog takes it (monolith-git
- * `RemoteHost::of`): its kind, and an address that kind's rules accept. A URL, `user@host:path` and
- * `host:path` (git's SSH form, whose user the core may not show) alike; a host of no known kind is
- * `ssh` over SSH, else `https`; Azure DevOps keeps its organization, over SSH too. `kind`: what the
- * core said the host is. `ssh`: the remote is reached over SSH. Null: no address of a host.
+ * `RemoteHost::of`): its kind, and an address the core accepts. A URL, `user@host:path` and
+ * `host:path` (git's SSH form) alike. `kind`: what the core said the host is. `ssh`: the remote is
+ * reached over SSH. Null: no address of a host, or of none of the integrations.
  */
 export function remoteHost(
   address: string,
@@ -398,7 +362,6 @@ export function remoteHost(
   const named = scheme >= 0 ? lowered.slice(0, scheme) : null;
   if (named !== null && named !== 'https' && named !== 'ssh') return null;
   const rest = scheme >= 0 ? text.slice(scheme + 3) : text;
-  let ssh = named === 'ssh' || kind === 'ssh';
   const colon = rest.indexOf(':');
   const slash = rest.indexOf('/');
   // `host:path`: what follows the colon is a path when it is no port.
@@ -407,47 +370,27 @@ export function remoteHost(
     colon >= 0 &&
     (slash < 0 || colon < slash) &&
     portOf(rest.slice(colon + 1).split('/')[0] ?? '') === null;
-  const [authority, path] = scp
-    ? [rest.slice(0, colon), rest.slice(colon + 1)]
-    : slash >= 0
-      ? [rest.slice(0, slash), rest.slice(slash + 1)]
-      : [rest, ''];
-  ssh ||= scp;
+  const authority = scp ? rest.slice(0, colon) : slash >= 0 ? rest.slice(0, slash) : rest;
+  const ssh = named === 'ssh' || scp;
   const at = authority.lastIndexOf('@');
-  const user = at >= 0 ? authority.slice(0, at) : null;
   const host = (at >= 0 ? authority.slice(at + 1) : authority).toLowerCase();
   const portAt = host.lastIndexOf(':');
   const port = portAt >= 0 ? portOf(host.slice(portAt + 1)) : null;
   const bare = portAt >= 0 && port !== null ? host.slice(0, portAt) : host;
   if (bare === '') return null;
   const name = Object.hasOwn(USUAL_NAME, bare) ? (USUAL_NAME[bare] ?? bare) : bare;
-  // Azure DevOps: the organization is the first part of the path, after `v3` over SSH.
-  const parts = path.split('/').filter(Boolean);
-  const org =
-    name === 'dev.azure.com'
-      ? parts[0]
-      : name === 'ssh.dev.azure.com' || name === 'vs-ssh.visualstudio.com'
-        ? parts.find((part) => part !== 'v3')
-        : name.endsWith('.visualstudio.com')
-          ? name.slice(0, -'.visualstudio.com'.length)
-          : undefined;
-  if (org !== undefined && (kind === undefined || kind === 'azureDevops'))
-    return { kind: 'azureDevops', address: `dev.azure.com/${org.toLowerCase()}`, ssh };
-  const own = port === null || port === (ssh ? 22 : 443) ? '' : `:${port}`;
-  const of = kind ?? kindOfAddress(name) ?? (ssh ? 'ssh' : 'https');
-  if (of === 'ssh') return { kind: of, address: `${user ?? 'git'}@${name}${own}`, ssh };
+  const of = kind ?? kindOfAddress(name);
+  if (!of) return null;
   // Over SSH the port is SSH's, not the one of the host's web address.
-  return { kind: of, address: ssh ? name : `${name}${own}`, ssh };
+  const own = ssh || port === null || port === 443 ? '' : `:${port}`;
+  return { kind: of, address: `${name}${own}`, ssh };
 }
 
 /** The hosts whose own SSH keys the core knows (monolith-git `ssh.rs` `PUBLISHED`), by their names. */
-const PUBLISHERS: Readonly<Record<string, MessageKey | null>> = {
+const PUBLISHERS: Readonly<Record<string, MessageKey>> = {
   'github.com': 'gitProfiles.kind.github',
   'gitlab.com': 'gitProfiles.kind.gitlab',
   'bitbucket.org': 'gitProfiles.kind.bitbucket',
-  'ssh.dev.azure.com': 'gitProfiles.kind.azureDevops',
-  // No product of the grid's names: the host stands for itself.
-  'codeberg.org': null,
 };
 
 /** The SSH names that answer with another host's key (`publisher` in `ssh.rs`). */
@@ -456,22 +399,18 @@ const KEY_OF: Readonly<Record<string, string>> = {
   'altssh.gitlab.com': 'gitlab.com',
   'altssh.bitbucket.org': 'bitbucket.org',
   'ssh.bitbucket.org': 'bitbucket.org',
-  'vs-ssh.visualstudio.com': 'ssh.dev.azure.com',
-  // Azure DevOps is reached over SSH at its own name.
-  'dev.azure.com': 'ssh.dev.azure.com',
 };
 
 /**
  * Who published the host key of an address ("Published by GitHub"): the host's name where it is one
- * of the grid's, else its address (`codeberg.org`).
+ * of the integrations' own sites, else its address (`git.example.com`).
  */
 export function publisherOf(address: string): { readonly key: MessageKey } | { readonly name: string } {
   const host = hostName(address);
-  const publisher = KEY_OF[host] ?? (host.endsWith('.visualstudio.com') ? 'ssh.dev.azure.com' : host);
-  const key = Object.hasOwn(PUBLISHERS, publisher) ? PUBLISHERS[publisher] : null;
+  const publisher = KEY_OF[host] ?? host;
+  const key = Object.hasOwn(PUBLISHERS, publisher) ? PUBLISHERS[publisher] : undefined;
   return key ? { key } : { name: publisher };
 }
-
 /**
  * The commit e-mails a host's row offers (2.1.1): the profile's first, then the host's own address
  * for the account and its no-reply one, then one the user typed.
@@ -587,16 +526,9 @@ const CODE_WORDS: Readonly<Record<string, MessageKey>> = {
   otherAccount: 'gitProfiles.error.otherAccount',
 };
 
-/** What a code means in a sign-in, where it is not what it means elsewhere. */
-const SIGN_IN_WORDS: Readonly<Record<string, MessageKey>> = {
-  // A host of unknown kind is checked by reading one of its repositories.
-  repoUnknown: 'gitProfiles.error.noRepoToCheck',
-};
-
-/** The words of a code; null: the core's own message is shown. `signIn`: said in a sign-in. */
-export function codeWords(code: string | null | undefined, signIn = false): MessageKey | null {
+/** The words of a code; null: the core's own message is shown. */
+export function codeWords(code: string | null | undefined): MessageKey | null {
   if (!code) return null;
-  if (signIn && Object.hasOwn(SIGN_IN_WORDS, code)) return SIGN_IN_WORDS[code] ?? null;
   return Object.hasOwn(CODE_WORDS, code) ? (CODE_WORDS[code] ?? null) : null;
 }
 
@@ -615,11 +547,10 @@ export function refusalText(
   t: (key: MessageKey, params?: Params) => string,
   error: Pick<CommandError, 'code' | 'message'> & { readonly kind?: CommandError['kind'] },
   params: Params = {},
-  signIn = false,
 ): string {
   // What went meanwhile (a host, a key, a profile) has no code of its own.
   const code = error.code ?? (error.kind === 'notFound' ? 'notFound' : null);
-  const words = codeWords(code, signIn);
+  const words = codeWords(code);
   const line = firstLine(error.message);
   return words ? t(words, { message: line, ...params }) : line;
 }

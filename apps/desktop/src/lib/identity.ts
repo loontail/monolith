@@ -450,18 +450,3 @@ export function initials(label: string): string {
   const text = letters.join('').toLocaleUpperCase();
   return text === '' ? '?' : text;
 }
-
-/** The kinds of Git hosts; Gitea stands for Forgejo too, `ssh` for any other server. */
-export type HostKind = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azureDevops' | 'ssh';
-
-const HOST_LETTERS: Readonly<Record<HostKind, string>> = {
-  github: 'G',
-  gitlab: 'L',
-  bitbucket: 'B',
-  gitea: 'F',
-  azureDevops: 'A',
-  ssh: 'S',
-};
-
-/** The letter that stands for a Git host (there are no host logos). */
-export const hostLetter = (kind: HostKind): string => HOST_LETTERS[kind];

@@ -653,7 +653,6 @@ const forcedColours = (colorScheme) => async (page, tools) => {
     visible('avatar', one('[data-measure="avatar-20"]'));
     visible('ring', one('[data-measure="ring-20"]'));
     visible('ref pill', one('[data-measure="ref"]'));
-    visible('host', one('[data-measure="host-26"]'));
     visible('bar', one('[data-measure="bar"] span'));
     visible('button', one('[data-walk="button-quiet"]'));
     return found;

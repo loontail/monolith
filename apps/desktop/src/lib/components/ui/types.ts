@@ -16,6 +16,7 @@ import type {
 } from 'svelte/elements';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
 import type { ColumnWidths } from './columns.svelte';
+import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
@@ -530,16 +531,11 @@ export interface BrowserProfileMarkProps extends Root {
   alone?: boolean;
 }
 
-export interface HostBadgeProps extends Root {
-  letter: string;
-  size?: 26 | 32;
-  label?: string;
-}
-
 export interface HostLogoProps extends Root {
-  /** The host's kind (`github`, `gitlab`, `bitbucket`; another has a plain sign). */
-  kind: string;
+  kind: HostMark;
   size?: 10 | 12 | 14 | 16 | 18;
+  /** On a 26 px square of the selected ground: a row's or a choice's leading mark. */
+  tile?: boolean;
   /** Its name where no words beside it say it; else it is not read out. */
   label?: string;
 }
@@ -550,7 +546,7 @@ export interface HostAccountProps extends Root {
   /** A `data:` address of its picture. */
   picture?: string | null;
   /** The host whose mark stands at its corner; none: no mark. */
-  kind?: string | null;
+  kind?: HostMark | null;
   size?: 18 | 22 | 40;
   /** An organization or a group: a rounded square. */
   square?: boolean;

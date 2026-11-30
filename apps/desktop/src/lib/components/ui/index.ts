@@ -45,7 +45,6 @@ export { default as BrandMark } from './BrandMark.svelte';
 export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostAccount } from './HostAccount.svelte';
-export { default as HostBadge } from './HostBadge.svelte';
 export { default as HostLogo } from './HostLogo.svelte';
 export { default as IconBadge } from './IconBadge.svelte';
 export { default as IdentityPicture } from './IdentityPicture.svelte';

@@ -1,30 +1,31 @@
 <script lang="ts">
   // A Git host by its own mark, in its own colour for the theme (`--host-*`; GitHub's is the
-  // text's): GitHub, GitLab, Bitbucket. A host of another kind has a plain cloud. Decoration unless
-  // it has a `label`: the host's name stands beside it.
+  // text's): GitHub, GitLab, Bitbucket. `tile`: on a 26 px square of the selected ground, as a
+  // row's or a choice's leading mark. Decoration unless it has a `label`: the host's name stands
+  // beside it.
   import { cn } from '$lib/utils';
-  import { Cloud } from './icons';
-  import { HOST_MARKS, hostMark } from './icons/hosts';
+  import { HOST_MARKS } from './icons/hosts';
   import { named } from './tip';
   import type { HostLogoProps } from './types';
 
-  let { kind, size = 16, label, class: className, ...rest }: HostLogoProps = $props();
+  let { kind, size = 16, tile = false, label, class: className, ...rest }: HostLogoProps = $props();
 
-  let mark = $derived(hostMark(kind));
   const TONE = { github: 'text-fg', gitlab: 'text-host-gitlab', bitbucket: 'text-host-bitbucket' } as const;
 </script>
 
 <span
   {...named(label)}
   {...rest}
-  class={cn('inline-flex shrink-0', mark ? TONE[mark] : 'text-muted', className)}
-  data-host-logo={mark ?? 'plain'}
+  class={cn(
+    'inline-flex shrink-0',
+    tile && 'size-[26px] items-center justify-center bg-selected',
+    TONE[kind],
+    className,
+  )}
+  style:border-radius={tile ? '7px' : undefined}
+  data-host-logo={kind}
 >
-  {#if mark}
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
-      <path d={HOST_MARKS[mark]} />
-    </svg>
-  {:else}
-    <Cloud {size} />
-  {/if}
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
+    <path d={HOST_MARKS[kind]} />
+  </svg>
 </span>

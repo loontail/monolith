@@ -15,7 +15,6 @@ import {
   CountBadge,
   Divider,
   HostAccount,
-  HostBadge,
   HostLogo,
   Keys,
   markName,
@@ -268,16 +267,16 @@ describe('identity', () => {
     expect(tag(show(ProfileRing, { initials: 'Personal', color: AVATAR_COLORS[0] }))['data-letters']).toBe(
       'P',
     );
-    expect(tag(show(HostBadge, { letter: 'GitHub' }))['data-letters']).toBe('G');
   });
 
-  it('draws a host by its own mark in its own colour, and a plain sign where there is none', () => {
-    const logo = (kind: string, label?: string) => tag(show(HostLogo, { kind, label }));
+  it('draws a host by its own mark in its own colour', () => {
+    const logo = (kind: 'github' | 'gitlab' | 'bitbucket', label?: string) =>
+      tag(show(HostLogo, { kind, label }));
     expect(logo('github')).toMatchObject({ 'data-host-logo': 'github', 'aria-hidden': 'true' });
     expect(logo('github').class).toContain('text-fg');
     expect(logo('gitlab').class).toContain('text-host-gitlab');
     expect(logo('bitbucket').class).toContain('text-host-bitbucket');
-    expect(logo('gitea')['data-host-logo']).toBe('plain');
+
     expect(logo('gitlab', 'GitLab')).toMatchObject({ role: 'img', 'aria-label': 'GitLab' });
     // An account: its picture only from a data: address, else its letter; an owner has no mark.
     const pictured = show(HostAccount, {

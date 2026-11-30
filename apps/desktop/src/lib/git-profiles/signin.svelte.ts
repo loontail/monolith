@@ -116,33 +116,23 @@ export class HostFlow {
     return this.againHost !== null || this.repo !== null;
   }
 
-  /**
-   * What is wrong with the address; null while it is empty, the kind's own start
-   * (`dev.azure.com/`, waiting for the organization), or right.
-   */
+  /** What is wrong with the address; null while it is empty, or right. */
   get addressProblem(): AddressProblem | null {
     if (this.againHost) return null;
-    const typed = this.address.trim();
-    if (typed !== '' && typed === ADDRESS[this.kind].value) return null;
-    const read = readAddress(this.kind, typed);
+    const read = readAddress(this.address);
     return 'problem' in read && read.problem !== 'empty' ? read.problem : null;
   }
 
   /** The address as the core takes it. */
   get readAddress(): string | null {
     if (this.againHost) return this.againHost.address;
-    const read = readAddress(this.kind, this.address);
+    const read = readAddress(this.address);
     return 'address' in read ? read.address : null;
   }
 
   /** The host's name in "Sign in to {name}"; null: the kind's name. */
   get fixedName(): string | null {
-    if (this.againHost) return this.againHost.name;
-    if (this.hostName) return this.hostName;
-    // A host of no known kind is named by its address.
-    if (this.kind !== 'https' && this.kind !== 'ssh') return null;
-    const read = readAddress(this.kind, this.address);
-    return 'kept' in read ? read.kept : this.address.trim();
+    return this.againHost?.name ?? this.hostName;
   }
 
   /** The methods to choose from: with one there is no row. */
@@ -173,15 +163,14 @@ export class HostFlow {
     if (!method) return false;
     if (method === 'token' && this.token.trim() === '') return false;
     // Signing in again, the user of a token is the one the host has unless another is typed.
-    const userNeeded = this.kind === 'https' || this.kind === 'bitbucket';
-    if (method === 'token' && userNeeded && !this.againHost && this.user.trim() === '') return false;
+    if (method === 'token' && this.kind === 'bitbucket' && !this.againHost && this.user.trim() === '')
+      return false;
     return true;
   }
 
   /**
    * Connect a host to a profile: the grid starts at the first kind it has not connected. Asked by a
-   * repository, its remote gives the kind and the address (an https host of no known kind is
-   * `https`), and they stay.
+   * repository, its remote gives the kind and the address, and they stay.
    */
   connect(profile: GitProfileView, prefill: Prefill = {}): void {
     this.#reset();
@@ -189,9 +178,9 @@ export class HostFlow {
     this.repo = prefill.repo ?? null;
     this.hostName = prefill.name ?? null;
     const known = prefill.address ? kindOfAddress(prefill.address) : null;
-    const kind = prefill.kind ?? known ?? (this.repo !== null ? 'https' : firstFreeKind(profile));
+    const kind = prefill.kind ?? known ?? firstFreeKind(profile);
     // A remote's URL is shown as the address it is.
-    const read = prefill.address === undefined ? null : readAddress(kind, prefill.address);
+    const read = prefill.address === undefined ? null : readAddress(prefill.address);
     this.#kind(kind, read && 'address' in read ? read.address : prefill.address);
     if (prefill.step === 'hostKey') {
       this.method = 'sshKey';
@@ -326,7 +315,6 @@ export class HostFlow {
       user: method === 'token' && this.user.trim() !== '' ? this.user.trim() : null,
       sshKeyId: method === 'sshKey' ? this.sshKeyId : null,
       device: this.device,
-      repo: this.repo,
     };
   }
 

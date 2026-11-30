@@ -1,5 +1,5 @@
 // DEV ONLY. Git profiles in the dev mocks: the profiles
-// of the approved pictures (Personal, the machine's, with GitHub, GitLab and Forgejo; Work with its
+// of the approved pictures (Personal, the machine's, with GitHub, GitLab and Bitbucket; Work with its
 // own sign-ins on two hosts of the company; Open source with GitHub), in memory. Every control
 // works: profiles are made, changed and removed, hosts connect through a sign-in that walks its
 // steps, and a pick in a repository changes the Git mock's repository (git.ts). Nothing signs in
@@ -56,10 +56,6 @@ const NAMES: Readonly<Record<HostKind, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   bitbucket: 'Bitbucket',
-  gitea: 'Gitea',
-  azureDevops: 'Azure DevOps',
-  ssh: 'SSH',
-  https: 'HTTPS',
 };
 
 let hostIds = 0;
@@ -88,9 +84,8 @@ function host(
     id: `h${++hostIds}`,
     profileId,
     kind,
-    flavour: null,
     address,
-    method: kind === 'ssh' ? 'sshKey' : 'credentialManager',
+    method: 'credentialManager',
     machineSignIn: false,
     username,
     userId: username ? String(4000 + hostIds) : null,
@@ -98,7 +93,7 @@ function host(
     commitEmail: null,
     accountEmail: null,
     avatar: null,
-    ssh: kind === 'ssh' ? { user: 'git', port: null, key: null } : null,
+    ssh: null,
     api: 'full',
     state: 'connected',
     checkedAt: null,
@@ -151,7 +146,7 @@ function pictured(now: number): GitProfileView[] {
   personal.hosts = [
     host('personal', 'github', 'github.com', 'sam-reed', { machineSignIn: true }),
     host('personal', 'gitlab', 'gitlab.com', 'samreed', { machineSignIn: true, api: 'gitOnly' }),
-    host('personal', 'gitea', 'git.home.example', 'sam', { flavour: 'Forgejo', name: 'Forgejo' }),
+    host('personal', 'bitbucket', 'bitbucket.org', 'sreed', { api: 'gitOnly' }),
   ];
   const work = profile('work', 'Work', '#2f6fd0', 'Sam Reed', 's.reed@work.example', false, now - 60 * DAY);
   work.hosts = [
@@ -203,36 +198,38 @@ const OTHER_KEYS: readonly OtherKey[] = [
     email: null,
   },
 ];
-/** What a kind signs in with on this pretend computer. */
 /** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
-const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'codeberg.org'];
+const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org'];
 
+/** What a kind signs in with on this pretend computer. */
 function methodsOf(kind: HostKind, address: string): SignInMethod[] {
   switch (kind) {
     case 'github':
       return ['credentialManager', 'githubCli', 'sshKey', 'token'];
     case 'gitlab':
       return address === 'gitlab.com' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
-    case 'ssh':
-      return ['sshKey'];
-    case 'https':
-      return ['credentialManager', 'token'];
-    default:
-      return ['credentialManager', 'sshKey', 'token'];
+    case 'bitbucket':
+      return address === 'bitbucket.org' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
   }
 }
 
-const TOKEN_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
+const TOKEN_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/tokens/new?scopes=repo,workflow&description=Monolith`,
   gitlab: (a) =>
     `https://${a}/-/user_settings/personal_access_tokens?name=Monolith&scopes=read_api,read_user,read_repository,write_repository`,
-  gitea: (a) => `https://${a}/user/settings/applications`,
+  bitbucket: (a) =>
+    a === 'bitbucket.org'
+      ? 'https://id.atlassian.com/manage-profile/security/api-tokens'
+      : `https://${a}/plugins/servlet/access-tokens/manage`,
 };
 
-const KEY_PAGES: Partial<Record<HostKind, (address: string) => string>> = {
+const KEY_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/ssh/new`,
   gitlab: (a) => `https://${a}/-/user_settings/ssh_keys`,
-  gitea: (a) => `https://${a}/user/settings/keys`,
+  bitbucket: (a) =>
+    a === 'bitbucket.org'
+      ? 'https://bitbucket.org/account/settings/ssh-keys/'
+      : `https://${a}/plugins/servlet/ssh/account/keys`,
 };
 
 /** A sign-in the pretend core runs. */
@@ -287,7 +284,7 @@ class MockProfiles {
         hosts: p.hosts.map((h) =>
           h.kind === 'gitlab'
             ? { ...h, state: 'signedOut' as const }
-            : h.kind === 'gitea'
+            : h.kind === 'bitbucket'
               ? { ...h, state: 'unreachable' as const }
               : h,
         ),
@@ -549,7 +546,6 @@ class MockProfiles {
         if (!flow.stop) flow.events(event);
       };
       await wait(250);
-      const kind = flow.request?.kind ?? flow.host?.kind ?? 'github';
       const method = flow.request?.method ?? flow.again?.method ?? flow.host?.method;
       if (stopAt === 'failed') return say({ kind: 'failed', code: 'signInRefused', message: 'refused' });
       if (stopAt === 'changed')
@@ -558,7 +554,7 @@ class MockProfiles {
           code: 'hostKeyChanged',
           message: 'REMOTE HOST IDENTIFICATION HAS CHANGED',
         });
-      if (stopAt === 'hostkey' || (kind === 'ssh' && !flow.host && !stopAt)) {
+      if (stopAt === 'hostkey') {
         // The core knows the keys a few hosts publish themselves, whatever tile reached them.
         const address = flow.request?.address ?? flow.host?.address ?? '';
         return say({
@@ -591,7 +587,7 @@ class MockProfiles {
         await wait(60);
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('notFound');
-        const read = readAddress(kind, typed);
+        const read = readAddress(typed);
         if (!('kept' in read)) return refused(read.problem);
         const address = read.kept;
         const accounts = kind === 'github' && profile.machine ? ['sam-reed', 'sam-reed-old'] : [];
@@ -601,8 +597,8 @@ class MockProfiles {
           methods,
           defaultMethod: methods[0] ?? null,
           accounts,
-          tokenUrl: TOKEN_PAGES[kind]?.(address) ?? null,
-          keysUrl: KEY_PAGES[kind]?.(address) ?? null,
+          tokenUrl: TOKEN_PAGES[kind](address),
+          keysUrl: KEY_PAGES[kind](address),
         };
         return ok(options);
       },
@@ -611,7 +607,7 @@ class MockProfiles {
         const profile = this.profiles.find((p) => p.id === profileId);
         if (!profile) return refused('profileGone');
         // The address as the core keeps it.
-        const read = readAddress(request.kind, request.address);
+        const read = readAddress(request.address);
         if (!('kept' in read)) return refused(read.problem);
         const address = read.kept;
         if (profile.hosts.some((h) => h.address.toLowerCase() === address && h.kind === request.kind))
@@ -778,7 +774,7 @@ class MockProfiles {
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: p.hosts.map((h) => (h.id === done.id ? done : h)) }));
     } else {
       const request = flow.request as ConnectRequest;
-      const name = request.kind === 'gitea' ? 'Forgejo' : NAMES[request.kind];
+      const name = NAMES[request.kind];
       const key = this.#keys.find((k) => k.id === request.sshKeyId);
       const ssh =
         request.method === 'sshKey'
@@ -793,7 +789,6 @@ class MockProfiles {
         name,
         ssh,
         machineSignIn: request.account !== null && request.account !== undefined,
-        ...(request.kind === 'gitea' ? { flavour: 'Forgejo' } : {}),
       });
       this.#edit(flow.profileId, (p) => ({ ...p, hosts: [...p.hosts, done] }));
     }

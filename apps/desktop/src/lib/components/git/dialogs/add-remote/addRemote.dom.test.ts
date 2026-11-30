@@ -53,7 +53,6 @@ async function opened(failure: string | null = null) {
             access: 'ready',
             canCreate: true,
             visibilities: ['private', 'public', 'internal'],
-            describes: true,
             ssh: false,
             picture: null,
           },

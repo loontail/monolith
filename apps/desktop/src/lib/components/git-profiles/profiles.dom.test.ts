@@ -41,7 +41,7 @@ describe('Settings › Git profiles', () => {
     expect(texts('[data-host-row]')).toEqual([
       'GitHub sam-reed, github.com',
       'GitLab samreed, gitlab.com',
-      'Forgejo sam, git.home.example',
+      'Bitbucket sreed, bitbucket.org',
     ]);
     expect($('[data-detail-head] button').getAttribute('aria-label')).toBe('Rename, remove');
   });
@@ -187,13 +187,13 @@ describe('Settings › Git profiles', () => {
   });
 
   it('offers a commit e-mail for a host that signs in with an SSH key, and its key', async () => {
-    const forgejo = gitProfiles.view('personal')?.hosts[2];
-    if (!forgejo) throw new Error('no third host');
+    const bitbucket = gitProfiles.view('personal')?.hosts[2];
+    if (!bitbucket) throw new Error('no third host');
     // The core's way to make a host one that signs in with a key, as a sign-in would.
-    expect(await gitProfiles.updateHost(forgejo, { method: 'sshKey' })).toBeNull();
+    expect(await gitProfiles.updateHost(bitbucket, { method: 'sshKey' })).toBeNull();
     show(GitProfilesPage, {});
     await there('[data-host-row]');
-    await click(`[data-host-row="${forgejo.id}"]`);
+    await click(`[data-host-row="${bitbucket.id}"]`);
     await there('[data-host-open]');
     for (let i = 0; i < 20 && all('[data-host-open] button[aria-label^="Key"]').length === 0; i++)
       await settle();

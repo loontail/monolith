@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A host of a Git profile: its badge, its name, and
+  // A host of a Git profile: its logo, its name, and
   // whose and where it is, or that it is signed out or could not be reached. Opened, it says how it
   // signs in, with which account, which e-mail its commits carry and which key it uses, and offers to
   // sign in again or disconnect. Opening it checks the sign-in, at most every five minutes.
@@ -7,7 +7,7 @@
   import {
     Button,
     CopyButton,
-    HostBadge,
+    HostLogo,
     Input,
     Select,
     SettingRow,
@@ -28,7 +28,6 @@
     commitEmailChoices,
     emailProblem,
     FIELD_WORDS,
-    HOST_LETTER,
     hostKeys,
     hostLine,
     METHOD_NAME,
@@ -203,7 +202,7 @@
   data-measure="host-row"
   onclick={ontoggle}
 >
-  {#snippet leading()}<HostBadge letter={HOST_LETTER[host.kind]} size={26} />{/snippet}
+  {#snippet leading()}<HostLogo kind={host.kind} tile />{/snippet}
   {#if checking}
     <Spinner />
   {:else}

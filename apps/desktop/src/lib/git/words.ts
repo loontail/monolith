@@ -620,16 +620,14 @@ const REFUSED: Readonly<Record<RootRefusal, MessageKey>> = {
 export const refusedText = (reason: RootRefusal): string => t(REFUSED[reason]);
 
 /** How the hosts call themselves. */
-const HOSTS: Readonly<Partial<Record<HostKind, string>>> = {
+const HOSTS: Readonly<Record<HostKind, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   bitbucket: 'Bitbucket',
-  gitea: 'Gitea',
-  azureDevops: 'Azure DevOps',
 };
 
 export function hostName(remote: Pick<RemoteView, 'kind' | 'host'>): string {
-  return (remote.kind && HOSTS[remote.kind]) ?? remote.host ?? '';
+  return (remote.kind ? HOSTS[remote.kind] : null) ?? remote.host ?? '';
 }
 
 export const PR_STATES: Readonly<
