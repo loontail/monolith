@@ -1731,6 +1731,7 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         GitOp::Pull => Act::Pull,
         GitOp::Push
         | GitOp::Publish
+        | GitOp::RemoteCreate { .. }
         | GitOp::ForcePush
         | GitOp::BranchPush { .. }
         | GitOp::RemoteBranchDelete { .. }
@@ -1832,6 +1833,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         | GitOp::Pull
         | GitOp::Push
         | GitOp::Publish
+        | GitOp::RemoteCreate { .. }
         | GitOp::ForcePush
         | GitOp::BranchPush { .. }
         | GitOp::BranchPull { .. }

@@ -11,7 +11,9 @@
 //! - **Replacing a rewritten branch** asks with the commits it replaces, and goes only on a
 //!   lease of the commit that was seen and only when that commit was in this branch once.
 //! - **Publish** makes the repository on a connected host or takes an address, adds `origin` and
-//!   pushes with an upstream. What was made stays when the push fails.
+//!   pushes with an upstream. What was made stays when the push fails. Add a remote's **Create
+//!   and add** does the same under the name the user gave, and pushes only when the user ticked
+//!   it; its **Check access** reads an address with `git ls-remote` and changes nothing.
 //! - **A branch that is not checked out** is pushed as HEAD's is, with the same questions. Its pull
 //!   fetches what it follows into it only forward (`<src>:<dst>`); one with commits of its own
 //!   stays as it is (`diverged`), and nothing else is offered.
@@ -37,7 +39,8 @@ use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
 use super::views::{
-    DiffSource, GitFailure, GitOp, OpAnswer, OpEvent, OpNeed, OpResult, PublishTo, RepoLevel, SwitchTarget,
+    AccessCheck, DiffSource, GitFailure, GitOp, NewRemote, OpAnswer, OpEvent, OpNeed, OpResult, PublishTo, RepoLevel,
+    RepoVisibility, SwitchTarget,
 };
 use crate::git_profiles::hosts::HostApi;
 use crate::runtime::{CommandError, Runtime};
@@ -63,6 +66,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answers: Answers<'_>) -> Res {
         GitOp::BranchPush { name } => push(ctx, name, answers, false),
         GitOp::BranchPull { name } => pull_branch(ctx, name),
         GitOp::Publish => publish(ctx, answers),
+        GitOp::RemoteCreate { to } => remote_create(ctx, to),
         GitOp::RemoteBranchDelete { remote, name } => delete_there(ctx, remote, name, "heads", answers),
         GitOp::RemoteTagDelete { remote, name } => delete_there(ctx, remote, name, "tags", answers),
         GitOp::TagPush { remote, name } => {
@@ -469,8 +473,14 @@ fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     let (git, dir) = (ctx.git(), ctx.dir());
     ctx.run(false, |r| git.remote_add(dir, "origin", &address, r))?;
     // From here what was made stays, also when the push fails.
+    push_to_new(ctx, "origin", &branch)
+}
+
+/// Pushes `branch` to a remote that was just added, and follows it there.
+fn push_to_new(ctx: &Ctx<'_>, remote: &str, branch: &str) -> Res {
+    let (git, dir) = (ctx.git(), ctx.dir());
     let reopened = ctx.view.open(ctx.rt, ctx.repo)?;
-    if let Some(plan) = ctx.rt.git_identities.push_plan_to(git, &reopened.checkout, "origin")
+    if let Some(plan) = ctx.rt.git_identities.push_plan_to(git, &reopened.checkout, remote)
         && plan.refusal().is_some()
     {
         let host = plan.host.unwrap_or_default();
@@ -481,9 +491,44 @@ fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     // operation's prompt.
     let mut identity = ctx.rt.git.identity(git, &reopened.checkout.roots, ProcessUse::Network)?;
     identity.env.extend(ctx.identity.env.iter().filter(|(name, _)| name == monolith_relay::ENV).cloned());
-    let push = Push { remote: "origin", branch: &branch, to: &branch, set_upstream: true, lease: None };
+    let push = Push { remote, branch, to: branch, set_upstream: true, lease: None };
     ctx.run_as(&identity, false, |r| git.push(dir, &push, r))?;
     done()
+}
+
+/// Add a remote's "Create and add": makes the repository on a host of the repository's profile,
+/// adds it as `to.remote`, and pushes HEAD's branch there when the user ticked it. What was made
+/// stays when a later step fails.
+fn remote_create(ctx: &Ctx<'_>, to: &NewRemote) -> Res {
+    if remote_names(ctx).contains(&to.remote) {
+        return Err(CommandError::refused("remoteExists", "there is a remote of this name").into());
+    }
+    let branch = if to.push {
+        let branch = branch_of(ctx)?;
+        if ctx.head()?.oid.is_none() {
+            return Err(CommandError::refused("noCommits", "there is no commit yet").into());
+        }
+        Some(branch)
+    } else {
+        None
+    };
+    let visibility = match to.visibility {
+        Some(RepoVisibility::Public) => Visibility::Public,
+        Some(RepoVisibility::Internal) => Visibility::Internal,
+        Some(RepoVisibility::Private) | None => Visibility::Private,
+    };
+    let new = NewRepo { owner: &to.owner, name: &to.name, visibility, description: to.description.trim() };
+    let made = create_on_host(ctx, &to.host_id, &new)?;
+    let address = match (&made.ssh, to.ssh) {
+        (Some(ssh), true) => ssh.clone(),
+        _ => made.https.clone(),
+    };
+    let (git, dir) = (ctx.git(), ctx.dir());
+    ctx.run(false, |r| git.remote_add(dir, &to.remote, &address, r))?;
+    match branch {
+        Some(branch) => push_to_new(ctx, &to.remote, &branch),
+        None => done(),
+    }
 }
 
 // ---- Names on a remote ----
@@ -700,7 +745,44 @@ pub(super) fn clone(
     Ok(OpResult::Done { detail, refs_moved: true, note: None })
 }
 
-/// What a clone said, as the dialog says it.
+/// Check access of Add a remote: `git ls-remote` of `url` as the repository's Git profile would
+/// reach it once it is a remote, with this run's prompt for what SSH asks. Nothing changes here or
+/// there; only the user's click runs it.
+pub(super) fn check_access(
+    rt: &Arc<Runtime>,
+    view: &Arc<GitView>,
+    repo: &str,
+    url: &str,
+    events: &Sink,
+) -> Result<AccessCheck, CommandError> {
+    let o = view.open(rt, repo)?;
+    let git = Arc::clone(&o.git);
+    let act = rt.git_identities.who(&git, &o.checkout).act;
+    let mut identity = rt.git_identities.for_clone(&git, act.as_ref(), url)?;
+    let running = rt.git.ops().start();
+    events(OpEvent::Started { id: running.id, cancellable: true });
+    let _prompt = match rt.git.prompts().open(running.id, Arc::clone(events)) {
+        Ok(session) => {
+            identity.env.push(session.env());
+            Some(session)
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "SSH asks nothing for this check");
+            None
+        }
+    };
+    let op = Op { name: "checkAccess", repo, roots: &o.checkout.roots, own_locks: false };
+    match rt.git.step(&git, &op, &running, &identity, None, |r| git.ls_remote(o.dir(), url, r)) {
+        Ok(heads) => {
+            Ok(AccessCheck::Reachable { branches: u32::try_from(heads.branches).unwrap_or(u32::MAX), head: heads.head })
+        }
+        Err(GitError::Cancelled { .. }) => Err(CommandError::refused("cancelled", "the check was cancelled")),
+        Err(GitError::Invalid(why)) => Err(invalid(&why)),
+        Err(e) => Ok(AccessCheck::Failed { failure: clone_failure(&e, &running) }),
+    }
+}
+
+/// What a clone or a check said, as the dialog says it.
 fn clone_failure(e: &GitError, running: &RunningOp<'_>) -> GitFailure {
     let (code, subject, files) = match e {
         GitError::Failed { stderr, .. } => match classify(&Ran { stderr, ..Ran::default() }) {

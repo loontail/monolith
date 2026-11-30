@@ -443,6 +443,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::read::git_locate,
             crate::git::prs::git_prs,
             crate::git::prs::git_publish_options,
+            crate::git::hosted::git_remote_hosts,
+            crate::git::hosted::git_remote_repos,
+            crate::git::hosted::git_remote_parent,
             crate::git::avatars::git_avatars,
             crate::git::watch::git_watch,
             crate::git::watch::git_unwatch,
@@ -456,6 +459,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::ops::git_clone,
             crate::git::folders::git_trust_folder,
             crate::git::folders::git_untrust_folder,
+            crate::git::hosted::git_remote_search,
+            crate::git::hosted::git_check_access,
             // ---- Git profiles (git_profiles/): reads, then what only a click starts ----
             crate::git_profiles::profiles::git_profiles_list,
             crate::git_profiles::repos::git_identity,

@@ -264,6 +264,7 @@ const CLASSES: Readonly<Partial<Record<GitOp['op'], OpClass>>> = {
   prune: 'net',
   push: 'net',
   publish: 'net',
+  remoteCreate: 'net',
   forcePush: 'net',
   branchPush: 'net',
   // It moves a branch that is not checked out: no file.

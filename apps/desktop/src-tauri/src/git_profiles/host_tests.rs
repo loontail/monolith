@@ -655,6 +655,74 @@ fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
     assert!(asked.body.contains(r#""private":true"#));
 }
 
+/// Add a remote: the profile's host, the repositories its sign-in reaches (asked once in two
+/// minutes), and Create and add, which pushes nothing unless asked.
+#[test]
+fn add_a_remote_lists_the_hosts_repositories_and_creates_one() {
+    use crate::git::hosted;
+    use crate::git::views::{GitOp, HostAccess, NewRemote, OpResult, RepoVisibility};
+    let Some(h) = Hosted::new() else { return };
+    h.app_asks_the_fixture();
+    let work = h.profile("work", false);
+    let (started, seen) = h.connect(&work, "fake-sam-93");
+    started.unwrap();
+    assert!(matches!(seen.end(), SignInEvent::Done { .. }));
+    h.pick(&work);
+    let id = h.f.root_id();
+    let o = h.f.open(&id).unwrap();
+    let hosts = hosted::hosts(&h.f.rt, &o);
+    assert_eq!(hosts.profile.as_deref(), Some("WORK"));
+    let host = hosts.hosts.first().cloned().unwrap();
+    assert_eq!((host.name.as_str(), host.login.as_str(), host.access), ("GitHub", "sam", HostAccess::Ready));
+    assert!(host.can_create && host.describes);
+    assert_eq!(host.visibilities, [RepoVisibility::Private, RepoVisibility::Public, RepoVisibility::Internal]);
+    let list = r#"[{"name":"atlas","owner":{"login":"acme"},"private":false,"fork":true,
+        "clone_url":"https://github.com/acme/atlas.git","ssh_url":"git@github.com:acme/atlas.git",
+        "pushed_at":"2026-11-25T10:20:30Z","permissions":{"push":true}}]"#;
+    let page = "/user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=1";
+    h.fixture.route(page, Route::json(list));
+    let found = hosted::repos(&h.f.rt, &o, &host.host_id, false).unwrap();
+    assert_eq!(found.owners, ["sam", "acme"]);
+    assert_eq!(found.repos.len(), 1);
+    assert_eq!((found.repos[0].visibility, found.repos[0].fork), (RepoVisibility::Public, true));
+    let asked = || h.fixture.seen().iter().filter(|s| s.path == page).count();
+    assert_eq!(asked(), 1);
+    hosted::repos(&h.f.rt, &o, &host.host_id, false).unwrap();
+    assert_eq!(asked(), 1, "kept for two minutes");
+    hosted::repos(&h.f.rt, &o, &host.host_id, true).unwrap();
+    assert_eq!(asked(), 2, "asked again on Refresh");
+    // A host of another profile is not asked.
+    let other = GitHostId::new("elsewhere");
+    assert_eq!(hosted::repos(&h.f.rt, &o, &other, false).unwrap_err().code.as_deref(), Some("invalid"));
+
+    let made = r#"{"clone_url":"https://github.com/acme/proj.git","ssh_url":"git@github.com:acme/proj.git"}"#;
+    h.fixture.route("/orgs/acme/repos", Route::Answer { status: 201, body: made.into(), headers: Vec::new() });
+    let create = |remote: &str| GitOp::RemoteCreate {
+        to: NewRemote {
+            host_id: host.host_id.clone(),
+            owner: "acme".into(),
+            name: "proj".into(),
+            description: "  Desktop cockpit ".into(),
+            visibility: Some(RepoVisibility::Internal),
+            remote: remote.into(),
+            ssh: false,
+            push: false,
+        },
+    };
+    let taken = h.f.op(&id, create("origin"));
+    assert_eq!(taken.unwrap_err().code.as_deref(), Some("remoteExists"));
+    assert!(!h.fixture.seen().iter().any(|s| s.path == "/orgs/acme/repos"), "nothing is made under a taken name");
+    let mut done = None;
+    let started = h.f.runs.started_of(|| done = Some(h.f.op(&id, create("acme"))));
+    let done = done.unwrap().unwrap();
+    assert!(matches!(done, OpResult::Done { .. }), "{done:?}");
+    assert_eq!(h.f.git(&h.f.repo, &["config", "remote.acme.url"]), "https://github.com/acme/proj.git");
+    assert!(!started.iter().any(|(args, _)| args.iter().any(|a| a == "push")), "no push unless asked");
+    let sent = h.fixture.seen().into_iter().find(|s| s.path == "/orgs/acme/repos").unwrap();
+    assert!(sent.body.contains(r#""visibility":"internal""#), "{}", sent.body);
+    assert!(sent.body.contains(r#""description":"Desktop cockpit""#), "{}", sent.body);
+}
+
 /// The push of a Publish signs in at the address that was just made, as the profile: its sign-in
 /// is of that remote, which was not there when the operation began.
 #[test]

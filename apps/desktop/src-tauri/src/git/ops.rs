@@ -93,7 +93,7 @@ fn message(text: &str, empty: bool) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn address(text: &str) -> Result<(), CommandError> {
+pub(super) fn address(text: &str) -> Result<(), CommandError> {
     check_address(text).map(drop).map_err(|problem| {
         invalid(match problem {
             AddressProblem::Empty => "an address is needed",
@@ -209,6 +209,17 @@ impl GitOp {
                 name(n)?;
                 address(a)
             }
+            GitOp::RemoteCreate { to } => {
+                name(&to.remote)?;
+                let plain = |s: &str| !s.is_empty() && s.len() <= 255 && !s.chars().any(char::is_control);
+                if !plain(&to.owner) || !monolith_hosts::create::valid_name(&to.name) {
+                    return Err(invalid("not a repository's name"));
+                }
+                if to.description.chars().count() > monolith_hosts::create::MAX_DESCRIPTION {
+                    return Err(invalid("the description is too long"));
+                }
+                Ok(())
+            }
             GitOp::CherryPick { commit, onto } => {
                 oid(commit)?;
                 onto.as_deref().map_or(Ok(()), name)
@@ -282,6 +293,8 @@ impl GitOp {
             | GitOp::Download { .. } => &[Class::Net],
             // It moves a branch of its own; the files stay.
             GitOp::Publish | GitOp::BranchPull { .. } => &[Class::Net, Class::Refs],
+            // A remote in the settings, and the push of a branch.
+            GitOp::RemoteCreate { .. } => &[Class::Net, Class::Refs, Class::Config],
             GitOp::Pull | GitOp::SubmoduleUpdate { .. } => &[Class::Index, Class::Net],
             GitOp::Switch { to: SwitchTarget::Pr { .. } } => &[Class::Index, Class::Net, Class::Refs],
             // They change the repository's settings too.
@@ -376,6 +389,7 @@ impl GitOp {
                 | GitOp::Pull
                 | GitOp::Push
                 | GitOp::Publish
+                | GitOp::RemoteCreate { .. }
                 | GitOp::ForcePush
                 | GitOp::BranchPush { .. }
                 | GitOp::BranchPull { .. }
@@ -493,6 +507,7 @@ impl GitOp {
             GitOp::TagPush { .. } => "tagPush",
             GitOp::RemoteTagDelete { .. } => "remoteTagDelete",
             GitOp::RemoteAdd { .. } => "remoteAdd",
+            GitOp::RemoteCreate { .. } => "remoteCreate",
             GitOp::RemoteAddress { .. } => "remoteAddress",
             GitOp::RemoteRename { .. } => "remoteRename",
             GitOp::RemoteRemove { .. } => "remoteRemove",

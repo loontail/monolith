@@ -1082,6 +1082,18 @@ export const commands = {
 	gitPrs: (repo: string, refresh: boolean, options?: InvokeOptions) => typedError<PrList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_prs", { repo, refresh }, options)),
 	/**  Where the repository can be published, and its name there. */
 	gitPublishOptions: (repo: string, options?: InvokeOptions) => typedError<PublishOptions, CommandError_Serialize>(__TAURI_INVOKE("git_publish_options", { repo }, options)),
+	/**  The hosts of a repository's Git profile, for Add a remote; nothing is asked of them. */
+	gitRemoteHosts: (repo: string, options?: InvokeOptions) => typedError<RemoteHosts_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_hosts", { repo }, options)),
+	/**
+	 *  The repositories a host of the repository's profile reaches: kept two minutes unless
+	 *  `refresh`. Asked when Add a remote opens or the user refreshes it.
+	 */
+	gitRemoteRepos: (repo: string, hostId: GitHostId, refresh: boolean, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_repos", { repo, hostId, refresh }, options)),
+	/**
+	 *  The repository the repository's remote was forked from, when it is a fork on a host of its
+	 *  profile. Asked when Add a remote opens.
+	 */
+	gitRemoteParent: (repo: string, options?: InvokeOptions) => typedError<ForkParent_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("git_remote_parent", { repo }, options)),
 	/**  The pictures of commits' authors from the repository's connected host; none without one. */
 	gitAvatars: (repo: string, asks: AvatarAsk[], options?: InvokeOptions) => typedError<AvatarFace_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_avatars", { repo, asks }, options)),
 	/**
@@ -1117,6 +1129,13 @@ export const commands = {
 	gitTrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_trust_folder", { project, path }, options)),
 	/**  Takes that back, on the user's click. */
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
+	/**  Searches a host of the repository's profile, on the user's click. */
+	gitRemoteSearch: (repo: string, hostId: GitHostId, text: string, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_search", { repo, hostId, text }, options)),
+	/**
+	 *  Check access of Add a remote: `git ls-remote` of an address as the repository's Git profile,
+	 *  on the user's click, with Monolith's prompt for what SSH asks.
+	 */
+	gitCheckAccess: (repo: string, address: string, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<AccessCheck_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_check_access", { repo, address, onEvent }, options)),
 	/**  The Git profiles, with what the page needs beside them. */
 	gitProfilesList: (options?: InvokeOptions) => typedError<GitProfilesView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profiles_list", undefined, options)),
 	/**  Who commits and pushes in a repository. */
@@ -1305,6 +1324,19 @@ export const HOOK_EVENTS = [["PreToolUse",true],["PostToolUse",true],["PostToolU
 export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#4a7193","#b4552d","#6b7230"] as const;
 
 /* Types */
+/**  What Check access found of an address. */
+export type AccessCheck = AccessCheck_Serialize | AccessCheck_Deserialize;
+
+/**  What Check access found of an address. */
+export type AccessCheck_Deserialize = { kind: "reachable"; branches: number; 
+/**  Its default branch. */
+head?: string | null } | { kind: "failed"; failure: GitFailure_Deserialize };
+
+/**  What Check access found of an address. */
+export type AccessCheck_Serialize = { kind: "reachable"; branches: number; 
+/**  Its default branch. */
+head: string | null } | { kind: "failed"; failure: GitFailure_Serialize };
+
 /**
  *  Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
  *  or removed, or its plan, expiry, e-mail or organization became known: the UI reads the
@@ -3789,6 +3821,29 @@ export type ForkOrigin_Serialize = {
 	failed: boolean,
 };
 
+/**  The repository a remote of this one was forked from: the usual `upstream`. */
+export type ForkParent = ForkParent_Serialize | ForkParent_Deserialize;
+
+/**  The repository a remote of this one was forked from: the usual `upstream`. */
+export type ForkParent_Deserialize = {
+	hostId: GitHostId,
+	/**  The remote that is the fork (`origin`). */
+	remote: string,
+	/**  The fork's `owner/name`. */
+	fork: string,
+	repo: HostedRepoView_Deserialize,
+};
+
+/**  The repository a remote of this one was forked from: the usual `upstream`. */
+export type ForkParent_Serialize = {
+	hostId: GitHostId,
+	/**  The remote that is the fork (`origin`). */
+	remote: string,
+	/**  The fork's `owner/name`. */
+	fork: string,
+	repo: HostedRepoView_Serialize,
+};
+
 /**  One install found. */
 export type Found = {
 	server: string,
@@ -4146,7 +4201,9 @@ export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageA
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
 { op: "branchPush"; name: string } | 
 /**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
-{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
+{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | 
+/**  A new repository on a host, added as a remote; HEAD's branch pushed there on request. */
+{ op: "remoteCreate"; to: NewRemote_Deserialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
@@ -4163,7 +4220,9 @@ export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll
 /**  Push of a branch that is not checked out: to what it follows, else published to a remote. */
 { op: "branchPush"; name: string } | 
 /**  Pull of a branch that is not checked out: what it follows fetched into it, only forward. */
-{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
+{ op: "branchPull"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | 
+/**  A new repository on a host, added as a remote; HEAD's branch pushed there on request. */
+{ op: "remoteCreate"; to: NewRemote_Serialize } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | 
 /**  Several commits onto HEAD, in the order given (oldest first); none of them a merge. */
 { op: "cherryPickMany"; commits: string[] } | 
 /**  Several commits of HEAD taken back, in the order given (newest first); none a merge. */
@@ -4508,6 +4567,15 @@ export type HookView = {
 	sha: string,
 };
 
+/**  What Monolith can do with a host of the repository's profile in Add a remote. */
+export type HostAccess = 
+/**  Its repositories can be listed. */
+"ready" | 
+/**  Its sign-in ended (Settings › Git profiles signs in again). */
+"signedOut" | 
+/**  The sign-in reaches repositories with git only (an SSH key, a token without the interface). */
+"gitOnly";
+
 /**  How a hosted server ended or failed (the second channel next to the messages). */
 export type HostEvent = HostEvent_Serialize | HostEvent_Deserialize;
 
@@ -4586,6 +4654,39 @@ export type HostOptions_Serialize = {
 	keysUrl: string | null,
 };
 
+/**  What one host of the profile lists. */
+export type HostRepos = HostRepos_Serialize | HostRepos_Deserialize;
+
+/**  What one host of the profile lists. */
+export type HostRepos_Deserialize = {
+	hostId: GitHostId,
+	/**
+	 *  Who may own a new repository there, the account first; on a host that makes none, the
+	 *  owners of what is listed.
+	 */
+	owners: string[],
+	repos: HostedRepoView_Deserialize[],
+	/**  The host has more than were read: a search there finds the rest. */
+	truncated: boolean,
+	/**  The account's picture (a `data:` address). */
+	picture?: string | null,
+};
+
+/**  What one host of the profile lists. */
+export type HostRepos_Serialize = {
+	hostId: GitHostId,
+	/**
+	 *  Who may own a new repository there, the account first; on a host that makes none, the
+	 *  owners of what is listed.
+	 */
+	owners: string[],
+	repos: HostedRepoView_Serialize[],
+	/**  The host has more than were read: a search there finds the rest. */
+	truncated: boolean,
+	/**  The account's picture (a `data:` address). */
+	picture: string | null,
+};
+
 /**  What disconnecting a host does to its sign-in (the Disconnect question's words). */
 export type HostSignOut = 
 /**  The profile's own sign-in ends on this computer. */
@@ -4600,6 +4701,45 @@ export type HostSignOut =
 
 /**  What the last look at a sign-in found. */
 export type HostState = "connected" | "signedOut" | "unreachable";
+
+/**  A repository on a host, as Add a remote lists it. */
+export type HostedRepoView = HostedRepoView_Serialize | HostedRepoView_Deserialize;
+
+/**  A repository on a host, as Add a remote lists it. */
+export type HostedRepoView_Deserialize = {
+	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	owner: string,
+	name: string,
+	description: string,
+	visibility: RepoVisibility,
+	fork: boolean,
+	/**  `owner/name` of the repository it was forked from, when the host said. */
+	parent?: string | null,
+	https?: string | null,
+	ssh?: string | null,
+	/**  When it changed last; 0 where the host does not say. */
+	pushed: Timestamp,
+	/**  The sign-in may push to it; none where the host does not say. */
+	push?: boolean | null,
+};
+
+/**  A repository on a host, as Add a remote lists it. */
+export type HostedRepoView_Serialize = {
+	/**  The owner, group path, workspace, project key or (Azure DevOps) project. */
+	owner: string,
+	name: string,
+	description: string,
+	visibility: RepoVisibility,
+	fork: boolean,
+	/**  `owner/name` of the repository it was forked from, when the host said. */
+	parent: string | null,
+	https: string | null,
+	ssh: string | null,
+	/**  When it changed last; 0 where the host does not say. */
+	pushed: Timestamp,
+	/**  The sign-in may push to it; none where the host does not say. */
+	push: boolean | null,
+};
 
 export type Hunk = Hunk_Serialize | Hunk_Deserialize;
 
@@ -5968,6 +6108,43 @@ export type Need = {
 	program: string,
 	min: string,
 	page: string,
+};
+
+/**  A new repository on a host of the repository's profile, added here as a remote. */
+export type NewRemote = NewRemote_Serialize | NewRemote_Deserialize;
+
+/**  A new repository on a host of the repository's profile, added here as a remote. */
+export type NewRemote_Deserialize = {
+	hostId: GitHostId,
+	owner: string,
+	name: string,
+	/**  Empty for none. */
+	description: string,
+	/**  None where the host decides. */
+	visibility?: RepoVisibility | null,
+	/**  The remote's name here. */
+	remote: string,
+	/**  Its SSH address, else its https one. */
+	ssh: boolean,
+	/**  HEAD's branch is pushed there and follows it. */
+	push: boolean,
+};
+
+/**  A new repository on a host of the repository's profile, added here as a remote. */
+export type NewRemote_Serialize = {
+	hostId: GitHostId,
+	owner: string,
+	name: string,
+	/**  Empty for none. */
+	description: string,
+	/**  None where the host decides. */
+	visibility: RepoVisibility | null,
+	/**  The remote's name here. */
+	remote: string,
+	/**  Its SSH address, else its https one. */
+	ssh: boolean,
+	/**  HEAD's branch is pushed there and follows it. */
+	push: boolean,
 };
 
 export type NotebookCell = NotebookCell_Serialize | NotebookCell_Deserialize;
@@ -7459,6 +7636,72 @@ export type RemoteGroup_Serialize = {
 	branches: RemoteRef[],
 };
 
+/**  A host of the repository's Git profile, as Add a remote lists it. */
+export type RemoteHostView = RemoteHostView_Serialize | RemoteHostView_Deserialize;
+
+/**  A host of the repository's Git profile, as Add a remote lists it. */
+export type RemoteHostView_Deserialize = {
+	hostId: GitHostId,
+	kind: HostKind,
+	/**  `GitHub`, `Forgejo`. */
+	name: string,
+	/**  `github.com`, `dev.azure.com/acme`. */
+	address: string,
+	login: string,
+	access: HostAccess,
+	/**  A new repository can be made there. */
+	canCreate: boolean,
+	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	visibilities: RepoVisibility[],
+	/**  The host keeps a new one's description. */
+	describes: boolean,
+	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
+	ssh: boolean,
+	/**  The account's picture as this run last kept it (a `data:` address). */
+	picture?: string | null,
+};
+
+/**  A host of the repository's Git profile, as Add a remote lists it. */
+export type RemoteHostView_Serialize = {
+	hostId: GitHostId,
+	kind: HostKind,
+	/**  `GitHub`, `Forgejo`. */
+	name: string,
+	/**  `github.com`, `dev.azure.com/acme`. */
+	address: string,
+	login: string,
+	access: HostAccess,
+	/**  A new repository can be made there. */
+	canCreate: boolean,
+	/**  Who may see a new one, as the host asks it; empty where the host decides. */
+	visibilities: RepoVisibility[],
+	/**  The host keeps a new one's description. */
+	describes: boolean,
+	/**  The profile signs in to it with an SSH key: its SSH addresses come first. */
+	ssh: boolean,
+	/**  The account's picture as this run last kept it (a `data:` address). */
+	picture: string | null,
+};
+
+/**  The hosts of a repository's Git profile. */
+export type RemoteHosts = RemoteHosts_Serialize | RemoteHosts_Deserialize;
+
+/**  The hosts of a repository's Git profile. */
+export type RemoteHosts_Deserialize = {
+	profileId?: GitProfileId | null,
+	/**  The profile's label. */
+	profile?: string | null,
+	hosts: RemoteHostView_Deserialize[],
+};
+
+/**  The hosts of a repository's Git profile. */
+export type RemoteHosts_Serialize = {
+	profileId: GitProfileId | null,
+	/**  The profile's label. */
+	profile: string | null,
+	hosts: RemoteHostView_Serialize[],
+};
+
 /**  How a remote is reached. */
 export type RemoteProtocol = "https" | "ssh" | 
 /**  A folder or a `file:` address. */
@@ -7950,6 +8193,9 @@ export type RepoView_Serialize = {
 	/**  It cannot be opened: no command takes its id. */
 	problem: RepoProblem | null,
 };
+
+/**  Who may see a repository on a host. */
+export type RepoVisibility = "public" | "private" | "internal";
 
 /**  An open interaction request (approval, question, plan, elicitation). */
 export type RequestId = string;
