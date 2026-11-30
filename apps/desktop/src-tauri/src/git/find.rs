@@ -50,6 +50,17 @@ fn commit_filter(f: &GraphFilter) -> CommitFilter {
     }
 }
 
+/// Nothing to keep out: the ids are not sent, only the counts.
+fn keeps_all(f: &GraphFilter) -> bool {
+    let look = f.look_in.messages || f.look_in.hashes || f.look_in.authors;
+    (f.text.trim().is_empty() || !look)
+        && f.authors.is_empty()
+        && f.since.is_none()
+        && f.until.is_none()
+        && f.paths.is_empty()
+        && f.merges == MergesFilter::All
+}
+
 fn check_tips(tips: &[Oid]) -> Result<(), CommandError> {
     if tips.len() > MAX_TIPS {
         return Err(invalid("too many refs"));
@@ -64,8 +75,9 @@ fn cancelled() -> CommandError {
     CommandError::refused("cancelled", "the filter is not needed any more")
 }
 
-/// The commits from `tips` that `filter` keeps, newest first, sent in chunks; with each author's
-/// commits and, for `days`, each day's. A newer filter of the same checkout ends this one.
+/// The commits from `tips` that `filter` keeps, newest first, sent in chunks (none for a filter
+/// that keeps every one); with each author's commits and, for `days`, each day's. A newer filter of
+/// the same checkout ends this one.
 pub fn filter(
     o: &Opened,
     tips: &[Oid],
@@ -81,9 +93,13 @@ pub fn filter(
     let bins = days.map(|d| DayBins { from: seconds(d.from.0), count: d.count });
     let mut chunk = FilterChunk::default();
     let mut gone = false;
+    let quiet = keeps_all(filter);
     let read = o
         .git
         .filter_commits(o.dir(), tips, &commit_filter(filter), bins, &token, &mut |id| {
+            if quiet {
+                return ControlFlow::Continue(());
+            }
             chunk.ids.push(id.to_string());
             if chunk.ids.len() < CHUNK {
                 return ControlFlow::Continue(());

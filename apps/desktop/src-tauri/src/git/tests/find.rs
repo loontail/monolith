@@ -54,7 +54,8 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
     let until = Some(monolith_core::Timestamp(1_700_000_200_000));
     assert_eq!(ids(GraphFilter { until, ..any() }), [second.as_str()]);
     assert!(ids(GraphFilter { merges: MergesFilter::Only, ..any() }).is_empty());
-    assert_eq!(ids(any()).len(), 2);
+    let (sent, end) = filtered(&o, &tips, &any()).unwrap();
+    assert_eq!((sent.len(), end.matched, end.authors.len()), (0, 2, 2), "keeping all, only the counts are sent");
 
     for bad in [
         GraphFilter { text: "a\nb".into(), ..any() },
