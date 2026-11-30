@@ -139,7 +139,12 @@
               </span>
             {/snippet}
           </Tip>
-          <span class="-mr-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <!-- It takes its room only under the pointer or the keys, as a file row's Edit does: out of
+               sight it is there, so Tab reaches it. -->
+          <span
+            class="-ml-2 flex w-0 shrink-0 overflow-hidden group-hover:-mr-1.5 group-hover:ml-0 group-hover:w-auto group-has-focus-visible:-mr-1.5 group-has-focus-visible:ml-0 group-has-focus-visible:w-auto"
+            data-find-by-author-room
+          >
             <IconButton
               label={t('git.find.byAuthor', { name: visibleText(by.name || by.email) })}
               icon={ListFilter}

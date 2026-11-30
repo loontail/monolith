@@ -960,7 +960,7 @@ export const scenes = {
     same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
   }),
   // A merge's details: the badge and what it took in and where; its parents are Into and From.
-  'git-details-merge': tab('', async (page) => {
+  'git-details-merge': tab('', async (page, tools) => {
     await ready(page);
     await page.locator('[data-git-row]', { hasText: 'Merge task/portability' }).click();
     await page.locator('[data-git-merge-badge]').waitFor();
@@ -972,6 +972,21 @@ export const scenes = {
       ['task/portability', 'main'],
     );
     same('no pills', await page.locator('[data-git-details] [data-ref]').count(), 0);
+    // The author's Filter takes no room until the pointer is on the row: the name ends where the
+    // other values do.
+    const author = page.locator('[data-git-author]');
+    const room = author.locator('[data-find-by-author-room]');
+    const right = async (at) => {
+      const box = await at.boundingBox();
+      return Math.round((box?.x ?? 0) + (box?.width ?? 0));
+    };
+    same('no room for Filter', Math.round((await room.boundingBox())?.width ?? -1), 0);
+    same('the name at the end', await right(author.locator('.truncate').last()), (await right(author)) - 13);
+    await author.hover();
+    await pause(page, 200);
+    same('Filter under the pointer', Math.round((await room.boundingBox())?.width ?? 0) > 0, true);
+    await tools.shot('git-details-merge-author');
+    await page.mouse.move(700, 790);
     await pause(page, 300);
   }),
   // A branch's pill: Solo and Hide right after Check out.
