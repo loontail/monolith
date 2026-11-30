@@ -394,8 +394,7 @@ describe('the steps on their line', () => {
     const item = new TextItem('t:m1:0', null, 1);
     item.text = 'Looking for the sources.';
     item.streaming = false;
-    const row = (first: boolean, last: boolean) =>
-      render(WorkText, { props: { item, first, last } }).body;
+    const row = (first: boolean, last: boolean) => render(WorkText, { props: { item, first, last } }).body;
     const html = row(false, false);
     expect(sign(html)).toContain('lucide-message-square-text');
     expect(textOf(html)).toBe('Looking for the sources.');

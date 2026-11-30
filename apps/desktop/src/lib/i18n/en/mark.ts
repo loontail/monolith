@@ -367,7 +367,7 @@ export const mark = area(['mark.'], {
   'mark.editor.suggestions': 'Suggestions',
   'mark.editor.sizes': 'At every size',
   'mark.editor.colours': '{count} colours',
-  'mark.editor.used.account': 'used by another account',
+  'mark.editor.used.account': 'already an account’s colour',
   'mark.editor.used.browser': 'used by another profile',
   'mark.editor.used.project': 'used by another project',
   'mark.editor.usedBy': 'Also {names}',

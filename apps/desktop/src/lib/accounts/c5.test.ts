@@ -219,9 +219,11 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/accounts/SignInCard.svelte',
       'components/settings/accounts/AccountsPage.svelte',
     ]);
+    // The new project's card picks the account its New chat starts with, as New chat's chip does.
     expect(uses(/import AccountMenu\b/u)).toEqual([
       'components/accounts/AccountChip.svelte',
       'components/accounts/DraftAccountChip.svelte',
+      'components/projects/AddedProjectDialog.svelte',
     ]);
     expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHeader.svelte']);
     expect(uses(/import DraftAccountChip\b/u)).toEqual(['components/NewChat.svelte']);
