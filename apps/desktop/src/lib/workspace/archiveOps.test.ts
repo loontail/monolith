@@ -8,6 +8,7 @@ import {
   workspaceBindings,
   type WorkspaceApi,
 } from '$lib/workspace';
+import { archiveLocks } from './archiveLocks.svelte';
 import { ArchiveOps } from './archiveOps.svelte';
 
 const root = { id: 'r1', path: 'C:\\src\\atlas', name: 'atlas', kind: 'project' } as RootInfo;
@@ -66,9 +67,9 @@ describe('the archive operation', () => {
           bytes: 20,
           clashes: ['out/a.rs'],
           clashCount: 1,
+          kept: [],
           large: [],
           rewrite: null,
-          compare: [{ entry: 1, path: 'out/a.rs' }],
         },
       },
     };
@@ -78,10 +79,8 @@ describe('the archive operation', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(ops.question?.plan.clashCount).toBe(1);
     expect(ops.question?.folder).toBe('out');
-    // Compare reads the archive's file and the one in the folder it writes into.
-    expect(ops.question?.sides).toEqual({ archive: { root, path: 'a.zip' }, disk: root });
     expect(ops.running).toBe(true);
-    ops.answer({ clash: 'replace', large: false });
+    ops.answer({ large: false });
     const result = await running;
     expect(result?.replaced).toBe(1);
     expect(jobs.map((j) => (j.kind === 'extract' ? j.spec.clash : null))).toEqual(['ask', 'replace']);
@@ -101,9 +100,9 @@ describe('the archive operation', () => {
           bytes: 0,
           clashes: [],
           clashCount: 0,
+          kept: [],
           large: ['data/zeros.bin'],
           rewrite: null,
-          compare: [],
         },
       },
     };
@@ -145,6 +144,34 @@ describe('the archive operation', () => {
     expect(await running).toBeNull();
     expect(ops.card).toMatchObject({ kind: 'failed', code: 'stopped' });
     expect(ops.busy).toBeNull();
+  });
+
+  it('asks for the password of an encrypted archive first, and writes nothing without it', async () => {
+    const { jobs } = fake(
+      [
+        { ok: false, code: 'encrypted' },
+        { ok: true, run: { kind: 'done', done: done() } },
+        { ok: false, code: 'encrypted' },
+      ],
+      { archiveUnlock: async () => ({ status: 'ok', data: true }) as never },
+    );
+    const ops = new ArchiveOps();
+    const running = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(archiveLocks.ask?.path).toBe('a.zip');
+    expect(ops.running).toBe(true);
+    // The core takes the password: the extraction runs again.
+    await archiveLocks.submit('secret');
+    expect((await running)?.files).toBe(3);
+    expect(jobs.length).toBe(2);
+    expect(archiveLocks.holds(root, 'a.zip')).toBe(true);
+    // Cancel: nothing more is written.
+    const again = extract(ops);
+    await new Promise((r) => setTimeout(r, 0));
+    archiveLocks.cancel();
+    expect(await again).toBeNull();
+    expect(jobs.length).toBe(3);
+    expect(ops.card).toBeNull();
   });
 
   it('undoes what it did', async () => {

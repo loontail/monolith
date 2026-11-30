@@ -1,8 +1,8 @@
 // The Files tree's model: the visible rows of a lazily listed folder tree (only what
 // the disk lists: git adds no row), the names a file operation accepts before asking the core,
-// Duplicate's name, where a drag may drop and what its question asks (the names taken there, Keep
-// both's name), where tabs go after a rename or move, and the keys' moves. Pure functions, so the
-// tree is tested without a window. The core's guard has the last word on every name and path.
+// Duplicate's name, where a drag may drop and what it does there (folders merge, files of the same
+// name are replaced), where tabs go after a rename or move, and the keys' moves. Plain functions, so
+// the tree is tested without a window. The core's guard has the last word on every name and path.
 
 import type { FsEntry } from '$lib/ipc/bindings';
 
@@ -151,47 +151,109 @@ export function canMoveInto(paths: readonly string[], folder: string): boolean {
   );
 }
 
-/**
- * Keep both: the name a moved entry takes where its own is taken, "name (2).ext", then "name (3).ext"
- * … the first that is free (a folder's name keeps its dots).
- */
-export function keptName(name: string, taken: ReadonlySet<string>, isDir = false): string {
-  const dot = isDir ? -1 : name.lastIndexOf('.');
-  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-  const lower = new Set([...taken].map((n) => n.toLowerCase()));
-  for (let n = 2; n < 1000; n++) {
-    const candidate = `${base} (${n})${ext}`;
-    if (!lower.has(candidate.toLowerCase())) return candidate;
-  }
-  return `${base} (${Date.now()})${ext}`;
+/** An entry of a folder as a move reads it. */
+export interface Listed {
+  name: string;
+  isDir: boolean;
+  /** A link or junction: never merged into, never replaced. */
+  link?: boolean;
 }
 
-/** A drop's question: what moves into which folder, and which of them find their name taken there. */
-export interface MoveAsk {
-  paths: string[];
-  folder: string;
-  /** The names in the folder as the disk listed them; null: it could not be read. */
-  names: string[] | null;
-  /** The paths whose names the folder has already. */
-  clashes: string[];
-  /** Replace may be offered: no taken name is view-only, holds what moves, or is held by unsaved edits. */
+/** One move of a drop: an entry to a free name, or a file that takes the place of the one there. */
+export interface MoveStep {
+  from: string;
+  to: string;
   replace: boolean;
 }
 
-/** The question of a drop of `paths` into `folder`, whose entries are `names`. */
-export function askMove(
+/** A drop's plan: what moves where, the files it replaces, and what stays where it is. */
+export interface MovePlan {
+  paths: string[];
+  folder: string;
+  /** In order: folders before what goes into them. */
+  steps: MoveStep[];
+  /** The files there that the moved ones replace (the `to` of the replacing steps). */
+  replaced: string[];
+  /**
+   * What stays where it is: its name there is a file with unsaved edits or one agents read as they
+   * start, a link, of the other kind (a file and a folder), or what holds the moved entry itself.
+   */
+  kept: string[];
+  /** Dropped folders that went into a folder of their name there: each goes once it is empty. */
+  merged: string[];
+  /** Where each dropped path lands, as the disk spells it. */
+  tops: string[];
+}
+
+/**
+ * Plans a drop of `paths` into `folder` as Explorer moves: a free name moves; a file of the same name
+ * is replaced (the old one to the Recycle Bin); a folder of the same name takes what the dropped
+ * folder holds, folder by folder, and is never replaced whole. `list` reads a folder (null: it could
+ * not be read); `held` says a file has unsaved edits.
+ */
+export async function planMove(
   paths: readonly string[],
   folder: string,
-  names: readonly string[] | null,
+  isDir: (path: string) => boolean,
+  list: (path: string) => Promise<readonly Listed[] | null>,
   held: (path: string) => boolean = () => false,
-): MoveAsk {
-  const taken = new Set((names ?? []).map((n) => n.toLowerCase()));
-  const clashes = paths.filter((p) => taken.has(nameOf(p).toLowerCase()));
-  const replace = clashes.every((p) => {
-    const there = join(folder, nameOf(p));
-    return movedPath(p, there, there) === null && !isViewOnly(there) && !held(there);
-  });
-  return { paths: [...paths], folder, names: names ? [...names] : null, clashes, replace };
+): Promise<MovePlan> {
+  const plan: MovePlan = {
+    paths: [...paths],
+    folder,
+    steps: [],
+    replaced: [],
+    kept: [],
+    merged: [],
+    tops: [],
+  };
+  const read = new Map<string, Promise<readonly Listed[] | null>>();
+  const listing = (path: string) => {
+    const key = path.toLowerCase();
+    let got = read.get(key);
+    if (!got) {
+      got = list(path);
+      read.set(key, got);
+    }
+    return got;
+  };
+  const visit = async (from: string, dir: boolean, into: string): Promise<string> => {
+    const name = nameOf(from);
+    const there = ((await listing(into)) ?? []).find((e) => e.name.toLowerCase() === name.toLowerCase());
+    const to = join(into, there?.name ?? name);
+    if (isViewOnly(from)) {
+      plan.kept.push(from);
+      return to;
+    }
+    if (!there) {
+      plan.steps.push({ from, to, replace: false });
+      return to;
+    }
+    const same = movedPath(to, from, from) !== null || movedPath(from, to, to) !== null;
+    if (same || there.link) {
+      plan.kept.push(from);
+      return to;
+    }
+    if (dir && there.isDir) {
+      const inside = await listing(from);
+      if (!inside) {
+        plan.kept.push(from);
+        return to;
+      }
+      plan.merged.push(from);
+      for (const e of inside) await visit(join(from, e.name), e.isDir && !e.link, to);
+      return to;
+    }
+    if (!dir && !there.isDir && !isViewOnly(to) && !held(to)) {
+      plan.steps.push({ from, to, replace: true });
+      plan.replaced.push(to);
+      return to;
+    }
+    plan.kept.push(from);
+    return to;
+  };
+  for (const path of paths) plan.tops.push(await visit(path, isDir(path), folder));
+  return plan;
 }
 
 /** Shift+click: the rows between the anchor and `path`, in screen order. */

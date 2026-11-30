@@ -23,6 +23,7 @@
     'conflict',
     'inUse',
     'undo',
+    'encrypted',
   ]);
 
   let percent = $derived.by(() => {

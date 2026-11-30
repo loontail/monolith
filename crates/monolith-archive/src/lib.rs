@@ -31,6 +31,8 @@ pub enum ArchiveError {
     /// The old archive holds something not rewritten here (a sparse tar entry, a second zstd
     /// frame).
     Unsupported,
+    /// The old archive is encrypted (a 7z) and no password, or a wrong one, was given.
+    Encrypted,
     /// A file grew or shrank while it was read.
     Changed,
     /// The stop flag was set.

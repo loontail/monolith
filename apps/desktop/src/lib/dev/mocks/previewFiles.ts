@@ -108,6 +108,8 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/source.zip': 'PK source',
   'docs/previews/tool.jar': 'PK tool',
   'docs/previews/backup.7z': '7z backup',
+  // A 7z with an encrypted header: any password but `wrong` opens it.
+  'docs/previews/vault.7z': '7z vault',
   'docs/previews/plan.docx': 'PK plan',
   'docs/previews/review.pptx': 'PK review',
   'docs/previews/old.doc': 'old document',

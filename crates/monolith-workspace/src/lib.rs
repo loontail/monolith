@@ -350,6 +350,8 @@ impl Workspace {
         #[cfg(windows)]
         self.previews.forget(&gone);
         #[cfg(windows)]
+        self.archives.forget(&gone);
+        #[cfg(windows)]
         self.indexes.forget(&gone, self);
         let ended = self.watchers.forget(&gone);
         if let Ok(mut asked) = self.asked.lock() {

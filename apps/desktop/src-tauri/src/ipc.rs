@@ -401,6 +401,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::archive::archive_extract,
             crate::workspace::archive::archive_add,
             crate::workspace::archive::archive_create,
+            crate::workspace::archive::archive_unlock,
+            crate::workspace::archive::archive_lock,
             crate::workspace::archive::archive_stop,
             crate::workspace::archive::archive_undo,
             crate::workspace::archive::archive_pick_folder,

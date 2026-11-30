@@ -53,7 +53,7 @@ describe('archives', () => {
   it('puts what to look at first in order', () => {
     const entries = [
       entry(0, 'latest', { link: 'src/main.rs', previewable: false }),
-      entry(1, 'secret/keys.txt', { encrypted: true }),
+      entry(1, 'secret/keys.txt', { encrypted: true, previewable: false }),
       entry(2, 'data/zeros.bin', { size: 4_000_000_000, packed: 4_000_000 }),
       entry(3, '../../evil.dll', { unsafePath: true }),
       entry(4, 'ok.txt'),

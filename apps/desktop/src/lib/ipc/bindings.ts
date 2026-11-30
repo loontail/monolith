@@ -959,8 +959,9 @@ export const commands = {
 	previewRelease: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("preview_release", { root, path }, options)),
 	/**
 	 *  Extracts entries of an archive into a folder of the project. With `clash` = `ask`, a taken
-	 *  name or an entry that unpacks to far more than it takes up (`large` unset) brings the plan
-	 *  back and nothing is written.
+	 *  file name or an entry that unpacks to far more than it takes up (`large` unset) brings the
+	 *  plan back and nothing is written; with `replace` the files there go to the Recycle Bin.
+	 *  Folders merge. An encrypted 7z's entries need its password first (`encrypted`).
 	 */
 	archiveExtract: (spec: ExtractSpec, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveRun_Serialize, CommandError_Serialize>(__TAURI_INVOKE("archive_extract", { spec, events }, options)),
 	/**
@@ -975,6 +976,15 @@ export const commands = {
 	 *  protected files and links stay out.
 	 */
 	archiveCreate: (root: RootId, paths: string[], format: CreateFormat, events: Channel<ArchiveEvent>, options?: InvokeOptions) => typedError<ArchiveDone, CommandError_Serialize>(__TAURI_INVOKE("archive_create", { root, paths, format, events }, options)),
+	/**
+	 *  The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES):
+	 *  checked against the archive, and when right kept in memory for it until `archive_lock` (its
+	 *  tab closed). Never written, never logged. False for a wrong one; `unsupported` for an archive
+	 *  whose passwords are not read here.
+	 */
+	archiveUnlock: (root: RootId, path: string, password: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("archive_unlock", { root, path, password }, options)),
+	/**  Forgets an archive's password (its tab closed). */
+	archiveLock: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("archive_lock", { root, path }, options)),
 	/**  Stops a running operation (the user's Stop); what it wrote is removed. */
 	archiveStop: (op: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("archive_stop", { op }, options)),
 	/**
@@ -1780,15 +1790,18 @@ export type ArchivePlan_Deserialize = {
 	files: number,
 	/**  Their bytes, as declared. */
 	bytes: number,
-	/**  Names already taken where they would go (the first ones), and how many in all. */
+	/**  Files already there that would be replaced (the first ones), and how many in all. */
 	clashes: string[],
 	clashCount: number,
+	/**
+	 *  Files already there that stay as they are (the first ones): open with unsaved edits, or
+	 *  protected. What would have replaced them is left out.
+	 */
+	kept: string[],
 	/**  Entries that unpack to far more than they take up: written only when asked for. */
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite?: number | null,
-	/**  The taken names where both sides are files (the first ones): what Compare opens. */
-	compare: ClashPair[],
 };
 
 /**  What an operation would do, before anything is written: what the user is asked about. */
@@ -1797,15 +1810,18 @@ export type ArchivePlan_Serialize = {
 	files: number,
 	/**  Their bytes, as declared. */
 	bytes: number,
-	/**  Names already taken where they would go (the first ones), and how many in all. */
+	/**  Files already there that would be replaced (the first ones), and how many in all. */
 	clashes: string[],
 	clashCount: number,
+	/**
+	 *  Files already there that stay as they are (the first ones): open with unsaved edits, or
+	 *  protected. What would have replaced them is left out.
+	 */
+	kept: string[],
 	/**  Entries that unpack to far more than they take up: written only when asked for. */
 	large: string[],
 	/**  Adding to a compressed archive writes all of it again: its size now. None otherwise. */
 	rewrite: number | null,
-	/**  The taken names where both sides are files (the first ones): what Compare opens. */
-	compare: ClashPair[],
 };
 
 /**  What [`ArchiveDone`] answers, or the plan to ask about first. */
@@ -2538,27 +2554,15 @@ export type Chord = {
 	key: number,
 };
 
-/**  What happens to a name that is taken already. */
+/**
+ *  What happens to a file name that is taken already. Folders are never replaced: what goes into
+ *  one that is there already goes into it beside what it holds.
+ */
 export type Clash = 
 /**  Nothing is written while a name is taken or an entry needs a yes: the plan comes back. */
 "ask" | 
 /**  The one there goes to the Recycle Bin (a file on disk) or is left out (an archive entry). */
-"replace" | 
-/**  The new one gets the next free name (`a (1).txt`). */
-"keepBoth" | 
-/**  The taken names are left out. */
-"skip";
-
-/**  A taken name where an entry of the archive and a file on disk meet. */
-export type ClashPair = {
-	/**  The entry's place in the archive's listing. */
-	entry: number,
-	/**
-	 *  The file: its path in the root the operation writes into (extracting) or takes files
-	 *  from (adding).
-	 */
-	path: string,
-};
+"replace";
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
@@ -3806,6 +3810,8 @@ export type ExtractSpec = {
 	clash: Clash,
 	/**  Entries that unpack to far more than they take up are written too. */
 	large: boolean,
+	/**  Files of `to` open in the window with unsaved edits: never replaced. */
+	keep: string[],
 };
 
 /**  Whether the editor may save a file, as the write path would decide it. */
@@ -9820,8 +9826,8 @@ export type SkipReason =
 "protected" | 
 /**  It unpacks to far more than it takes up, and was not asked for. */
 "large" | 
-/**  Its name was taken and Skip was chosen. */
-"taken" | 
+/**  The file it would replace is open in the window with unsaved edits. */
+"unsaved" | 
 /**  Writing it failed. */
 "failed";
 

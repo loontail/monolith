@@ -12,6 +12,7 @@ import ChatWorkDialog from '../chat/lifecycle/ChatWorkDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
+import ArchivePasswordDialog from '../files/ArchivePasswordDialog.svelte';
 import GitDialogs from '../git/dialogs/GitDialogs.svelte';
 import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import NewProfileDialog from '../git-profiles/NewProfileDialog.svelte';
@@ -38,6 +39,7 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'new-project', component: NewProjectDialogs },
   { id: 'project-look', component: ProjectLookDialog },
   { id: 'unsaved', component: UnsavedDialog },
+  { id: 'archive-password', component: ArchivePasswordDialog },
   { id: 'link-account', component: LinkAccountDialog },
   { id: 'sign-in', component: SignInDialog },
   { id: 'account-question', component: AccountDialogs },

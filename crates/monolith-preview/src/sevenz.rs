@@ -4,6 +4,11 @@
 //! checked against its CRC as it is read to its end. A solid block unpacks from its start, so a
 //! block no entry is wanted from is never unpacked, and one that is stops after the last entry
 //! wanted. Nothing is written here.
+//!
+//! AES-256: an encrypted header is read with the password the caller passes (without one, or
+//! with a wrong one, the archive is `Encrypted`); encrypted entries are read with it too, and
+//! without it are listed as needing it. [`check_password`] tells a right password from a wrong
+//! one before it is kept.
 
 use std::io::{Read, Seek};
 use std::time::Instant;
@@ -12,7 +17,7 @@ use monolith_core::workspace::FsErrorCode;
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, EncoderMethod, Error, Password};
 
 use crate::Result;
-use crate::archive::{Caps, Item, ItemKind, SCAN_CAP, SCAN_TIME, Visitor, Want};
+use crate::archive::{Caps, Item, ItemKind, SCAN_CAP, SCAN_TIME, Secret, Visitor, Want};
 
 /// What a 7z starts with.
 pub const SIGNATURE: [u8; 6] = [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C];
@@ -46,6 +51,8 @@ const READ: &[&[u8]] = &[
     EncoderMethod::ID_BCJ_SPARC,
     EncoderMethod::ID_BCJ_RISCV,
     EncoderMethod::ID_DELTA,
+    // With the password the caller gives.
+    EncoderMethod::ID_AES256_SHA256,
 ];
 
 /// What a 7z's error means here.
@@ -73,7 +80,10 @@ pub struct Facts {
     pub packed: u64,
     pub mtime_ms: Option<i64>,
     pub encrypted: bool,
-    /// A file whose bytes can be unpacked here (no password, every coder of its block known).
+    /// Encrypted, and no password was given.
+    pub locked: bool,
+    /// A file whose bytes can be unpacked here (every coder of its block known; a password given
+    /// where it is encrypted).
     pub readable: bool,
 }
 
@@ -81,6 +91,89 @@ pub struct Facts {
 pub struct SevenZ {
     archive: Archive,
     facts: Vec<Facts>,
+    /// What its encrypted blocks are read with: the password given, else none.
+    password: Password,
+    /// The header itself was encrypted.
+    sealed: bool,
+}
+
+/// The password as 7z takes it (UTF-16), or none.
+fn password_of(secret: Option<&Secret>) -> Password {
+    secret.filter(|s| !s.is_empty()).map_or_else(Password::empty, |s| Password::from(s.text()))
+}
+
+/// A 7z's header: with an encrypted one, `password` opens it (a wrong one or none is
+/// `Encrypted`). Whether it was encrypted comes with it.
+fn header<R: Read + Seek>(r: &mut R, password: &Password) -> Result<(Archive, bool)> {
+    match Archive::read_with_memory_limit(r, &Password::empty(), HEADER_KB) {
+        Ok(a) => Ok((a, false)),
+        Err(Error::PasswordRequired) if password.is_empty() => Err(FsErrorCode::Encrypted),
+        Err(Error::PasswordRequired) => match Archive::read_with_memory_limit(r, password, HEADER_KB) {
+            Ok(a) => Ok((a, true)),
+            // Past a cap or not read here whatever the password; anything else is a wrong one
+            // (its header unpacks to bytes that fail their CRC or their parse).
+            Err(e) => match code(e) {
+                c @ (FsErrorCode::TooLarge | FsErrorCode::Unsupported) => Err(c),
+                _ => Err(FsErrorCode::Encrypted),
+            },
+        },
+        Err(e) => Err(code(e)),
+    }
+}
+
+/// Unpacked at most to tell a password right from wrong: the encrypted entry quickest to read
+/// whole (its CRC checked at its end) is read this far; beyond it, a wrong password shows only
+/// where its bytes fail to unpack.
+const CHECK_CAP: u64 = 64 << 20;
+
+/// Whether `password` opens the 7z `r` holds: its header where that is encrypted, else the
+/// encrypted entry quickest to read to its end. True when nothing in it needs a password.
+pub fn check_password<R: Read + Seek>(r: &mut R, password: &Secret) -> Result<bool> {
+    let z = match SevenZ::read(r, Some(password)) {
+        Ok(z) => z,
+        Err(FsErrorCode::Encrypted) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if z.sealed {
+        return Ok(true);
+    }
+    let map = &z.archive.stream_map;
+    // Each encrypted block's first entry with bytes, the one read first: the smallest.
+    let first = map
+        .block_first_file_index
+        .iter()
+        .enumerate()
+        .filter_map(|(block, start)| {
+            let i = (*start..z.len())
+                .take_while(|i| map.file_block_index.get(*i).copied().flatten() == Some(block))
+                .find(|i| z.archive.files.get(*i).is_some_and(|f| f.has_stream))?;
+            let f = z.facts(i)?;
+            (f.encrypted && f.readable).then_some((f.size, block, *start, i))
+        })
+        .min();
+    let Some((_, block, start, at)) = first else { return Ok(true) };
+    let deadline = Instant::now() + SCAN_TIME;
+    let read = z.decode(r, block, start, |j, data| {
+        if j < at {
+            return Ok(true);
+        }
+        let mut buf = vec![0u8; 64 << 10];
+        let mut left = CHECK_CAP;
+        while left > 0 && Instant::now() < deadline {
+            let want = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+            match data.read(&mut buf[..want]) {
+                Ok(0) => break,
+                Ok(n) => left -= n as u64,
+                Err(_) => return Err(FsErrorCode::Encrypted),
+            }
+        }
+        Ok(false)
+    });
+    match read {
+        Ok(()) => Ok(true),
+        Err(c @ (FsErrorCode::TooLarge | FsErrorCode::Unsupported)) => Err(c),
+        Err(_) => Ok(false),
+    }
 }
 
 fn kind_of(e: &ArchiveEntry) -> ItemKind {
@@ -113,9 +206,11 @@ fn mtime_ms(e: &ArchiveEntry) -> Option<i64> {
 }
 
 impl SevenZ {
-    /// Reads the header of the 7z `r` holds.
-    pub fn read<R: Read + Seek>(r: &mut R) -> Result<SevenZ> {
-        let archive = Archive::read_with_memory_limit(r, &Password::empty(), HEADER_KB).map_err(code)?;
+    /// Reads the header of the 7z `r` holds; `password` opens an encrypted header, and the
+    /// encrypted entries are read with it.
+    pub fn read<R: Read + Seek>(r: &mut R, password: Option<&Secret>) -> Result<SevenZ> {
+        let password = password_of(password);
+        let (archive, sealed) = header(r, &password)?;
         let map = &archive.stream_map;
         if map.file_block_index.len() != archive.files.len() {
             return Err(FsErrorCode::Damaged);
@@ -151,6 +246,7 @@ impl SevenZ {
                     _ => 0,
                 };
                 let encrypted = e.has_stream && archive.is_file_encrypted(i);
+                let locked = encrypted && password.is_empty();
                 let known = block.is_none_or(|(_, _, known)| *known);
                 Facts {
                     kind,
@@ -158,11 +254,17 @@ impl SevenZ {
                     packed,
                     mtime_ms: mtime_ms(e),
                     encrypted,
-                    readable: kind == ItemKind::File && !encrypted && known,
+                    locked,
+                    readable: kind == ItemKind::File && !locked && known,
                 }
             })
             .collect();
-        Ok(SevenZ { archive, facts })
+        Ok(SevenZ { archive, facts, password, sealed })
+    }
+
+    /// Its header was encrypted.
+    pub fn sealed(&self) -> bool {
+        self.sealed
     }
 
     pub fn len(&self) -> usize {
@@ -192,6 +294,7 @@ impl SevenZ {
             packed: f.packed,
             mtime_ms: f.mtime_ms,
             encrypted: f.encrypted,
+            locked: f.locked,
             readable: f.readable,
         })
     }
@@ -206,10 +309,9 @@ impl SevenZ {
         mut each: impl FnMut(usize, &mut dyn Read) -> Result<bool>,
     ) -> Result<()> {
         let files = &self.archive.files;
-        let password = Password::empty();
         let mut at = start;
         let mut failed: Option<FsErrorCode> = None;
-        let decoder = BlockDecoder::new_with_memory_limit(1, DECODER_KB, block, &self.archive, &password, r);
+        let decoder = BlockDecoder::new_with_memory_limit(1, DECODER_KB, block, &self.archive, &self.password, r);
         let out = decoder.for_each_entries(&mut |entry: &ArchiveEntry, data: &mut dyn Read| {
             let i = at;
             at += 1;
@@ -246,7 +348,7 @@ impl SevenZ {
         }
         let name = self.name(i).to_string();
         check(&name)?;
-        if f.encrypted {
+        if f.locked {
             return Err(FsErrorCode::Encrypted);
         }
         if !f.readable {
@@ -271,7 +373,9 @@ impl SevenZ {
                 return Ok(true);
             }
             let mut body = Vec::new();
-            data.take(cap).read_to_end(&mut body).map_err(|_| FsErrorCode::Damaged)?;
+            // An encrypted entry that fails its CRC was read with a wrong password.
+            let failed = if f.encrypted { FsErrorCode::Encrypted } else { FsErrorCode::Damaged };
+            data.take(cap).read_to_end(&mut body).map_err(|_| failed)?;
             found = Some((body, f.size > cap));
             Ok(false)
         })?;
@@ -350,11 +454,22 @@ pub(crate) mod fixture {
 
     use std::io::Cursor;
 
-    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+    use sevenz_rust2::encoder_options::AesEncoderOptions;
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, EncoderMethod, SourceReader};
 
     /// `(name, body)`; a name ending in `/` is a folder. `solid`: the files in one block.
     pub fn build(parts: &[(&str, &[u8])], solid: bool) -> Vec<u8> {
+        locked(parts, solid, None)
+    }
+
+    /// As [`build`]; with `(password, sealed)` the files are encrypted with AES-256 (over LZMA2),
+    /// and with `sealed` the header too.
+    pub fn locked(parts: &[(&str, &[u8])], solid: bool, password: Option<(&str, bool)>) -> Vec<u8> {
         let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+        if let Some((password, sealed)) = password {
+            w.set_content_methods(vec![AesEncoderOptions::new(password.into()).into(), EncoderMethod::LZMA2.into()]);
+            w.set_encrypt_header(sealed);
+        }
         let mut files = Vec::new();
         let mut readers = Vec::new();
         for (name, body) in parts {
@@ -388,7 +503,7 @@ mod tests {
     use crate::archive::{self, each, list};
 
     fn read(bytes: &[u8], index: u32, cap: u64) -> Result<(String, Vec<u8>, bool)> {
-        archive::read(&mut Cursor::new(bytes), "a.7z", index, cap, &|_| true)
+        archive::read(&mut Cursor::new(bytes), "a.7z", index, cap, None, &|_| true)
     }
 
     const PARTS: &[(&str, &[u8])] =
@@ -398,7 +513,7 @@ mod tests {
     fn solid_and_plain_7z_list_and_read() {
         for solid in [false, true] {
             let z = build(PARTS, solid);
-            let l = list(&mut Cursor::new(&z), "a.7z").unwrap();
+            let l = list(&mut Cursor::new(&z), "a.7z", None).unwrap();
             assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::InPlace));
             let mut names: Vec<(&str, bool, u64)> =
                 l.entries.iter().map(|e| (e.path.as_str(), e.is_dir, e.size)).collect();
@@ -459,7 +574,7 @@ mod tests {
         for solid in [false, true] {
             let z = build(PARTS, solid);
             let mut v = collect(|n| n.ends_with(".txt"));
-            assert!(each(&mut Cursor::new(&z), "a.7z", caps, &mut v).unwrap());
+            assert!(each(&mut Cursor::new(&z), "a.7z", caps, None, &mut v).unwrap());
             assert_eq!(v.seen.iter().map(|s| s.0).collect::<Vec<_>>(), [0, 1, 2, 3], "solid {solid}");
             v.taken.sort();
             assert_eq!(
@@ -473,14 +588,14 @@ mod tests {
             );
             // Only the last of a solid block: those before it are unpacked, not taken.
             let mut v = collect(|n| n == "b.txt");
-            assert!(each(&mut Cursor::new(&z), "a.7z", caps, &mut v).unwrap());
+            assert!(each(&mut Cursor::new(&z), "a.7z", caps, None, &mut v).unwrap());
             assert_eq!(v.taken, [("b.txt".to_string(), b"bye bye".to_vec())]);
             // The caps end the walk short.
             let mut v = collect(|_| true);
-            assert!(!each(&mut Cursor::new(&z), "a.7z", Caps { entries: 2, bytes: 1 << 20 }, &mut v).unwrap());
+            assert!(!each(&mut Cursor::new(&z), "a.7z", Caps { entries: 2, bytes: 1 << 20 }, None, &mut v).unwrap());
             assert_eq!(v.seen.len(), 2);
             let mut v = collect(|_| true);
-            assert!(!each(&mut Cursor::new(&z), "a.7z", Caps { entries: 100, bytes: 4 }, &mut v).unwrap());
+            assert!(!each(&mut Cursor::new(&z), "a.7z", Caps { entries: 100, bytes: 4 }, None, &mut v).unwrap());
             assert!(v.taken.iter().all(|(_, b)| b.is_empty()));
         }
     }
@@ -499,7 +614,7 @@ mod tests {
         entry("junction", 0x400, b"x");
         entry("plain.txt", 0x20 | 0x8000 | (0o100_644 << 16), b"ok");
         let z = w.finish().unwrap().into_inner();
-        let l = list(&mut Cursor::new(&z), "a.7z").unwrap();
+        let l = list(&mut Cursor::new(&z), "a.7z", None).unwrap();
         let shown: Vec<(&str, bool, bool)> =
             l.entries.iter().map(|e| (e.path.as_str(), e.link.is_some(), e.previewable)).collect();
         assert_eq!(
@@ -508,7 +623,7 @@ mod tests {
         );
         assert_eq!(read(&z, 0, 100), Err(FsErrorCode::Invalid));
         let mut v = collect(|_| true);
-        assert!(each(&mut Cursor::new(&z), "a.7z", Caps { entries: 10, bytes: 1 << 20 }, &mut v).unwrap());
+        assert!(each(&mut Cursor::new(&z), "a.7z", Caps { entries: 10, bytes: 1 << 20 }, None, &mut v).unwrap());
         assert_eq!(
             v.seen.iter().map(|s| s.1).collect::<Vec<_>>(),
             [ItemKind::Link, ItemKind::Other, ItemKind::Link, ItemKind::File]
@@ -520,7 +635,91 @@ mod tests {
     fn a_refused_name_is_never_unpacked() {
         let z = build(&[("a/secret.json", b"x")], false);
         let no = |n: &str| !n.contains("secret");
-        assert_eq!(archive::read(&mut Cursor::new(&z), "a.7z", 0, 10, &no), Err(FsErrorCode::Denied));
+        assert_eq!(archive::read(&mut Cursor::new(&z), "a.7z", 0, 10, None, &no), Err(FsErrorCode::Denied));
+    }
+
+    fn secret(s: &str) -> Secret {
+        Secret::new(s.to_string())
+    }
+
+    /// The bodies of the readable files, by name.
+    fn bodies(z: &[u8], password: Option<&Secret>) -> Vec<(String, Vec<u8>)> {
+        let mut v = collect(|_| true);
+        let caps = Caps { entries: 100, bytes: 1 << 20 };
+        assert!(each(&mut Cursor::new(z), "a.7z", caps, password, &mut v).unwrap());
+        v.taken.sort();
+        v.taken
+    }
+
+    #[test]
+    fn an_encrypted_header_opens_with_its_password_only() {
+        let right = secret("пароль 1");
+        for solid in [false, true] {
+            let z = super::fixture::locked(PARTS, solid, Some(("пароль 1", true)));
+            let open = |p: Option<&Secret>| list(&mut Cursor::new(&z), "a.7z", p);
+            assert_eq!(open(None).err(), Some(FsErrorCode::Encrypted));
+            assert_eq!(open(Some(&secret("wrong"))).err(), Some(FsErrorCode::Encrypted));
+            let l = open(Some(&right)).unwrap();
+            let mut names: Vec<(&str, bool, bool)> =
+                l.entries.iter().map(|e| (e.path.as_str(), e.encrypted, e.previewable)).collect();
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                [
+                    ("b.txt", true, true),
+                    ("src", false, false),
+                    ("src/a.txt", true, true),
+                    ("src/empty.txt", true, true)
+                ]
+            );
+            let b = l.entries.iter().find(|e| e.path == "b.txt").unwrap().index;
+            let got = archive::read(&mut Cursor::new(&z), "a.7z", b, 100, Some(&right), &|_| true).unwrap();
+            assert_eq!(got.1, b"bye bye");
+            assert_eq!(
+                bodies(&z, Some(&right)),
+                [
+                    ("b.txt".to_string(), b"bye bye".to_vec()),
+                    ("src/a.txt".to_string(), b"hello".to_vec()),
+                    ("src/empty.txt".to_string(), vec![]),
+                ]
+            );
+            assert_eq!(archive::check_password(&mut Cursor::new(&z), &right), Ok(true));
+            assert_eq!(archive::check_password(&mut Cursor::new(&z), &secret("пароль 2")), Ok(false));
+        }
+    }
+
+    #[test]
+    fn encrypted_entries_are_listed_locked_and_read_with_their_password() {
+        let right = secret("s3cret");
+        for solid in [false, true] {
+            let z = super::fixture::locked(PARTS, solid, Some(("s3cret", false)));
+            // No password: listed, marked, never read.
+            let l = list(&mut Cursor::new(&z), "a.7z", None).unwrap();
+            let a = l.entries.iter().find(|e| e.path == "src/a.txt").unwrap();
+            assert!(a.encrypted && !a.previewable, "solid {solid}");
+            assert_eq!(read(&z, a.index, 100), Err(FsErrorCode::Encrypted));
+            let mut v = collect(|_| true);
+            each(&mut Cursor::new(&z), "a.7z", Caps { entries: 100, bytes: 1 << 20 }, None, &mut v).unwrap();
+            assert!(v.taken.is_empty(), "solid {solid}");
+            // A wrong password reads nothing: its bytes fail their CRC.
+            let wrong = secret("s3cre7");
+            let got = archive::read(&mut Cursor::new(&z), "a.7z", a.index, 100, Some(&wrong), &|_| true);
+            assert_eq!(got.err(), Some(FsErrorCode::Encrypted));
+            assert_eq!(archive::check_password(&mut Cursor::new(&z), &wrong), Ok(false));
+            // The right one.
+            assert_eq!(archive::check_password(&mut Cursor::new(&z), &right), Ok(true));
+            let l = list(&mut Cursor::new(&z), "a.7z", Some(&right)).unwrap();
+            assert!(l.entries.iter().filter(|e| !e.is_dir).all(|e| e.previewable));
+            let got = archive::read(&mut Cursor::new(&z), "a.7z", a.index, 100, Some(&right), &|_| true).unwrap();
+            assert_eq!(got.1, b"hello");
+            assert_eq!(bodies(&z, Some(&right)).len(), 3);
+        }
+        // Nothing encrypted: any password is right, and no other format takes one.
+        let plain = build(PARTS, true);
+        assert_eq!(archive::check_password(&mut Cursor::new(&plain), &right), Ok(true));
+        let zip = crate::zip::fixture::build(&[crate::zip::fixture::Part::new("a", "x")]);
+        assert_eq!(archive::check_password(&mut Cursor::new(&zip), &right), Err(FsErrorCode::Unsupported));
+        assert_eq!(format!("{right:?}"), "Secret(..)");
     }
 
     #[test]
@@ -540,12 +739,18 @@ mod tests {
                     let mut bad = base.clone();
                     bad[i] = v;
                     let r = crate::guarded(|| {
-                        if let Ok(l) = list(&mut Cursor::new(&bad), "a.7z") {
+                        if let Ok(l) = list(&mut Cursor::new(&bad), "a.7z", None) {
                             for e in &l.entries {
                                 let _ = read(&bad, e.index, 1000);
                             }
                             let mut c = collect(|_| true);
-                            let _ = each(&mut Cursor::new(&bad), "a.7z", Caps { entries: 10, bytes: 1 << 20 }, &mut c);
+                            let _ = each(
+                                &mut Cursor::new(&bad),
+                                "a.7z",
+                                Caps { entries: 10, bytes: 1 << 20 },
+                                None,
+                                &mut c,
+                            );
                         }
                         Ok(())
                     });

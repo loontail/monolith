@@ -1,74 +1,76 @@
-<script lang="ts" module>
-  /** How a drop goes on: where no name is taken it moves; a taken one is replaced, kept beside, or left. */
-  export type MoveAnswer = 'move' | 'replace' | 'keep' | 'skip';
-</script>
-
 <script lang="ts">
-  // The question of a drop in the Files tree: "Move here?", or, where names are
-  // taken in the folder, Replace (what is there goes to the Recycle Bin), Keep both (the moved one
-  // takes "name (2)"), or Skip (those stay where they are). Nothing moves without the click. Names
-  // show as the rows show them: their hidden characters as tokens.
+  // The question of a drop in the Files tree. Where no file of the same name is there: "Move here?".
+  // Where there are: "Replace N files?" (ReplaceFilesDialog): the old ones go to the Recycle Bin, and a
+  // folder of the same name takes what the dropped folder holds (it is never replaced whole). What
+  // cannot be replaced (a file with unsaved edits or one agents read as they start, a link, a file and
+  // a folder of one name) stays where it is, and the question says so. Nothing moves without the
+  // click. Names show as the rows show them: their hidden characters as tokens.
   import { visibleText } from '$lib/cards/visibleText';
   import { Button, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { type MoveAsk, nameOf } from '$lib/workspace/tree';
+  import { type MovePlan, nameOf } from '$lib/workspace/tree';
+  import ReplaceFilesDialog from './ReplaceFilesDialog.svelte';
 
-  let {
-    ask,
-    onanswer,
-    oncancel,
-  }: { ask: MoveAsk | null; onanswer: (how: MoveAnswer) => void; oncancel: () => void } = $props();
+  let { plan, onmove, oncancel }: { plan: MovePlan | null; onmove: () => void; oncancel: () => void } =
+    $props();
   const t = i18n.t;
 
-  let folder = $derived(ask?.folder ? visibleText(nameOf(ask.folder)) : t('files.rootFolder'));
-  let clashes = $derived(ask?.clashes ?? []);
-  let all = $derived(!!ask && clashes.length === ask.paths.length);
-  let moves = $derived.by(() => {
-    if (!ask) return '';
-    return ask.paths.length === 1
-      ? t('files.moveOne', { name: visibleText(nameOf(ask.paths[0] ?? '')), folder })
-      : t('files.moveMany', { count: ask.paths.length, folder });
+  /** Names the question lists at most. */
+  const LISTED = 200;
+
+  let folder = $derived(plan?.folder ? visibleText(nameOf(plan.folder)) : t('files.rootFolder'));
+  /** A path as shown below the folder it goes into. */
+  const below = (path: string): string => {
+    const base = plan?.folder ?? '';
+    return base && path.toLowerCase().startsWith(`${base.toLowerCase()}/`)
+      ? path.slice(base.length + 1)
+      : path;
+  };
+  let replaced = $derived(plan?.replaced ?? []);
+  /** What stays where it is, in a sentence. */
+  let kept = $derived.by(() => {
+    const names = (plan?.kept ?? []).map((p) => visibleText(nameOf(p)));
+    if (names.length === 0) return undefined;
+    return names.length === 1
+      ? t('files.move.keptOne', { name: names[0] ?? '' })
+      : t('files.move.kept', { names: names.slice(0, 5).join(', '), count: names.length });
   });
-  let taken = $derived(
-    clashes.length === 1
-      ? t('files.clashOne', { name: visibleText(nameOf(clashes[0] ?? '')), folder })
-      : t('files.clashMany', { count: clashes.length, folder }),
-  );
+  let moves = $derived.by(() => {
+    if (!plan) return '';
+    return plan.paths.length === 1
+      ? t('files.moveOne', { name: visibleText(nameOf(plan.paths[0] ?? '')), folder })
+      : t('files.moveMany', { count: plan.paths.length, folder });
+  });
 </script>
 
-<Dialog
-  open={ask !== null}
-  title={clashes.length > 0 ? t('files.clashTitle') : t('files.moveTitle')}
-  kind="alert"
-  size="sm"
-  initialFocus={clashes.length > 0 ? 'safe' : 'primary'}
-  onclose={oncancel}
-  data-move-dialog
->
-  {#if clashes.length === 0}
+{#if plan && replaced.length > 0}
+  <ReplaceFilesDialog
+    open
+    names={replaced.slice(0, LISTED).map(below)}
+    count={replaced.length}
+    where={folder}
+    note={t('files.clashBin')}
+    {kept}
+    onreplace={onmove}
+    {oncancel}
+  />
+{:else}
+  <Dialog
+    open={plan !== null}
+    title={t('files.moveTitle')}
+    kind="alert"
+    size="sm"
+    initialFocus="primary"
+    onclose={oncancel}
+    data-move-dialog
+  >
     <p class="text-muted">{moves}</p>
-  {:else}
-    <p class="text-muted">{taken}{all ? '' : ` ${t('files.clashOthers')}`}</p>
-    {#if ask?.replace}<p class="text-muted">{t('files.clashBin')}</p>{/if}
-  {/if}
-  {#snippet actions()}
-    <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
-    {#if clashes.length === 0}
-      <Button variant="primary" onclick={() => onanswer('move')}>{t('files.moveConfirm')}</Button>
-    {:else}
-      {#if !all}
-        <Button variant="ghost" onclick={() => onanswer('skip')} data-move-answer="skip">
-          {t('files.skip')}
-        </Button>
-      {/if}
-      {#if ask?.replace}
-        <Button variant="ghost" onclick={() => onanswer('replace')} data-move-answer="replace">
-          {t('files.replace')}
-        </Button>
-      {/if}
-      <Button variant="primary" onclick={() => onanswer('keep')} data-move-answer="keep">
-        {t('files.keepBoth')}
+    {#if kept}<p class="text-muted" data-clash-kept>{kept}</p>{/if}
+    {#snippet actions()}
+      <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
+      <Button variant="primary" disabled={(plan?.steps.length ?? 0) === 0} onclick={onmove}>
+        {t('files.moveConfirm')}
       </Button>
-    {/if}
-  {/snippet}
-</Dialog>
+    {/snippet}
+  </Dialog>
+{/if}

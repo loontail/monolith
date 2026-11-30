@@ -74,7 +74,13 @@ pub trait Sink {
     fn dir(&mut self, name: &str, mtime_ms: Option<i64>) -> Result<()>;
     /// The entries of `old`, an archive of the same kind, that `keep` answers yes for (it sees
     /// each entry's stored name, `/` after a folder's), copied unchanged; how many were copied.
-    fn copy(&mut self, old: &mut dyn ReadSeek, keep: &mut dyn FnMut(&str) -> bool) -> Result<u32>;
+    /// `password` opens an encrypted 7z, and what is added after it is encrypted with it too.
+    fn copy(
+        &mut self,
+        old: &mut dyn ReadSeek,
+        password: Option<&str>,
+        keep: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u32>;
 }
 
 /// How far a write is: bytes moved so far, unpacked.
@@ -360,7 +366,12 @@ impl<W: Write + Seek> Sink for ZipSink<'_, W> {
         self.z.add_directory(name, options).map_err(zip_error)
     }
 
-    fn copy(&mut self, old: &mut dyn ReadSeek, keep: &mut dyn FnMut(&str) -> bool) -> Result<u32> {
+    fn copy(
+        &mut self,
+        old: &mut dyn ReadSeek,
+        _password: Option<&str>,
+        keep: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u32> {
         let mut archive = ZipArchive::new(BufReader::new(old)).map_err(zip_error)?;
         if archive.len() > COPY_ENTRIES {
             return Err(ArchiveError::TooLarge);
@@ -413,7 +424,12 @@ impl<W: Write> Sink for TarSink<'_, W> {
         Ok(())
     }
 
-    fn copy(&mut self, old: &mut dyn ReadSeek, keep: &mut dyn FnMut(&str) -> bool) -> Result<u32> {
+    fn copy(
+        &mut self,
+        old: &mut dyn ReadSeek,
+        _password: Option<&str>,
+        keep: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u32> {
         old.rewind()?;
         let input = BufReader::with_capacity(CHUNK, old);
         match self.kind {
@@ -596,7 +612,7 @@ mod tests {
             let long = format!("deep/{}/x.txt", "n".repeat(150));
             let mut names = Vec::new();
             let new = build(kind, |s| {
-                let n = s.copy(&mut Cursor::new(old.clone()), &mut |name| {
+                let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| {
                     names.push(name.to_string());
                     name != "src/main.rs"
                 })?;
@@ -649,7 +665,7 @@ mod tests {
             b.append(&h, &b"x"[..]).unwrap();
             b.finish().unwrap();
         }
-        let new = build(Kind::Tar, |s| s.copy(&mut Cursor::new(raw.clone()), &mut |_| true).map(drop));
+        let new = build(Kind::Tar, |s| s.copy(&mut Cursor::new(raw.clone()), None, &mut |_| true).map(drop));
         assert_eq!(&new[..512], &raw[..512]);
     }
 

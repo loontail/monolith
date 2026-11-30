@@ -316,6 +316,8 @@ interface Watch {
 export interface FilesDeps {
   /** The live chats (the sessions store). */
   chats(): Iterable<ChatLike>;
+  /** A tab's file went (its tab closed): what is held for it elsewhere goes too. */
+  released?(doc: FileDoc): void;
 }
 
 export class FilesStore {
@@ -385,6 +387,14 @@ export class FilesStore {
     doc.buffer = null;
     this.docs.delete(key);
     this.#untrack(doc);
+    this.#deps.released?.(doc);
+  }
+
+  /** The files below `base` (a root's folder) open with unsaved edits, by their paths in it. */
+  dirtyIn(base: string): string[] {
+    return [...this.docs.values()]
+      .filter((d) => d.isDirty && pathKey(d.target.base) === pathKey(base))
+      .map((d) => d.target.path);
   }
 
   /** A file whose root is known hears its changes (one watch per root for all open files). */

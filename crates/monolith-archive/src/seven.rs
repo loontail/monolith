@@ -2,7 +2,9 @@
 //! files up to [`SOLID_FILE`] wait in memory and go into one solid block together (up to
 //! [`SOLID_BLOCK`]), a larger file streams into a block of its own. Copying an old 7z copies its
 //! packed blocks byte for byte; only a block that loses an entry is unpacked, and its other
-//! entries are packed again. An entry that needs a password can be copied, never unpacked.
+//! entries are packed again. An encrypted old 7z (AES-256: its header, or any of its blocks) is
+//! copied only with its password, and what is added or packed again is encrypted with it, its
+//! header too where the old one's was: adding files never leaves an archive less closed.
 //!
 //! On 60 MB of sources and packages Fast with four threads packs some 40 MB/s to 17 %; Normal
 //! packs to 15 % at a quarter of that speed, too slow for a project with its `node_modules` or
@@ -10,7 +12,7 @@
 
 use std::io::{self, Read, Seek, Write};
 
-use sevenz_rust2::encoder_options::{EncoderOptions, Lzma2Options};
+use sevenz_rust2::encoder_options::{AesEncoderOptions, EncoderOptions, Lzma2Options};
 use sevenz_rust2::{
     Archive, ArchiveEntry, ArchiveWriter, BlockDecoder, EncoderConfiguration, EncoderMethod, NtTime, Password,
     SourceReader,
@@ -37,22 +39,61 @@ const HEADER_KB: usize = 12 << 10;
 const DECODER_KB: usize = 80 << 10;
 /// 1601-01-01 to 1970-01-01 in 100 ns ticks.
 const EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+/// The rounds of SHA-256 (as a power of two) a key is made with: 7-Zip's.
+const KEY_ROUNDS: u8 = 19;
 
 /// A 7z error as this crate tells it: a stop or a changed file inside an I/O error comes back as
 /// itself.
 fn seven_error(e: sevenz_rust2::Error) -> ArchiveError {
     use sevenz_rust2::Error as E;
     match e {
-        E::Io(e, _) | E::FileOpen(e, _) | E::MaybeBadPassword(e) => e.into(),
+        E::Io(e, _) | E::FileOpen(e, _) => e.into(),
+        // Bytes that fail to unpack under a password: a wrong one.
+        E::MaybeBadPassword(e) => match ArchiveError::from(e) {
+            ArchiveError::Io(_) => ArchiveError::Encrypted,
+            ours => ours,
+        },
+        E::PasswordRequired => ArchiveError::Encrypted,
         E::MaxMemLimited { .. } | E::EntryLimitExceeded { .. } | E::TotalSizeLimitExceeded { .. } => {
             ArchiveError::TooLarge
         }
         E::UnsupportedCompressionMethod(_)
         | E::Unsupported(_)
         | E::UnsupportedVersion { .. }
-        | E::ExternalUnsupported
-        | E::PasswordRequired => ArchiveError::Unsupported,
+        | E::ExternalUnsupported => ArchiveError::Unsupported,
         _ => ArchiveError::Damaged,
+    }
+}
+
+/// An old 7z's header read with `password` where it needs one, and whether it did.
+fn old_header<R: Read + Seek>(src: &mut R, password: &Password) -> Result<(Archive, bool)> {
+    use sevenz_rust2::Error as E;
+    match Archive::read_with_memory_limit(src, &Password::empty(), HEADER_KB) {
+        Ok(a) => Ok((a, false)),
+        Err(E::PasswordRequired) if !password.is_empty() => {
+            match Archive::read_with_memory_limit(src, password, HEADER_KB) {
+                Ok(a) => Ok((a, true)),
+                Err(e) => Err(match seven_error(e) {
+                    c @ (ArchiveError::TooLarge | ArchiveError::Unsupported | ArchiveError::Io(_)) => c,
+                    _ => ArchiveError::Encrypted,
+                }),
+            }
+        }
+        Err(e) => Err(seven_error(e)),
+    }
+}
+
+/// A reader that remembers whether a read of it failed.
+struct Watched<'a> {
+    inner: &'a mut dyn Read,
+    failed: bool,
+}
+
+impl Read for Watched<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let r = self.inner.read(buf);
+        self.failed |= r.is_err();
+        r
     }
 }
 
@@ -69,6 +110,8 @@ fn stamped(mut e: ArchiveEntry, mtime_ms: Option<i64>) -> ArchiveEntry {
 pub(crate) struct SevenSink<'a, W: Write + Seek> {
     w: ArchiveWriter<W>,
     feed: Feed<'a>,
+    /// How the files are packed.
+    lzma: EncoderConfiguration,
     /// Entries waiting for their solid block, with their bytes.
     batch: Vec<(ArchiveEntry, Vec<u8>)>,
     batch_bytes: u64,
@@ -82,10 +125,19 @@ impl<'a, W: Write + Seek> SevenSink<'a, W> {
             Ok(n) if n > 1 => Lzma2Options::from_level_mt(LEVEL, n, CHUNK),
             _ => Lzma2Options::from_level(LEVEL),
         };
-        w.set_content_methods(vec![
-            EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(EncoderOptions::Lzma2(options)),
-        ]);
-        Ok(Self { w, feed, batch: Vec::new(), batch_bytes: 0 })
+        let lzma = EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(EncoderOptions::Lzma2(options));
+        w.set_content_methods(vec![lzma.clone()]);
+        w.set_encrypt_header(false);
+        Ok(Self { w, feed, lzma, batch: Vec::new(), batch_bytes: 0 })
+    }
+
+    /// What is packed from here on is encrypted with `password` (AES-256 over LZMA2), and the
+    /// header too with `header`.
+    fn encrypt(&mut self, password: Password, header: bool) {
+        let mut aes = AesEncoderOptions::new(password);
+        aes.num_cycles_power = KEY_ROUNDS;
+        self.w.set_content_methods(vec![aes.into(), self.lzma.clone()]);
+        self.w.set_encrypt_header(header);
     }
 
     /// The archive, complete (flushed, not synced).
@@ -159,11 +211,16 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
         self.push(entry, 0, &mut io::empty())
     }
 
-    fn copy(&mut self, old: &mut dyn ReadSeek, keep: &mut dyn FnMut(&str) -> bool) -> Result<u32> {
+    fn copy(
+        &mut self,
+        old: &mut dyn ReadSeek,
+        password: Option<&str>,
+        keep: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u32> {
         let mut src = old;
         src.rewind()?;
-        let password = Password::empty();
-        let archive = Archive::read_with_memory_limit(&mut src, &password, HEADER_KB).map_err(seven_error)?;
+        let password = password.filter(|p| !p.is_empty()).map_or_else(Password::empty, Password::from);
+        let (archive, sealed) = old_header(&mut src, &password)?;
         let files = &archive.files;
         let map = &archive.stream_map;
         let n = files.len();
@@ -172,6 +229,12 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
         }
         if map.file_block_index.len() != n {
             return Err(ArchiveError::Damaged);
+        }
+        if sealed || (0..n).any(|i| archive.is_file_encrypted(i)) {
+            if password.is_empty() {
+                return Err(ArchiveError::Encrypted);
+            }
+            self.encrypt(password.clone(), sealed);
         }
         let kept: Vec<bool> =
             files.iter().map(|f| if f.is_directory { keep(&format!("{}/", f.name)) } else { keep(&f.name) }).collect();
@@ -202,6 +265,7 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
             // One goes: the block is unpacked and those that stay are packed again.
             let mut at = start;
             let mut failed: Option<ArchiveError> = None;
+            let encrypted = archive.is_file_encrypted(start);
             let decoder = BlockDecoder::new_with_memory_limit(1, DECODER_KB, block, &archive, &password, &mut src);
             let out = decoder.for_each_entries(&mut |entry: &ArchiveEntry, body: &mut dyn Read| {
                 let j = at;
@@ -211,8 +275,13 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
                     return Err(sevenz_rust2::Error::Other("out of order".into()));
                 }
                 if entry.has_stream && kept[j] {
-                    if let Err(e) = self.push(entry.clone(), entry.size, body) {
-                        failed = Some(e);
+                    let mut body = Watched { inner: body, failed: false };
+                    if let Err(e) = self.push(entry.clone(), entry.size, &mut body) {
+                        // An encrypted block whose bytes fail to unpack: a wrong password.
+                        failed = Some(match e {
+                            ArchiveError::Io(_) if encrypted && body.failed => ArchiveError::Encrypted,
+                            e => e,
+                        });
                         return Err(sevenz_rust2::Error::Other("stopped".into()));
                     }
                     copied += 1;
@@ -260,7 +329,11 @@ mod tests {
 
     /// Names (a folder's with `/`) and bodies, in the archive's order.
     fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
-        let mut r = ArchiveReader::new(Cursor::new(bytes), Password::empty()).unwrap();
+        entries_with(bytes, Password::empty())
+    }
+
+    fn entries_with(bytes: &[u8], password: Password) -> Vec<(String, Vec<u8>)> {
+        let mut r = ArchiveReader::new(Cursor::new(bytes), password).unwrap();
         let files: Vec<(String, bool)> = r.archive().files.iter().map(|f| (f.name.clone(), f.is_directory)).collect();
         files
             .into_iter()
@@ -313,7 +386,7 @@ mod tests {
         let moved = Mutex::new(0u64);
         let mut seen = Vec::new();
         let new = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|n| *moved.lock().unwrap() += n, |s| {
-            let n = s.copy(&mut Cursor::new(old.clone()), &mut |name| {
+            let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| {
                 seen.push(name.to_string());
                 true
             })?;
@@ -329,7 +402,7 @@ mod tests {
         assert_eq!(got, owned(&[("big", &big), ("d/", b""), ("d/a", b"a"), ("d/b", b"b")]));
         // `d/a` goes: its block is unpacked and `d/b` packed again; the large file's block is copied.
         let new = build(|s| {
-            let n = s.copy(&mut Cursor::new(old.clone()), &mut |name| name != "d/a")?;
+            let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| name != "d/a")?;
             assert_eq!(n, 3);
             s.file("d/a", None, 3, &mut &b"new"[..])
         });
@@ -359,7 +432,7 @@ mod tests {
         old[at] ^= 0xFF;
         let stop = AtomicBool::new(false);
         let r = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
-            s.copy(&mut Cursor::new(old.clone()), &mut |_| true).map(drop)
+            s.copy(&mut Cursor::new(old.clone()), None, &mut |_| true).map(drop)
         });
         assert!(matches!(r, Err(ArchiveError::Damaged)), "{r:?}");
     }
@@ -372,11 +445,57 @@ mod tests {
         });
         assert_eq!(entries(&old), owned(&[("empty/", b""), ("empty/none.txt", b"")]));
         let new = build(|s| {
-            assert_eq!(s.copy(&mut Cursor::new(old.clone()), &mut |_| true)?, 2);
+            assert_eq!(s.copy(&mut Cursor::new(old.clone()), None, &mut |_| true)?, 2);
             s.file("a.txt", None, 1, &mut &b"a"[..])
         });
         let mut got = entries(&new);
         got.sort();
         assert_eq!(got, owned(&[("a.txt", b"a"), ("empty/", b""), ("empty/none.txt", b"")]));
+    }
+
+    /// A 7z of `a` and `b` in one solid block and `c` in its own, encrypted with `password` (its
+    /// header too with `sealed`).
+    fn locked(password: &str, sealed: bool) -> Vec<u8> {
+        let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+        w.set_content_methods(vec![AesEncoderOptions::new(password.into()).into(), EncoderMethod::LZMA2.into()]);
+        w.set_encrypt_header(sealed);
+        let files = vec![ArchiveEntry::new_file("a"), ArchiveEntry::new_file("b")];
+        let readers = vec![SourceReader::new(&b"aaa"[..]), SourceReader::new(&b"bbb"[..])];
+        w.push_archive_entries(files, readers).unwrap();
+        w.push_archive_entry(ArchiveEntry::new_file("c"), Some(&b"ccc"[..])).unwrap();
+        w.finish().unwrap().into_inner()
+    }
+
+    fn copied(old: &[u8], password: Option<&str>, keep: fn(&str) -> bool) -> Result<Vec<u8>> {
+        let stop = AtomicBool::new(false);
+        let old = old.to_vec();
+        write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
+            s.copy(&mut Cursor::new(old), password, &mut |n| keep(n))?;
+            s.file("new", None, 3, &mut &b"new"[..])
+        })
+        .map(Cursor::into_inner)
+    }
+
+    #[test]
+    fn an_encrypted_7z_is_copied_with_its_password_and_stays_encrypted() {
+        for sealed in [true, false] {
+            let old = locked("pw", sealed);
+            assert!(matches!(copied(&old, None, |_| true), Err(ArchiveError::Encrypted)), "sealed {sealed}");
+            if sealed {
+                assert!(matches!(copied(&old, Some("wrong"), |_| true), Err(ArchiveError::Encrypted)));
+            }
+            // `b` goes: its block is unpacked and `a` packed again, encrypted as `new` is.
+            let new = copied(&old, Some("pw"), |n| n != "b").unwrap();
+            let opened = Archive::read(&mut Cursor::new(&new), &Password::empty());
+            assert_eq!(matches!(opened, Err(sevenz_rust2::Error::PasswordRequired)), sealed);
+            let h = Archive::read(&mut Cursor::new(&new), &Password::from("pw")).unwrap();
+            assert!((0..h.files.len()).all(|i| h.is_file_encrypted(i)), "sealed {sealed}");
+            let mut got = entries_with(&new, Password::from("pw"));
+            got.sort();
+            assert_eq!(got, owned(&[("a", b"aaa"), ("c", b"ccc"), ("new", b"new")]));
+        }
+        // A wrong password where a block is unpacked again.
+        let old = locked("pw", false);
+        assert!(matches!(copied(&old, Some("wrong"), |n| n != "b"), Err(ArchiveError::Encrypted)));
     }
 }

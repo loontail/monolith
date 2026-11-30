@@ -207,7 +207,8 @@ export const scenes = {
     await pause(page, 3200);
   }),
   // Drag to move: the folder a drop goes into ringed with what is in it, what moves dimmed beside
-  // its label; then the question where a name is taken there.
+  // its label; then "Replace N files?" where files of the same name are there, and a folder of the
+  // same name takes what the dropped one holds.
   'files-move': mock(SCREEN, async (page) => {
     await unfold(page, ['crates', 'crates/bridge']);
     await dragRow(page, 'README.md', 'crates/bridge');
@@ -222,12 +223,21 @@ export const scenes = {
     await unfold(page, ['crates', 'crates/bridge']);
     await dragRow(page, 'Cargo.toml', 'crates/bridge');
     await page.mouse.up();
-    await page.locator('[data-move-dialog]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-clash-dialog] [data-clash-names]').waitFor({ timeout: 10_000 });
+    await pause(page, 500);
+  }),
+  'files-merge': mock(SCREEN, async (page) => {
+    await unfold(page, ['crates', 'crates/bridge', 'crates/pty']);
+    await dragRow(page, 'crates/pty/src', 'crates/bridge');
+    await page.mouse.up();
+    const names = page.locator('[data-clash-dialog] [data-clash-names] li');
+    await names.first().waitFor({ timeout: 10_000 });
+    same('the file inside the folder of the same name', await names.allTextContents(), ['src/lib.rs']);
     await pause(page, 500);
   }),
   // The whole drag by the mouse in a window too low for the tree: Esc ends it with nothing moved;
   // then the rows scroll at the tree's top edge until the folder is on screen, the drop there asks,
-  // Keep both moves beside the taken name, and the moved row is selected with the focus.
+  // Enter replaces the file of the same name, and the moved row is selected with the focus.
   'files-move-keys': checked('files-move-keys', SCREEN, async (page) => {
     await page.setViewportSize({ width: 1280, height: 460 });
     await unfold(page);
@@ -261,17 +271,18 @@ export const scenes = {
     await page.mouse.move(bridge.x + 80, bridge.y + bridge.height / 2, { steps: 6 });
     same('the folder is the target', await row(page, 'crates/bridge').getAttribute('data-drop'), 'target');
     await page.mouse.up();
-    await page.locator('[data-move-dialog]').waitFor({ timeout: 10_000 });
-    await page.locator('[data-move-answer="keep"]').click();
-    await row(page, 'crates/bridge/Cargo (2).toml').waitFor({ timeout: 10_000 });
-    await pause(page, 300);
-    same('the moved row has the focus', await focused(page), 'crates/bridge/Cargo (2).toml');
+    await page.locator('[data-clash-dialog]').waitFor({ timeout: 10_000 });
+    await pause(page, 200);
+    await page.keyboard.press('Enter');
+    await page.locator('[data-clash-dialog]').waitFor({ state: 'detached', timeout: 10_000 });
+    await pause(page, 500);
+    same('the moved row has the focus', await focused(page), 'crates/bridge/Cargo.toml');
     same(
       'the moved row is selected',
-      await row(page, 'crates/bridge/Cargo (2).toml').getAttribute('aria-selected'),
+      await row(page, 'crates/bridge/Cargo.toml').getAttribute('aria-selected'),
       'true',
     );
-    same('what was there stays', await row(page, 'crates/bridge/Cargo.toml').count(), 1);
+    same('nothing is kept beside it', await row(page, 'crates/bridge/Cargo (2).toml').count(), 0);
     await tree.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await row(page, 'README.md').waitFor({ timeout: 10_000 });
     same('it left the top', await row(page, 'Cargo.toml').count(), 0);

@@ -29,11 +29,13 @@
     visible: boolean;
     /** Extract beside the archive. */
     onextract: () => void;
+    /** Asks for the archive's password (an encrypted 7z entry); none where no password opens it. */
+    onunlock?: (() => void) | null;
     /** A control of the entry's viewer for its header row (a workbook's sheets). */
     onheader?: (part: Snippet | null) => void;
   }
 
-  let { root, target, stat, entry, visible, onextract, onheader }: Props = $props();
+  let { root, target, stat, entry, visible, onextract, onunlock = null, onheader }: Props = $props();
   const t = i18n.t;
 
   /** The most an entry is unpacked to for showing (the core's cap). */
@@ -246,7 +248,9 @@
         shown.code !== 'encrypted'}
       action={shown.code === 'onDisk' || shown.code === 'tooLarge'
         ? { label: t('preview.archive.extractEntry'), onclick: onextract }
-        : null}
+        : shown.code === 'encrypted' && onunlock
+          ? { label: t('files.password.enter'), onclick: onunlock }
+          : null}
     />
   {:else if shown.kind === 'text'}
     {#key entry.index}
