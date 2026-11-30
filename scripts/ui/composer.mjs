@@ -808,6 +808,55 @@ export const scenes = {
     same('Send', await page.locator(`${IN_NEW} [data-send]`).isEnabled(), true);
     same('nothing was sent', await page.locator(IN_NEW).count(), 1);
   }),
+  // The field of signs under the page: near the pointer the signs brighten, change and step aside,
+  // and its way fades behind it. The canvas takes no input: what is over it, and the page around the
+  // card, keep the pointer.
+  'new-glyphs': checked('new-glyphs', NEW_CHAT, async (page) => {
+    await pause(page, 600);
+    const stage = await page.locator('[data-new-stage]').boundingBox();
+    const [x0, y0] = [stage.x + stage.width * 0.06, stage.y + stage.height * 0.86];
+    await page.mouse.move(x0, y0);
+    for (let i = 1; i <= 14; i++) {
+      await page.mouse.move(x0 + i * 20, y0 - i * 7);
+      await pause(page, 35);
+    }
+    await pause(page, 150);
+    same('the field', await page.locator('[data-glyph-field]').count(), 1);
+    same(
+      'what the pointer is over',
+      await page.evaluate(
+        ([x, y]) => {
+          const card = document.querySelector('[data-new-chat] [data-composer-card]');
+          const box = card?.getBoundingClientRect();
+          const inCard = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return [inCard?.closest('[data-composer-card]') === card, document.elementFromPoint(x, y)?.tagName];
+        },
+        [x0, y0],
+      ),
+      [true, 'DIV'],
+    );
+  }),
+  // Less motion: the field is one still frame, which the pointer does not change.
+  'new-still': checked('new-still', NEW_CHAT, async (page) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await pause(page, 500);
+    const field = page.locator('[data-glyph-field]');
+    const stage = await page.locator('[data-new-stage]').boundingBox();
+    // Under the card, at the left: the field alone.
+    const clip = { x: stage.x + 8, y: stage.y + stage.height - 200, width: 320, height: 180 };
+    const first = await page.screenshot({ clip });
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.move(clip.x + 20 + i * 30, clip.y + 90);
+      await pause(page, 60);
+    }
+    await pause(page, 400);
+    same('the frame stays', first.equals(await page.screenshot({ clip })), true);
+    await field.evaluate((c) => (c.style.visibility = 'hidden'));
+    const bare = await page.screenshot({ clip });
+    await field.evaluate((c) => (c.style.visibility = ''));
+    same('it is drawn', first.equals(bare), false);
+    await page.emulateMedia({ reducedMotion: null });
+  }),
 
   // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
   // every plate whole; Send and Stop stay.

@@ -1,14 +1,15 @@
 <script lang="ts">
   // New chat: a chat before its first message. Its header has its name and the panels'
-  // buttons; the page one group in its optical centre: the heading, what is missing before a chat
-  // can start and a notice when the last Send did not start one, then the composer as one card as
-  // wide as a chat's. The card's head says where the chat starts (the project / the branch or
-  // worktree) and under which account; under it the task, and at its foot Attach, the model with its
-  // effort, permission and Ultracode, the `@` and `/` keys and Send. The project's Files stands
-  // beside it from the start (Changes on its button), so a file opens before anything is written, in
-  // a tab of the project's set; nothing starts a chat but Send, which starts it and sends its first
-  // message, text, files or both, as the result of that one click (hard constraint 4). The draft
-  // lives in its store and is there again when the tab comes back.
+  // buttons; the page one group in its optical centre over the field of signs (home/GlyphField): the
+  // heading, what is missing before a chat can start and a notice when the last Send did not start
+  // one, then the composer as one card as wide as a chat's. The card's head says where the chat
+  // starts (the project / the branch or worktree) and under which account; under it the task, and at
+  // its foot Attach, the model with its effort, permission and Ultracode, the `@` and `/` keys and
+  // Send. The project's Files stands beside it from the start (Changes on its button), so a file
+  // opens before anything is written, in a tab of the project's set; nothing starts a chat but Send,
+  // which starts it and sends its first message, text, files or both, as the result of that one
+  // click (hard constraint 4). The draft lives in its store and is there again when the tab comes
+  // back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -55,6 +56,8 @@
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import GlyphField from './home/GlyphField.svelte';
+  import { holeAround, type Hole } from './home/glyphs';
   import FirstSteps from './shell/FirstSteps.svelte';
   import HeaderBar from './shell/HeaderBar.svelte';
   import { addProject } from './shell/actions';
@@ -216,6 +219,26 @@
     void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.chatStarted(chat, id)));
   }
 
+  // ---- The field of signs keeps away from the heading and the card ----
+
+  let stage = $state<HTMLElement | null>(null);
+  let group = $state<HTMLElement | null>(null);
+  let hole = $state.raw<Hole | null>(null);
+  /** Where the group stands in the page: when either changes size, and when a short window scrolls. */
+  function measureHole(): void {
+    if (!stage || !group) return;
+    const [o, i] = [stage.getBoundingClientRect(), group.getBoundingClientRect()];
+    hole = holeAround({ x: i.left - o.left, y: i.top - o.top, width: i.width, height: i.height });
+  }
+  $effect(() => {
+    const [outer, inner] = [stage, group];
+    if (!outer || !inner || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureHole());
+    watch.observe(outer);
+    watch.observe(inner);
+    return () => watch.disconnect();
+  });
+
   // ---- A missing folder ----
 
   let locating = $state(false);
@@ -327,12 +350,17 @@
     <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
   </HeaderBar>
 
-  <div class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
-    <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 @max-[420px]/chat:px-4">
+  <!-- The page over the field of signs, which follows the pointer anywhere on it. -->
+  <div bind:this={stage} class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
+    <GlyphField {hole} />
+    <div
+      class="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 @max-[420px]/chat:px-4"
+      onscroll={measureHole}
+    >
       <!-- One group, its centre 30 px over the middle: the heading and the card as wide as a chat's
            composer. -->
       <div class="m-auto w-full max-w-[700px] pt-8 pb-[92px]">
-        <div class="flex flex-col items-center gap-[30px]" data-new-group>
+        <div bind:this={group} class="flex flex-col items-center gap-[30px]" data-new-group>
           <h1 id="new-chat-title" class="text-center text-display text-balance text-fg">
             {t('home.title')}
           </h1>
