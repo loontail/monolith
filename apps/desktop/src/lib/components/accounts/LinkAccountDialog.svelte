@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Link an AI account: a name, its icon and colour, and the
+  // Link an AI account: a name, its icon and colour, labels over them, and the
   // CLI's own sign-in. The account exists once that worked; Cancel, Esc and a closed window leave
   // nothing.
   import { tick, untrack } from 'svelte';
@@ -11,6 +11,7 @@
     CardList,
     ChoiceTiles,
     Dialog,
+    Field,
     Input,
     MarkEdit,
     SettingRow,
@@ -25,7 +26,6 @@
   import SignInSteps from './SignInSteps.svelte';
 
   const t = i18n.t;
-  const errorId = $props.id();
 
   let open = $derived(link.kind === 'link');
   let form = $derived(link.state === 'form');
@@ -70,7 +70,7 @@
 <Dialog
   {open}
   title={t('link.account.title')}
-  size={link.state === 'console' ? 'terminal' : 'sm'}
+  size={link.state === 'console' ? 'terminal' : 'md'}
   steady
   onclose={(reason) => {
     // A click outside is no answer while the CLI signs in.
@@ -89,14 +89,16 @@
       onchange={() => undefined}
       data-measure="link-tiles"
     />
-    <CardList density="settings" data-measure="link-card">
-      {#if !form}
-        <SignInSteps />
-      {:else if looking}
+    {#if !form}
+      <CardList density="settings" data-measure="link-card"><SignInSteps /></CardList>
+    {:else if looking}
+      <CardList density="settings" data-measure="link-card">
         <SettingRow label={t('link.account.looking', { program: PROGRAM })} data-link-program="looking">
           <Spinner size={16} />
         </SettingRow>
-      {:else if program.state === 'missing' || program.state === 'old'}
+      </CardList>
+    {:else if program.state === 'missing' || program.state === 'old'}
+      <CardList density="settings" data-measure="link-card">
         <SettingRow
           tone="attention"
           label={program.state === 'old'
@@ -112,15 +114,17 @@
             {t(program.state === 'old' ? 'link.account.update' : 'link.account.install')}
           </Button>
         </SettingRow>
-      {:else}
-        <SettingRow label={t('link.account.name')}>
+      </CardList>
+    {:else}
+      <Field label={t('link.account.name')} error={said}>
+        {#snippet children({ id, describedby, invalid })}
           <Input
             bind:ref={field}
             bind:value={() => link.label, (label) => link.edit(label)}
-            class="w-[200px]"
+            {id}
+            {invalid}
             spellcheck={false}
-            invalid={said !== null}
-            aria-describedby={said === null ? undefined : `${errorId}-error`}
+            aria-describedby={describedby}
             onblur={() => (touched = true)}
             onkeydown={(event) => {
               if (event.key !== 'Enter' || event.isComposing) return;
@@ -130,67 +134,65 @@
             data-link-name
             data-measure="link-name"
           />
-        </SettingRow>
-        {#if said !== null}
-          <!-- Under the field, in its column. -->
-          <div data-attached class="-mt-[5px] flex justify-end px-3.5 pb-[11px]">
-            <p
-              id="{errorId}-error"
-              class="w-[200px] text-label wrap-anywhere text-error"
-              role="alert"
-              data-link-error
-            >
-              {said}
-            </p>
-          </div>
-        {/if}
-        <!-- The look it is linked in: its mark, changed at its pencil. -->
-        <SettingRow label={t('mark.glyphs')} data-link-look>
-          <MarkEdit
-            label={t('mark.editor.changeOf', { name: link.label.trim() || t('mark.glyphs') })}
-            editor={{
-              kind: 'account',
-              name: link.label.trim(),
-              value: {
-                color: link.look.color,
-                glyph: link.look.glyph,
-                emoji: link.look.emoji ?? null,
-                letters: link.look.letters ?? null,
-              },
-              made: accountLetter(link.label),
-              used: accounts.live
-                .filter((v) => !v.removed)
-                .map((v) => ({ color: v.profile.color, name: v.profile.label })),
-              onsave: (look) => {
-                link.restyle({
-                  color: look.color ?? link.look.color,
-                  glyph: look.glyph,
-                  emoji: look.emoji,
-                  letters: look.letters,
-                });
-                return null;
-              },
-            }}
-          >
-            {#snippet mark()}
-              <AccountAvatar
-                letter={accountLetter(link.label)}
-                color={link.look.color}
-                glyph={link.look.glyph}
-                emoji={link.look.emoji}
-                letters={link.look.letters}
-                size={28}
-              />
-            {/snippet}
-          </MarkEdit>
-        </SettingRow>
-      {/if}
-    </CardList>
+        {/snippet}
+      </Field>
+      <!-- The look it is linked in: its mark, changed at its pencil. -->
+      <div class="grid justify-items-start gap-1.5" data-link-look>
+        <span class="text-label font-medium text-muted">{t('mark.glyphs')}</span>
+        <MarkEdit
+          label={t('mark.editor.changeOf', { name: link.label.trim() || t('mark.glyphs') })}
+          editor={{
+            kind: 'account',
+            name: link.label.trim(),
+            value: {
+              color: link.look.color,
+              glyph: link.look.glyph,
+              emoji: link.look.emoji ?? null,
+              letters: link.look.letters ?? null,
+            },
+            made: accountLetter(link.label),
+            used: accounts.live
+              .filter((v) => !v.removed)
+              .map((v) => ({ color: v.profile.color, name: v.profile.label })),
+            onsave: (look) => {
+              link.restyle({
+                color: look.color ?? link.look.color,
+                glyph: look.glyph,
+                emoji: look.emoji,
+                letters: look.letters,
+              });
+              return null;
+            },
+          }}
+        >
+          {#snippet mark()}
+            <AccountAvatar
+              letter={accountLetter(link.label)}
+              color={link.look.color}
+              glyph={link.look.glyph}
+              emoji={link.look.emoji}
+              letters={link.look.letters}
+              size={28}
+            />
+          {/snippet}
+        </MarkEdit>
+      </div>
+    {/if}
   {/if}
   {#snippet actions()}
-    <Button variant="ghost" onclick={() => link.cancel()}>{t('common.cancel')}</Button>
+    <Button variant="ghost" data-safe onclick={() => link.cancel()}>{t('common.cancel')}</Button>
     {#if form}
-      <Button variant="primary" disabled={!usable || problem !== null} onclick={signIn} data-link-sign-in>
+      <!-- What is wrong with the name is said under it once the user left it; until then, here. -->
+      <Button
+        variant="primary"
+        hint="Enter"
+        why={usable && problem !== null && said === null
+          ? t(PROBLEM[problem], { max: MAX_LABEL })
+          : undefined}
+        disabled={!usable || problem !== null}
+        onclick={signIn}
+        data-link-sign-in
+      >
         {t('link.account.signIn')}
       </Button>
     {/if}

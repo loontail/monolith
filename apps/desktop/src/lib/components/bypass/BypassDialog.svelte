@@ -29,7 +29,7 @@
 <Dialog
   open={prompt !== null}
   title={t('bypass.dialog.title')}
-  size="md"
+  size="sm"
   kind="alert"
   initialFocus="safe"
   settleMs={700}
@@ -52,7 +52,7 @@
       {t('ui.cancel')}
     </Button>
     <Button
-      variant="danger"
+      variant="softDanger"
       {busy}
       disabled={!gate.armed}
       onclick={(e: MouseEvent) => {

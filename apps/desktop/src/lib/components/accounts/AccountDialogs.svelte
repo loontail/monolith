@@ -1,7 +1,7 @@
 <script lang="ts">
   // What is asked before an account is signed out, removed, signed in again while its chats run, or
-  // taken as another person's. What stops is said; a
-  // failure stays here with the reason, and the action is the way to try again.
+  // taken as another person's. What stops is said under the question; a failure stays here with the
+  // reason, and the action is the way to try again.
   import { Button, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts } from '$lib/stores';
@@ -67,24 +67,24 @@
 <Dialog
   open={asked !== null && view !== undefined}
   {title}
+  description={lines.length > 0 ? lines.join(' ') : undefined}
   kind="alert"
+  size="sm"
   initialFocus={danger ? 'safe' : 'primary'}
   busy={accounts.busy}
   onclose={() => accounts.dismiss()}
   data-account-question={asked?.kind}
 >
-  <div class="grid gap-1.5">
-    {#each lines as line (line)}<p>{line}</p>{/each}
-    {#if accounts.refused}
-      <p class="wrap-anywhere text-error select-text" role="alert">{accounts.refused.message}</p>
-    {/if}
-  </div>
+  {#if accounts.refused}
+    <p class="wrap-anywhere text-error select-text" role="alert">{accounts.refused.message}</p>
+  {/if}
   {#snippet actions()}
     <Button variant="ghost" data-safe disabled={accounts.busy} onclick={() => accounts.dismiss()}>
       {t('ui.cancel')}
     </Button>
     <Button
-      variant={danger ? 'danger' : 'primary'}
+      variant={danger ? 'softDanger' : 'primary'}
+      hint={danger ? undefined : 'Enter'}
       busy={accounts.busy}
       onclick={() => void accounts.confirm()}
       data-account-yes

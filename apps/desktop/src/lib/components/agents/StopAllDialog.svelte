@@ -54,7 +54,7 @@
 <Dialog
   {open}
   {title}
-  size="lg"
+  size="sm"
   initialFocus="safe"
   {busy}
   onclose={() => onclose()}
@@ -79,7 +79,7 @@
   {/if}
   {#snippet actions()}
     <Button variant="ghost" data-safe disabled={busy} onclick={onclose}>{t('ui.cancel')}</Button>
-    <Button variant="danger" {busy} onclick={stop} data-stop-all-confirm>
+    <Button variant="softDanger" {busy} onclick={stop} data-stop-all-confirm>
       {busy ? t('agents.stopAll.stopping') : t('agents.stopAll')}
     </Button>
   {/snippet}

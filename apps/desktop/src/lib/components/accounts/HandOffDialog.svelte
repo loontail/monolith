@@ -167,7 +167,15 @@
       {/if}
     {:else}
       <Button variant="ghost" data-safe disabled={working} onclick={close}>{t('ui.cancel')}</Button>
-      <Button variant="primary" busy={working} disabled={empty || loading} onclick={start} data-handoff-start>
+      <Button
+        variant="primary"
+        hint="Ctrl Enter"
+        busy={working}
+        why={empty && !loading ? t('continue.handOff.empty') : undefined}
+        disabled={loading}
+        onclick={start}
+        data-handoff-start
+      >
         {t('continue.handOff.start', { account: to ? shortName(to, accounts.live) : '' })}
       </Button>
     {/if}

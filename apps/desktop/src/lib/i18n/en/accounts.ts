@@ -170,6 +170,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'continue.handOff.title': 'New chat with a summary',
   'continue.handOff.label': 'Summary',
   'continue.handOff.start': 'Start in {account}',
+  'continue.handOff.empty': 'Write the summary',
   'continue.handOff.working': 'The chat is still working. The summary covers what is done so far.',
   'continue.handOff.failed': 'The summary could not be built: {reason}',
   'continue.rules.card': 'Chats may continue in',

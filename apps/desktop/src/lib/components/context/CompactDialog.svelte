@@ -21,7 +21,6 @@
 <Dialog
   open={prompt !== null}
   title={t('ctx.compact.title')}
-  size="sm"
   onclose={() => chatActions.cancelCompact()}
   data-compact-dialog
 >
