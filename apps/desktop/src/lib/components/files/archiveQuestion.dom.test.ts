@@ -80,7 +80,7 @@ describe('the archive question', () => {
       show(ArchiveQuestion as never, { question: question(plan), folder: 'out' });
       await settle();
       expect(q('[data-clash-names]')).toBeNull();
-      expect(q('[data-clash-confirm]')?.textContent?.trim()).toBe('Extract');
+      expect(q('[data-clash-confirm]')?.textContent?.replace(/\s+/gu, ' ').trim()).toBe('Extract Enter');
       q<HTMLElement>(
         '[data-archive-large] button, [data-archive-large] input, [data-archive-large]',
       )?.click();

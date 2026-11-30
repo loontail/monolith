@@ -76,7 +76,7 @@
   }
 </script>
 
-<Dialog {open} {title} size="sm" onclose={cancel} data-new-password>
+<Dialog {open} {title} description={t('files.lock.note')} onclose={cancel} data-new-password>
   <form id={form} class="grid gap-3" onsubmit={submit} novalidate>
     {#if items.length > 0}
       <RadioGroup
@@ -128,9 +128,16 @@
       </Checkbox>
     {/if}
   </form>
-  <p class="text-label text-muted">{t('files.lock.note')}</p>
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={cancel}>{t('ui.cancel')}</Button>
-    <Button type="submit" {form} variant="primary" disabled={!secret || !again}>{confirm}</Button>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      why={secret && again ? undefined : t('files.lock.waits')}
+      hint="Enter"
+    >
+      {confirm}
+    </Button>
   {/snippet}
 </Dialog>

@@ -8,6 +8,7 @@
   import type { Snippet } from 'svelte';
   import { visibleText } from '$lib/cards/visibleText';
   import { Button, Dialog, fullText } from '$lib/components/ui';
+  import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -52,11 +53,18 @@
   let heading = $derived(
     title ?? (count === 1 ? t('files.replace.titleOne') : t('files.replace.title', { n: count })),
   );
+  /** The name of a file's last part, for its icon. */
+  const nameOf = (path: string) => path.split(/[\\/]/u).at(-1) ?? path;
 </script>
 
 <Dialog
   {open}
   title={heading}
+  description={count === 0
+    ? undefined
+    : count === 1
+      ? t('files.replace.thereOne', { where })
+      : t('files.replace.there', { where })}
   kind="alert"
   size="sm"
   initialFocus="primary"
@@ -64,19 +72,22 @@
   data-clash-dialog
 >
   {#if count > 0}
-    <p class="text-muted">
-      {count === 1 ? t('files.replace.thereOne', { where }) : t('files.replace.there', { where })}
-    </p>
+    <!-- The card of what goes, a row a file; a long list scrolls in it. -->
     <ul
-      class="max-h-[168px] overflow-y-auto rounded-md border border-line px-2.5 py-1.5 text-label"
+      class="max-h-[184px] shrink-0 overflow-y-auto rounded-md border border-line text-row [&>*+*]:border-t [&>*+*]:border-line"
       aria-label={heading}
       data-clash-names
     >
       {#each names as name, i (i)}
-        <li class="truncate" use:fullText>{visibleText(name)}</li>
+        <li class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5">
+          <FileTypeIcon name={nameOf(name)} />
+          <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(name)}</span>
+        </li>
       {/each}
       {#if count > names.length}
-        <li class="text-muted">{t('files.archive.more', { n: count - names.length })}</li>
+        <li class="flex min-h-9 items-center px-3 py-1.5 text-muted">
+          {t('files.archive.more', { n: count - names.length })}
+        </li>
       {/if}
     </ul>
     {#if note}<p class="text-muted">{note}</p>{/if}
@@ -85,7 +96,7 @@
   {@render children?.()}
   {#snippet actions()}
     <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
-    <Button variant="primary" disabled={blocked} onclick={onreplace} data-clash-confirm>
+    <Button variant="primary" hint="Enter" disabled={blocked} onclick={onreplace} data-clash-confirm>
       {confirm ?? t('files.replace')}
     </Button>
   {/snippet}

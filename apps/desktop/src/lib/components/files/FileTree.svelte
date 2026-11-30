@@ -24,16 +24,18 @@
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     Button,
+    CardList,
     ConfirmDialog,
     ContextMenu,
     EmptyState,
     ErrorState,
+    fullText,
     Spinner,
     Tip,
     TreeRow,
     type TreeRowProps,
   } from '$lib/components/ui';
-  import { Link2 } from '$lib/components/ui/icons';
+  import { FileTypeIcon, Link2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, WsScope } from '$lib/ipc/bindings';
   import { hasPanels, targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
@@ -648,6 +650,8 @@
   // Delete: a question, then one Recycle Bin operation for all of them. What agents read as they
   // start, or what is managed, is not deleted from here.
   let deleting = $state.raw<string[] | null>(null);
+  /** The question lists so many of several by name. */
+  const DELETE_SHOWN = 6;
 
   function askDelete(paths = targets()): void {
     const real = paths.filter((p) => !isViewOnly(p));
@@ -1305,7 +1309,24 @@
   confirm={{ label: t('files.deleteConfirm'), danger: true }}
   onconfirm={() => void confirmDelete()}
   oncancel={() => (deleting = null)}
-/>
+>
+  <!-- Several: what goes, in a card, the first few by name. -->
+  {#if deleting && deleting.length > 1}
+    <CardList data-delete-list>
+      {#each deleting.slice(0, DELETE_SHOWN) as path (path)}
+        <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
+          <FileTypeIcon name={nameOf(path)} folder={!!entryAt(path)?.isDir} />
+          <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(nameOf(path))}</span>
+        </div>
+      {/each}
+      {#if deleting.length > DELETE_SHOWN}
+        <div class="flex min-h-9 items-center px-3 py-1.5 text-row text-muted">
+          {t('files.archive.more', { n: deleting.length - DELETE_SHOWN })}
+        </div>
+      {/if}
+    </CardList>
+  {/if}
+</ConfirmDialog>
 
 <NewPasswordDialog
   open={locking !== null}

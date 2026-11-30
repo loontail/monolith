@@ -24,7 +24,7 @@ async function summaryOf(files: PlannedFile[]): Promise<string> {
   void lspUi.ask(plan);
   show(EditPreviewDialog as never, {});
   await settle();
-  const text = $('[data-lsp-summary]').textContent?.trim() ?? '';
+  const text = $('[data-lsp-preview] [data-dialog-description]').textContent?.trim() ?? '';
   lspUi.answer(false);
   await cleanup();
   return text;

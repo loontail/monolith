@@ -157,6 +157,7 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.password.failed': 'The archive could not be read.',
   'files.password.kept': 'Monolith keeps it in memory while the archive’s tab is open, and never saves it.',
   'files.password.open': 'Open',
+  'files.password.waits': 'Type the password',
   'files.password.enter': 'Enter password',
   // ---- A new password: Compress with one, or an archive's set or changed ----
   'files.lock.compressTitle': 'Compress with a password',
@@ -171,6 +172,7 @@ export const files = area(['files.', 'find.', 'list.'], {
   'files.lock.names': 'Encrypt file names',
   'files.lock.namesHint': 'Without the password nobody sees what the archive holds.',
   'files.lock.note': 'Monolith never saves it. Without it, nobody can open the archive.',
+  'files.lock.waits': 'Type the password twice',
   'files.lock.compress': 'Compress',
   'files.lock.set': 'Set password',
   'files.lock.change': 'Change password',
