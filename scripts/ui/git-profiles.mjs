@@ -356,7 +356,10 @@ export const scenes = {
       )
       .first()
       .fill("nobody");
-    await p.getByRole("button", { name: "Create", exact: true }).click();
+    await p
+      .getByRole("dialog", { name: "New Git profile" })
+      .getByRole("button", { name: "Create", exact: true })
+      .click();
     await pause(p, 300);
   }),
   "sgp-new-made": mock(SETTINGS, async (p) => {
