@@ -82,8 +82,6 @@ export const settings = area(['settings.'], {
 
   'settings.about.name': 'Monolith {version}',
   'settings.about.notice': 'Not affiliated with the AI providers it works with',
-  'settings.about.hostMarks':
-    'Git host logos from Simple Icons (CC0 1.0); the Forgejo logo by the Forgejo authors (CC BY-SA 4.0)',
   'settings.about.development': 'Development build',
   'settings.about.check': 'Check for updates',
   'settings.about.checking': 'Checking',

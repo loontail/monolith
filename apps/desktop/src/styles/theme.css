@@ -35,8 +35,6 @@
   --color-error: var(--error-text);
   --color-error-fill: var(--error-fill);
   --color-host-gitlab: var(--host-gitlab);
-  --color-host-gitea: var(--host-gitea);
-  --color-host-forgejo: var(--host-forgejo);
   --color-host-bitbucket: var(--host-bitbucket);
   --color-scrim: var(--scrim);
   --color-scrim-picture: var(--scrim-picture);

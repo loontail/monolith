@@ -12,7 +12,6 @@
     name,
     picture = null,
     kind = null,
-    flavour = null,
     size = 22,
     square = false,
     label,
@@ -62,7 +61,7 @@
       style:height="{badge}px"
       aria-hidden="true"
     >
-      <HostLogo {kind} {flavour} size={size >= 40 ? 12 : 10} />
+      <HostLogo {kind} size={size >= 40 ? 12 : 10} />
     </span>
   {/if}
 </span>

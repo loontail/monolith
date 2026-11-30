@@ -218,15 +218,13 @@ describe('identity', () => {
   });
 
   it('draws a host by its own mark in its own colour, and a plain sign where there is none', () => {
-    const logo = (kind: string, flavour: string | null = null, label?: string) =>
-      tag(show(HostLogo, { kind, flavour, label }));
+    const logo = (kind: string, label?: string) => tag(show(HostLogo, { kind, label }));
     expect(logo('github')).toMatchObject({ 'data-host-logo': 'github', 'aria-hidden': 'true' });
     expect(logo('github').class).toContain('text-fg');
-    expect(logo('gitea').class).toContain('text-host-gitea');
-    expect(logo('gitea', 'Forgejo')).toMatchObject({ 'data-host-logo': 'forgejo' });
-    expect(logo('gitea', 'Forgejo').class).toContain('text-host-forgejo');
-    expect(logo('azureDevops')['data-host-logo']).toBe('plain');
-    expect(logo('gitlab', null, 'GitLab')).toMatchObject({ role: 'img', 'aria-label': 'GitLab' });
+    expect(logo('gitlab').class).toContain('text-host-gitlab');
+    expect(logo('bitbucket').class).toContain('text-host-bitbucket');
+    expect(logo('gitea')['data-host-logo']).toBe('plain');
+    expect(logo('gitlab', 'GitLab')).toMatchObject({ role: 'img', 'aria-label': 'GitLab' });
     // An account: its picture only from a data: address, else its letter; an owner has no mark.
     const pictured = show(HostAccount, {
       name: 'sreed',
