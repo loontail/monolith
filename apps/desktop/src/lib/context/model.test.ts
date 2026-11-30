@@ -337,6 +337,7 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     mcpInstructions: [],
     agents: [],
     skills: { total: null, included: null, tokens: null, items: [] },
+    messageBreakdown: null,
     ...over,
   });
 

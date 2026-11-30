@@ -6,7 +6,7 @@
 import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
 import type { AccountLimits, PlanWindow, ProfileId } from '$lib/runtime/types';
-import { refBreakdown } from './context';
+import { messageBreakdown, refBreakdown } from './context';
 import { fail, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import type { MockSession, MockWorld } from './world';
@@ -67,6 +67,7 @@ function breakdown(messages: number): Record<string, Value> {
         { name: 'changelog', source: 'plugin', pluginName: 'ship', tokens: 100 },
       ],
     },
+    messageBreakdown: messageBreakdown(messages),
   };
 }
 

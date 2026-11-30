@@ -343,6 +343,7 @@ describe('Usage figures (2.5)', () => {
       mcpInstructions: [],
       agents: [],
       skills: { total: null, included: null, tokens: null, items: [] },
+      messageBreakdown: null,
     },
   });
 

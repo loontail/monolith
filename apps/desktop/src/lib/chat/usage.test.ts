@@ -63,6 +63,44 @@ const BREAKDOWN = {
   skills: { total: 4, included: 3, tokens: 600, items: [{ name: 'release', source: 'plugin', tokens: 200 }] },
 };
 
+describe('the context breakdown', () => {
+  it('keeps what the conversation’s tokens are made of, as b1 of 2.1.331 reported it', () => {
+    // The adapter's projection of the recording's `get_context_usage` answer (usage_events.rs).
+    const messageBreakdown = {
+      toolCallTokens: 49,
+      toolResultTokens: 29,
+      attachmentTokens: 33_518,
+      assistantMessageTokens: 354,
+      userMessageTokens: 27,
+      redirectedContextTokens: 0,
+      unattributedTokens: 0,
+      toolCallsByType: [{ name: 'Read', callTokens: 49, resultTokens: 29 }],
+      attachmentsByType: [
+        { name: 'prompt_snapshot', tokens: 25_442 },
+        { name: 'skill_listing', tokens: 4_743 },
+      ],
+    };
+    const event = parse(ev('contextUsageReported', { ...BREAKDOWN, messageBreakdown }));
+    expect(event.type === 'contextReport' && event.report.messageBreakdown).toEqual(messageBreakdown);
+    // Tolerant: a row that is no object goes, a count that is not one reads 0.
+    const odd = parse(
+      ev('contextUsageReported', {
+        ...BREAKDOWN,
+        messageBreakdown: { toolCallTokens: -4, toolCallsByType: ['x', { name: 'Bash' }] },
+      }),
+    );
+    expect(odd.type === 'contextReport' && odd.report.messageBreakdown).toMatchObject({
+      toolCallTokens: 0,
+      userMessageTokens: 0,
+      toolCallsByType: [{ name: 'Bash', callTokens: 0, resultTokens: 0 }],
+      attachmentsByType: [],
+    });
+    // A typed `/context`'s copy carries none.
+    const plain = parse(ev('contextUsageReported', BREAKDOWN));
+    expect(plain.type === 'contextReport' && plain.report.messageBreakdown).toBeNull();
+  });
+});
+
 describe('effective effort', () => {
   it('reads "capped" when the CLI applies less than the pick', () => {
     expect(effortGap('max', false, { effort: 'high', ultracode: false })).toEqual({

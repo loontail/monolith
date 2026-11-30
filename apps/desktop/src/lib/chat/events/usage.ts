@@ -16,6 +16,25 @@ export interface ContextCategory {
   kind: 'used' | 'free' | 'buffer' | 'deferred';
 }
 
+/**
+ * What the conversation's own tokens are made of (`messageBreakdown` of `get_context_usage`): the
+ * CLI estimates these apart from its total, so they need not add up to the Messages row, and the
+ * attachments hold lists other rows count too (`skill_listing`, `agent_listing_delta`…). The
+ * attachments' names are the CLI's own words.
+ */
+export interface MessageBreakdown {
+  toolCallTokens: number;
+  toolResultTokens: number;
+  attachmentTokens: number;
+  assistantMessageTokens: number;
+  userMessageTokens: number;
+  redirectedContextTokens: number;
+  unattributedTokens: number;
+  /** Each tool's calls and results, most first. */
+  toolCallsByType: { name: string; callTokens: number; resultTokens: number }[];
+  attachmentsByType: { name: string; tokens: number }[];
+}
+
 /** Where the context goes (`get_context_usage {detail:"summary"}`, or a `/context` answer). */
 export interface ContextReport {
   model: string | null;
@@ -49,6 +68,8 @@ export interface ContextReport {
       tokens: number;
     }[];
   };
+  /** Only the control request's answer carries it (a typed `/context` does not). */
+  messageBreakdown: MessageBreakdown | null;
 }
 
 /** One row of a `/usage` answer, as the server sent it (render verbatim, in its order). */
@@ -213,6 +234,31 @@ export function contextReportOf(raw: Value | undefined): ContextReport | null {
           : [];
       }),
     },
+    messageBreakdown: messageBreakdownOf(p.messageBreakdown),
+  };
+}
+
+function messageBreakdownOf(raw: Value | undefined): MessageBreakdown | null {
+  const b = obj(raw);
+  if (!b) return null;
+  return {
+    toolCallTokens: count(b.toolCallTokens),
+    toolResultTokens: count(b.toolResultTokens),
+    attachmentTokens: count(b.attachmentTokens),
+    assistantMessageTokens: count(b.assistantMessageTokens),
+    userMessageTokens: count(b.userMessageTokens),
+    redirectedContextTokens: count(b.redirectedContextTokens),
+    unattributedTokens: count(b.unattributedTokens),
+    toolCallsByType: list(b.toolCallsByType).flatMap((raw) => {
+      const t = obj(raw);
+      return t
+        ? [{ name: text(t.name), callTokens: count(t.callTokens), resultTokens: count(t.resultTokens) }]
+        : [];
+    }),
+    attachmentsByType: list(b.attachmentsByType).flatMap((raw) => {
+      const a = obj(raw);
+      return a ? [{ name: text(a.name), tokens: count(a.tokens) }] : [];
+    }),
   };
 }
 
