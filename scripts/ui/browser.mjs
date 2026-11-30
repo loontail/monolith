@@ -787,8 +787,8 @@ export const scenes = {
     await pause(page, 300);
   }),
   // A row's mark is the button of its icon editor: the pencil over it on hover
-  // (browser-profile-look-1-pencil.png), the editor with its glyphs and the preview of a profile's
-  // places (browser-profile-look-2-editor.png); Done, and the row shows the sign.
+  // (browser-profile-look-1-pencil.png), the editor with its glyphs (browser-profile-look-2-editor.png);
+  // Done, and the row shows the sign.
   'browser-profile-look': mock('demo,open:m1,browser', async (page, { shot }) => {
     await pause(page, 1600);
     await openSettings(page, 'Browser profiles');

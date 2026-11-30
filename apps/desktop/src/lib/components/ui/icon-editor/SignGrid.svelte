@@ -30,7 +30,6 @@
     label,
     scroll = $bindable(0),
     active = $bindable(null),
-    onhover,
     onpick,
   }: {
     sections: readonly Section[];
@@ -43,7 +42,6 @@
     scroll?: number;
     /** The section at the top of the view. */
     active?: string | null;
-    onhover: (tile: Tile | null) => void;
     onpick: (tile: Tile) => void;
   } = $props();
 
@@ -131,7 +129,6 @@
   role="group"
   aria-label={label}
   onscroll={() => view && (scroll = view.scrollTop)}
-  onpointerleave={() => onhover(null)}
   {onkeydown}
   {@attach placed}
   data-sign-grid
@@ -165,12 +162,7 @@
               aria-label={tile.label}
               aria-pressed={on}
               {...tipProps({ text: tile.label })}
-              onpointerenter={() => onhover(tile)}
-              onfocus={() => {
-                focusAt = at;
-                onhover(tile);
-              }}
-              onblur={() => onhover(null)}
+              onfocus={() => (focusAt = at)}
               onclick={() => onpick(tile)}
               data-tile-at={at}
               data-tile={tile.id}

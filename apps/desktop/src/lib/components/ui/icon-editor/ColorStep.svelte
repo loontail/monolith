@@ -19,7 +19,6 @@
     name,
     made,
     used = [],
-    onhover,
     onpick,
   }: {
     kind: MarkKind;
@@ -27,7 +26,6 @@
     name: string;
     made: string;
     used?: readonly UsedColor[];
-    onhover: (color: string | null) => void;
     onpick: (color: string) => void;
   } = $props();
 
@@ -74,7 +72,6 @@
   class="grid grid-cols-6 gap-0.5"
   role="group"
   aria-label={t('mark.editor.colour')}
-  onpointerleave={() => onhover(null)}
   {onkeydown}
   data-color-step
 >
@@ -93,9 +90,6 @@
         ? `${label}, ${t('mark.editor.usedBy', { names: others.join(', ') })}`
         : label}
       {...others.length > 0 ? tipProps({ text: t('mark.editor.usedBy', { names: others.join(', ') }) }) : {}}
-      onpointerenter={() => onhover(color.value)}
-      onfocus={() => onhover(color.value)}
-      onblur={() => onhover(null)}
       onclick={() => onpick(color.value)}
       data-color={color.value}
     >

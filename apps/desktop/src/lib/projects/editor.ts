@@ -19,8 +19,6 @@ export function projectEditor(
   return {
     kind: 'project',
     name: plainTitle(project.name),
-    sub: project.path,
-    mono: true,
     value: editorLook(project, meta.of(project.id).look),
     made: projectLetters(project.name),
     reset: { glyph: 'initial', emoji: null, letters: null, color: made.color },

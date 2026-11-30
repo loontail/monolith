@@ -1,35 +1,30 @@
 <script lang="ts">
-  // The icon editor of an AI account, a browser profile or a project: on the left the preview, the
-  // mark in its places at their sizes; on the right two steps, the sign, then the colour, switched
-  // by two buttons that each show what is chosen. What is under the pointer is tried in the preview
-  // at once; Done keeps the draft, Cancel and Escape leave the look as it was, Reset goes back to
-  // the letters of its name. The same two columns in a popover (`MarkEdit`) or in a page (`flat`).
+  // The icon editor of an AI account, a browser profile or a project: two steps, the sign, then the
+  // colour, switched by two buttons that each show what is chosen. Done keeps the draft, Cancel and
+  // Escape leave the look as it was, Reset goes back to the letters of its name. The same column in
+  // a popover (`MarkEdit`) or in a page (`flat`).
   import { untrack } from 'svelte';
   import { emojiTitle, type EmojiTable } from '$lib/emoji';
   import { colorName, glyphName } from '$lib/glyphNames';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { glyphOf, identityMark, PLAIN_SIGN, sameLook, type MarkLook, type MarkSign } from '$lib/identity';
+  import { glyphOf, identityMark, PLAIN_SIGN, sameLook, type MarkLook } from '$lib/identity';
   import { cn } from '$lib/utils';
   import Button from '../Button.svelte';
-  import { ChevronLeft, ChevronRight, RotateCcw } from '../icons';
+  import { RotateCcw } from '../icons';
   import Pressable from '../Pressable.svelte';
   import ColorStep from './ColorStep.svelte';
   import MarkOf from './MarkOf.svelte';
   import { noteRecent } from './model';
-  import Preview from './Preview.svelte';
   import SignStep from './SignStep.svelte';
   import type { IconEditorProps } from './types';
 
   let {
     kind,
     name,
-    sub = null,
-    mono = false,
     value,
     made,
     reset,
     used = [],
-    chats = [],
     flat = false,
     onsave,
     oncancel,
@@ -40,17 +35,9 @@
 
   let draft = $state<MarkLook>(untrack(() => ({ ...value })));
   let step = $state<'sign' | 'color'>('sign');
-  let trySign = $state<MarkSign | null>(null);
-  let tryColor = $state<string | null>(null);
   let table = $state<EmojiTable | null>(null);
   let busy = $state(false);
   let failed = $state<string | null>(null);
-
-  let shown = $derived<MarkLook>({
-    ...draft,
-    ...(trySign ?? {}),
-    color: tryColor ?? draft.color,
-  });
 
   function change(next: Partial<MarkLook>): void {
     draft = { ...draft, ...next };
@@ -108,24 +95,13 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (Escape, which is Cancel) -->
 <div
   class={cn(
-    'grid grid-cols-[248px_392px] overflow-hidden text-base text-fg select-none surface-card',
+    'grid w-[392px] overflow-hidden text-base text-fg select-none surface-card',
     !flat && 'rounded-lg',
     flat && 'rounded-lg border border-line-strong',
   )}
   {onkeydown}
   data-icon-editor={kind}
 >
-  <Preview
-    {kind}
-    look={shown}
-    {name}
-    {sub}
-    {mono}
-    {made}
-    trying={trySign !== null || tryColor !== null}
-    {chats}
-  />
-
   <!-- As high in every step and tab: the popover keeps its place while the user looks around. -->
   <div class="flex h-[468px] min-w-0 flex-col gap-2.5 px-3.5 pt-3 pb-2">
     <div
@@ -140,7 +116,6 @@
         onclick={() => (step = 'sign')}
         data-step="sign"
       >
-        {#if step === 'color'}<ChevronLeft size={14} class="-mr-1 -ml-0.5 shrink-0 text-faint" />{/if}
         <span class="grid size-6 shrink-0 place-items-center">
           <MarkOf {kind} look={draft} {name} {made} size={24} />
         </span>
@@ -172,40 +147,17 @@
           <span class="text-caption text-faint">{t('mark.editor.colour')}</span>
           <span class="truncate text-row font-medium">{colourName}</span>
         </span>
-        {#if step === 'sign'}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}
       </Pressable>
     </div>
 
     {#if step === 'sign'}
-      <SignStep
-        {kind}
-        look={draft}
-        {name}
-        {made}
-        bind:table
-        onhover={(sign) => (trySign = sign)}
-        onpick={(sign) => {
-          trySign = null;
-          change(sign);
-        }}
-      />
+      <SignStep {kind} look={draft} {name} {made} bind:table onpick={(sign) => change(sign)} />
     {:else}
-      <ColorStep
-        {kind}
-        look={draft}
-        {name}
-        {made}
-        {used}
-        onhover={(color) => (tryColor = color)}
-        onpick={(color) => {
-          tryColor = null;
-          change({ color });
-        }}
-      />
+      <ColorStep {kind} look={draft} {name} {made} {used} onpick={(color) => change({ color })} />
     {/if}
   </div>
 
-  <div class="col-span-2 flex items-center gap-2 border-t border-line px-3.5 py-2.5" data-editor-foot>
+  <div class="flex items-center gap-2 border-t border-line px-3.5 py-2.5" data-editor-foot>
     <Button variant="ghost" icon={RotateCcw} disabled={busy} onclick={backToMade} data-editor-reset>
       {t('mark.editor.reset')}
     </Button>

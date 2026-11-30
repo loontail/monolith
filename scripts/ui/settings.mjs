@@ -665,9 +665,9 @@ export const scenes = {
     if (!(await isOpen(page)))
       throw new Error("the trust dialog closed the window");
   }),
-  // A project's icon at the pencil on its mark: the icon editor with a project's places in its preview,
-  // Letters with what its name suggests (settings-project-look-1-letters.png); its menu's Change
-  // icon… opens the same; Escape leaves the look as it was.
+  // A project's icon at the pencil on its mark: the icon editor's Letters with what its name suggests
+  // (settings-project-look-1-letters.png); its menu's Change icon… opens the same; Escape leaves the
+  // look as it was.
   ...both("settings-project-look", "projects", "", async (page, { shot } = {}) => {
     await page.locator("[data-project-icon] [data-mark-pen]").click();
     const editor = page.locator('[data-icon-editor="project"]');

@@ -49,7 +49,6 @@
     name,
     made,
     table = $bindable(null),
-    onhover,
     onpick,
   }: {
     kind: MarkKind;
@@ -59,7 +58,6 @@
     made: string;
     /** The emoji's table, once loaded: the caller names the chosen one by it. */
     table?: EmojiTable | null;
-    onhover: (sign: MarkSign | null) => void;
     onpick: (sign: MarkSign) => void;
   } = $props();
 
@@ -332,9 +330,6 @@
             )}
             aria-pressed={on}
             onclick={() => pickLetters(letters)}
-            onpointerenter={() =>
-              onhover({ glyph: 'initial', emoji: null, letters: letters.toLocaleUpperCase() })}
-            onpointerleave={() => onhover(null)}
             data-letters-suggestion={letters}
           >
             <span
@@ -477,7 +472,6 @@
             : tab === 'glyphs'
               ? t('mark.editor.glyphTab')
               : t('mark.editor.emojiTab')}
-          onhover={(tile) => onhover(tile ? signOf(tile) : null)}
           onpick={(tile) => onpick(signOf(tile))}
         />
       {/key}
@@ -493,8 +487,6 @@
           choose('letters');
           query = '';
         }}
-        onpointerenter={() => onhover({ glyph: 'initial', emoji: null, letters: searchLetters })}
-        onpointerleave={() => onhover(null)}
         data-search-letters
       >
         <MarkOf

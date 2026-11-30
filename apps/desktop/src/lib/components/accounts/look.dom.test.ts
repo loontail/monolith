@@ -1,8 +1,8 @@
 // How an AI account looks, in a DOM over the dev mocks: the link form's mark opens the icon editor
 // at its pencil, and the account is linked so; its page in Settings changes the look the same way
 // later (a sign, an emoji, a colour, Reset), and every mark of the account follows, the chat's row
-// in the side bar too. What is under the pointer is only tried; Escape leaves it, a press outside
-// keeps it.
+// in the side bar too. What is chosen stays in the editor until Done; Escape leaves it, a press
+// outside keeps it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountLetter } from '$lib/accounts/names';
@@ -113,19 +113,17 @@ describe('the look of an account', () => {
     expect(mark('[data-detail-head]').dataset.letters).toBe('P');
   });
 
-  it('is tried in the preview first; Escape leaves it, a press outside keeps it', async () => {
+  it('is the editor’s until Done; Escape leaves it, a press outside keeps it', async () => {
     show(AccountsPage, {});
     await vi.waitFor(() => expect(all('[data-detail-head] [data-mark-pen]')).toHaveLength(1));
     const setLook = vi.spyOn(runtime().profiles, 'setLook');
     try {
       await openEditor('[data-detail-head]');
       await click(tab('Glyphs'));
-      // Under the pointer: the preview, not the account.
-      $(`${editor} [data-tile="briefcase"]`).dispatchEvent(new PointerEvent('pointerenter'));
-      await settle();
-      expect(mark('[data-mark-preview]').dataset.glyph).toBe('briefcase');
-      expect(mark('[data-detail-head]').dataset.letters).toBe('P');
+      // Chosen: the sign's button shows it, not the account.
       await click(`${editor} [data-tile="landmark"]`);
+      expect(mark(`${editor} [data-step="sign"]`).dataset.glyph).toBe('landmark');
+      expect(mark('[data-detail-head]').dataset.letters).toBe('P');
       await press('Escape');
       expect(all(editor)).toHaveLength(0);
       expect(setLook).not.toHaveBeenCalled();
