@@ -2,10 +2,10 @@
   // How full the chat's context is, at the right end of the row under the composer's field, once a
   // turn or a context report told it: a small pie and "38k / 200k". From a fifth or less left of
   // where the CLI compacts on its own (else of the window) both take the attention tone; not while
-  // it compacts. A click opens the Context panel at its Usage page (not its home), which says what
-  // the context holds; a second click while Usage shows closes it. Its tooltip says the figures: how full it is (what is
-  // left, while it is low), where it compacts once a report said it, and the chat's tokens and what
-  // they are made of. In a narrow composer the figure is the share used only. The figures are the
+  // it compacts. A click opens the Context panel at its home, as the panel always opens, which says
+  // how full it is and what holds it; a second click while the home shows closes it. Its tooltip
+  // says the figures: how full it is (what is left, while it is low), where it compacts once a
+  // report said it, and the chat's tokens and what they are made of. In a narrow composer the figure is the share used only. The figures are the
   // ones that came; it asks the CLI nothing.
   import { Button, PieMeter, Tip } from '$lib/components/ui';
   import { contextUse, meterCard, meterParts, meterTip, meterWords, usageOf } from '$lib/context/usage';
@@ -22,12 +22,12 @@
   let low = $derived(use?.low === true && !session.timeline.compacting);
   let short = $derived(width() < NARROW.context);
   let tokens = $derived(session.timeline.tokens);
-  /** The panel shows the Usage now: the figure stands pressed. */
-  let shown = $derived(layout.panel === 'context' && layout.context.page === 'usage');
+  /** The panel shows its home now: the figure stands pressed. */
+  let shown = $derived(layout.panel === 'context' && layout.context.page === 'home');
 
-  function usage(): void {
+  function toggle(): void {
     if (shown) layout.closePanel();
-    else layout.openPanel('context', { page: 'usage' });
+    else layout.openPanel('context', { page: 'home' });
   }
 </script>
 
@@ -48,7 +48,7 @@
         leading={now.percent === null ? undefined : pie}
         aria-label={t('composer.context.label', { figure: meterWords(now, short, t) })}
         aria-pressed={shown}
-        onclick={usage}
+        onclick={toggle}
         data-context-meter={low ? 'low' : ''}
       >
         <span class={low ? 'text-attention' : undefined}>

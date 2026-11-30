@@ -927,7 +927,7 @@ export const scenes = {
   ),
   // The context figure at the right of the row, always there once a turn told it: its pie and
   // "42k / 200k"; its tooltip says the figures and the chat's tokens, and a click opens the Context
-  // panel's Usage (a second one closes it).
+  // panel at its home (a second one closes it).
   'composer-context': checked('composer-context', done(), async (page) => {
     await pause(page, 900);
     const meter = page.locator('[data-context-meter]');
@@ -942,7 +942,7 @@ export const scenes = {
     const meter = page.locator('[data-context-meter]');
     await meter.click();
     await pause(page, 900);
-    same('the Usage page', await page.locator('[data-group="context"]').count() > 0, true);
+    same('the home', await page.locator('[data-context-page]').getAttribute('data-context-page'), 'home');
     same('the figure', await meter.getAttribute('aria-pressed'), 'true');
     await page.mouse.move(0, 0);
     await pause(page, 300);
