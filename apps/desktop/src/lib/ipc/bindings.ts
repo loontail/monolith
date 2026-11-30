@@ -1096,8 +1096,12 @@ export const commands = {
 	gitRefs: (repo: string, options?: InvokeOptions) => typedError<RefsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_refs", { repo }, options)),
 	/**  The commits from `tips`, newest first, streamed while git prints. */
 	gitGraph: (repo: string, tips: string[], skip: number, limit: number, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, onChunk }, options)),
-	/**  Commits whose subject, body or author holds `text`, or whose id starts with it. */
-	gitFind: (repo: string, text: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_find", { repo, text }, options)),
+	/**  The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts. */
+	gitFilter: (repo: string, tips: string[], filter: GraphFilter_Deserialize, days: DayRange | null, onChunk: Channel<FilterChunk>, options?: InvokeOptions) => typedError<FilterEnd, CommandError_Serialize>(__TAURI_INVOKE("git_filter", { repo, tips, filter, days, onChunk }, options)),
+	/**  The commits from `tips` a filter keeps whose changes hold a text, as they are found. */
+	gitSearchChanges: (repo: string, tips: string[], filter: GraphFilter_Deserialize, query: ChangesQuery, onChunk: Channel<ChangesChunk>, options?: InvokeOptions) => typedError<ChangesEnd, CommandError_Serialize>(__TAURI_INVOKE("git_search_changes", { repo, tips, filter, query, onChunk }, options)),
+	/**  Stop of the look into changes. */
+	gitSearchStop: (repo: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_search_stop", { repo }, options)),
 	/**  One commit (or stash): its message, people, parents and files. */
 	gitCommitView: (repo: string, id: string, options?: InvokeOptions) => typedError<CommitView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_view", { repo, id }, options)),
 	/**  The files a run of commits changed together: `newest` against the first parent of `oldest`. */
@@ -1882,6 +1886,15 @@ export type Author = {
 	email: string,
 };
 
+/**  An author and the commits of theirs the filter's other conditions keep. */
+export type AuthorCount = {
+	name: string,
+	email: string,
+	/**  How a filter names them: the address in lower case, or the name without one. */
+	key: string,
+	count: number,
+};
+
 /**  Why an entry that is there does not start the app. */
 export type AutostartBlock = 
 /**  Windows' own switch is off (Task Manager, Settings › Startup apps). */
@@ -2333,6 +2346,46 @@ export type ChangeEntry_Serialize = {
 };
 
 export type ChangeGroup = "conflict" | "staged" | "unstaged";
+
+/**  A commit whose changes hold the text, with a few of the lines that do. */
+export type ChangeHit = {
+	id: string,
+	lines: ChangeLine[],
+	/**  Further lines that hold it. */
+	more: number,
+};
+
+export type ChangeLine = {
+	path: string,
+	/**  Added; else taken away. */
+	added: boolean,
+	text: string,
+};
+
+/**  How far the look into changes got, and what it found since the last chunk. */
+export type ChangesChunk = {
+	done: number,
+	total: number,
+	hits: ChangeHit[],
+};
+
+export type ChangesEnd = {
+	done: number,
+	total: number,
+	found: number,
+	/**  The history has more commits than are looked into. */
+	more: boolean,
+	/**  Stop ended it. */
+	stopped: boolean,
+};
+
+/**  What is looked for in what commits changed. */
+export type ChangesQuery = {
+	text: string,
+	case: boolean,
+	/**  A pattern a changed line matches (`-G`); else a text whose count changed (`-S`). */
+	regex: boolean,
+};
 
 /**  A folder one chat was granted. */
 export type ChatFolder = {
@@ -2996,6 +3049,12 @@ export type DataTables_Serialize = {
 	notes: PreviewNote[],
 	/**  The program that wrote it, when the file says (Parquet). */
 	createdBy: string | null,
+};
+
+/**  The days the When strip counts: `count` of them from `from`. */
+export type DayRange = {
+	from: Timestamp,
+	count: number,
 };
 
 /**  `alert`, `confirm`, `prompt`, and leaving a page that asks to stay. */
@@ -3864,6 +3923,23 @@ export type FileVersion_Serialize = {
 	sha256: string | null,
 };
 
+/**  Commits a filter keeps, newest first. */
+export type FilterChunk = {
+	ids: string[],
+};
+
+export type FilterEnd = {
+	matched: number,
+	/**  Commits the tips reach. */
+	total: number,
+	/**  More were kept than were sent. */
+	more: boolean,
+	/**  Most commits first. */
+	authors: AuthorCount[],
+	/**  The commits of each asked-for day the conditions other than time keep. */
+	days: number[],
+};
+
 /**  Find in page. */
 export type FindRequest = 
 /**  Looks for `text` and goes to the first match (an empty one ends the search). */
@@ -4641,6 +4717,56 @@ export type GraphEnd = {
 	more: boolean,
 	/**  Every parent came after all its children. */
 	ordered: boolean,
+};
+
+/**
+ *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
+ *  paths any.
+ */
+export type GraphFilter = GraphFilter_Serialize | GraphFilter_Deserialize;
+
+/**
+ *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
+ *  paths any.
+ */
+export type GraphFilter_Deserialize = {
+	/**  Empty: any. */
+	text: string,
+	lookIn: TextIn,
+	/**  Letter case counts. */
+	case: boolean,
+	/**  `text` is a regular expression. */
+	regex: boolean,
+	/**  Authors by [`AuthorCount::key`]. */
+	authors: string[],
+	/**  Author time: from, and before. */
+	since?: Timestamp | null,
+	until?: Timestamp | null,
+	/**  Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names. */
+	paths: string[],
+	merges: MergesFilter,
+};
+
+/**
+ *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
+ *  paths any.
+ */
+export type GraphFilter_Serialize = {
+	/**  Empty: any. */
+	text: string,
+	lookIn: TextIn,
+	/**  Letter case counts. */
+	case: boolean,
+	/**  `text` is a regular expression. */
+	regex: boolean,
+	/**  Authors by [`AuthorCount::key`]. */
+	authors: string[],
+	/**  Author time: from, and before. */
+	since: Timestamp | null,
+	until: Timestamp | null,
+	/**  Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names. */
+	paths: string[],
+	merges: MergesFilter,
 };
 
 export type GraphRow = {
@@ -6258,6 +6384,8 @@ export type McpViewReadView_Serialize = {
 	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
 	nextInMs: number | null,
 };
+
+export type MergesFilter = "all" | "only" | "without";
 
 /**  A profile's model catalog as its CLI last reported it. */
 export type ModelCatalog = ModelCatalog_Serialize | ModelCatalog_Deserialize;
@@ -10024,6 +10152,16 @@ export type TextFile_Serialize = {
 	text: string,
 	meta: TextMeta,
 	version: FileVersion_Serialize,
+};
+
+/**  Where a filter's text is looked for. */
+export type TextIn = {
+	/**  Subject and body. */
+	messages: boolean,
+	/**  The start of the id. */
+	hashes: boolean,
+	/**  The author's name and address. */
+	authors: boolean,
 };
 
 /**  Lines of an indexed text. */

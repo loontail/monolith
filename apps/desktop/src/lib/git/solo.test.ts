@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalRef, Tip } from './api';
 import { createLayout } from './graph/layout';
-import { dimmedOf, focusKeyOf, hideOf, soloOf, tipsOf, withoutOf, type FocusRows } from './solo';
+import {
+  dimmedOf,
+  faintOf,
+  focusKeyOf,
+  hideOf,
+  scopeOf,
+  soloOf,
+  tipsOf,
+  withoutOf,
+  type FocusRows,
+} from './solo';
 
 // main (HEAD) and a branch `fix` that left it at m1; a stash on m2.
 const COMMITS = [
@@ -83,5 +93,21 @@ describe('Solo and Hide of branches', () => {
   it('dims nothing where none of the branches is there any more', () => {
     expect(dimmedOf({ mode: 'solo', names: ['local gone'] }, rows(), TIPS, LOCALS, 'm3')).toBeNull();
     expect(dimmedOf(null, rows(), TIPS, LOCALS, 'm3')).toBeNull();
+  });
+
+  it('makes faint for Find the rows it is told of and the lines from them', () => {
+    const graph = rows();
+    const off = faintOf(graph, (c) => c.id !== 'f1' && c.id !== 'f2', true, 'm3');
+    expect([...off.rows].sort()).toEqual(['m0', 'm1', 'm2', 'm3', 's']);
+    const m1 = graph.cells[5]?.pieces ?? [];
+    expect(m1.map((p) => off.pieces.has(p))).toEqual([true, false, true]);
+  });
+
+  it('has Find start where the focus says', () => {
+    expect(scopeOf(null, TIPS, LOCALS, 'm3').sort()).toEqual(['f1', 'f2', 'm3']);
+    expect(scopeOf({ mode: 'solo', names: ['local fix'] }, TIPS, LOCALS, 'm3').sort()).toEqual(['f1', 'f2']);
+    expect(scopeOf({ mode: 'hide', names: ['local fix'] }, TIPS, LOCALS, 'm3')).toEqual(['m3']);
+    // A focus none of whose branches is there: every name.
+    expect(scopeOf({ mode: 'solo', names: ['local gone'] }, TIPS, LOCALS, 'm3')).toHaveLength(3);
   });
 });

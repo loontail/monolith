@@ -14,7 +14,13 @@ const COMMANDS: &[GitCommand] = &[
     ("repo brief", |f, id| f.detail_at(id, RepoLevel::Brief).map(drop)),
     ("refs", |f, id| read::refs(&f.rt, &f.view, &f.open(id)?).map(drop)),
     ("graph", |f, id| read::graph(&f.rt, &f.open(id)?, &["0".repeat(40)], 0, 10, &mut |_| true).map(drop)),
-    ("find", |f, id| read::find(&f.open(id)?, "x").map(drop).map_err(crate::git::git_error)),
+    ("filter", |f, id| {
+        crate::git::find::filter(&f.open(id)?, &["0".repeat(40)], &super::find::any(), None, &mut |_| true).map(drop)
+    }),
+    ("changes", |f, id| {
+        let query = crate::git::views::ChangesQuery { text: "x".into(), case: false, regex: false };
+        crate::git::find::changes(&f.open(id)?, &["0".repeat(40)], &super::find::any(), &query, &mut |_| true).map(drop)
+    }),
     ("commit view", |f, id| read::commit_view(&f.open(id)?, &"0".repeat(40)).map(drop)),
     ("range view", |f, id| read::range_view(&f.open(id)?, &"0".repeat(40), &"0".repeat(40)).map(drop)),
     ("diff", |f, id| diff(f, id, &DiffSource::Unstaged { path: "src/lib.rs".into(), from: None }).map(drop)),
@@ -338,6 +344,7 @@ fn paths_and_ids_from_the_webview_are_checked() {
         let o = f.open(&id).unwrap();
         assert!(read::commit_view(&o, bad).is_err(), "{bad:?}");
         assert!(read::graph(&f.rt, &o, &[bad.into()], 0, 10, &mut |_| true).is_err(), "{bad:?}");
+        assert!(super::find::texts(&o, &[bad.into()], "x").is_err(), "{bad:?}");
         let source = DiffSource::Commit { id: bad.into(), path: "src/lib.rs".into(), from: None };
         assert!(diff(&f, &id, &source).is_err(), "{bad:?}");
         let head = f.head();
@@ -350,8 +357,8 @@ fn paths_and_ids_from_the_webview_are_checked() {
         assert!(read::history(&f.rt, &f.view, &id, "src/lib.rs", Some(bad), 0).is_err(), "{bad:?}");
     }
     let o = f.open(&id).unwrap();
-    for bad in ["", "  ", "a\nb"] {
-        assert!(read::find(&o, bad).is_err(), "{bad:?}");
+    for bad in ["a\nb", "a\rb"] {
+        assert!(super::find::texts(&o, &[f.head()], bad).is_err(), "{bad:?}");
     }
 }
 

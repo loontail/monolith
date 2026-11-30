@@ -4,18 +4,20 @@
   // their lines' colours, a remote's branch by a cloud), and its parents are Into and From, each
   // with its branch where that is known. The names at the commit are not here: the graph's row has
   // them. What can be done with it is in its menu. The subject is there at once, from the graph.
+  // The author's row has, under the pointer or the keys, Filter by them (Find).
   import {
     CardList,
     CopyButton,
     EmptyState,
     ErrorState,
+    IconButton,
     KeyValueRow,
     PanelBody,
     Pressable,
     Skeleton,
     Tip,
   } from '$lib/components/ui';
-  import { Cloud, GitMerge } from '$lib/components/ui/icons';
+  import { Cloud, GitMerge, ListFilter } from '$lib/components/ui/icons';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author } from '$lib/git/api';
@@ -127,7 +129,8 @@
     </div>
     <CardList label={t('git.details.title')}>
       {#if author && at !== null}
-        <KeyValueRow name={t('git.details.author')}>
+        {@const by = author}
+        <KeyValueRow name={t('git.details.author')} class="group" data-git-author>
           <Tip text={who}>
             {#snippet children({ props })}
               <span {...props} class="flex min-w-0 items-center gap-2">
@@ -136,6 +139,15 @@
               </span>
             {/snippet}
           </Tip>
+          <span class="-mr-1.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+            <IconButton
+              label={t('git.find.byAuthor', { name: visibleText(by.name || by.email) })}
+              icon={ListFilter}
+              size="xs"
+              onclick={() => repo.find.byAuthor(by.name, by.email)}
+              data-find-by-author
+            />
+          </span>
         </KeyValueRow>
         {#if coAuthors.length > 0}
           <!-- Who the message's Co-authored-by lines name, drawn as the author is, on one line. -->

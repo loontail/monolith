@@ -2,11 +2,20 @@
   // The refs of a checkout: a filter over tiles of branches, pull requests,
   // worktrees, stashes and tags. A click selects and the graph goes there; a double click or Enter does
   // what the row is for. A tile is so high at most and scrolls on its own; it draws its first rows,
-  // and more as its end comes into sight or the keys go there.
+  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
+  // search the commits for it (Find).
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { ContextMenu, ErrorState, LoadingState, SearchField, type IconComponent } from '$lib/components/ui';
-  import { Branch, Cloud, FolderGit2, GitPullRequest, Stash, Tag } from '$lib/components/ui/icons';
+  import {
+    ContextMenu,
+    ErrorState,
+    LoadingState,
+    Pressable,
+    SearchField,
+    type IconComponent,
+  } from '$lib/components/ui';
+  import { Branch, Cloud, FolderGit2, GitPullRequest, Search, Stash, Tag } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { openPr, openRef } from '$lib/git/open';
@@ -208,6 +217,14 @@
     event.preventDefault();
   }
 
+  /** The commits are searched for what no name matched: Find opens with it. */
+  function searchCommits() {
+    const text = filter.trim();
+    if (text === '') return;
+    repo.centre = null;
+    repo.find.searchText(text);
+  }
+
   function onfilterkey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -223,6 +240,9 @@
     } else if (event.key === 'Enter' && rows[0]) {
       event.preventDefault();
       press(rows[0]);
+    } else if (event.key === 'Enter' && rows.length === 0) {
+      event.preventDefault();
+      searchCommits();
     }
   }
 
@@ -341,6 +361,23 @@
     <!-- Under the list box, which holds options only. -->
     {#if groups.length === 0}
       <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+      {#if filter.trim() !== ''}
+        <div class="mt-2 rounded-md border border-line surface-card p-1">
+          <Pressable
+            class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+            onclick={searchCommits}
+            data-find-search-commits
+          >
+            <Search size={14} class="shrink-0 text-muted" />
+            <span class="grid min-w-0 flex-1">
+              <span class="truncate">{t('git.find.searchCommits')}</span>
+              <span class="truncate text-label text-faint">
+                {t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
+              </span>
+            </span>
+          </Pressable>
+        </div>
+      {/if}
     {/if}
   {/if}
 </div>

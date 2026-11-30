@@ -2,11 +2,12 @@
   // The files of a commit or a stash, as a list with their folders or as a tree of them (the head's
   // toggle, kept for every commit): a click shows the diff in place of the graph, a click on the
   // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
+  // Its menu filters the graph by the file or its folder (Find).
   import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
   import { List, ListTree, Pencil } from '$lib/components/ui/icons';
   import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
-  import { entryKey, sameSource } from '$lib/git/changes';
+  import { entryKey, sameSource, split } from '$lib/git/changes';
   import { fileTarget, fullPath, notInWorkTree, openAtChange, openFile, openHistory } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -115,6 +116,12 @@
       for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
   }
 
+  /** Find keeps the commits that changed the file, or anything in its folder; the graph shows. */
+  function filterBy(path: string) {
+    repo.centre = null;
+    repo.find.byPath(path);
+  }
+
   let menu = $state.raw<ChangeEntry | null>(null);
   function oncontextmenucapture(event: MouseEvent) {
     const at = event.target instanceof Element ? event.target : null;
@@ -221,6 +228,16 @@
             onselect={() => void repo.act({ op: 'restoreFrom', commit: at, path: entry.path })}
           >
             {t('git.menu.restore')}
+          </ContextMenu.Item>
+        {/if}
+        <ContextMenu.Divider />
+        {@const folder = split(entry.path).folder}
+        <ContextMenu.Item onselect={() => filterBy(entry.path)}>
+          {t('git.find.byFile')}
+        </ContextMenu.Item>
+        {#if folder}
+          <ContextMenu.Item onselect={() => filterBy(`${folder}/`)}>
+            {t('git.find.byFolder', { folder: visibleText(folder) })}
           </ContextMenu.Item>
         {/if}
         <ContextMenu.Divider />

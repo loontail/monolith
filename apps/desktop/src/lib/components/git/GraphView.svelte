@@ -4,20 +4,22 @@
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
   // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint, and a
-  // strip over the table says which and ends it.
+  // strip over the table says which and ends it. So do the commits Find does not keep, the found
+  // words of a message marked; F3 and the arrows of Find go from one kept commit to the next. Under
+  // Find's Hide only the kept commits stand, each run of the rest one row that says how many.
   import { tick, untrack } from 'svelte';
   import {
+    Button,
     ColumnHeads,
     ColumnWidths,
     ContextMenu,
     ErrorState,
-    IconButton,
     LoadingState,
-    SearchField,
     Spinner,
   } from '$lib/components/ui';
-  import { X } from '$lib/components/ui/icons';
   import type { StashRef, Tip } from '$lib/git/api';
+  import { marksOf } from '$lib/git/find';
+  import { hiddenView } from '$lib/git/graph/hidden';
   import type { CellRow } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
@@ -26,10 +28,11 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dimmedOf, tipsOf } from '$lib/git/solo';
+  import { dimmedOf, faintOf, tipsOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
+  import GraphGap from './GraphGap.svelte';
   import GraphFocus from './GraphFocus.svelte';
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
@@ -52,10 +55,46 @@
     if (visible) return minute.follow();
   });
 
+  // ---- What Solo, Hide and Find leave of the rows ----
+
+  let rows = $derived({
+    commits: graph.commits,
+    cells: graph.cells,
+    indexOf: (id: string) => graph.indexOf(id),
+  });
+  /** What Solo or Hide makes faint: the strip over the table says which branches. */
+  let focused = $derived(
+    dimmedOf(repo.focus, rows, repo.refs?.tips ?? [], repo.refs?.locals ?? [], graph.head),
+  );
+  let find = $derived(repo.find);
+  /** The commits Find keeps; null: no filter of it. */
+  let lit = $derived(find.lit);
+  /** Under Hide: only the kept commits, a row for each run of the rest. */
+  let hidden = $derived.by(() => {
+    if (!find.hide || !lit) return null;
+    const off = focused?.rows;
+    return hiddenView(
+      graph.commits,
+      (i) => {
+        const c = graph.commits[i];
+        return c !== undefined && !c.stash && lit.has(c.id) && !(off?.has(c.id) ?? false);
+      },
+      graph.head,
+    );
+  });
+  /** The commits read and not shown after the last kept one, and those not read yet. */
+  let older = $derived.by(() => {
+    if (!hidden) return 0;
+    const read = graph.commits.reduce((n, c) => (c.stash ? n : n + 1), 0);
+    return hidden.after + Math.max(0, find.total - read);
+  });
+
   // ---- The columns ----
 
   const columns = new ColumnWidths('git.graph', GRAPH_COLUMNS);
-  let lanes = $derived(lanesWidth(graph.lanes));
+  /** Lanes of the widest row: of the kept commits' own layout under Hide. */
+  let laneCount = $derived(hidden ? hidden.lanes : graph.lanes);
+  let lanes = $derived(lanesWidth(laneCount));
 
   /** How far the lanes are scrolled in their column. */
   let graphX = $state(0);
@@ -69,10 +108,10 @@
   $effect(() => {
     graph.changes = dirty;
   });
-  /** The row of the uncommitted changes comes first, when there are some. */
-  let lead = $derived(dirty ? 1 : 0);
+  /** The row of the uncommitted changes comes first, when there are some (under Hide, with the rest). */
+  let lead = $derived(dirty && !hidden ? 1 : 0);
   // The store's rows grow in place as they stream: they are read through it, which tells who reads them.
-  let total = $derived(graph.commits.length + lead);
+  let total = $derived((hidden ? hidden.rows.length : graph.commits.length) + lead);
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVER));
   let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
@@ -89,20 +128,70 @@
   let failure = $derived(
     graph.state === 'failed' ? graph.error : graph.commits.length === 0 ? repo.refsError : null,
   );
-  /** The commit, or the stash, of a row. */
-  const commitAt = (row: number) => (row < lead ? undefined : graph.commits[row - lead]);
+  /** The commit, or the stash, of a row; none for a run of hidden ones. */
+  function commitAt(row: number) {
+    if (row < lead) return undefined;
+    if (!hidden) return graph.commits[row - lead];
+    const shown = hidden.rows[row - lead];
+    return shown?.kind === 'commit' ? graph.commits[shown.index] : undefined;
+  }
+  /** The row of a commit that was read (and is shown); -1. */
+  function rowOf(id: string): number {
+    if (hidden) {
+      const r = hidden.index.get(id);
+      return r === undefined ? -1 : r + lead;
+    }
+    const index = graph.indexOf(id);
+    return index < 0 ? -1 : index + lead;
+  }
+  /** The commits a row stands for when it is a run of hidden ones; null. */
+  function gapAt(row: number): number | null {
+    const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
+    return shown?.kind === 'gap' ? shown.count : null;
+  }
 
-  // ---- Solo and Hide ----
+  // ---- Solo, Hide and Find ----
 
-  let dimmed = $derived(
-    dimmedOf(
-      repo.focus,
-      { commits: graph.commits, cells: graph.cells, indexOf: (id) => graph.indexOf(id) },
-      repo.refs?.tips ?? [],
-      repo.refs?.locals ?? [],
+  /** What is faint: what Solo or Hide makes faint, and what Find does not keep with the changes and the stashes. */
+  let dimmed = $derived.by(() => {
+    if (!lit) return focused;
+    const off = focused?.rows;
+    const faint = faintOf(
+      rows,
+      (c) => Boolean(c.stash) || !lit.has(c.id) || (off?.has(c.id) ?? false),
+      true,
       graph.head,
-    ),
-  );
+    );
+    return { names: focused?.names ?? [], work: true, ...faint };
+  });
+  /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
+  async function stepFind(by: 1 | -1) {
+    if (!lit) return;
+    for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
+      const commit = commitAt(row);
+      if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
+        go(row);
+        return;
+      }
+    }
+    if (by < 0) return;
+    // Older than every row that was read: the first of them git kept.
+    const next = find.order.find((id) => graph.indexOf(id) < 0);
+    if (next === undefined) return;
+    const row = await graph.ensure(next);
+    await tick();
+    const target = row >= 0 ? rowOf(next) : -1;
+    if (target >= 0) go(target);
+  }
+  $effect(() => {
+    const own = (by: 1 | -1) => void (lit ? stepFind(by) : step(by));
+    find.stepper = own;
+    return () => {
+      if (find.stepper === own) find.stepper = null;
+    };
+  });
+  /** The places of the found words in a row's subject. */
+  const marksAt = (subject: string) => marksOf(subject, find.conditions);
   /** The row of the uncommitted changes: its line is faint with it. */
   let workFaint = $derived(dimmed?.work ? new Set(first.pieces) : undefined);
   /** The colour of a branch's line in Solo: that of its tip's row, where it was read. */
@@ -113,10 +202,10 @@
   }
   /** The previous or the next commit the branches in Solo reach, from the selected row. */
   function step(by: 1 | -1) {
-    if (!dimmed) return;
+    if (!focused) return;
     for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
-      if (commit && !commit.stash && !dimmed.rows.has(commit.id)) {
+      if (commit && !commit.stash && !focused.rows.has(commit.id)) {
         go(row);
         return;
       }
@@ -125,23 +214,27 @@
   let at = $derived.by(() => {
     const { selection } = repo;
     if (selection.kind === 'work') return 0;
-    const id = selection.kind === 'stash' ? selection.oid : selection.id;
-    const index = graph.indexOf(id);
-    return index < 0 ? -1 : index + lead;
+    return rowOf(selection.kind === 'stash' ? selection.oid : selection.id);
   });
   let onRow = $derived(at >= 0 && (repo.selection.kind !== 'work' || lead > 0));
   /** Several commits that are selected; the keys are at one of them (`at`). */
   let several = $derived(new Set(repo.selection.kind === 'commits' ? repo.selection.ids : []));
   const idOf = (row: number) => `${uid}-${row}`;
-  const cellAt = (row: number) => (row < lead ? first : graph.cells[row - lead]);
+  const cellAt = (row: number) =>
+    row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
 
   // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen.
   let seen = $derived(lanesOf(shown.flatMap((row) => cellAt(row) ?? [])));
   $effect(() => columns.prefer('graph', graphFit(seen, columns.room)));
 
   $effect(() => {
-    graph.lastShown = Math.max(0, to - 1 - lead);
-    if (to >= total - AHEAD && graph.more && graph.state === 'ready') void graph.loadMore();
+    // Under Hide, the commit of the last row on screen; read on while git keeps commits not read yet.
+    const last = hidden
+      ? hidden.rows.slice(0, Math.max(0, to - lead)).findLast((r) => r.kind === 'commit')
+      : null;
+    graph.lastShown = hidden ? (last?.kind === 'commit' ? last.index : 0) : Math.max(0, to - 1 - lead);
+    const wanted = !hidden || find.order.length > hidden.kept;
+    if (to >= total - AHEAD && wanted && graph.more && graph.state === 'ready') void graph.loadMore();
   });
 
   // ---- New commits leave the view where it is ----
@@ -158,9 +251,9 @@
     void graph.version;
     void lead;
     if (!box || !anchor) return;
-    const index = graph.indexOf(anchor.id);
-    if (index < 0) return;
-    const place = (index + lead) * ROW + anchor.offset;
+    const row = rowOf(anchor.id);
+    if (row < 0) return;
+    const place = row * ROW + anchor.offset;
     if (Math.abs(place - box.scrollTop) >= 1) box.scrollTop = place;
   });
 
@@ -235,7 +328,8 @@
   async function reveal(id: string) {
     const row = await graph.ensure(id);
     await tick();
-    if (row >= 0) see(row + lead, true);
+    const place = row >= 0 ? rowOf(id) : -1;
+    if (place >= 0) see(place, true);
     if (repo.reveal?.id === id) repo.reveal = null;
   }
 
@@ -258,9 +352,9 @@
     if (!base || !graph.startsFrom(base)) return;
     await graph.ensure(base);
     await tick();
-    const index = graph.indexOf(oid);
+    const row = rowOf(oid);
     const still = repo.selection.kind === 'stash' && repo.selection.oid === oid;
-    if (index >= 0 && still) see(index + lead, true);
+    if (row >= 0 && still) see(row, true);
   }
 
   /** The graph's commits from one to the other, both in, without stashes. */
@@ -269,7 +363,7 @@
     if (i < 0 || j < 0) return [b];
     return graph.commits
       .slice(Math.min(i, j), Math.max(i, j) + 1)
-      .filter((c) => !c.stash)
+      .filter((c) => !c.stash && (!hidden || hidden.index.has(c.id)))
       .map((c) => c.id);
   }
 
@@ -356,72 +450,6 @@
     column?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')?.focus();
   }
 
-  // ---- Finding a commit ----
-
-  let finding = $state(false);
-  let wanted = $state('');
-  let field = $state<HTMLInputElement | null>(null);
-  let searching = $state(false);
-  let nothing = $state(false);
-  let hits = $derived(finding ? graph.find(wanted) : []);
-  let tinted = $derived(new Set(hits));
-
-  /** Ctrl+F. */
-  export function find() {
-    finding = true;
-    void tick().then(() => {
-      field?.focus();
-      field?.select();
-    });
-  }
-
-  function close() {
-    finding = false;
-    wanted = '';
-    box?.focus({ preventScroll: true });
-  }
-
-  function show(index: number) {
-    if (!graph.commits[index]) return;
-    select(index + lead);
-    see(index + lead, true);
-  }
-
-  async function next(step: 1 | -1) {
-    if (hits.length > 0) {
-      const here = onRow ? at - lead : -1;
-      const found =
-        step === 1
-          ? (hits.find((i) => i > here) ?? hits[0])
-          : (hits.findLast((i) => i < here) ?? hits.at(-1));
-      if (found !== undefined) show(found);
-      return;
-    }
-    if (wanted.trim() === '' || searching) return;
-    searching = true;
-    const asked = wanted;
-    const id = await graph.findFurther(asked);
-    const row = id === null ? -1 : await graph.ensure(id);
-    searching = false;
-    if (asked !== wanted) return;
-    nothing = row < 0;
-    if (row >= 0) show(row);
-  }
-
-  function onfindkey(event: KeyboardEvent) {
-    if (event.key === 'Enter') void next(event.shiftKey ? -1 : 1);
-    else if (event.key === 'Escape') {
-      event.stopPropagation();
-      close();
-    } else return;
-    event.preventDefault();
-  }
-
-  $effect(() => {
-    void wanted;
-    nothing = false;
-  });
-
   // ---- The menus ----
 
   let menu = $state.raw<
@@ -456,7 +484,7 @@
     }
     const stash = key === 'work' ? undefined : graph.commits[graph.indexOf(key)]?.stash;
     menu = key === 'work' ? 'work' : stash ? { stash } : (named ?? { id: key });
-    select(key === 'work' ? 0 : graph.indexOf(key) + lead);
+    select(key === 'work' ? 0 : rowOf(key));
   }
 </script>
 
@@ -467,40 +495,23 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
-  {#if dimmed}
-    <GraphFocus {repo} names={dimmed.names} {hueOf} onstep={step} />
+  {#if focused}
+    <GraphFocus {repo} names={focused.names} {hueOf} onstep={step} />
   {/if}
-  {#if finding}
-    <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-1.5" data-git-find>
-      <SearchField
-        bind:ref={field}
-        bind:value={wanted}
-        placeholder={t('git.graph.find')}
-        busy={searching}
-        class="flex-1"
-        onkeydown={onfindkey}
-      />
-      {#if nothing}<span class="shrink-0 text-label text-faint" role="status">
-          {t('git.graph.findNone')}
-        </span>{/if}
-      <IconButton label={t('git.graph.findClose')} icon={X} size="sm" onclick={close} />
-    </div>
-  {:else}
-    <ColumnHeads
-      {columns}
-      heads={[
-        { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
-        { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
-        { id: 'message', label: t('git.graph.message'), class: 'px-2' },
-        { id: 'when', label: t('git.graph.when'), class: 'px-2' },
-      ]}
-      data-measure="git-graph-head"
-    >
-      {#snippet cell(id)}
-        {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
-      {/snippet}
-    </ColumnHeads>
-  {/if}
+  <ColumnHeads
+    {columns}
+    heads={[
+      { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
+      { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
+      { id: 'message', label: t('git.graph.message'), class: 'px-2' },
+      { id: 'when', label: t('git.graph.when'), class: 'px-2' },
+    ]}
+    data-measure="git-graph-head"
+  >
+    {#snippet cell(id)}
+      {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
+    {/snippet}
+  </ColumnHeads>
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -526,24 +537,27 @@
         >
           <div class="relative" style:height="{total * ROW + foot}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
-              {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? row))}
+              {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                 {@const commit = commitAt(row) ?? null}
-                {@const cell = row < lead ? first : graph.cells[row - lead]}
-                {#if cell && (row < lead || commit)}
+                {@const cell = cellAt(row)}
+                {@const gap = gapAt(row)}
+                {#if cell && gap !== null}
+                  <GraphGap id={idOf(row)} cells={cell} top={row * ROW} lanes={laneCount} count={gap} />
+                {:else if cell && (row < lead || commit)}
                   <GraphRow
                     id={idOf(row)}
                     repo={repo.id}
                     {commit}
                     cells={cell}
                     top={row * ROW}
-                    lanes={graph.lanes}
+                    lanes={laneCount}
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
-                    hit={row >= lead && tinted.has(row - lead)}
-                    faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
-                    faintPieces={row < lead ? workFaint : dimmed?.pieces}
-                    {dirty}
+                    marks={commit && !commit.stash ? marksAt(commit.subject) : undefined}
+                    faint={!hidden && dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
+                    faintPieces={hidden ? undefined : row < lead ? workFaint : dimmed?.pieces}
+                    dirty={dirty && !hidden}
                     onclick={(event) => select(row, event)}
                     onpill={pill}
                     onopen={open}
@@ -583,6 +597,18 @@
     rows={box}
     bind:x={graphX}
   />
+  {#if hidden && older > 0}
+    <div
+      class="flex h-8 shrink-0 items-center gap-1 border-t border-line px-3.5 text-label text-faint"
+      data-git-hidden-older
+    >
+      <span class="tabular-nums">{t('git.graph.hiddenOlder', { n: older.toLocaleString('en') })}</span>
+      <span aria-hidden="true">·</span>
+      <Button variant="link" size="sm" onclick={() => (find.hide = false)}>
+        {t('git.graph.hiddenShow')}
+      </Button>
+    </div>
+  {/if}
   {#if failure}
     <div class="shrink-0 px-3.5 py-2" data-git-graph-state="failed">
       <ErrorState

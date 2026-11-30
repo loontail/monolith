@@ -57,8 +57,10 @@ pub struct RepoEntry {
     pub(super) lines: LineCache,
     /// The last graph read that started at the top (its later pages end with it).
     pub(super) graph: Mutex<Option<CancelToken>>,
-    /// The last search: a newer one ends it.
+    /// The last filter of the graph: a newer one ends it.
     pub(super) find: Mutex<Option<CancelToken>>,
+    /// The look into what commits changed: a newer one, or Stop, ends it.
+    pub(super) changes: Mutex<Option<CancelToken>>,
     /// Ends the reads that are for views.
     pub(super) looks: Mutex<CancelToken>,
 }
@@ -144,7 +146,8 @@ impl RepoEntry {
 
     /// Nobody looks: what is read for a view ends.
     pub(super) fn end_reads(&self) {
-        for token in [lock(&self.graph).take(), lock(&self.find).take()].into_iter().flatten() {
+        let running = [lock(&self.graph).take(), lock(&self.find).take(), lock(&self.changes).take()];
+        for token in running.into_iter().flatten() {
             token.cancel();
         }
         std::mem::take(&mut *lock(&self.looks)).cancel();
@@ -408,6 +411,7 @@ impl GitView {
                     lines: LineCache::default(),
                     graph: Mutex::default(),
                     find: Mutex::default(),
+                    changes: Mutex::default(),
                     looks: Mutex::default(),
                 });
                 repos.insert(id, Arc::clone(&entry));
