@@ -83,6 +83,21 @@ export const projects: MockArea = {
         if (!there) world.projects = [...world.projects, added];
         return okData(added);
       },
+      // A folder of a name the world has in that place is taken.
+      projectCreate: async (parent, name) => {
+        const path = `${parent.replace(/\\+$/u, '')}\\${name.trim()}`;
+        if (world.flags.has('proj-refused') || world.projects.some((p) => p.path === path))
+          return {
+            status: 'error' as const,
+            error: {
+              kind: 'invalidValue' as const,
+              message: `there is already something named ${name.trim()} in that folder`,
+            },
+          };
+        const made = { id: `mock${world.nextId()}`, name: name.trim(), path, missing: false };
+        world.projects = [...world.projects, made];
+        return okData(made);
+      },
       projectRename: async (id, name) => {
         if (world.flags.has('proj-refused'))
           return { status: 'error' as const, error: { kind: 'storage' as const, message: 'disk full' } };
