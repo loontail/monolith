@@ -363,4 +363,20 @@ mod tests {
         });
         assert!(matches!(r, Err(ArchiveError::Damaged)), "{r:?}");
     }
+
+    #[test]
+    fn folders_and_empty_files_alone_make_an_archive_that_is_read_and_copied() {
+        let old = build(|s| {
+            s.dir("empty", None)?;
+            s.file("empty/none.txt", None, 0, &mut &b""[..])
+        });
+        assert_eq!(entries(&old), owned(&[("empty/", b""), ("empty/none.txt", b"")]));
+        let new = build(|s| {
+            assert_eq!(s.copy(&mut Cursor::new(old.clone()), &mut |_| true)?, 2);
+            s.file("a.txt", None, 1, &mut &b"a"[..])
+        });
+        let mut got = entries(&new);
+        got.sort();
+        assert_eq!(got, owned(&[("a.txt", b"a"), ("empty/", b""), ("empty/none.txt", b"")]));
+    }
 }
