@@ -153,13 +153,15 @@ describe('a selected row', () => {
 });
 
 describe('a primary button', () => {
-  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button,
-  // also the mark of a done task in Markdown.
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button
+  // (a checkbox, a pick list's row of several picks), also the mark of a done task in Markdown.
   it('answers the pointer wherever it is drawn', () => {
-    const drawn = components.filter(
-      ({ path }) =>
-        path !== 'lib/components/ui/Checkbox.svelte' && path !== 'lib/components/markdown/Blocks.svelte',
-    );
+    const boxes = [
+      'lib/components/ui/Checkbox.svelte',
+      'lib/components/ui/PickListItem.svelte',
+      'lib/components/markdown/Blocks.svelte',
+    ];
+    const drawn = components.filter(({ path }) => !boxes.includes(path));
     const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
