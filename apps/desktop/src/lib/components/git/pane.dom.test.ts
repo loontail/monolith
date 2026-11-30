@@ -145,7 +145,8 @@ describe('the lists of a pane (2.1)', () => {
     const many = Array.from({ length: 300 }, (_, i) => change(`part_${String(i).padStart(4, '0')}.rs`));
     await pane('tab', { files: many });
     const grid = $('[data-git-files="Changes"] [role="grid"]');
-    const scroller = $('[data-git-scroll]');
+    // The card fills the pane and its rows scroll in it.
+    const scroller = $('[data-git-files="Changes"] [data-git-scroll]');
     const scrolled = async (top: number) => {
       // The rows' box stands `top` px above the pane's: the list draws the rows seen there.
       grid.getBoundingClientRect = () => new DOMRect(0, -top, 300, many.length * 38);
