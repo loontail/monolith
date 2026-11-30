@@ -2,7 +2,8 @@
   // Settings › Browser profiles: each profile's own sign-ins,
   // storage and site answers, in the user's order. A row is moved with its handle, or with the arrows
   // while the handle has the focus; it is edited in place, cleared and removed from its menu. Every
-  // change is a click; opening this starts nothing. What could not be done is said under its row.
+  // change is a click; opening this starts nothing. What could not be done is said under its row. A
+  // row's mark is the button of its icon editor (the pencil over it on hover and focus).
   import { tick } from 'svelte';
   import { errorKey, type Identity } from '$lib/browser/model';
   import { moveTo, placeAt } from '$lib/browser/order';
@@ -16,6 +17,7 @@
     EmptyState,
     fullText,
     IconButton,
+    MarkEdit,
     Menu,
     Pressable,
     Skeleton,
@@ -24,7 +26,7 @@
   } from '$lib/components/ui';
   import { Ellipsis, GripVertical } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { RING_COLORS } from '$lib/identity';
+  import { initials, RING_COLORS, type MarkLook } from '$lib/identity';
   import { browser } from '$lib/stores';
   import { cn } from '$lib/utils';
   import Late from '../Late.svelte';
@@ -89,11 +91,35 @@
     );
   }
 
+  /** How a profile looks, as its marks draw it. */
+  const lookOf = (p: BrowserProfile): MarkLook => ({
+    color: p.color,
+    glyph: p.glyph,
+    emoji: p.emoji ?? null,
+    letters: p.letters ?? null,
+  });
+  /** The colours the other profiles have. */
+  const othersOf = (id: string) =>
+    browser.profiles.filter((p) => p.id !== id).map((p) => ({ color: p.color, name: p.label }));
+
+  /** A row's new look, from its icon editor: why it was not kept, or null. */
+  async function restyle(id: string, look: MarkLook): Promise<string | null> {
+    const problem = await browser.updateProfile(id, {
+      color: look.color ?? undefined,
+      glyph: look.glyph,
+      emoji: look.emoji,
+      letters: look.letters,
+    });
+    return problem ? t(errorKey(problem.code)) : null;
+  }
+
   /** Stores the form; what is wrong with it, or null. */
-  async function save(id: string, label: string, color: string, glyph: string): Promise<string | null> {
+  async function save(id: string, label: string, look: MarkLook): Promise<string | null> {
+    const color = look.color ?? freeColor();
+    const sign = { glyph: look.glyph, emoji: look.emoji, letters: look.letters };
     const problem = await (id === NEW
-      ? browser.createProfile(label, color, glyph)
-      : browser.updateProfile(id, { label, color, glyph }));
+      ? browser.createProfile(label, color, sign)
+      : browser.updateProfile(id, { label, color, ...sign }));
     if (problem) return t(errorKey(problem.code));
     // A new one is the last: its menu takes the focus.
     const made = id === NEW ? (browser.profiles.at(-1)?.id ?? NEW) : id;
@@ -263,7 +289,31 @@
         <GripVertical size={14} />
       </Pressable>
     {/if}
-    <BrowserProfileMark label={profile.label} color={profile.color} glyph={profile.glyph} size={24} />
+    <MarkEdit
+      variant="cover"
+      label={t('mark.editor.changeOf', { name: profile.label })}
+      disabled={going}
+      editor={{
+        kind: 'browser',
+        name: profile.label,
+        value: lookOf(profile),
+        made: [...initials(profile.label)][0] ?? '?',
+        used: othersOf(profile.id),
+        onsave: (look) => restyle(profile.id, look),
+      }}
+      data-profile-look={profile.id}
+    >
+      {#snippet mark()}
+        <BrowserProfileMark
+          label={profile.label}
+          color={profile.color}
+          glyph={profile.glyph}
+          emoji={profile.emoji}
+          letters={profile.letters}
+          size={24}
+        />
+      {/snippet}
+    </MarkEdit>
     <span class="grid min-w-0 flex-1">
       <span class="flex min-w-0 items-baseline gap-2">
         <span class="truncate" use:fullText>{profile.label}</span>
@@ -333,9 +383,9 @@
           {#if editing === profile.id}
             <ProfileForm
               label={profile.label}
-              color={profile.color}
-              glyph={profile.glyph}
-              onsave={(label, color, glyph) => save(profile.id, label, color, glyph)}
+              look={lookOf(profile)}
+              used={othersOf(profile.id)}
+              onsave={(label, look) => save(profile.id, label, look)}
               oncancel={() => void closeForm()}
             />
           {:else}
@@ -346,9 +396,9 @@
       {#if editing === NEW}
         <ProfileForm
           label=""
-          color={freeColor()}
-          glyph="initial"
-          onsave={(label, color, glyph) => save(NEW, label, color, glyph)}
+          look={{ color: freeColor(), glyph: 'initial', emoji: null, letters: null }}
+          used={othersOf(NEW)}
+          onsave={(label, look) => save(NEW, label, look)}
           oncancel={() => void closeForm()}
         />
       {:else}

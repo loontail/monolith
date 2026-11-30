@@ -22,6 +22,8 @@ const WORK: BrowserProfile = {
   label: 'Work',
   color: '#2f6fd0',
   glyph: 'initial',
+  emoji: null,
+  letters: null,
   keepData: false,
 };
 const HOME: BrowserProfile = {
@@ -29,6 +31,8 @@ const HOME: BrowserProfile = {
   label: 'Personal',
   color: '#8457c9',
   glyph: 'initial',
+  emoji: null,
+  letters: null,
   keepData: false,
 };
 const turns = async (n: number) => {
@@ -162,8 +166,8 @@ function engine(over: Partial<BrowserPort> = {}) {
       log(`clear ${identityKey(identity)}`);
       return ok(null);
     },
-    createProfile: async (label, color, glyph) => {
-      const profile = { id: label.toLowerCase(), label, color, glyph, keepData: false };
+    createProfile: async (label, color, sign) => {
+      const profile = { id: label.toLowerCase(), label, color, ...sign, keepData: false };
       store([...(core.profiles ?? []), profile]);
       return ok(profile);
     },
@@ -176,6 +180,8 @@ function engine(over: Partial<BrowserPort> = {}) {
                 label: change.label ?? p.label,
                 color: change.color ?? p.color,
                 glyph: change.glyph ?? p.glyph,
+                emoji: change.glyph == null ? p.emoji : (change.emoji ?? null),
+                letters: change.glyph == null ? p.letters : (change.letters ?? null),
                 keepData: change.keepData ?? p.keepData,
               }
             : p,

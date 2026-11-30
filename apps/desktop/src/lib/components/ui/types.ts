@@ -477,7 +477,11 @@ export interface AccountAvatarProps extends Root {
   color: string;
   /** The sign chosen for it (`MARK_GLYPHS`); without one, or with `initial`, its letter. */
   glyph?: string | null;
-  size?: 16 | 18 | 20 | 22 | 24 | 26 | 28 | 34 | 44;
+  /** The emoji chosen for it (lib/emoji), instead of the sign. */
+  emoji?: string | null;
+  /** One or two letters chosen for it, instead of its first letter. */
+  letters?: string | null;
+  size?: 16 | 18 | 20 | 22 | 24 | 26 | 28 | 34 | 40 | 44;
   /** Without it the avatar is decoration: the name stands beside it. */
   label?: string;
 }
@@ -497,13 +501,15 @@ export interface AvatarRingProps extends Root {
 export type ProjectBadge = 'working' | 'needsYou' | 'result' | 'failed';
 
 export interface ProjectMarkProps extends Root {
-  /** `initial`: its letters (`PROJECT_GLYPHS`). */
+  /** `initial`: its letters (`MARK_GLYPHS`). */
   glyph: string;
   /** One or two letters; one under 26 px. */
   letters: string;
   /** #rrggbb; null: no colour. */
   color: string | null;
-  size?: 16 | 20 | 24 | 28 | 32 | 40 | 44;
+  /** The emoji chosen for it (lib/emoji), instead of the sign and letters. */
+  emoji?: string | null;
+  size?: 16 | 18 | 20 | 24 | 26 | 28 | 32 | 40 | 44;
   badge?: ProjectBadge | null;
   /** Without it the mark is decoration: the name stands beside it. */
   label?: string;
@@ -525,7 +531,11 @@ export interface BrowserProfileMarkProps extends Root {
   color: string;
   /** The sign chosen for it (`MARK_GLYPHS`); without one, or with `initial`, its letter. */
   glyph?: string | null;
-  size?: 18 | 20 | 24;
+  /** The emoji chosen for it (lib/emoji), instead of the sign. */
+  emoji?: string | null;
+  /** One or two letters chosen for it, instead of its first letter. */
+  letters?: string | null;
+  size?: 16 | 18 | 20 | 24 | 26 | 28 | 40 | 44;
   /** Its name does not stand beside it: the mark says it. */
   alone?: boolean;
 }
@@ -842,6 +852,8 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
    * that is the anchor), or a button that opens and closes it and is not its trigger.
    */
   keep?: HTMLElement | null;
+  /** Escape closes it: what the caller makes of that (the icon editor: Cancel, where a press outside is Done). */
+  onescape?: () => void;
   ref?: HTMLElement | null;
   children: Snippet;
 }
@@ -967,8 +979,8 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
-  /** 440, 500, 520, 640, 820 px. */
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'terminal';
+  /** 440, 500, 520, 640, 688 (the icon editor), 820 px. */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'terminal';
   /** An alert: a click outside does nothing. */
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */

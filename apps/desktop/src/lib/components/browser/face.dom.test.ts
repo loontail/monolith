@@ -18,8 +18,24 @@ import PageState from './PageState.svelte';
 import SitePopover from './SitePopover.svelte';
 
 const PROFILES: BrowserProfile[] = [
-  { id: 'b1', label: 'Personal', color: '#8457c9', glyph: 'initial', keepData: false },
-  { id: 'b2', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: false },
+  {
+    id: 'b1',
+    label: 'Personal',
+    color: '#8457c9',
+    glyph: 'initial',
+    emoji: null,
+    letters: null,
+    keepData: false,
+  },
+  {
+    id: 'b2',
+    label: 'Work',
+    color: '#2f6fd0',
+    glyph: 'initial',
+    emoji: null,
+    letters: null,
+    keepData: false,
+  },
 ];
 
 function status(more: Partial<BrowserStatus> = {}): BrowserStatus {

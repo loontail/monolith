@@ -2,6 +2,7 @@
   // An account signs in (again), asked for from a menu, a chat or New chat.
   // In Settings the steps stand in the account's own card; the console
   // is always here, where there is room for it.
+  import { signOf } from '$lib/identity';
   import { AccountAvatar, Button, CardList, Dialog } from '$lib/components/ui';
   import { accountLetter, planText } from '$lib/accounts/names';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -34,7 +35,7 @@
         <AccountAvatar
           letter={accountLetter(view.profile.label)}
           color={view.profile.color}
-          glyph={view.glyph}
+          {...signOf(view)}
           size={34}
         />
         <span class="grid min-w-0">

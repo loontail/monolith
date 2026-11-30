@@ -2,6 +2,7 @@
   // The browser profile a project's new tabs open as:
   // "Last used", or one of the browser profiles. Browser profiles are a kind of their own: nothing here
   // knows Git profiles or AI accounts. The choice is the user's pick in this menu.
+  import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import { BrowserProfileMark, Button, CardList, Menu, SettingRow } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
@@ -80,7 +81,7 @@
                 {#if current}<BrowserProfileMark
                     label={current.label}
                     color={current.color}
-                    glyph={current.glyph}
+                    {...signOf(current)}
                     size={18}
                   />{/if}
                 <span class="truncate">{label}</span>
@@ -99,7 +100,7 @@
                   <BrowserProfileMark
                     label={profile.label}
                     color={profile.color}
-                    glyph={profile.glyph}
+                    {...signOf(profile)}
                     size={18}
                   />
                 {/snippet}

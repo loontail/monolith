@@ -5,11 +5,12 @@
 // The UI talks to these calls and the engine's capability flags only: nothing here names the
 // engine. Every call that answers a page or changes a choice is made from a click.
 
+import type { MarkSign } from '$lib/identity';
 import { commands, events } from '$lib/ipc/bindings';
 import type {
   Answer,
   BrowserProfileChange_Deserialize,
-  BrowserProfileView,
+  BrowserProfileView_Serialize,
   BrowserSettings_Serialize,
   Chord,
   ColorScheme,
@@ -29,7 +30,7 @@ import type { BrowserStatus, EngineEvent, TabInfo } from './model';
 export type BrowserResult<T> = { status: 'ok'; data: T } | { status: 'error'; error: CommandError_Serialize };
 export type BrowserSettings = BrowserSettings_Serialize;
 /** A browser profile: whose sign-ins a page uses. */
-export type BrowserProfile = BrowserProfileView;
+export type BrowserProfile = BrowserProfileView_Serialize;
 /** What of a profile changes; what is left out stays. */
 export type BrowserProfileChange = BrowserProfileChange_Deserialize;
 export type {
@@ -86,8 +87,8 @@ export interface BrowserPort {
   sites(identity: Identity): Promise<BrowserResult<SiteRule[]>>;
   forgetSite(identity: Identity, origin: string, feature: SiteFeature): Promise<BrowserResult<null>>;
   clearData(identity: Identity): Promise<BrowserResult<null>>;
-  /** A new profile, the last of the list, with its colour and its sign (`initial`: its letter). */
-  createProfile(label: string, color: string, glyph: string): Promise<BrowserResult<BrowserProfile>>;
+  /** A new profile, the last of the list, with its colour and its sign (nothing chosen: its letter). */
+  createProfile(label: string, color: string, sign: MarkSign): Promise<BrowserResult<BrowserProfile>>;
   updateProfile(id: string, change: BrowserProfileChange): Promise<BrowserResult<null>>;
   reorderProfiles(ids: string[]): Promise<BrowserResult<null>>;
   /** Its pages close and its data goes; never the last one. */
@@ -137,7 +138,8 @@ export const ipcBrowser: BrowserPort = {
   sites: (identity) => run(() => commands.browserSites(identity)),
   forgetSite: (identity, origin, feature) => run(() => commands.browserSiteForget(identity, origin, feature)),
   clearData: (identity) => run(() => commands.browserClearData(identity)),
-  createProfile: (label, color, glyph) => run(() => commands.browserProfileCreate(label, color, glyph)),
+  createProfile: (label, color, sign) =>
+    run(() => commands.browserProfileCreate(label, color, sign.glyph, sign.emoji, sign.letters)),
   updateProfile: (id, change) => run(() => commands.browserProfileUpdate(id, change)),
   reorderProfiles: (ids) => run(() => commands.browserProfileReorder(ids)),
   removeProfile: (id) => run(() => commands.browserProfileRemove(id)),

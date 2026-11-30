@@ -8,23 +8,30 @@
   // they were linked, and the chosen one by what each card is about: its e-mail under its name, its
   // sign-in, its limits at once with when each resets, what is known of the account (plan,
   // organization, folder, program) and where the vendor looks after the rest, what its organization
-  // set, for an organization's account where its chats may continue, and its icon and colour. What
-  // the CLI says of a signed-in account it has not said yet in this run is asked once, as the page
-  // shows it.
+  // set, and for an organization's account where its chats may continue. Its icon and colour are
+  // changed at its mark in the head (the pencil opens the icon editor). What the CLI says of a
+  // signed-in account it has not said yet in this run is asked once, as the page shows it.
   import { untrack } from 'svelte';
-  import { labelProblem, MAX_LABEL, planText, PROGRAM, type LabelProblem } from '$lib/accounts/names';
+  import {
+    accountLetter,
+    labelProblem,
+    MAX_LABEL,
+    planText,
+    PROGRAM,
+    type LabelProblem,
+  } from '$lib/accounts/names';
   import { programOf } from '$lib/accounts/program';
   import { signedOut } from '$lib/accounts/signin';
-  import { Button, CardList, EmptyState, Menu, SettingRow, Tip } from '$lib/components/ui';
+  import { Button, CardList, EmptyState, MarkEdit, Menu, SettingRow, Tip } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { orgRules, SOURCE_TEXT, type OrgRule } from '$lib/policy/model';
+  import type { MarkLook } from '$lib/identity';
   import type { AccountLook, ProfileView } from '$lib/runtime/types';
   import { accountFacts, accountWith } from '$lib/settings/index';
   import type { SettingsFocus } from '$lib/settings/sections';
   import { accounts, app, cli, link, policy, ui } from '$lib/stores';
   import AccountAbout from '../../accounts/AccountAbout.svelte';
   import { openAccountFolder } from '../../accounts/folder';
-  import AccountLookPicker from '../../accounts/AccountLookPicker.svelte';
   import AccountMark from '../../accounts/AccountMark.svelte';
   import ContinueRules from '../../accounts/ContinueRules.svelte';
   import LimitsCard from '../../accounts/LimitsCard.svelte';
@@ -122,40 +129,38 @@
   const from = (rule: OrgRule): string =>
     rule.sources.map((s) => `${t(SOURCE_TEXT[s.kind])}: ${s.location}`).join('\n');
 
-  /** Why the last change of an account's look was not saved, by account; until its next change. */
-  let lookFailed = $state<Partial<Record<string, string>>>({});
-  /**
-   * The look last chosen for an account and not saved yet: the card shows it at once. One save of an
-   * account's look runs at a time; what is chosen meanwhile goes in the next, only the last of it.
-   */
-  let wanted = $state.raw<Partial<Record<string, AccountLook>>>({});
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
-  const saving = new Set<string>();
-  const lookOf = (view: ProfileView): AccountLook =>
-    wanted[view.profile.id] ?? { color: view.profile.color, glyph: view.glyph };
+  /** How an account looks, as its marks draw it. */
+  const lookOf = (view: ProfileView): MarkLook => ({
+    color: view.profile.color,
+    glyph: view.glyph,
+    emoji: view.emoji ?? null,
+    letters: view.letters ?? null,
+  });
 
-  function restyle(view: ProfileView, change: Partial<AccountLook>): void {
-    const id = view.profile.id;
-    wanted = { ...wanted, [id]: { ...lookOf(view), ...change } };
-    lookFailed = { ...lookFailed, [id]: undefined };
-    if (!saving.has(id)) void save(id);
+  /** Keeps the look the icon editor made: why it was not, or null. */
+  async function restyle(id: string, look: MarkLook): Promise<string | null> {
+    const kept: AccountLook = {
+      color: look.color ?? '',
+      glyph: look.glyph,
+      emoji: look.emoji,
+      letters: look.letters,
+    };
+    const refused = await accounts.setLook(id, kept);
+    return refused ? t('settings.state.notSaved', { reason: refused.message }) : null;
   }
 
-  async function save(id: string): Promise<void> {
-    saving.add(id);
-    try {
-      for (let look = wanted[id]; look; look = wanted[id]) {
-        const refused = await accounts.setLook(id, look);
-        // Chosen again meanwhile: that one is saved next, and only its answer counts.
-        if (wanted[id] !== look) continue;
-        wanted = { ...wanted, [id]: undefined };
-        if (refused)
-          lookFailed = { ...lookFailed, [id]: t('settings.state.notSaved', { reason: refused.message }) };
-      }
-    } finally {
-      saving.delete(id);
-    }
-  }
+  /** The colours the other accounts have, with their names. */
+  const othersOf = (id: string) =>
+    accounts.live
+      .filter((v) => v.profile.id !== id && !v.removed)
+      .map((v) => ({ color: v.profile.color, name: v.profile.label }));
+
+  /** A few of the account's chats, the latest first: the side bar of the editor's preview. */
+  const chatsOf = (id: string): string[] =>
+    app.sessions
+      .filter((s) => s.session.profileId === id && s.session.title.trim() !== '')
+      .slice(0, 2)
+      .map((s) => s.session.title);
 </script>
 
 <MasterDetail
@@ -196,7 +201,25 @@
         save: (label) => rename(id, label),
       }}
     >
-      {#snippet media()}<AccountMark account={view} size={44} />{/snippet}
+      {#snippet media()}
+        <MarkEdit
+          label={t('mark.editor.change')}
+          disabled={view.removed}
+          editor={{
+            kind: 'account',
+            name: view.profile.label,
+            sub: view.email ?? planText(view),
+            value: lookOf(view),
+            made: accountLetter(view.profile.label),
+            used: othersOf(id),
+            chats: chatsOf(id),
+            onsave: (look) => restyle(id, look),
+          }}
+          data-setting-row="look"
+        >
+          {#snippet mark()}<AccountMark account={view} size={44} />{/snippet}
+        </MarkEdit>
+      {/snippet}
       {#snippet menu()}
         <Menu.Item onselect={() => (renaming = true)}>{t('account.rename')}</Menu.Item>
         {#if view.profile.homeDir && !view.removed}
@@ -266,19 +289,6 @@
     {/if}
 
     {#if view.plan?.kind === 'organization'}<ContinueRules {view} />{/if}
-
-    <CardList label={t('mark.glyphs')} labelTone="plain" density="settings" data-settings-group="look">
-      <div class="flex min-w-0 flex-col gap-2 px-3.5 py-[11px]" data-setting-row="look">
-        <AccountLookPicker
-          label={view.profile.label}
-          look={lookOf(view)}
-          onchange={(change) => restyle(view, change)}
-        />
-        {#if lookFailed[id]}
-          <p class="text-label wrap-anywhere text-error" role="alert" data-look-failed>{lookFailed[id]}</p>
-        {/if}
-      </div>
-    </CardList>
   {/snippet}
 
   {#snippet empty()}

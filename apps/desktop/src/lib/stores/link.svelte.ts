@@ -77,8 +77,8 @@ export class LinkStore {
   place = $state<'dialog' | 'card'>('dialog');
   state = $state<LinkState>('form');
   label = $state('');
-  /** How the new account looks: its colour and its sign, as the form chose them. */
-  look = $state.raw<AccountLook>({ color: '', glyph: 'initial' });
+  /** How the new account looks: its colour and its sign or emoji, as the form chose them. */
+  look = $state.raw<AccountLook>({ color: '', glyph: 'initial', emoji: null, letters: null });
   /** The core refused the name. */
   taken = $state(false);
   /** Why it failed. */
@@ -149,7 +149,12 @@ export class LinkStore {
     this.#then = then;
     this.kind = 'link';
     this.label = defaultLabel(this.#deps.labels());
-    this.look = { color: nextAccountColor(this.#deps.colors()), glyph: 'initial' };
+    this.look = {
+      color: nextAccountColor(this.#deps.colors()),
+      glyph: 'initial',
+      emoji: null,
+      letters: null,
+    };
   }
 
   edit(label: string): void {
@@ -443,7 +448,7 @@ export class LinkStore {
     this.place = 'dialog';
     this.state = 'form';
     this.label = '';
-    this.look = { color: '', glyph: 'initial' };
+    this.look = { color: '', glyph: 'initial', emoji: null, letters: null };
     this.taken = false;
     this.message = null;
     this.failure = null;

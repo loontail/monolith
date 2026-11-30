@@ -2,7 +2,7 @@
 // out, remove, sign in again), linking a new one in every way that can go. Nothing here is real
 // data; paths use placeholders.
 
-import { AVATAR_COLORS, MARK_GLYPHS } from '$lib/identity';
+import { AVATAR_COLORS, checkedSign, paletteColor, PLAIN_SIGN } from '$lib/identity';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { LinkRun, SignInHandler, SignInMode, SignInRun } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
@@ -67,6 +67,8 @@ export function mockView(
     pendingIdentity: null,
     plan: null,
     glyph: 'initial',
+    emoji: null,
+    letters: null,
     continueTo: [],
     email: null,
     organization: null,
@@ -291,8 +293,7 @@ export const accounts: MockArea = {
 
     /** As the core checks a look: one of the accounts' colours and one of the signs. */
     const lookOk = (look: AccountLook) =>
-      AVATAR_COLORS.some((c) => c.toLowerCase() === look.color.toLowerCase()) &&
-      (MARK_GLYPHS as readonly string[]).includes(look.glyph);
+      paletteColor(look.color) !== undefined && checkedSign(look.glyph, look.emoji, look.letters) !== null;
 
     const runLink = (
       id: string,
@@ -307,7 +308,7 @@ export const accounts: MockArea = {
         const profile = mockProfile(profileId, label, look.color.toLowerCase(), true, world.now);
         const view = mockView(profile, 'signedIn', world.now, {
           plan: PLAN.pro,
-          glyph: look.glyph,
+          ...(checkedSign(look.glyph, look.emoji, look.letters) ?? PLAIN_SIGN),
           ...(world.flags.has('link-same') && world.views[0]
             ? { sameAccountAs: [world.views[0].profile.id] }
             : {}),
@@ -388,7 +389,8 @@ export const accounts: MockArea = {
             return fail('lookInvalid', 'no colour or sign of an account', 'invalidValue');
           if (view?.removed) return fail('profileRemoved', 'the account was removed');
           const color = look.color.toLowerCase();
-          return put(profileId, view ? { profile: { ...view.profile, color }, glyph: look.glyph } : {});
+          const sign = checkedSign(look.glyph, look.emoji, look.letters) ?? PLAIN_SIGN;
+          return put(profileId, view ? { profile: { ...view.profile, color }, ...sign } : {});
         },
         logout: async (profileId) => {
           await wait(300);

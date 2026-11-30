@@ -13,7 +13,7 @@ import {
   type SiteRule,
 } from '$lib/browser/port';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { MARK_GLYPHS, RING_COLORS } from '$lib/identity';
+import { RING_COLORS } from '$lib/identity';
 import { browser, notices } from '$lib/stores';
 import { light } from '../focus';
 import BrowserPage from './BrowserPage.svelte';
@@ -29,9 +29,19 @@ const PERSONAL: BrowserProfile = {
   label: 'Personal',
   color: '#8457c9',
   glyph: 'initial',
+  emoji: null,
+  letters: null,
   keepData: false,
 };
-const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: true };
+const WORK: BrowserProfile = {
+  id: 'w',
+  label: 'Work',
+  color: '#2f6fd0',
+  glyph: 'initial',
+  emoji: null,
+  letters: null,
+  keepData: true,
+};
 
 let profiles: BrowserProfile[] | null;
 let sites: Record<string, SiteRule[] | null>;
@@ -83,10 +93,10 @@ const port: BrowserPort = {
     settings = { ...next };
     return ok(null);
   },
-  createProfile: async (label, color, glyph) => {
-    calls.push(`create ${label} ${color} ${glyph}`);
+  createProfile: async (label, color, sign) => {
+    calls.push(`create ${label} ${color} ${sign.glyph}`);
     if (wrong) return refused(wrong);
-    const made = { id: 'n', label, color, glyph, keepData: false };
+    const made = { id: 'n', label, color, ...sign, keepData: false };
     profiles = [...(profiles ?? []), made];
     return ok(made);
   },
@@ -244,27 +254,13 @@ describe('Settings › Browser profiles', () => {
       'Name',
       field,
     ]);
-    const colors = all('[data-profile-form] [data-profile-colors] [role="radio"]');
-    expect(colors.map((c) => c.getAttribute('aria-label'))).toEqual([
-      ...['Violet', 'Blue', 'Teal', 'Magenta'],
-      ...['Indigo', 'Steel', 'Rust', 'Olive'],
-    ]);
-    expect(colors.findIndex((c) => c.getAttribute('aria-checked') === 'true')).toBe(
-      RING_COLORS.indexOf(WORK.color),
+    // Its icon and colour: its mark, the button of the icon editor.
+    const mark = $('[data-profile-form] [data-profile-look] [data-identity]');
+    expect([mark.dataset.letters, mark.dataset.glyph]).toEqual(['W', undefined]);
+    expect($('[data-profile-form] [data-profile-look] [data-mark-pen]').getAttribute('aria-label')).toBe(
+      'Change the icon of Work',
     );
-    // Its icon: the letter first, each drawn as the profile would show it.
-    const signs = all('[data-profile-form] [data-glyph-tiles] [role="radio"]');
-    expect(signs.map((s) => s.dataset.glyphTile)).toEqual([...MARK_GLYPHS]);
-    expect(signs.slice(0, 3).map((s) => s.getAttribute('aria-label'))).toEqual([
-      'First letter',
-      'Person',
-      'Home',
-    ]);
-    expect(
-      signs.filter((s) => s.getAttribute('aria-checked') === 'true').map((s) => s.dataset.glyphTile),
-    ).toEqual(['initial']);
-    expect(signs[0]?.querySelector('[data-identity]')?.getAttribute('data-letters')).toBe('W');
-    expect(signs[8]?.querySelector('[data-identity]')?.getAttribute('data-glyph')).toBe('rocket');
+    field.focus();
     await type('Other');
     await press('Escape');
     document.removeEventListener('keydown', listen);
@@ -274,13 +270,21 @@ describe('Settings › Browser profiles', () => {
 
     await pick('w', 'Edit');
     await type('Job');
-    all('[data-profile-form] [data-profile-colors] [role="radio"]')[3]?.click();
-    await click('[data-profile-form] [data-glyph-tile="briefcase"]');
-    expect($('[data-profile-form] > div:first-child [data-identity]').getAttribute('data-glyph')).toBe(
+    await click('[data-profile-form] [data-mark-pen]');
+    await click('[data-icon-editor] [data-sign-tabs] [role="radio"]:first-child');
+    await click('[data-icon-editor] [data-tile="briefcase"]');
+    await click('[data-icon-editor] [data-step="color"]');
+    await click(`[data-icon-editor] [data-color="${RING_COLORS[3]}"]`);
+    await click('[data-icon-editor] [data-editor-done]');
+    // Kept in the form, not yet stored.
+    expect(calls).toEqual([]);
+    expect($('[data-profile-form] [data-profile-look] [data-identity]').getAttribute('data-glyph')).toBe(
       'briefcase',
     );
     await submit();
-    expect(calls).toEqual([`update w {"label":"Job","color":"${RING_COLORS[3]}","glyph":"briefcase"}`]);
+    expect(calls).toEqual([
+      `update w {"label":"Job","color":"${RING_COLORS[3]}","glyph":"briefcase","emoji":null,"letters":null}`,
+    ]);
     expect(text('[data-profile-row]')[1]).toBe('Job');
     expect($('[data-profile-row="w"] [data-identity]').getAttribute('data-glyph')).toBe('briefcase');
   });

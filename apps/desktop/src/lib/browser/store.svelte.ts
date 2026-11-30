@@ -10,6 +10,7 @@
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
 //   answers by itself, and no error offers another identity or account.
 
+import { PLAIN_SIGN, type MarkSign } from '$lib/identity';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
 import { targetId, type OpenOptions, type TabRef, type TabTarget } from '$lib/layout/strip';
@@ -912,8 +913,8 @@ export class BrowserStore {
    * A new profile, the last; what is wrong with it, or null. A name goes in Unicode's NFC form, so
    * that one written in two ways is the same name to the core.
    */
-  async createProfile(label: string, color: string, glyph = 'initial'): Promise<PageError | null> {
-    return this.#store(browserPort().createProfile(label.normalize('NFC'), color, glyph));
+  async createProfile(label: string, color: string, sign: MarkSign = PLAIN_SIGN): Promise<PageError | null> {
+    return this.#store(browserPort().createProfile(label.normalize('NFC'), color, sign));
   }
 
   /** A profile's name, colour and sign; what is wrong with them, or null. */

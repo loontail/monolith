@@ -54,6 +54,7 @@
         md: 'w-[500px]',
         lg: 'w-[520px]',
         xl: 'w-[640px]',
+        icon: 'w-[688px]',
         terminal: 'w-[820px]',
       },
       placement: {

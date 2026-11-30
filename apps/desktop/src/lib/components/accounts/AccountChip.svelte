@@ -3,6 +3,7 @@
   // avatar, its name and its plan, or in place of the plan what is left of it when that is little,
   // and the menu. At the limit it says nothing: the line in the transcript does. An account that was
   // removed says so, and its menu still links another. In a narrow header only the avatar is left.
+  import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
   import { conditionOf } from '$lib/accounts/state.svelte';
@@ -68,7 +69,7 @@
         {#snippet leading()}<AccountAvatar
             letter={accountLetter(label)}
             {color}
-            glyph={view?.glyph}
+            {...signOf(view)}
             size={20}
           />{/snippet}
         {#if !narrow}

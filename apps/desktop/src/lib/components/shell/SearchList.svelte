@@ -2,6 +2,7 @@
   // What Search finds: a field, what it looks in, and the rows by group. With nothing
   // typed the recent chats and the places every window has. The rows are search/all.ts's, the files
   // search/finder's, what was written in the chats search/messages'.
+  import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import {
     AccountAvatar,
@@ -261,7 +262,7 @@
   <AccountAvatar
     letter={accountLetter(chat.profileLabel)}
     color={chat.profileColor}
-    glyph={accounts.view(chat.session.profileId)?.glyph}
+    {...signOf(accounts.view(chat.session.profileId))}
     size={16}
     label={chat.profileLabel}
   />

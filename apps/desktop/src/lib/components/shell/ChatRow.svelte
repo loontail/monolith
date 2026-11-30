@@ -9,6 +9,7 @@
   // Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
   // and the tile is no button while it does. A click opens the chat to write in, as Search does: its
   // composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
+  import { signOf } from '$lib/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
   import { waitingCard } from '$lib/attention/inbox';
@@ -186,7 +187,7 @@
         <AccountAvatar
           letter={accountLetter(item.profileLabel)}
           color={item.profileColor}
-          glyph={accounts.view(item.session.profileId)?.glyph}
+          {...signOf(accounts.view(item.session.profileId))}
           size={16}
           label={item.profileLabel}
           data-account-avatar={item.session.profileId}
