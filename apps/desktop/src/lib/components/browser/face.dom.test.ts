@@ -523,11 +523,12 @@ describe('downloads (2.6)', () => {
       b.getAttribute('aria-label'),
       b.dataset.tip ?? text(b),
     ]);
+    // A cross that closes has no tooltip.
     expect(named).toEqual([
       ['Cancel: trace-1.zip', 'Cancel'],
       ['Show in folder: trace-2.zip', 'Show in folder'],
-      ['Close: trace-2.zip', 'Close'],
-      ['Close: trace-3.zip', 'Close'],
+      ['Close: trace-2.zip', ''],
+      ['Close: trace-3.zip', ''],
     ]);
   });
 });

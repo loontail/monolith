@@ -85,7 +85,7 @@
 <Menu.Root kind="action" bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}
-      <IconButton {...props} label={t('shell.chat.menu')} icon={Ellipsis} data-chat-menu-button />
+      <IconButton {...props} label={t('shell.chat.menu')} icon={Ellipsis} tip={false} data-chat-menu-button />
     {/snippet}
   </Menu.Trigger>
   <Menu.Content align="end" width={200} label={t('shell.chat.menu')}>

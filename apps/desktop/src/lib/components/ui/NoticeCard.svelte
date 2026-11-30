@@ -56,5 +56,5 @@
       </Button>
     {/if}
   </span>
-  <IconButton label={t('ui.close')} icon={X} size="sm" tip="top" onclick={onclose} />
+  <IconButton label={t('ui.close')} icon={X} size="sm" tip={false} onclick={onclose} />
 </div>

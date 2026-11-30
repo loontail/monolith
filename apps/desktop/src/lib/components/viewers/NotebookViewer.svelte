@@ -231,6 +231,7 @@
             size="sm"
             icon={X}
             label={t('preview.notebook.htmlClose')}
+            tip={false}
             onclick={() => (html = null)}
           />
         </div>

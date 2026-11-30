@@ -44,7 +44,7 @@
         {...props}
         label={t('browser.bar.more')}
         icon={Ellipsis}
-        tip="top"
+        tip={false}
         active={open}
         steady
         data-browser-menu
