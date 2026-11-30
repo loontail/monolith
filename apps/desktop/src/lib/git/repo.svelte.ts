@@ -848,9 +848,9 @@ export class RepoState implements OpTarget {
     this.#restored = null;
   }
 
-  /** A new branch, checked out. */
-  async branch(name: string, start: string | null = null): Promise<boolean> {
-    const result = await this.act({ op: 'branchCreate', name, start });
+  /** A new branch at `start` (HEAD's commit without one), checked out unless `switchTo` is false. */
+  async branch(name: string, start: string | null = null, switchTo = true): Promise<boolean> {
+    const result = await this.act({ op: 'branchCreate', name, start, switch: switchTo });
     return result?.kind === 'done';
   }
 

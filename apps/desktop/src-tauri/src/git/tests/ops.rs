@@ -640,7 +640,7 @@ fn branches_and_tags_are_made_renamed_and_deleted() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     let first = f.head();
-    let (d, _) = done(f.op(&id, GitOp::BranchCreate { name: "feature/x".into(), start: None }));
+    let (d, _) = done(f.op(&id, GitOp::BranchCreate { name: "feature/x".into(), start: None, switch: true }));
     assert_eq!(d.brief.head.branch.as_deref(), Some("feature/x"));
     f.write("x.txt", "x\n");
     f.commit(&f.repo, "only here");
@@ -816,7 +816,7 @@ fn a_cancelled_operation_leaves_no_lock_of_its_own() {
         .unwrap();
     let head = f.head();
     let result = std::thread::scope(|s| {
-        let switched = s.spawn(|| f.op(&id, GitOp::BranchCreate { name: "slow".into(), start: None }));
+        let switched = s.spawn(|| f.op(&id, GitOp::BranchCreate { name: "slow".into(), start: None, switch: true }));
         // As long as a machine busy with other tests may need to start the hook.
         let until = std::time::Instant::now() + Duration::from_secs(60);
         while !began.exists() {

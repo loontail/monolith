@@ -1227,9 +1227,12 @@ pub enum GitOp {
     Switch {
         to: SwitchTarget,
     },
+    /// A branch at `start` (HEAD's commit without one). With `switch` HEAD goes to it and the
+    /// uncommitted changes come along; without, only the branch is made.
     BranchCreate {
         name: String,
         start: Option<String>,
+        switch: bool,
     },
     BranchRename {
         from: String,

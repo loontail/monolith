@@ -1654,8 +1654,10 @@ class MockGit {
       }
       case 'branchCreate':
         c.locals.push({ name: op.name, oid: op.start ?? c.head ?? '', upstream: null, worktree: null });
-        c.branch = op.name;
-        c.head = op.start ?? c.head;
+        if (op.switch) {
+          c.branch = op.name;
+          c.head = op.start ?? c.head;
+        }
         return step('branchCreate', op.name);
       case 'branchRename':
         c.locals = c.locals.map((b) => (b.name === op.from ? { ...b, name: op.to } : b));

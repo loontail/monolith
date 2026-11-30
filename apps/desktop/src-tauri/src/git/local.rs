@@ -981,17 +981,25 @@ pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> R
     })
 }
 
-fn branch_create(ctx: &Ctx<'_>, name: &str, start: Option<&str>, answer: Answers<'_>) -> Res {
+fn branch_create(ctx: &Ctx<'_>, name: &str, start: Option<&str>, switch: bool, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let start = match start {
         Some(oid) => oid.to_string(),
         None => before.oid.clone().ok_or_else(|| CommandError::refused("noCommits", "there is no commit yet"))?,
     };
-    let full = format!("refs/heads/{name}");
+    let made = RefMove { name: format!("refs/heads/{name}"), before: None, after: Some(start.clone()) };
+    if !switch {
+        // The branch alone: HEAD, the index and the files stay as they are.
+        ctx.run(false, |r| ctx.git().branch_at(ctx.dir(), name, &start, r))?;
+        let mut entry = Entry::moved(name, before.clone(), before);
+        entry.refs = vec![made];
+        ctx.record(Kind::BranchCreate, &entry);
+        return done();
+    }
     carried(ctx, answer, name, || {
         ctx.run(true, |r| ctx.git().switch_new(ctx.dir(), name, &start, r))?;
         let mut entry = Entry::moved(name, before.clone(), ctx.head()?);
-        entry.refs = vec![RefMove { name: full.clone(), before: None, after: Some(start.clone()) }];
+        entry.refs = vec![made.clone()];
         ctx.record(Kind::BranchCreate, &entry);
         done()
     })
@@ -1686,6 +1694,7 @@ pub fn act_of(op: &GitOp) -> Option<Act> {
         | GitOp::MarkResolved { .. } => Act::Files,
         GitOp::Commit { .. } => Act::Commit,
         GitOp::Switch { to: SwitchTarget::Pr { .. } } => Act::PullRequest,
+        GitOp::BranchCreate { switch: false, .. } => Act::Refs,
         GitOp::Switch { .. }
         | GitOp::BranchCreate { .. }
         | GitOp::BranchForward { .. }
@@ -1764,7 +1773,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
         GitOp::Commit { message, amend, skip_hooks } => commit(ctx, message, *amend, *skip_hooks),
         GitOp::Switch { to: SwitchTarget::Pr { .. } } => super::net::run(ctx, op, answer),
         GitOp::Switch { to } => switch(ctx, to, answer),
-        GitOp::BranchCreate { name, start } => branch_create(ctx, name, start.as_deref(), answer),
+        GitOp::BranchCreate { name, start, switch } => branch_create(ctx, name, start.as_deref(), *switch, answer),
         GitOp::BranchRename { from, to } => branch_rename(ctx, from, to),
         GitOp::BranchDelete { name } => branch_delete(ctx, name, answer),
         GitOp::BranchForward { name } => branch_forward(ctx, name, answer),

@@ -172,7 +172,7 @@ impl GitOp {
                 SwitchTarget::Pr { number, .. } if *number == 0 => Err(invalid("not a pull request")),
                 SwitchTarget::Pr { remote, .. } => name(remote),
             },
-            GitOp::BranchCreate { name: n, start } => {
+            GitOp::BranchCreate { name: n, start, .. } => {
                 name(n)?;
                 start.as_deref().map_or(Ok(()), oid)
             }
@@ -305,6 +305,7 @@ impl GitOp {
             | GitOp::RemoteRename { .. }
             | GitOp::RemoteRemove { .. } => &[Class::Refs, Class::Config],
             GitOp::BranchForward { .. }
+            | GitOp::BranchCreate { switch: false, .. }
             | GitOp::TagCreate { .. }
             | GitOp::TagDelete { .. }
             | GitOp::StashDrop { .. }
@@ -402,7 +403,7 @@ impl GitOp {
         matches!(
             self,
             GitOp::Switch { .. }
-                | GitOp::BranchCreate { .. }
+                | GitOp::BranchCreate { switch: true, .. }
                 | GitOp::BranchForward { .. }
                 | GitOp::Merge { .. }
                 | GitOp::Pull
@@ -929,7 +930,7 @@ mod tests {
             GitOp::Commit { message: String::new(), amend: true, skip_hooks: false },
             GitOp::Fetch { remote: None },
             GitOp::Switch { to: SwitchTarget::Commit { id: id() } },
-            GitOp::BranchCreate { name: "feature/x".into(), start: Some(id()) },
+            GitOp::BranchCreate { name: "feature/x".into(), start: Some(id()), switch: true },
             GitOp::BranchUpstream { name: "feature/x".into(), upstream: Some(up("my/fork", "feature/x")) },
             GitOp::BranchUpstream { name: "feature/x".into(), upstream: None },
             GitOp::BranchPush { name: "feature/x".into() },
@@ -965,8 +966,8 @@ mod tests {
             GitOp::Switch { to: SwitchTarget::Commit { id: "main".into() } },
             GitOp::Switch { to: SwitchTarget::Pr { remote: "origin".into(), number: 0 } },
             GitOp::Switch { to: SwitchTarget::Pr { remote: "-x".into(), number: 1 } },
-            GitOp::BranchCreate { name: "a..b".into(), start: None },
-            GitOp::BranchCreate { name: "x".into(), start: Some("main".into()) },
+            GitOp::BranchCreate { name: "a..b".into(), start: None, switch: true },
+            GitOp::BranchCreate { name: "x".into(), start: Some("main".into()), switch: true },
             GitOp::BranchRename { from: "a".into(), to: "-b".into() },
             GitOp::BranchUpstream { name: "-x".into(), upstream: None },
             GitOp::BranchUpstream { name: "x".into(), upstream: Some(up("--all", "main")) },

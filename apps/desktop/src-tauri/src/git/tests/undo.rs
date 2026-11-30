@@ -145,10 +145,21 @@ const CASES: &[Case] = &[
     ("switch", "switch", |_, _| GitOp::Switch { to: SwitchTarget::Local { name: "side".into() } }),
     ("switch to a commit", "switch", |f, _| GitOp::Switch { to: SwitchTarget::Commit { id: oid(f, "HEAD~1") } }),
     ("switch to a tag", "switch", |_, _| GitOp::Switch { to: SwitchTarget::Tag { name: "v1".into() } }),
-    ("branch", "branchCreate", |_, _| GitOp::BranchCreate { name: "made".into(), start: None }),
+    ("branch", "branchCreate", |_, _| GitOp::BranchCreate { name: "made".into(), start: None, switch: true }),
     ("branch elsewhere", "branchCreate", |f, _| GitOp::BranchCreate {
         name: "made".into(),
         start: Some(oid(f, "HEAD~1")),
+        switch: true,
+    }),
+    ("branch without switching", "branchCreate", |_, _| GitOp::BranchCreate {
+        name: "made".into(),
+        start: None,
+        switch: false,
+    }),
+    ("branch elsewhere without switching", "branchCreate", |f, _| GitOp::BranchCreate {
+        name: "made".into(),
+        start: Some(oid(f, "HEAD~1")),
+        switch: false,
     }),
     ("rename", "branchRename", |_, _| GitOp::BranchRename { from: "side".into(), to: "renamed".into() }),
     ("rename the current", "branchRename", |_, _| GitOp::BranchRename { from: "main".into(), to: "trunk".into() }),

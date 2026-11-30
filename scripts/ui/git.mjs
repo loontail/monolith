@@ -927,7 +927,46 @@ export const scenes = {
   }),
   'git-new-branch': tab('', async (page) => {
     await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('fix/resize-limits');
     await pause(page, 400);
+    const switches = (await page.locator('[data-git-new-branch-switch]').innerText()).split('\n');
+    same('the changes come along', switches, ['Switch to it', '4 changed files come along']);
+  }),
+  // From: where you are, the selected commit, the branches, the tags.
+  'git-new-branch-from': tab('', async (page) => {
+    // "Add a resize test": the selected commit is a start too.
+    await row(page, 3).click();
+    await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('fix/resize-limits');
+    await page.locator('[data-git-new-branch-from]').click();
+    const list = page.locator('[data-git-new-branch-start]');
+    await list.waitFor();
+    await pause(page, 400);
+    same('its groups', await list.locator('[role="group"] > div:first-child').allInnerTexts(), [
+      'Where you are',
+      'Branches',
+      'Tags',
+    ]);
+    const here = list.locator('[role="group"]').first().locator('[data-pick-row]');
+    same('where you are', await here.count(), 2);
+    same('the popover is still there', await page.locator('[data-git-new-branch]').count(), 1);
+  }),
+  // Picked: the start on the button; not switching, the changes stay; Create makes only the branch.
+  'git-new-branch-stay': tab('', async (page, { shot }) => {
+    await tool(page, 'branch').click();
+    await page.locator('[data-git-new-branch] input').fill('later');
+    await page.locator('[data-git-new-branch-from]').click();
+    await page.locator('[data-git-new-branch-start] [data-pick-row]', { hasText: 'v0.4.0' }).click();
+    await page.locator('[data-git-new-branch-switch]').click();
+    await pause(page, 400);
+    same('the start', await page.locator('[data-git-new-branch-from]').innerText(), 'v0.4.0');
+    const stays = (await page.locator('[data-git-new-branch-switch]').innerText()).split('\n')[1];
+    same('the changes stay', stays, '4 changed files stay where they are');
+    await shot('git-new-branch-stay-1-picked');
+    await page.locator('[data-git-new-branch]').getByRole('button', { name: 'Create' }).click();
+    await page.locator('[data-ref-row="local later"]').waitFor();
+    await pause(page, 400);
+    same('HEAD stayed', (await page.locator('[data-git-tab] [data-ref-current]').innerText()).includes('main'), true);
   }),
   // The one "+" beside the refs' filter: everything that can be made here.
   'git-refs-create': tab('', async (page) => {
