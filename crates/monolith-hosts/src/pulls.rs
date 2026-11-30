@@ -6,8 +6,6 @@
 //! | GitHub | `POST /graphql` (`/api/graphql` on a server of one's own) | draft; changes requested; conflicting; checks failed; approved; else review |
 //! | GitLab | `GET /projects/<path>/merge_requests` | draft; `detailed_merge_status` requested_changes, conflict, ci_must_pass (failed), mergeable (approved) |
 //! | Bitbucket | `GET /repositories/<w>/<r>/pullrequests` (Data Center: `/projects/<p>/repos/<r>/pull-requests`) | draft; a participant's changes requested, approved |
-//! | Gitea, Forgejo | `GET /repos/<o>/<r>/pulls`, the reviews of the first 10 | draft; REQUEST_CHANGES; APPROVED |
-//! | Azure DevOps | `GET /<project>/_apis/git/repositories/<r>/pullrequests` (by when they were made: it says nothing of a later change) | draft; a vote of -10 (changes), conflicts, 10 or 5 (approved) |
 //!
 //! Everything a host says is text: the caller shows it as such. Nothing here is asked without a
 //! sign-in.
@@ -20,15 +18,13 @@ use crate::user::api_base;
 
 /// Pull requests asked for.
 pub const MOST: usize = 50;
-/// Gitea and Forgejo: the pull requests whose reviews are read.
-const REVIEWED: usize = 10;
 /// The longest title, author or branch kept, in characters.
 const MAX_TEXT: usize = 400;
 
 /// A repository as a host's interface names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repo {
-    /// The owner, workspace, group path, project key or (Azure DevOps) project.
+    /// The owner, workspace, group path or project key.
     pub owner: String,
     pub name: String,
 }
@@ -51,7 +47,7 @@ pub fn repo_of(kind: HostKind, path: &str) -> Option<Repo> {
     }
     let repo = |owner: &str, name: &str| Some(Repo { owner: owner.to_string(), name: name.to_string() });
     match kind {
-        HostKind::Github | HostKind::Gitea => match parts.as_slice() {
+        HostKind::Github => match parts.as_slice() {
             [owner, name] => repo(owner, name),
             _ => None,
         },
@@ -64,14 +60,6 @@ pub fn repo_of(kind: HostKind, path: &str) -> Option<Repo> {
             ["scm", project, name] | [project, name] => repo(project, name),
             _ => None,
         },
-        // `<org>/<project>/_git/<repo>`, `<project>/_git/<repo>` on `<org>.visualstudio.com`,
-        // `v3/<org>/<project>/<repo>` over SSH.
-        HostKind::AzureDevops => match parts.as_slice() {
-            ["v3", _, project, name] => repo(project, name),
-            [.., project, "_git", name] => repo(project, name),
-            _ => None,
-        },
-        HostKind::Ssh | HostKind::Https => None,
     }
 }
 
@@ -126,14 +114,14 @@ const GITHUB_QUERY: &str = "query($owner: String!, $name: String!) { repository(
     author { login } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }";
 
 /// The request for the open pull requests of `repo` on a host of `kind`.
-pub fn request(kind: HostKind, address: &str, repo: &Repo) -> Option<Request> {
+pub fn request(kind: HostKind, address: &str, repo: &Repo) -> Request {
     let (owner, name) = (segment(&repo.owner), segment(&repo.name));
-    let get = |path: String| Some(Request { path, body: None });
+    let get = |path: String| Request { path, body: None };
     match kind {
-        HostKind::Github => Some(Request {
+        HostKind::Github => Request {
             path: "graphql".into(),
             body: Some(json!({ "query": GITHUB_QUERY, "variables": { "owner": repo.owner, "name": repo.name } })),
-        }),
+        },
         HostKind::Gitlab => get(format!(
             "projects/{}/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page={MOST}",
             segment(&repo.full())
@@ -144,11 +132,6 @@ pub fn request(kind: HostKind, address: &str, repo: &Repo) -> Option<Request> {
         HostKind::Bitbucket => {
             get(format!("projects/{owner}/repos/{name}/pull-requests?state=OPEN&limit={MOST}&order=NEWEST"))
         }
-        HostKind::Gitea => get(format!("repos/{owner}/{name}/pulls?state=open&sort=recentupdate&limit={MOST}")),
-        HostKind::AzureDevops => get(format!(
-            "{owner}/_apis/git/repositories/{name}/pullrequests?searchCriteria.status=active&$top={MOST}&api-version=7.1"
-        )),
-        HostKind::Ssh | HostKind::Https => None,
     }
 }
 
@@ -157,15 +140,15 @@ fn is_bitbucket_cloud(address: &str) -> bool {
 }
 
 /// The address of a request: GitHub's GraphQL lies beside its REST base on a server of one's own.
-pub fn url_of(kind: HostKind, address: &str, request: &Request) -> Option<String> {
-    let base = api_base(kind, address)?;
+pub fn url_of(kind: HostKind, address: &str, request: &Request) -> String {
+    let base = api_base(kind, address);
     if kind == HostKind::Github && request.path == "graphql" {
-        return Some(match base.strip_suffix("/v3") {
+        return match base.strip_suffix("/v3") {
             Some(own) => format!("{own}/graphql"),
             None => format!("{base}/graphql"),
-        });
+        };
     }
-    Some(format!("{base}/{}", request.path))
+    format!("{base}/{}", request.path)
 }
 
 fn text(v: &Value, pointer: &str) -> String {
@@ -381,107 +364,13 @@ fn bitbucket_server(v: &Value) -> Result<Vec<Pull>, HostError> {
         .collect())
 }
 
-fn gitea(v: &Value) -> Result<Vec<Pull>, HostError> {
-    let list = v.as_array().ok_or(HostError::Answer)?;
-    Ok(list
-        .iter()
-        .filter_map(|p| {
-            let title = text(p, "/title");
-            let draft = flag(p, "/draft") || ["WIP:", "[WIP]", "Draft:"].iter().any(|w| title.starts_with(w));
-            let state = if draft {
-                PullState::Draft
-            } else if p.pointer("/mergeable").and_then(Value::as_bool) == Some(false) {
-                PullState::Conflict
-            } else {
-                PullState::Review
-            };
-            let from = text(p, "/head/repo/full_name");
-            Some(Pull {
-                number: number(p, "/number")?,
-                url: page(p, "/html_url"),
-                author: text(p, "/user/login"),
-                state,
-                branch: text(p, "/head/ref"),
-                same_repository: !from.is_empty() && from == text(p, "/base/repo/full_name"),
-                updated: iso_ms(&text(p, "/updated_at")),
-                title,
-            })
-        })
-        .collect())
-}
-
-/// What the reviews of a Gitea pull request say of it.
-fn reviewed(state: PullState, reviews: &Value) -> PullState {
-    if !matches!(state, PullState::Review | PullState::Conflict) {
-        return state;
-    }
-    let said = |what: &str| reviews.as_array().is_some_and(|all| all.iter().any(|r| text(r, "/state") == what));
-    if said("REQUEST_CHANGES") {
-        PullState::Changes
-    } else if state == PullState::Conflict {
-        state
-    } else if said("APPROVED") {
-        PullState::Approved
-    } else {
-        state
-    }
-}
-
-fn azure(v: &Value, address: &str, repo: &Repo) -> Result<Vec<Pull>, HostError> {
-    let list = items(v, "/value")?;
-    // A connected host's address is always `dev.azure.com/<organization>`: the pages lie below
-    // the base its interface has.
-    let base = api_base(HostKind::AzureDevops, address);
-    Ok(list
-        .iter()
-        .filter_map(|p| {
-            let id = number(p, "/pullRequestId")?;
-            let votes: Vec<i64> = p
-                .get("reviewers")
-                .and_then(Value::as_array)
-                .map(|all| all.iter().filter_map(|r| r.get("vote").and_then(Value::as_i64)).collect())
-                .unwrap_or_default();
-            let state = if flag(p, "/isDraft") {
-                PullState::Draft
-            } else if votes.contains(&-10) {
-                PullState::Changes
-            } else if text(p, "/mergeStatus") == "conflicts" {
-                PullState::Conflict
-            } else if votes.iter().any(|v| *v == 10 || *v == 5) {
-                PullState::Approved
-            } else {
-                PullState::Review
-            };
-            let branch = text(p, "/sourceRefName");
-            let url = base.as_ref().map_or_else(String::new, |base| {
-                format!("{base}/{}/_git/{}/pullrequest/{id}", segment(&repo.owner), segment(&repo.name))
-            });
-            Some(Pull {
-                number: id,
-                title: text(p, "/title"),
-                url,
-                author: text(p, "/createdBy/displayName"),
-                state,
-                branch: branch.strip_prefix("refs/heads/").unwrap_or(&branch).to_string(),
-                same_repository: p.get("forkSource").is_none_or(Value::is_null),
-                // Its answer says when a request was made, not when it changed last: these
-                // stand in the order they were made.
-                updated: iso_ms(&text(p, "/creationDate")),
-            })
-        })
-        .collect())
-}
-
 /// Reads the answer to [`request`].
-pub fn parse(kind: HostKind, address: &str, repo: &Repo, answer: &Value) -> Result<Vec<Pull>, HostError> {
+pub fn parse(kind: HostKind, address: &str, answer: &Value) -> Result<Vec<Pull>, HostError> {
     let mut pulls = match kind {
         HostKind::Github => github(answer)?,
         HostKind::Gitlab => gitlab(answer)?,
         HostKind::Bitbucket if is_bitbucket_cloud(address) => bitbucket(answer)?,
         HostKind::Bitbucket => bitbucket_server(answer)?,
-        HostKind::Gitea => gitea(answer)?,
-        HostKind::AzureDevops => azure(answer, address, repo)?,
-        HostKind::Ssh | HostKind::Https => return Err(HostError::Invalid),
     };
     pulls.sort_by_key(|p| std::cmp::Reverse(p.updated));
     pulls.truncate(MOST);
@@ -496,8 +385,8 @@ pub fn pulls(
     repo: &Repo,
     auth: &Auth<'_>,
 ) -> Result<Vec<Pull>, HostError> {
-    let request = request(kind, address, repo).ok_or(HostError::Invalid)?;
-    let url = url_of(kind, address, &request).ok_or(HostError::Invalid)?;
+    let request = request(kind, address, repo);
+    let url = url_of(kind, address, &request);
     let answer: Answer = match &request.body {
         Some(body) => client.post(&url, auth, body)?,
         None => client.get(&url, auth)?,
@@ -505,19 +394,7 @@ pub fn pulls(
     if !(200..300).contains(&answer.status) {
         return Err(HostError::Status(answer.status));
     }
-    let mut pulls = parse(kind, address, repo, &answer.json()?)?;
-    if kind == HostKind::Gitea {
-        let base = api_base(kind, address).ok_or(HostError::Invalid)?;
-        for pull in pulls.iter_mut().take(REVIEWED) {
-            let at =
-                format!("{base}/repos/{}/{}/pulls/{}/reviews", segment(&repo.owner), segment(&repo.name), pull.number);
-            // A pull request whose reviews cannot be read stands as it does.
-            if let Ok(reviews) = client.get(&at, auth).and_then(|a| a.json()) {
-                pull.state = reviewed(pull.state, &reviews);
-            }
-        }
-    }
-    Ok(pulls)
+    parse(kind, address, &answer.json()?)
 }
 
 #[cfg(test)]
@@ -537,11 +414,7 @@ mod tests {
             (HostKind::Gitlab, "proj", None),
             (HostKind::Bitbucket, "ws/repo.git", r("ws", "repo")),
             (HostKind::Bitbucket, "scm/PROJ/repo.git", r("PROJ", "repo")),
-            (HostKind::Gitea, "o/r", r("o", "r")),
-            (HostKind::AzureDevops, "acme/web/_git/site", r("web", "site")),
-            (HostKind::AzureDevops, "DefaultCollection/web/_git/site", r("web", "site")),
-            (HostKind::AzureDevops, "v3/acme/web/site", r("web", "site")),
-            (HostKind::Https, "o/r", None),
+            (HostKind::Bitbucket, "a/b/c", None),
             (HostKind::Github, "../r", None),
             (HostKind::Github, "o/r?x=1", None),
         ] {
@@ -552,20 +425,18 @@ mod tests {
     #[test]
     fn requests_name_their_repository_encoded() {
         let repo = Repo { owner: "group/sub".into(), name: "proj x".into() };
-        let gl = request(HostKind::Gitlab, "gitlab.com", &repo).unwrap();
+        let gl = request(HostKind::Gitlab, "gitlab.com", &repo);
         assert!(gl.path.starts_with("projects/group%2Fsub%2Fproj%20x/merge_requests?state=opened"), "{}", gl.path);
         assert_eq!(
-            url_of(HostKind::Gitlab, "gitlab.com", &gl).unwrap().split('?').next(),
+            url_of(HostKind::Gitlab, "gitlab.com", &gl).split('?').next(),
             Some("https://gitlab.com/api/v4/projects/group%2Fsub%2Fproj%20x/merge_requests")
         );
-        let gh = request(HostKind::Github, "github.com", &Repo { owner: "o".into(), name: "r".into() }).unwrap();
-        assert_eq!(url_of(HostKind::Github, "github.com", &gh).unwrap(), "https://api.github.com/graphql");
-        assert_eq!(url_of(HostKind::Github, "code.example.com", &gh).unwrap(), "https://code.example.com/api/graphql");
+        let gh = request(HostKind::Github, "github.com", &Repo { owner: "o".into(), name: "r".into() });
+        assert_eq!(url_of(HostKind::Github, "github.com", &gh), "https://api.github.com/graphql");
+        assert_eq!(url_of(HostKind::Github, "code.example.com", &gh), "https://code.example.com/api/graphql");
         assert_eq!(gh.body.unwrap()["variables"], json!({ "owner": "o", "name": "r" }));
-        let dc =
-            request(HostKind::Bitbucket, "git.example.com", &Repo { owner: "P".into(), name: "r".into() }).unwrap();
+        let dc = request(HostKind::Bitbucket, "git.example.com", &Repo { owner: "P".into(), name: "r".into() });
         assert!(dc.path.starts_with("projects/P/repos/r/pull-requests"));
-        assert_eq!(request(HostKind::Ssh, "h", &repo), None);
     }
 
     #[test]
@@ -583,13 +454,12 @@ mod tests {
     fn what_a_host_says_is_text_and_an_address_is_https() {
         let answer = json!([{ "iid": 3, "title": "Fix\u{1b}[31m it\n", "web_url": "javascript:alert(1)",
             "author": { "username": "sam" }, "source_branch": "fix", "updated_at": "x" }]);
-        let repo = Repo { owner: "g".into(), name: "p".into() };
-        let pulls = parse(HostKind::Gitlab, "gitlab.com", &repo, &answer).unwrap();
+        let pulls = parse(HostKind::Gitlab, "gitlab.com", &answer).unwrap();
         assert_eq!(pulls[0].title, "Fix[31m it");
         assert_eq!(pulls[0].url, "");
-        assert!(parse(HostKind::Gitlab, "gitlab.com", &repo, &json!({ "message": "x" })).is_err());
+        assert!(parse(HostKind::Gitlab, "gitlab.com", &json!({ "message": "x" })).is_err());
         // Without a number it is no pull request.
-        let none = parse(HostKind::Gitlab, "gitlab.com", &repo, &json!([{ "title": "x" }])).unwrap();
+        let none = parse(HostKind::Gitlab, "gitlab.com", &json!([{ "title": "x" }])).unwrap();
         assert!(none.is_empty());
     }
 }

@@ -8,7 +8,7 @@
 //! | Bitbucket Cloud | `GET /repositories?role=member` | the same with `q=name~"<text>"` | `parent` of `GET /repositories/<w>/<r>` |
 //! | Bitbucket Data Center | `GET /repos` | `GET /repos?name=<text>` | `origin` of `GET /projects/<p>/repos/<r>` |
 //!
-//! Integrations are GitHub, GitLab and Bitbucket: a host of another kind lists nothing. At most [`MOST_PAGES`] pages are read; a list that goes on is `truncated`. Every name and
+//! At most [`MOST_PAGES`] pages are read; a list that goes on is `truncated`. Every name and
 //! description is text, an address is kept only when it is on the host, and a picture only when
 //! it is the host's own.
 
@@ -108,20 +108,19 @@ fn bitbucket_cloud(address: &str) -> bool {
 
 /// The request for page `page` (from 1) of the repositories, below the interface's base. Its
 /// characters are those gh and glab take in a path (a comma is encoded).
-pub fn list_request(kind: HostKind, address: &str, page: usize) -> Option<String> {
+pub fn list_request(kind: HostKind, address: &str, page: usize) -> String {
     let page = page.max(1);
     match kind {
-        HostKind::Github => Some(format!(
+        HostKind::Github => format!(
             "user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page={PAGE}&page={page}"
-        )),
+        ),
         HostKind::Gitlab => {
-            Some(format!("projects?membership=true&order_by=last_activity_at&sort=desc&per_page={PAGE}&page={page}"))
+            format!("projects?membership=true&order_by=last_activity_at&sort=desc&per_page={PAGE}&page={page}")
         }
         HostKind::Bitbucket if bitbucket_cloud(address) => {
-            Some(format!("repositories?role=member&sort=-updated_on&pagelen={PAGE}&page={page}"))
+            format!("repositories?role=member&sort=-updated_on&pagelen={PAGE}&page={page}")
         }
-        HostKind::Bitbucket => Some(format!("repos?limit={PAGE}&start={}", (page - 1) * PAGE)),
-        HostKind::Gitea | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
+        HostKind::Bitbucket => format!("repos?limit={PAGE}&start={}", (page - 1) * PAGE),
     }
 }
 
@@ -133,7 +132,7 @@ fn search_text(text: &str) -> Option<String> {
 }
 
 /// The request that searches the host for `text` among what the sign-in reaches (on GitHub: of
-/// `owners`). `None` where the host is not searched.
+/// `owners`). `None` for a text that is nothing.
 pub fn search_request(kind: HostKind, address: &str, owners: &[String], text: &str) -> Option<String> {
     let text = search_text(text)?;
     match kind {
@@ -153,19 +152,17 @@ pub fn search_request(kind: HostKind, address: &str, owners: &[String], text: &s
             segment(&format!("name~\"{text}\""))
         )),
         HostKind::Bitbucket => Some(format!("repos?name={}&limit={PAGE}", segment(&text))),
-        HostKind::Gitea | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
     }
 }
 
 /// The request for one repository, whose answer names what it is a fork of.
-pub fn repo_request(kind: HostKind, address: &str, repo: &Repo) -> Option<String> {
+pub fn repo_request(kind: HostKind, address: &str, repo: &Repo) -> String {
     let (owner, name) = (segment(&repo.owner), segment(&repo.name));
     match kind {
-        HostKind::Github => Some(format!("repos/{owner}/{name}")),
-        HostKind::Gitlab => Some(format!("projects/{}", segment(&repo.full()))),
-        HostKind::Bitbucket if bitbucket_cloud(address) => Some(format!("repositories/{owner}/{name}")),
-        HostKind::Bitbucket => Some(format!("projects/{owner}/repos/{name}")),
-        HostKind::Gitea | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
+        HostKind::Github => format!("repos/{owner}/{name}"),
+        HostKind::Gitlab => format!("projects/{}", segment(&repo.full())),
+        HostKind::Bitbucket if bitbucket_cloud(address) => format!("repositories/{owner}/{name}"),
+        HostKind::Bitbucket => format!("projects/{owner}/repos/{name}"),
     }
 }
 
@@ -364,7 +361,6 @@ pub fn parse_repo(kind: HostKind, address: &str, v: &Value) -> Option<HostedRepo
         HostKind::Gitlab => gitlab(v, address),
         HostKind::Bitbucket if bitbucket_cloud(address) => bitbucket(v, address),
         HostKind::Bitbucket => bitbucket_server(v, address),
-        HostKind::Gitea | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
     }
 }
 
@@ -395,7 +391,6 @@ pub fn parse_parent(kind: HostKind, address: &str, answer: &Value) -> Option<Hos
         HostKind::Gitlab => answer.get("forked_from_project"),
         HostKind::Bitbucket if bitbucket_cloud(address) => answer.get("parent"),
         HostKind::Bitbucket => answer.get("origin"),
-        HostKind::Gitea | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => None,
     }?;
     parse_repo(kind, address, parent.as_object().map(|_| parent)?)
 }
@@ -417,7 +412,7 @@ pub fn list_with(
 ) -> Result<Listed, HostError> {
     let mut repos = Vec::new();
     for page in 1..=MOST_PAGES {
-        let request = list_request(kind, address, page).ok_or(HostError::Invalid)?;
+        let request = list_request(kind, address, page);
         let found = parse_page(kind, address, &ask(&request)?)?;
         repos.extend(found.repos);
         if found.last {
@@ -447,7 +442,7 @@ pub fn parent_with(
     repo: &Repo,
     ask: &mut dyn FnMut(&str) -> Result<Value, HostError>,
 ) -> Result<Option<HostedRepo>, HostError> {
-    let request = repo_request(kind, address, repo).ok_or(HostError::Invalid)?;
+    let request = repo_request(kind, address, repo);
     Ok(parse_parent(kind, address, &ask(&request)?))
 }
 
@@ -457,9 +452,9 @@ pub fn over_https<'a>(
     kind: HostKind,
     address: &str,
     auth: &'a Auth<'a>,
-) -> Result<impl FnMut(&str) -> Result<Value, HostError> + 'a, HostError> {
-    let base = api_base(kind, address).ok_or(HostError::Invalid)?;
-    Ok(move |path: &str| client.get(&format!("{base}/{path}"), auth)?.json())
+) -> impl FnMut(&str) -> Result<Value, HostError> + 'a {
+    let base = api_base(kind, address);
+    move |path: &str| client.get(&format!("{base}/{path}"), auth)?.json()
 }
 
 #[cfg(test)]
@@ -485,18 +480,12 @@ mod tests {
     #[test]
     fn every_kind_lists_a_page_at_a_time() {
         assert_eq!(
-            list_request(HostKind::Github, "github.com", 2).unwrap(),
+            list_request(HostKind::Github, "github.com", 2),
             "user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=2"
         );
-        assert!(list_request(HostKind::Gitlab, "gitlab.com", 1).unwrap().starts_with("projects?membership=true&"));
-        assert!(list_request(HostKind::Bitbucket, "bitbucket.org", 1).unwrap().starts_with("repositories?role=member"));
-        assert_eq!(list_request(HostKind::Bitbucket, "git.example.com", 3).unwrap(), "repos?limit=100&start=200");
-        // Integrations are GitHub, GitLab and Bitbucket.
-        for kind in [HostKind::Gitea, HostKind::AzureDevops, HostKind::Ssh, HostKind::Https] {
-            assert_eq!(list_request(kind, "h/o", 1), None, "{kind:?}");
-            assert_eq!(search_request(kind, "h/o", &[], "atlas"), None, "{kind:?}");
-            assert_eq!(repo_request(kind, "h/o", &Repo { owner: "o".into(), name: "r".into() }), None, "{kind:?}");
-        }
+        assert!(list_request(HostKind::Gitlab, "gitlab.com", 1).starts_with("projects?membership=true&"));
+        assert!(list_request(HostKind::Bitbucket, "bitbucket.org", 1).starts_with("repositories?role=member"));
+        assert_eq!(list_request(HostKind::Bitbucket, "git.example.com", 3), "repos?limit=100&start=200");
     }
 
     #[test]
@@ -629,8 +618,8 @@ mod tests {
     #[test]
     fn a_fork_names_its_parent_with_the_parents_addresses() {
         let repo = Repo { owner: "sreed".into(), name: "atlas".into() };
-        assert_eq!(repo_request(HostKind::Github, "github.com", &repo).unwrap(), "repos/sreed/atlas");
-        assert_eq!(repo_request(HostKind::Gitlab, "gitlab.com", &repo).unwrap(), "projects/sreed%2Fatlas");
+        assert_eq!(repo_request(HostKind::Github, "github.com", &repo), "repos/sreed/atlas");
+        assert_eq!(repo_request(HostKind::Gitlab, "gitlab.com", &repo), "projects/sreed%2Fatlas");
         let mut answer = gh_repo("sreed", "atlas", "2026-11-25T10:20:30Z");
         answer["fork"] = json!(true);
         answer["parent"] = gh_repo("atlas-dev", "atlas", "2026-11-25T05:20:30Z");
@@ -665,10 +654,10 @@ mod tests {
         for (kind, address) in [(HostKind::Github, "github.com"), (HostKind::Gitlab, "gitlab.com")] {
             let paths = [
                 list_request(kind, address, 3),
-                search_request(kind, address, &owners, "at las"),
+                search_request(kind, address, &owners, "at las").unwrap(),
                 repo_request(kind, address, &repo),
             ];
-            for path in paths.into_iter().map(Option::unwrap) {
+            for path in paths {
                 assert!(path.chars().all(plain), "{path}");
             }
         }

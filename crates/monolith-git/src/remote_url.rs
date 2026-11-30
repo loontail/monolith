@@ -127,21 +127,12 @@ impl RemoteUrl {
         let path = self.path.trim_end_matches('/');
         let path = path.strip_suffix(".git").unwrap_or(path);
         let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-        let (host, path) = match kind_of_host(host)? {
-            HostKind::Ssh | HostKind::Https => return None,
-            HostKind::AzureDevops => match parts.as_slice() {
-                ["v3", org, project, repo] => ("dev.azure.com".to_string(), format!("{org}/{project}/_git/{repo}")),
-                parts if parts.contains(&"_git") => (host.to_string(), parts.join("/")),
-                _ => return None,
-            },
-            _ if parts.len() >= 2 => {
-                // The page is where the repository is cloned from, its port included.
-                let shown = if self.protocol == RemoteProtocol::Https { self.host.clone()? } else { host.to_string() };
-                (shown, parts.join("/"))
-            }
-            _ => return None,
-        };
-        let path: String = path.split('/').map(encoded).collect::<Vec<_>>().join("/");
+        if kind_of_host(host).is_none() || parts.len() < 2 {
+            return None;
+        }
+        // The page is where the repository is cloned from, its port included.
+        let host = if self.protocol == RemoteProtocol::Https { self.host.clone()? } else { host.to_string() };
+        let path: String = parts.into_iter().map(encoded).collect::<Vec<_>>().join("/");
         Some(format!("https://{host}/{path}"))
     }
 }
@@ -169,10 +160,6 @@ pub fn kind_of_host(host: &str) -> Option<HostKind> {
         Some(HostKind::Gitlab)
     } else if is("bitbucket.org") {
         Some(HostKind::Bitbucket)
-    } else if is("codeberg.org") || is("gitea.com") || host.starts_with("gitea.") || host.starts_with("forgejo.") {
-        Some(HostKind::Gitea)
-    } else if is("dev.azure.com") || is("visualstudio.com") {
-        Some(HostKind::AzureDevops)
     } else {
         None
     }
@@ -368,7 +355,7 @@ mod tests {
         for ok in [
             "https://github.com/o/r.git",
             " http://h:8080/x ",
-            "https://org@dev.azure.com/org/p/_git/r",
+            "https://org@git.example.com/org/p/r",
             "git@github.com:o/r.git",
             "ssh://git@h:2222/~/r.git",
             "file:///srv/r",
@@ -410,17 +397,9 @@ mod tests {
                 Some("https://gitlab.example.com:8443/g/r"),
             ),
             ("git@bitbucket.org:w/r.git", Some(HostKind::Bitbucket), Some("https://bitbucket.org/w/r")),
-            ("https://codeberg.org/o/r", Some(HostKind::Gitea), Some("https://codeberg.org/o/r")),
-            (
-                "git@ssh.dev.azure.com:v3/org/my project/r",
-                Some(HostKind::AzureDevops),
-                Some("https://dev.azure.com/org/my%20project/_git/r"),
-            ),
-            (
-                "https://org@dev.azure.com/org/p/_git/r",
-                Some(HostKind::AzureDevops),
-                Some("https://dev.azure.com/org/p/_git/r"),
-            ),
+            ("git@github.com:o/my repo.git", Some(HostKind::Github), Some("https://github.com/o/my%20repo")),
+            ("https://codeberg.org/o/r", None, None),
+            ("https://org@dev.azure.com/org/p/_git/r", None, None),
             ("https://git.example.com/o/r", None, None),
             ("https://github.com/only", Some(HostKind::Github), None),
             ("https://notgithub.com/o/r", None, None),

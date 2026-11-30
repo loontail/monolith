@@ -5,8 +5,7 @@
 //! |---|---|
 //! | GitHub | `POST /graphql` (`/api/graphql` on a server of one's own): the account of each commit's author and its `avatarUrl`, [`MOST`] commits in one question |
 //! | GitLab | `GET /avatar?email=<address>&size=64`, one address a request; only a picture the account uploaded |
-//! | Gitea, Forgejo | `GET /repos/<o>/<r>/git/commits/<sha>`: its author's account's `avatar_url` |
-//! | Bitbucket, Azure DevOps | not asked: their authors keep their letters |
+//! | Bitbucket | not asked: its authors keep their letters |
 //!
 //! A picture's address counts only on the host itself or a name below it (and GitHub's
 //! `avatars.githubusercontent.com` for github.com): a host that sends an author without a picture
@@ -45,7 +44,7 @@ pub enum Found {
 
 /// Whether a host of `kind` is asked for pictures at all.
 pub fn asked(kind: HostKind) -> bool {
-    matches!(kind, HostKind::Github | HostKind::Gitlab | HostKind::Gitea)
+    matches!(kind, HostKind::Github | HostKind::Gitlab)
 }
 
 fn is_hash(s: &str) -> bool {
@@ -97,21 +96,6 @@ pub fn gitlab_parse(json: &Value, address: &str) -> Found {
         return Found::Nobody;
     }
     picture(url, HostKind::Gitlab, address)
-}
-
-/// Gitea's question for one commit.
-pub fn gitea_path(repo: &Repo, commit: &str) -> String {
-    format!(
-        "repos/{}/{}/git/commits/{}?stat=false&verification=false&files=false",
-        segment(&repo.owner),
-        segment(&repo.name),
-        segment(commit)
-    )
-}
-
-/// What Gitea answered of one commit.
-pub fn gitea_parse(json: &Value, address: &str) -> Found {
-    picture(json.pointer("/author/avatar_url").and_then(Value::as_str), HostKind::Gitea, address)
 }
 
 /// A picture's address, when it is on the host.
@@ -184,19 +168,7 @@ pub fn pictures_with(
                 one(ask(&request), &|json| gitlab_parse(json, address))
             })
             .collect(),
-        HostKind::Gitea => asks
-            .iter()
-            .map(|a| {
-                if !is_hash(&a.commit) {
-                    return Ok(Found::Unknown);
-                }
-                let request = Request { path: gitea_path(repo, &a.commit), body: None };
-                one(ask(&request), &|json| gitea_parse(json, address))
-            })
-            .collect(),
-        HostKind::Bitbucket | HostKind::AzureDevops | HostKind::Ssh | HostKind::Https => {
-            Ok(asks.iter().map(|_| Found::Unknown).collect())
-        }
+        HostKind::Bitbucket => Ok(asks.iter().map(|_| Found::Unknown).collect()),
     }
 }
 
@@ -210,7 +182,7 @@ pub fn pictures(
     auth: &Auth<'_>,
 ) -> Result<Vec<Found>, HostError> {
     pictures_with(kind, address, repo, asks, &mut |request| {
-        let url = url_of(kind, address, request).ok_or(HostError::Invalid)?;
+        let url = url_of(kind, address, request);
         let answer: Answer = match &request.body {
             Some(body) => client.post(&url, auth, body)?,
             None => client.get(&url, auth)?,
@@ -302,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn gitlab_and_gitea_say_it_of_one_at_a_time() {
+    fn gitlab_says_it_of_one_at_a_time() {
         assert_eq!(gitlab_path("sam+git@home.example"), "avatar?email=sam%2Bgit%40home.example&size=64");
         let uploaded = json!({ "avatar_url": "https://gitlab.example.com/uploads/-/system/user/avatar/3/avatar.png" });
         assert!(matches!(gitlab_parse(&uploaded, "gitlab.example.com"), Found::Picture(_)));
@@ -313,14 +285,6 @@ mod tests {
         ] {
             assert_eq!(gitlab_parse(&other, "gitlab.example.com"), Found::Nobody, "{other}");
         }
-        let repo = Repo { owner: "acme".into(), name: "atlas".into() };
-        assert_eq!(
-            gitea_path(&repo, A),
-            format!("repos/acme/atlas/git/commits/{A}?stat=false&verification=false&files=false")
-        );
-        let linked = json!({ "author": { "avatar_url": "https://codeberg.org/avatars/5c1e" } });
-        assert_eq!(gitea_parse(&linked, "codeberg.org"), Found::Picture("https://codeberg.org/avatars/5c1e".into()));
-        assert_eq!(gitea_parse(&json!({ "author": null }), "codeberg.org"), Found::Nobody);
     }
 
     #[test]
@@ -328,13 +292,13 @@ mod tests {
         let repo = Repo { owner: "acme".into(), name: "atlas".into() };
         let asks = [ask("a@x.example", A), ask("b@x.example", B), ask("c@x.example", "HEAD")];
         let mut asked = Vec::new();
-        let found = pictures_with(HostKind::Gitea, "codeberg.org", &repo, &asks, &mut |r| {
+        let found = pictures_with(HostKind::Gitlab, "gitlab.example.com", &repo, &asks, &mut |r| {
             asked.push(r.path.clone());
-            if r.path.contains(A) { Err(HostError::NotFound) } else { Ok(json!({ "author": null })) }
+            if r.path.contains("a%40x") { Err(HostError::NotFound) } else { Ok(json!({ "avatar_url": null })) }
         })
         .unwrap();
-        assert_eq!(found, [Found::Unknown, Found::Nobody, Found::Unknown]);
-        assert_eq!(asked.len(), 2, "not a commit's hash: not asked");
+        assert_eq!(found, [Found::Unknown, Found::Nobody, Found::Nobody]);
+        assert_eq!(asked.len(), 3, "GitLab is asked by the address, not the commit");
         let refused =
             pictures_with(HostKind::Gitlab, "gitlab.example.com", &repo, &asks, &mut |_| Err(HostError::Unauthorized));
         assert_eq!(refused, Err(HostError::Unauthorized));

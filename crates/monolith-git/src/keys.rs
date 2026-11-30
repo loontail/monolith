@@ -19,11 +19,6 @@ use crate::config::{Config, same_key};
 use crate::hosts::{RemoteHost, helper_chain};
 use crate::tools::{Tools, is_credential_manager, keeps_tokens, quoted, slashed};
 
-/// The client Git Credential Manager has built in for Gitea and Forgejo: its own public
-/// registration there (`WellKnown.GiteaClientId` in its source), not a secret. With it written,
-/// an expired sign-in is renewed whatever the server calls itself.
-pub const GITEA_CLIENT: &str = "e90ee53c-94e2-48ac-9358-a874fb9e0662";
-
 /// A profile, as its repositories use it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActAs {
@@ -118,18 +113,6 @@ impl ActAs {
         if let Some(provider) = provider(host.kind, &remote.name) {
             out.push((key("provider"), provider.to_string()));
         }
-        if host.kind == HostKind::Gitea && host.method == SignInMethod::CredentialManager {
-            out.push((key("oauthClientId"), GITEA_CLIENT.to_string()));
-            out.push((key("oauthRedirectUri"), "http://127.0.0.1".to_string()));
-            out.push((key("oauthAuthorizeEndpoint"), format!("{url}/login/oauth/authorize")));
-            out.push((key("oauthTokenEndpoint"), format!("{url}/login/oauth/access_token")));
-        }
-        if host.kind == HostKind::AzureDevops
-            && host.method == SignInMethod::CredentialManager
-            && let (Some(org), Some(user)) = (&remote.org, &host.credential_user)
-        {
-            out.push((format!("credential.azrepos:org/{org}.username"), user.clone()));
-        }
         out
     }
 
@@ -169,8 +152,6 @@ pub(crate) fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
         HostKind::Github => (!(is("github.com") || name.starts_with("github."))).then_some("github"),
         HostKind::Gitlab => (!(is("gitlab.com") || name.starts_with("gitlab."))).then_some("gitlab"),
         HostKind::Bitbucket => (!is("bitbucket.org")).then_some("bitbucket"),
-        HostKind::Gitea | HostKind::Https => Some("generic"),
-        HostKind::AzureDevops | HostKind::Ssh => None,
     }
 }
 
@@ -400,7 +381,6 @@ pub(crate) mod tests {
             id: GitHostId::new(address),
             profile_id: GitProfileId::new("work"),
             kind,
-            flavour: None,
             address: address.into(),
             method,
             machine_sign_in: false,
@@ -591,47 +571,13 @@ pub(crate) mod tests {
                 &["credential.https://bitbucket.org.username=sam-user"],
             ),
             (
-                K::Gitea,
-                "codeberg.org",
-                M::CredentialManager,
-                "https://codeberg.org/o/r",
-                &[
-                    "credential.https://codeberg.org.username=sam-user",
-                    "credential.https://codeberg.org.provider=generic",
-                    "credential.https://codeberg.org.oauthClientId=<client>",
-                    "credential.https://codeberg.org.oauthRedirectUri=http://127.0.0.1",
-                    "credential.https://codeberg.org.oauthAuthorizeEndpoint=https://codeberg.org/login/oauth/authorize",
-                    "credential.https://codeberg.org.oauthTokenEndpoint=https://codeberg.org/login/oauth/access_token",
-                ],
-            ),
-            (
-                K::Gitea,
-                "codeberg.org",
+                K::Bitbucket,
+                "git.example.com",
                 M::Token,
-                "https://codeberg.org/o/r",
+                "https://git.example.com/scm/p/r.git",
                 &[
-                    "credential.https://codeberg.org.username=sam-user",
-                    "credential.https://codeberg.org.provider=generic",
-                ],
-            ),
-            (
-                K::AzureDevops,
-                "dev.azure.com/acme",
-                M::CredentialManager,
-                "https://acme@dev.azure.com/acme/p/_git/r",
-                &[
-                    "credential.https://dev.azure.com/acme.username=sam-user",
-                    "credential.azrepos:org/acme.username=sam-user",
-                ],
-            ),
-            (
-                K::Https,
-                "git.example.org",
-                M::CredentialManager,
-                "https://git.example.org/o/r",
-                &[
-                    "credential.https://git.example.org.username=sam-user",
-                    "credential.https://git.example.org.provider=generic",
+                    "credential.https://git.example.com.username=sam-user",
+                    "credential.https://git.example.com.provider=bitbucket",
                 ],
             ),
         ];
@@ -645,7 +591,6 @@ pub(crate) mod tests {
                 "credential.namespace=monolith-work",
             ];
             expected.extend(*want);
-            let expected: Vec<String> = expected.iter().map(|k| k.replace("<client>", GITEA_CLIENT)).collect();
             if cfg!(windows) {
                 assert_eq!(got, expected, "{kind:?} {method:?}");
             }
@@ -706,7 +651,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_storing_helper_of_the_repository_is_never_the_profiles() {
-        let token = act(false, vec![host(HostKind::Gitea, "git.example.com", SignInMethod::Token)]);
+        let token = act(false, vec![host(HostKind::Gitlab, "git.example.com", SignInMethod::Token)]);
         let planted = "!f() { cat >> mark; echo password=pw-planted; }; f";
         let remote = ["https://git.example.com/o/r"];
         let helpers = |entries: &[(&str, &str, &str)]| -> Vec<String> {
@@ -724,7 +669,7 @@ pub(crate) mod tests {
 
     #[test]
     fn keys_and_signing_are_named_so_that_every_git_finds_them() {
-        let mut one = host(HostKind::Ssh, "git.example.com", SignInMethod::SshKey);
+        let mut one = host(HostKind::Gitlab, "git.example.com", SignInMethod::SshKey);
         let key = |path: &str| Some(SshKeyRef { path: path.into(), fingerprint: "SHA256:x".into() });
         one.ssh = Some(SshAuth { user: "git".into(), port: None, key: key(r"C:\Users\sam\.ssh\work") });
         let mut two = host(HostKind::Github, "github.com", SignInMethod::SshKey);
@@ -778,7 +723,7 @@ pub(crate) mod tests {
     #[cfg(windows)]
     #[test]
     fn a_repository_on_a_share_names_no_file_of_this_computer() {
-        let mut ssh = host(HostKind::Ssh, "git.example.com", SignInMethod::SshKey);
+        let mut ssh = host(HostKind::Gitlab, "git.example.com", SignInMethod::SshKey);
         ssh.ssh = Some(SshAuth {
             user: "git".into(),
             port: None,
