@@ -187,8 +187,9 @@ describe('identity', () => {
     for (let size = 10; size <= 64; size++) expect(glyphWeight(size).box % 2, `${size}`).toBe(0);
     expect([16, 20, 34, 44].map((size) => glyphWeight(size).letter)).toEqual([12, 12, 17, 21]);
     // A sign whose weight is off its square's middle stands moved towards it; others stand still.
-    expect(glyphNudge('briefcase', 24)).toBe('translate: 0px 0.9px');
+    expect(glyphNudge('briefcase', 24)).toBe('0px 0.9px');
     expect(glyphNudge('user', 24)).toBeUndefined();
+    expect(glyphNudge('__proto__', 24)).toBeUndefined();
     const avatar = tag(
       show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], glyph: 'heart', size: 16 }),
     );

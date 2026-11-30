@@ -166,10 +166,13 @@ const NUDGES: Readonly<Record<string, readonly [number, number]>> = {
   moon: [0.3, -0.3],
 };
 
-/** Where a sign of a `box` px stands off the middle of its mark: a CSS `translate`, or none. */
+/**
+ * Where a sign of a `box` px stands off the middle of its mark: the value of a CSS `translate`
+ * (`--glyph-nudge` of the mark), or none.
+ */
 export function glyphNudge(glyph: string | null | undefined, box: number): string | undefined {
-  const nudge = NUDGES[glyph ?? ''];
+  const nudge = glyph && Object.hasOwn(NUDGES, glyph) ? NUDGES[glyph] : undefined;
   if (!nudge) return undefined;
   const px = (units: number) => `${Math.round(((units * box) / 24) * 100) / 100}px`;
-  return `translate: ${px(nudge[0])} ${px(nudge[1])}`;
+  return `${px(nudge[0])} ${px(nudge[1])}`;
 }

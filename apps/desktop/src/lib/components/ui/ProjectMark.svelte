@@ -57,13 +57,14 @@
   style:border-radius="{Math.round(size * 0.28)}px"
   style:font-size="{fontSize}px"
   style:--glyph-line="{weight.line}px"
+  style:--glyph-nudge={glyphNudge(glyph, weight.box)}
   style:--fill-from={fill?.[0]}
   style:--fill-mid={fill?.[1]}
   style:--fill-to={fill?.[2]}
   data-project-mark={glyph}
   data-letters={Icon ? undefined : shown}
 >
-  {#if Icon}<Icon size={weight.box} style={glyphNudge(glyph, weight.box)} />{/if}
+  {#if Icon}<Icon size={weight.box} />{/if}
   {#if badge}
     <span class="badge absolute -top-1 -right-1 grid size-[13px] place-items-center rounded-full">
       <StateMark state={badge} size="badge" />
@@ -82,6 +83,7 @@
   }
   .project-mark.plain > :global(svg) {
     stroke-width: var(--glyph-line);
+    translate: var(--glyph-nudge, none);
   }
   .badge {
     background-color: var(--surface);

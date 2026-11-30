@@ -164,7 +164,8 @@
 /* An AI account, a browser profile or a project: a diagonal of two tones of its colour, its letter
    or sign white. `identityMark` (lib/identity.ts) gives the three stops as #rrggbb, the same in both
    themes; white reads on each, so on all the fill. The sign's line is the mark's size's
-   (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's.
+   (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's; a sign
+   whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
    Under forced colours: an outline. */
 @utility identity-fill {
   /* Where the mark's style gives none: neutral. */
@@ -176,6 +177,7 @@
   color: white;
   & > svg {
     stroke-width: var(--glyph-line, 1.25px);
+    translate: var(--glyph-nudge, none);
   }
   @media (forced-colors: active) {
     forced-color-adjust: none;

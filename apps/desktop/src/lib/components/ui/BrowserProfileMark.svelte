@@ -38,6 +38,7 @@
   style:border-radius="{Math.round(size * 0.28)}px"
   style:font-size="{weight.letter}px"
   style:--glyph-line="{weight.line}px"
+  style:--glyph-nudge={glyphNudge(glyph, weight.box)}
   style:--fill-from={fill[0]}
   style:--fill-mid={fill[1]}
   style:--fill-to={fill[2]}
@@ -45,5 +46,5 @@
   data-letters={Icon ? undefined : [...initials(label)][0]}
   data-glyph={Icon ? glyph : undefined}
 >
-  {#if Icon}<Icon size={weight.box} style={glyphNudge(glyph, weight.box)} />{/if}
+  {#if Icon}<Icon size={weight.box} />{/if}
 </span>
