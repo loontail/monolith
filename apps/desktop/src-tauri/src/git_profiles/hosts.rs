@@ -107,6 +107,7 @@ pub(super) fn draft_host(act: &ActAs, kind: HostKind, address: &str, method: Sig
         credential_user: None,
         commit_email: None,
         account_email: None,
+        avatar: None,
         ssh: None,
         api: ApiAccess::Unknown,
         state: HostState::SignedOut,
@@ -532,6 +533,7 @@ impl GitIdentities {
                 row.username = Some(account.clone());
                 row.user_id = None;
                 row.account_email = None;
+                row.avatar = None;
                 row.api = ApiAccess::Unknown;
                 row.checked_at = None;
                 drop_account_emails(row, &before);
@@ -573,6 +575,7 @@ impl GitIdentities {
                 row.username.clone_from(&looked.username);
                 row.user_id.clone_from(&looked.user_id);
                 row.account_email.clone_from(&looked.account_email);
+                row.avatar.clone_from(&looked.avatar);
                 row.api = looked.api;
                 row.flavour.clone_from(&looked.flavour);
                 row.checked_at = Some(now());

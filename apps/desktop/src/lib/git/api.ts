@@ -6,6 +6,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
 import type {
+  AccessCheck_Serialize,
   AvatarAsk as AvatarAskOf,
   AvatarFace_Serialize,
   ChangeEntry_Serialize,
@@ -16,6 +17,7 @@ import type {
   DiffSource_Deserialize,
   DiscardFile_Deserialize,
   FileDiff_Serialize,
+  ForkParent_Serialize,
   GraphFilter_Deserialize,
   GitEvent_Deserialize,
   GitFailure_Serialize,
@@ -23,6 +25,8 @@ import type {
   HeadView_Serialize,
   HistoryPage_Serialize,
   HistoryRow_Serialize,
+  HostedRepoView_Serialize,
+  HostRepos_Serialize,
   Hunk_Serialize,
   InProgress_Serialize,
   LocalRef_Serialize,
@@ -33,6 +37,8 @@ import type {
   RangeView_Serialize,
   RefsView_Serialize,
   RemoteGroup_Serialize,
+  RemoteHosts_Serialize,
+  RemoteHostView_Serialize,
   RemoteView_Serialize,
   RemovalCheck_Serialize,
   RepoBrief_Serialize,
@@ -67,6 +73,11 @@ export type GitApi = Pick<
   | 'gitLocate'
   | 'gitPrs'
   | 'gitPublishOptions'
+  | 'gitRemoteHosts'
+  | 'gitRemoteRepos'
+  | 'gitRemoteSearch'
+  | 'gitRemoteParent'
+  | 'gitCheckAccess'
   | 'gitAvatars'
   | 'gitOp'
   | 'gitOpCancel'
@@ -144,6 +155,12 @@ export type OpEvent = OpEvent_Deserialize;
 export type OpNeed = OpNeed_Serialize;
 export type OpResult = OpResult_Serialize;
 export type GitFailure = GitFailure_Serialize;
+export type RemoteHosts = RemoteHosts_Serialize;
+export type RemoteHostView = RemoteHostView_Serialize;
+export type HostRepos = HostRepos_Serialize;
+export type HostedRepoView = HostedRepoView_Serialize;
+export type ForkParent = ForkParent_Serialize;
+export type AccessCheck = AccessCheck_Serialize;
 export type GitEvent = GitEvent_Deserialize;
 export type GraphFilter = GraphFilter_Deserialize;
 export type {
@@ -167,6 +184,7 @@ export type {
   FilterEnd,
   FolderState,
   GraphChunk,
+  HostAccess,
   GraphEnd,
   GraphRow,
   HeadKind,
@@ -174,6 +192,7 @@ export type {
   IgnoreWhat,
   Located,
   MergesFilter,
+  NewRemote,
   OpAnswer,
   OpNote,
   ParentRef,
@@ -194,6 +213,7 @@ export type {
   RepoLevel,
   RepoProblem,
   RepoProgram,
+  RepoVisibility,
   ResetMode,
   ResolveSide,
   RootRefusal,

@@ -318,6 +318,9 @@ pub fn sign_in(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verif
 
 /// What the host said of the account, kept on the host.
 fn apply_found(host: &mut GitHost, found: &HostUser) {
+    // A look that tells no picture (a command line's) keeps the one of the same account.
+    let same = host.username.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(&found.login));
+    host.avatar = found.avatar.clone().or_else(|| if same { host.avatar.take() } else { None });
     if !found.login.is_empty() {
         host.username = Some(found.login.clone());
     }
@@ -562,6 +565,7 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
                 email: None,
                 api: ApiAccess::None,
                 flavour: None,
+                avatar: None,
             },
             kind => {
                 let first =
@@ -651,6 +655,7 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
         email: None,
         api: ApiAccess::None,
         flavour: None,
+        avatar: None,
     });
     if again && let Some((expected, actual)) = other_account(t.host, &found) {
         take_other(io, expected, actual)?;
@@ -762,7 +767,8 @@ fn cli(t: &Target<'_>, kind: CliKind, start: Start, io: &dyn FlowIo) -> Result<S
             return Err(e);
         }
     };
-    let found = HostUser { login: login.clone(), id: None, email: None, api: ApiAccess::Full, flavour: None };
+    let found =
+        HostUser { login: login.clone(), id: None, email: None, api: ApiAccess::Full, flavour: None, avatar: None };
     let same = t.host.username.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(&login));
     let mut done = signed_in(t, &found, Some(login));
     // The command line tells no number; the account's stays when it is the same account.
@@ -1196,6 +1202,7 @@ mod tests {
             email: None,
             api: ApiAccess::Full,
             flavour: None,
+            avatar: None,
         };
         assert_eq!(other_account(&before, &found("SAM", Some("1"))), None);
         assert_eq!(other_account(&before, &found("alex", Some("2"))), Some(("sam".into(), "alex".into())));

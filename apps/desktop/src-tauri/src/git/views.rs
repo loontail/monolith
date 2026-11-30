@@ -3,7 +3,7 @@
 //! what fills them is next to it.
 
 use monolith_core::workspace::{FileVersion, RootRefusal, SaveEncoding};
-use monolith_core::{GitHostId, HostKind, RepoIdentity, SessionId, Timestamp, WorktreeId};
+use monolith_core::{GitHostId, GitProfileId, HostKind, RepoIdentity, SessionId, Timestamp, WorktreeId};
 use serde::{Deserialize, Serialize};
 
 use crate::worktrees::RemovalCheck;
@@ -946,6 +946,143 @@ pub struct PublishOptions {
     pub name: String,
 }
 
+// ---- Add a remote ----
+
+/// What Monolith can do with a host of the repository's profile in Add a remote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HostAccess {
+    /// Its repositories can be listed.
+    Ready,
+    /// Its sign-in ended (Settings › Git profiles signs in again).
+    SignedOut,
+    /// The sign-in reaches repositories with git only (an SSH key, a token without the interface).
+    GitOnly,
+}
+
+/// Who may see a repository on a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RepoVisibility {
+    Public,
+    Private,
+    Internal,
+}
+
+/// A host of the repository's Git profile, as Add a remote lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteHostView {
+    pub host_id: GitHostId,
+    pub kind: HostKind,
+    /// `GitHub`, `Forgejo`.
+    pub name: String,
+    /// `github.com`, `dev.azure.com/acme`.
+    pub address: String,
+    pub login: String,
+    pub access: HostAccess,
+    /// A new repository can be made there.
+    pub can_create: bool,
+    /// Who may see a new one, as the host asks it; empty where the host decides.
+    pub visibilities: Vec<RepoVisibility>,
+    /// The host keeps a new one's description.
+    pub describes: bool,
+    /// The profile signs in to it with an SSH key: its SSH addresses come first.
+    pub ssh: bool,
+    /// The account's picture as this run last kept it (a `data:` address).
+    pub picture: Option<String>,
+}
+
+/// The hosts of a repository's Git profile.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteHosts {
+    pub profile_id: Option<GitProfileId>,
+    /// The profile's label.
+    pub profile: Option<String>,
+    pub hosts: Vec<RemoteHostView>,
+}
+
+/// A repository on a host, as Add a remote lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedRepoView {
+    /// The owner, group path, workspace, project key or (Azure DevOps) project.
+    pub owner: String,
+    pub name: String,
+    pub description: String,
+    pub visibility: RepoVisibility,
+    pub fork: bool,
+    /// `owner/name` of the repository it was forked from, when the host said.
+    pub parent: Option<String>,
+    pub https: Option<String>,
+    pub ssh: Option<String>,
+    /// When it changed last; 0 where the host does not say.
+    pub pushed: Timestamp,
+    /// The sign-in may push to it; none where the host does not say.
+    pub push: Option<bool>,
+}
+
+/// What one host of the profile lists.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostRepos {
+    pub host_id: GitHostId,
+    /// Who may own a new repository there, the account first; on a host that makes none, the
+    /// owners of what is listed.
+    pub owners: Vec<String>,
+    pub repos: Vec<HostedRepoView>,
+    /// The host has more than were read: a search there finds the rest.
+    pub truncated: bool,
+    /// The account's picture (a `data:` address).
+    pub picture: Option<String>,
+}
+
+/// The repository a remote of this one was forked from: the usual `upstream`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkParent {
+    pub host_id: GitHostId,
+    /// The remote that is the fork (`origin`).
+    pub remote: String,
+    /// The fork's `owner/name`.
+    pub fork: String,
+    pub repo: HostedRepoView,
+}
+
+/// What Check access found of an address.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum AccessCheck {
+    Reachable {
+        branches: u32,
+        /// Its default branch.
+        head: Option<String>,
+    },
+    Failed {
+        failure: GitFailure,
+    },
+}
+
+/// A new repository on a host of the repository's profile, added here as a remote.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NewRemote {
+    pub host_id: GitHostId,
+    pub owner: String,
+    pub name: String,
+    /// Empty for none.
+    pub description: String,
+    /// None where the host decides.
+    pub visibility: Option<RepoVisibility>,
+    /// The remote's name here.
+    pub remote: String,
+    /// Its SSH address, else its https one.
+    pub ssh: bool,
+    /// HEAD's branch is pushed there and follows it.
+    pub push: bool,
+}
+
 /// An author whose picture the graph wants, by one of their commits.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -1161,6 +1298,10 @@ pub enum GitOp {
     RemoteAdd {
         name: String,
         address: String,
+    },
+    /// A new repository on a host, added as a remote; HEAD's branch pushed there on request.
+    RemoteCreate {
+        to: NewRemote,
     },
     RemoteAddress {
         name: String,

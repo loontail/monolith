@@ -72,7 +72,7 @@
       class={cn(
         'tool grid min-w-[50px] justify-items-center gap-[2px] rounded-sm px-[9px] py-1.5 text-caption over:bg-hover over:text-fg disabled:opacity-[0.38] data-why:opacity-[0.38] @max-[700px]/content:h-[30px] @max-[700px]/content:min-w-[34px] @max-[700px]/content:place-content-center @max-[700px]/content:px-2 @max-[700px]/content:py-0',
         hot || on ? 'text-fg' : 'text-muted',
-        on && 'bg-selected',
+        on && 'bg-selected over:bg-selected',
       )}
       onclick={press}
       data-git-tool={id}

@@ -169,6 +169,12 @@ export const REFS: Readonly<Record<Theme, { head: string; local: string; worktre
 };
 export const REF_INK = '#ffffff';
 
+/** The marks of Git hosts in their own colours (`--host-*`): GitHub's is the text's. */
+export const HOST_TONES: Readonly<Record<Theme, Readonly<Record<'gitlab' | 'bitbucket', string>>>> = {
+  dark: { gitlab: '#fc6d26', bitbucket: '#2684ff' },
+  light: { gitlab: '#e24329', bitbucket: '#0052cc' },
+};
+
 // ---- The terminal ----
 
 /** xterm.js's colours for a theme: the ground of the side surfaces, the text colour as cursor. */

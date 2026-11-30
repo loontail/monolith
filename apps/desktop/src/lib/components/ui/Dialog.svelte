@@ -54,6 +54,8 @@
         md: 'w-[500px]',
         lg: 'w-[520px]',
         xl: 'w-[640px]',
+        /** Two panes: a list of places beside what one of them holds (Add a remote). */
+        wide: 'w-[720px]',
         terminal: 'w-[820px]',
       },
       placement: {
