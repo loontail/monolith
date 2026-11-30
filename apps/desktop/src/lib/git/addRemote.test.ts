@@ -214,4 +214,30 @@ describe('the lists', () => {
     await opening;
     expect(model.hosts).toBeNull();
   });
+
+  it('list a profile of its own, before there is a repository, without a fork’s parent', async () => {
+    const api = fakeGitApi({
+      gitProfileHosts: (profile) =>
+        ok({ profileId: profile, profile: 'Work', hosts: [host('gh'), host('own', { access: 'gitOnly' })] }),
+      gitProfileRepos: (_profile, hostId) => ok(list(hostId, [repo('orbit/billing-api')])),
+      gitProfileSearch: (_profile, hostId, text) => ok(list(hostId, [repo(`orbit/${text}`)])),
+    });
+    const asked = [
+      vi.spyOn(api, 'gitRemoteHosts'),
+      vi.spyOn(api, 'gitRemoteRepos'),
+      vi.spyOn(api, 'gitRemoteParent'),
+    ];
+    const repos = vi.spyOn(api, 'gitProfileRepos');
+    const model = new AddRemote({ profile: 'work' }, api);
+    expect(model.profileId).toBe('work');
+    await model.open();
+    expect(repos.mock.calls).toEqual([['work', 'gh', false]]);
+    expect(model.all().map((l) => l.repo.name)).toEqual(['billing-api']);
+    const searched = vi.spyOn(api, 'gitProfileSearch');
+    await model.search('gh', 'ledger');
+    expect(searched).toHaveBeenCalledWith('work', 'gh', 'ledger');
+    for (const spy of asked) expect(spy).not.toHaveBeenCalled();
+    expect(model.parent).toBeNull();
+    expect(new AddRemote('r1', api).profileId).toBeNull();
+  });
 });

@@ -6,6 +6,9 @@
 // sreed (the workspaces sreed and loontail). atlas has origin = sreed/atlas, a fork of
 // atlas-dev/atlas. Names, addresses and pictures are made up.
 //
+// Clone a repository asks the same of a profile by its id (`git_profile_*`): Personal has these,
+// Open source the GitHub sreed alone, Work none.
+//
 // `git-remotes:none`: the profile has no integration; `git-remotes:failed`: GitLab's list fails;
 // `git-remotes:cut`: GitHub sreed has more than were listed; `git-remotes:slow`: the lists take a
 // while. `git-error:cannotCreate` and `git-error:repoExists` are what the host says of Create and add.
@@ -215,9 +218,35 @@ export function remoteApi(
   forked: (repo: string) => boolean,
 ): Pick<
   GitApi,
-  'gitRemoteHosts' | 'gitRemoteRepos' | 'gitRemoteSearch' | 'gitRemoteParent' | 'gitCheckAccess'
+  | 'gitRemoteHosts'
+  | 'gitRemoteRepos'
+  | 'gitRemoteSearch'
+  | 'gitRemoteParent'
+  | 'gitProfileHosts'
+  | 'gitProfileRepos'
+  | 'gitProfileSearch'
+  | 'gitCheckAccess'
 > {
   const pause = () => wait(state() === 'slow' ? 60_000 : 80);
+  const PROFILES: Readonly<Record<string, readonly RemoteHostView[]>> = {
+    personal: PERSONAL_HOSTS,
+    oss: PERSONAL_HOSTS.slice(0, 1),
+  };
+  const LABELS: Readonly<Record<string, string>> = { personal: 'Personal', oss: 'Open source', work: 'Work' };
+  const listOf = async (hostId: string) => {
+    await pause();
+    if (state() === 'failed' && hostId === 'h-personal-gitlab')
+      return refused('hostUnreachable', 'gitlab.com could not be reached');
+    const found = lists(now, state() === 'cut')[hostId];
+    return found ? ok(found) : refused('authNeeded', 'sign in to the host');
+  };
+  const searchOf = async (hostId: string, text: string) => {
+    await wait(120);
+    const all = lists(now, false)[hostId];
+    if (!all) return refused('authNeeded', 'sign in to the host');
+    const extra = repo('github.com', `loontail-labs/${text.trim().toLowerCase()}-legacy`, 400 * DAY, now);
+    return ok<HostRepos>({ ...all, repos: [extra], truncated: false });
+  };
   return {
     gitRemoteHosts: async () => {
       await wait(30);
@@ -228,20 +257,15 @@ export function remoteApi(
         hosts: none ? [] : [...PERSONAL_HOSTS],
       });
     },
-    gitRemoteRepos: async (_repo, hostId) => {
-      await pause();
-      if (state() === 'failed' && hostId === 'h-personal-gitlab')
-        return refused('hostUnreachable', 'gitlab.com could not be reached');
-      const found = lists(now, state() === 'cut')[hostId];
-      return found ? ok(found) : refused('authNeeded', 'sign in to the host');
+    gitRemoteRepos: (_repo, hostId) => listOf(hostId),
+    gitRemoteSearch: (_repo, hostId, text) => searchOf(hostId, text),
+    gitProfileHosts: async (profile) => {
+      await wait(30);
+      const hosts = state() === 'none' ? [] : (PROFILES[profile] ?? []);
+      return ok<RemoteHosts>({ profileId: profile, profile: LABELS[profile] ?? profile, hosts: [...hosts] });
     },
-    gitRemoteSearch: async (_repo, hostId, text) => {
-      await wait(120);
-      const all = lists(now, false)[hostId];
-      if (!all) return refused('authNeeded', 'sign in to the host');
-      const extra = repo('github.com', `loontail-labs/${text.trim().toLowerCase()}-legacy`, 400 * DAY, now);
-      return ok<HostRepos>({ ...all, repos: [extra], truncated: false });
-    },
+    gitProfileRepos: (_profile, hostId) => listOf(hostId),
+    gitProfileSearch: (_profile, hostId, text) => searchOf(hostId, text),
     gitRemoteParent: async (id) => {
       await wait(50);
       return ok<ForkParent | null>(

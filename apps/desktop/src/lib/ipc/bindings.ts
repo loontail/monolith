@@ -1182,6 +1182,17 @@ export const commands = {
 	 *  profile. Asked when Add a remote opens.
 	 */
 	gitRemoteParent: (repo: string, options?: InvokeOptions) => typedError<ForkParent_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("git_remote_parent", { repo }, options)),
+	/**
+	 *  The hosts of a Git profile, for Clone a repository's list before there is a repository;
+	 *  nothing is asked of them.
+	 */
+	gitProfileHosts: (profile: GitProfileId, options?: InvokeOptions) => typedError<RemoteHosts_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_hosts", { profile }, options)),
+	/**
+	 *  The repositories a host of the profile reaches: kept two minutes unless `refresh`, as Add a
+	 *  remote's. Asked when Clone a repository shows the profile's list (its opening or a pick of the
+	 *  profile, both the user's click) or the user refreshes it.
+	 */
+	gitProfileRepos: (profile: GitProfileId, hostId: GitHostId, refresh: boolean, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_repos", { profile, hostId, refresh }, options)),
 	/**  The pictures of commits' authors from the repository's connected host; none without one. */
 	gitAvatars: (repo: string, asks: AvatarAsk[], options?: InvokeOptions) => typedError<AvatarFace_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_avatars", { repo, asks }, options)),
 	/**
@@ -1219,6 +1230,8 @@ export const commands = {
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
 	/**  Searches a host of the repository's profile, on the user's click. */
 	gitRemoteSearch: (repo: string, hostId: GitHostId, text: string, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_search", { repo, hostId, text }, options)),
+	/**  Searches a host of the profile, on the user's click in Clone a repository. */
+	gitProfileSearch: (profile: GitProfileId, hostId: GitHostId, text: string, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_search", { profile, hostId, text }, options)),
 	/**
 	 *  Check access of Add a remote: `git ls-remote` of an address as the repository's Git profile,
 	 *  on the user's click, with Monolith's prompt for what SSH asks.
