@@ -31,6 +31,17 @@
   });
 
   const more = (n: number) => t('files.archive.more', { n });
+  /** The taken names, the first ones by name. */
+  let takenWords = $derived(
+    taken <= names.length
+      ? namesWords(names, t('files.archive.and'), more)
+      : `${names.slice(0, 2).join(', ')} ${t('files.archive.and')} ${more(taken - 2)}`,
+  );
+
+  /** It takes the focus when it comes: Escape and Tab reach it at once. */
+  function focusIn(node: HTMLElement): void {
+    node.focus({ preventScroll: true });
+  }
 
   function onkeydown(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
@@ -46,15 +57,14 @@
   tabindex="-1"
   class="flex w-[300px] max-w-full flex-col gap-2.5 rounded-lg border border-line-strong surface-card p-3.5 text-base shadow-pop"
   {onkeydown}
+  {@attach focusIn}
   data-archive-question
 >
   <div class="grid gap-1">
     <span class="font-semibold">{title}</span>
     <span class="text-label text-muted">
       {#if taken > 0}
-        {namesWords(names, t('files.archive.and'), more)}{taken > names.length
-          ? ` ${t('files.archive.more', { n: taken - names.length })}`
-          : ''}.
+        {takenWords}.
         {inArchive ? t('files.archive.ask.entry') : t('files.archive.ask.bin')}
       {/if}
       {#if question.rewrite !== null}

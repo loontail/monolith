@@ -316,6 +316,24 @@ export const scenes = {
     "panel:files",
   ),
   ...both(
+    "viewer-archive-add",
+    open("source.zip", "[data-archive-entry]", async (page) => {
+      const file = page.locator('[data-files-panel] [data-file-row="docs/previews/guide.md"]');
+      await file.waitFor({ timeout: 10_000 });
+      await file.scrollIntoViewIfNeeded();
+      const from = await file.boundingBox();
+      const to = await page.locator('[data-archive-entry="src"]').boundingBox();
+      await page.mouse.move(from.x + 40, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 20, from.y + 30, { steps: 4 });
+      await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 14 });
+      await page.locator("[data-archive-drag]").waitFor({ timeout: 5000 });
+      await pause(page, 300);
+    }),
+    undefined,
+    "panel:files",
+  ),
+  ...both(
     "viewer-archive-clash",
     open("source.zip", "[data-archive-entry]", async (page) => {
       for (let i = 0; i < 2; i++) {
