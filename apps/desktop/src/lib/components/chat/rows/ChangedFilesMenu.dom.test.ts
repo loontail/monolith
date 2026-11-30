@@ -98,7 +98,7 @@ describe('Changed files', () => {
     const open = mount([edit('t1', MAIN, 12)], { [MAIN]: resolved('src/main.rs') });
     await click('[data-changed-files]');
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-    expect(open.mock.calls[0]).toEqual([resolved('src/main.rs'), null, { mode: 'diff', keep: true }]);
+    expect(open.mock.calls[0]).toEqual([resolved('src/main.rs'), null, { mode: 'diff' }]);
     expect(git.diffSource(tab).kind).toBe('head');
   });
 
@@ -108,11 +108,7 @@ describe('Changed files', () => {
     const open = mount([edit('t1', MAIN, 12), edit('t2', MAIN, 4)], { [MAIN]: resolved('src/main.rs') });
     await click('[data-changed-files]');
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-    expect(open.mock.calls[0]).toEqual([
-      resolved('src/main.rs'),
-      4,
-      { mode: 'edit', keep: true, find: null },
-    ]);
+    expect(open.mock.calls[0]).toEqual([resolved('src/main.rs'), 4, { mode: 'edit', find: null }]);
   });
 
   it('lists several files, each opening the same way, and a gone one opens nothing', async () => {
@@ -128,7 +124,7 @@ describe('Changed files', () => {
     expect(lib?.textContent).toContain('+1');
     await click(lib as HTMLElement);
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-    expect(open.mock.calls[0]).toEqual([resolved('src/lib.rs'), null, { mode: 'diff', keep: true }]);
+    expect(open.mock.calls[0]).toEqual([resolved('src/lib.rs'), null, { mode: 'diff' }]);
   });
 
   it('shows the list with the one file that is gone', async () => {

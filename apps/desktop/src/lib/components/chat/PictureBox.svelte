@@ -128,7 +128,7 @@
           size="sm"
           label={t('work.openFile')}
           icon={FileIcon}
-          onclick={() => away(() => openResolved(found, null, { keep: false }))}
+          onclick={() => away(() => openResolved(found, null))}
           data-media-open
         />
         {#if inTree}
@@ -156,10 +156,7 @@
             {/snippet}
           </Menu.Trigger>
           <Menu.Content align="end" offset={6} label={t('ui.more')}>
-            <Menu.Item
-              icon={FileIcon}
-              onselect={() => away(() => openResolved(found, null, { keep: false }))}
-            >
+            <Menu.Item icon={FileIcon} onselect={() => away(() => openResolved(found, null))}>
               {t('work.openFile')}
             </Menu.Item>
             {#if inTree}

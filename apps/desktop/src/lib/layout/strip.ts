@@ -56,8 +56,6 @@ export interface TabRef {
   mode?: FileMode;
   /** The place a file's tab was asked to show; never stored. */
   reveal?: Reveal | null;
-  /** Replaced by the next preview until kept. */
-  preview?: boolean;
 }
 
 export interface Strip {
@@ -195,50 +193,24 @@ export function showTemp(s: Strip, kind: TempKind): Strip {
 }
 
 export interface OpenOptions {
-  /** A kept tab (Ctrl+click, a double click); otherwise a preview. */
-  keep?: boolean;
   /** Open without switching to it (a middle click). */
   background?: boolean;
 }
 
 /**
- * Opens `tab`: one with the same id is activated (and kept when asked, with its place and mode
- * updated); a preview replaces the last preview in place; anything else goes to the end.
+ * Opens `tab`: one with the same id is activated, with its place and mode updated; anything else is
+ * a tab of its own at the end.
  */
 export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip {
-  const keep = options.keep === true;
-  let open: TabRef[];
-  let replaced: string | null = null;
-  if (s.open.some((t) => t.id === tab.id)) {
-    open = s.open.map((t) =>
-      t.id === tab.id
-        ? {
-            ...t,
-            reveal: tab.reveal ?? t.reveal,
-            mode: tab.mode ?? t.mode,
-            preview: keep ? false : t.preview,
-          }
-        : t,
-    );
-  } else {
-    const fresh: TabRef = { ...tab, preview: !keep };
-    const at = keep ? -1 : s.open.findIndex((t) => t.preview);
-    replaced = s.open[at]?.id ?? null;
-    open = at < 0 ? [...s.open, fresh] : s.open.map((t, i) => (i === at ? fresh : t));
-  }
-  // The preview that gave way hands its place over.
-  const swap = (x: string) => (x === replaced ? tab.id : x);
-  const recent = [...new Set(s.recent.map(swap))];
+  const open = s.open.some((t) => t.id === tab.id)
+    ? s.open.map((t) =>
+        t.id === tab.id ? { ...t, reveal: tab.reveal ?? t.reveal, mode: tab.mode ?? t.mode } : t,
+      )
+    : [...s.open, tab];
+  const recent = [...s.recent];
   // One that opens behind the active tab is the next most recent: it is not the first to give way.
   if (!recent.includes(tab.id)) recent.splice(1, 0, tab.id);
-  const next: Strip = {
-    ...s,
-    open,
-    active: swap(s.active),
-    back: s.back === null ? null : swap(s.back),
-    recent,
-    closed: s.closed.filter((t) => t.id !== tab.id),
-  };
+  const next: Strip = { ...s, open, recent, closed: s.closed.filter((t) => t.id !== tab.id) };
   return options.background ? next : activate(next, tab.id);
 }
 
@@ -263,12 +235,6 @@ export function makeRoom(s: Strip, stays: (id: string) => boolean, options: Clos
   for (let id = overflow(next, stays); id !== null; id = overflow(next, stays))
     next = closeTabs(next, [id], options);
   return next;
-}
-
-/** Keeps a preview tab (its name stops being italic). */
-export function keepTab(s: Strip, id: string): Strip {
-  if (!s.open.some((t) => t.id === id && t.preview)) return s;
-  return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, preview: false } : t)) };
 }
 
 export interface CloseOptions {
@@ -296,10 +262,7 @@ export function closeTabs(s: Strip, ids: readonly string[], options: CloseOption
   const temp = tempGone ? null : s.temp;
   const back = s.back === null ? null : survivor(s.back);
   const active = tempGone ? (back ?? headId(s)) : temp !== null ? s.active : survivor(s.active);
-  const closed = s.open
-    .filter((t) => gone.has(t.id))
-    .reverse()
-    .map((t) => ({ ...t, preview: false }));
+  const closed = s.open.filter((t) => gone.has(t.id)).reverse();
   return {
     ...s,
     open: s.open.filter((t) => !gone.has(t.id)),
@@ -343,20 +306,16 @@ export function closeSaved(s: Strip, dirty: (id: string) => boolean): Strip {
   );
 }
 
-/** Opens the last closed tab again (kept, at the end). */
+/** Opens the last closed tab again, at the end. */
 export function reopenClosed(s: Strip): Strip {
   const [last, ...rest] = s.closed;
-  return last ? openTab({ ...s, closed: rest }, last, { keep: true }) : s;
+  return last ? openTab({ ...s, closed: rest }, last) : s;
 }
 
-/**
- * Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. A
- * preview that is moved is kept.
- */
+/** Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. */
 export function moveTab(s: Strip, id: string, index: number): Strip {
-  const found = s.open.find((t) => t.id === id);
-  if (!found) return s;
-  const tab = found.preview ? { ...found, preview: false } : found;
+  const tab = s.open.find((t) => t.id === id);
+  if (!tab) return s;
   const rest = s.open.filter((t) => t.id !== id);
   const at = Math.min(rest.length, Math.max(0, index - 1));
   const open = [...rest.slice(0, at), tab, ...rest.slice(at)];
@@ -518,22 +477,21 @@ function readTab(value: unknown): TabRef | null {
   const base = {
     title,
     projectId,
-    preview: v.preview === true,
     ...(MODES.includes(v.mode as FileMode) ? { mode: v.mode as FileMode } : {}),
   };
   switch (kind) {
     case 'file':
       if (target) return { ...base, id: targetId(kind, target), kind, target };
       return projectId && typeof v.untitled === 'number' && Number.isInteger(v.untitled)
-        ? { ...base, id: untitledId(v.untitled), kind, untitled: v.untitled, preview: false }
+        ? { ...base, id: untitledId(v.untitled), kind, untitled: v.untitled }
         : null;
     case 'browser':
       return target ? { ...base, id: targetId(kind, target), kind, target } : null;
     case 'git':
-      return projectId ? { ...base, id: gitId(projectId), kind, preview: false } : null;
+      return projectId ? { ...base, id: gitId(projectId), kind } : null;
     case 'doc': {
       const name = /^doc:[^:]+:([a-z][a-zA-Z0-9-]{0,39})$/u.exec(text(v.id) ?? '')?.[1];
-      return chatId && name ? { ...base, id: docId(chatId, name), kind, chatId, preview: false } : null;
+      return chatId && name ? { ...base, id: docId(chatId, name), kind, chatId } : null;
     }
     default:
       // The chat, New chat and Inbox are never among the opened tabs; other kinds are unknown.

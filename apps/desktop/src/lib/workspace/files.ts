@@ -34,7 +34,7 @@ function load(doc: FileDoc): Promise<void> {
 /** The edits no save holds, kept until they are saved or discarded. */
 export const drafts: Drafts = new Drafts(files, {
   tabs: () => layout.allTabs,
-  open: (tab) => layout.open(tab, { keep: true, background: true }),
+  open: (tab) => layout.open(tab, { background: true }),
   untitled: (projectId, name) => layout.openUntitled(projectId, name, { background: true }),
   knowsChat: (id) => app.chat(id) !== undefined,
   load,

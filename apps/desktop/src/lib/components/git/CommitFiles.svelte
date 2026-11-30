@@ -84,7 +84,7 @@
       ? {
           label: t('git.files.edit'),
           icon: Pencil,
-          onclick: () => void openTab(target, null, { mode: 'edit', keep: true, focus: 'editor' }),
+          onclick: () => void openTab(target, null, { mode: 'edit', focus: 'editor' }),
         }
       : undefined;
   };

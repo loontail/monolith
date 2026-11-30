@@ -107,15 +107,11 @@ const waiting = (s: Strip): Strip => (s.temp === null ? s : closeTabs(s, [s.temp
 
 /**
  * `from`'s tabs join `into`'s behind its own, each once, `into` taking the lead: its head, its
- * order, its tab on screen. The open ones open (a second preview is kept), the closed ones can come
- * back.
+ * order, its tab on screen. The open ones open, the closed ones can come back.
  */
 export function mergeSets(into: Strip, from: Strip): Strip {
   const here = new Set(into.open.map((t) => t.id));
-  const preview = into.open.some((t) => t.preview);
-  const joined = from.open
-    .filter((t) => !here.has(t.id))
-    .map((t) => (preview && t.preview ? { ...t, preview: false } : t));
+  const joined = from.open.filter((t) => !here.has(t.id));
   if (joined.length === 0 && from.closed.length === 0) return into;
   const open = [...into.open, ...joined];
   const ids = new Set([headId(into), ...open.map((t) => t.id), ...(into.temp ? [into.temp] : [])]);

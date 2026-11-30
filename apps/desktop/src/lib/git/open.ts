@@ -6,6 +6,7 @@ import { targetId, type FileMode, type TabTarget } from '$lib/layout/strip';
 import { app, browser, layout, links } from '$lib/stores';
 import { workspace } from '$lib/workspace';
 import { reveal } from '$lib/workspace/external';
+import { files } from '$lib/workspace/files';
 import { defaultMode } from '$lib/workspace/modes';
 import { openFile as openTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
@@ -64,7 +65,7 @@ function kindOf(entry: ChangeEntry): DiffSourceKind {
 
 /**
  * A changed file's diff: in place of the graph from the Git tab; from the Changes panel in the file's own
- * tab, in Diff, in the tab the next preview replaces, beside the chat (2.4). What is not there as a file
+ * tab, in Diff, beside the chat (2.4), the panel keeping the keys. What is not there as a file
  * (deleted, a submodule) or lies outside the project's folder shows in the Git tab all the same.
  */
 export function openDiff(
@@ -80,25 +81,33 @@ export function openDiff(
   }
   const id = targetId('file', target);
   const open = layout.tabs.find((tab) => tab.id === id);
-  if (!open) before.delete(id);
-  else if (open.mode && open.mode !== 'diff') before.set(id, open.mode);
+  if (!open) {
+    before.delete(id);
+    opened.add(id);
+  } else if (open.mode && open.mode !== 'diff') {
+    before.set(id, open.mode);
+    opened.delete(id);
+  }
   git.setDiffSource(id, { kind: kindOf(entry), from: entry.from });
-  openFile(target, true, 'diff');
+  openTab(target, null, { mode: 'diff', focus: 'none' });
 }
 
 /** What a file's open tab showed before a row of Changes turned it to its Diff, by tab id. */
 const before = new Map<string, FileMode>();
+/** The tabs a row of Changes opened for its Diff, by id. */
+const opened = new Set<string>();
 
 /**
- * The Diff a row of Changes shows in the active tab goes again: a preview closes, a kept tab shows
- * what it showed before (its text, its edits and its place stay), else what its file opens in.
+ * The Diff a row of Changes shows in the active tab goes again: a tab the row opened for it closes
+ * (unless it holds unsaved edits), another shows what it showed before (its text, its edits and its
+ * place stay), else what its file opens in.
  */
 export function closeDiff(): void {
   const tab = layout.active;
   if (tab.kind !== 'file' || tab.mode !== 'diff') return;
   const was = before.get(tab.id);
   before.delete(tab.id);
-  if (tab.preview) {
+  if (opened.delete(tab.id) && !files.isDirty(tab.id)) {
     layout.close(tab.id);
     return;
   }
@@ -168,12 +177,12 @@ export function diffShown(projectId: ProjectId, repo: RepoState, entry: ChangeEn
 }
 
 /**
- * A file's History in its own tab, kept, from where Git shows the file: the Git tab stays as it was.
+ * A file's History in its own tab, from where Git shows the file: the Git tab stays as it was.
  * What the work tree does not have (deleted, beside the project's folder) has its History in place of
  * the graph instead.
  */
 export function openHistory(target: TabTarget): void {
-  openTab(target, null, { mode: 'history', keep: true, focus: 'editor' });
+  openTab(target, null, { mode: 'history', focus: 'editor' });
 }
 
 /** A commit in the graph, selected, with its details. */
@@ -310,12 +319,9 @@ export function changedFile(projectId: ProjectId, view: RepoView, entry: ChangeE
   return target && entry.letter !== 'D' && !entry.folder && entry.submodule === null ? target : null;
 }
 
-/**
- * A file's tab, as its kind opens it or in `mode`; `preview`: in the tab the next preview replaces,
- * until it is kept.
- */
-export function openFile(target: TabTarget, preview = false, mode?: FileMode): void {
-  openTab(target, null, { keep: !preview, ...(mode ? { mode } : {}) });
+/** A file's tab, as its kind opens it or in `mode`. */
+export function openFile(target: TabTarget, mode?: FileMode): void {
+  openTab(target, null, mode ? { mode } : {});
 }
 
 /** The line of the file as it is now where its first change is; null: the diff changes no line. */
@@ -349,8 +355,10 @@ export async function openAtChange(target: TabTarget, repoId: string, source: Di
   const open = layout.tabs.find((tab) => tab.id === id);
   if (!open) before.delete(id);
   else if (open.mode && open.mode !== 'diff') before.set(id, open.mode);
+  // Asked for as a tab of its own: it stays when its row's Diff goes.
+  opened.delete(id);
   git.setDiffSource(id, tabSource(source));
-  openTab(target, null, { keep: true, mode: 'diff', focus: 'editor', ...(line === null ? {} : { line }) });
+  openTab(target, null, { mode: 'diff', focus: 'editor', ...(line === null ? {} : { line }) });
 }
 
 /** A file or a folder in Explorer. */

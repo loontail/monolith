@@ -28,16 +28,13 @@ const target = (path: string): TabTarget => ({
   base: 'C:\\src\\p1',
   path,
 });
-const openFile = (path: string, keep = true) =>
-  layout.open(
-    {
-      id: targetId('file', target(path)),
-      kind: 'file',
-      title: path.split('/').at(-1) ?? '',
-      target: target(path),
-    },
-    { keep },
-  );
+const openFile = (path: string) =>
+  layout.open({
+    id: targetId('file', target(path)),
+    kind: 'file',
+    title: path.split('/').at(-1) ?? '',
+    target: target(path),
+  });
 const A = targetId('file', target('a/lib.rs'));
 
 beforeEach(async () => {
@@ -116,17 +113,15 @@ describe('a tab', () => {
     expect(tab('chat').dataset.tipNote).toBe('New result');
   });
 
-  it('is activated by a click, and kept by a double click', async () => {
-    openFile('b.rs', false);
+  it('is activated by a click; a file is a tab like any other, its name never slanted', async () => {
+    openFile('b.rs');
     layout.activate('chat');
     await settle();
     const b = targetId('file', target('b.rs'));
-    expect(tab(b).querySelector('.italic')).toBeTruthy();
+    expect(tab(b).querySelector('.italic')).toBeNull();
     await click(tab(b));
     expect(active()).toBe(b);
-    tab(b).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await settle();
-    expect(tab(b).querySelector('.italic')).toBeNull();
+    expect(ids()).toEqual(['chat', 'git:p1', A, b]);
   });
 
   it('of the chat has no title to rename: F2 is left to the chat’s header', async () => {
@@ -246,14 +241,6 @@ describe('the keys', () => {
     tab('chat').focus();
     const event = await press('ArrowRight', { ctrlKey: true });
     expect([event.defaultPrevented, focused()]).toEqual([false, 'chat']);
-  });
-
-  it('keep a preview with Enter', async () => {
-    openFile('b.rs', false);
-    await settle();
-    tab(targetId('file', target('b.rs'))).focus();
-    await press('Enter');
-    expect(layout.tabs.at(-1)?.preview).toBe(false);
   });
 });
 

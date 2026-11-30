@@ -279,7 +279,7 @@
     <div class="absolute inset-x-2 bottom-2 z-float">
       <ArchiveCard
         card={archiveOps.card}
-        onopen={(path) => openFile({ scope: root.scope, base: root.root.path, path }, null, { keep: true })}
+        onopen={(path) => openFile({ scope: root.scope, base: root.root.path, path }, null)}
       />
     </div>
   {/if}

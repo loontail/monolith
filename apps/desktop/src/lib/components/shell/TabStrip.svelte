@@ -157,11 +157,6 @@
     layout.activate(tab.id);
   }
 
-  function ondblclick(event: MouseEvent): void {
-    const tab = tabOf(event.target);
-    if (tab) layout.keep(tab.id);
-  }
-
   function onauxclick(event: MouseEvent): void {
     const tab = tabOf(event.target);
     if (event.button === 1 && tab && layout.closable(tab.id)) layout.close(tab.id);
@@ -229,7 +224,6 @@
       // Space looks at it, Enter goes there.
       if (event.key === 'Enter') activate(tab);
       else layout.activate(tab.id);
-      if (event.key === 'Enter') layout.keep(tab.id);
     } else if (event.key === 'Delete' && layout.closable(tab.id)) {
       layout.close(tab.id);
       // One with unsaved edits stays and asks.
@@ -267,7 +261,6 @@
           class="flex min-w-0 items-stretch"
           oncontextmenucapture={oncontextmenu}
           {onclick}
-          {ondblclick}
           {onauxclick}
           {onmousedown}
           {onkeydown}
@@ -360,7 +353,7 @@
                 file={file !== null ? { name: file } : undefined}
                 unsaved={files.isDirty(tab.id)}
               >
-                <span class={cn(tab.preview && 'italic')}>{tabTitle(tab)}</span>
+                <span>{tabTitle(tab)}</span>
                 {#if where}<span class="text-faint">{where}</span>{/if}
               </Menu.Pick>
             {/each}

@@ -348,8 +348,8 @@ export function findOf(root: RootInfo, scope: WsScope, projectId: string): FindS
   return s;
 }
 
-/** How a result opens: a preview tab with the focus left in the list, kept, or in the background. */
-export type OpenHow = 'preview' | 'keep' | 'background';
+/** How a result opens: with the focus left in the list, going to its text, or in the background. */
+export type OpenHow = 'stay' | 'go' | 'background';
 
 /** Opens a result line at its first match, and keeps the search in the history. */
 export function openResult(s: FindSession, file: FoundFile, line: number, how: OpenHow): void {
@@ -360,15 +360,14 @@ export function openResult(s: FindSession, file: FoundFile, line: number, how: O
   openFile(target, null, {
     line,
     columns: m ? [m.start, m.end] : null,
-    keep: how !== 'preview',
     background: how === 'background',
-    focus: how === 'keep' ? 'editor' : 'none',
+    focus: how === 'go' ? 'editor' : 'none',
   });
   s.current = resultKey(file.path, line);
   s.remember();
 }
 
-/** F4, Shift F4: the next or previous result of the search on screen, as a preview tab; wraps. */
+/** F4, Shift F4: the next or previous result of the search on screen, the keys staying; wraps. */
 export function stepResult(dir: 1 | -1): boolean {
   const s = filesPanel.find;
   if (!s || !s.active) return false;
@@ -378,6 +377,6 @@ export function stepResult(dir: 1 | -1): boolean {
   const next = all[at < 0 ? (dir > 0 ? 0 : all.length - 1) : (at + dir + all.length) % all.length];
   if (!next) return false;
   s.collapsed.delete(pathKey(next.file.path));
-  openResult(s, next.file, next.line.line, 'preview');
+  openResult(s, next.file, next.line.line, 'stay');
   return true;
 }

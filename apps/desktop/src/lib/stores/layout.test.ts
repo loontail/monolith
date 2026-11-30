@@ -69,11 +69,11 @@ describe('every project has its own tabs', () => {
     expect(store.closable(NEW_TAB)).toBe(false);
     store.showChat('m1', 'p1');
     expect(ids(store)).toEqual([CHAT_TAB]);
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     const [a, b] = [file('a.rs').id, file('b.rs', 'p2').id];
     // Another project's file is among that project's tabs: they come on screen, at its New chat
     // while no chat of it heads them yet.
-    store.open(file('b.rs', 'p2'), { keep: true });
+    store.open(file('b.rs', 'p2'));
     expect([store.setProject, store.chatId, store.active.id]).toEqual(['p2', null, b]);
     expect(ids(store)).toEqual([NEW_TAB, b]);
     store.showChat('m3', 'p1');
@@ -95,9 +95,9 @@ describe('every project has its own tabs', () => {
   it('a tab of another project opens among that project’s tabs, at their head as it was left', () => {
     const { store, presets } = make();
     store.showChat('m2', 'p2');
-    store.open(file('b.rs', 'p2'), { keep: true });
+    store.open(file('b.rs', 'p2'));
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     // Git of p2 asked for from p1's tabs (the rail's menu, the + menu): p2's tabs, with its chat.
     store.openGit('p2');
     expect([store.setProject, store.chatId, store.active.id]).toEqual(['p2', 'm2', gitId('p2')]);
@@ -105,13 +105,13 @@ describe('every project has its own tabs', () => {
     store.showChat('m1', 'p1');
     expect(ids(store)).toEqual([CHAT_TAB, file('a.rs').id]);
     // Opened in the background it waits there, and nothing on screen changes.
-    store.open(file('c.rs', 'p2'), { keep: true, background: true });
+    store.open(file('c.rs', 'p2'), { background: true });
     expect([store.setProject, store.active.id]).toEqual(['p1', CHAT_TAB]);
     expect(ids(store)).toEqual([CHAT_TAB, file('a.rs').id]);
     store.showChat('m2', 'p2');
     expect(ids(store)).toContain(file('c.rs', 'p2').id);
     // A page is of no project: it opens on screen.
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     expect([store.setProject, store.active.id]).toEqual(['p2', 'browser:1']);
     // A project without tabs yet: its New chat, which starts a chat there and goes back on close.
     const fresh = make();
@@ -136,9 +136,9 @@ describe('every project has its own tabs', () => {
     store.closeHooks = { hold, closed: (tabs) => void closed.push(...tabs.map((t) => t.id)) };
     // A page is of no project: one can be among the tabs of two.
     store.showChat('m1', 'p1');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     store.showChat('m2', 'p2');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     store.close('browser:1');
     expect(ids(store)).toEqual([CHAT_TAB]);
     expect(hold).not.toHaveBeenCalled();
@@ -151,8 +151,8 @@ describe('every project has its own tabs', () => {
   it('a renamed file and a page that closes itself follow in every project’s tabs', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
-    store.open(page(1), { keep: true });
+    store.open(file('a.rs'));
+    store.open(page(1));
     store.showChat('m2', 'p2');
     store.retarget(file('a.rs').id, file('z.rs'));
     store.close('browser:1');
@@ -177,7 +177,7 @@ describe('every project has its own tabs', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     store.showNew('p2');
-    store.open(file('notes.md', 'p2'), { keep: true });
+    store.open(file('notes.md', 'p2'));
     store.startChat('fresh', 'p2');
     expect(ids(store)).toEqual([CHAT_TAB, file('notes.md', 'p2').id]);
     expect(store.chatId).toBe('fresh');
@@ -192,7 +192,7 @@ describe('every project has its own tabs', () => {
     const { store, presets } = make();
     store.showNew('p1');
     expect(presets.at(-1)).toBe('p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.moveNew('p2');
     expect(ids(store)).toEqual([NEW_TAB]);
     expect(store.setProject).toBe('p2');
@@ -227,7 +227,7 @@ describe('every project has its own tabs', () => {
   it('New chat shows at the head, Inbox only while it shows, and closing either goes back', () => {
     const { store, presets } = make();
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     const at = store.active.id;
     store.showInbox();
     expect(ids(store)).toEqual([CHAT_TAB, at, INBOX_TAB]);
@@ -248,7 +248,7 @@ describe('every project has its own tabs', () => {
   it('a chat the window leaves gives New chat its place; the project’s tabs stay', () => {
     const { store, presets } = make();
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.openDoc('m1', 'plan', 'Plan');
     expect(store.active).toMatchObject({ kind: 'doc', title: 'Plan', projectId: 'p1' });
     store.showChat('m2', 'p2');
@@ -271,8 +271,8 @@ describe('every project has its own tabs', () => {
     const closed: string[] = [];
     store.closeHooks = { hold: () => [], closed: (tabs) => void closed.push(...tabs.map((t) => t.id)) };
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
-    store.open(file('b.rs'), { keep: true });
+    store.open(file('a.rs'));
+    store.open(file('b.rs'));
     store.openDoc('m1', 'plan', 'Plan');
     store.dropChat('m1');
     expect(ids(store)).toEqual([NEW_TAB, file('a.rs').id, file('b.rs').id]);
@@ -282,7 +282,7 @@ describe('every project has its own tabs', () => {
   it('closes the saved tabs on screen, never the head nor one with unsaved edits', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    for (const name of ['a', 'b', 'c']) store.open(file(name), { keep: true });
+    for (const name of ['a', 'b', 'c']) store.open(file(name));
     store.openGit('p1');
     store.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => id === file('b').id };
     store.closeSaved();
@@ -321,7 +321,7 @@ describe('every project has its own tabs', () => {
   it('toggles between the last browser tab and the tab before; without one it opens one', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    const open = vi.fn(() => store.open(page(1), { keep: true }));
+    const open = vi.fn(() => store.open(page(1)));
     store.toggleBrowser(open);
     expect(open).toHaveBeenCalledTimes(1);
     expect(store.active.id).toBe('browser:1');
@@ -335,9 +335,9 @@ describe('every project has its own tabs', () => {
   it('goes to tabs of the strip by number, by recency and by place', () => {
     const { store } = make();
     store.showChat('m2', 'p2');
-    store.open(file('other.rs', 'p2'), { keep: true });
+    store.open(file('other.rs', 'p2'));
     store.showChat('m1', 'p1');
-    for (const name of ['a', 'b', 'c']) store.open(file(name), { keep: true });
+    for (const name of ['a', 'b', 'c']) store.open(file(name));
     const [, a, b, c] = ids(store);
     store.goTo(2);
     expect(store.active.id).toBe(a);
@@ -359,7 +359,7 @@ describe('closing asks the guard', () => {
   it('keeps what it holds back, closes the rest and tells it', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    for (const name of ['a', 'b', 'c']) store.open(file(name), { keep: true });
+    for (const name of ['a', 'b', 'c']) store.open(file(name));
     const [, a, b, c] = ids(store) as [string, string, string, string];
     const closed: string[][] = [];
     store.closeHooks = {
@@ -387,11 +387,11 @@ describe('closing asks the guard', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     const names = Array.from({ length: MAX_TABS - 1 }, (_, i) => `f${i}`);
-    for (const name of names) store.open(file(name), { keep: true });
+    for (const name of names) store.open(file(name));
     expect(store.tabs).toHaveLength(MAX_TABS);
     const dirty = new Set([file('f0').id, file('f1').id]);
     store.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => dirty.has(id) };
-    store.open(file('one more'), { keep: true });
+    store.open(file('one more'));
     expect(store.tabs).toHaveLength(MAX_TABS);
     expect(ids(store)).toEqual(expect.arrayContaining([...dirty, file('one more').id]));
     expect(ids(store)).not.toContain(file('f2').id);
@@ -401,7 +401,7 @@ describe('closing asks the guard', () => {
   function full() {
     const made = make();
     made.store.showChat('m1', 'p1');
-    for (let i = 1; i < MAX_TABS; i++) made.store.open(file(`f${i}`), { keep: true });
+    for (let i = 1; i < MAX_TABS; i++) made.store.open(file(`f${i}`));
     expect(made.store.tabs).toHaveLength(MAX_TABS);
     return made;
   }
@@ -409,19 +409,15 @@ describe('closing asks the guard', () => {
   it('a tab opened in the background stays in a full strip', () => {
     const { store } = full();
     const at = store.active.id;
-    for (const [name, keep] of [
-      ['x', true],
-      ['y', true],
-      ['z', false],
-    ] as const) {
-      store.open(file(name), { keep, background: true });
+    for (const name of ['x', 'y', 'z']) {
+      store.open(file(name), { background: true });
       expect(store.tabs).toHaveLength(MAX_TABS);
     }
     expect(ids(store)).toEqual(expect.arrayContaining(['x', 'y', 'z'].map((n) => file(n).id)));
     expect(store.active.id).toBe(at);
     // Also where nothing else may give way.
     store.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => id !== file('w').id };
-    store.open(file('w'), { keep: true, background: true });
+    store.open(file('w'), { background: true });
     expect(ids(store)).toContain(file('w').id);
   });
 
@@ -429,7 +425,7 @@ describe('closing asks the guard', () => {
     const { store } = full();
     const gone: string[] = [];
     store.closeHooks = { hold: () => [], closed: (tabs) => void gone.push(...tabs.map((t) => t.id)) };
-    for (let i = 0; i < 16; i++) store.open(file(`more${i}`), { keep: true });
+    for (let i = 0; i < 16; i++) store.open(file(`more${i}`));
     expect(store.tabs).toHaveLength(MAX_TABS);
     const waiting = store.closed.map((t) => t.id);
     expect(waiting).toHaveLength(16);
@@ -448,7 +444,7 @@ describe('closing asks the guard', () => {
   it('a guard that holds back what has to give way leaves the strip as it is', () => {
     const { store } = full();
     store.closeHooks = { hold: (tabs) => tabs.map((t) => t.id), closed: () => {} };
-    store.open(file('one more'), { keep: true });
+    store.open(file('one more'));
     expect(store.tabs).toHaveLength(MAX_TABS + 1);
     expect(store.active.id).toBe(file('one more').id);
   });
@@ -456,10 +452,10 @@ describe('closing asks the guard', () => {
   it('a project that is removed closes its tabs, the held ones stay until they were asked about', () => {
     const { store } = make();
     store.showChat('m2', 'p2');
-    store.open(file('b.rs', 'p2'), { keep: true });
-    store.open(file('c.rs', 'p2'), { keep: true });
+    store.open(file('b.rs', 'p2'));
+    store.open(file('c.rs', 'p2'));
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     const held = file('c.rs', 'p2').id;
     store.closeHooks = {
       hold: (tabs) => tabs.map((t) => t.id).filter((id) => id === held),
@@ -478,9 +474,9 @@ describe('closing asks the guard', () => {
   it('a tab of a removed project never comes back, also when the user was asked about it', () => {
     const { store, change } = make();
     store.showChat('m2', 'p2');
-    store.open(file('early.rs', 'p2'), { keep: true });
+    store.open(file('early.rs', 'p2'));
     store.close(file('early.rs', 'p2').id);
-    store.open(file('c.rs', 'p2'), { keep: true });
+    store.open(file('c.rs', 'p2'));
     store.showChat('m1', 'p1');
     const held = file('c.rs', 'p2').id;
     const asked: string[][] = [];
@@ -507,7 +503,7 @@ describe('closing asks the guard', () => {
 
   it('asks about a project again when it came back and went again', () => {
     const { store, change } = make();
-    store.open(file('c.rs', 'p2'), { keep: true });
+    store.open(file('c.rs', 'p2'));
     const hold = vi.fn((tabs: readonly { id: string }[]) => tabs.map((t) => t.id));
     store.closeHooks = { hold, closed: () => {} };
     change({ projects: [project('p1')] });
@@ -539,8 +535,8 @@ describe('closing asks the guard', () => {
 
   it('a renamed file keeps its tab, its project and its place', () => {
     const { store } = make();
-    store.open(file('a.rs'), { keep: true });
-    store.open(file('b.rs'), { keep: true });
+    store.open(file('a.rs'));
+    store.open(file('b.rs'));
     store.retarget(file('a.rs').id, file('docs/z.rs'));
     expect(ids(store)).toEqual([NEW_TAB, file('docs/z.rs').id, file('b.rs').id]);
     expect(store.tabs[1]?.projectId).toBe('p1');
@@ -562,7 +558,7 @@ describe('the project in view', () => {
     const { store } = make(memory(), { picked: 'p1' });
     store.showChat('m2', 'p2');
     expect(store.projectId).toBe('p2');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     expect(store.projectId).toBe('p2');
     store.showInbox();
     expect(store.projectId).toBe('p2');
@@ -573,8 +569,8 @@ describe('the project in view', () => {
     expect(store.projectId).toBe('p2');
     // Before the app has loaded, the tabs are of no project yet.
     const early = new LayoutStore({ storage: null });
-    early.open(file('a.rs'), { keep: true });
-    early.open(page(2), { keep: true });
+    early.open(file('a.rs'));
+    early.open(page(2));
     expect(early.projectId).toBe('p1');
   });
 
@@ -582,7 +578,7 @@ describe('the project in view', () => {
     const storage = memory();
     const first = make(storage).store;
     first.showChat('m2', 'p2');
-    first.open(page(1), { keep: true });
+    first.open(page(1));
     first.flush();
     const raw = JSON.parse(storage.map.get(LAYOUT_KEY) ?? '{}') as Record<string, unknown>;
     expect(raw.projectId).toBe('p2');
@@ -641,11 +637,7 @@ describe('the right panel', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     store.openPanel('agents');
-    for (const open of [
-      () => store.openGit('p1'),
-      () => store.open(page(1), { keep: true }),
-      () => store.showInbox(),
-    ]) {
+    for (const open of [() => store.openGit('p1'), () => store.open(page(1)), () => store.showInbox()]) {
       open();
       expect(store.panelShown).toBeNull();
       store.toggleLastPanel();
@@ -667,7 +659,7 @@ describe('the right panel', () => {
     store.showNew();
     expect(store.panelShown).toBe('files');
     // A file opened from it: the panel stays, and still the project's ones only fit.
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     expect([store.active.id, store.panelShown]).toEqual([file('a.rs').id, 'files']);
     expect(store.fits('agents')).toBe(false);
     store.togglePanel('changes');
@@ -713,7 +705,7 @@ describe('the right panel', () => {
 
   it("a chat's panel asked for beside New chat changes nothing, the chats' panel neither", () => {
     const { store } = make();
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.showNew();
     store.togglePanel('changes');
     store.openPanel('context', { page: 'usage' });
@@ -733,7 +725,7 @@ describe('the right panel', () => {
   it('a command that opens one brings a tab that has panels on screen first', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.openGit('p1');
     store.openPanel('files', { find: 'resize' });
     expect(store.active.id).toBe(file('a.rs').id);
@@ -775,7 +767,7 @@ describe('the right panel', () => {
     store.showChat('m1', 'p1');
     store.openPanel('agents');
     store.showNew();
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.activate(NEW_TAB);
     expect(store.panelShown).toBe('files');
     store.startChat('fresh', 'p1');
@@ -815,7 +807,7 @@ describe('a page beside the chat', () => {
   it('shows on a browser tab in a wide window, with the chat on screen', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     store.setSplit(true);
     expect(store.beside).toBe(false);
     store.contentWidth = 1168;
@@ -828,7 +820,7 @@ describe('a page beside the chat', () => {
   it('the chat beside it opened again leaves the page; a chat of another project brings that project’s tabs', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     store.contentWidth = 1168;
     store.setSplit(true);
     store.showChat('m1', 'p1');
@@ -849,11 +841,11 @@ describe('storage', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.openGit('p1');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     store.close(file('a.rs').id);
-    store.open(file('b.rs'), { keep: true });
+    store.open(file('b.rs'));
     store.openPanel('context', { page: 'usage' });
     store.setContext({ open: ['mcp'] });
     store.setPanelWidth(500);
@@ -886,7 +878,7 @@ describe('storage', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.showChat('m2', 'p2');
     store.openGit('p2');
     store.flush();
@@ -945,10 +937,10 @@ describe('storage', () => {
   it('a project that is removed takes its own tabs along; only edits the user keeps join the tabs on screen', () => {
     const { store, change } = make();
     store.showChat('m2', 'p2');
-    store.open(file('kept.rs', 'p2'), { keep: true });
-    store.open(file('x.rs', 'p2'), { keep: true });
+    store.open(file('kept.rs', 'p2'));
+    store.open(file('x.rs', 'p2'));
     store.openGit('p2');
-    store.open(page(1), { keep: true });
+    store.open(page(1));
     const closed: string[] = [];
     const removed: string[] = [];
     store.closeHooks = {
@@ -958,7 +950,7 @@ describe('storage', () => {
     };
     store.onRemoved = (tabs) => void removed.push(...tabs.map((t) => t.id));
     store.showChat('m1', 'p1');
-    store.open(file('edited.rs'), { keep: true });
+    store.open(file('edited.rs'));
     change({ projects: [project('p1')], sessions: [chat('m1', 'p1')] });
     expect(ids(store)).toEqual([CHAT_TAB, file('edited.rs').id, file('kept.rs', 'p2').id]);
     // The rest left the window, and the guard and the pages heard it.
@@ -970,7 +962,7 @@ describe('storage', () => {
     // On screen: New chat of a project that is still there takes its place.
     const other = make();
     other.store.showChat('m2', 'p2');
-    other.store.open(page(1), { keep: true });
+    other.store.open(page(1));
     other.change({ projects: [project('p1')], sessions: [chat('m1', 'p1')] });
     expect(other.store.setProject).toBe('p1');
     expect(ids(other.store)).toEqual([NEW_TAB]);
@@ -981,7 +973,7 @@ describe('storage', () => {
     const storage = memory();
     const store = new LayoutStore({ storage });
     store.setSideBar(false);
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     vi.advanceTimersByTime(10 * SAVE_MS);
     expect(storage.map.size).toBe(0);
     store.restore(APP);
@@ -1004,10 +996,10 @@ describe('storage', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m2', 'p2');
-    store.open(file('b.rs', 'p2'), { keep: true });
+    store.open(file('b.rs', 'p2'));
     store.openDoc('m2', 'plan', 'Plan');
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
+    store.open(file('a.rs'));
     store.flush();
     const back = (lists: Lists) => {
       const next = new LayoutStore({ storage });
@@ -1033,11 +1025,11 @@ describe('storage', () => {
     const { store } = make(storage);
     store.showChat('m1', 'p1');
     store.closeHooks = { hold: () => [], closed: () => {}, dirty: () => true };
-    for (let i = 0; i < 70; i++) store.open(file(`f${i}`), { keep: true });
+    for (let i = 0; i < 70; i++) store.open(file(`f${i}`));
     const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'x.html' };
     const local: TabInput = { id: targetId('browser', target), kind: 'browser', title: 'x', target };
-    store.open(local, { keep: true });
-    store.open(file('edited'), { keep: true });
+    store.open(local);
+    store.open(file('edited'));
     store.openGit('p1');
     expect(store.tabs).toHaveLength(74);
     store.flush();
@@ -1055,10 +1047,10 @@ describe('storage', () => {
     const storage = memory();
     const first = make(storage).store;
     first.showChat('m1', 'p1');
-    first.open(file('a.rs'), { keep: true });
+    first.open(file('a.rs'));
     first.flush();
     const again = new LayoutStore({ storage });
-    again.open(file('early.rs'), { keep: true });
+    again.open(file('early.rs'));
     expect(again.restored).toBe(false);
     again.restore(APP);
     expect(again.restored).toBe(true);
@@ -1188,10 +1180,10 @@ describe('a start that could not read', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m2', 'p2');
-    store.open(file('b.rs', 'p2'), { keep: true });
+    store.open(file('b.rs', 'p2'));
     store.showChat('m1', 'p1');
-    store.open(file('a.rs'), { keep: true });
-    store.open(file('c.rs'), { keep: true });
+    store.open(file('a.rs'));
+    store.open(file('c.rs'));
     store.openPanel('files');
     store.flush();
     return storage;

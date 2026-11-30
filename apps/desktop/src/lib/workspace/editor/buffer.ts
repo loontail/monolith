@@ -398,9 +398,6 @@ export class Buffer implements BufferHandle {
     const find = this.state.field(findField);
     if (find !== this.doc.find) this.doc.find = find;
     if (edited) {
-      // Editing a preview tab keeps it (as a double click does).
-      const tab = layout.tabs.find((t) => t.id === this.doc.key);
-      if (tab?.preview) layout.keep(tab.id);
       if (this.doc.saveError) this.doc.saveError = null;
       // A failed Save with is not tried again by what saves next; the read-only one still asks.
       if (this.doc.triedEncoding && !this.doc.askOverwrite) this.doc.triedEncoding = null;
@@ -603,7 +600,7 @@ export class Buffer implements BufferHandle {
     if (known) {
       this.#refreshDirty();
       layout.forceClose([oldKey]);
-      layout.open(known, { keep: true });
+      layout.open(known);
       if (focused) editorFocus.request(id);
       void this.store.get(id)?.buffer?.diskChanged();
       return;

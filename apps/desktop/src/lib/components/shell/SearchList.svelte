@@ -229,7 +229,7 @@
   function openFoundFile({ projectId, row, line }: FoundFile): void {
     ui.closeSearch();
     const target: TabTarget = { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path };
-    const tab = openFile(target, null, { keep: true, line });
+    const tab = openFile(target, null, { line });
     if (tab !== null) onopened(tab);
   }
 

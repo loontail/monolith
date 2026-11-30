@@ -119,7 +119,7 @@ describe('a file’s Blame whose code could not be loaded', () => {
     app.projects = [testProject('p1', 'atlas')];
     const target = { scope: { kind: 'project' as const, id: 'p1' }, base: ROOT.path, path: 'src/a.rs' };
     const id = targetId('file', target);
-    layout.open({ id, kind: 'file', title: 'a.rs', target, mode: 'blame' }, { keep: true });
+    layout.open({ id, kind: 'file', title: 'a.rs', target, mode: 'blame' });
     const tab = layout.tabs.find((t) => t.id === id) as TabRef;
     await loadDoc(files.open(tab) as FileDoc, files);
     late.broken.add('blame');

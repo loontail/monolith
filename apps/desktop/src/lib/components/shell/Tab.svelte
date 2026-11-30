@@ -61,7 +61,7 @@
 
 <!-- Its name, the hint after it giving way first. -->
 {#snippet named()}
-  <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{title}</span>
+  <span class="min-w-0 truncate">{title}</span>
   {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
 {/snippet}
 

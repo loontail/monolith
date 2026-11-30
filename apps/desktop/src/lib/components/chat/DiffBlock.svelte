@@ -86,7 +86,7 @@
     if (!paths || !found || found.isDir) return;
     const shows = await hasDiff(found.root, found.target.path);
     if (shows) againstHead(found.target);
-    paths.open(found, shows ? null : line, { mode: shows ? 'diff' : 'edit', keep: true });
+    paths.open(found, shows ? null : line, { mode: shows ? 'diff' : 'edit' });
   }
 </script>
 

@@ -70,7 +70,7 @@
       text={t('preview.markdown.tooLarge')}
       action={{
         label: t('viewer.do.asText'),
-        onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+        onclick: () => openFile(target, null, { mode: 'edit' }),
       }}
     />
   {:else if blocks}

@@ -35,11 +35,11 @@
     if (!paths || !at || at.isDir) return;
     if (await hasDiff(at.root, at.target.path)) {
       againstHead(at.target);
-      paths.open(at, null, { mode: 'diff', keep: true });
+      paths.open(at, null, { mode: 'diff' });
       return;
     }
     const line = firstLine(file);
-    paths.open(at, line, { mode: 'edit', keep: true, find: line === null ? firstAdded(file) : null });
+    paths.open(at, line, { mode: 'edit', find: line === null ? firstAdded(file) : null });
   }
 
   async function one(file: TurnFile): Promise<void> {

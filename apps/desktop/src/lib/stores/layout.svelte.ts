@@ -46,7 +46,6 @@ import {
   forgetClosed,
   gitId,
   hasPanels,
-  keepTab,
   makeRoom,
   moveTab,
   neighbour,
@@ -502,14 +501,7 @@ export class LayoutStore {
     const away = this.#elsewhere(ref.projectId);
     if (away !== null && !options.background) this.showProject(away);
     const into = away !== null && options.background ? away : this.#strip.projectId;
-    const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
-    this.#updateSets((sets) =>
-      changeSet(sets, into, (s) => {
-        // The preview that would give way has unsaved edits: it is kept, and the new one comes beside it.
-        const preview = s.open.find((t) => t.preview && t.id !== ref.id);
-        return openTab(preview && dirty(preview.id) ? keepTab(s, preview.id) : s, ref, options);
-      }),
-    );
+    this.#updateSets((sets) => changeSet(sets, into, (s) => openTab(s, ref, options)));
     this.#makeRoom(ref.id, {}, into !== this.#strip.projectId);
   }
 
@@ -574,9 +566,6 @@ export class LayoutStore {
     this.#update(reopenClosed);
     this.#makeRoom(tab.id, { last: true });
   }
-  keep(id: string): void {
-    this.#update((s) => keepTab(s, id));
-  }
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
   }
@@ -610,7 +599,7 @@ export class LayoutStore {
 
   /** The project's Git tab: opened, or shown. */
   openGit(projectId: ProjectId): void {
-    this.open({ id: gitId(projectId), kind: 'git', title: '', projectId }, { keep: true });
+    this.open({ id: gitId(projectId), kind: 'git', title: '', projectId });
   }
 
   /** Ctrl+Shift+G: the project's Git tab, and from a Git tab back. */
@@ -635,14 +624,14 @@ export class LayoutStore {
     const numbers = setsOf(this.#sets).flatMap((s) => [...s.open, ...s.closed].map((t) => t.untitled ?? 0));
     const n = Math.max(0, ...numbers) + 1;
     const tab: TabRef = { id: untitledId(n), kind: 'file', title: name, projectId, untitled: n };
-    this.open(tab, { keep: true, background: o.background });
+    this.open(tab, { background: o.background });
     return allTabs(this.#sets).find((t) => t.id === tab.id) ?? tab;
   }
 
   /** A read-only document of a chat, such as its plan. */
   openDoc(chatId: SessionId, name: string, title: string): void {
     const projectId = this.projectOfChat(chatId);
-    this.open({ id: docId(chatId, name), kind: 'doc', title, chatId, projectId }, { keep: true });
+    this.open({ id: docId(chatId, name), kind: 'doc', title, chatId, projectId });
   }
 
   /**

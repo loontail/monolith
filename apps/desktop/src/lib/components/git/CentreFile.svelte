@@ -151,19 +151,18 @@
     repo.open(source, mode === 'history' ? 'diff' : 'history');
   }
 
-  /** The file in a tab of its own, kept, in what was picked (Edit there is without Blame's lines). */
+  /** The file in a tab of its own, in what was picked (Edit there is without Blame's lines). */
   function tab(next: FileMode): void {
     if (target)
       openFile(target, null, {
         mode: next,
-        keep: true,
         focus: next === 'preview' ? 'none' : 'editor',
         exact: true,
       });
   }
 
   function edit(line: number): void {
-    if (target) openFile(target, null, { mode: 'edit', line, keep: true, focus: 'editor' });
+    if (target) openFile(target, null, { mode: 'edit', line, focus: 'editor' });
   }
 
   /** After a conflict was resolved: the next one, else the graph. */

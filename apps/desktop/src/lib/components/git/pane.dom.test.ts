@@ -219,14 +219,14 @@ describe('the lists of a pane (2.1)', () => {
     app.projects = [];
   });
 
-  it('gives a kept tab back what it showed when its row is clicked again, and closes no tab', async () => {
+  it('gives a tab it did not open back what it showed when its row is clicked again, and closes no tab', async () => {
     app.projects = [projectItem(`pane-${project + 1}`)];
     await pane('panel');
     await click(row('src/a.rs').querySelector<HTMLElement>('[data-row-extra]') as HTMLElement);
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     const kept = layout.active.id;
     await click(rowButton('src/a.rs'));
-    expect(layout.active).toMatchObject({ id: kept, mode: 'diff', preview: false });
+    expect(layout.active).toMatchObject({ id: kept, mode: 'diff' });
     await click(rowButton('src/a.rs'));
     expect(layout.tabs.map((t) => t.id)).toContain(kept);
     expect(layout.active).toMatchObject({ id: kept, mode: 'edit' });
@@ -258,7 +258,7 @@ describe('the lists of a pane (2.1)', () => {
     const edit = (path: string) => row(path).querySelector<HTMLElement>('[data-row-extra]');
     expect(edit('src/gone.rs')).toBeNull();
     await click(edit('src/a.rs') as HTMLElement);
-    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     expect(layout.active.target?.path).toBe('src/a.rs');
     layout.forceClose(layout.tabs.map((t) => t.id));
     app.projects = [];
@@ -493,9 +493,9 @@ describe('the files of a commit', () => {
         'a double click opens no tab of it',
       ).toBe(false);
       await click(edit('src/a.rs') as HTMLElement);
-      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', preview: false });
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
       expect(layout.active.target?.path).toBe('src/a.rs');
-      // A double click on a file the work tree has: its tab, kept, in the Diff of this commit from its
+      // A double click on a file the work tree has: its tab, in the Diff of this commit from its
       // first change, where Edit opens too.
       const added = (n: number, text: string) => ({
         kind: 'add' as const,
@@ -519,7 +519,7 @@ describe('the files of a commit', () => {
       layout.forceClose(layout.tabs.map((t) => t.id));
       rowButton('src/a.rs').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
       await vi.waitFor(() => expect(layout.active.reveal?.line).toBe(4));
-      expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff', preview: false });
+      expect(layout.active).toMatchObject({ kind: 'file', mode: 'diff' });
       expect(git.diffSource(layout.active.id)).toMatchObject({
         kind: 'past',
         past: { kind: 'commit', id: 'c1', path: 'src/a.rs' },

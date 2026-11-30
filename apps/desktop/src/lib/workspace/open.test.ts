@@ -45,8 +45,8 @@ afterEach(() => {
 describe('a file', () => {
   it('opens once: the same one, in any case, is activated and shows what was asked for', () => {
     expect(openFile(target('src/main.rs'), null)).toBe(idOf('src/main.rs'));
-    expect(layout.active).toMatchObject({ mode: 'edit', preview: true, title: 'main.rs', projectId: 'p1' });
-    openFile(target('README.md'), null, { keep: true });
+    expect(layout.active).toMatchObject({ mode: 'edit', title: 'main.rs', projectId: 'p1' });
+    openFile(target('README.md'), null);
     openFile(target('SRC/Main.rs', 'c:\\SRC\\p1'), null, { mode: 'diff' });
     expect(layout.active).toMatchObject({ id: idOf('src/main.rs'), mode: 'diff' });
     expect(layout.tabs.filter((t) => t.kind === 'file')).toHaveLength(2);
@@ -59,7 +59,7 @@ describe('a file', () => {
   });
 
   it('stays in Blame, the editor with who wrote each line, for a jump into its text or the editor', () => {
-    openFile(target('src/main.rs'), null, { mode: 'blame', keep: true });
+    openFile(target('src/main.rs'), null, { mode: 'blame' });
     openFile(target('src/main.rs'), null, { line: 7 });
     expect(layout.active).toMatchObject({ mode: 'blame', reveal: { line: 7 } });
     openFile(target('src/main.rs'), null, { mode: 'edit', line: 9 });
@@ -90,25 +90,24 @@ describe('a file', () => {
     expect(layout.active).toMatchObject({ mode: 'preview' });
   });
 
-  it('takes the focus when it is kept, and leaves it to a list that previews', () => {
-    openFile(target('a.rs'), null);
+  it('takes the focus, unless the list it was opened from keeps it', () => {
+    openFile(target('a.rs'), null, { focus: 'none' });
     expect(editorFocus.take(idOf('a.rs'))).toBe(false);
-    openFile(target('a.rs'), null, { keep: true });
+    openFile(target('a.rs'), null);
     expect(editorFocus.take(idOf('b.rs'))).toBe(false);
     expect(editorFocus.take(idOf('a.rs'))).toBe(true);
     // Once.
     expect(editorFocus.take(idOf('a.rs'))).toBe(false);
-    openFile(target('b.rs'), null, { keep: true, focus: 'none' });
-    openFile(target('c.rs'), null, { keep: true, background: true });
+    openFile(target('b.rs'), null, { focus: 'none' });
+    openFile(target('c.rs'), null, { background: true });
     expect([editorFocus.take(idOf('b.rs')), editorFocus.take(idOf('c.rs'))]).toEqual([false, false]);
     expect(layout.active.id).toBe(idOf('b.rs'));
   });
 
-  it('is among the project’s recent ones once it is kept, whatever it shows', () => {
-    openFile(target('a.rs'), null);
+  it('is among the project’s recent ones once it is opened, whatever it shows', () => {
     expect(recentFiles('p1')).toEqual([]);
-    openFile(target('docs/chart.png'), null, { keep: true });
-    openFile(target('a.rs'), null, { keep: true });
+    openFile(target('docs/chart.png'), null);
+    openFile(target('a.rs'), null);
     expect(recentFiles('p1').map((f) => f.path)).toEqual(['a.rs', 'docs/chart.png']);
   });
 
@@ -129,7 +128,7 @@ describe('a file', () => {
       thumbBase: '',
     } as RootInfo;
     // The tab came back with the layout, before its root was there.
-    const id = openFile(target('', licences.path), null, { keep: true });
+    const id = openFile(target('', licences.path), null);
     const stale = files.open(layout.active);
     if (!stale) throw new Error('no doc');
     stale.status = 'gone';
@@ -156,7 +155,7 @@ describe('a page', () => {
     const opened = page();
     for (const known of [true, false, null]) {
       available(known);
-      openFile(target(`docs/report-${String(known)}.html`), null, { keep: true });
+      openFile(target(`docs/report-${String(known)}.html`), null);
       expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit' });
     }
     openFile(target('docs/report.html'), null, { line: 4 });
@@ -182,8 +181,8 @@ describe('a page', () => {
     const before = layout.tabs.length;
     openResolved(resolved('docs', true), null);
     expect(layout.tabs).toHaveLength(before);
-    openResolved(resolved('src/main.rs'), null, { mode: 'diff', keep: true });
-    expect(layout.active).toMatchObject({ mode: 'diff', preview: false });
+    openResolved(resolved('src/main.rs'), null, { mode: 'diff' });
+    expect(layout.active).toMatchObject({ mode: 'diff' });
   });
 });
 
@@ -246,11 +245,14 @@ describe('a tab that leaves', () => {
   });
   afterEach(() => void (BUFFER_SERVICES as unknown as (typeof service)[]).pop());
 
-  it('as a replaced preview lets go of its text, its watch and its language server', async () => {
+  it('as a closed one lets go of its text, its watch and its language server', async () => {
     const { watched } = disk();
     const a = await load('a.rs');
     expect([files.get(a.id), watched.size]).toEqual([a.doc, 1]);
+    // Another file is a tab of its own: this one stays until it is closed.
     openFile(target('docs/chart.png'), null);
+    expect([files.get(a.id), detached]).toEqual([a.doc, []]);
+    layout.close(a.id);
     expect(layout.tabs.some((t) => t.id === a.id)).toBe(false);
     expect([files.get(a.id), a.doc.buffer]).toEqual([undefined, null]);
     expect(detached).toEqual([a.id]);
@@ -260,21 +262,18 @@ describe('a tab that leaves', () => {
   it('as the 61st lets go of it too', async () => {
     disk();
     const a = await load('a.rs');
-    layout.keep(a.id);
-    for (let n = 0; n < MAX_TABS; n++) openFile(target(`${n}.rs`), null, { keep: true });
+    for (let n = 0; n < MAX_TABS; n++) openFile(target(`${n}.rs`), null);
     expect(layout.tabs.some((t) => t.id === a.id)).toBe(false);
     expect(files.get(a.id)).toBeUndefined();
     expect(detached).toEqual([a.id]);
   });
 
-  it('never does with unsaved edits: the preview is kept, the new one comes beside it', async () => {
+  it('never does with unsaved edits, also in a full strip', async () => {
     disk();
     const a = await load('a.rs');
-    // An edit keeps a preview by itself; one that did not (a lost event) is not lost either.
     a.doc.isDirty = true;
-    expect(layout.active.preview).toBe(true);
-    openFile(target('b.rs'), null);
-    expect(layout.tabs.find((t) => t.id === a.id)?.preview).toBe(false);
+    for (let n = 0; n < MAX_TABS; n++) openFile(target(`${n}.rs`), null);
+    expect(layout.tabs.some((t) => t.id === a.id)).toBe(true);
     expect(files.get(a.id)).toBe(a.doc);
     expect(detached).toEqual([]);
     a.doc.isDirty = false;
@@ -297,9 +296,8 @@ describe('back and forward', () => {
     disk();
     layout.showChat('c1', 'p1');
     const a = await load('a.rs');
-    layout.keep(a.id);
     (a.doc.buffer as unknown as { reveal(at: { line: number }): void }).reveal({ line: 10 });
-    openFile(target('b.rs'), null, { line: 200, keep: true });
+    openFile(target('b.rs'), null, { line: 200 });
     expect(layout.active.id).toBe(idOf('b.rs'));
     jumps.back();
     expect(layout.active).toMatchObject({ id: a.id, mode: 'edit', reveal: { line: 10 } });

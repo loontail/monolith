@@ -83,13 +83,10 @@ function disk(text = TEXT): void {
   useWorkspace({ ...workspaceBindings, ...api } as WorkspaceApi);
 }
 
-/** A kept file tab, and its file (read when `load`). */
+/** A file tab, and its file (read when `load`). */
 async function tabOf(path: string, load = true): Promise<{ tab: TabRef; doc: FileDoc }> {
   const id = targetId('file', target(path));
-  layout.open(
-    { id, kind: 'file', title: path.split('/').pop() ?? path, target: target(path) },
-    { keep: true },
-  );
+  layout.open({ id, kind: 'file', title: path.split('/').pop() ?? path, target: target(path) });
   const tab = layout.tabs.find((t) => t.id === id) as TabRef;
   const doc = files.open(tab) as FileDoc;
   if (load) await loadDoc(doc, files);

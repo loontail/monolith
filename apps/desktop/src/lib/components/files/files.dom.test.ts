@@ -319,18 +319,20 @@ describe('the tree’s Delete', () => {
     folderOf(['a.rs', 'b.rs']);
     await settle();
     const target = (path: string) => ({ scope: SCOPE, base: ROOT.path, path });
-    layout.open(
-      { id: targetId('file', target('a.rs')), kind: 'file', title: 'a.rs', target: target('a.rs') },
-      { keep: true },
-    );
-    layout.open({ id: 'git:p1', kind: 'git', title: '', projectId: 'p1' }, { keep: true });
-    const preview = targetId('file', target('b.rs'));
-    layout.open({ id: preview, kind: 'file', title: 'b.rs', target: target('b.rs') });
-    expect(layout.active.id).toBe(preview);
+    layout.open({
+      id: targetId('file', target('a.rs')),
+      kind: 'file',
+      title: 'a.rs',
+      target: target('a.rs'),
+    });
+    layout.open({ id: 'git:p1', kind: 'git', title: '', projectId: 'p1' });
+    const b = targetId('file', target('b.rs'));
+    layout.open({ id: b, kind: 'file', title: 'b.rs', target: target('b.rs') });
+    expect(layout.active.id).toBe(b);
     await click('[data-file-row="b.rs"]');
     await press('Delete');
     await confirm();
-    expect(layout.tabs.some((t) => t.id === preview)).toBe(false);
+    expect(layout.tabs.some((t) => t.id === b)).toBe(false);
     expect(layout.active.id).toBe(targetId('file', target('a.rs')));
   });
 
@@ -602,10 +604,12 @@ describe('the tree’s drag', () => {
     const { renamed, tree } = treeOf({ '': ['docs/', 'a.rs'], docs: ['n.md'] }, ['docs']);
     await settle();
     const target = (path: string) => ({ scope: SCOPE, base: ROOT.path, path });
-    layout.open(
-      { id: targetId('file', target('docs/n.md')), kind: 'file', title: 'n.md', target: target('docs/n.md') },
-      { keep: true },
-    );
+    layout.open({
+      id: targetId('file', target('docs/n.md')),
+      kind: 'file',
+      title: 'n.md',
+      target: target('docs/n.md'),
+    });
     await drag('docs/n.md', '', false);
     expect(all('[data-drop-top]')).toHaveLength(1);
     pointer(document, 'pointerup', 30);

@@ -142,7 +142,7 @@
             action={error === 'tooLarge'
               ? {
                   label: t('viewer.do.asText'),
-                  onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+                  onclick: () => openFile(target, null, { mode: 'edit' }),
                 }
               : null}
           />

@@ -249,7 +249,7 @@ async function openLiveChat() {
   }
   await rows.first().click();
   await sleep(500);
-  // The chat's own tab (a preview tab may be in front).
+  // The chat's own tab (a file's tab may be in front).
   await page.locator('[data-tab-kind="chat"]').first().click();
   await sleep(1000);
 }

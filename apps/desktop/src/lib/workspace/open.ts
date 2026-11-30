@@ -27,11 +27,12 @@ export interface OpenOptions {
   columns?: readonly [from: number, to: number] | null;
   /** The first line that holds this text, when no line is known. */
   find?: string | null;
-  /** A kept tab; otherwise a preview, replaced by the next one. */
-  keep?: boolean;
   /** Open without switching to it. */
   background?: boolean;
-  /** Whether the text takes the focus; it does in a kept tab. */
+  /**
+   * Whether the text takes the focus; it does unless asked to stay where the user opened it from (a
+   * click in the tree or a list of results, which keeps the keys).
+   */
   focus?: 'editor' | 'none';
   /** Back and forward go to it themselves. */
   jump?: false;
@@ -76,11 +77,8 @@ export function openFile(
   // Open already among its project's tabs, on screen or not.
   const known = layout.allTabs.find((tab) => tab.id === id);
   const kind = defaultMode(title, stat, reveal !== null);
-  if (o.keep) {
-    const project = projectOf(target);
-    if (project !== null && target.path !== '')
-      rememberFile(project, { base: target.base, path: target.path });
-  }
+  const project = projectOf(target);
+  if (project !== null && target.path !== '') rememberFile(project, { base: target.base, path: target.path });
   // Only what was asked for changes what an open file shows.
   const asked = o.mode ?? (known && reveal === null ? undefined : kind);
   const mode = asked === 'edit' && known?.mode === 'blame' && !o.exact ? 'blame' : asked;
@@ -88,10 +86,9 @@ export function openFile(
     jumps.record({ target, line: reveal.line });
   layout.open(
     { id, kind: 'file', title, target, ...(mode ? { mode } : {}), reveal },
-    { keep: o.keep, background: o.background },
+    { background: o.background },
   );
-  const focus = o.focus ?? (o.keep ? 'editor' : 'none');
-  if (focus === 'editor' && !o.background) editorFocus.request(id);
+  if ((o.focus ?? 'editor') === 'editor' && !o.background) editorFocus.request(id);
   return id;
 }
 
@@ -115,7 +112,7 @@ export async function openPicked(root: RootInfo, projectId: ProjectId | null): P
     layout.forceClose([id]);
     await tick();
   }
-  openFile(target, null, { keep: true });
+  openFile(target, null);
 }
 
 /** The file on screen at its caret; null: no text is on screen. */

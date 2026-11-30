@@ -62,7 +62,7 @@ describe('the buttons', () => {
     await cleanup();
     layout.contentWidth = 1200;
     layout.setSplit(true);
-    layout.open({ id: 'browser:x', kind: 'browser', title: '', projectId: null }, { keep: true });
+    layout.open({ id: 'browser:x', kind: 'browser', title: '', projectId: null });
     show(Frame, {});
     expect([layout.beside, inTab()]).toEqual([true, []]);
   });
@@ -108,15 +108,12 @@ describe('the panel', () => {
   it("has the project's panels only while New chat is the head, beside its file tabs too", async () => {
     layout.dropChat('c1');
     app.sessions = [];
-    layout.open(
-      {
-        id: 'file:x',
-        kind: 'file',
-        title: 'x',
-        target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\src\\p1', path: 'x' },
-      },
-      { keep: true },
-    );
+    layout.open({
+      id: 'file:x',
+      kind: 'file',
+      title: 'x',
+      target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\src\\p1', path: 'x' },
+    });
     layout.openPanel('files');
     show(Frame, {});
     await settle();

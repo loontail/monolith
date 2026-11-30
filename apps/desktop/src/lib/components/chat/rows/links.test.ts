@@ -1,5 +1,5 @@
 // Paths in a chat become links only once the core found them in the chat's roots;
-// a tool path opens a preview tab at its line; images and data open their viewers.
+// a tool path opens its file in its tab at its line; images and data open their viewers.
 
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -132,15 +132,13 @@ describe('opening a path', () => {
       kind: 'file',
       mode: 'edit',
       reveal: { line: 3 },
-      preview: true,
       title: 'main.rs',
     });
-    openResolved(known['docs/chart.png'] as Resolved, null, { keep: true });
+    openResolved(known['docs/chart.png'] as Resolved, null);
     expect(layout.active).toMatchObject({
       kind: 'file',
       mode: 'preview',
       title: 'chart.png',
-      preview: false,
     });
     openResolved(known['README.md'] as Resolved, null);
     expect(layout.active).toMatchObject({ kind: 'file', mode: 'preview', title: 'README.md' });

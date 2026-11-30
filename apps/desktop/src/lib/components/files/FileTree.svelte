@@ -1,7 +1,7 @@
 <script lang="ts">
   // The tree of the Files panel: a folder of the project as a lazy, windowed
-  // tree with Git's marks. Folders fold, a click opens a file as a preview tab and leaves the focus
-  // here, a double click or Enter keeps it and goes to its text. The file of the active tab shows
+  // tree with Git's marks. Folders fold, a click opens a file in its tab and leaves the focus here, a
+  // double click or Enter goes to its text. The file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;
   // protected files are never listed (the core leaves them out). The rows are what the disk lists:
   // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
@@ -306,11 +306,11 @@
     return entry ? { kind: entry.kind, size: entry.size } : null;
   }
 
-  function open(path: string, how: 'preview' | 'keep' | 'background'): void {
+  /** `stay`: the keys stay in the tree; `go`: they go to the file's text. */
+  function open(path: string, how: 'stay' | 'go' | 'background'): void {
     openFile(targetOf(path), statOf(path), {
-      keep: how !== 'preview',
       background: how === 'background',
-      focus: how === 'keep' ? 'editor' : 'none',
+      focus: how === 'go' ? 'editor' : 'none',
     });
   }
 
@@ -352,7 +352,7 @@
     select(row.path, event);
     if (event.ctrlKey || event.shiftKey || event.metaKey) return;
     if (row.entry.isDir) tree.toggle(row.path);
-    else open(row.path, 'preview');
+    else open(row.path, 'stay');
   }
 
   // ---- Keys ----
@@ -389,10 +389,10 @@
       }
     } else if (event.key === 'Enter' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
-      else open(row.path, 'keep');
+      else open(row.path, 'go');
     } else if (event.key === ' ' && row) {
       if (row.entry.isDir) tree.toggle(row.path);
-      else open(row.path, 'preview');
+      else open(row.path, 'stay');
     } else if (event.key === 'F2' && row) {
       if (!isViewOnly(row.path)) void startRename(row.path);
     } else if (event.key === 'Delete') askDelete();
@@ -545,7 +545,7 @@
       editing = null;
       await tree.list(edit.parent, true);
       select(path, null);
-      if (edit.mode === 'newFile') open(path, 'keep');
+      if (edit.mode === 'newFile') open(path, 'go');
       else void focusRow(path);
     } finally {
       committing = false;
@@ -1085,9 +1085,9 @@
   }
 
   let actions = $derived<TreeMenuActions>({
-    open: (path) => open(path, 'keep'),
+    open: (path) => open(path, 'go'),
     openAsText: (path) => {
-      const id = openFile(targetOf(path), statOf(path), { mode: 'edit', keep: true });
+      const id = openFile(targetOf(path), statOf(path), { mode: 'edit' });
       if (id) editorFocus.request(id);
     },
     newEntry: (mode, parent) => void startNew(mode, parent),
@@ -1181,7 +1181,7 @@
           tabindex={tree.focused === row.path ? 0 : -1}
           onclick={(e) => onrowclick(e, row)}
           ondblclick={() => {
-            if (!entry.isDir) open(row.path, 'keep');
+            if (!entry.isDir) open(row.path, 'go');
           }}
           onauxclick={(e: MouseEvent) => {
             if (e.button === 1 && !entry.isDir) open(row.path, 'background');
