@@ -219,6 +219,28 @@ pub fn faces(rt: &Runtime, o: &Opened, asks: Vec<AvatarAsk>) -> Vec<AvatarFace> 
     faces
 }
 
+/// The picture of a host's account (Add a remote's list of hosts), kept as an author's is under
+/// its own name. `seen`: an address of it the host gave besides the one the sign-in keeps (its
+/// list of repositories names its owners'); without a `client`, only what is kept is told.
+pub fn account(rt: &Runtime, client: Option<&Client>, host: &GitHost, seen: Option<&str>) -> Option<String> {
+    let login = host.username.as_deref().filter(|l| !l.is_empty())?;
+    let dir = crate::paths::avatars_dir(&rt.adapter.config().paths);
+    let key = key(&host.address, &format!("account:{}", login.to_ascii_lowercase()));
+    match kept(&dir, &key, SystemTime::now()) {
+        Some(Kept::Picture(bytes)) => return data_url(&bytes),
+        Some(Kept::Nobody) => return None,
+        None => {}
+    }
+    let client = client?;
+    let url = host.avatar.as_deref().or(seen).filter(|u| avatars::on_host(u, host.kind, &host.address))?;
+    let read = read_one(client, &Found::Picture(url.to_string()))?;
+    keep(&dir, &key, &read);
+    match read {
+        Kept::Picture(bytes) => data_url(&bytes),
+        Kept::Nobody => None,
+    }
+}
+
 /// The pictures of commits' authors from the repository's connected host; none without one.
 #[tauri::command]
 #[specta::specta]

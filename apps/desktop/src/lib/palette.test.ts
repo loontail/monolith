@@ -9,6 +9,7 @@ import {
   codeMetrics,
   contrast,
   fromOklch,
+  HOST_TONES,
   LANES,
   luminance,
   mix,
@@ -97,6 +98,8 @@ describe('the copy of the tokens', () => {
         expect(THEMES[theme][name], `--${name} (${theme})`).toBe(value);
       ANSI[theme].forEach((value, n) => expect(THEMES[theme][`ansi-${n}`]).toBe(value));
       LANES[theme].forEach((value, n) => expect(THEMES[theme][`lane-${n}`]).toBe(value));
+      for (const [host, value] of Object.entries(HOST_TONES[theme]))
+        expect(THEMES[theme][`host-${host}`], `--host-${host} (${theme})`).toBe(value);
       expect(ANSI[theme]).toHaveLength(16);
       expect(LANES[theme]).toHaveLength(6);
       for (const kind of ['head', 'local', 'worktree'] as const)
@@ -156,6 +159,16 @@ describe('the viewer pages', () => {
 });
 
 describe('contrast', () => {
+  // Dialogs, cards and the lists in them draw them, at rest, hovered and chosen; the side bar does not.
+  it('a host’s mark stands out from every ground it is drawn on, 3:1 and more', () => {
+    for (const theme of themes) {
+      const all = grounds(TOKENS[theme]);
+      const on = { card: all.card, cardHover: all.cardHover, ground: all.ground, selected: all.selected };
+      for (const [host, value] of Object.entries(HOST_TONES[theme]))
+        expectReadable(value, on as Record<string, Rgb>, 3, `${host} (${theme})`);
+    }
+  });
+
   it('text reads on every ground, 4.5:1 and more', () => {
     for (const theme of themes) {
       const t = TOKENS[theme];

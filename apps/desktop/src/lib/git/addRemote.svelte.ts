@@ -1,0 +1,201 @@
+// Add a remote: the hosts of the repository's Git profile, what each of their sign-ins reaches,
+// and the repository its remote was forked from. The hosts' lists are asked for when the dialog
+// opens (its opening is the user's click) and kept by the core for two minutes; a search on a host
+// is the user's click. Nothing here adds, makes or pushes anything: the dialog's buttons run the
+// operations.
+
+import { SvelteMap } from 'svelte/reactivity';
+import { gitApi, type ForkParent, type GitApi, type RemoteHosts, type RemoteHostView } from './api';
+import { fullName, keyOf, matches, type HostList, type Listed, type Source } from './addRemote';
+import { errorOf } from './errors';
+
+/** A refusal or a failure as a host's list says it. */
+function failed(e: { code?: string | null; kind: string; message: string }): HostList {
+  return { state: 'failed', code: e.code ?? e.kind, message: e.message };
+}
+
+export class AddRemote {
+  readonly #api: GitApi;
+  readonly #repoId: string;
+  /** The hosts of the profile; null until the core said them. */
+  hosts = $state.raw<RemoteHosts | null>(null);
+  hostsFailed = $state<string | null>(null);
+  /** Each host's list, by its id. */
+  readonly lists = new SvelteMap<string, HostList>();
+  /** What a search on a host found, by its id. */
+  readonly searches = new SvelteMap<string, { readonly text: string; readonly list: HostList }>();
+  parent = $state.raw<ForkParent | null>(null);
+  #ended = false;
+
+  constructor(repoId: string, api: GitApi = gitApi) {
+    this.#repoId = repoId;
+    this.#api = api;
+  }
+
+  /** The dialog opened: its hosts, then each host's list and the parent at once. */
+  async open(): Promise<void> {
+    try {
+      const r = await this.#api.gitRemoteHosts(this.#repoId);
+      if (this.#ended) return;
+      if (r.status === 'error') {
+        this.hostsFailed = r.error.message;
+        return;
+      }
+      this.hosts = r.data;
+    } catch (e) {
+      if (!this.#ended) this.hostsFailed = errorOf(e).message;
+      return;
+    }
+    void this.#readParent();
+    await Promise.all(this.ready.map((h) => this.load(h.hostId)));
+  }
+
+  /** It closed: what arrives later is dropped. */
+  close(): void {
+    this.#ended = true;
+  }
+
+  async #readParent(): Promise<void> {
+    try {
+      const r = await this.#api.gitRemoteParent(this.#repoId);
+      if (!this.#ended && r.status === 'ok') this.parent = r.data;
+    } catch {
+      // No suggestion: the list stays as it is.
+    }
+  }
+
+  /** Reads a host's list: on opening, or the user's Refresh (`refresh`). */
+  async load(hostId: string, refresh = false): Promise<void> {
+    this.lists.set(hostId, { state: 'loading' });
+    let list: HostList;
+    try {
+      const r = await this.#api.gitRemoteRepos(this.#repoId, hostId, refresh);
+      list = r.status === 'ok' ? { state: 'ok', data: r.data } : failed(r.error);
+    } catch (e) {
+      list = failed(errorOf(e));
+    }
+    if (!this.#ended) this.lists.set(hostId, list);
+  }
+
+  /** Searches a host for `text`, on the user's click. */
+  async search(hostId: string, text: string): Promise<void> {
+    this.searches.set(hostId, { text, list: { state: 'loading' } });
+    let list: HostList;
+    try {
+      const r = await this.#api.gitRemoteSearch(this.#repoId, hostId, text);
+      list = r.status === 'ok' ? { state: 'ok', data: r.data } : failed(r.error);
+    } catch (e) {
+      list = failed(errorOf(e));
+    }
+    if (!this.#ended) this.searches.set(hostId, { text, list });
+  }
+
+  /** The hosts whose repositories can be listed. */
+  get ready(): RemoteHostView[] {
+    return (this.hosts?.hosts ?? []).filter((h) => h.access === 'ready');
+  }
+
+  host(hostId: string): RemoteHostView | undefined {
+    return this.hosts?.hosts.find((h) => h.hostId === hostId);
+  }
+
+  /** The account's picture: as the list brought it, else as this run kept it. */
+  picture(host: RemoteHostView): string | null {
+    const list = this.lists.get(host.hostId);
+    return (list?.state === 'ok' ? list.data.picture : null) ?? host.picture;
+  }
+
+  /** Who may own a new repository on a host, the account first. */
+  owners(host: RemoteHostView): string[] {
+    const list = this.lists.get(host.hostId);
+    if (list?.state === 'ok' && list.data.owners.length > 0) return list.data.owners;
+    return host.login ? [host.login] : [];
+  }
+
+  /** What a host's list holds, with what a search there found for `text`. */
+  #of(host: RemoteHostView, text: string): Listed[] {
+    const list = this.lists.get(host.hostId);
+    const repos = list?.state === 'ok' ? [...list.data.repos] : [];
+    const found = this.searches.get(host.hostId);
+    if (found && found.text === text.trim() && found.list.state === 'ok') {
+      const known = repos.map((r) => fullName(r).toLowerCase());
+      repos.push(...found.list.data.repos.filter((r) => !known.includes(fullName(r).toLowerCase())));
+    }
+    return repos.map((repo) => ({ key: keyOf(host.hostId, repo), host, repo }));
+  }
+
+  /** Every listed repository of the ready hosts, the one that changed last first. */
+  all(text = ''): Listed[] {
+    return this.ready.flatMap((h) => this.#of(h, text)).sort((a, b) => b.repo.pushed - a.repo.pushed);
+  }
+
+  /** What `source` lists, matching `text`. */
+  shown(source: Source, text: string): Listed[] {
+    let from: Listed[] = [];
+    if (source.kind === 'host') {
+      const host = this.host(source.hostId);
+      from = host ? this.#of(host, text) : [];
+      if (source.owner !== null) {
+        const owner = source.owner.toLowerCase();
+        from = from.filter((l) => l.repo.owner.toLowerCase() === owner);
+      }
+    } else if (source.kind === 'all') {
+      from = this.all(text);
+    }
+    return from.filter((l) => matches(l.repo, text));
+  }
+
+  /** How many repositories each owner of a host has in its list, by the owner in lower case. */
+  counts(hostId: string): Readonly<Record<string, number>> {
+    const list = this.lists.get(hostId);
+    const out: Record<string, number> = {};
+    if (list?.state !== 'ok') return out;
+    for (const r of list.data.repos) {
+      const owner = r.owner.toLowerCase();
+      out[owner] = (out[owner] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  /** The repository a remote was forked from, as the list shows it, where `source` shows it. */
+  suggested(source: Source, text: string): Listed | null {
+    const parent = this.parent;
+    if (!parent || source.kind === 'address') return null;
+    const host = this.host(parent.hostId);
+    if (!host) return null;
+    if (source.kind === 'host') {
+      if (source.hostId !== parent.hostId) return null;
+      if (source.owner !== null && source.owner.toLowerCase() !== parent.repo.owner.toLowerCase())
+        return null;
+    }
+    if (!matches(parent.repo, text)) return null;
+    return { key: keyOf(host.hostId, parent.repo), host, repo: parent.repo };
+  }
+
+  /** The hosts `source` would list but cannot: their sign-in ended, or their list failed. */
+  skipped(source: Source): { host: RemoteHostView; list: HostList | null }[] {
+    const hosts = this.hosts?.hosts ?? [];
+    const of = source.kind === 'host' ? hosts.filter((h) => h.hostId === source.hostId) : hosts;
+    return of
+      .filter((h) => h.access === 'signedOut' || this.lists.get(h.hostId)?.state === 'failed')
+      .map((host) => ({ host, list: this.lists.get(host.hostId) ?? null }));
+  }
+
+  /** The ready hosts of `source`. */
+  #readyOf(source: Source): RemoteHostView[] {
+    return source.kind === 'host' ? this.ready.filter((h) => h.hostId === source.hostId) : this.ready;
+  }
+
+  /** The hosts of `source` that are still reading. */
+  reading(source: Source): RemoteHostView[] {
+    return this.#readyOf(source).filter((h) => this.lists.get(h.hostId)?.state === 'loading');
+  }
+
+  /** The hosts of `source` whose list was cut: a search there finds the rest. */
+  cut(source: Source): RemoteHostView[] {
+    return this.#readyOf(source).filter((h) => {
+      const list = this.lists.get(h.hostId);
+      return list?.state === 'ok' && list.data.truncated;
+    });
+  }
+}

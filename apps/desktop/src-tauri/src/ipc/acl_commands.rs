@@ -277,6 +277,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_locate",
     "git_prs",
     "git_publish_options",
+    "git_remote_hosts",
+    "git_remote_repos",
+    "git_remote_parent",
     "git_avatars",
     "git_watch",
     "git_unwatch",
@@ -290,6 +293,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_clone",
     "git_trust_folder",
     "git_untrust_folder",
+    "git_remote_search",
+    "git_check_access",
     // ---- Git profiles (git_profiles/) ----
     "git_profiles_list",
     "git_identity",

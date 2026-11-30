@@ -292,6 +292,8 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
       return t('git.run.pullBranch', { branch: op.name });
     case 'publish':
       return t('git.run.publish');
+    case 'remoteCreate':
+      return t('git.run.remoteCreate', { repo: `${op.to.owner}/${op.to.name}` });
     case 'switch':
       return t('git.run.switch', { to: switchName(op.to) });
     case 'branchCreate':
@@ -406,6 +408,11 @@ export function doneText(op: GitOp, before: RepoDetail | null): string {
       return t('git.done.pullBranch', { branch: op.name });
     case 'publish':
       return t('git.done.publish');
+    case 'remoteCreate':
+      return t(op.to.push ? 'git.done.remoteCreatePushed' : 'git.done.remoteCreate', {
+        repo: `${op.to.owner}/${op.to.name}`,
+        remote: op.to.remote,
+      });
     case 'switch':
       return t('git.done.switch', { to: switchName(op.to) });
     case 'branchCreate':

@@ -13,13 +13,14 @@
 //! - [`watch`]: what changes, while a view looks; [`fetcher`]: the fetch in the background the
 //!   user may turn on.
 //! - [`prs`]: the open pull requests on the connected host; [`avatars`]: the pictures of the
-//!   graph's authors there.
+//!   graph's authors there; [`hosted`]: the repositories of the profile's hosts for Add a remote.
 //!
 //! Nothing here is reachable from a bridge endpoint or an agent.
 
 pub mod avatars;
 pub mod fetcher;
 pub mod folders;
+pub mod hosted;
 mod journal;
 mod launcher;
 mod local;

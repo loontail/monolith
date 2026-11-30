@@ -536,6 +536,27 @@ export interface HostBadgeProps extends Root {
   label?: string;
 }
 
+export interface HostLogoProps extends Root {
+  /** The host's kind (`github`, `gitlab`, `bitbucket`; another has a plain sign). */
+  kind: string;
+  size?: 10 | 12 | 14 | 16 | 18;
+  /** Its name where no words beside it say it; else it is not read out. */
+  label?: string;
+}
+
+export interface HostAccountProps extends Root {
+  /** The account's or the owner's name: its first letter where there is no picture. */
+  name: string;
+  /** A `data:` address of its picture. */
+  picture?: string | null;
+  /** The host whose mark stands at its corner; none: no mark. */
+  kind?: string | null;
+  size?: 18 | 22 | 40;
+  /** An organization or a group: a rounded square. */
+  square?: boolean;
+  label?: string;
+}
+
 export interface IconBadgeProps extends Root {
   icon: IconComponent;
   /** What it means, where the words around it do not say it; else it is not read out. */
@@ -969,8 +990,8 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
-  /** 440, 500, 520, 640, 820 px. */
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'terminal';
+  /** 440, 500, 520, 640, 720, 820 px. */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'wide' | 'terminal';
   /** An alert: a click outside does nothing. */
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */

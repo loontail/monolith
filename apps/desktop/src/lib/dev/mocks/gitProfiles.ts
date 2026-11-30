@@ -97,6 +97,7 @@ function host(
     credentialUser: username,
     commitEmail: null,
     accountEmail: null,
+    avatar: null,
     ssh: kind === 'ssh' ? { user: 'git', port: null, key: null } : null,
     api: 'full',
     state: 'connected',

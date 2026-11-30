@@ -14,7 +14,9 @@ import {
   CodeText,
   CountBadge,
   Divider,
+  HostAccount,
   HostBadge,
+  HostLogo,
   Keys,
   markName,
   MonoText,
@@ -267,6 +269,30 @@ describe('identity', () => {
       'P',
     );
     expect(tag(show(HostBadge, { letter: 'GitHub' }))['data-letters']).toBe('G');
+  });
+
+  it('draws a host by its own mark in its own colour, and a plain sign where there is none', () => {
+    const logo = (kind: string, label?: string) => tag(show(HostLogo, { kind, label }));
+    expect(logo('github')).toMatchObject({ 'data-host-logo': 'github', 'aria-hidden': 'true' });
+    expect(logo('github').class).toContain('text-fg');
+    expect(logo('gitlab').class).toContain('text-host-gitlab');
+    expect(logo('bitbucket').class).toContain('text-host-bitbucket');
+    expect(logo('gitea')['data-host-logo']).toBe('plain');
+    expect(logo('gitlab', 'GitLab')).toMatchObject({ role: 'img', 'aria-label': 'GitLab' });
+    // An account: its picture only from a data: address, else its letter; an owner has no mark.
+    const pictured = show(HostAccount, {
+      name: 'sreed',
+      picture: 'data:image/png;base64,AAAA',
+      kind: 'github',
+    });
+    expect(pictured).toContain('src="data:image/png;base64,AAAA"');
+    expect(pictured).toContain('data-host-logo="github"');
+    const away = show(HostAccount, { name: 'sreed', picture: 'https://example.com/a.png' });
+    expect(away).not.toContain('<img');
+    expect(away).toContain('data-letters="S"');
+    expect(show(HostAccount, { name: 'atlas-dev', kind: 'github', square: true })).not.toContain(
+      'data-host-logo',
+    );
   });
 
   it('narrows two wide letters to their ring, and no others', () => {

@@ -6,6 +6,7 @@
 import {
   gitApi,
   gitChannel,
+  type AccessCheck,
   type GitApi,
   type GitFailure,
   type GitOp,
@@ -234,6 +235,23 @@ export class GitOps {
     }
   }
 
+  /**
+   * Check access of Add a remote: `git ls-remote` of an address as the repository's Git profile,
+   * on the user's click; what SSH asks is asked as for an operation. Null: it was cancelled.
+   */
+  async checkAccess(repoId: string, address: string, progress: Progress): Promise<AccessCheck | null> {
+    const channel = this.#deps.channel();
+    channel.onmessage = (event) => this.#heard(progress, event);
+    try {
+      const r = await this.#deps.api.gitCheckAccess(repoId, address, channel);
+      if (r.status === 'ok') return r.data;
+      if (r.error.code === 'cancelled') return null;
+      return { kind: 'failed', failure: failureOf(r.error) };
+    } catch (e) {
+      return { kind: 'failed', failure: failureOf(errorOf(e)) };
+    }
+  }
+
   /** Stops what runs. */
   async cancel(run: Progress): Promise<void> {
     if (run.id === null || run.cancelled) return;
@@ -264,6 +282,7 @@ const CLASSES: Readonly<Partial<Record<GitOp['op'], OpClass>>> = {
   prune: 'net',
   push: 'net',
   publish: 'net',
+  remoteCreate: 'net',
   forcePush: 'net',
   branchPush: 'net',
   // It moves a branch that is not checked out: no file.

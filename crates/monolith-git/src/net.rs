@@ -131,6 +131,33 @@ fn name(text: &str) -> Result<(), GitError> {
     if plain_ref_name(text) { Ok(()) } else { Err(GitError::Invalid("not a valid name".into())) }
 }
 
+/// How long Check access may take.
+const LS_REMOTE_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What `git ls-remote` read of a repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteHeads {
+    /// Its branches.
+    pub branches: usize,
+    /// The branch its HEAD names, its default.
+    pub head: Option<String>,
+}
+
+/// The lines of `git ls-remote --symref -- <url> HEAD refs/heads/*`.
+fn heads_of(text: &str) -> RemoteHeads {
+    let mut heads = RemoteHeads::default();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("ref: ") {
+            if let Some((target, "HEAD")) = rest.split_once('\t') {
+                heads.head = target.strip_prefix("refs/heads/").filter(|b| plain_ref_name(b)).map(str::to_string);
+            }
+        } else if line.split_once('\t').is_some_and(|(_, name)| name.starts_with("refs/heads/")) {
+            heads.branches += 1;
+        }
+    }
+    heads
+}
+
 /// Git refused to move a branch to a commit that has not all of its own.
 fn not_forward(e: &GitError) -> bool {
     let GitError::Failed { stderr, .. } = e else { return false };
@@ -387,6 +414,18 @@ impl Git {
         self.reached(dir, &args, run).map(drop)
     }
 
+    /// What a repository at `url` has, read with `git ls-remote` (Check access of Add a remote):
+    /// nothing here or there changes. A minute at most.
+    pub fn ls_remote(&self, dir: &Path, url: &str, run: &WriteRun<'_>) -> Result<RemoteHeads, GitError> {
+        crate::remote_url::check_address(url)
+            .map_err(|_| GitError::Invalid("not an address of a repository".into()))?;
+        let args = ["ls-remote", "--symref", "--", url.trim(), "HEAD", "refs/heads/*"];
+        let invocation = self.invocation(dir, &args, Kind::Net, run.identity);
+        let spec = RunSpec::new(invocation, Kind::Net).cancel(run.cancel).limit(LS_REMOTE_LIMIT);
+        let out = self.execute(spec)?;
+        if out.success() { Ok(heads_of(&out.text())) } else { Err(out.refusal()) }
+    }
+
     /// The branch a remote's HEAD names (its default branch, as the last fetch saw it).
     pub fn remote_head(&self, dir: &Path, remote: &str) -> Result<Option<String>, GitError> {
         name(remote)?;
@@ -483,6 +522,23 @@ mod tests {
         assert_eq!(r.git.fetch(&r.repo, Some("--upload-pack=x"), &go().run()).unwrap_err().code(), "invalid");
         let gone = r.git.fetch(&r.repo, Some("nowhere"), &go().run()).unwrap_err();
         assert!(matches!(gone, GitError::Failed { .. }), "{gone}");
+    }
+
+    #[test]
+    fn ls_remote_counts_the_branches_and_names_the_default() {
+        let Some(r) = remote() else { return };
+        git_ok(&r.git, &r.other, &["push", "-q", "origin", "main:task/x"]);
+        let bare = r.bare.to_str().unwrap();
+        let heads = r.git.ls_remote(&r.repo, bare, &go().run()).unwrap();
+        assert_eq!(heads, RemoteHeads { branches: 2, head: Some("main".into()) });
+        let nowhere = r.bare.with_file_name("nowhere.git");
+        assert!(matches!(
+            r.git.ls_remote(&r.repo, nowhere.to_str().unwrap(), &go().run()),
+            Err(GitError::Failed { .. })
+        ));
+        assert_eq!(r.git.ls_remote(&r.repo, "ext::sh -c x", &go().run()).unwrap_err().code(), "invalid");
+        let said = "ref: refs/heads/trunk\tHEAD\nabc\tHEAD\nabc\trefs/heads/trunk\nabc\trefs/tags/v1\n";
+        assert_eq!(heads_of(said), RemoteHeads { branches: 1, head: Some("trunk".into()) });
     }
 
     /// A pull in its two halves, from `origin`.

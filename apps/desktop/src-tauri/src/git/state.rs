@@ -118,6 +118,8 @@ pub struct GitState {
     prompts: super::prompts::Prompts,
     /// The open pull requests the hosts listed.
     prs: super::prs::PrCache,
+    /// What the hosts listed for Add a remote.
+    hosted: super::hosted::HostedCache,
     /// What the background fetch knows.
     fetcher: super::fetcher::Fetcher,
 }
@@ -135,6 +137,7 @@ impl Default for GitState {
             begun: Mutex::default(),
             prompts: super::prompts::Prompts::default(),
             prs: super::prs::PrCache::default(),
+            hosted: super::hosted::HostedCache::default(),
             fetcher: super::fetcher::Fetcher::default(),
         }
     }
@@ -252,6 +255,10 @@ impl GitState {
 
     pub fn prs(&self) -> &super::prs::PrCache {
         &self.prs
+    }
+
+    pub fn hosted(&self) -> &super::hosted::HostedCache {
+        &self.hosted
     }
 
     pub fn fetcher(&self) -> &super::fetcher::Fetcher {

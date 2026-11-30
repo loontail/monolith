@@ -4,6 +4,7 @@ use monolith_core::git_profile::clean_name;
 use monolith_core::{ApiAccess, HostKind, HostUser};
 use serde_json::Value;
 
+use crate::avatars::on_host;
 use crate::client::{Answer, Auth, Client, HostError};
 
 /// The base of a host's interface; `None` for a host that has none Monolith knows.
@@ -52,7 +53,21 @@ fn user(
         email: email(email_of),
         api,
         flavour,
+        avatar: None,
     }
+}
+
+/// The account's picture in an answer, when it is on the host (another service's, Gravatar's,
+/// is not the host's word).
+pub fn picture_of(kind: HostKind, address: &str, url: Option<&str>) -> Option<String> {
+    let url = url?.trim();
+    (url.len() <= 2048 && on_host(url, kind, address)).then(|| url.to_string())
+}
+
+/// The same, with the picture the answer names at `pointer`.
+fn pictured(found: HostUser, kind: HostKind, address: &str, json: &Value, pointer: &str) -> HostUser {
+    let avatar = picture_of(kind, address, json.pointer(pointer).and_then(Value::as_str));
+    HostUser { avatar, ..found }
 }
 
 /// The account a sign-in is of. An empty `login`: the host would not say.
@@ -69,14 +84,18 @@ pub fn current_user(client: &Client, kind: HostKind, address: &str, auth: &Auth<
                 Some(scopes) if scopes.split(',').any(|s| s.trim() == "repo") => ApiAccess::Full,
                 Some(_) => ApiAccess::GitOnly,
             };
-            Ok(user(text(&json, "login"), text(&json, "id"), text(&json, "email"), api, None))
+            let found = user(text(&json, "login"), text(&json, "id"), text(&json, "email"), api, None);
+            Ok(pictured(found, kind, address, &json, "/avatar_url"))
         }
-        HostKind::Gitlab => gitlab(client, &base, host, auth),
+        HostKind::Gitlab => gitlab(client, &base, host, auth).map(|(found, json)| match json {
+            Some(json) => pictured(found, kind, address, &json, "/avatar_url"),
+            None => found,
+        }),
         HostKind::Bitbucket if host == "bitbucket.org" => {
             let json = client.get(&format!("{base}/user"), auth)?.json()?;
             let login = text(&json, "username").or_else(|| text(&json, "nickname"));
             let id = text(&json, "account_id").or_else(|| text(&json, "uuid"));
-            Ok(user(login, id, None, ApiAccess::Full, None))
+            Ok(pictured(user(login, id, None, ApiAccess::Full, None), kind, address, &json, "/links/avatar/href"))
         }
         HostKind::Bitbucket => {
             let answer = client.get(&format!("https://{host}/plugins/servlet/applinks/whoami"), auth)?;
@@ -109,9 +128,10 @@ pub fn current_user(client: &Client, kind: HostKind, address: &str, auth: &Auth<
     }
 }
 
-/// GitLab: `/user`; a browser sign-in (Git Credential Manager's) may read repositories only,
-/// so its account is found through the token's own record and the public profile.
-fn gitlab(client: &Client, base: &str, host: &str, auth: &Auth<'_>) -> Result<HostUser, HostError> {
+/// GitLab: `/user`, with its answer; a browser sign-in (Git Credential Manager's) may read
+/// repositories only, so its account is found through the token's own record and the public
+/// profile.
+fn gitlab(client: &Client, base: &str, host: &str, auth: &Auth<'_>) -> Result<(HostUser, Option<Value>), HostError> {
     match client.get(&format!("{base}/user"), auth) {
         Ok(answer) => {
             let json = answer.json()?;
@@ -125,7 +145,7 @@ fn gitlab(client: &Client, base: &str, host: &str, auth: &Auth<'_>) -> Result<Ho
             };
             let mail =
                 text(&json, "commit_email").or_else(|| text(&json, "email")).or_else(|| text(&json, "public_email"));
-            Ok(user(text(&json, "username"), text(&json, "id"), mail, api, None))
+            Ok((user(text(&json, "username"), text(&json, "id"), mail, api, None), Some(json)))
         }
         Err(HostError::Forbidden { .. }) => {
             let info = client.get(&format!("https://{host}/oauth/token/info"), auth)?.json()?;
@@ -138,12 +158,10 @@ fn gitlab(client: &Client, base: &str, host: &str, auth: &Auth<'_>) -> Result<Ho
             let api =
                 if scopes.iter().any(|s| s == "api" || s == "read_api") { ApiAccess::Full } else { ApiAccess::GitOnly };
             // The public profile names the account; a host that keeps it private leaves it out.
-            let login = client
-                .get(&format!("{base}/users/{id}"), &Auth::None)
-                .ok()
-                .and_then(|a: Answer| a.json().ok())
-                .and_then(|j| text(&j, "username"));
-            Ok(user(login, Some(id), None, api, None))
+            let profile =
+                client.get(&format!("{base}/users/{id}"), &Auth::None).ok().and_then(|a: Answer| a.json().ok());
+            let login = profile.as_ref().and_then(|j| text(j, "username"));
+            Ok((user(login, Some(id), None, api, None), profile))
         }
         Err(e) => Err(e),
     }
@@ -181,8 +199,24 @@ mod tests {
             email: Some("sam@noreply.codeberg.org".into()),
             api: ApiAccess::Full,
             flavour: None,
+            avatar: None,
         };
         assert_eq!(gitea_no_reply(&found, "codeberg.org").as_deref(), Some("sam@noreply.codeberg.org"));
         assert_eq!(gitea_no_reply(&found, "other.org"), None);
+    }
+
+    #[test]
+    fn a_picture_counts_only_on_the_host() {
+        let gh = |url| picture_of(HostKind::Github, "github.com", Some(url));
+        assert_eq!(
+            gh("https://avatars.githubusercontent.com/u/42?v=4").as_deref(),
+            Some("https://avatars.githubusercontent.com/u/42?v=4")
+        );
+        assert_eq!(gh("https://secure.gravatar.com/avatar/x"), None);
+        assert_eq!(gh("http://avatars.githubusercontent.com/u/42"), None);
+        let gl =
+            picture_of(HostKind::Gitlab, "gitlab.com", Some("https://gitlab.com/uploads/-/system/user/avatar/1/a.png"));
+        assert!(gl.is_some());
+        assert_eq!(picture_of(HostKind::Gitea, "codeberg.org", None), None);
     }
 }
