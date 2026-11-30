@@ -1,7 +1,8 @@
 .DS_Store
 node_modules
 /build
-/.svelte-kit
+# SvelteKit's generated folder, wherever a tool run from a subfolder writes one.
+.svelte-kit/
 /package
 .env
 .env.*
