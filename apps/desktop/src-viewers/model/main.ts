@@ -17,6 +17,7 @@ import {
   listen,
   send,
   type Command,
+  type DarkPalette,
   type DocError,
   type LimitWhat,
   type Theme,
@@ -44,9 +45,10 @@ const NOTE_TEXT: Readonly<Record<NoteKind, string>> = {
   damaged: 'Damaged',
 };
 
-function setTheme(to: Theme): void {
+function setTheme(to: Theme, palette: DarkPalette): void {
   theme = to;
   document.documentElement.dataset.theme = to;
+  document.documentElement.dataset.palette = palette;
 }
 
 function tell(message: ToWorker, transfer: Transferable[] = []): void {
@@ -85,7 +87,7 @@ function failed(error: DocError, limit: { what: LimitWhat; value: number; cap: n
 function open(m: Extract<ToFrame, { type: 'open' }>): void {
   close();
   doc = m.doc;
-  setTheme(m.theme);
+  setTheme(m.theme, m.palette);
   send({ v: 1, type: 'received', doc, bytes: m.data?.byteLength ?? 0 });
   send({ v: 1, type: 'status', doc, status: 'loading', error: null });
   const canvas = document.createElement('canvas');
@@ -304,8 +306,9 @@ listen('model', (m) => {
       if (m.doc === doc) tell({ type: 'resource', req: m.req, data: m.data }, m.data ? [m.data] : []);
       return;
     case 'theme':
-      setTheme(m.theme);
-      tell({ type: 'theme', theme: m.theme });
+      setTheme(m.theme, m.palette);
+      // The palette's tones are read anew: the scene's ground and grid are its own.
+      tell({ type: 'theme', theme: m.theme, tones: sceneTones() });
       return;
     case 'reset':
       doc = 0;

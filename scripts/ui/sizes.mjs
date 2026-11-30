@@ -132,7 +132,7 @@ export const DRAWN_SIZES = {
   'drawn-model': { w: 146.8, h: 28, radius: 8, text: true },
   'drawn-model-ultracode': { w: 226.5, h: 28, radius: 8, text: true },
   'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
-  'drawn-bypass': { w: 78.7, h: 28, radius: 8, text: true },
+  'drawn-bypass': { w: 96.7, h: 28, radius: 8, text: true },
   // Round: the radius is capped at half the height and the pixel of tolerance.
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },

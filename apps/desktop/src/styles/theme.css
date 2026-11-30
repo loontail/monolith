@@ -27,7 +27,6 @@
   --color-muted: var(--fg-muted);
   --color-faint: var(--fg-faint);
   --color-disabled: var(--fg-disabled);
-  --color-disabled-fill: var(--fill-disabled);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
@@ -273,6 +272,18 @@
   color: var(--fg-disabled);
   & :not([data-identity], [data-identity] *) {
     color: var(--fg-disabled);
+  }
+}
+
+/* The ground of a filled button that is off (`Button`, `IconButton`): a step off the card's, and in
+   the high-contrast palette a dashed edge too (`--edge-disabled`, clear in the others). Under forced
+   colours its edge is the system's, drawn whole as every button's. */
+@utility disabled-fill {
+  background-color: var(--fill-disabled);
+  border-color: var(--edge-disabled);
+  border-style: dashed;
+  @media (forced-colors: active) {
+    border-style: solid;
   }
 }
 

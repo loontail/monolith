@@ -19,7 +19,7 @@
         toggle:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:bg-disabled-fill data-why:bg-disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
       },
       active: { true: 'text-fg' },
       /** A circle: the composer's Send and Stop. */

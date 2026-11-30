@@ -7,7 +7,7 @@
   import { Button } from '$lib/components/ui';
   import type { NotebookOutput } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { look } from '$lib/theme.svelte';
+  import { look, paletteOf } from '$lib/theme.svelte';
   import { ansiInk, ansiLine, ansiStart } from '$lib/workspace/ansi';
 
   let { outputs, onhtml }: { outputs: readonly NotebookOutput[]; onhtml: (html: string) => void } = $props();
@@ -45,7 +45,7 @@
       error ? 'bg-error-soft text-fg' : 'text-fg',
     ]}>{#each ansi(value) as line, l (l)}{#each line as run, r (r)}{@const ink = ansiInk(
           run,
-          look.theme,
+          paletteOf(look),
         )}<span
           style:color={ink.color}
           style:background-color={ink.background}

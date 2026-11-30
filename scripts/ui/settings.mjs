@@ -365,6 +365,42 @@ export const scenes = {
     await pause(page, 250);
   }),
   "settings-font-gone": at("appearance", ",font-gone"),
+  // Black's palette: a picture of each, Zinc chosen at first; a pick applies at once, and the Black
+  // tile is drawn in it.
+  "settings-palette": at("appearance", "", async (page, { shot } = {}) => {
+    const row = page.locator('[data-setting-row="palette"]');
+    await expectThat(
+      page,
+      "seven, Zinc chosen",
+      () => {
+        const radios = [
+          ...document.querySelectorAll('[data-setting-row="palette"] [role="radio"]'),
+        ];
+        const names = radios.map((r) => r.textContent.trim()).join(",");
+        const chosen = radios.find((r) => r.getAttribute("aria-checked") === "true");
+        return (
+          (names === "Zinc,Ember,Midnight,Dusk,Pine,Indigo,Contrast" &&
+            chosen?.textContent.trim() === "Zinc") ||
+          `${names}; ${chosen?.textContent}`
+        );
+      },
+    );
+    await row.getByRole("radio", { name: "Midnight" }).click();
+    await pause(page, 250);
+    await expectThat(
+      page,
+      "the palette applies",
+      () =>
+        (document.documentElement.dataset.palette === "midnight" &&
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--ground")
+            .trim() === "#0f1524") ||
+        JSON.stringify(document.documentElement.dataset),
+    );
+    await shot?.("settings-palette-midnight");
+    await row.getByRole("radio", { name: "Zinc" }).click();
+    await pause(page, 250);
+  }),
   "settings-look": at("appearance", "", async (page) => {
     // Each applies at once, with the arrows too.
     await page.getByRole("radio", { name: "Fog" }).click();

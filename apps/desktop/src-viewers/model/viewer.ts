@@ -63,7 +63,7 @@ export interface ViewerEvents {
 export class Viewer {
   readonly renderer: WebGLRenderer;
   readonly #events: ViewerEvents;
-  readonly #tones: SceneTones;
+  #tones: SceneTones;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FOV, 1, 0.01, 100);
   readonly #orbit = new Orbit();
@@ -169,8 +169,10 @@ export class Viewer {
     this.invalidate();
   }
 
-  theme(theme: Theme): void {
+  /** The app's theme, and the scene's colours anew where the dark palette changed with it. */
+  theme(theme: Theme, tones?: SceneTones): void {
     this.#theme = theme;
+    if (tones) this.#tones = tones;
     this.#paint();
     this.invalidate();
   }

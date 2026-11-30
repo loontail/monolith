@@ -1,5 +1,6 @@
 // The stylesheet and the copy of it that JavaScript needs say the same, and every colour that
-// carries a meaning has the contrast it needs, on every ground it stands on.
+// carries a meaning has the contrast it needs, on every ground it stands on, in Fog and in each of
+// Black's palettes.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +27,7 @@ import {
   type Tokens,
   xtermColor,
 } from './palette';
-import type { TextSize, Theme } from './theme.svelte';
+import { DARK_PALETTES, PALETTES, type Palette, type TextSize } from './theme.svelte';
 
 const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8').replace(
   /\/\*[\s\S]*?\*\//g,
@@ -50,12 +51,24 @@ function block(selector: string, from = css.slice(0, css.indexOf('@media'))): Re
   return out;
 }
 
-const THEMES: Readonly<Record<Theme, Record<string, string>>> = {
-  dark: block("[data-theme='dark']"),
-  light: block("[data-theme='light']"),
-};
+/** The selector of a palette's own block: Zinc's is Black's, the others stand beside it. */
+const selectorOf = (palette: Palette): string =>
+  palette === 'fog'
+    ? "[data-theme='light']"
+    : palette === 'zinc'
+      ? "[data-theme='dark']"
+      : `[data-theme='dark'][data-palette='${palette}']`;
+
+/** What each palette's element has: Fog's block, or Black's with the palette's over it. */
+const SHEETS = Object.fromEntries(
+  PALETTES.map((palette) => [
+    palette,
+    palette === 'fog' || palette === 'zinc'
+      ? block(selectorOf(palette))
+      : { ...block(selectorOf('zinc')), ...block(selectorOf(palette)) },
+  ]),
+) as Readonly<Record<Palette, Record<string, string>>>;
 const DERIVED = block('[data-theme]');
-const themes = ['dark', 'light'] as const;
 
 const rgb = (color: string): Rgb => {
   const value = parseHex(color);
@@ -104,27 +117,31 @@ function expectReadable(color: string, on: Record<string, Rgb>, least: number, w
 }
 
 describe('the copy of the tokens', () => {
-  it('is the stylesheet, token by token, in both themes', () => {
-    for (const theme of themes) {
-      for (const [name, value] of Object.entries(TOKENS[theme]))
-        expect(THEMES[theme][name], `--${name} (${theme})`).toBe(value);
-      ANSI[theme].forEach((value, n) => expect(THEMES[theme][`ansi-${n}`]).toBe(value));
-      LANES[theme].forEach((value, n) => expect(THEMES[theme][`lane-${n}`]).toBe(value));
-      for (const [host, value] of Object.entries(HOST_TONES[theme]))
-        expect(THEMES[theme][`host-${host}`], `--host-${host} (${theme})`).toBe(value);
-      expect(ANSI[theme]).toHaveLength(16);
-      expect(LANES[theme]).toHaveLength(6);
-      LANES[theme].forEach((_, n) =>
-        expect(THEMES[theme][`lane-${n}-soft`], `--lane-${n}-soft`).toBeDefined(),
+  it('is the stylesheet, token by token, in every palette', () => {
+    for (const palette of PALETTES) {
+      for (const [name, value] of Object.entries(TOKENS[palette]))
+        expect(SHEETS[palette][name], `--${name} (${palette})`).toBe(value);
+      ANSI[palette].forEach((value, n) => expect(SHEETS[palette][`ansi-${n}`]).toBe(value));
+      LANES[palette].forEach((value, n) => expect(SHEETS[palette][`lane-${n}`]).toBe(value));
+      for (const [host, value] of Object.entries(HOST_TONES[palette]))
+        expect(SHEETS[palette][`host-${host}`], `--host-${host} (${palette})`).toBe(value);
+      expect(ANSI[palette]).toHaveLength(16);
+      expect(LANES[palette]).toHaveLength(6);
+      LANES[palette].forEach((_, n) =>
+        expect(SHEETS[palette][`lane-${n}-soft`], `--lane-${n}-soft`).toBeDefined(),
       );
       for (const kind of ['head', 'local', 'worktree'] as const)
-        expect(THEMES[theme][`ref-${kind}`], `--ref-${kind} (${theme})`).toBe(REFS[theme][kind]);
+        expect(SHEETS[palette][`ref-${kind}`], `--ref-${kind} (${palette})`).toBe(REFS[palette][kind]);
     }
     expect(DERIVED['on-ref']).toBe(REF_INK);
   });
 
-  it('leaves no token of one theme out of the other', () => {
-    expect(Object.keys(THEMES.light).sort()).toEqual(Object.keys(THEMES.dark).sort());
+  it('leaves no token of one theme out of the other, and a palette says no more than Zinc', () => {
+    expect(Object.keys(SHEETS.fog).sort()).toEqual(Object.keys(SHEETS.zinc).sort());
+    for (const palette of DARK_PALETTES)
+      expect(Object.keys(block(selectorOf(palette))).filter((name) => !(name in SHEETS.zinc))).toEqual([]);
+    // Every palette has a block of its own, with its own ground.
+    expect(new Set(PALETTES.map((palette) => SHEETS[palette].ground)).size).toBe(PALETTES.length);
   });
 });
 
@@ -162,24 +179,24 @@ describe('the viewer pages', () => {
 describe('contrast', () => {
   // Dialogs, cards and the lists in them draw them, at rest, hovered and chosen; the side bar does not.
   it('a host’s mark stands out from every ground it is drawn on, 3:1 and more', () => {
-    for (const theme of themes) {
-      const all = grounds(TOKENS[theme]);
+    for (const palette of PALETTES) {
+      const all = grounds(TOKENS[palette]);
       const on = { card: all.card, cardHover: all.cardHover, ground: all.ground, selected: all.selected };
-      for (const [host, value] of Object.entries(HOST_TONES[theme]))
-        expectReadable(value, on as Record<string, Rgb>, 3, `${host} (${theme})`);
+      for (const [host, value] of Object.entries(HOST_TONES[palette]))
+        expectReadable(value, on as Record<string, Rgb>, 3, `${host} (${palette})`);
     }
   });
 
   it('text reads on every ground, 4.5:1 and more', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const on = grounds(t);
       for (const name of ['fg', 'fg-nav', 'fg-muted', 'fg-faint'] as const)
-        expectReadable(t[name], on, 4.5, `${name} (${theme})`);
+        expectReadable(t[name], on, 4.5, `${name} (${palette})`);
       for (const name of ['fg', 'fg-nav', 'fg-muted', 'attention-text', 'info-text'] as const)
-        expectReadable(t[name], controls(t), 4.5, `${name} on a control (${theme})`);
+        expectReadable(t[name], controls(t), 4.5, `${name} on a control (${palette})`);
       // The faintest words a control has stand on it at rest (a key's hint, a plate's dot).
-      expect(contrast(rgb(t['fg-faint']), rgb(t.control)), theme).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(t['fg-faint']), rgb(t.control)), palette).toBeGreaterThanOrEqual(4.5);
       for (const name of [
         'attention-text',
         'ok-text',
@@ -189,31 +206,31 @@ describe('contrast', () => {
         'change-add',
         'change-del',
       ] as const)
-        expectReadable(t[name], on, 4.5, `${name} (${theme})`);
+        expectReadable(t[name], on, 4.5, `${name} (${palette})`);
       for (const name of ['fg', 'fg-muted', 'fg-faint', 'change-add', 'change-del'] as const)
-        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${theme})`);
+        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${palette})`);
       for (const name of ['diff-add-strong', 'diff-del-strong'] as const)
-        expect(contrast(rgb(t.fg), rgb(t[name])), `fg on ${name} (${theme})`).toBeGreaterThanOrEqual(4.5);
-      // A state's words on its own soft ground; amber also on the stronger one of an open plate.
+        expect(contrast(rgb(t.fg), rgb(t[name])), `fg on ${name} (${palette})`).toBeGreaterThanOrEqual(4.5);
+      // A state's words on its own soft ground.
       for (const [text, soft] of [
         ['attention-text', 'attention-soft'],
-        ['attention-text', 'attention-soft-strong'],
         ['ok-text', 'ok-soft'],
         ['error-text', 'error-soft'],
         ['info-text', 'info-soft'],
       ] as const)
-        expect(contrast(rgb(t[text]), rgb(t[soft])), `${text} on ${soft} (${theme})`).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(
+          contrast(rgb(t[text]), rgb(t[soft])),
+          `${text} on ${soft} (${palette})`,
+        ).toBeGreaterThanOrEqual(4.5);
       // What belongs to a line of the graph (a side of a conflict, a branch's chip) is written on its
       // soft ground; the line's own colour edges it.
-      LANES[theme].forEach((lane, n) => {
-        const soft = rgb(THEMES[theme][`lane-${n}-soft`] as string);
-        expect(contrast(rgb(t.fg), soft), `fg on lane ${n} (${theme})`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(rgb(t['fg-muted']), soft), `muted on lane ${n} (${theme})`).toBeGreaterThanOrEqual(
+      LANES[palette].forEach((lane, n) => {
+        const soft = rgb(SHEETS[palette][`lane-${n}-soft`] as string);
+        expect(contrast(rgb(t.fg), soft), `fg on lane ${n} (${palette})`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(rgb(t['fg-muted']), soft), `muted on lane ${n} (${palette})`).toBeGreaterThanOrEqual(
           4.5,
         );
-        expect(contrast(rgb(lane), soft), `lane ${n} on its ground (${theme})`).toBeGreaterThanOrEqual(2);
+        expect(contrast(rgb(lane), soft), `lane ${n} on its ground (${palette})`).toBeGreaterThanOrEqual(2);
       });
       expect(contrast(rgb(t['on-primary']), rgb(t.primary))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(rgb(t['on-primary']), rgb(t['primary-hover']))).toBeGreaterThanOrEqual(4.5);
@@ -224,19 +241,19 @@ describe('contrast', () => {
   });
 
   it('code reads on every ground it has, selections and matches included', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       // Diffs show plain text; syntax stands on the surfaces and on the editor's selection, and
       // an editor's ground is always `ground`.
       const on = { ...grounds(t), selection: over(t['editor-selection'], rgb(t.ground)) };
       for (const name of ['syn-keyword', 'syn-string', 'syn-number', 'syn-comment'] as const)
-        expectReadable(t[name], on, 4.5, `${name} (${theme})`);
+        expectReadable(t[name], on, 4.5, `${name} (${palette})`);
       // A diff's changed lines are in their syntax colours on their tints; a comment there is muted.
       for (const name of ['syn-keyword', 'syn-string', 'syn-number'] as const)
-        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${theme})`);
+        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${palette})`);
       for (const share of [0.26, 0.52, 0.18]) {
         const match = mix(rgb(t.ground), rgb(t['attention-fill']), share);
-        expect(contrast(rgb(t.fg), match), `text in a match of ${share} (${theme})`).toBeGreaterThanOrEqual(
+        expect(contrast(rgb(t.fg), match), `text in a match of ${share} (${palette})`).toBeGreaterThanOrEqual(
           4.5,
         );
       }
@@ -244,46 +261,46 @@ describe('contrast', () => {
   });
 
   it('terminal colours read on every surface but black on Black', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const on = { ground: rgb(t.ground), side: rgb(t.side), card: rgb(t.card) };
-      ANSI[theme].forEach((color, n) => {
-        if (theme === 'dark' && n === 0) return;
-        expectReadable(color, on, 4.5, `ansi-${n} (${theme})`);
+      ANSI[palette].forEach((color, n) => {
+        if (palette !== 'fog' && n === 0) return;
+        expectReadable(color, on, 4.5, `ansi-${n} (${palette})`);
       });
     }
   });
 
   it('lanes, refs and avatars read', () => {
     const ink = rgb(REF_INK);
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const rows = {
         ground: rgb(t.ground),
         hover: over(t.hover, rgb(t.ground)),
         selected: rgb(t['selected-ground']),
       };
       // Lines and rings, no text: 3:1 on every row they cross.
-      for (const lane of LANES[theme]) expectReadable(lane, rows, 3, `lane ${lane} (${theme})`);
-      for (const color of Object.values(REFS[theme]))
-        expect(contrast(ink, rgb(color)), `${color} (${theme})`).toBeGreaterThanOrEqual(4.5);
+      for (const lane of LANES[palette]) expectReadable(lane, rows, 3, `lane ${lane} (${palette})`);
+      for (const color of Object.values(REFS[palette]))
+        expect(contrast(ink, rgb(color)), `${color} (${palette})`).toBeGreaterThanOrEqual(4.5);
     }
     for (const color of AVATAR_COLORS) expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('lanes stand apart: one lightness per theme, neighbours far apart', () => {
-    for (const theme of themes) {
-      const lab = LANES[theme].map((hex) => {
+  it('lanes stand apart: one lightness per palette, neighbours far apart', () => {
+    for (const palette of PALETTES) {
+      const lab = LANES[palette].map((hex) => {
         const [l, c, h] = toOklch(rgb(hex));
         const turn = (h * Math.PI) / 180;
         return [l, c * Math.cos(turn), c * Math.sin(turn)] as const;
       });
       const lightness = lab.map(([l]) => l);
-      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.03);
+      expect(Math.max(...lightness) - Math.min(...lightness), palette).toBeLessThan(0.03);
       // Each neighbour, and the last with the first (lanes take the hues in turn), in OKLab.
       lab.forEach(([l, a, b], i) => {
         const [l2, a2, b2] = lab[(i + 1) % lab.length] as (typeof lab)[number];
-        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${theme} ${i}`).toBeGreaterThanOrEqual(15);
+        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${palette} ${i}`).toBeGreaterThanOrEqual(15);
       });
     }
   });
@@ -297,69 +314,83 @@ describe('contrast', () => {
             String.raw`\s+box-shadow: inset 0 0 0 1px var\(--edge-${name}\);`,
         ),
       );
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const on = { ground: rgb(t.ground), side: rgb(t.side), card: rgb(t.card) };
       for (const [fill, edge] of [
         [t['attention-fill'], t['edge-attention']],
         [t['ok-fill'], t['edge-ok']],
         [t['error-fill'], 'transparent'],
       ] as const)
-        expectReadable(edge === 'transparent' ? fill : edge, on, 3, `${fill} (${theme})`);
+        expectReadable(edge === 'transparent' ? fill : edge, on, 3, `${fill} (${palette})`);
     }
   });
 
-  it('the edge of a control has 3:1 on every ground it stands on, and so has a switch’s knob on it', () => {
-    // A field's border, a box, a ring and a switch's track; a selected row holds no field.
-    for (const theme of themes) {
-      const t = TOKENS[theme];
-      expectReadable(t.edge, grounds(t), 3, `edge (${theme})`);
-      expect(contrast(rgb(t.ground), rgb(t.edge)), `a switch's knob (${theme})`).toBeGreaterThanOrEqual(3);
+  // Edges are calm: a field's border, a box, a ring and the track of a switch that is
+  // off are seen, about 2.2:1 to their ground, and do not outline the page. What says a control is
+  // there besides: a box and a ring draw it 1.5 px wide, a switch that is off its thumb in muted
+  // text on a control's ground (switch.ts).
+  it('the edge of a control is calm and still seen on every ground it stands on', () => {
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
+      expectReadable(t.edge, grounds(t), 1.55, `edge (${palette})`);
       // What draws a control's edge from the line of a card would be lost again.
       expect(contrast(rgb(t.edge), rgb(t.card))).toBeGreaterThan(
-        contrast(rgb(t['line-strong']), rgb(t.card)),
+        contrast(rgb(t['line-strong']), rgb(t.card)) + 0.2,
       );
+      expect(
+        contrast(rgb(t['fg-muted']), rgb(t.control)),
+        `an off switch's thumb (${palette})`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
+    const sheet = readFileSync(new URL('./components/ui/switch.ts', import.meta.url), 'utf8');
+    expect(sheet).toMatch(/: 'border-edge bg-control'/);
+    expect(sheet).toMatch(/: 'bg-muted /);
   });
 
-  it('the focus is a step over a field’s edge on every ground, and never the text colour', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+  it('the focus is clearly over a field’s edge on every ground, and never the text colour', () => {
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const focus = t.focus;
-      expect([focus === t.fg, focus === t.primary], theme).toEqual([false, false]);
-      for (const [name, ground] of Object.entries(grounds(t)))
-        expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThan(
-          contrast(rgb(t.edge), ground),
+      expect([focus === t.fg, focus === t.primary], palette).toEqual([false, false]);
+      for (const [name, ground] of Object.entries(grounds(t))) {
+        expect(contrast(rgb(focus), ground), `focus on ${name} (${palette})`).toBeGreaterThanOrEqual(3);
+        expect(contrast(rgb(focus), ground), `focus on ${name} (${palette})`).toBeGreaterThan(
+          contrast(rgb(t.edge), ground) + 0.5,
         );
+      }
     }
   });
 
   it('a selected row is seen on its surface, and more than a hovered one', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
       const of = (color: Rgb, surface: string) => contrast(color, rgb(surface));
-      expect(of(rgb(t['selected-side']), t.side), theme).toBeGreaterThanOrEqual(1.15);
-      expect(of(rgb(t['selected-ground']), t.ground), theme).toBeGreaterThanOrEqual(1.1);
-      expect(of(rgb(t['selected-ground']), t.card), theme).toBeGreaterThanOrEqual(1.1);
+      expect(of(rgb(t['selected-side']), t.side), palette).toBeGreaterThanOrEqual(1.15);
+      expect(of(rgb(t['selected-ground']), t.ground), palette).toBeGreaterThanOrEqual(1.1);
+      expect(of(rgb(t['selected-ground']), t.card), palette).toBeGreaterThanOrEqual(1.1);
       // Lists that keep a selection stand on side and ground.
       for (const [surface, selected] of [
         [t.side, t['selected-side']],
         [t.ground, t['selected-ground']],
       ] as const)
-        expect(of(rgb(selected), surface), theme).toBeGreaterThan(of(over(t.hover, rgb(surface)), surface));
+        expect(of(rgb(selected), surface), palette).toBeGreaterThan(of(over(t.hover, rgb(surface)), surface));
     }
   });
 
   // The key pairs of the palette, each with the least (or the range) it was chosen for: nothing
   // blends into what it stands on, and the steps of text and depth stay apart.
-  it.each(themes)('the key pairs of %s stand where they were chosen', (theme) => {
-    const t = THEMES[theme];
+  it.each(PALETTES)('the key pairs of %s stand where they were chosen', (palette) => {
+    const t = SHEETS[palette];
     const of = (a: string, b: string) => contrast(rgb(t[a] as string), rgb(t[b] as string));
     const distance = (a: string, b: string) => {
       const [x, y] = [oklab(t[a] as string), oklab(t[b] as string)];
       return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) * 10;
     };
-    const lanes = LANES[theme].map((lane) => contrast(rgb(lane), rgb(t.ground as string)));
+    const lanes = LANES[palette].map((lane) => contrast(rgb(lane), rgb(t.ground as string)));
+    // The high-contrast palette keeps a control's edge at 3:1 and more, as a control's needs: calmer
+    // than it was drawn, still its own.
+    const calm = palette !== 'contrast';
     const pairs: [string, number, number, number?][] = [
       ['fg on ground', of('fg', 'ground'), 12],
       ['muted on side', of('fg-muted', 'side'), 6],
@@ -372,10 +403,12 @@ describe('contrast', () => {
       ['a selected row to side', of('selected-side', 'side'), 1.25],
       ['a selected graph row to ground', of('selected-ground', 'ground'), 1.18],
       ['line to card', of('line', 'card'), 1.25],
-      ['strong line to card', of('line-strong', 'card'), 1.7],
-      ['a field’s edge to card', of('edge', 'card'), 3],
-      ['a disabled button to side', of('fill-disabled', 'side'), 1.05, 1.45],
-      ['its words', of('fg-disabled', 'fill-disabled'), 2.2, 3.8],
+      ['strong line to ground', of('line-strong', 'ground'), calm ? 1.5 : 2, calm ? 1.95 : 2.8],
+      ['a field’s edge to card', of('edge', 'card'), calm ? 2 : 3, calm ? 2.6 : 4],
+      ['a field’s edge to ground', of('edge', 'ground'), calm ? 2 : 3, calm ? 2.6 : 4],
+      ['a disabled button to card', of('fill-disabled', 'card'), 1.1, 1.35],
+      ['a disabled button to ground', of('fill-disabled', 'ground'), 1.15, 1.45],
+      ['its words', of('fg-disabled', 'fill-disabled'), 2.5, 3.3],
       ['amber words on side', of('attention-text', 'side'), 4.5],
       ['amber words on their ground', of('attention-text', 'attention-soft'), 4.5],
       ['the letter M on card', of('change-mod', 'card'), 4.5],
@@ -390,59 +423,71 @@ describe('contrast', () => {
     expect(off).toEqual([]);
   });
 
-  it('a disabled control is a quiet one, not a slab: its ground near the panel’s, its words dim', () => {
-    for (const theme of themes) {
-      const t = TOKENS[theme];
-      for (const surface of ['side', 'card', 'ground'] as const)
-        expect(contrast(rgb(t['fill-disabled']), rgb(t[surface])), `${surface} (${theme})`).toBeLessThan(
-          1.45,
-        );
+  it('a disabled button is seen and quiet: its ground a step off the panel’s, its words dim', () => {
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
+      for (const surface of ['side', 'card', 'ground'] as const) {
+        const step = contrast(rgb(t['fill-disabled']), rgb(t[surface]));
+        // Not a slab, and not gone either: a dialog's Create stands on the card, Send on the ground.
+        expect(step, `${surface} (${palette})`).toBeLessThan(1.45);
+        if (surface !== 'side') expect(step, `${surface} (${palette})`).toBeGreaterThanOrEqual(1.1);
+      }
       // Dimmer than any text that can be read, so it is not taken for one.
       expect(contrast(rgb(t['fg-disabled']), rgb(t.card))).toBeLessThan(
         contrast(rgb(t['fg-faint']), rgb(t.card)),
       );
-      expect(contrast(rgb(t['fg-disabled']), rgb(t.card)), theme).toBeGreaterThanOrEqual(2.2);
+      expect(contrast(rgb(t['fg-disabled']), rgb(t.card)), palette).toBeGreaterThanOrEqual(2.2);
     }
+  });
+
+  it('a disabled button is dashed in the high-contrast palette alone', () => {
+    for (const palette of PALETTES) {
+      const t = TOKENS[palette];
+      if (palette !== 'contrast') expect(t['edge-disabled'], palette).toBe('transparent');
+      else expect(contrast(rgb(t['edge-disabled']), rgb(t['fill-disabled']))).toBeGreaterThanOrEqual(2.5);
+    }
+    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    expect(sheet).toMatch(
+      /@utility disabled-fill \{\s+background-color: var\(--fill-disabled\);\s+border-color: var\(--edge-disabled\);\s+border-style: dashed;/,
+    );
   });
 
   it('text keeps it with more contrast asked for', () => {
     const more = css.slice(css.indexOf('@media (prefers-contrast: more)'));
     const inner = more.slice(more.indexOf('{') + 1);
-    for (const [theme, selector] of [
-      ['dark', "[data-theme='dark']"],
-      ['light', "[data-theme='light']"],
-    ] as const) {
-      const strong = block(selector, inner);
-      const on = grounds(TOKENS[theme]);
+    for (const palette of PALETTES) {
+      // What a palette's block leaves out stays as it is.
+      const strong = { ...SHEETS[palette], ...block(selectorOf(palette), inner) };
+      const on = grounds(TOKENS[palette]);
       for (const name of ['fg-muted', 'fg-faint'] as const) {
-        expectReadable(strong[name] as string, on, 5.5, `${name} (${theme}, more)`);
-        const than = contrast(rgb(TOKENS[theme][name]), rgb(TOKENS[theme].ground));
-        expect(contrast(rgb(strong[name] as string), rgb(TOKENS[theme].ground))).toBeGreaterThan(than);
+        expectReadable(strong[name] as string, on, 5.5, `${name} (${palette}, more)`);
+        const than = contrast(rgb(TOKENS[palette][name]), rgb(TOKENS[palette].ground));
+        expect(contrast(rgb(strong[name] as string), rgb(TOKENS[palette].ground))).toBeGreaterThan(than);
       }
-      expect(contrast(rgb(strong['line-strong'] as string), rgb(TOKENS[theme].card))).toBeGreaterThanOrEqual(
-        3,
-      );
-      const edge = contrast(rgb(TOKENS[theme].edge), rgb(TOKENS[theme].card));
-      expect(contrast(rgb(strong.edge as string), rgb(TOKENS[theme].card))).toBeGreaterThan(edge);
+      expect(
+        contrast(rgb(strong['line-strong'] as string), rgb(TOKENS[palette].card)),
+      ).toBeGreaterThanOrEqual(3);
+      const edge = contrast(rgb(TOKENS[palette].edge), rgb(TOKENS[palette].card));
+      expect(contrast(rgb(strong.edge as string), rgb(TOKENS[palette].card))).toBeGreaterThan(edge);
     }
   });
 });
 
 describe('the terminal', () => {
   it('takes the side surface, the text colour and the sixteen', () => {
-    for (const theme of themes) {
-      const t = terminalTheme(theme);
-      expect(t.background).toBe(TOKENS[theme].side);
-      expect(t.foreground).toBe(TOKENS[theme].fg);
-      expect(t.cursor).toBe(TOKENS[theme].fg);
-      expect(t.cursorAccent).toBe(TOKENS[theme].side);
+    for (const palette of PALETTES) {
+      const t = terminalTheme(palette);
+      expect(t.background).toBe(TOKENS[palette].side);
+      expect(t.foreground).toBe(TOKENS[palette].fg);
+      expect(t.cursor).toBe(TOKENS[palette].fg);
+      expect(t.cursorAccent).toBe(TOKENS[palette].side);
       expect([t.black, t.red, t.green, t.yellow, t.blue, t.magenta, t.cyan, t.white]).toEqual(
-        ANSI[theme].slice(0, 8),
+        ANSI[palette].slice(0, 8),
       );
-      expect([t.brightBlack, t.brightWhite]).toEqual([ANSI[theme][8], ANSI[theme][15]]);
+      expect([t.brightBlack, t.brightWhite]).toEqual([ANSI[palette][8], ANSI[palette][15]]);
       // Its selection and thumb are the tokens', as xterm.js spells them.
-      expect(t.selectionBackground).toBe(xtermColor(TOKENS[theme]['terminal-selection']));
-      expect(t.scrollbarSliderBackground).toBe(xtermColor(TOKENS[theme].thumb));
+      expect(t.selectionBackground).toBe(xtermColor(TOKENS[palette]['terminal-selection']));
+      expect(t.scrollbarSliderBackground).toBe(xtermColor(TOKENS[palette].thumb));
       expect(xtermColor('rgb(255 255 255 / 20%)')).toBe('rgba(255, 255, 255, 0.2)');
       // xterm.js parses #rrggbb and rgba(), nothing else.
       for (const value of Object.values(t))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, parseHex, TOKENS, type Rgb } from '$lib/palette';
+import { PALETTES, type Palette } from '$lib/theme.svelte';
 import { ansiInk, ansiLine, ansiStart, color256 } from './ansi';
 import { asciiOf, hex, inspect, keepPage, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
 import { handle } from './json.worker';
@@ -104,23 +105,23 @@ describe('ANSI colours in the line viewer', () => {
   });
 });
 
-describe('ANSI colours in a theme', () => {
-  const ink = (theme: 'dark' | 'light', sgr: string) => {
+describe('ANSI colours in a palette', () => {
+  const ink = (theme: Palette, sgr: string) => {
     const run = ansiLine(`\u001b[${sgr}mx`)[0];
     if (!run) throw new Error('no run');
     return ansiInk(run, theme);
   };
   const rgb = (hex: string | null) => parseHex(hex ?? '') as Rgb;
 
-  it('the 16 colours are tokens, so they follow the theme', () => {
-    expect(ink('dark', '33')).toEqual({ color: 'var(--ansi-3)', background: null });
-    expect(ink('light', '93')).toEqual({ color: 'var(--ansi-11)', background: null });
-    expect(ink('dark', '0')).toEqual({ color: null, background: null });
-    expect(ink('dark', '2')).toEqual({ color: 'var(--fg-faint)', background: null });
+  it('the 16 colours are tokens, so they follow the palette', () => {
+    expect(ink('zinc', '33')).toEqual({ color: 'var(--ansi-3)', background: null });
+    expect(ink('fog', '93')).toEqual({ color: 'var(--ansi-11)', background: null });
+    expect(ink('zinc', '0')).toEqual({ color: null, background: null });
+    expect(ink('zinc', '2')).toEqual({ color: 'var(--fg-faint)', background: null });
   });
 
-  it('every other text colour is readable on every ground of its theme', () => {
-    for (const theme of ['dark', 'light'] as const) {
+  it('every other text colour is readable on every ground of its palette', () => {
+    for (const theme of PALETTES) {
       const grounds = [TOKENS[theme].ground, TOKENS[theme].side, TOKENS[theme].card].map(rgb);
       // Black on Black, navy, a pale yellow, white, and the same dimmed.
       for (const sgr of [
@@ -141,7 +142,7 @@ describe('ANSI colours in a theme', () => {
   });
 
   it('text on a colour of its own reads on that colour', () => {
-    for (const theme of ['dark', 'light'] as const) {
+    for (const theme of PALETTES) {
       // The program's yellow and white grounds with default text, and red on red.
       for (const [sgr, back] of [
         ['48;2;255;255;0', '#ffff00'],

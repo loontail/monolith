@@ -13,7 +13,7 @@
   import { links } from '$lib/stores';
   import { readWhole, viewerStatus } from '$lib/viewers/files';
   import { FrameDocument } from '$lib/viewers/document.svelte';
-  import { appTheme, lastView, type Lease } from '$lib/viewers/frames.svelte';
+  import { appLook, lastView, type Lease } from '$lib/viewers/frames.svelte';
   import {
     NAME_MAX,
     TRANSFER_MAX,
@@ -70,7 +70,7 @@
         doc,
         name: (target.path.split('/').pop() ?? '').slice(0, NAME_MAX),
         size: stat.size,
-        theme: appTheme(),
+        ...appLook(),
         state: lastView(owner),
       } as const;
       if (stat.size <= TRANSFER_MAX) {

@@ -21,7 +21,7 @@
   import { targetId } from '$lib/layout/strip';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { readResource, readWhole, viewerStatus } from '$lib/viewers/files';
-  import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
+  import { appLook, type Lease } from '$lib/viewers/frames.svelte';
   import {
     MODEL_MAX,
     MODEL_RESOURCES_ALL,
@@ -93,7 +93,7 @@
         doc,
         name: name.slice(0, NAME_MAX),
         size: stat.size,
-        theme: appTheme(),
+        ...appLook(),
         state: null,
       } as const;
       if (stat.size <= TRANSFER_MAX) {

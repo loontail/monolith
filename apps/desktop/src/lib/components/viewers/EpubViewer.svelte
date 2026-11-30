@@ -14,7 +14,7 @@
   import { cn } from '$lib/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { resolveResource, viewerStatus } from '$lib/viewers/files';
-  import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
+  import { appLook, type Lease } from '$lib/viewers/frames.svelte';
   import { NAME_MAX, RESOURCE_COUNT_MAX, TRANSFER_MAX, type FromFrame } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
   import { noteKey, unframe } from '$lib/workspace/previewData';
@@ -93,7 +93,7 @@
         doc,
         name: (book?.chapters[chapter]?.title ?? book?.title ?? '').slice(0, NAME_MAX),
         size: data.byteLength,
-        theme: appTheme(),
+        ...appLook(),
         state: null,
         data,
         url: null,

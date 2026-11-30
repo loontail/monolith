@@ -222,9 +222,9 @@ export interface RadioProps<V extends string> extends RootButton {
 export interface ChoiceTilesProps<V extends string> extends Root {
   value?: V | null;
   label: string;
-  /** With a `preview` the tile is a picture over its name. */
-  items: readonly (Choice<V> & { preview?: Snippet })[];
-  columns?: 1 | 2 | 3;
+  /** With a `preview` the tile is a picture over its name; the picture is given the tile's value. */
+  items: readonly (Choice<V> & { preview?: Snippet<[V]> })[];
+  columns?: 1 | 2 | 3 | 4;
   onchange?: (value: V) => void;
 }
 
@@ -801,8 +801,8 @@ export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'da
   stay?: boolean;
   /** The second line stands beside the name, on the row's one line (32 high): it is cut first. */
   beside?: boolean;
-  /** A setting that never asks (Bypass): its words, icon and check in the calm amber. */
-  attention?: boolean;
+  /** Its icon in the calm amber, its words not: a setting that never asks (Bypass). */
+  iconAttention?: boolean;
 }
 
 export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {

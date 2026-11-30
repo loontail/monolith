@@ -342,7 +342,7 @@ describe('what the styles define', () => {
     // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
     const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
     const read = new Set([
-      ...Object.keys(TOKENS.dark),
+      ...Object.keys(TOKENS.zinc),
       ...[...tones.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1] as string),
     ]);
     expect(

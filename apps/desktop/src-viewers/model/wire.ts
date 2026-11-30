@@ -66,7 +66,7 @@ export type ToWorker =
     }
   | { type: 'resource'; req: number; data: ArrayBuffer | null }
   | { type: 'resize'; width: number; height: number; dpr: number }
-  | { type: 'theme'; theme: Theme }
+  | { type: 'theme'; theme: Theme; tones: SceneTones }
   | { type: 'command'; command: Command }
   /** A drag of `dx`, `dy` CSS pixels. */
   | { type: 'orbit'; dx: number; dy: number }

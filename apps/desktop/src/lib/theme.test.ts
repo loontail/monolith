@@ -10,6 +10,7 @@ import {
   look,
   lookNow,
   onLook,
+  paletteOf,
   type CodeFont,
   type LookSettings,
 } from './theme.svelte';
@@ -28,7 +29,12 @@ function rootElement() {
 }
 type FakeRoot = ReturnType<typeof rootElement>;
 const as = (root: FakeRoot) => root as unknown as HTMLElement;
-const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
+const NORMAL: LookSettings = {
+  theme: 'dark',
+  darkPalette: 'zinc',
+  textSize: 'normal',
+  codeFont: 'geistMono',
+};
 
 describe('the theme', () => {
   it('is the setting, or the system’s with System', () => {
@@ -42,12 +48,24 @@ describe('the theme', () => {
 describe('applyLook', () => {
   beforeEach(() => applyLook(as(rootElement()), NORMAL, true));
 
-  it('puts theme, text size and code font on the root, and tells what is applied', () => {
+  it('puts theme, palette, text size and code font on the root, and tells what is applied', () => {
     const root = rootElement();
-    applyLook(as(root), { theme: 'light', textSize: 'large', codeFont: 'firaCode' }, true);
-    expect(root.dataset).toEqual({ theme: 'light', textSize: 'large' });
+    applyLook(
+      as(root),
+      { theme: 'light', darkPalette: 'pine', textSize: 'large', codeFont: 'firaCode' },
+      true,
+    );
+    expect(root.dataset).toEqual({ theme: 'light', palette: 'pine', textSize: 'large' });
     expect(root.style.getPropertyValue('--code-font')).toBe(codeFamily('firaCode'));
-    expect([look.theme, look.textSize, look.codeFont]).toEqual(['light', 'large', 'firaCode']);
+    expect([look.theme, look.darkPalette, look.textSize, look.codeFont]).toEqual([
+      'light',
+      'pine',
+      'large',
+      'firaCode',
+    ]);
+    expect(paletteOf(look)).toBe('fog');
+    applyLook(as(root), { ...NORMAL, darkPalette: 'pine' }, true);
+    expect(paletteOf(look)).toBe('pine');
   });
 
   it('takes away the ground the window started with', () => {
@@ -69,9 +87,18 @@ describe('applyLook', () => {
 
   it('can be read as it is now, for a view that follows it by itself', () => {
     const before = lookNow();
-    applyLook(as(rootElement()), { theme: 'light', textSize: 'small', codeFont: 'consolas' }, true);
+    applyLook(
+      as(rootElement()),
+      { theme: 'light', darkPalette: 'ember', textSize: 'small', codeFont: 'consolas' },
+      true,
+    );
     expect(before).toEqual(NORMAL);
-    expect(lookNow()).toEqual({ theme: 'light', textSize: 'small', codeFont: 'consolas' });
+    expect(lookNow()).toEqual({
+      theme: 'light',
+      darkPalette: 'ember',
+      textSize: 'small',
+      codeFont: 'consolas',
+    });
   });
 
   it('tells listeners once per change, and not when nothing changed', () => {
@@ -97,19 +124,31 @@ describe('what the page starts with', () => {
   it('is read from the root, so a start script and the app agree', () => {
     const root = rootElement();
     root.dataset.theme = 'light';
+    root.dataset.palette = 'indigo';
     root.dataset.textSize = 'small';
     root.style.setProperty('--code-font', codeFamily('jetBrainsMono'));
     const start = new Look(as(root));
-    expect([start.theme, start.textSize, start.codeFont]).toEqual(['light', 'small', 'jetBrainsMono']);
+    expect([start.theme, start.darkPalette, start.textSize, start.codeFont]).toEqual([
+      'light',
+      'indigo',
+      'small',
+      'jetBrainsMono',
+    ]);
   });
 
   it('is the default where the root says nothing, or something unknown', () => {
     const root = rootElement();
     root.dataset.theme = 'neon';
+    root.dataset.palette = 'obsidian';
     root.dataset.textSize = 'huge';
     root.style.setProperty('--code-font', "'Comic Sans'");
     const start = new Look(as(root));
-    expect([start.theme, start.textSize, start.codeFont]).toEqual(['dark', 'normal', 'geistMono']);
+    expect([start.theme, start.darkPalette, start.textSize, start.codeFont]).toEqual([
+      'dark',
+      'zinc',
+      'normal',
+      'geistMono',
+    ]);
     expect(new Look(null).theme).toBe('dark');
   });
 });

@@ -3,7 +3,7 @@
   // side. Opened with `?gallery` in debug builds;
   // routes/+page.svelte drops it from production builds (scripts/check-dev-mocks.mjs proves it by
   // the marker below). `?gallery=<flags>` sets the look of the page as the dev mocks' flags do:
-  // `theme:light` (what opens over the page), `text:small`, `text:large`.
+  // `theme:light` (what opens over the page), `palette:ember` (Black's), `text:small`, `text:large`.
   //
   // `data-measure` names what scripts/ui/sizes.mjs measures; what has the same `data-same` is equally
   // wide, and nothing runs out of what has `data-narrow`. `data-force` is the states
@@ -12,19 +12,27 @@
   import { Tooltip } from '$lib/components/ui';
   import { KEYS_ATTRIBUTE } from '$lib/keys/modality';
   import { readSetting } from '$lib/stores/settings.svelte';
-  import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
+  import {
+    applyLook,
+    DEFAULT_CODE_FONT,
+    DEFAULT_DARK_PALETTE,
+    DEFAULT_TEXT_SIZE,
+    DEFAULT_THEME,
+  } from '$lib/theme.svelte';
   import { SECTIONS } from './sections';
 
   const MARKER = 'monolith design gallery';
 
   const flags = (new URLSearchParams(window.location.search).get('gallery') ?? '').split(',');
   const flag = (name: string) => flags.find((f) => f.startsWith(`${name}:`))?.slice(name.length + 1) ?? null;
+  const palette = readSetting('ui.darkPalette', flag('palette')) ?? DEFAULT_DARK_PALETTE;
 
   $effect(() => {
     applyLook(
       document.documentElement,
       {
         theme: readSetting('ui.theme', flag('theme')) ?? DEFAULT_THEME,
+        darkPalette: palette,
         textSize: readSetting('ui.textSize', flag('text')) ?? DEFAULT_TEXT_SIZE,
         codeFont: DEFAULT_CODE_FONT,
       },
@@ -44,7 +52,11 @@
 <Tooltip.Provider>
   <main class="grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
     {#each HALVES as half (half.theme)}
-      <div class="grid content-start gap-9 surface-ground px-8 pt-7 pb-12 text-fg" data-theme={half.theme}>
+      <div
+        class="grid content-start gap-9 surface-ground px-8 pt-7 pb-12 text-fg"
+        data-theme={half.theme}
+        data-palette={half.theme === 'dark' ? palette : undefined}
+      >
         <h1 class="text-page">{half.name}</h1>
         {#each SECTIONS as section (section.name)}
           <section class="grid min-w-0 gap-4" aria-label="{half.name}: {section.name}">

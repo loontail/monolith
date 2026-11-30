@@ -9505,6 +9505,11 @@ export type Session_Serialize = {
 export type SettingKey = 
 /**  "dark" (the default, shown as Black), "light" (shown as Fog) or "system". */
 "ui.theme" | 
+/**
+ *  The palette the dark theme is drawn in (Settings › Appearance): "zinc" (the default),
+ *  "ember", "midnight", "dusk", "pine", "indigo" or "contrast". Fog has one.
+ */
+"ui.darkPalette" | 
 /**  "small", "normal" (the default) or "large": Settings, Appearance, Size. */
 "ui.textSize" | 
 /**

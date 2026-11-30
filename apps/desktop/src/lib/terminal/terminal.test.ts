@@ -361,18 +361,23 @@ describe('the look', () => {
       chosen,
       true,
     );
-  const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
+  const NORMAL: LookSettings = {
+    theme: 'dark',
+    darkPalette: 'zinc',
+    textSize: 'normal',
+    codeFont: 'geistMono',
+  };
 
   it('is the app’s theme, text size and code font', () => {
     apply(NORMAL);
     expect(terminalLook()).toEqual({
-      theme: terminalTheme('dark'),
+      theme: terminalTheme('zinc'),
       fontFamily: codeFamily('geistMono'),
       fontSize: 12.5,
     });
-    apply({ theme: 'light', textSize: 'large', codeFont: 'consolas' });
+    apply({ theme: 'light', darkPalette: 'zinc', textSize: 'large', codeFont: 'consolas' });
     expect(terminalLook()).toEqual({
-      theme: terminalTheme('light'),
+      theme: terminalTheme('fog'),
       fontFamily: codeFamily('consolas'),
       fontSize: 13.5,
     });

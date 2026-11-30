@@ -18,7 +18,7 @@
     ...rest
   }: ChoiceTilesProps<V> = $props();
 
-  const COLUMNS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' } as const;
+  const COLUMNS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' } as const;
   let pictures = $derived(items.some((item) => item.preview));
 
   function set(key: string): void {
@@ -56,7 +56,7 @@
               aria-hidden="true"
               data-picture
             >
-              {@render item.preview()}
+              {@render item.preview(item.value)}
             </span>
           {:else if item.leading}
             {@render item.leading()}

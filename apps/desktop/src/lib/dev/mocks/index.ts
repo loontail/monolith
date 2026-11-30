@@ -63,8 +63,10 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
 
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
-  /** `theme:light`, `text:large`, `font:consolas`. */
+  /** `theme:light`, `palette:ember`, `text:large`, `font:consolas`. */
   theme: (value) => void settings.set('ui.theme', readSetting('ui.theme', value) ?? settings.theme),
+  palette: (value) =>
+    void settings.set('ui.darkPalette', readSetting('ui.darkPalette', value) ?? settings.darkPalette),
   text: (value) => void settings.set('ui.textSize', readSetting('ui.textSize', value) ?? settings.textSize),
   font: (value) => void settings.set('ui.codeFont', readSetting('ui.codeFont', value) ?? settings.codeFont),
   /** A result the user has not opened yet, as a live finished turn leaves it. */

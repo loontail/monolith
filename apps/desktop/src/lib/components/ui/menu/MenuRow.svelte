@@ -1,7 +1,7 @@
 <script lang="ts">
   // What a row of a menu holds: a mark, the name over a second line (or beside it, on the row's one
   // line), and at the right the dot of unsaved edits, a state mark, the check of what is picked (or a
-  // switch), keys, or the way to a next step. An `attention` row is the calm amber, its mark too; a
+  // switch), keys, or the way to a next step. An `iconAttention` row's mark is the calm amber; a
   // `danger` row's mark is its red.
   import type { Snippet } from 'svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -24,9 +24,10 @@
     /** The second line stands beside the name, on one line: it is cut first. */
     beside?: boolean;
     tone?: Tone | 'faint';
-    /** The row's words and mark in the calm amber (a setting that never asks). */
-    attention?: boolean;
-    /** Only the icon in the calm amber: a switch that leaves a check out (Skip hooks). */
+    /**
+     * Only the icon in the calm amber: a setting that never asks (Bypass), a switch that leaves a
+     * check out (Skip hooks).
+     */
     iconAttention?: boolean;
     /** What deletes or loses something: its mark is the row's red, as its words are. */
     danger?: boolean;
@@ -53,7 +54,6 @@
     detail,
     beside = false,
     tone = 'muted',
-    attention = false,
     iconAttention = false,
     danger = false,
     mark,
@@ -79,10 +79,7 @@
 {:else if file}
   <FileTypeIcon name={file.name} folder={file.folder} />
 {:else if Icon}
-  <Icon
-    size={iconSize}
-    class={cn('shrink-0', iconAttention ? 'text-attention' : !attention && !danger && 'text-muted')}
-  />
+  <Icon size={iconSize} class={cn('shrink-0', iconAttention ? 'text-attention' : !danger && 'text-muted')} />
 {/if}
 {#snippet line()}{#if typeof detail === 'string'}{detail}{:else if detail}{@render detail()}{/if}{/snippet}
 
