@@ -984,6 +984,19 @@ export const scenes = {
     await pause(page, 200);
     same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
   }),
+  // A pill that does something on a click answers the pointer: the hand, a veil over it.
+  'git-pill-hover': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'One hash function everywhere' }).locator('[data-ref]');
+    await pill.hover();
+    await pause(page, 300);
+    const look = await pill.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.cursor, style.backgroundImage !== 'none', el.hasAttribute('data-tip')];
+    });
+    // A tag's name alone: no tooltip repeats it.
+    same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
+  }),
   // In Solo nothing moves: what the branch does not reach goes faint, a strip says what is in it.
   'git-solo': tab('', async (page) => {
     await ready(page);

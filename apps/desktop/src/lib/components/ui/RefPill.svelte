@@ -11,7 +11,13 @@
         remote: 'border-line-strong text-fg',
         tag: 'border-line-strong text-fg',
       },
+      // A pill that does something when clicked: under the pointer a veil twice a row's, so it shows
+      // over the row's own, and a deeper one pressed; an outlined one's edge firms up too.
+      live: {
+        true: 'cursor-pointer over:[background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--hover),var(--hover))] down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--hover),var(--hover))]',
+      },
     },
+    compoundVariants: [{ live: true, kind: ['remote', 'tag'], class: 'over:border-edge' }],
   });
 </script>
 
@@ -21,6 +27,8 @@
   // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
   // another worktree, small. Its tooltip says the whole names and how it stands with its upstream.
+  // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
+  // of its own: the graph's rows are a list's options, and the refs column has its keys.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Check, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag } from './icons';
@@ -51,7 +59,7 @@
 <span
   {...rest}
   {...tip ? tipProps({ text: tip, lines: true }) : {}}
-  class={cn(look({ kind }), className)}
+  class={cn(look({ kind, live: rest.onclick != null }), className)}
   data-ref={kind}
 >
   <span
