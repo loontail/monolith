@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Prints one line per item with OK / MISSING / WARN:
-      - toolchain: rustc (>= 1.91, host x86_64-pc-windows-msvc), cargo, MSVC Build Tools,
+      - toolchain: rustc (>= 1.93, host x86_64-pc-windows-msvc), cargo, MSVC Build Tools,
         Node (LTS), pnpm, git, gitleaks, cargo-deny, WebView2 Runtime;
       - Claude Code: every install found (PATH order, the npm package, the native install)
         with its version; exactly one install at or above the version gate expected;
@@ -42,7 +42,7 @@ if ($rustc) {
     $full = (& rustc -vV | Out-String)
     $ver = if ($full -match 'release: (\d+\.\d+\.\d+)') { [version]$Matches[1] } else { [version]'0.0.0' }
     $hostOk = $full -match 'host: x86_64-pc-windows-msvc'
-    if ($ver -ge [version]'1.91.0' -and $hostOk) { Report 'OK' 'rustc' "$ver (x86_64-pc-windows-msvc)" } else { Report 'FAIL' 'rustc' "$ver; need >= 1.91 and host x86_64-pc-windows-msvc" }
+    if ($ver -ge [version]'1.93.0' -and $hostOk) { Report 'OK' 'rustc' "$ver (x86_64-pc-windows-msvc)" } else { Report 'FAIL' 'rustc' "$ver; need >= 1.93 and host x86_64-pc-windows-msvc" }
 } else { Report 'MISSING' 'rustc' 'install rustup (stable, MSVC host)' }
 $cargo = Get-ToolVersion 'cargo' @('--version'); if ($cargo) { Report 'OK' 'cargo' $cargo } else { Report 'MISSING' 'cargo' '' }
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

@@ -4,7 +4,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 ## Repository and build
 
-- Cargo workspace: members `crates/*` and `apps/desktop/src-tauri` (package `monolith-desktop`, lib `monolith_desktop_lib`, the only crate that depends on tauri); edition 2024, rust-version 1.91.
+- Cargo workspace: members `crates/*` and `apps/desktop/src-tauri` (package `monolith-desktop`, lib `monolith_desktop_lib`, the only crate that depends on tauri); edition 2024, rust-version 1.93.
 - Clippy: root `Cargo.toml` `[workspace.lints.clippy]` warns on `unwrap_used`/`expect_used`, check.ps1 runs `-D warnings`; test files opt out with `#![allow(clippy::unwrap_used, clippy::expect_used)]`; `apps/desktop/src-tauri/clippy.toml` allows them in tests.
 - Exact pins: root `Cargo.toml` (`tauri =2.12.7` with tray-icon, `tauri-build =2.7.6`, `tauri-specta =2.0.0-rc.29`, `specta =2.0.0-rc.28`, `specta-typescript =0.0.15`) and `apps/desktop/package.json` (`@tauri-apps/api` 2.12.5, `@tauri-apps/cli` 2.12.6); keep all on minor 2.12.
 - `monolith-core` derives `specta::Type` only under its `specta` feature (`cfg_attr`); the desktop crate enables it for core, `monolith-lsp-manager` and `monolith-browser`.

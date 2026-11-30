@@ -5,7 +5,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.93"
 license = "MIT OR Apache-2.0"
 authors = ["The Monolith Authors"]
 publish = false
@@ -79,7 +79,7 @@ encoding_rs = "0.8.44"
 ignore = "0.4.35"
 # Quick open and find in files: ripgrep's own crates (Unlicense OR MIT) for
 # the search, and frizbee (MIT, not nucleo-matcher's MPL-2.0) for the fuzzy ranking.
-# grep-* 0.1.18/0.1.15/0.1.10 need Rust 1.96: these are the last ones for the workspace's 1.91.
+# grep-* 0.1.18/0.1.15/0.1.10 need Rust 1.96: these are the last ones for the workspace's 1.93.
 globset = "0.4.22"
 grep-matcher = "0.1.9"
 grep-regex = "0.1.14"
