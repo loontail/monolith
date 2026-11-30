@@ -1,5 +1,5 @@
 //! Finding commits and filtering the graph: the commits a filter keeps, streamed, with the counts
-//! the Find window shows; and the look into what commits changed, batch after batch, until it is
+//! Find shows; and the look into what commits changed, batch after batch, until it is
 //! done or Stop ends it. Reads only, for views: they end with the last view, a newer filter ends
 //! an older one of the same checkout, and a newer look into changes, or Stop, the older one.
 
@@ -76,7 +76,7 @@ fn cancelled() -> CommandError {
 }
 
 /// The commits from `tips` that `filter` keeps, newest first, sent in chunks (none for a filter
-/// that keeps every one); with each author's commits and, for `days`, each day's. A newer filter of
+/// that keeps every one); with each author's commits and, for `days`, each bar's. A newer filter of
 /// the same checkout ends this one.
 pub fn filter(
     o: &Opened,
@@ -90,7 +90,7 @@ pub fn filter(
     if let Some(older) = lock(&o.entry.find).replace(token.clone()) {
         older.cancel();
     }
-    let bins = days.map(|d| DayBins { from: seconds(d.from.0), count: d.count });
+    let bins = days.map(|d| DayBins { end: seconds(d.end.0), count: d.count });
     let mut chunk = FilterChunk::default();
     let mut gone = false;
     let quiet = keeps_all(filter);
@@ -129,6 +129,7 @@ pub fn filter(
             })
             .collect(),
         days: read.days,
+        bar_days: read.bar_days,
     })
 }
 
@@ -184,7 +185,7 @@ pub fn stop_changes(o: &Opened) {
 
 // ---- Commands ----
 
-/// The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts.
+/// The commits from `tips` a filter keeps, streamed; with the authors' and the bars' counts.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_filter(

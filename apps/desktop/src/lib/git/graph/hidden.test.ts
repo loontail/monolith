@@ -18,14 +18,14 @@ const keeping =
   (i: number) =>
     ids.includes(COMMITS[i]?.id ?? '');
 
-describe('the graph under Hide', () => {
-  it('keeps the kept commits, each run of the others one row, the stashes uncounted', () => {
+describe('the graph under Only matches', () => {
+  it('keeps the kept commits, each run of the others one row of which they are, the stashes uncounted', () => {
     const view = hiddenView(COMMITS, keeping('m4', 'f2', 'm1'), 'm4');
     expect(view.rows).toEqual([
       { kind: 'commit', index: 0 },
-      { kind: 'gap', count: 1 },
+      { kind: 'gap', count: 1, from: 1, to: 3 },
       { kind: 'commit', index: 3 },
-      { kind: 'gap', count: 2 },
+      { kind: 'gap', count: 2, from: 4, to: 6 },
       { kind: 'commit', index: 6 },
     ]);
     expect([...view.index]).toEqual([
@@ -53,5 +53,14 @@ describe('the graph under Hide', () => {
     expect(view.cells[0]).toMatchObject({ lane: 0 });
     expect(view.cells[0]?.pieces.map((p) => [p.kind, Boolean(p.dashed)])).toEqual([['out', false]]);
     expect(hiddenView(COMMITS, () => false, 'm4')).toMatchObject({ rows: [], after: 7, kept: 0 });
+  });
+
+  it('draws the line of the uncommitted changes to HEAD where HEAD is kept', () => {
+    const work = (view: ReturnType<typeof hiddenView>) => view.cells[0]?.pieces.some((p) => p.work) ?? false;
+    const kept = hiddenView(COMMITS, keeping('m4', 'm1'), 'm4', true);
+    expect([kept.work, work(kept)]).toEqual([true, true]);
+    const gone = hiddenView(COMMITS, keeping('f2', 'm1'), 'm4', true);
+    expect([gone.work, work(gone)]).toEqual([false, false]);
+    expect(hiddenView(COMMITS, keeping('m4'), 'm4').work).toBe(false);
   });
 });

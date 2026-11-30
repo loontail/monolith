@@ -15,13 +15,6 @@ import { gitUi } from './ui.svelte';
 const storage = new GitStorage();
 gitUi.split = storage.split();
 gitUi.filesTree = storage.tree();
-gitUi.findAt = storage.findAt();
-
-/** Where the Find window stands from now on; null: its own place. */
-export function setFindAt(at: { x: number; y: number } | null): void {
-  gitUi.findAt = at;
-  storage.setFindAt(at);
-}
 
 /** List or Tree, for the files of every commit from now on. */
 export function setFilesTree(on: boolean): void {

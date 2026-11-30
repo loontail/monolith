@@ -1,45 +1,115 @@
 <script lang="ts">
-  // Find folded while something filters: what is filtered, how many are kept, the previous and the
-  // next of them, open the window again, clear. It does not go while the filter stays. The branches
-  // in Solo are said by the strip over the graph, not again here.
-  import { Divider, IconButton } from '$lib/components/ui';
-  import { ChevronDown, ChevronUp, GripVertical, ListFilter, Maximize2, X } from '$lib/components/ui/icons';
-  import type { RepoState } from '$lib/git/repo.svelte';
+  // A chip of Find's strip: one filter, and the small menu that sets it. Empty it is its name and a
+  // chevron ("Author ⌄"); set, its name and value and a × that takes it out ("Author: Kim ×"); open,
+  // its edge in the colour of the focus. Without a name it is its mark alone (⋯).
+  import type { Snippet } from 'svelte';
+  import { IconButton, Popover, Pressable, Tip, type IconComponent } from '$lib/components/ui';
+  import { ChevronDown, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { countWords, summaryOf } from './words';
 
-  let { repo }: { repo: RepoState } = $props();
+  interface Props {
+    /** Its name: "Author"; '' with `icon` alone. */
+    label: string;
+    icon?: IconComponent;
+    /** What it is set to; '' while it is not. */
+    value?: string;
+    /** What it filters by, and the word that can be typed for it. */
+    tip: string;
+    /** Its menu's name and width. */
+    title: string;
+    width?: number;
+    open?: boolean;
+    /** The ×: the filter goes. */
+    onclear?: () => void;
+    id: string;
+    children: Snippet;
+  }
+
+  let {
+    label,
+    icon: Icon,
+    value = '',
+    tip,
+    title,
+    width = 264,
+    open = $bindable(false),
+    onclear,
+    id,
+    children,
+  }: Props = $props();
   const t = i18n.t;
 
-  let find = $derived(repo.find);
-  let what = $derived(summaryOf(find.conditions, null, find.search !== null));
-  let count = $derived(countWords(find));
+  let set = $derived(value !== '');
+  let name = $derived(label === '' ? title : label);
 </script>
 
-<div
-  class="flex h-9 max-w-full items-center gap-1 rounded-lg border border-line-strong surface-card pr-1 pl-1.5 text-label whitespace-nowrap shadow-pop"
-  role="group"
-  aria-label={t('git.find.chip', { what })}
-  data-find-chip
->
-  <span class="grid h-full cursor-grab place-items-center text-faint" data-find-grip aria-hidden="true">
-    <GripVertical size={14} />
+<Popover.Root bind:open>
+  <span
+    class={[
+      'chip inline-flex h-[26px] shrink-0 items-center rounded-sm border text-label whitespace-nowrap transition-colors',
+      set ? 'is-set border-line-strong bg-selected pr-[3px] text-fg' : 'border-line text-muted',
+      open && 'is-open',
+    ]}
+    data-find-chip={id}
+    data-find-set={set || undefined}
+  >
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <Tip text={tip}>
+          {#snippet children({ props: hint })}
+            <Pressable
+              {...props}
+              {...hint}
+              class={[
+                'inline-flex h-full min-w-0 items-center gap-[5px] rounded-sm',
+                label === '' ? 'px-1.5' : set ? 'pl-2' : 'pr-1.5 pl-2',
+              ]}
+              aria-label={set ? `${name}: ${value}` : name}
+            >
+              {#if Icon}<Icon size={13} class="shrink-0" />{/if}
+              {#if label !== ''}
+                <span class="min-w-0 truncate">
+                  {label}{#if set}: <span class="font-semibold">{value}</span>{/if}
+                </span>
+                {#if !set}<ChevronDown size={12} class="shrink-0" />{/if}
+              {/if}
+            </Pressable>
+          {/snippet}
+        </Tip>
+      {/snippet}
+    </Popover.Trigger>
+    {#if set && onclear}
+      <IconButton
+        label={t('git.find.drop', { what: name })}
+        icon={X}
+        size="xs"
+        iconSize={12}
+        class="ml-0.5"
+        onclick={onclear}
+        data-find-chip-clear
+      />
+    {/if}
   </span>
-  <ListFilter size={14} class="shrink-0" />
-  <span class="min-w-0 truncate font-semibold" data-find-grip>{what}</span>
-  {#if count !== ''}
-    <Divider vertical />
-    <span class="shrink-0 text-muted tabular-nums" role="status" data-find-count>{count}</span>
-    <IconButton label={t('git.find.previous')} icon={ChevronUp} size="sm" onclick={() => find.step(-1)} />
-    <IconButton label={t('git.find.next')} icon={ChevronDown} size="sm" onclick={() => find.step(1)} />
-  {/if}
-  <Divider vertical />
-  <IconButton
-    label={t('git.find.unfold')}
-    icon={Maximize2}
-    size="sm"
-    onclick={() => find.open()}
-    data-find-unfold
-  />
-  <IconButton label={t('git.find.clear')} icon={X} size="sm" onclick={() => find.clear()} data-find-clear />
-</div>
+  <Popover.Content label={title} {width} data-find-menu={id}>
+    {@render children()}
+  </Popover.Content>
+</Popover.Root>
+
+<style>
+  .chip {
+    max-width: 260px;
+  }
+  .chip:not(.is-set):hover {
+    border-color: var(--line-strong);
+    color: var(--fg);
+  }
+  .chip.is-open {
+    border-color: var(--focus);
+    color: var(--fg);
+  }
+  @media (forced-colors: active) {
+    .chip.is-set {
+      border-color: Highlight;
+    }
+  }
+</style>

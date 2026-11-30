@@ -1,9 +1,10 @@
 <script lang="ts">
   // A row of a pick list, as a menu's row is drawn. What a name hides (a bidi override, a zero-width
-  // character) shows as a token: names come from repositories, folders and pages.
+  // character) shows as a token: names come from repositories, folders and pages. One of a list
+  // where several are picked has a box at its start, as `Checkbox` draws it.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
-  import { ChevronRight, FileTypeIcon } from './icons';
+  import { Check, ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
   import { menuLines, menuSecond, ROW_GAP, rowBox } from './menu/look';
   import { pickOf } from './pick.svelte';
@@ -27,6 +28,7 @@
     muted = false,
     mono = false,
     disabled = false,
+    checked,
     describedby,
     onselect,
   }: PickItemProps = $props();
@@ -44,6 +46,7 @@
   role="option"
   tabindex="-1"
   aria-selected={on}
+  aria-checked={checked}
   aria-disabled={disabled || undefined}
   aria-describedby={describedby}
   data-pick-row
@@ -66,6 +69,18 @@
   onmousedown={(e) => e.preventDefault()}
   {@attach () => control.add(value, id)}
 >
+  {#if checked !== undefined}
+    <span
+      class={cn(
+        'grid size-[15px] shrink-0 place-items-center border-[1.5px] transition-colors [border-radius:3px]',
+        checked ? 'border-primary bg-primary text-on-primary' : 'border-edge',
+      )}
+      aria-hidden="true"
+      data-box
+    >
+      {#if checked}<Check size={10} class="[stroke-width:1.5px]" />{/if}
+    </span>
+  {/if}
   {#if leading}
     <span class="flex shrink-0 text-muted">{@render leading()}</span>
   {:else if file}

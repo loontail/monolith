@@ -3,7 +3,8 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters.
+// their letters; Solo is Find's Branch chip; under Only matches the uncommitted changes stay and a
+// run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
+import { scopeOf } from '$lib/git/solo';
 import { identityPicture, ringColor } from '$lib/identity';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
@@ -23,6 +25,7 @@ import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
+import StripOf from './find/FindStrip.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
@@ -30,6 +33,7 @@ const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
+const FindStrip = StripOf as unknown as View;
 
 let repo: RepoState;
 
@@ -667,14 +671,17 @@ describe('Solo of a branch', () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
+    show(FindStrip, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const rows = () => all('[data-git-rows] [data-git-row]');
     const order = rows().map((r) => r.dataset.gitRow);
     repo.focus = soloOf(null, 'local task/git-hunks', false);
     await settle();
-    expect($('[data-git-focus]').dataset.gitFocus).toBe('solo');
-    expect(all('[data-git-focus-chip]').map((c) => c.dataset.gitFocusChip)).toEqual(['local task/git-hunks']);
+    // Find shows it: its Branch chip says which.
+    expect(repo.find.shown).toBe(true);
+    expect($('[data-find-chip="branch"]').hasAttribute('data-find-set')).toBe(true);
+    expect($('[data-find-chip="branch"] button').getAttribute('aria-label')).toBe('Branch: task/git-hunks');
     // Nothing moved; main's tip and the changes are faint, the branch's own commits are not.
     expect(rows().map((r) => r.dataset.gitRow)).toEqual(order);
     const faint = (text: string) =>
@@ -687,18 +694,55 @@ describe('Solo of a branch', () => {
       false,
     ]);
     // The arrows go to the branch's commits, one after the other.
-    $('[data-git-focus] [aria-label="Next commit of these branches"]').click();
+    $('[data-find-next]').click();
     await settle();
     expect(repo.selection).toEqual({
       kind: 'commit',
       id: rows().find((r) => r.textContent?.includes('Stage by hunk'))?.dataset.gitRow,
     });
-    // HEAD's branch is offered beside it; Show all ends it.
-    expect($('[data-git-focus-add]').textContent?.trim()).toBe('main');
-    $('[data-git-focus-all]').click();
+    // The chip's × ends it.
+    $('[data-find-chip="branch"] [data-find-chip-clear]').click();
     await settle();
     expect(repo.focus).toBeNull();
-    expect(all('[data-git-focus]')).toHaveLength(0);
+    expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
     expect(all('[data-git-faint]')).toHaveLength(0);
+  });
+});
+
+describe('Only matches', () => {
+  it('keeps the row of the uncommitted changes, and shows a run of hidden commits again, faint', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => {
+      find.hide = false;
+      find.close();
+    });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    find.hide = true;
+    find.byAuthor('Kim', 'k.kim@work.example');
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const rows = () => all('[data-git-rows] [data-git-row]');
+    expect(rows()[0]?.textContent).toContain('Uncommitted changes');
+    expect(rows()[0]?.hasAttribute('data-git-faint')).toBe(true);
+    // Only Kim's commits stand, each run of the others one row.
+    const faint = () =>
+      rows()
+        .slice(1)
+        .filter((r) => r.hasAttribute('data-git-faint')).length;
+    expect(faint()).toBe(0);
+    const run = all('[data-git-gap]')[0];
+    const n = Number(run?.dataset.gitGap);
+    expect(n).toBeGreaterThan(0);
+    run?.click();
+    await settle();
+    expect(find.opened.size).toBeGreaterThanOrEqual(n);
+    expect(faint()).toBeGreaterThan(0);
   });
 });

@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The branches in the Find window: Solo, the same state as the branch menus' and the strip over
-  // the graph. A checked branch is in Solo; none checked, every branch counts.
-  import { Checkbox, Pressable } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  // The menu of Find's Branch chip: Solo, the same state as the branch menus'. Every local and
+  // remote branch, those in Solo first, then HEAD's; a field finds one. A checked branch is in Solo;
+  // none checked, every branch counts. Checked while some are hidden, it alone is in Solo.
+  import { PickList } from '$lib/components/ui';
+  import { Branch, Cloud, FolderGit2 } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
+  import { matchRanges } from '$lib/chat/composer';
   import { localKey } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { soloOf, withoutOf } from '$lib/git/solo';
@@ -12,50 +14,58 @@
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
 
-  const FEW = 5;
-
-  let all = $state(false);
+  let typed = $state('');
+  let query = $derived(typed.trim().toLowerCase());
   let solo = $derived(repo.focus?.mode === 'solo' ? repo.focus.names : []);
-  let rows = $derived.by(() => {
-    const locals = (repo.refs?.locals ?? []).map((b) => ({ key: localKey(b.name), name: b.name }));
-    const known = new Set(locals.map((l) => l.key));
-    // A remote branch in Solo is listed too.
-    const others = solo
-      .filter((k) => !known.has(k))
-      .map((k) => ({ key: k, name: k.replace(/^remote /u, '') }));
-    const picked = [...locals, ...others];
-    return [...picked.filter((r) => solo.includes(r.key)), ...picked.filter((r) => !solo.includes(r.key))];
-  });
-  let shown = $derived(all ? rows : rows.slice(0, Math.max(FEW, solo.length)));
 
-  function toggle(key: string, on: boolean) {
-    repo.focus = on ? soloOf(repo.focus, key, repo.focus?.mode === 'solo') : withoutOf(repo.focus, key);
+  let rows = $derived.by(() => {
+    const refs = repo.refs;
+    const locals = (refs?.locals ?? []).map((b) => ({
+      key: localKey(b.name),
+      name: b.name,
+      icon: b.worktree ? FolderGit2 : Branch,
+      current: b.current,
+    }));
+    const remotes = (refs?.remotes ?? []).flatMap((group) =>
+      group.branches.map((b) => ({
+        key: `remote ${group.name}/${b.name}`,
+        name: `${group.name}/${b.name}`,
+        icon: Cloud,
+        current: false,
+      })),
+    );
+    const all = [...locals, ...remotes];
+    // A branch in Solo that is not read any more is still listed, to take it out.
+    const known = new Set(all.map((r) => r.key));
+    const gone = solo
+      .filter((k) => !known.has(k))
+      .map((k) => ({ key: k, name: k.replace(/^(?:local|remote) /u, ''), icon: Branch, current: false }));
+    const order = (r: { key: string; current: boolean }) => (solo.includes(r.key) ? 0 : r.current ? 1 : 2);
+    return [...gone, ...all].sort((a, b) => order(a) - order(b));
+  });
+  let shown = $derived(query === '' ? rows : rows.filter((r) => r.name.toLowerCase().includes(query)));
+
+  function toggle(key: string) {
+    repo.focus = solo.includes(key) ? withoutOf(repo.focus, key) : soloOf(repo.focus, key, solo.length > 0);
   }
 </script>
 
-<div class="grid gap-px" role="group" aria-label={t('git.find.branches')} data-find-branches>
-  {#each shown as row (row.key)}
-    <div class="flex h-7 items-center">
-      <Checkbox
-        size="sm"
+<PickList.Root label={t('git.find.branch')} bind:value={typed} data-find-branches>
+  <PickList.Field placeholder={t('git.find.findBranch')} />
+  <PickList.List>
+    {#each shown as row (row.key)}
+      <PickList.Item
+        value={row.key}
         label={visibleText(row.name)}
+        match={matchRanges(row.name, typed.trim())}
         checked={solo.includes(row.key)}
-        onchange={(on) => toggle(row.key, on)}
-        class="min-w-0"
-        data-find-branch={row.key}
+        onselect={() => toggle(row.key)}
       >
-        <span class="min-w-0 truncate">{visibleText(row.name)}</span>
-      </Checkbox>
-    </div>
-  {/each}
-  {#if rows.length > shown.length || all}
-    <Pressable
-      class="flex h-7 items-center gap-2 rounded-sm px-0.5 text-left text-label text-muted over:text-fg"
-      aria-expanded={all}
-      onclick={() => (all = !all)}
-    >
-      <ChevronDown size={12} class={['shrink-0', all && 'rotate-180']} />
-      {all ? t('git.find.fewer') : t('git.find.more', { n: rows.length - shown.length })}
-    </Pressable>
-  {/if}
-</div>
+        {#snippet right()}<row.icon size={14} />{/snippet}
+      </PickList.Item>
+    {/each}
+    {#if shown.length === 0}
+      <PickList.Empty text={t('git.find.noBranches')} shown />
+    {/if}
+  </PickList.List>
+</PickList.Root>

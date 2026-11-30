@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A run of commits Find hides, as one row of the graph: how many, and the lines that pass them.
-  // It is no commit and cannot be chosen.
+  // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
+  // that pass them. It is no commit and cannot be selected; a click shows the run again, faint
+  // (Show, under the pointer).
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, ROW, rowStrokes } from '$lib/git/graph/paths';
@@ -14,9 +15,11 @@
     lanes: number;
     /** The commits it stands for. */
     count: number;
+    /** They show again. */
+    onshow: () => void;
   }
 
-  let { id, cells, top, lanes, count }: Props = $props();
+  let { id, cells, top, lanes, count, onshow }: Props = $props();
   const t = i18n.t;
 
   const DASH = 3;
@@ -26,14 +29,15 @@
   let label = $derived(t('git.graph.hidden', { n: count.toLocaleString('en') }));
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events (Only matches shows them all from the keys) -->
 <div
   {id}
   role="option"
   tabindex="-1"
   aria-selected="false"
-  aria-disabled="true"
-  aria-label={label}
-  class="flex h-8 min-w-0 items-center text-label text-faint"
+  aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
+  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint"
+  onclick={onshow}
   data-git-gap={count}
 >
   <span class="shrink-0" style:width="var(--col-refs)"></span>
@@ -54,6 +58,7 @@
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
     <span class="truncate tabular-nums">{label}</span>
+    <span class="show text-muted">{t('git.graph.hiddenShowRun')}</span>
   </span>
 </div>
 
@@ -65,6 +70,19 @@
     fill: none;
     stroke-width: 2px;
     opacity: 0.6;
+  }
+  .show {
+    visibility: hidden;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+  }
+  .run:hover {
+    background: var(--hover);
+  }
+  .run:hover .show {
+    visibility: visible;
+    color: var(--fg);
   }
   @media (forced-colors: active) {
     path {

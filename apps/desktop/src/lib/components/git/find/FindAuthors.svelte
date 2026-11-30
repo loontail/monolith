@@ -1,9 +1,13 @@
 <script lang="ts">
-  // The authors in the Find window: the chosen ones first, then those with the most commits under
-  // the other conditions, each with that count; a few, and the rest on request. Any of the chosen.
-  import { Checkbox, Pressable } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  // The menu of Find's Author chip: the authors, the chosen ones first, then those with the most
+  // commits under the other conditions, each with that count; a field finds one by name or address.
+  // Any of the chosen. Under them Me: who commits in this checkout, by the Git profile.
+  import { PickList } from '$lib/components/ui';
+  import { User } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
+  import { matchRanges } from '$lib/chat/composer';
+  import { gitProfiles } from '$lib/git-profiles';
+  import { authorKey } from '$lib/git/find';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../../git-profiles/AuthorMark.svelte';
@@ -12,12 +16,13 @@
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
 
-  /** Shown before the rest is asked for. */
-  const FEW = 3;
+  const ME = '\u0000me';
 
   let find = $derived(repo.find);
   let chosen = $derived(find.conditions.authors);
-  let all = $state(false);
+  let typed = $state('');
+  let query = $derived(typed.trim().toLowerCase());
+
   let rows = $derived.by(() => {
     const counted = find.authors;
     const keys = new Set(chosen.map((a) => a.key));
@@ -27,41 +32,61 @@
     });
     return [...first, ...counted.filter((c) => !keys.has(c.key))];
   });
-  let shown = $derived(all ? rows : rows.slice(0, Math.max(FEW, chosen.length)));
+  let shown = $derived(
+    query === ''
+      ? rows
+      : rows.filter((r) => r.name.toLowerCase().includes(query) || r.email.toLowerCase().includes(query)),
+  );
 
-  function toggle(row: { key: string; name: string }, on: boolean) {
+  /** Who commits here, where a profile or git says so. */
+  let me = $derived.by(() => {
+    const identity = gitProfiles.identityOf(repo);
+    if (!identity || identity.source === 'none' || (identity.email === '' && identity.name === ''))
+      return null;
+    const profile = gitProfiles.view(identity.profileId)?.label ?? '';
+    return {
+      key: authorKey(identity.name, identity.email),
+      name: identity.name || identity.email,
+      label: profile === '' ? t('git.find.me') : t('git.find.meAs', { profile: visibleText(profile) }),
+    };
+  });
+
+  function toggle(row: { key: string; name: string }) {
+    const on = chosen.some((a) => a.key === row.key);
     const without = chosen.filter((a) => a.key !== row.key);
-    find.set({ authors: on ? [...without, { key: row.key, name: row.name }] : without });
+    find.set({ authors: on ? without : [...without, { key: row.key, name: row.name }] });
   }
 </script>
 
-<div class="grid gap-px" role="group" aria-label={t('git.find.authors')} data-find-authors>
-  {#each shown as row (row.key)}
-    {@const on = chosen.some((a) => a.key === row.key)}
-    <div class="flex h-7 items-center gap-2" data-find-author={row.key}>
-      <Checkbox
-        size="sm"
+<PickList.Root label={t('git.find.author')} bind:value={typed} data-find-authors>
+  <PickList.Field placeholder={t('git.find.findAuthor')} />
+  <PickList.List>
+    {#each shown as row (row.key)}
+      <PickList.Item
+        value={row.key}
         label={visibleText(row.name || row.email)}
-        checked={on}
-        onchange={(next) => toggle(row, next)}
-        class="min-w-0 flex-1"
+        match={matchRanges(row.name || row.email, typed.trim())}
+        checked={chosen.some((a) => a.key === row.key)}
+        onselect={() => toggle(row)}
       >
-        <span class="flex min-w-0 items-center gap-2">
-          <AuthorMark name={row.name} email={row.email} bare />
-          <span class="min-w-0 truncate">{visibleText(row.name || row.email)}</span>
-        </span>
-      </Checkbox>
-      <span class="shrink-0 text-label text-muted tabular-nums">{figure(row.count)}</span>
-    </div>
-  {/each}
-  {#if rows.length > shown.length || all}
-    <Pressable
-      class="flex h-7 items-center gap-2 rounded-sm px-0.5 text-left text-label text-muted over:text-fg"
-      aria-expanded={all}
-      onclick={() => (all = !all)}
-    >
-      <ChevronDown size={12} class={['shrink-0', all && 'rotate-180']} />
-      {all ? t('git.find.fewer') : t('git.find.more', { n: rows.length - shown.length })}
-    </Pressable>
-  {/if}
-</div>
+        {#snippet leading()}<AuthorMark name={row.name} email={row.email} bare />{/snippet}
+        {#snippet right()}<span class="tabular-nums">{figure(row.count)}</span>{/snippet}
+      </PickList.Item>
+    {/each}
+    {#if shown.length === 0}
+      <PickList.Empty text={t('git.find.noAuthors')} shown />
+    {/if}
+    {#if me && query === ''}
+      {@const self = me}
+      <div class="mx-1 my-[5px] h-px bg-line" aria-hidden="true"></div>
+      <PickList.Item
+        value={ME}
+        label={self.label}
+        icon={User}
+        muted
+        checked={chosen.some((a) => a.key === self.key)}
+        onselect={() => toggle(self)}
+      />
+    {/if}
+  </PickList.List>
+</PickList.Root>

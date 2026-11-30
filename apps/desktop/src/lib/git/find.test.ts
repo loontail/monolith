@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  barDays,
+  barIn,
   dayIn,
   dayOf,
   daysAfter,
@@ -26,7 +28,7 @@ describe('the conditions of Find', () => {
     expect(filters(c())).toBe(false);
     expect(kindsOf(c({ text: 'resize' }))).toBe(1);
     expect(kindsOf(c({ text: 'resize', changes: true }))).toBe(0);
-    expect(kindsOf(c({ text: 'resize', look: [] }))).toBe(0);
+    expect(kindsOf(c({ text: '  ' }))).toBe(0);
     const many = c({
       text: 'x',
       when: { kind: 'today' },
@@ -47,13 +49,33 @@ describe('the conditions of Find', () => {
     expect(rangeOf(day, NOW)).toEqual({ since: at(11, 29), until: at(11, 30) });
     expect(oneDay(day)).toBe(at(11, 29));
     expect(oneDay({ kind: 'range', from: at(11, 1), to: null })).toBeNull();
+    // After a tag: from the second after it was made.
+    const tag = new Date(2026, 10, 20, 9, 30, 15, 400).getTime();
+    expect(rangeOf({ kind: 'tag', name: 'v0.4.0', at: tag }, NOW)).toEqual({
+      since: new Date(2026, 10, 20, 9, 30, 16).getTime(),
+      until: null,
+    });
+  });
+
+  it('are bars of the whole history, the last one ending today', () => {
+    const days = { counts: [4, 0, 1], days: 3 };
+    expect(barDays(days, 2, NOW)).toEqual({ from: at(11, 28), to: at(11, 30) });
+    expect(barDays(days, 0, NOW)).toEqual({ from: at(11, 22), to: at(11, 24) });
+    const one = { counts: [1, 2], days: 1 };
+    expect(barDays(one, 1, NOW)).toEqual({ from: at(11, 30), to: at(11, 30) });
+    // A time lights the bars it holds a day of; any time lights none.
+    const lit = (when: Parameters<typeof barIn>[2]) => days.counts.map((_, i) => barIn(days, i, when, NOW));
+    expect(lit({ kind: 'any' })).toEqual([false, false, false]);
+    expect(lit({ kind: 'today' })).toEqual([false, false, true]);
+    expect(lit({ kind: 'days', days: 7 })).toEqual([true, true, true]);
+    expect(lit({ kind: 'range', from: at(11, 25), to: at(11, 25) })).toEqual([false, true, false]);
+    expect(lit({ kind: 'range', from: null, to: at(11, 24) })).toEqual([true, false, false]);
   });
 
   it("become the core's filter", () => {
     const filter = filterOf(
       c({
         text: ' resize ',
-        look: ['messages'],
         authors: [{ key: 'kim@x', name: 'Kim' }],
         merges: 'without',
       }),
@@ -61,7 +83,7 @@ describe('the conditions of Find', () => {
     );
     expect(filter).toEqual({
       text: 'resize',
-      lookIn: { messages: true, hashes: false, authors: false },
+      lookIn: { messages: true, hashes: true, authors: true },
       case: false,
       regex: false,
       authors: ['kim@x'],
