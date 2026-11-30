@@ -2,7 +2,9 @@
   // The files of a commit or a stash, as a list with their folders or as a tree of them (the head's
   // toggle, kept for every commit): a click shows the diff in place of the graph, a click on the
   // file that shows brings the graph back; Edit opens the file in its tab, if the work tree has it.
-  // Its menu filters the graph by the file or its folder (Find).
+  // Its menu filters the graph by the file or its folder (Find). The card reaches down to the foot of
+  // the panel and scrolls on its own; where what stands over it leaves less room than seven rows,
+  // the panel scrolls instead.
   import type { Snippet } from 'svelte';
   import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
   import { List, ListTree, Pencil } from '$lib/components/ui/icons';
@@ -171,7 +173,8 @@
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
-        <div {...props} bind:this={list} {oncontextmenucapture} {onkeydown} {onfocusin}>
+        <!-- No box of its own: the card is the panel's, to fill it. -->
+        <div {...props} bind:this={list} class="contents" {oncontextmenucapture} {onkeydown} {onfocusin}>
           {#if gitUi.filesTree}
             <ChangeTree
               label={t('git.details.files')}
@@ -197,7 +200,7 @@
               head={shape}
               more={truncated ? t('git.files.more') : undefined}
               first
-              capped
+              fill={7}
             />
           {/if}
         </div>

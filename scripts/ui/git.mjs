@@ -964,7 +964,7 @@ export const scenes = {
   }),
   // A merge's details: the badge over the title with what it took in and where; its parents
   // are Into and From with their names, Brought in counts what came, the files say what they are
-  // against.
+  // against. Few files: the card is as high as they are, free room under it.
   'git-details-merge': tab('', async (page, tools) => {
     await ready(page);
     await page.locator('[data-git-row]', { hasText: 'Merge task/portability' }).click();
@@ -980,6 +980,9 @@ export const scenes = {
     same('no pills', await page.locator('[data-git-details] [data-ref]').count(), 0);
     same('brought in', await words(page, '[data-git-brought-in]'), 'Brought in 1 commit');
     same('against', await words(page, '[data-git-files-against]'), 'Against main before the merge');
+    const files = await page.locator('[data-git-details] [data-git-files]').boundingBox();
+    const pane = await page.locator('[data-git-details]').boundingBox();
+    same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the row: the name ends where the
     // other values do.
     const author = page.locator('[data-git-author]');
@@ -998,8 +1001,10 @@ export const scenes = {
     await pause(page, 300);
   }),
   // An agent's merge: "Merge branch 'x': what it brought". The name goes over the title, what
-  // it brought is the title; no branch has the name now, and From says so.
-  'git-details-merge-agent': tab('git-merge-agent', async (page) => {
+  // it brought is the title; no branch has the name now, and From says so. Its many files reach down
+  // to the foot of the column and scroll there; on a lower window they keep seven rows and the
+  // column scrolls (shot `git-details-merge-agent-low`).
+  'git-details-merge-agent': tab('git-merge-agent', async (page, tools) => {
     await ready(page);
     await page.locator('[data-git-row]', { hasText: 'Usage ring popover, tokens by model' }).click();
     await page.locator('[data-git-details] [data-file-row]').first().waitFor();
@@ -1012,6 +1017,28 @@ export const scenes = {
     );
     same('From has no branch now', await words(page, '[data-git-side="from"] [data-git-no-branch]'), 'no branch');
     same('Into has its branch', await page.locator('[data-git-side="into"] [data-git-no-branch]').count(), 0);
+    const pane = page.locator('[data-git-details]');
+    const list = pane.locator('[data-git-files] [data-fill]');
+    const scrolls = (at) => at.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    // 1280 × 1000: the card ends 18 px over the column's foot and its rows scroll in it.
+    await tools.resize(1280, 1000);
+    await pause(page, 300);
+    const tall = { card: await pane.locator('[data-git-files] [data-card]').boundingBox(), box: await pane.boundingBox() };
+    same('the card reaches the foot', Math.round(tall.box.y + tall.box.height - tall.card.y - tall.card.height), 18);
+    same('its rows scroll', await scrolls(list), true);
+    same('the column does not', await scrolls(pane), false);
+    await tools.shot('git-details-merge-agent-tall');
+    // 1280 × 640: seven rows at least, and the column scrolls.
+    await tools.resize(1280, 640);
+    await pause(page, 300);
+    same('seven rows', Math.round((await list.boundingBox()).height), 7 * 38);
+    same('the column scrolls', await scrolls(pane), true);
+    await tools.shot('git-details-merge-agent-low');
+    await pane.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 200);
+    await tools.shot('git-details-merge-agent-low-end');
+    await tools.resize(1280, 820);
+    await pause(page, 300);
   }),
   // A branch's pill: Solo and Hide right after Check out.
   'git-menu-pill': tab('', async (page) => {
