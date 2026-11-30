@@ -876,6 +876,25 @@ export const scenes = {
     const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
+  // Where Branch was: the repository, each of the project's with its branch and its place in it.
+  'git-repos-menu': tab('git-repos', async (page) => {
+    await page.locator('[data-git-toolbar] [data-git-repository]').click();
+    await page.locator('[role="menu"]').getByText('the project folder').waitFor();
+    await pause(page, 300);
+  }),
+  // No repository: one button makes it, how it is made under it.
+  'git-create': tab('git-none', async (page) => {
+    await page.locator('[data-git-create-how] input').waitFor();
+    await pause(page, 300);
+    same('its first branch', await page.locator('[data-git-create-how] input').inputValue(), 'main');
+  }),
+  'git-create-branch': tab('git-none', async (page) => {
+    const field = page.locator('[data-git-create-how] input');
+    await field.fill('develop');
+    await page.locator('[data-git-create]').click();
+    await page.locator('[data-git-rows], [data-git-graph]').first().waitFor();
+    await pause(page, 600);
+  }),
   'git-partial': tab('git-repos,git-partial', async (page) => {
     await page.locator('[data-git-tab] [data-git-repository]').click();
     await page.locator('[role="menu"]').getByText('More repositories are not listed').waitFor();

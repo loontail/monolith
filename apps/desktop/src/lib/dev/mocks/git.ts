@@ -2117,12 +2117,14 @@ class MockGit {
         const text = this.#outputs.get(op);
         return text === undefined ? refused('gone') : ok(text);
       },
-      gitInit: async () => {
+      gitFirstBranch: async () => ok({ name: 'main', configured: true }),
+      gitInit: async (_project, branch) => {
         await wait(150);
         this.#folder = { state: 'ok' };
         const main = atlas(this.#now);
         main.content = {
           ...main.content,
+          branch: branch ?? 'main',
           head: null,
           commits: [],
           locals: [],

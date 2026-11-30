@@ -2,6 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { git } from '$lib/git';
+import { useGitApi } from '$lib/git/api';
+import { fakeGitApi, ok as gitOk, repoList, repoView } from '$lib/git/fake';
 import { app, browser, layout, projects, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { useWorkspace } from '$lib/workspace';
@@ -18,6 +21,18 @@ let index: { path: string; isDir: boolean; positions: number[] }[] = [];
 let complete = true;
 let fails = false;
 let roots: unknown[] = [ROOT];
+/** The repositories of the project in view, p1. */
+const ATLAS = repoView();
+const WEB = repoView({
+  id: 'web0123456789abc',
+  key: 'c:\\src\\atlas\\apps\\web\\.git',
+  name: 'web',
+  rel: 'apps\\web',
+  path: 'C:\\src\\atlas\\apps\\web',
+  kind: 'nested',
+});
+let repos = [ATLAS];
+let folder: { state: 'ok' } | { state: 'none' } = { state: 'ok' };
 
 const fake = {
   wsRoots: vi.fn(async () => ok(roots)),
@@ -50,9 +65,19 @@ async function type(text: string): Promise<void> {
   await settle();
 }
 
+/** The project's folder is looked through again, with `listed` in it. */
+async function holds(listed: typeof repos, state: typeof folder = { state: 'ok' }): Promise<void> {
+  repos = listed;
+  folder = state;
+  await git.rescan('p1');
+  await settle();
+}
+
 beforeEach(async () => {
   localStorage.clear();
   useWorkspace(fake as never);
+  useGitApi(fakeGitApi({ gitRepos: () => gitOk(repoList({ folder, repos })) }));
+  await holds([ATLAS]);
   index = [];
   complete = true;
   fails = false;
@@ -87,6 +112,7 @@ describe('its steps', () => {
   });
 
   it('are walked with the arrows, Enter, Left and Backspace', async () => {
+    await holds([ATLAS, WEB]);
     await click(trigger());
     await press('ArrowUp');
     expect(on()).toBe('Browser');
@@ -100,7 +126,7 @@ describe('its steps', () => {
     expect(step()).toBe('root');
     await press('ArrowDown');
     await press('Enter');
-    expect([step(), rows()]).toEqual(['git', ['atlas', 'billing']]);
+    expect([step(), rows()]).toEqual(['git', ['atlas', 'web']]);
     await press('Backspace');
     expect(step()).toBe('root');
   });
@@ -118,15 +144,33 @@ describe('its steps', () => {
 });
 
 describe('Git and Browser', () => {
-  it('open a project’s Git; one project needs no step', async () => {
-    ui.openPlus('git');
-    await settle();
-    await press('ArrowDown');
-    await press('Enter');
-    expect([layout.active.id, step()]).toEqual(['git:p2', null]);
-    app.projects = [project('p1', 'atlas')];
+  it('open the Git of the project in view, never another’s; one repository needs no step', async () => {
     await click(trigger());
     await press('ArrowDown');
+    expect(on()).toBe('Git');
+    await press('Enter');
+    expect([layout.active.id, step()]).toEqual(['git:p1', null]);
+    // Several: a step with the project's repositories only; the one picked shows.
+    await holds([ATLAS, WEB]);
+    await click(trigger());
+    await press('ArrowDown');
+    await press('Enter');
+    expect([step(), rows(), $('[data-plus-step]').textContent]).toEqual([
+      'git',
+      ['atlas', 'web'],
+      expect.stringContaining('Git · atlas'),
+    ]);
+    expect($('[data-plus-step]').textContent).not.toContain('billing');
+    await press('ArrowDown');
+    await press('Enter');
+    expect([layout.active.id, step(), git.view('p1', 'tab')?.id]).toEqual(['git:p1', null, WEB.id]);
+  });
+
+  it('say there is no repository yet under Git, and open the tab that makes one', async () => {
+    await holds([], { state: 'none' });
+    await click(trigger());
+    await press('ArrowDown');
+    expect(on()).toBe('Git No repository yet');
     await press('Enter');
     expect([layout.active.id, step()]).toEqual(['git:p1', null]);
   });
@@ -191,7 +235,8 @@ describe('the projects of a step', () => {
     });
     await press('Enter');
     expect(again).toHaveBeenCalledOnce();
-    expect([step(), rows()]).toEqual(['git', ['atlas', 'billing']]);
+    // Read, the project in view is there: its repository, no other project.
+    expect([step(), rows()]).toEqual(['git', ['atlas']]);
   });
 });
 

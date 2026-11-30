@@ -162,14 +162,24 @@ impl Git {
 
     /// The branch a new repository in `dir` starts on: `init.defaultBranch`, else `main`.
     pub fn first_branch(&self, dir: &Path) -> Result<String, GitError> {
-        let out = self.run(dir, &["config", "--get", "init.defaultBranch"], Kind::Read)?;
-        let name = out.text();
-        Ok(if out.success() && plain_ref_name(&name) { name } else { "main".to_string() })
+        Ok(self.default_branch_setting(dir)?.unwrap_or_else(|| "main".to_string()))
     }
 
-    /// `git init` in `dir`, on the user's click. A template's hooks are the user's own.
-    pub fn init(&self, dir: &Path, run: &WriteRun<'_>) -> Result<(), GitError> {
-        let branch = self.first_branch(dir)?;
+    /// The user's `init.defaultBranch`, where it is a name a branch can have.
+    pub fn default_branch_setting(&self, dir: &Path) -> Result<Option<String>, GitError> {
+        let out = self.run(dir, &["config", "--get", "init.defaultBranch"], Kind::Read)?;
+        let name = out.text();
+        Ok((out.success() && plain_ref_name(&name)).then_some(name))
+    }
+
+    /// `git init` in `dir`, on the user's click, its first branch `branch` (without one the user's,
+    /// [`Git::first_branch`]). A template's hooks are the user's own.
+    pub fn init(&self, dir: &Path, branch: Option<&str>, run: &WriteRun<'_>) -> Result<(), GitError> {
+        let branch = match branch {
+            Some(name) if self.valid_branch_name(dir, name)? => name.to_string(),
+            Some(name) => return Err(GitError::Invalid(format!("not a valid branch name: {name:?}"))),
+            None => self.first_branch(dir)?,
+        };
         self.write(dir, &["init", "-q", "-b", &branch], None, run).map(drop)
     }
 }
@@ -254,8 +264,18 @@ mod tests {
         let dir = tmp.path().join("new");
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(git.first_branch(&dir).unwrap(), "main");
-        git.init(&dir, &go().run()).unwrap();
+        assert_eq!(git.default_branch_setting(&dir).unwrap(), None);
+        git.init(&dir, None, &go().run()).unwrap();
         assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("main"));
+        // One the user named instead; a name no branch can have makes nothing.
+        let named = tmp.path().join("named");
+        std::fs::create_dir_all(&named).unwrap();
+        for bad in ["", "a..b", "-x", "a b"] {
+            assert!(git.init(&named, Some(bad), &go().run()).is_err(), "{bad:?}");
+        }
+        assert!(!named.join(".git").exists());
+        git.init(&named, Some("develop"), &go().run()).unwrap();
+        assert_eq!(git.current_branch(&named).unwrap().as_deref(), Some("develop"));
         let other = crate::testing::with_env(&[
             ("GIT_CONFIG_COUNT", "1"),
             ("GIT_CONFIG_KEY_0", "init.defaultBranch"),
@@ -264,7 +284,8 @@ mod tests {
         .unwrap();
         let dir = tmp.path().join("other");
         std::fs::create_dir_all(&dir).unwrap();
-        other.init(&dir, &go().run()).unwrap();
+        assert_eq!(other.default_branch_setting(&dir).unwrap().as_deref(), Some("trunk"));
+        other.init(&dir, None, &go().run()).unwrap();
         assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("trunk"));
     }
 }

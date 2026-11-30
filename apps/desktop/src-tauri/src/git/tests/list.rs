@@ -13,7 +13,7 @@ use monolith_store::path_key;
 use super::*;
 use crate::git::folders;
 use crate::git::registry::{list, repo_id, scan};
-use crate::git::views::{FolderState, Located, RepoProblem, WorktreeOrigin};
+use crate::git::views::{FirstBranch, FolderState, Located, RepoProblem, WorktreeOrigin};
 
 /// Waits for `done`, as long as a machine busy with other tests may need.
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
@@ -416,20 +416,22 @@ fn a_folder_becomes_a_repository_on_a_click_only_where_there_is_none() {
     std::fs::create_dir_all(&plain).unwrap();
     std::fs::write(plain.join("a.txt"), "a\n").unwrap();
     let project = f.store_project("plain", &plain);
-    let list = folders::init(&f.rt, &f.view, &project.id).unwrap();
+    let made = folders::first_branch(&f.rt, &f.view, &project.id).unwrap();
+    assert_eq!(made, FirstBranch { name: "main".into(), configured: false });
+    let list = folders::init(&f.rt, &f.view, &project.id, None).unwrap();
     assert_eq!(list.folder, FolderState::Ok);
     let detail = f.detail(&row(&list, RepoKind::Root).id);
     assert_eq!((detail.brief.head.label.as_str(), detail.brief.head.oid.as_deref()), ("main", None));
     assert_eq!(detail.files.len(), 1);
-    assert_eq!(code(folders::init(&f.rt, &f.view, &project.id)).as_deref(), Some("invalid"), "it is one already");
+    assert_eq!(code(folders::init(&f.rt, &f.view, &project.id, None)).as_deref(), Some("invalid"), "it is one already");
     let inside = f.store_project("inside", &f.repo.join("src"));
-    assert_eq!(code(folders::init(&f.rt, &f.view, &inside.id)).as_deref(), Some("invalid"));
+    assert_eq!(code(folders::init(&f.rt, &f.view, &inside.id, None)).as_deref(), Some("invalid"));
     let data = f.refused("x");
     std::fs::create_dir_all(&data).unwrap();
     let refused = f.store_project("refused", &data);
-    assert_eq!(code(folders::init(&f.rt, &f.view, &refused.id)).as_deref(), Some("repoRefused"));
+    assert_eq!(code(folders::init(&f.rt, &f.view, &refused.id, None)).as_deref(), Some("repoRefused"));
     let gone = f.store_project("gone", &f.tmp.path().join("gone"));
-    assert_eq!(code(folders::init(&f.rt, &f.view, &gone.id)).as_deref(), Some("gone"));
+    assert_eq!(code(folders::init(&f.rt, &f.view, &gone.id, None)).as_deref(), Some("gone"));
     assert!(!f.repo.join("src").join(".git").exists() && !data.join(".git").exists());
     // `init.defaultBranch` of the user.
     let other = f.tmp.path().join("other");
@@ -438,8 +440,18 @@ fn a_folder_becomes_a_repository_on_a_click_only_where_there_is_none() {
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(&config, format!("{text}[init]\n\tdefaultBranch = trunk\n")).unwrap();
     let project = f.store_project("other", &other);
-    let list = folders::init(&f.rt, &f.view, &project.id).unwrap();
+    let first = |id: &ProjectId| folders::first_branch(&f.rt, &f.view, id).unwrap();
+    assert_eq!(first(&project.id), FirstBranch { name: "trunk".into(), configured: true });
+    let list = folders::init(&f.rt, &f.view, &project.id, None).unwrap();
     assert_eq!(f.detail(&row(&list, RepoKind::Root).id).brief.head.label, "trunk");
+    // A first branch the user named; a name no branch can have makes nothing.
+    let named = f.tmp.path().join("named");
+    std::fs::create_dir_all(&named).unwrap();
+    let project = f.store_project("named", &named);
+    assert_eq!(code(folders::init(&f.rt, &f.view, &project.id, Some("a..b"))).as_deref(), Some("invalid"));
+    assert!(!named.join(".git").exists());
+    let list = folders::init(&f.rt, &f.view, &project.id, Some("develop")).unwrap();
+    assert_eq!(f.detail(&row(&list, RepoKind::Root).id).brief.head.label, "develop");
 }
 
 #[test]

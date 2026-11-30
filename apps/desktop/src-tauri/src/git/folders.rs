@@ -18,7 +18,7 @@ use tauri::State;
 
 use super::registry::{self, Access, GitView, access};
 use super::state::{Class, Op};
-use super::views::{RepoList, RepoProblem};
+use super::views::{FirstBranch, RepoList, RepoProblem};
 use super::{blocking, git_error, invalid, project_of};
 use crate::runtime::{CommandError, Runtime};
 
@@ -31,7 +31,24 @@ pub(super) fn folder_of(view: &GitView, project: &Project) -> Result<PathBuf, Co
     Ok(folder)
 }
 
-pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Result<RepoList, CommandError> {
+/// The branch a new repository in the project's folder starts on, unless the user names another.
+pub(super) fn first_branch(rt: &Arc<Runtime>, view: &GitView, id: &ProjectId) -> Result<FirstBranch, CommandError> {
+    let project = project_of(rt, id)?;
+    let folder = folder_of(view, &project)?;
+    let git = rt.git.git(rt)?;
+    Ok(match git.default_branch_setting(&folder).map_err(git_error)? {
+        Some(name) => FirstBranch { name, configured: true },
+        None => FirstBranch { name: git.first_branch(&folder).map_err(git_error)?, configured: false },
+    })
+}
+
+/// `branch`: the first branch's name; without one the user's (`init.defaultBranch`), else `main`.
+pub(super) fn init(
+    rt: &Arc<Runtime>,
+    view: &Arc<GitView>,
+    id: &ProjectId,
+    branch: Option<&str>,
+) -> Result<RepoList, CommandError> {
     let project = project_of(rt, id)?;
     crate::workspace::refresh_rules(rt, &view.ws, &rt.adapter.config().paths)?;
     let folder = folder_of(view, &project)?;
@@ -44,12 +61,17 @@ pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Re
         // Whatever is there keeps its state: the list says what it is.
         _ => return Err(invalid("there is something git cannot read in this folder")),
     }
+    if let Some(name) = branch
+        && !git.valid_branch_name(&folder, name).map_err(git_error)?
+    {
+        return Err(invalid("not a valid branch name"));
+    }
     // Nobody has an identity in a repository that is not there yet.
     let dot_git = folder.join(".git");
     let roots = RepoRoots { top_level: folder.clone(), git_dir: dot_git.clone(), common_dir: dot_git };
     let held = rt.git.begin(&roots, &[Class::Index, Class::Refs])?;
     let op = Op { name: "init", repo: "", roots: &roots, own_locks: false };
-    rt.git.write_as(&git, &op, &ProcessIdentity::none(), |run| git.init(&folder, run))?;
+    rt.git.write_as(&git, &op, &ProcessIdentity::none(), |run| git.init(&folder, branch, run))?;
     drop(held);
     rt.git_identities.new_repo(&git, id, &folder);
     registry::scan_now(rt, view, id)
@@ -139,17 +161,31 @@ pub(super) fn untrust(
     registry::scan_now(rt, view, id)
 }
 
-/// Makes the project's folder a repository, on the user's click.
+/// The branch a new repository in the project's folder would start on.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_first_branch(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    project: ProjectId,
+) -> Result<FirstBranch, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || first_branch(&rt, &view, &project)).await
+}
+
+/// Makes the project's folder a repository, on the user's click; `branch`: its first branch, else
+/// the user's.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_init(
     rt: State<'_, Arc<Runtime>>,
     view: State<'_, Arc<GitView>>,
     project: ProjectId,
+    branch: Option<String>,
 ) -> Result<RepoList, CommandError> {
     let by = UserAction::clicked("git_init");
     let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
-    let done = blocking(move || init(&held, &view, &project)).await;
+    let done = blocking(move || init(&held, &view, &project, branch.as_deref())).await;
     // A new repository has its Git profile at once.
     let chats = rt.sessions.all();
     // A chat that is starting lets this wait.

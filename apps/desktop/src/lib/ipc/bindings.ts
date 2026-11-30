@@ -1198,8 +1198,13 @@ export const commands = {
 	gitOutput: (op: number, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_output", { op }, options)),
 	/**  The user's answer to what SSH asks for an operation (`None`: Cancel), on the user's click. */
 	gitPromptAnswer: (id: number, answer: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_prompt_answer", { id, answer }, options)),
-	/**  Makes the project's folder a repository, on the user's click. */
-	gitInit: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project }, options)),
+	/**  The branch a new repository in the project's folder would start on. */
+	gitFirstBranch: (project: ProjectId, options?: InvokeOptions) => typedError<FirstBranch, CommandError_Serialize>(__TAURI_INVOKE("git_first_branch", { project }, options)),
+	/**
+	 *  Makes the project's folder a repository, on the user's click; `branch`: its first branch, else
+	 *  the user's.
+	 */
+	gitInit: (project: ProjectId, branch: string | null, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project, branch }, options)),
 	/**  Clones a repository into the project's folder, on the user's click. */
 	gitClone: (project: ProjectId, url: string, profile: GitProfileId | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_clone", { project, url, profile, onEvent }, options)),
 	/**
@@ -4015,6 +4020,13 @@ export type FindRequest =
 { kind: "start"; text: string } | { kind: "next" } | { kind: "previous" } | 
 /**  Nothing is marked any more. */
 { kind: "stop" };
+
+/**  The branch a new repository would start on. */
+export type FirstBranch = {
+	name: string,
+	/**  It is the user's `init.defaultBranch`, not Monolith's own `main`. */
+	configured: boolean,
+};
 
 /**  A folder of the project, as a root and a path in it. */
 export type FolderPlace = {

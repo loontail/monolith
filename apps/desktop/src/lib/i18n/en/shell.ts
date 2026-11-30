@@ -101,6 +101,8 @@ export const shell = area(['shell.'], {
   'shell.plus.file': 'File',
   'shell.plus.project': 'Project',
   'shell.plus.noProjects': 'No projects yet',
+  'shell.plus.noRepository': 'No repository yet',
+  'shell.plus.gitOf': 'Git · {project}',
   'shell.plus.find': 'Find a file',
   'shell.plus.newFile': 'New file',
   'shell.plus.looking': 'Looking for files…',

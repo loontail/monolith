@@ -82,6 +82,7 @@ export type GitApi = Pick<
   | 'gitOpCancel'
   | 'gitOutput'
   | 'gitPromptAnswer'
+  | 'gitFirstBranch'
   | 'gitInit'
   | 'gitClone'
   | 'gitTrustFolder'

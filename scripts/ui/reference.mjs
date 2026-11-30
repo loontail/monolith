@@ -31,7 +31,8 @@ const SECTIONS = {
   'Shell and tabs': [
     ['plus', 'The + menu', `${DONE},plus:root`],
     ['plusf', 'The + menu, File', `${DONE},plus:file`],
-    ['plusg', 'The + menu, Git', `${DONE},plus:git`],
+    // The project's repositories only, where it has several (never other projects).
+    ['plusg', 'The + menu, Git', `${DONE},git-repos,plus:git`],
     [
       'tabs',
       'Several tabs',
