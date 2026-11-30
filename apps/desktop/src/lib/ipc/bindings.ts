@@ -181,7 +181,7 @@ export const commands = {
 	 *  then `linked` or `linkEnded`; `onOutput` the console's bytes (`mode: console`). Refused:
 	 *  `labelInvalid`, `labelTaken`, `lookInvalid`, `programMissing`, `programTooOld`, `linkRunning`.
 	 */
-	profileLinkStart: (label: string, look: AccountLook | null, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_start", { label, look, mode, cols, rows, onOutput, onEvents }, options)),
+	profileLinkStart: (label: string, look: AccountLook_Deserialize | null, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_start", { label, look, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  The sign-in of a link again, in the same folder; one that still runs ends first (`Open again`,
 	 *  `Use a console`, `Try again`). `noLink`: the account was linked, or the link was cancelled.
@@ -765,10 +765,11 @@ export const commands = {
 	/**  Renames an account. Refused: `labelInvalid`, `labelTaken`. */
 	profileRename: (profileId: ProfileId, label: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_rename", { profileId, label }, options)),
 	/**
-	 *  How an account looks: one of the accounts' colours (or the one it has) and one of the signs
-	 *  (`initial`: its letter). Refused: `lookInvalid`, `profileRemoved`.
+	 *  How an account looks: one of the palette's colours (or the one it has) and one of the signs
+	 *  (`initial`: its letter, or the letters given), or an emoji. Refused: `lookInvalid`,
+	 *  `profileRemoved`.
 	 */
-	profileSetLook: (profileId: ProfileId, look: AccountLook, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_look", { profileId, look }, options)),
+	profileSetLook: (profileId: ProfileId, look: AccountLook_Deserialize, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_look", { profileId, look }, options)),
 	/**
 	 *  Opens the system's file manager on the account's own folder (its `CLAUDE_CONFIG_DIR`), on the
 	 *  user's click in Settings. Only the user looks into it: nothing of it is listed or read here.
@@ -1309,8 +1310,11 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  A new profile, the last of the list, with its colour and its sign (`initial`: its letter). */
-	browserProfileCreate: (label: string, color: string, glyph: string, options?: InvokeOptions) => typedError<BrowserProfileView, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color, glyph }, options)),
+	/**
+	 *  A new profile, the last of the list, with its colour and its sign (`initial`: its letter, or the
+	 *  letters given), or an emoji.
+	 */
+	browserProfileCreate: (label: string, color: string, glyph: string, emoji: string | null, letters: string | null, options?: InvokeOptions) => typedError<BrowserProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color, glyph, emoji, letters }, options)),
 	/**  A profile's name, its colour, its sign, or whether it stays signed in. */
 	browserProfileUpdate: (id: BrowserProfileId, change: BrowserProfileChange_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_update", { id, change }, options)),
 	/**  The order of the profiles: the first is the one a new tab takes when nothing else says. */
@@ -1383,12 +1387,31 @@ export type AccountChanged = {
 	profileId: ProfileId,
 };
 
-/**  How an account looks: one of its colours and one of the signs. */
-export type AccountLook = {
-	/**  One of the accounts' colours, #rrggbb. */
+/**  How an account looks: one of the palette's colours, and one of the signs, an emoji or letters. */
+export type AccountLook = AccountLook_Serialize | AccountLook_Deserialize;
+
+/**  How an account looks: one of the palette's colours, and one of the signs, an emoji or letters. */
+export type AccountLook_Deserialize = {
+	/**  One of the palette's colours (`monolith_core::mark::COLORS`), #rrggbb. */
 	color: string,
-	/**  One of `monolith_core::mark::GLYPHS`; `initial` is its letter. */
+	/**  One of `monolith_core::mark::GLYPHS`; `initial` is its letter, or its letters, or its emoji. */
 	glyph: string,
+	/**  An emoji of the set instead of the sign. */
+	emoji?: string | null,
+	/**  One or two letters of its own, with `initial`. */
+	letters?: string | null,
+};
+
+/**  How an account looks: one of the palette's colours, and one of the signs, an emoji or letters. */
+export type AccountLook_Serialize = {
+	/**  One of the palette's colours (`monolith_core::mark::COLORS`), #rrggbb. */
+	color: string,
+	/**  One of `monolith_core::mark::GLYPHS`; `initial` is its letter, or its letters, or its emoji. */
+	glyph: string,
+	/**  An emoji of the set instead of the sign. */
+	emoji: string | null,
+	/**  One or two letters of its own, with `initial`. */
+	letters: string | null,
 };
 
 /**
@@ -2008,22 +2031,35 @@ export type BrowserChanged_Serialize = {
 	dropped: number,
 };
 
-/**  What of a profile changes; what is left out stays. */
+/**
+ *  What of a profile changes; what is left out stays. Its sign changes as a whole: with `glyph`,
+ *  `emoji` and `letters` are the new ones too (none: none).
+ */
 export type BrowserProfileChange = BrowserProfileChange_Serialize | BrowserProfileChange_Deserialize;
 
-/**  What of a profile changes; what is left out stays. */
+/**
+ *  What of a profile changes; what is left out stays. Its sign changes as a whole: with `glyph`,
+ *  `emoji` and `letters` are the new ones too (none: none).
+ */
 export type BrowserProfileChange_Deserialize = {
 	label?: string | null,
 	color?: string | null,
 	glyph?: string | null,
+	emoji?: string | null,
+	letters?: string | null,
 	keepData?: boolean | null,
 };
 
-/**  What of a profile changes; what is left out stays. */
+/**
+ *  What of a profile changes; what is left out stays. Its sign changes as a whole: with `glyph`,
+ *  `emoji` and `letters` are the new ones too (none: none).
+ */
 export type BrowserProfileChange_Serialize = {
 	label: string | null,
 	color: string | null,
 	glyph: string | null,
+	emoji: string | null,
+	letters: string | null,
 	keepData: boolean | null,
 };
 
@@ -2034,13 +2070,42 @@ export type BrowserProfileChange_Serialize = {
 export type BrowserProfileId = string;
 
 /**  A profile as the UI shows it. */
-export type BrowserProfileView = {
+export type BrowserProfileView = BrowserProfileView_Serialize | BrowserProfileView_Deserialize;
+
+/**  A profile as the UI shows it. */
+export type BrowserProfileView_Deserialize = {
 	id: BrowserProfileId,
 	label: string,
 	/**  #rrggbb */
 	color: string,
-	/**  What it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letter). */
+	/**
+	 *  The drawing it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letters, or
+	 *  its emoji).
+	 */
 	glyph: string,
+	/**  The emoji it shows instead (`monolith_core::mark::check_emoji`). */
+	emoji?: string | null,
+	/**  One or two letters of its own; none: the first of its name. */
+	letters?: string | null,
+	/**  "Stay signed in". */
+	keepData: boolean,
+};
+
+/**  A profile as the UI shows it. */
+export type BrowserProfileView_Serialize = {
+	id: BrowserProfileId,
+	label: string,
+	/**  #rrggbb */
+	color: string,
+	/**
+	 *  The drawing it shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its letters, or
+	 *  its emoji).
+	 */
+	glyph: string,
+	/**  The emoji it shows instead (`monolith_core::mark::check_emoji`). */
+	emoji: string | null,
+	/**  One or two letters of its own; none: the first of its name. */
+	letters: string | null,
 	/**  "Stay signed in". */
 	keepData: boolean,
 };
@@ -2089,7 +2154,7 @@ export type BrowserStatus_Deserialize = {
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
 	/**  The browser profiles, in their order; null: not known now, so only Private opens. */
-	profiles?: BrowserProfileView[] | null,
+	profiles?: BrowserProfileView_Deserialize[] | null,
 	tabs: TabInfo_Deserialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Deserialize[],
@@ -2112,7 +2177,7 @@ export type BrowserStatus_Serialize = {
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
 	/**  The browser profiles, in their order; null: not known now, so only Private opens. */
-	profiles: BrowserProfileView[] | null,
+	profiles: BrowserProfileView_Serialize[] | null,
 	tabs: TabInfo_Serialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Serialize[],
@@ -7139,9 +7204,13 @@ export type ProfileView_Deserialize = {
 	plan?: AccountPlan | null,
 	/**
 	 *  The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
-	 *  letter).
+	 *  letters, or its emoji).
 	 */
 	glyph: string,
+	/**  The emoji it shows instead (`monolith_core::mark::check_emoji`). */
+	emoji?: string | null,
+	/**  One or two letters of its own; none: the first of its name. */
+	letters?: string | null,
 	/**
 	 *  An organization's account: the accounts its chats may continue in (the user's switches);
 	 *  empty for any other account, whose chats continue anywhere.
@@ -7188,9 +7257,13 @@ export type ProfileView_Serialize = {
 	plan: AccountPlan | null,
 	/**
 	 *  The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
-	 *  letter).
+	 *  letters, or its emoji).
 	 */
 	glyph: string,
+	/**  The emoji it shows instead (`monolith_core::mark::check_emoji`). */
+	emoji: string | null,
+	/**  One or two letters of its own; none: the first of its name. */
+	letters: string | null,
 	/**
 	 *  An organization's account: the accounts its chats may continue in (the user's switches);
 	 *  empty for any other account, whose chats continue anywhere.
@@ -7316,22 +7389,26 @@ export type ProjectLook = ProjectLook_Serialize | ProjectLook_Deserialize;
 
 /**  How a project's tile looks, as the user chose it. */
 export type ProjectLook_Deserialize = {
-	/**  One of [`GLYPHS`]; `initial`: its letters. */
+	/**  One of `monolith_core::mark::GLYPHS`; `initial`: its letters, or its emoji. */
 	glyph: string,
 	/**  One or two letters or digits the user typed; `None`: the ones made from its name. */
 	letters?: string | null,
-	/**  One of [`COLORS`]; `None`: no colour. */
+	/**  One of the palette (`monolith_core::mark::COLORS`); `None`: no colour. */
 	color?: string | null,
+	/**  An emoji of the set (`monolith_core::mark::check_emoji`), instead of the sign and letters. */
+	emoji?: string | null,
 };
 
 /**  How a project's tile looks, as the user chose it. */
 export type ProjectLook_Serialize = {
-	/**  One of [`GLYPHS`]; `initial`: its letters. */
+	/**  One of `monolith_core::mark::GLYPHS`; `initial`: its letters, or its emoji. */
 	glyph: string,
 	/**  One or two letters or digits the user typed; `None`: the ones made from its name. */
 	letters: string | null,
-	/**  One of [`COLORS`]; `None`: no colour. */
+	/**  One of the palette (`monolith_core::mark::COLORS`); `None`: no colour. */
 	color: string | null,
+	/**  An emoji of the set (`monolith_core::mark::check_emoji`), instead of the sign and letters. */
+	emoji?: string,
 };
 
 /**  What is kept of a project for the side bar. */

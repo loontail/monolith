@@ -105,8 +105,12 @@ pub struct ProfileView {
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
     /// The sign the account shows on its colour (`monolith_core::mark::GLYPHS`; `initial`: its
-    /// letter).
+    /// letters, or its emoji).
     pub glyph: String,
+    /// The emoji it shows instead (`monolith_core::mark::check_emoji`).
+    pub emoji: Option<String>,
+    /// One or two letters of its own; none: the first of its name.
+    pub letters: Option<String>,
     /// An organization's account: the accounts its chats may continue in (the user's switches);
     /// empty for any other account, whose chats continue anywhere.
     pub continue_to: Vec<ProfileId>,
@@ -135,6 +139,8 @@ impl fmt::Debug for ProfileView {
             .field("pending_identity", &self.pending_identity)
             .field("plan", &self.plan)
             .field("glyph", &self.glyph)
+            .field("emoji", &self.emoji)
+            .field("letters", &self.letters)
             .field("continue_to", &self.continue_to)
             .field("email", &redacted(&self.email))
             .field("organization", &redacted(&self.organization))
@@ -168,6 +174,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         None => Vec::new(),
     };
     let meta = crate::accounts::load_meta(rt, &profile.id);
+    let sign = meta.sign();
     let sign_in = st.sign_in.unwrap_or(if profile.identity_pin.is_some() {
         SignInState::SignedIn
     } else {
@@ -188,7 +195,9 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         running_sessions: u32::try_from(rt.adapter.locks().running(&profile.id)).unwrap_or(u32::MAX),
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
-        glyph: meta.glyph().to_string(),
+        glyph: sign.glyph_name().to_string(),
+        emoji: sign.emoji,
+        letters: sign.letters,
         plan: meta.plan,
         continue_to: crate::sessions::continue_in::continue_to(rt, &profile.id),
         email: facts.email,

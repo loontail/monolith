@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   AVATAR_COLORS,
   AUTHOR_RINGS,
+  checkedSign,
+  GLYPH_GROUPS,
   glyphOf,
+  IDENTITY_COLORS,
+  paletteColor,
+  sameLook,
   hostLetter,
   identityColor,
   identityMark,
@@ -185,6 +190,65 @@ describe('signs', () => {
     expect(glyphOf('initial')).toBe('initial');
     for (const stored of [null, undefined, '', 'Rocket', 'logo', '<svg>'])
       expect(glyphOf(stored)).toBe('initial');
+  });
+
+  it('are those of the groups, one after the other, and keep every sign marks had before', () => {
+    expect(MARK_GLYPHS).toEqual(['initial', ...GLYPH_GROUPS.flatMap((g) => g.glyphs)]);
+    expect(GLYPH_GROUPS.map((g) => g.id)).toEqual(['work', 'places', 'nature', 'tech', 'objects', 'symbols']);
+    expect(MARK_GLYPHS.length).toBeGreaterThan(240);
+    const before =
+      'user house briefcase building graduation code flask rocket globe leaf mountain moon star heart coffee map box layers database server terminal cpu puzzle book wrench palette tree gem hammer feather flame zap';
+    for (const glyph of before.split(' ')) expect(glyphOf(glyph), glyph).toBe(glyph);
+  });
+
+  it('are kept as the core keeps them: an emoji over a sign, a sign over letters', () => {
+    expect(checkedSign('initial')).toEqual({ glyph: 'initial', emoji: null, letters: null });
+    expect(checkedSign('rocket', null, 'ab')).toEqual({ glyph: 'rocket', emoji: null, letters: null });
+    expect(checkedSign('rocket', 'fox', 'ab')).toEqual({ glyph: 'initial', emoji: 'fox', letters: null });
+    expect(checkedSign('initial', null, ' cp ')).toEqual({ glyph: 'initial', emoji: null, letters: 'CP' });
+    for (const [glyph, emoji, letters] of [
+      ['logo', null, null],
+      ['initial', '../fox', null],
+      ['initial', null, 'abc'],
+      ['initial', null, 'a!'],
+    ] as const)
+      expect(checkedSign(glyph, emoji, letters), `${glyph} ${emoji} ${letters}`).toBeNull();
+    expect(
+      sameLook(
+        { glyph: 'initial', emoji: 'fox', letters: null, color: '#C7454F' },
+        { glyph: 'initial', emoji: 'fox', letters: null, color: '#c7454f' },
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('the palette', () => {
+  it('is 24 colours, each once, white letters at 4.5:1 on each and on its fill', () => {
+    expect(IDENTITY_COLORS).toHaveLength(24);
+    expect(new Set(IDENTITY_COLORS.map((c) => c.value)).size).toBe(24);
+    expect(new Set(IDENTITY_COLORS.map((c) => c.id)).size).toBe(24);
+    for (const { id, value } of IDENTITY_COLORS) {
+      expect(contrast([255, 255, 255], rgb(value)), id).toBeGreaterThanOrEqual(4.5);
+      for (const stop of identityMark(value).fill)
+        expect(contrast([255, 255, 255], rgb(stop)), `${id} ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('goes round the hues, the greys last', () => {
+    const coloured = IDENTITY_COLORS.slice(0, 20).map((c) => toOklch(rgb(c.value)));
+    const greys = IDENTITY_COLORS.slice(20).map((c) => toOklch(rgb(c.value)));
+    // From red through yellow, green, blue and violet back to red: each hue on from the one before.
+    const turns = coloured.slice(1).map((c, i) => (c[2] - (coloured[i]?.[2] ?? 0) + 360) % 360);
+    expect(turns.every((turn) => turn > 0 && turn < 60)).toBe(true);
+    expect(Math.max(...greys.map((g) => g[1]))).toBeLessThan(Math.min(...coloured.map((c) => c[1])));
+  });
+
+  it('has every colour a new account takes, and the twelve marks had before', () => {
+    expect(AVATAR_COLORS.every((c) => paletteColor(c) === c)).toBe(true);
+    // The rings' teal is a ring's: a browser profile that has it keeps it.
+    expect(RING_COLORS.filter((c) => paletteColor(c) === undefined)).toEqual(['#12877d']);
+    expect(paletteColor('#8457C9')).toBe('#8457c9');
+    expect(paletteColor('#123456')).toBeUndefined();
   });
 });
 

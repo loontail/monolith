@@ -59,10 +59,10 @@ const accounts = (name, flags = '', run = async () => {}) =>
   Object.fromEntries(
     ['', ',theme:light'].map((look, i) => [
       i === 0 ? name : `${name}-light`,
-      mock(`ref,open:working,tabs:git=atlas+chat,panel:agents,settings:aiAccounts${flags}${look}`, async (page) => {
+      mock(`ref,open:working,tabs:git=atlas+chat,panel:agents,settings:aiAccounts${flags}${look}`, async (page, tools) => {
         await page.locator(page_).waitFor();
         await pause(page, 500);
-        await run(page);
+        await run(page, tools);
       }),
     ]),
   );
@@ -483,16 +483,31 @@ export const scenes = {
     await page.locator('[data-limit]').first().waitFor();
     await pause(page, 300);
   }),
-  // Its icon and colour, changed: every mark of the account follows, the side bar's too.
-  ...accounts('accounts-look', '', async (page) => {
-    const card = page.locator('[data-settings-group="look"]');
-    await card.scrollIntoViewIfNeeded();
-    await card.locator('[data-glyph-tile="rocket"]').click();
-    await card.getByRole('radio', { name: 'Magenta' }).click();
+  // Its icon and colour, at the pencil on its mark: the icon editor's emoji (found by a word), its
+  // colours as finished marks with the preview in the colour under the pointer
+  // (accounts-look-1-emoji.png, accounts-look-2-colour.png); Done, and every mark of the account
+  // follows, the side bar's too.
+  ...accounts('accounts-look', '', async (page, { shot } = {}) => {
+    await page.locator('[data-detail-head] [data-mark-pen]').click();
+    const editor = page.locator('[data-icon-editor="account"]');
+    await editor.waitFor();
+    await editor.locator('[data-sign-tabs] [role="radio"]', { hasText: 'Emoji' }).click();
+    await editor.locator('[data-sign-grid] [data-tile]').first().waitFor();
+    await editor.getByRole('searchbox').fill('fox');
+    await editor.locator('[data-tile="fox"]').click();
+    await pause(page, 600);
+    await shot?.('accounts-look-1-emoji');
+    await editor.locator('[data-step="color"]').click();
+    await editor.locator('[data-color="#b03f8e"]').click();
+    await editor.locator('[data-color="#178357"]').hover();
+    await pause(page, 500);
+    await shot?.('accounts-look-2-colour');
+    await editor.locator('[data-editor-done]').click();
+    await editor.waitFor({ state: 'detached' });
     await pause(page, 500);
     await byPointer(page);
-    await expectThat(page, 'the head shows the sign', () =>
-      document.querySelector('[data-detail-head] [data-identity]')?.getAttribute('data-glyph') === 'rocket' ||
+    await expectThat(page, 'the head shows the emoji', () =>
+      document.querySelector('[data-detail-head] [data-identity]')?.getAttribute('data-emoji') === 'fox' ||
       'it does not',
     );
   }),

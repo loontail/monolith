@@ -173,7 +173,7 @@
 
 {#snippet square(row: ProjectRow, size: 16 | 20)}
   {@const shown = look(row)}
-  <ProjectMark glyph={shown.glyph} letters={shown.letters} color={shown.color} {size} />
+  <ProjectMark glyph={shown.glyph} letters={shown.letters} color={shown.color} emoji={shown.emoji} {size} />
 {/snippet}
 
 <!-- The check's place is kept on every row: the marks stand in one column. -->

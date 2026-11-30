@@ -25,6 +25,8 @@ const SHIPPED = ['monolith-desktop', 'monolith-relay'];
 const TARGET = process.env.TAURI_ENV_TARGET_TRIPLE || 'x86_64-pc-windows-msvc';
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying|copyright|notice|unlicense)(?:[-_.].*)?$/i;
+/** Pictures named so are pictures (the file icons' `license.svg`, the emoji `copyright.webp`). */
+const PICTURE = /\.(?:svg|webp|png|jpe?g|gif|ico)$/i;
 
 /** The licence files of a folder: their texts, in order of their names. */
 export function licenseTexts(folder) {
@@ -37,14 +39,14 @@ export function licenseTexts(folder) {
     .filter((text) => text.trim() !== '');
 }
 
-/** Every licence file under a folder, for what a build copied out of its packages. */
+/** Every licence file under a folder, for what a build copied out of its packages; no picture. */
 export function licenseFilesUnder(folder) {
   if (!existsSync(folder)) return [];
   const out = [];
   for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) out.push(...licenseFilesUnder(path));
-    else if (LICENSE_FILE.test(entry.name)) out.push(path);
+    else if (LICENSE_FILE.test(entry.name) && !PICTURE.test(entry.name)) out.push(path);
   }
   return out;
 }

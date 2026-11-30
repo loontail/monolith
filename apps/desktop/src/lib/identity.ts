@@ -3,10 +3,47 @@
 // letter and a name stand beside them), and away from the colours of states. Only #rrggbb ever
 // reaches a style.
 
+import { emojiShaped } from './emoji';
 import { contrast, fromOklch, mix, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
 import type { Theme } from './theme.svelte';
 
-/** AI accounts, in the order new ones take them, or as the user chose. */
+/**
+ * The palette of AI accounts, browser profiles and projects, in the order of their hues (the core's
+ * `mark::COLORS`): what the icon editor offers. White letters read on each at 4.5:1. What each kind
+ * takes when it is new is a list of its own, below.
+ */
+export const IDENTITY_COLORS: readonly { readonly id: string; readonly value: string }[] = [
+  { id: 'crimson', value: '#c7454f' },
+  { id: 'rust', value: '#b4552d' },
+  { id: 'amber', value: '#a7610c' },
+  { id: 'ochre', value: '#8e6e0c' },
+  { id: 'olive', value: '#6b7230' },
+  { id: 'green', value: '#3f7f3a' },
+  { id: 'emerald', value: '#178357' },
+  { id: 'sea', value: '#2f7d6b' },
+  { id: 'teal', value: '#108178' },
+  { id: 'cyan', value: '#057e90' },
+  { id: 'azure', value: '#017aa5' },
+  { id: 'steel', value: '#4a7193' },
+  { id: 'blue', value: '#2f6fd0' },
+  { id: 'indigo', value: '#5a5fd0' },
+  { id: 'violet', value: '#8457c9' },
+  { id: 'purple', value: '#9b55bc' },
+  { id: 'orchid', value: '#a950a8' },
+  { id: 'magenta', value: '#b03f8e' },
+  { id: 'plum', value: '#9c3f6f' },
+  { id: 'rose', value: '#c2476e' },
+  { id: 'stone', value: '#6c6156' },
+  { id: 'mauve', value: '#67576a' },
+  { id: 'graphite', value: '#4c4d4f' },
+  { id: 'slate', value: '#3d4450' },
+];
+
+/** The palette's colour of a stored one, whatever its case; undefined for one it has not. */
+export const paletteColor = (stored: string | null | undefined): string | undefined =>
+  IDENTITY_COLORS.find((c) => c.value === stored?.toLowerCase())?.value;
+
+/** AI accounts, in the order new ones take them. */
 export const AVATAR_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue
@@ -59,33 +96,135 @@ export function safeColor(value: string, fallback = 'var(--fg-faint)'): string {
 export const identityColor = (stored: string): string => safeColor(stored, '#3d4450');
 
 /**
- * What an AI account or a browser profile shows on its colour: its first letter (`initial`), or a
- * sign the user chose for it, in the order the choice offers them. Plain things, never a product's
- * mark. The core keeps the same names (`monolith_core::mark::GLYPHS`).
+ * The signs an AI account, a browser profile or a project can show on its colour instead of its
+ * letters, by the groups the icon editor shows them in, in its order. Plain things, never a
+ * product's mark. The core keeps the same names in the same order, after `initial`
+ * (`monolith_core::mark::GLYPHS`).
  */
-export const MARK_GLYPHS = [
-  'initial',
-  'user',
-  'house',
-  'briefcase',
-  'building',
-  'graduation',
-  'code',
-  'flask',
-  'rocket',
-  'globe',
-  'leaf',
-  'mountain',
-  'moon',
-  'star',
-  'heart',
-  'coffee',
+// prettier-ignore
+export const GLYPH_GROUPS = [
+  {
+    id: 'work',
+    glyphs: [
+      'briefcase', 'building', 'landmark', 'library', 'book', 'book-open', 'notebook-pen', 'graduation',
+      'school', 'pen-tool', 'pencil', 'ruler', 'calculator', 'presentation', 'chart-line', 'chart-pie',
+      'clipboard-list', 'folder', 'file-text', 'archive', 'calendar', 'clock', 'mail', 'inbox', 'send',
+      'megaphone', 'handshake', 'users', 'user', 'id-card', 'award', 'target', 'lightbulb', 'flask',
+      'microscope', 'telescope', 'atom', 'dna', 'scale', 'gavel', 'stethoscope', 'wallet', 'piggy-bank',
+      'banknote', 'coins', 'store', 'shopping-cart', 'shopping-bag', 'package',
+    ],
+  },
+  {
+    id: 'places',
+    glyphs: [
+      'house', 'map', 'map-pin', 'compass', 'globe', 'earth', 'mountain', 'mountain-snow', 'tent', 'castle',
+      'factory', 'warehouse', 'hotel', 'hospital', 'tree', 'trees', 'tree-palm', 'waves', 'anchor', 'ship',
+      'sailboat', 'plane', 'car', 'bus', 'train-front', 'tram-front', 'bike', 'rocket', 'fuel', 'signpost',
+      'route', 'navigation', 'flag', 'fence', 'lamp-desk',
+    ],
+  },
+  {
+    id: 'nature',
+    glyphs: [
+      'sun', 'moon', 'leaf', 'sprout', 'flower', 'flower-2', 'clover', 'tree-deciduous', 'shell', 'feather',
+      'bird', 'fish', 'cat', 'dog', 'rabbit', 'turtle', 'snail', 'bug', 'rat', 'squirrel', 'panda',
+      'paw-print', 'egg', 'apple', 'cherry', 'citrus', 'grape', 'banana', 'carrot', 'wheat', 'nut',
+      'cloud-rain', 'cloud-snow', 'snowflake', 'flame', 'droplet', 'wind', 'rainbow', 'zap', 'sunrise',
+      'sunset', 'moon-star', 'star', 'sparkles', 'orbit',
+    ],
+  },
+  {
+    id: 'tech',
+    glyphs: [
+      'code', 'terminal', 'cpu', 'server', 'database', 'cloud', 'hard-drive', 'monitor', 'laptop',
+      'smartphone', 'tablet', 'keyboard', 'mouse', 'gamepad-2', 'headphones', 'radio', 'wifi', 'battery',
+      'plug', 'cable', 'router', 'satellite', 'satellite-dish', 'bot', 'brain', 'circuit-board',
+      'microchip', 'binary', 'braces', 'shield', 'lock', 'key', 'fingerprint', 'scan', 'qr-code', 'layers',
+      'box', 'boxes', 'blocks', 'puzzle', 'component', 'workflow', 'network', 'webhook', 'container', 'cog',
+      'wrench', 'hammer', 'drill', 'pickaxe', 'construction',
+    ],
+  },
+  {
+    id: 'objects',
+    glyphs: [
+      'coffee', 'cup-soda', 'beer', 'wine', 'pizza', 'cake', 'cookie', 'ice-cream-cone', 'candy', 'popcorn',
+      'sandwich', 'soup', 'croissant', 'utensils', 'chef-hat', 'gift', 'palette', 'brush', 'paintbrush',
+      'camera', 'film', 'music', 'guitar', 'piano', 'drum', 'mic', 'glasses', 'shirt', 'crown', 'gem',
+      'diamond', 'umbrella', 'bell', 'lamp', 'hourglass', 'watch', 'alarm-clock', 'scissors', 'paperclip',
+      'pin', 'magnet', 'dice-5', 'trophy', 'medal', 'ticket', 'dumbbell', 'volleyball', 'backpack',
+      'luggage', 'sword', 'wand-sparkles', 'ghost', 'skull', 'baby',
+    ],
+  },
+  {
+    id: 'symbols',
+    glyphs: [
+      'heart', 'infinity', 'hash', 'at-sign', 'asterisk', 'circle', 'square', 'triangle', 'hexagon',
+      'octagon', 'pentagon', 'shapes', 'bookmark', 'tag', 'check', 'badge-check', 'shield-check', 'smile',
+      'laugh', 'thumbs-up', 'hand', 'quote', 'sigma', 'pi', 'omega', 'percent', 'ampersand', 'euro',
+      'dollar-sign', 'circle-dot', 'eye', 'recycle', 'radiation', 'biohazard', 'sparkle', 'star-half',
+    ],
+  },
 ] as const;
-export type MarkGlyph = (typeof MARK_GLYPHS)[number];
+
+/** A group of the signs. */
+export type GlyphGroup = (typeof GLYPH_GROUPS)[number]['id'];
+
+/** Every sign, the letters (`initial`) first: the core's `GLYPHS`. */
+export const MARK_GLYPHS = ['initial', ...GLYPH_GROUPS.flatMap((group) => group.glyphs)] as const;
+export type MarkGlyph = 'initial' | (typeof GLYPH_GROUPS)[number]['glyphs'][number];
 
 /** A stored sign as one there is; anything else is the letter. */
 export const glyphOf = (stored: string | null | undefined): MarkGlyph =>
   (MARK_GLYPHS as readonly string[]).includes(stored ?? '') ? (stored as MarkGlyph) : 'initial';
+
+/**
+ * What a mark shows on its colour, as the core keeps it: an emoji, else a sign, else letters (those
+ * typed, or without them those of its name).
+ */
+export interface MarkSign {
+  /** `initial`: its letters, or its emoji. */
+  readonly glyph: string;
+  readonly emoji: string | null;
+  readonly letters: string | null;
+}
+
+/** Nothing chosen: the letters of its name. */
+export const PLAIN_SIGN: MarkSign = { glyph: 'initial', emoji: null, letters: null };
+
+/** The sign of what has one (an account's or a browser profile's view), as a mark takes it. */
+export const signOf = (
+  of: { glyph?: string | null; emoji?: string | null; letters?: string | null } | null | undefined,
+): { glyph: string | null; emoji: string | null; letters: string | null } => ({
+  glyph: of?.glyph ?? null,
+  emoji: of?.emoji ?? null,
+  letters: of?.letters ?? null,
+});
+
+/** A mark's sign and its colour (#rrggbb; null: a project without one). */
+export interface MarkLook extends MarkSign {
+  readonly color: string | null;
+}
+
+/** The same sign and colour. */
+export const sameLook = (a: MarkLook, b: MarkLook): boolean =>
+  a.glyph === b.glyph &&
+  (a.emoji ?? null) === (b.emoji ?? null) &&
+  (a.letters ?? null) === (b.letters ?? null) &&
+  (a.color?.toLowerCase() ?? null) === (b.color?.toLowerCase() ?? null);
+
+/**
+ * A sign as the core keeps it (`mark::Sign::check`): with an emoji neither the sign nor letters,
+ * with a sign no letters, letters upper case; null for what it refuses (an emoji by its form only).
+ */
+export function checkedSign(glyph: string, emoji?: string | null, letters?: string | null): MarkSign | null {
+  if (!(MARK_GLYPHS as readonly string[]).includes(glyph)) return null;
+  if (emoji != null) return emojiShaped(emoji) ? { glyph: 'initial', emoji, letters: null } : null;
+  if (glyph !== 'initial') return { glyph, emoji: null, letters: null };
+  if (letters == null) return PLAIN_SIGN;
+  const chars = [...letters.trim()];
+  const ok = chars.length > 0 && chars.length <= 2 && chars.every((ch) => /[\p{L}\p{N}]/u.test(ch));
+  return ok ? { glyph, emoji: null, letters: letters.trim().toLocaleUpperCase() } : null;
+}
 
 /** How an identity's colour is drawn; every value #rrggbb. */
 export interface IdentityMark {

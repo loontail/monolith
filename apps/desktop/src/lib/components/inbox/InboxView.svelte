@@ -10,6 +10,7 @@
   // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
   // the most recent first; a click opens the chat. The side bar's Inbox row opens this page. Rows are
   // buttons: Up and Down move between them, Enter opens one.
+  import { signOf } from '$lib/identity';
   import { tick } from 'svelte';
   import { agentTitle, askText, type AskLine } from '$lib/agents/words';
   import {
@@ -258,7 +259,7 @@
               <AccountAvatar
                 letter={accountLetter(row.chat.profileLabel)}
                 color={row.chat.profileColor}
-                glyph={accounts.view(row.chat.session.profileId)?.glyph}
+                {...signOf(accounts.view(row.chat.session.profileId))}
                 size={20}
                 label={row.chat.profileLabel}
               />
@@ -300,7 +301,7 @@
               <AccountAvatar
                 letter={accountLetter(row.chat.profileLabel)}
                 color={row.chat.profileColor}
-                glyph={accounts.view(row.chat.session.profileId)?.glyph}
+                {...signOf(accounts.view(row.chat.session.profileId))}
                 size={20}
                 label={row.chat.profileLabel}
               />
@@ -357,7 +358,7 @@
       <AccountAvatar
         letter={accountLetter(chat.profileLabel)}
         color={chat.profileColor}
-        glyph={accounts.view(chat.session.profileId)?.glyph}
+        {...signOf(accounts.view(chat.session.profileId))}
         size={20}
         label={chat.profileLabel}
       />

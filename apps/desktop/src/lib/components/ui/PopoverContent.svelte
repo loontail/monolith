@@ -23,6 +23,7 @@
     over,
     boundary = null,
     keep: kept,
+    onescape,
     ref = $bindable(null),
     class: className,
     children,
@@ -86,6 +87,7 @@
     onOpenAutoFocus={enter}
     onCloseAutoFocus={leave}
     onInteractOutside={outside}
+    onEscapeKeydown={onescape}
     style={box}
   >
     {#snippet child({ props, wrapperProps })}

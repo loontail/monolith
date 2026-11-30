@@ -26,9 +26,19 @@ const PERSONAL: BrowserProfile = {
   label: 'Personal',
   color: '#8457c9',
   glyph: 'initial',
+  emoji: null,
+  letters: null,
   keepData: false,
 };
-const WORK: BrowserProfile = { id: 'w', label: 'Work', color: '#2f6fd0', glyph: 'initial', keepData: true };
+const WORK: BrowserProfile = {
+  id: 'w',
+  label: 'Work',
+  color: '#2f6fd0',
+  glyph: 'initial',
+  emoji: null,
+  letters: null,
+  keepData: true,
+};
 
 let calls: string[];
 

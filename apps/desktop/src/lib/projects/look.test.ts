@@ -1,30 +1,20 @@
 // How a project looks: the letters its name gives, the colour its folder gives, what the user picked
-// over that, and the same names of signs as the core keeps.
+// over that (a sign, an emoji, letters, a colour of the palette), and what the icon editor takes and
+// gives back.
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PROJECT_GLYPH_ICONS } from '$lib/components/ui/glyphs';
+import { lettersAt } from '$lib/components/ui/glyphs';
+import { paletteColor } from '$lib/identity';
 import {
-  lettersAt,
+  editorLook,
+  lookToStore,
   madeLook,
   PROJECT_COLORS,
-  PROJECT_GLYPHS,
   projectColor,
   projectLetters,
   projectLook,
   validLetters,
 } from './look';
-
-const CORE = readFileSync(
-  fileURLToPath(new URL('../../../src-tauri/src/project_meta.rs', import.meta.url)),
-  'utf8',
-);
-/** The strings of a Rust array constant. */
-const rustList = (name: string): string[] => {
-  const body = CORE.match(new RegExp(`pub const ${name}: \\[&str; \\d+\\] =\\s*\\[([^\\]]*)\\]`, 'u'))?.[1];
-  return [...(body ?? '').matchAll(/"([^"]*)"/gu)].map((m) => m[1] as string);
-};
 
 describe('the letters of a project', () => {
   it('are the first of its first two words', () => {
@@ -59,6 +49,10 @@ describe('the colour of a project', () => {
     const many = new Set(Array.from({ length: 60 }, (_, i) => projectColor(`C:\\src\\p${i}`)));
     expect(many.size).toBeGreaterThan(5);
   });
+
+  it('a folder gives is one of the palette', () => {
+    expect(PROJECT_COLORS.every((c) => paletteColor(c) === c)).toBe(true);
+  });
 });
 
 describe('the look of a project', () => {
@@ -66,7 +60,12 @@ describe('the look of a project', () => {
 
   it('is made from its name and folder until the user picks one', () => {
     expect(projectLook(atlas, null)).toEqual(madeLook(atlas));
-    expect(madeLook(atlas)).toEqual({ glyph: 'initial', letters: 'BA', color: projectColor(atlas.path) });
+    expect(madeLook(atlas)).toEqual({
+      glyph: 'initial',
+      letters: 'BA',
+      color: projectColor(atlas.path),
+      emoji: null,
+    });
   });
 
   it('takes what the user picked, each part on its own', () => {
@@ -74,20 +73,44 @@ describe('the look of a project', () => {
       glyph: 'rocket',
       letters: 'BA',
       color: '#b4552d',
+      emoji: null,
     });
     expect(projectLook(atlas, { glyph: 'initial', letters: 'xy', color: null })).toEqual({
       glyph: 'initial',
       letters: 'XY',
       color: null,
+      emoji: null,
     });
-    // A sign or a colour there is not (any more) is the made one.
-    expect(projectLook(atlas, { glyph: 'logo', letters: 'abc', color: '#ff0000' })).toEqual(madeLook(atlas));
+    // Any colour of the palette, not only those a folder gives; an emoji over the sign.
+    expect(projectLook(atlas, { glyph: 'rocket', letters: null, color: '#c7454f', emoji: 'fox' })).toEqual({
+      glyph: 'initial',
+      letters: 'BA',
+      color: '#c7454f',
+      emoji: 'fox',
+    });
+    // A sign, an emoji or a colour there is not (any more) is the made one.
+    expect(projectLook(atlas, { glyph: 'logo', letters: 'abc', color: '#ff0000', emoji: '../x' })).toEqual(
+      madeLook(atlas),
+    );
   });
 
-  it('has the signs and colours of the core, in its order, each with a drawing', () => {
-    expect([...PROJECT_GLYPHS]).toEqual(rustList('GLYPHS'));
-    expect([...PROJECT_COLORS]).toEqual(rustList('COLORS'));
-    for (const glyph of PROJECT_GLYPHS.filter((g) => g !== 'initial'))
-      expect(PROJECT_GLYPH_ICONS[glyph], glyph).toBeDefined();
+  it('goes to the icon editor with the letters its user typed only, and back', () => {
+    expect(editorLook(atlas, null)).toEqual({
+      glyph: 'initial',
+      emoji: null,
+      letters: null,
+      color: projectColor(atlas.path),
+    });
+    expect(editorLook(atlas, { glyph: 'initial', letters: 'xy', color: null })).toMatchObject({
+      letters: 'XY',
+    });
+    // The made look is nothing kept; anything else is kept as it is.
+    expect(lookToStore(atlas, editorLook(atlas, null))).toBeNull();
+    expect(lookToStore(atlas, { glyph: 'initial', emoji: 'fox', letters: null, color: '#3d4450' })).toEqual({
+      glyph: 'initial',
+      emoji: 'fox',
+      letters: null,
+      color: '#3d4450',
+    });
   });
 });

@@ -3,6 +3,7 @@
   // Private, then the way to manage them. A pick is not confirmed: the page opens again at its address
   // as that profile; on a blank tab the address takes the focus. The chip looks the same in every
   // state: nothing in it, and nothing in an error or a limit, offers another account (hard constraint 5).
+  import { signOf } from '$lib/identity';
   import { identityKey, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { BrowserProfileMark, Button, fullText, Menu, Tip } from '$lib/components/ui';
@@ -70,7 +71,7 @@
               <BrowserProfileMark
                 label={profile.label}
                 color={profile.color}
-                glyph={profile.glyph}
+                {...signOf(profile)}
                 size={24}
               />
             {/snippet}

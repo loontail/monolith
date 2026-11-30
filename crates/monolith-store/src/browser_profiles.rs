@@ -1,9 +1,11 @@
 //! Browser profiles and the profile of each project (`0007_browser_profiles.sql`). A profile's sign
-//! is the settings row `browser.profileGlyph.<id>` (none: its letter), written and removed with
-//! the profile: a column of its own would be another database.
+//! is the settings row `browser.profileGlyph.<id>` (none: its letter): the name of a drawing, or
+//! `{"emoji": id}`, or `{"letters": text}`, written and removed with the profile: a column of its
+//! own would be another database.
 
 use monolith_core::browser_profile::same_label;
-use monolith_core::{BrowserProfile, BrowserProfileId, ProjectId, Timestamp, mark};
+use monolith_core::mark::Sign;
+use monolith_core::{BrowserProfile, BrowserProfileId, ProjectId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{Result, Store, StoreError};
@@ -23,13 +25,12 @@ fn glyph_key(id: &BrowserProfileId) -> String {
 }
 
 fn profile(row: &Row<'_>) -> rusqlite::Result<BrowserProfile> {
-    let glyph: Option<String> = row.get(5)?;
-    let glyph = glyph.and_then(|v| serde_json::from_str::<String>(&v).ok());
+    let stored: Option<String> = row.get(5)?;
     Ok(BrowserProfile {
         id: BrowserProfileId(row.get(0)?),
         label: row.get(1)?,
         color: row.get(2)?,
-        glyph: mark::glyph_or_initial(glyph.as_deref()).to_string(),
+        sign: stored.as_deref().map(sign_of).unwrap_or_default(),
         keep_data: row.get(3)?,
         created_at: Timestamp(row.get(4)?),
     })
@@ -45,19 +46,40 @@ fn list(conn: &Connection) -> Result<Vec<BrowserProfile>> {
     Ok(rows)
 }
 
-/// The sign of `p` as it is kept: a row for a sign, none for the letter. `Invalid` for what is no
-/// sign.
-fn keep_glyph(conn: &Connection, p: &BrowserProfile) -> Result<()> {
-    let glyph = mark::check_glyph(&p.glyph)
-        .ok_or_else(|| StoreError::Invalid(format!("no sign of a browser profile: {:?}", p.glyph)))?;
-    if glyph == mark::INITIAL {
-        conn.execute("DELETE FROM settings WHERE key = ?1", [glyph_key(&p.id)])?;
-    } else {
-        conn.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![glyph_key(&p.id), serde_json::to_string(glyph)?],
-        )?;
+/// A stored sign: a drawing's name, or an object with an emoji or letters; what is none (any more)
+/// is the letter.
+fn sign_of(value: &str) -> Sign {
+    match serde_json::from_str::<serde_json::Value>(value) {
+        Ok(serde_json::Value::String(glyph)) => Sign::stored(Some(&glyph), None, None),
+        Ok(serde_json::Value::Object(parts)) => {
+            let part = |name: &str| parts.get(name).and_then(serde_json::Value::as_str);
+            Sign::stored(part("glyph"), part("emoji"), part("letters"))
+        }
+        _ => Sign::default(),
     }
+}
+
+/// The sign of `p` as it is kept: a row for a drawing, an emoji or letters, none for the letter.
+/// `Invalid` for what is no sign.
+fn keep_glyph(conn: &Connection, p: &BrowserProfile) -> Result<()> {
+    let sign = &p.sign;
+    let checked = Sign::check(sign.glyph_name(), sign.emoji.as_deref(), sign.letters.as_deref());
+    if checked.as_ref() != Ok(sign) {
+        return Err(StoreError::Invalid(format!("no sign of a browser profile: {sign:?}")));
+    }
+    let value = match (sign.glyph, &sign.emoji, &sign.letters) {
+        (Some(glyph), _, _) => serde_json::json!(glyph),
+        (None, Some(emoji), _) => serde_json::json!({ "emoji": emoji }),
+        (None, None, Some(letters)) => serde_json::json!({ "letters": letters }),
+        (None, None, None) => {
+            conn.execute("DELETE FROM settings WHERE key = ?1", [glyph_key(&p.id)])?;
+            return Ok(());
+        }
+    };
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![glyph_key(&p.id), value.to_string()],
+    )?;
     Ok(())
 }
 
@@ -209,10 +231,14 @@ mod tests {
             id: id(name),
             label: label.into(),
             color: "#8457c9".into(),
-            glyph: "initial".into(),
+            sign: Sign::default(),
             keep_data: false,
             created_at: Timestamp(5),
         }
+    }
+
+    fn sign(glyph: &str, emoji: Option<&str>, letters: Option<&str>) -> Sign {
+        Sign::check(glyph, emoji, letters).unwrap_or_else(|e| panic!("{e:?}"))
     }
 
     /// A sign is kept beside the profile, the letter is no row, and it goes with the profile; what
@@ -220,23 +246,28 @@ mod tests {
     #[test]
     fn a_profile_keeps_its_sign() -> TestResult {
         let store = Store::open_in_memory()?;
-        let mut work = BrowserProfile { glyph: "briefcase".into(), ..profile("a", "Work") };
+        let mut work = BrowserProfile { sign: sign("briefcase", None, None), ..profile("a", "Work") };
         store.add_browser_profile(&work)?;
         store.add_browser_profile(&profile("b", "Home"))?;
-        let glyphs = || -> Result<Vec<String>> { Ok(store.browser_profiles()?.into_iter().map(|p| p.glyph).collect()) };
+        let glyphs = || -> Result<Vec<&str>> {
+            Ok(store.browser_profiles()?.into_iter().map(|p| p.sign.glyph_name()).collect())
+        };
         assert_eq!(glyphs()?, ["briefcase", "initial"]);
         assert_eq!(store.setting_get("browser.profileGlyph.a")?, Some(json!("briefcase")));
         assert_eq!(store.setting_get("browser.profileGlyph.b")?, None);
-        work.glyph = "initial".into();
+        work.sign = Sign::default();
         store.change_browser_profile(&work)?;
         assert_eq!(store.setting_get("browser.profileGlyph.a")?, None);
-        work.glyph = "rocket".into();
+        work.sign = sign("rocket", None, None);
         store.change_browser_profile(&work)?;
         assert_eq!(glyphs()?, ["rocket", "initial"]);
-        for bad in ["", "Rocket", "logo"] {
-            let refused = store.change_browser_profile(&BrowserProfile { glyph: bad.into(), ..work.clone() });
+        // What no check made: a sign of a name there is not, or a sign beside an emoji.
+        let made = |glyph: &'static str| Sign { glyph: Some(glyph), ..Sign::default() };
+        let both = Sign { emoji: Some("fox".into()), ..sign("moon", None, None) };
+        for bad in [made(""), made("Rocket"), made("logo"), made("initial"), both] {
+            let refused = store.change_browser_profile(&BrowserProfile { sign: bad.clone(), ..work.clone() });
             assert!(matches!(refused, Err(StoreError::Invalid(_))), "{bad:?}");
-            let refused = store.add_browser_profile(&BrowserProfile { glyph: bad.into(), ..profile("c", "New") });
+            let refused = store.add_browser_profile(&BrowserProfile { sign: bad.clone(), ..profile("c", "New") });
             assert!(matches!(refused, Err(StoreError::Invalid(_))), "{bad:?}");
         }
         assert_eq!(glyphs()?, ["rocket", "initial"], "nothing of what was refused");
@@ -248,6 +279,26 @@ mod tests {
         store.setting_set("browser.profileGlyph.b", &json!("moon"))?;
         assert!(store.remove_browser_profile(&id("b")).is_err());
         assert_eq!(glyphs()?, ["moon"]);
+        Ok(())
+    }
+
+    /// An emoji or letters of its own are kept in the same row, and read back as they were.
+    #[test]
+    fn a_profile_keeps_an_emoji_or_letters() -> TestResult {
+        let store = Store::open_in_memory()?;
+        let mut work = BrowserProfile { sign: sign("initial", Some("waving_hand-dark"), None), ..profile("a", "Work") };
+        store.add_browser_profile(&work)?;
+        assert_eq!(store.setting_get("browser.profileGlyph.a")?, Some(json!({ "emoji": "waving_hand-dark" })));
+        assert_eq!(store.browser_profiles()?[0], work);
+        work.sign = sign("initial", None, Some("wk"));
+        store.change_browser_profile(&work)?;
+        assert_eq!(store.setting_get("browser.profileGlyph.a")?, Some(json!({ "letters": "WK" })));
+        assert_eq!(store.browser_profiles()?[0].sign, sign("initial", None, Some("WK")));
+        // What is none any more is the letter; an odd value too.
+        for gone in [json!({ "emoji": "gone" }), json!({ "letters": "abc" }), json!(7), json!({ "emoji": 7 })] {
+            store.setting_set("browser.profileGlyph.a", &gone)?;
+            assert!(store.browser_profiles()?[0].sign.is_plain(), "{gone}");
+        }
         Ok(())
     }
 

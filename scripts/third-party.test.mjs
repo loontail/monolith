@@ -74,6 +74,9 @@ test('licence files are found by their names', () => {
   assert.deepEqual(licenseTexts(folder).sort(), files.map((name) => `text of ${name}`).sort());
   assert.deepEqual(licenseTexts(join(temp, 'none')), []);
   assert.ok(licenseFilesUnder(folder).some((path) => path.endsWith(join('deep', 'LICENSE'))));
+  // Pictures of a licence or a copyright sign are no licence (static/file-icons, static/emoji).
+  for (const name of ['license.svg', 'copyright.webp', 'deep/unlicense.svg']) writeFileSync(join(folder, name), '<svg/>');
+  assert.equal(licenseFilesUnder(folder).filter((path) => /\.(?:svg|webp)$/.test(path)).length, 0);
 });
 
 test('a text that several share stands once, with their names', () => {

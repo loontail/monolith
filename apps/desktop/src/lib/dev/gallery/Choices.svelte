@@ -431,7 +431,7 @@
 <Row name="signs">
   <GlyphTiles
     label="Icon"
-    items={MARK_GLYPHS.map((value) => ({ value, label: value }))}
+    items={MARK_GLYPHS.slice(0, 16).map((value) => ({ value, label: value }))}
     bind:value={glyph}
     round
     data-measure="glyph-tiles"
