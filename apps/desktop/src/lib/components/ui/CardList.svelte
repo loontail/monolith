@@ -16,6 +16,8 @@
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
+      // What stands beside the label gives way to it: the label stays whole.
+      beside: { true: { name: 'shrink-0' } },
     },
   });
 </script>
@@ -53,7 +55,12 @@
   const id = $props.id();
 
   let s = $derived(
-    look({ density, tone: labelTone ?? (density === 'settings' ? 'plain' : 'strong'), folds: fold }),
+    look({
+      density,
+      tone: labelTone ?? (density === 'settings' ? 'plain' : 'strong'),
+      folds: fold,
+      beside: Boolean(beside),
+    }),
   );
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
 
@@ -81,7 +88,9 @@
         <span {id} class={s.name()} use:fullText>{label}</span>
         {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
       {/if}
-      {#if beside}<span class="flex shrink-0 items-center gap-1 text-label text-muted">
+      {#if beside}<span
+          class="flex min-w-0 items-center gap-1 overflow-hidden text-label whitespace-nowrap text-muted"
+        >
           {@render beside()}
         </span>{/if}
       {#if busy}<Spinner />{/if}
