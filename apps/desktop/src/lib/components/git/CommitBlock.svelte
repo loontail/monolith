@@ -25,6 +25,8 @@
   /** Git has no identity here: nobody to commit as until a profile is picked. */
   let nobody = $derived(gitProfiles.identityOf(repo)?.source === 'none');
   let pickFailed = $derived(gitProfiles.pickFailed.get(repo.id) ?? null);
+  /** A detached HEAD has no branch to push: Commit and push is off. */
+  let detached = $derived(repo.head?.kind === 'detached');
   /** Why the button cannot commit, said on it in its label's place. */
   let off = $derived.by((): string | undefined => {
     const { detail, groups } = repo;
@@ -32,6 +34,7 @@
     if (op && given !== null) return continueWhy(op) ?? t('git.commit.nothing');
     if (groups.conflicts.length > 0) return t('git.commit.conflicts');
     if (nobody) return t('gitProfiles.picker.choose');
+    if (repo.pushes && detached) return t('git.why.noBranch');
     if (!detail) return t('git.commit.nothing');
     if (groups.staged.length === 0 && !repo.amend && op?.kind !== 'merge')
       return groups.changes.length > 0 ? t('git.commit.stage') : t('git.commit.nothing');
@@ -179,7 +182,12 @@
         onchange={(value) => (repo.pushes = value === 'push')}
       >
         <Menu.Pick value="commit" icon={GitCommitHorizontal} detail={into}>{t('git.commit.label')}</Menu.Pick>
-        <Menu.Pick value="push" icon={ArrowUpFromLine} detail={then}>
+        <Menu.Pick
+          value="push"
+          icon={ArrowUpFromLine}
+          detail={then}
+          why={detached ? t('git.why.noBranch') : undefined}
+        >
           {remotes ? t('git.commit.commitPush') : t('git.commit.commitPublish')}
         </Menu.Pick>
       </Menu.Picks>

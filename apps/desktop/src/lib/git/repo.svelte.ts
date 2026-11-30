@@ -760,6 +760,8 @@ export class RepoState implements OpTarget {
   async send(): Promise<void> {
     if (!this.canCommit || this.sending !== null) return;
     const pushes = this.pushes;
+    // Nothing to push to from a detached HEAD: the button says so and does nothing.
+    if (pushes && this.head?.kind === 'detached') return;
     this.sending = 'commit';
     this.#sent(null);
     try {

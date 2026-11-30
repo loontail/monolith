@@ -386,6 +386,23 @@ describe('the commit (2.1)', () => {
     expect(commitText()).toBe('Committed');
   });
 
+  it('has no Commit and push on a detached HEAD, and says why', async () => {
+    const head = { kind: 'detached', branch: null, oid: 'a'.repeat(40), label: 'aaaaaaa' };
+    const repo = await pane('panel', {
+      ...ORIGIN,
+      brief: repoBrief({ changed: true, head: head as RepoDetail['brief']['head'] }),
+    });
+    repo.draft = 'Update the README';
+    await settle();
+    await click(more());
+    expect(menuRow('Commit and push').getAttribute('aria-description')).toBe('Not on a branch');
+    repo.pushes = true;
+    await settle();
+    expect(commitText()).toBe('Not on a branch');
+    await repo.send();
+    expect(ops).toEqual([]);
+  });
+
   it('is for a new message at once: typing ends what it said it did', async () => {
     const repo = await pane('panel');
     repo.draft = 'Update the README';
