@@ -15,6 +15,21 @@ import {
   same,
 } from './lib.mjs';
 
+/** Clone a repository… from the project switcher, its list read. */
+const openClone = async (page) => {
+  await pause(page, 900);
+  await page.locator('[data-side-bar] [data-side-row="project"]').click();
+  await pause(page, 400);
+  await page.locator('[data-pick-add][data-value="clone"]').click();
+  await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
+  await pause(page, 300);
+};
+/** A repository of the list, picked, and what stands where it goes asked. */
+const pickRepo = async (page, key) => {
+  await page.locator(`[data-remote-repo="${key}"]`).click();
+  await pause(page, 500);
+};
+
 // ---- What the shell measures, as the reference does ----
 
 // One column of the window's height: its band with the toggle and the brand, the project's switcher
@@ -279,17 +294,60 @@ export const scenes = {
     await pause(page, 700);
     same('its card', await page.locator('[data-added-name]').inputValue(), 'beacon');
   }),
-  // Clone a repository…: an address, the folder beside the project shown, the Git profile.
+  // Clone a repository…: Your repositories of the Git profile beside the tabs, a pick, where it goes
+  // (In, beside the project shown, and the repository's name); the same of a typed address.
   'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
-    await pause(page, 900);
-    await page.locator('[data-side-bar] [data-side-row="project"]').click();
-    await pause(page, 400);
-    await page.locator('[data-pick-add][data-value="clone"]').click();
-    await pause(page, 500);
-    await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
-    await pause(page, 400);
-    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'Into C:\\src\\lighthouse');
+    await openClone(page);
+    await pickRepo(page, 'h-personal-github:atlas-dev/atlas-docs');
+    same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');
+    same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
     await shot('side-clone-form');
+  }),
+  // A folder of that name has files in it: Clone waits, the next free name is one click.
+  'side-clone-taken': checked('side-clone-taken', 'ref,open:done', async (page, { shot }) => {
+    await openClone(page);
+    await pickRepo(page, 'h-personal-github:loontail-labs/launcher');
+    await page.locator('[data-clone-taken]').waitFor({ timeout: 3000 });
+    same('why at the foot', (await page.locator('[data-dialog-why]').innerText()).trim(), 'Pick another name');
+    same('the free name', (await page.locator('[data-clone-free]').innerText()).trim(), 'Use launcher-2');
+    await shot('side-clone-taken');
+    await page.locator('[data-clone-free]').click();
+    await pause(page, 500);
+    same('taken', await page.locator('[data-clone-name]').inputValue(), 'launcher-2');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\launcher-2');
+  }),
+  'side-clone-address': checked('side-clone-address', 'ref,open:done', async (page) => {
+    await openClone(page);
+    await page.locator('[data-clone-tabs]').getByText('Address', { exact: true }).click();
+    await page.locator('input[data-git-address]').fill('https://github.com/team/lighthouse.git');
+    await pause(page, 500);
+    same('the name', await page.locator('[data-clone-name]').inputValue(), 'lighthouse');
+    same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\lighthouse');
+    // An empty folder of that name takes the clone.
+    await page.locator('input[data-git-address]').fill('https://github.com/team/harbor.git');
+    await pause(page, 500);
+    same(
+      'into the empty one',
+      await page.locator('[data-clone-into]').innerText(),
+      'C:\\src\\harbor, an empty folder: the clone goes into it',
+    );
+    same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
+  }),
+  // In: the folders the projects live in, and Choose another folder….
+  'side-clone-in': mock('ref,open:done', async (page) => {
+    await openClone(page);
+    await page.locator('[data-clone-place]').click();
+    await pause(page, 400);
+  }),
+  // A Git profile without an integration: how to connect one, and the address instead.
+  'side-clone-none': checked('side-clone-none', 'ref,open:done', async (page) => {
+    await openClone(page);
+    await page.locator('[data-clone-profile] [data-identity-picker]').click();
+    await page.getByRole('menuitemradio', { name: /^Work/u }).click();
+    await page.locator('[data-clone-nothing]').waitFor({ timeout: 3000 });
+    await pause(page, 300);
+    same('the kind', await page.locator('[data-clone-nothing]').getAttribute('data-clone-nothing'), 'noHosts');
   }),
   // The menu of the project, on the switcher and on a row of its list, and of a chat.
   'side-menus': mock('ref,open:done', async (page, { shot }) => {

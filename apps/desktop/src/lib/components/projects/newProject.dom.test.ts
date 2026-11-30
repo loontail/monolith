@@ -1,10 +1,13 @@
 // The ways to add a project beside the folder picker, over the dev mocks: New folder… and Clone a
 // repository… make a folder beside the project they were opened from and add it, and every new
 // project gets its card, where it is named and given its look; nothing of them trusts its folder.
+// Clone lists what the Git profile's integrations reach, says what stands where it goes before it is
+// pressed, offers a free name, and takes an empty folder.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitOps } from '$lib/git';
+import { gitProfiles } from '$lib/git-profiles';
 import type { OpResult } from '$lib/git/api';
 import { inFolder, parentFolder } from '$lib/projects/name';
 import { app, projectMeta, projects } from '$lib/stores';
@@ -33,7 +36,22 @@ const done = (): OpResult =>
 beforeAll(async () => {
   await installDevMocks('ref');
   await app.load();
+  await gitProfiles.ensure();
 }, 60_000);
+
+/** Clone a repository…, opened beside `near`, on the tab asked for. */
+async function openClone(near: string, tab: 'list' | 'address') {
+  show(NewProjectDialogs, {});
+  projects.making = { kind: 'clone', near };
+  await until(() => all('[data-clone-tabs]').length > 0);
+  if (tab === 'address') {
+    await click(
+      all('[data-clone-tabs] button').find((b) => b.textContent?.trim() === 'Address') as HTMLElement,
+    );
+    await until(() => all('input[data-git-address]').length > 0);
+  } else await until(() => all('[data-remote-repo]').length > 0);
+}
+const into = () => $('[data-clone-into]').textContent?.trim() ?? '';
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -130,11 +148,11 @@ describe('Clone a repository', () => {
     const near = app.projects[0];
     if (!near) throw new Error('no project');
     const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue(done());
-    show(NewProjectDialogs, {});
-    projects.making = { kind: 'clone', near: near.id };
-    await until(() => all('input[data-git-address]').length > 0);
+    await openClone(near.id, 'address');
     await type('input[data-git-address]', 'https://github.com/team/lighthouse.git');
-    expect($('[data-clone-into]').textContent).toContain(inFolder(parentFolder(near.path), 'lighthouse'));
+    expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('lighthouse');
+    await until(() => all('[data-clone-into]').length > 0);
+    expect(into()).toBe(inFolder(parentFolder(near.path), 'lighthouse'));
     await submit('[data-clone-project]');
     await until(() => projects.added !== null);
     const made = app.projects.find((p) => p.name === 'lighthouse');
@@ -153,22 +171,94 @@ describe('Clone a repository', () => {
     const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue(failed);
     const create = vi.spyOn(projects, 'create');
     const discard = vi.spyOn(projects, 'discard').mockResolvedValue(null);
-    show(NewProjectDialogs, {});
-    projects.making = { kind: 'clone', near: near.id };
-    await until(() => all('input[data-git-address]').length > 0);
-    await type('input[data-git-address]', 'https://github.com/team/harbor.git');
+    await openClone(near.id, 'address');
+    await type('input[data-git-address]', 'https://github.com/team/quay.git');
+    await until(() => all('[data-clone-into]').length > 0);
     await submit('[data-clone-project]');
     await until(() => clone.mock.calls.length === 1);
     await settle();
     await submit('[data-clone-project]');
     await until(() => clone.mock.calls.length === 2);
     expect(create).toHaveBeenCalledOnce();
-    const made = app.projects.find((p) => p.name === 'harbor');
+    const made = app.projects.find((p) => p.name === 'quay');
     expect(clone.mock.calls.map((c) => c[0])).toEqual([made?.id, made?.id]);
     await settle();
     await click(all('button').find((b) => b.textContent?.trim() === 'Cancel') as HTMLElement);
     await until(() => discard.mock.calls.length > 0);
     expect(discard).toHaveBeenCalledWith(made?.id);
     expect([projects.making, projects.added]).toEqual([null, null]);
+  });
+
+  it('lists the profile’s repositories and clones the one picked into a folder of its name', async () => {
+    const near = app.projects[0];
+    if (!near) throw new Error('no project');
+    const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue(done());
+    await openClone(near.id, 'list');
+    // Nothing to clone yet: Clone says what it waits for.
+    expect($('[data-dialog-why]').textContent?.trim()).toBe('Pick a repository');
+    await click('[data-remote-repo="h-personal-github:atlas-dev/atlas-docs"]');
+    expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('atlas-docs');
+    await until(() => all('[data-clone-into]').length > 0);
+    expect(into()).toBe(inFolder(parentFolder(near.path), 'atlas-docs'));
+    // A name of the user's own stays for that repository.
+    await type('[data-clone-name]', 'docs');
+    await until(() => into() === inFolder(parentFolder(near.path), 'docs'));
+    await submit('[data-clone-project]');
+    await until(() => projects.added !== null);
+    const made = app.projects.find((p) => p.name === 'docs');
+    expect(clone.mock.calls[0]?.slice(0, 2)).toEqual([
+      made?.id,
+      'https://github.com/atlas-dev/atlas-docs.git',
+    ]);
+    // As the profile the list is of.
+    expect(clone.mock.calls[0]?.[3]).toBe('personal');
+  });
+
+  it('says a folder with files in it before Clone, and takes the free name in one click', async () => {
+    const near = app.projects[0];
+    if (!near) throw new Error('no project');
+    const create = vi.spyOn(projects, 'create');
+    await openClone(near.id, 'list');
+    await click('[data-remote-repo="h-personal-github:loontail-labs/launcher"]');
+    await until(() => all('[data-clone-taken]').length > 0);
+    expect($('[data-clone-taken]').textContent).toContain(
+      `${inFolder(parentFolder(near.path), 'launcher')} already has files in it.`,
+    );
+    expect($('[data-clone-name]').getAttribute('aria-invalid')).toBe('true');
+    expect((primary('[data-clone-place]') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
+    expect($('[data-dialog-why]').textContent?.trim()).toBe('Pick another name');
+    await submit('[data-clone-project]');
+    expect(create).not.toHaveBeenCalled();
+    await click('[data-clone-free]');
+    expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('launcher-2');
+    await until(() => all('[data-clone-into]').length > 0);
+    expect(into()).toBe(inFolder(parentFolder(near.path), 'launcher-2'));
+  });
+
+  it('takes an empty folder of that name, and leaves a project that was there on Cancel', async () => {
+    const near = app.projects[0];
+    if (!near) throw new Error('no project');
+    const failed = {
+      kind: 'failed',
+      failure: { code: 'network', subject: null, files: [], line: 'no route', output: false, op: 1 },
+      detail: null,
+    } as unknown as OpResult;
+    vi.spyOn(gitOps, 'clone').mockResolvedValue(failed);
+    const discard = vi.spyOn(projects, 'discard').mockResolvedValue(null);
+    const create = vi.spyOn(projects, 'create').mockResolvedValue({ project: near, known: true });
+    await openClone(near.id, 'address');
+    await type('input[data-git-address]', 'https://github.com/team/harbor.git');
+    await until(() => all('[data-clone-into]').length > 0 && into().includes('empty'));
+    expect(into()).toBe(
+      `${inFolder(parentFolder(near.path), 'harbor')}, an empty folder: the clone goes into it`,
+    );
+    await submit('[data-clone-project]');
+    await until(() => create.mock.calls.length > 0);
+    expect(create).toHaveBeenCalledWith(parentFolder(near.path), 'harbor', true);
+    await settle();
+    await click(all('button').find((b) => b.textContent?.trim() === 'Cancel') as HTMLElement);
+    await settle();
+    expect(discard).not.toHaveBeenCalled();
+    expect(projects.making).toBeNull();
   });
 });
