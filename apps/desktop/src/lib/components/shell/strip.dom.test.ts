@@ -133,7 +133,7 @@ describe('a tab', () => {
     expect([f2.defaultPrevented, focused()]).toEqual([false, 'chat']);
   });
 
-  it('closes by its mark, which the chat’s tab does not have', async () => {
+  it('closes by its mark, which every tab has at rest but the chat’s', async () => {
     expect(tab('chat').querySelector('[data-tab-close]')).toBeNull();
     const close = tab('git:p1').querySelector<HTMLElement>('[data-tab-close]');
     // For the pointer only: the tab is one control, which Delete closes.
@@ -142,8 +142,18 @@ describe('a tab', () => {
     expect(tab('git:p1').querySelector('button')).toBeNull();
     expect(tab('git:p1').getAttribute('aria-keyshortcuts')).toBe('Delete');
     expect(tab('chat').hasAttribute('aria-keyshortcuts')).toBe(false);
-    // In the tab's colour: `fg` on the active tab and under the pointer, as drawn.
-    expect(close?.classList).toContain('text-current');
+    // Shown on a tab that is not on screen too, in a room of its own after the name; quiet until
+    // the pointer is over the tab or the tab shows.
+    for (const id of ['git:p1', A]) {
+      const mark = tab(id).querySelector('[data-tab-close]') as HTMLElement;
+      expect([...mark.classList].filter((name) => name.includes('hidden'))).toEqual([]);
+      expect(mark.previousElementSibling?.hasAttribute('data-tab-name')).toBe(true);
+      expect(tab(id).classList).toContain('pr-[5px]');
+    }
+    expect(tab('chat').classList).toContain('pr-[11px]');
+    expect(close?.classList).toContain('text-faint');
+    expect(close?.classList).toContain('group-hover/tab:text-muted');
+    expect(close?.classList).toContain('group-aria-selected/tab:text-muted');
     await click(close as HTMLElement);
     expect(ids()).toEqual(['chat', A]);
     // It closed without coming on screen first.
@@ -167,24 +177,16 @@ describe('a tab', () => {
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
-    // The dot stands where the close mark does, on a tab that is not active too, in the mark's room;
-    // a clean tab that is not active keeps none: its mark shows under the pointer, and the name
-    // shown ends before it.
-    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
-    expect(room(name)).toBe(true);
+    // The dot stands where the close mark does, on a tab that is not active too, until the pointer
+    // is over the tab; a clean tab has its cross.
+    const dot = (el: HTMLElement) => el.querySelector('[data-tab-dirty-mark] > span');
     expect(name.querySelector('[data-tab-dirty-mark]')).not.toBeNull();
+    expect(dot(name)?.classList).toContain('group-hover/tab:hidden');
     layout.activate('chat');
     await settle();
-    expect([room(name), room(tab(A))]).toEqual([true, false]);
-    expect(tab(A).querySelector('[data-tab-close]')?.classList).toContain('group-hover/tab:inline-grid');
-    expect(tab(A).querySelector('[data-tab-name]')?.classList).toContain('group-hover/tab:right-[18px]');
-    expect(name.querySelector('[data-tab-name]')?.classList).not.toContain('group-hover/tab:right-[18px]');
-    layout.activate(A);
-    await settle();
-    expect(room(tab(A))).toBe(true);
-    layout.activate('file:untitled:1');
-    await settle();
-    expect(room(tab(A))).toBe(false);
+    expect(name.querySelector('[data-tab-dirty-mark]')).not.toBeNull();
+    expect(tab(A).querySelector('[data-tab-close]')?.hasAttribute('data-tab-dirty-mark')).toBe(false);
+    expect(tab(A).querySelector('[data-tab-close] svg')).not.toBeNull();
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
     await settle();
     expect(ids()).toContain('file:untitled:1');
@@ -313,7 +315,7 @@ describe('the temporary tab', () => {
     expect(tab('new').querySelector('[data-tab-name]')?.textContent?.trim()).toBe('New chat');
     layout.activate(A);
     await settle();
-    expect(tab('new').classList).toContain('pr-[29px]');
+    expect(tab('new').classList).toContain('pr-[5px]');
     expect(tab('new').querySelector('[data-tab-close]')?.classList).not.toContain('hidden');
     await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
     expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
@@ -324,7 +326,7 @@ describe('the temporary tab', () => {
     await settle();
     expect(ids()[0]).toBe('new');
     expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
-    expect(tab('new').classList).not.toContain('pr-[29px]');
+    expect(tab('new').classList).toContain('pr-[11px]');
   });
 });
 

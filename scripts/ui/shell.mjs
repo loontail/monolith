@@ -733,9 +733,9 @@ export const scenes = {
       same('the chat stays first', (await tabIds(page))[0], 'chat');
     },
   ),
-  // Every tab is a pill in the middle of the title bar. A document that is not on screen keeps no
-  // room for its close mark: under the pointer the mark shows at its end on its fill, the name ends
-  // before it, and nothing moves.
+  // Every tab is a pill in the middle of the title bar. Each one that closes has its close mark at
+  // its end at rest, in a room of its own, 5 px before its edge; the chat at the head has none. Under
+  // the pointer nothing moves, and the name never runs under the mark.
   'tabs-hover': checked(
     'tabs-hover',
     'ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml',
@@ -743,8 +743,25 @@ export const scenes = {
       await pause(page, 900);
       const room = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).paddingRight);
       const git = '[data-tab-kind="git"]';
-      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '29px');
-      same('the room of one behind it', await room(git), '11px');
+      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '5px');
+      same('the room of one behind it', await room(git), '5px');
+      same('the room of the chat, which never closes', await room('[data-tab-head]'), '11px');
+      same('the chat has no mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
+      /** The mark is at the tab's end, the name 6 px before it. */
+      const ends = async (selector, when) => {
+        const tab = await box(page, selector);
+        const mark = await box(page, `${selector} [data-tab-close]`);
+        const name = await box(page, `${selector} [data-tab-name]`);
+        if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 5)
+          throw new Error(`${when}: the mark ends at ${mark.x + mark.width}, the tab at ${tab.x + tab.width}`);
+        if (name.x + name.width > mark.x - 6 + 0.5)
+          throw new Error(`${when}: the name ends at ${name.x + name.width}, the mark starts at ${mark.x}`);
+      };
+      /** Its name is not cut ("atlas", never "a…"). */
+      const whole = (selector) =>
+        page
+          .locator(`${selector} [data-tab-name] > :first-child`)
+          .evaluate((el) => el.scrollWidth <= el.clientWidth);
       const bar = await box(page, '[data-measure="title-bar"]');
       const tops = await page
         .locator('[data-tab-strip] [role="tab"]')
@@ -758,10 +775,11 @@ export const scenes = {
         .locator('[data-tab-docs] [role="tab"]')
         .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().x)));
       const before = await box(page, git);
-      same('no mark before the pointer', await page.locator(`${git} [data-tab-close]`).isVisible(), false);
+      same('a mark before the pointer', await page.locator(`${git} [data-tab-close]`).isVisible(), true);
+      await ends(git, 'at rest');
+      same('the whole name at rest', await whole(git), true);
       await page.locator(git).hover({ position: { x: 20, y: 20 } });
       await pause(page, 300);
-      const mark = await box(page, `${git} [data-tab-close]`);
       const after = await box(page, git);
       same('the tab under the pointer', [after.x, after.width], [before.x, before.width]);
       same(
@@ -771,15 +789,17 @@ export const scenes = {
           .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().x))),
         strip,
       );
-      if (mark.x + mark.width > after.x + after.width - 5 || mark.x < after.x)
-        throw new Error(
-          `the mark at ${mark.x}..${mark.x + mark.width} is not at the end of ${after.x}..${after.x + after.width}`,
-        );
-      const name = await box(page, `${git} [data-tab-name]`);
-      if (name.x + name.width > mark.x)
-        throw new Error(`the name ends at ${name.x + name.width}, under the mark at ${mark.x}`);
-      await page.locator('[data-tab-docs]').screenshot({
+      await ends(git, 'under the pointer');
+      same('the whole name under the pointer', await whole(git), true);
+      await page.locator('[data-tab-strip]').screenshot({
         path: out('tabs-hover-docs.png'),
+        animations: 'disabled',
+      });
+      // The mark itself under the pointer: its own fill.
+      await page.locator('[data-tab-docs] [role="tab"]').last().locator('[data-tab-close]').hover();
+      await pause(page, 300);
+      await page.locator('[data-tab-strip]').screenshot({
+        path: out('tabs-hover-close.png'),
         animations: 'disabled',
       });
     },
