@@ -10,15 +10,8 @@ export const bypass = area(['bypass.'], {
 
   'bypass.planHint': 'Plans first; with Bypass on, edits go through',
 
-  'bypass.dialog.title': 'Bypass permissions?',
-  'bypass.dialog.runs': 'Commands run and files change without asking.',
-  'bypass.dialog.asks': 'Ask rules you set still ask.',
-  'bypass.dialog.scope': 'This chat only.',
-  'bypass.dialog.restart': 'The chat restarts now to take it.',
-  'bypass.dialog.restartNext': 'The chat restarts with your next message.',
-  'bypass.dialog.later': 'Applies after this answer: the chat restarts with your next message.',
-  'bypass.dialog.next': 'Applies from your next message.',
-  'bypass.dialog.start': 'The chat starts in Bypass.',
+  'bypass.dialog.title': 'Bypass permissions in this chat?',
+  'bypass.dialog.line': 'Commands and edits go through without asking.',
   'bypass.dialog.confirm': 'Turn on',
   'bypass.dialog.error': 'Not turned on: {message}',
 });

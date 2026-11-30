@@ -23,16 +23,7 @@ import { liveBypass } from '$lib/stores/bypass.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { HomeStore } from '$lib/stores/home.svelte';
 import type { SessionsContext } from '$lib/stores/sessionParts';
-import {
-  BLOCK_TEXT,
-  DIALOG_POINTS,
-  dialogWhen,
-  bypassBlock,
-  bypassRow,
-  isBypassChat,
-  planHint,
-  shownMode,
-} from './model';
+import { BLOCK_TEXT, bypassBlock, bypassRow, isBypassChat, planHint, shownMode } from './model';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const ev = (seq: number, kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
@@ -115,39 +106,31 @@ describe('the Bypass row', () => {
 });
 
 describe('the opt-in dialog', () => {
-  it('says what changes in four short lines, the last one when it applies', () => {
-    const idle = { running: true, state: 'idle' };
-    expect([...DIALOG_POINTS, dialogWhen(idle)].map((k) => en[k])).toEqual([
-      'Commands run and files change without asking.',
-      'Ask rules you set still ask.',
-      'This chat only.',
-      'The chat restarts now to take it.',
-    ]);
-    // A turn or a card is not cut short: after the answer, with the next message.
-    for (const state of ['working', 'needsYou'])
-      expect(en[dialogWhen({ running: true, state })]).toBe(
-        'Applies after this answer: the chat restarts with your next message.',
-      );
-    expect(en[dialogWhen({ running: true, state: 'starting' })]).toBe(
-      'The chat restarts with your next message.',
-    );
-    expect(en[dialogWhen({ running: false, state: 'exited' })]).toBe('Applies from your next message.');
-    // New chat's: the chat its Send starts starts in Bypass.
-    expect(en[dialogWhen(null)]).toBe('The chat starts in Bypass.');
-    expect(en['bypass.dialog.title']).toBe('Bypass permissions?');
+  it('asks in one band: the question, one line, Cancel and Turn on', () => {
+    expect(en['bypass.dialog.title']).toBe('Bypass permissions in this chat?');
+    expect(en['bypass.dialog.line']).toBe('Commands and edits go through without asking.');
     expect(en['bypass.dialog.confirm']).toBe('Turn on');
+    // No list of what changes, and no line of when: the mode's plate says what the runtime did.
+    expect(
+      Object.keys(en)
+        .filter((k) => k.startsWith('bypass.dialog.'))
+        .sort(),
+    ).toEqual(['bypass.dialog.confirm', 'bypass.dialog.error', 'bypass.dialog.line', 'bypass.dialog.title']);
   });
 
-  it('is built from those lines, settles, and starts on Cancel', () => {
+  it('is a band that settles and starts on Cancel', () => {
     const src = dialogSource;
-    expect(src).toContain('DIALOG_POINTS');
-    expect(src).toMatch(/dialogWhen\(sessionId === null \? null :/u);
+    expect(src).toContain('{#snippet sign()}');
+    expect(src).toContain('<ShieldOff');
+    expect(src).not.toMatch(/<ul|<li/u);
     expect(src).toContain('initialFocus="safe"');
     expect(src).toMatch(/<Button variant="ghost" data-safe/);
-    expect(src).toMatch(/settleMs=\{700\}/);
-    expect(src).toMatch(/gate\.takes\(e\)/);
+    expect(src).toContain('const SETTLE = 700;');
+    expect(src).toContain('settleMs={SETTLE}');
+    // Until it settled Turn on takes no click, whatever the event says.
+    expect(src).toMatch(/if \(gate\.armed && gate\.takes\(e\)\)/u);
     // No "don't ask again": the dialog opens every time the opt-in is turned on.
-    expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
+    expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember|checkbox/);
   });
 
   it('New chat offers Bypass behind its own dialog, for the chat its Send starts', () => {

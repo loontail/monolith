@@ -92,31 +92,6 @@ export function isBypassChat(
 }
 
 /**
- * What the opt-in dialog says, in short lines: commands run and files change without asking, the
- * user's own ask rules still ask, this chat only; then when it applies (`dialogWhen`).
- */
-export const DIALOG_POINTS: readonly MessageKey[] = [
-  'bypass.dialog.runs',
-  'bypass.dialog.asks',
-  'bypass.dialog.scope',
-];
-
-/**
- * The dialog's last line, when Bypass applies, by where the chat stands (null: New chat's draft,
- * which starts in it): a chat without a process takes it from its next message; a quiet one
- * restarts on "Turn on"; one at work (a turn, a card) after its answer, at the restart of the next
- * message; one that is starting at that restart too. The runtime decides for real: the plate says
- * what it did.
- */
-export function dialogWhen(chat: { running: boolean; state: string | null } | null): MessageKey {
-  if (chat === null) return 'bypass.dialog.start';
-  if (!chat.running) return 'bypass.dialog.next';
-  if (chat.state === 'idle') return 'bypass.dialog.restart';
-  if (chat.state === 'working' || chat.state === 'needsYou') return 'bypass.dialog.later';
-  return 'bypass.dialog.restartNext';
-}
-
-/**
  * Plan mode's hint. With the opt-in on, the CLI runs with bypass available, and then plan
  * mode does not block edits: the hint must not claim it does.
  */

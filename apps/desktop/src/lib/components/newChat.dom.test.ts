@@ -191,7 +191,7 @@ describe('New chat’s header', () => {
       await until(() => bypassRow() !== undefined);
       await click(bypassRow() ?? $('[data-new-chat]'));
       await until(() => document.querySelector('[data-bypass-dialog]') !== null);
-      expect($('[data-bypass-dialog]').textContent).toContain(t('bypass.dialog.start'));
+      expect($('[data-bypass-dialog]').textContent).toContain(t('bypass.dialog.title'));
       expect(sessions.home.bypass).toBeNull();
       // "Turn on" (its gate takes only the user's own click: the store's call stands for it).
       expect(await sessions.bypass.confirm()).toBe(true);
