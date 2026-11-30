@@ -95,7 +95,7 @@ describe('archives', () => {
     expect(namesWords(['src'], 'and', more)).toBe('src');
     expect(namesWords(['src', 'README.md'], 'and', more)).toBe('src and README.md');
     expect(namesWords(['a', 'b', 'c', 'd'], 'and', more)).toBe('a, b and 2 more');
-    expect(formatLabel('tarGz')).toBe('TAR.GZ');
+    expect([formatLabel('tarGz'), formatLabel('sevenZ')]).toEqual(['TAR.GZ', '7Z']);
     expect([writable('inPlace'), writable('rewrite'), writable('signed'), writable('single')]).toEqual([
       true,
       true,

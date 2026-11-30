@@ -1732,7 +1732,7 @@ done: number; total: number; bytes: number; totalBytes: number;
 /**  The file being written now, as shown. */
 name: string };
 
-export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | 
+export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | "sevenZ" | 
 /**  One compressed file. */
 "gz" | "xz" | "zst";
 
@@ -1809,7 +1809,7 @@ export type ArchiveRun_Serialize = { kind: "ask"; plan: ArchivePlan_Serialize } 
 /**  Whether an archive takes new entries. */
 export type ArchiveWrite = 
 /**  A zip or a plain tar: entries are added and replaced cheaply. */
-"inPlace" | 
+"inPlace" |
 /**  A compressed tar: a change writes all of it again. */
 "rewrite" | 
 /**

@@ -9,7 +9,8 @@
 //!   cells, blocks, events) and on one value's length. Nothing is allocated from a size the
 //!   file merely declares. Running into a cap is [`FsErrorCode::TooLarge`], or a `Truncated`
 //!   note when there is something to show.
-//! - **Time.** Streams that must be walked (tar) and SQLite queries stop at a deadline.
+//! - **Time.** Streams that must be walked (tar, a 7z's solid block before an entry) and SQLite
+//!   queries stop at a deadline.
 //! - **XML** (`xml.rs`) has no DTD support: a `DOCTYPE` is skipped, an entity it would declare
 //!   stays as its name (no XXE, no entity expansion), and depth and event counts are capped.
 //! - **Archives** are listed and one entry is read into memory, or entries are streamed to an
@@ -31,6 +32,7 @@ pub mod package;
 pub mod parquet;
 pub mod picture;
 pub mod pptx;
+pub mod sevenz;
 pub mod sheet;
 pub mod sqlite;
 pub mod tar;

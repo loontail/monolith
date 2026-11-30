@@ -33,6 +33,26 @@ fn zip(parts: &[(&str, &[u8])]) -> Vec<u8> {
     z.finish().unwrap().into_inner()
 }
 
+/// A 7z: folders as entries of their own, the files in one solid block.
+fn seven(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+    let mut w = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+    let (mut files, mut readers) = (Vec::new(), Vec::new());
+    for (name, body) in parts {
+        match name.strip_suffix('/') {
+            Some(dir) => {
+                w.push_archive_entry::<&[u8]>(ArchiveEntry::new_directory(dir), None).unwrap();
+            }
+            None => {
+                files.push(ArchiveEntry::new_file(name));
+                readers.push(SourceReader::new(*body));
+            }
+        }
+    }
+    w.push_archive_entries(files, readers).unwrap();
+    w.finish().unwrap().into_inner()
+}
+
 fn put(c: &Corpus, name: &str, bytes: &[u8]) {
     std::fs::write(c.proj.join(name), bytes).unwrap();
 }
@@ -127,6 +147,43 @@ fn everything_safe_is_extracted_and_the_rest_is_named() {
     );
     assert_eq!(d.top, ["out/src", "out/README.md"]);
     assert!(d.complete);
+    no_temps(&c);
+}
+
+#[test]
+fn a_7z_is_extracted_by_the_same_rules() {
+    let c = corpus();
+    put(
+        &c,
+        "s.7z",
+        &seven(&[
+            ("src/", b""),
+            ("src/main.rs", b"fn main() {}\n"),
+            ("src/lib/x.rs", b"pub fn x() {}\n"),
+            ("README.md", b"# sample\n"),
+            ("../evil.txt", b"evil"),
+            ("home/.credentials.json", SECRET.as_bytes()),
+        ]),
+    );
+    let l = c.ws.preview_archive(&c.root.id, "s.7z").unwrap();
+    assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::ReadOnly));
+    let d = done(extract(&c, "s.7z", &[], "", "out", Clash::Ask));
+    assert_eq!(read(&c, "out/src/main.rs"), "fn main() {}\n");
+    assert_eq!(read(&c, "out/src/lib/x.rs"), "pub fn x() {}\n");
+    assert_eq!(read(&c, "out/README.md"), "# sample\n");
+    assert_eq!(d.files, 3);
+    assert!(!c.base.join("evil.txt").exists() && !c.proj.join("out/home").exists());
+    let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    assert_eq!(why, [("../evil.txt", SkipReason::UnsafePath), ("home/.credentials.json", SkipReason::Protected)]);
+    assert!(d.complete);
+    // One entry of the solid block, dragged out of its folder; its address opens in the previews.
+    let x = l.entries.iter().find(|e| e.path == "src/lib/x.rs").unwrap().index;
+    done(extract(&c, "s.7z", &[x], "src/lib", "one", Clash::Ask));
+    assert_eq!(read(&c, "one/x.rs"), "pub fn x() {}\n");
+    assert_eq!(c.ws.preview_archive_entry(&c.root.id, "s.7z", x).unwrap().1, b"pub fn x() {}\n");
+    // The credential file is not listed, and its place does not open it.
+    assert!(!l.entries.iter().any(|e| e.path.contains(".credentials")));
+    assert_eq!(c.ws.preview_archive_entry(&c.root.id, "s.7z", 5).err(), Some(FsErrorCode::Denied));
     no_temps(&c);
 }
 

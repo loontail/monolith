@@ -239,6 +239,17 @@ export const scenes = {
       await pickEntry(page, 'docs/report.xlsx', '[data-archive-entry-view="data"] [role="gridcell"]');
     }),
   ),
+  // A 7z lists as the others do, 7Z in the header; an entry of its solid block in its viewer.
+  ...both(
+    'viewer-archive-7z',
+    open('backup.7z', '[data-archive-entry]', async (page) => {
+      await pickEntry(
+        page,
+        'backup/src/main.rs',
+        '[data-archive-entry-view="text"] [data-read-only-code] .cm-content',
+      );
+    }),
+  ),
   // A signed package: Read-only in the header, a note at the bottom, no drop place.
   ...both(
     'viewer-archive-signed',

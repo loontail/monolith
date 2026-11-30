@@ -1,7 +1,8 @@
 //! Archives: a listing, and one entry read into memory under a cap (ide I16), or the entries an
 //! extraction asks for streamed to it ([`each`]). Nothing is written here, so a path that climbs
 //! out of its folder is listed and marked; the extraction checks every name itself. Compressed
-//! tars are listed under a byte limit and a deadline, so a bomb ends as a listing with a note.
+//! tars are listed under a byte limit and a deadline, so a bomb ends as a listing with a note; a
+//! 7z is listed from its header alone ([`crate::sevenz`]).
 
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::time::{Duration, Instant};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 use monolith_core::preview::{ArchiveEntry, ArchiveFormat, ArchiveListing, ArchiveWrite, PreviewNote, PreviewNoteCode};
 use monolith_core::workspace::FsErrorCode;
 
+use crate::sevenz::{self, SevenZ};
 use crate::tar::{self, End, Step, TarKind};
 use crate::text::visible;
 use crate::{Result, zip};
@@ -34,6 +36,9 @@ pub fn detect<R: Read + Seek>(r: &mut R) -> Result<ArchiveFormat> {
     if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") || head.starts_with(b"MZ") {
         return Ok(ArchiveFormat::Zip);
     }
+    if head.starts_with(&sevenz::SIGNATURE) {
+        return Ok(ArchiveFormat::SevenZ);
+    }
     if tar::is_header(&head) {
         return Ok(ArchiveFormat::Tar);
     }
@@ -44,7 +49,7 @@ pub fn detect<R: Read + Seek>(r: &mut R) -> Result<ArchiveFormat> {
     } else if head.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
         ArchiveFormat::Zst
     } else {
-        // 7z, RAR, bzip2, CAB, ISO: not read here.
+        // RAR, bzip2, CAB, ISO: not read here.
         return Err(FsErrorCode::Unsupported);
     };
     // A tar inside?
@@ -82,7 +87,7 @@ fn unpack<'a, R: Read + Seek>(r: &'a mut R, f: ArchiveFormat) -> Result<Box<dyn 
             ruzstd::decoding::StreamingDecoder::new_with_max_window_size(b, WINDOW_CAP)
                 .map_err(|_| FsErrorCode::Damaged)?,
         ),
-        ArchiveFormat::Tar | ArchiveFormat::Zip => Box::new(b),
+        ArchiveFormat::Tar | ArchiveFormat::Zip | ArchiveFormat::SevenZ => Box::new(b),
     })
 }
 
@@ -135,7 +140,7 @@ pub fn write_of(format: ArchiveFormat, name: &str, stub: bool) -> ArchiveWrite {
         ArchiveFormat::Zip => ArchiveWrite::ReadOnly,
         ArchiveFormat::Tar => ArchiveWrite::InPlace,
         ArchiveFormat::TarGz | ArchiveFormat::TarZst => ArchiveWrite::Rewrite,
-        ArchiveFormat::TarXz => ArchiveWrite::ReadOnly,
+        ArchiveFormat::TarXz | ArchiveFormat::SevenZ => ArchiveWrite::ReadOnly,
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => ArchiveWrite::Single,
     }
 }
@@ -189,6 +194,28 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str) -> Result<ArchiveListing> {
             })?;
             let total = list.len() as u64;
             (list, total, end != End::Done)
+        }
+        ArchiveFormat::SevenZ => {
+            let z = SevenZ::read(r)?;
+            let list: Vec<ArchiveEntry> = (0..z.len().min(LIST_CAP))
+                .filter_map(|i| {
+                    let f = z.facts(i)?;
+                    let name = z.name(i);
+                    Some(ArchiveEntry {
+                        index: i as u32,
+                        path: shown(name),
+                        is_dir: f.kind == ItemKind::Dir,
+                        size: f.size,
+                        packed: f.packed,
+                        mtime_ms: f.mtime_ms,
+                        unsafe_path: is_unsafe_path(name),
+                        encrypted: f.encrypted,
+                        link: (f.kind == ItemKind::Link).then(String::new),
+                        previewable: f.readable,
+                    })
+                })
+                .collect();
+            (list, z.len() as u64, z.len() > LIST_CAP)
         }
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
             let len = r.seek(SeekFrom::End(0)).map_err(|_| FsErrorCode::Damaged)?;
@@ -285,6 +312,7 @@ pub fn read<R: Read + Seek>(
             })?;
             found.ok_or(FsErrorCode::NotFound)
         }
+        ArchiveFormat::SevenZ => SevenZ::read(r)?.read_entry(r, index, cap, &check),
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
             if index != 0 {
                 return Err(FsErrorCode::NotFound);
@@ -357,7 +385,8 @@ pub struct Caps {
 /// Walks every entry of an archive in order, for extraction: the visitor picks the entries
 /// whose bytes it wants and reads them as a stream (nothing is held in memory here). `name` is
 /// the file's own name, as for [`list`]. True when the walk reached the archive's end (or the
-/// visitor stopped it); false at a cap or where the archive broke off.
+/// visitor stopped it); false at a cap or where the archive broke off. A 7z's visitor is asked
+/// about a whole block's entries before it reads the bytes of any ([`SevenZ::each`]).
 pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn Visitor) -> Result<bool> {
     let format = detect(r)?;
     match format {
@@ -424,6 +453,7 @@ pub fn each<R: Read + Seek>(r: &mut R, name: &str, caps: Caps, visitor: &mut dyn
             })?;
             Ok(end == End::Done)
         }
+        ArchiveFormat::SevenZ => SevenZ::read(r)?.each(r, caps, visitor),
         ArchiveFormat::Gz | ArchiveFormat::Xz | ArchiveFormat::Zst => {
             let inner = inner_name(r, format, name)?;
             let item = Item {
@@ -664,6 +694,7 @@ mod tests {
             (F::TarGz, "serde-1.0.0.crate", false, W::Signed),
             (F::TarZst, "a.tar.zst", false, W::Rewrite),
             (F::TarXz, "a.tar.xz", false, W::ReadOnly),
+            (F::SevenZ, "a.7z", false, W::ReadOnly),
             (F::Gz, "a.csv.gz", false, W::Single),
         ] {
             assert_eq!(write_of(format, name, stub), want, "{name}");
@@ -674,9 +705,11 @@ mod tests {
 
     #[test]
     fn other_containers_are_unsupported() {
-        for b in [&b"7z\xBC\xAF\x27\x1C0000"[..], b"Rar!\x1A\x07\x00", b"BZh91AY&SY", b"MSCF\0\0\0\0", b""] {
+        for b in [&b"Rar!\x1A\x07\x00"[..], b"BZh91AY&SY", b"MSCF\0\0\0\0", b""] {
             assert_eq!(list(&mut Cursor::new(b), "x"), Err(FsErrorCode::Unsupported));
         }
+        // A 7z of a version not read here.
+        assert_eq!(list(&mut Cursor::new(b"7z\xBC\xAF\x27\x1C\x01\x04"), "x"), Err(FsErrorCode::Unsupported));
     }
 
     #[test]

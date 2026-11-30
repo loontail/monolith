@@ -42,6 +42,7 @@ zip.workspace = true
 tar.workspace = true
 flate2.workspace = true
 tempfile.workspace = true
+sevenz-rust2.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true
 

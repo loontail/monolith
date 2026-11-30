@@ -100,12 +100,18 @@ flate2 = "1.1.11"
 toml = { version = "1.2.2", default-features = false, features = ["std", "serde", "parse"] }
 minisign-verify = "0.3.0"
 # File previews, exact pins. calamine reads XLSX and XLSB; snap and ruzstd Parquet
-# pages and .zst; lzma-rust2 .xz; brotli-decompressor (already in the tree through Tauri)
-# WOFF2. quick-xml is the version plist already brings.
+# pages and .zst; lzma-rust2 .xz (the version sevenz-rust2 takes, so there is one copy);
+# brotli-decompressor (already in the tree through Tauri) WOFF2. quick-xml is the version
+# plist already brings.
 calamine = { version = "=0.38.0", default-features = false }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 snap = "=1.1.2"
-lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { version = "=0.26.0", default-features = false, features = ["std", "xz"] }
+# 7z, read and written: LZMA2, LZMA, PPMd, the BCJ filters and delta. No AES (an entry that
+# needs a password is named and left out), no bzip2 (its port, libbz2-rs-sys, is under the
+# bzip2 licence, not on deny.toml's list), no deflate (it would put flate2 on zlib-rs for every
+# crate).
+sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["compress", "ppmd"] }
 quick-xml = { version = "=0.42.0", default-features = false }
 brotli-decompressor = { version = "=6.3.2", default-features = false, features = ["std"] }
 base64 = "0.23.1"
@@ -201,6 +207,10 @@ opt-level = 3
 [profile.dev.package.ruzstd]
 opt-level = 3
 [profile.dev.package.lzma-rust2]
+opt-level = 3
+[profile.dev.package.sevenz-rust2]
+opt-level = 3
+[profile.dev.package.ppmd-rust]
 opt-level = 3
 [profile.dev.package.brotli-decompressor]
 opt-level = 3

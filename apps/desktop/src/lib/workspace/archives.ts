@@ -44,6 +44,7 @@ export function formatLabel(format: ArchiveFormat): string {
     tarGz: 'TAR.GZ',
     tarXz: 'TAR.XZ',
     tarZst: 'TAR.ZST',
+    sevenZ: '7Z',
     gz: 'GZ',
     xz: 'XZ',
     zst: 'ZST',

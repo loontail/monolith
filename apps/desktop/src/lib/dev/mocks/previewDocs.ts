@@ -269,9 +269,29 @@ const PACKAGE: ArchiveListing = {
   ],
 } as ArchiveListing;
 
+/** A 7z: one solid block, its packed bytes shared out by the entries' sizes. */
+const SEVEN: ArchiveListing = {
+  format: 'sevenZ',
+  total: 7,
+  unpacked: 3_412_000,
+  notes: [],
+  write: 'readOnly',
+  entries: [
+    entry(0, 'backup', 0, { isDir: true, packed: 0, previewable: false }),
+    entry(1, 'backup/notes.md', 1280, { packed: 300 }),
+    entry(2, 'backup/src/main.rs', 5230, { packed: 1220 }),
+    entry(3, 'backup/src/session.rs', 9310, { packed: 2170 }),
+    entry(4, 'backup/data/usage.csv', 12_400, { packed: 2890 }),
+    entry(5, 'backup/data/events.parquet', 3_380_000, { packed: 788_000 }),
+    entry(6, 'backup/Cargo.toml', 3780, { packed: 880 }),
+  ],
+} as ArchiveListing;
+
 /** The listing the mocks answer for an archive, by its name. */
 export function mockArchive(path: string): ArchiveListing {
-  return ['apk', 'jar'].includes(extensionOf(path)) ? PACKAGE : ARCHIVE;
+  const ext = extensionOf(path);
+  if (ext === '7z') return SEVEN;
+  return ['apk', 'jar'].includes(ext) ? PACKAGE : ARCHIVE;
 }
 
 const README = `# source

@@ -144,6 +144,7 @@ pub enum ArchiveFormat {
     TarGz,
     TarXz,
     TarZst,
+    SevenZ,
     /// One compressed file.
     Gz,
     Xz,

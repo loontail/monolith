@@ -32,6 +32,7 @@ describe('which view opens a W5-05 file', () => {
       ['pkg.whl', 'archive'],
       ['src.tar.gz', 'archive'],
       ['a.txz', 'archive'],
+      ['a.7z', 'archive'],
       ['a.docx', 'document'],
       ['a.pptx', 'document'],
       ['a.odt', 'document'],
@@ -46,7 +47,6 @@ describe('which view opens a W5-05 file', () => {
       ['a.exr', 'picture'],
       // Formats without a permissive reader open with their own app.
       ['a.heic', 'external'],
-      ['a.7z', 'external'],
       ['a.rar', 'external'],
       ['a.bz2', 'external'],
       // Text stays in the editor; the tree is asked for.

@@ -36,7 +36,8 @@ describe('which view opens a file', () => {
     expect(hasSource('model', 'a.glb') || hasSource('model', 'a.stl')).toBe(false);
     // Office files, archives and the like are parsed in Rust (previewData.test.ts); what
     // has no reader shows its facts and its bytes.
-    for (const name of ['b.heic', 'c.7z', 'd.rar', 'e.bz2']) expect(viewerOf(name), name).toBe('external');
+    for (const name of ['b.heic', 'd.rar', 'e.bz2']) expect(viewerOf(name), name).toBe('external');
+    expect(viewerOf('c.7z')).toBe('archive');
     // Code and text: the file tab.
     expect(viewerOf('src/main.rs')).toBeNull();
     expect(viewerOf('notes.txt')).toBeNull();

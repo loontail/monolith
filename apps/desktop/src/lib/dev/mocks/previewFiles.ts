@@ -107,6 +107,7 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/events.parquet': 'PAR1 events',
   'docs/previews/source.zip': 'PK source',
   'docs/previews/tool.jar': 'PK tool',
+  'docs/previews/backup.7z': '7z backup',
   'docs/previews/plan.docx': 'PK plan',
   'docs/previews/review.pptx': 'PK review',
   'docs/previews/old.doc': 'old document',
