@@ -783,13 +783,13 @@ export const scenes = {
     await page.locator('[data-git-new-branch] input').fill('feature/live-check');
     await page.keyboard.press('Enter');
     await allow('live-git-6-programs');
-    await tab.locator('[data-git-branch]', { hasText: 'feature/live-check' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'feature/live-check' }).waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-6-branch');
     await tab.locator('[data-ref-row="local main"]').dblclick();
     await allow('live-git-7-programs');
-    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
     await redactUser(page);
   },
@@ -1073,21 +1073,21 @@ export const scenes = {
     if (git(made, 'rev-parse', 'HEAD') !== git(project, 'rev-parse', 'k/binary'))
       throw new Error('the worktree does not start at k/binary');
     // Made, it is open in the Git tab: its checkout, its branch.
-    await tab.locator('[data-git-branch]', { hasText: branch }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: branch }).waitFor({ timeout: 20_000 });
     await picture('live-git-worktrees-2-made');
     // Back in the project's checkout, its Worktrees open it again.
     await tab.locator('[data-git-repository]').click();
     await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
-    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     const name = branch.split('/').at(-1);
     const row = tab.locator('[data-ref-group="worktrees"] [data-ref-row]').filter({ hasText: name }).first();
     await row.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Open', exact: true }).click();
-    await tab.locator('[data-git-branch]', { hasText: branch }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: branch }).waitFor({ timeout: 20_000 });
     await picture('live-git-worktrees-3-open');
     await tab.locator('[data-git-repository]').click();
     await page.getByRole('menuitemradio', { name: /^conflicts main/u }).click();
-    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     // A change nobody committed refuses the removal, with the file.
     appendFileSync(join(made, 'README.md'), 'work in the worktree\n');
     const ask = page.locator('[data-worktree-remove]');
@@ -1164,7 +1164,7 @@ export const scenes = {
     await page.locator('[data-git-new-branch] input').fill('feature/remote-check');
     await page.keyboard.press('Enter');
     await allow('live-git-remote-4-programs');
-    await tab.locator('[data-git-branch]', { hasText: 'feature/remote-check' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'feature/remote-check' }).waitFor({ timeout: 20_000 });
     await tab.locator('[data-git-tool="push"]').click();
     const pushed = tab.locator('[data-ref-row="remote origin/feature/remote-check"]');
     await pushed.waitFor({ timeout: 30_000 });
@@ -1185,7 +1185,7 @@ export const scenes = {
     // Back to main.
     await main.dblclick();
     await allow('live-git-remote-7-programs');
-    await tab.locator('[data-git-branch]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
+    await tab.locator('[data-ref-current]', { hasText: 'main' }).waitFor({ timeout: 20_000 });
     await pause(page, 1200);
     await redactUser(page);
   },

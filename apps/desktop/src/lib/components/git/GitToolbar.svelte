@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The Git tab's toolbar: Repository and Branch over the refs, the
-  // tools centred over the graph, Find last (Filtered, with how many kinds of condition, while it
-  // filters), nothing over the commit column; as wide as the tab gives them.
+  // The Git tab's toolbar: over the refs the repository (or the worktree) it shows, where there is a
+  // choice; the branches are the refs' own. The tools centred over the graph, Find last (Filtered,
+  // with how many kinds of condition, while it filters), nothing over the commit column; as wide as
+  // the tab gives them.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {
     ArrowDownToLine,
@@ -17,8 +18,6 @@
     Undo2,
   } from '$lib/components/ui/icons';
   import { git, gitOps } from '$lib/git';
-  import type { LocalRef } from '$lib/git/api';
-  import { openWorktree } from '$lib/git/open';
   import type { OpClass, RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
@@ -26,7 +25,6 @@
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import BranchMenu from './BranchMenu.svelte';
   import RepoMenu from './RepoMenu.svelte';
   import ToolButton from './ToolButton.svelte';
 
@@ -38,8 +36,6 @@
   let several = $derived(git.repositories(projectId).length > 1);
   let worktree = $derived(view?.kind === 'worktree');
   let name = $derived(view ? git.nameOf(projectId, view) : '');
-
-  let branchButton = $state<HTMLButtonElement | null>(null);
 
   let tools = $derived(
     repo ? toolsOf({ name, detail: repo.detail, refs: repo.refs, pull: gitUi.pull }) : null,
@@ -144,13 +140,6 @@
     return () => void gitOps.cancel(run);
   }
 
-  function pickBranch(branch: LocalRef) {
-    if (!repo || branch.current) return;
-    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === branch.name && !w.shown);
-    if (branch.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
-    else repo.switchTo({ kind: 'local', name: branch.name });
-  }
-
   // One Tab stop: the arrows go from tool to tool.
   let bar = $state<HTMLElement>();
   function onkeydown(event: KeyboardEvent) {
@@ -215,30 +204,6 @@
           {@render selector(worktree ? t('git.worktree') : t('git.repository'), name, props)}
         {/snippet}
       </RepoMenu>
-    {/if}
-    {#if repo}
-      <Pressable
-        bind:ref={branchButton}
-        class="selector grid min-w-0 gap-px rounded-sm px-[9px] py-[5px] text-left over:bg-hover"
-        aria-label="{t('git.branch')}: {repo.head?.label ?? ''}"
-        aria-haspopup="dialog"
-        aria-expanded={gitUi.branches === repo.id}
-        onclick={() => (gitUi.branches = gitUi.branches === repo.id ? null : repo.id)}
-        data-git-branch
-      >
-        {@render words(t('git.branch'), repo.head?.label ?? '')}
-      </Pressable>
-      <BranchMenu
-        {repo}
-        mode="switch"
-        bind:open={() => gitUi.branches === repo.id, (on) => (gitUi.branches = on ? repo.id : null)}
-        anchor={branchButton}
-        offset={10}
-        alignOffset={6}
-        onpick={pickBranch}
-        onremote={(remote, branch) => repo.switchTo({ kind: 'remote', remote, name: branch })}
-        oncreate={(branch) => void repo.branch(branch)}
-      />
     {/if}
   </div>
   {#if repo}

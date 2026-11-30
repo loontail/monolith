@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, pause, ref } from './lib.mjs';
+import { checked, mock, openBranches, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -109,6 +109,11 @@ const menuOf = async (page, locator) => {
 const choose = async (page, name) => {
   await page.getByRole('menuitem', { name, exact: true }).click();
   await pause(page, 400);
+};
+/** "Check out a branch" from Search: the branches' list opens at the refs' filter. */
+const checkOut = async (page) => {
+  await ready(page);
+  await openBranches(page);
 };
 /** Add a remote from the Remote group's menu, once its lists are there. */
 const addRemote = async (page) => {
@@ -540,8 +545,7 @@ export const scenes = {
   }),
   // The branch popup draws its first rows, and more as its end comes into sight.
   'git-branches-many': tab('git-refs-many', async (page, { shot }) => {
-    await ready(page);
-    await page.locator('[data-git-branch]').click();
+    await checkOut(page);
     const menu = page.locator('[data-git-branches]');
     await menu.locator('[data-pick-row]').first().waitFor();
     const rows = () => menu.locator('[data-pick-row]').count();
@@ -909,12 +913,14 @@ export const scenes = {
     await page.locator('[data-git-output]').waitFor();
     await pause(page, 300);
   }),
+  // The header has no branch of its own: Search's "Check out a branch" opens the list at the refs.
   'git-branch-menu': tab('', async (page) => {
-    await page.locator('[data-git-tab] [data-git-branch]').click();
+    await checkOut(page);
+    same('no Branch in the header', await page.locator('[data-git-toolbar] [data-git-branch]').count(), 0);
     await pause(page, 400);
   }),
   'git-branch-create': tab('', async (page) => {
-    await page.locator('[data-git-tab] [data-git-branch]').click();
+    await checkOut(page);
     await pause(page, 300);
     await page.keyboard.type('fix the resize');
     await pause(page, 300);
@@ -1538,11 +1544,11 @@ export const scenes = {
     await page.locator('[data-git-new-branch] input').fill('scene/new');
     await press(page, 'Enter');
     await pause(page, 500);
-    same('the branch', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('scene/new'), true);
+    same('the branch', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('scene/new'), true);
     // Stash and Pop.
     await page.locator('[data-ref-row="local main"]').dblclick();
     await pause(page, 500);
-    same('back on main', (await texts('[data-git-tab] [data-git-branch]'))[0].includes('main'), true);
+    same('back on main', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('main'), true);
     await tool(page, 'pop').click();
     await pause(page, 500);
     // Double-click picked the branch's commit: its changes show on the first row.
