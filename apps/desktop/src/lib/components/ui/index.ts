@@ -85,6 +85,7 @@ export { default as KidRow } from './KidRow.svelte';
 export { default as LogRow } from './LogRow.svelte';
 export { default as MasterRow } from './MasterRow.svelte';
 export { default as NavRow } from './NavRow.svelte';
+export { default as PageRow } from './PageRow.svelte';
 export { default as SettingRow } from './SettingRow.svelte';
 export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
