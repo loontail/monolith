@@ -3,6 +3,8 @@
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
+  // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint, and a
+  // strip over the table says which and ends it.
   import { tick, untrack } from 'svelte';
   import {
     ColumnHeads,
@@ -24,9 +26,11 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { dimmedOf, tipsOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
+  import GraphFocus from './GraphFocus.svelte';
   import GraphRow from './GraphRow.svelte';
   import GraphScroll from './GraphScroll.svelte';
   import RefMenu from './RefMenu.svelte';
@@ -87,6 +91,37 @@
   );
   /** The commit, or the stash, of a row. */
   const commitAt = (row: number) => (row < lead ? undefined : graph.commits[row - lead]);
+
+  // ---- Solo and Hide ----
+
+  let dimmed = $derived(
+    dimmedOf(
+      repo.focus,
+      { commits: graph.commits, cells: graph.cells, indexOf: (id) => graph.indexOf(id) },
+      repo.refs?.tips ?? [],
+      repo.refs?.locals ?? [],
+      graph.head,
+    ),
+  );
+  /** The row of the uncommitted changes: its line is faint with it. */
+  let workFaint = $derived(dimmed?.work ? new Set(first.pieces) : undefined);
+  /** The colour of a branch's line in Solo: that of its tip's row, where it was read. */
+  function hueOf(name: string): number | null {
+    const [oid] = tipsOf([name], repo.refs?.tips ?? [], repo.refs?.locals ?? []).get(name) ?? [];
+    const index = oid === undefined ? -1 : graph.indexOf(oid);
+    return index < 0 ? null : (graph.cells[index]?.hue ?? null);
+  }
+  /** The previous or the next commit the branches in Solo reach, from the selected row. */
+  function step(by: 1 | -1) {
+    if (!dimmed) return;
+    for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
+      const commit = commitAt(row);
+      if (commit && !commit.stash && !dimmed.rows.has(commit.id)) {
+        go(row);
+        return;
+      }
+    }
+  }
   let at = $derived.by(() => {
     const { selection } = repo;
     if (selection.kind === 'work') return 0;
@@ -432,6 +467,9 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
+  {#if dimmed}
+    <GraphFocus {repo} names={dimmed.names} {hueOf} onstep={step} />
+  {/if}
   {#if finding}
     <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-1.5" data-git-find>
       <SearchField
@@ -503,6 +541,8 @@
                     {remotes}
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
                     hit={row >= lead && tinted.has(row - lead)}
+                    faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
+                    faintPieces={row < lead ? workFaint : dimmed?.pieces}
                     {dirty}
                     onclick={(event) => select(row, event)}
                     onpill={pill}

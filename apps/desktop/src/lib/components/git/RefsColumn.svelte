@@ -12,6 +12,7 @@
   import { openPr, openRef } from '$lib/git/open';
   import { chatsIn, commitOf, refGroups, type GroupId, type RefRow as Row } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
@@ -117,6 +118,12 @@
   function chatsOf(row: Row) {
     const worktree = row.kind === 'worktree' ? row.worktree : elsewhereOf(row);
     return worktree ? chatsIn(worktree, app.sessions) : [];
+  }
+
+  /** Whether a row's branch is in Solo, or hidden, in the graph. */
+  function focusedOf(row: Row): 'solo' | 'hide' | null {
+    const key = focusKeyOf(row);
+    return key !== null && repo.focus?.names.includes(key) ? repo.focus.mode : null;
   }
 
   /** Rows that do something at once, instead of being selected. */
@@ -302,6 +309,7 @@
                       {row}
                       chats={chatsOf(row)}
                       elsewhere={elsewhereOf(row)}
+                      focused={focusedOf(row)}
                       selected={repo.ref === row.key}
                       cursor={rows[at]?.key === row.key}
                       merges={repo.prs?.label === 'mergeRequests'}

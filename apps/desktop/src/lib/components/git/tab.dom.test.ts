@@ -13,6 +13,7 @@ import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import type { RepoState } from '$lib/git/repo.svelte';
+import { soloOf } from '$lib/git/solo';
 import { app, layout } from '$lib/stores';
 import { chat } from '$lib/testing';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
@@ -655,5 +656,46 @@ describe('a pill of several names', () => {
     expect(chats.getAttribute('aria-label')).toBe('Hunks, Work');
     chats.click();
     expect(layout.chatOnScreen).toBe('c1');
+  });
+});
+
+describe('Solo of a branch', () => {
+  it('dims what the branch does not reach, moves nothing, steps through its commits, and ends', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const rows = () => all('[data-git-rows] [data-git-row]');
+    const order = rows().map((r) => r.dataset.gitRow);
+    repo.focus = soloOf(null, 'local task/git-hunks', false);
+    await settle();
+    expect($('[data-git-focus]').dataset.gitFocus).toBe('solo');
+    expect(all('[data-git-focus-chip]').map((c) => c.dataset.gitFocusChip)).toEqual(['local task/git-hunks']);
+    // Nothing moved; main's tip and the changes are faint, the branch's own commits are not.
+    expect(rows().map((r) => r.dataset.gitRow)).toEqual(order);
+    const faint = (text: string) =>
+      rows()
+        .find((r) => r.textContent?.includes(text))
+        ?.hasAttribute('data-git-faint');
+    expect([faint('Uncommitted changes'), faint('Stage by hunk'), faint('Commit box keeps')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // The arrows go to the branch's commits, one after the other.
+    $('[data-git-focus] [aria-label="Next commit of these branches"]').click();
+    await settle();
+    expect(repo.selection).toEqual({
+      kind: 'commit',
+      id: rows().find((r) => r.textContent?.includes('Stage by hunk'))?.dataset.gitRow,
+    });
+    // HEAD's branch is offered beside it; Show all ends it.
+    expect($('[data-git-focus-add]').textContent?.trim()).toBe('main');
+    $('[data-git-focus-all]').click();
+    await settle();
+    expect(repo.focus).toBeNull();
+    expect(all('[data-git-focus]')).toHaveLength(0);
+    expect(all('[data-git-faint]')).toHaveLength(0);
   });
 });

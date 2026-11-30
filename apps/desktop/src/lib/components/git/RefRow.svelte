@@ -1,9 +1,9 @@
 <script lang="ts">
   // One row of the refs: its name, and at the right how many commits there are to push or pull,
   // where it is checked out (the chats that work there, as beside its pill in the graph), or how a
-  // pull request stands.
+  // pull request stands; a branch in Solo or hidden in the graph has that mark last.
   import { fullText, Spinner, Tip } from '$lib/components/ui';
-  import { FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
+  import { EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
   import { worktreeName, type RefRow } from '$lib/git/refs';
@@ -20,6 +20,8 @@
     chats?: readonly SessionListItem[];
     /** The other worktree a local branch is checked out in. */
     elsewhere?: WorktreeRef | null;
+    /** Its branch is in Solo, or hidden, in the graph. */
+    focused?: 'solo' | 'hide' | null;
     selected: boolean;
     /** The keys are at it. */
     cursor: boolean;
@@ -34,6 +36,7 @@
     row,
     chats = [],
     elsewhere = null,
+    focused = null,
     selected,
     cursor,
     onclick,
@@ -134,6 +137,17 @@
       </Tip>
     {/if}
     {#if chats.length > 0}<WorktreeChats {chats} />{/if}
+  {/if}
+  {#if focused}
+    {@const words = t(focused === 'solo' ? 'git.ref.soloed' : 'git.ref.hidden')}
+    {@const Mark = focused === 'solo' ? Focus : EyeOff}
+    <Tip text={words}>
+      {#snippet children({ props })}
+        <span {...props} role="img" aria-label={words} class="shrink-0 text-muted" data-ref-focus={focused}>
+          <Mark size={14} />
+        </span>
+      {/snippet}
+    </Tip>
   {/if}
 </div>
 

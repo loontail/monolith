@@ -28,7 +28,7 @@
     <ContextMenu.Sub>
       <ContextMenu.SubTrigger icon={Branch}>{name}</ContextMenu.SubTrigger>
       <ContextMenu.SubContent label={name}>
-        <RefMenu {projectId} {repo} {row} {at} />
+        <RefMenu {projectId} {repo} {row} {at} focusable={false} />
       </ContextMenu.SubContent>
     </ContextMenu.Sub>
   {/if}

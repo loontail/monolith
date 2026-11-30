@@ -14,7 +14,10 @@
     ArrowUpFromLine,
     Copy,
     ExternalLink,
+    Eye,
+    EyeOff,
     FastForward,
+    Focus,
     FolderOpen,
     FolderPlus,
     GitBranchPlus,
@@ -33,6 +36,7 @@
     Pop,
     Trash2,
     Unlink,
+    X,
   } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
@@ -40,6 +44,7 @@
   import { folderTarget, openPr, openWorktree, showInExplorer } from '$lib/git/open';
   import type { RefRow } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
+  import { focusKeyOf, hideOf, soloOf, withoutOf } from '$lib/git/solo';
   import { gitUi, rowAnchor } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links, sessions, ui } from '$lib/stores';
@@ -52,9 +57,11 @@
     at?: string;
     /** A worktree's: the rows of its branch, before what removes it. */
     branch?: Snippet;
+    /** Solo and Hide are offered: not again in a worktree's submenu of its branch. */
+    focusable?: boolean;
   }
 
-  let { projectId, repo, row, at, branch: branchRows }: Props = $props();
+  let { projectId, repo, row, at, branch: branchRows, focusable = true }: Props = $props();
   const t = i18n.t;
 
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -93,6 +100,40 @@
     ui.newChat(projectId);
   }
 </script>
+
+<!-- Solo and Hide of the branch in the graph: what it does not reach, or only it reaches, goes faint. -->
+{#snippet focusRows(key: string)}
+  {@const focus = repo.focus}
+  {#if focus?.mode === 'solo'}
+    {#if focus.names.includes(key)}
+      <ContextMenu.Item icon={X} onselect={() => (repo.focus = withoutOf(focus, key))}>
+        {t('git.solo.remove')}
+      </ContextMenu.Item>
+    {:else}
+      <ContextMenu.Item icon={Focus} onselect={() => (repo.focus = soloOf(focus, key, true))}>
+        {t('git.solo.add')}
+      </ContextMenu.Item>
+    {/if}
+  {:else}
+    <ContextMenu.Item icon={Focus} onselect={() => (repo.focus = soloOf(focus, key, false))}>
+      {t('git.solo.solo')}
+    </ContextMenu.Item>
+    {#if focus?.names.includes(key)}
+      <ContextMenu.Item icon={Eye} onselect={() => (repo.focus = withoutOf(focus, key))}>
+        {t('git.solo.show')}
+      </ContextMenu.Item>
+    {:else}
+      <ContextMenu.Item icon={EyeOff} onselect={() => (repo.focus = hideOf(focus, key))}>
+        {t('git.solo.hide')}
+      </ContextMenu.Item>
+    {/if}
+  {/if}
+  {#if focus}
+    <ContextMenu.Item icon={Eye} onselect={() => (repo.focus = null)}>
+      {t('git.solo.showAll')}
+    </ContextMenu.Item>
+  {/if}
+{/snippet}
 
 <!-- What brings a branch and HEAD's branch together: a fast-forward where HEAD's is behind it. -->
 {#snippet together(name: string, oid: string)}
@@ -137,12 +178,16 @@
       {t('git.menu.checkOut')}
     </ContextMenu.Item>
   {/if}
-  {#if joins}
+  {#if focusable}
     {#if goes}<ContextMenu.Divider />{/if}
+    {@render focusRows(row.key)}
+  {/if}
+  {#if joins}
+    {#if goes || focusable}<ContextMenu.Divider />{/if}
     {@render together(b.name, b.oid)}
   {/if}
   {#if syncs}
-    {#if goes || joins}<ContextMenu.Divider />{/if}
+    {#if goes || focusable || joins}<ContextMenu.Divider />{/if}
     {#if pulls}
       <ContextMenu.Item icon={ArrowDownToLine} onselect={() => repo.pull()}>
         {t('git.menu.pull')}
@@ -200,7 +245,7 @@
       </ContextMenu.Item>
     {/if}
   {/if}
-  {#if goes || joins || syncs}<ContextMenu.Divider />{/if}
+  {#if goes || focusable || joins || syncs}<ContextMenu.Divider />{/if}
   <ContextMenu.Item icon={GitBranchPlus} onselect={() => branchAt(b.oid, b.name)}>
     {t('git.menu.branchHere')}
   </ContextMenu.Item>
@@ -241,6 +286,8 @@
   >
     {t('git.menu.checkOut')}
   </ContextMenu.Item>
+  <ContextMenu.Divider />
+  {@render focusRows(row.key)}
   {#if current !== null && free}
     <ContextMenu.Divider />
     {@render together(full, oid)}
@@ -298,6 +345,11 @@
     </ContextMenu.Item>
   {/if}
   {#if opens || chats}<ContextMenu.Divider />{/if}
+  {@const branchKey = focusKeyOf(row)}
+  {#if branchKey}
+    {@render focusRows(branchKey)}
+    <ContextMenu.Divider />
+  {/if}
   {#if folder}
     <ContextMenu.Item icon={FolderOpen} onselect={() => void showInExplorer(folder)}>
       {t('git.menu.explorer')}

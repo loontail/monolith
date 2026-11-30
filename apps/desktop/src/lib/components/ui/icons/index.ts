@@ -103,6 +103,7 @@ export { default as FileSearch } from '@lucide/svelte/icons/file-search';
 export { default as FileText } from '@lucide/svelte/icons/file-text';
 export { default as FileType } from '@lucide/svelte/icons/file-type';
 export { default as FlaskConical } from '@lucide/svelte/icons/flask-conical';
+export { default as Focus } from '@lucide/svelte/icons/focus';
 export { default as FoldVertical } from '@lucide/svelte/icons/fold-vertical';
 export { default as Folder } from '@lucide/svelte/icons/folder';
 export { default as FolderCog } from '@lucide/svelte/icons/folder-cog';

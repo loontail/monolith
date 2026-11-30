@@ -1,13 +1,14 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
   // muted) and when. Without `commit` it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
+  // A faint row (Solo, Hide) has its names, message and when faint, its mark and lines too.
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow } from '$lib/git/graph/layout';
+  import type { CellRow, Piece } from '$lib/git/graph/layout';
   import type { GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -32,6 +33,10 @@
     selected: boolean;
     /** It is one of what was searched for. */
     hit?: boolean;
+    /** Its commit is faint: the branches in Solo do not reach it, or only hidden ones do. */
+    faint?: boolean;
+    /** The pieces of its lines drawn faint. */
+    faintPieces?: ReadonlySet<Piece>;
     /** There are changes: the row of the uncommitted ones says so, and their line is drawn. */
     dirty?: boolean;
     /** With the click: Ctrl and Shift select several. */
@@ -59,6 +64,8 @@
     remotes = [],
     selected,
     hit = false,
+    faint = false,
+    faintPieces,
     dirty = false,
     onclick,
     onpill,
@@ -103,14 +110,16 @@
     'flex h-8 min-w-0 items-center text-row',
     selected ? 'bg-selected' : 'over:bg-hover',
     !selected && hit && 'bg-hover',
+    faint && 'faint',
   )}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
+  data-git-faint={faint ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
   <GraphRefs {tips} {remotes} {locals} {worktrees} room={refsWidth} onrow={onclick} {onpill} {onopen} />
-  <span class="relative h-full shrink-0" style:width="var(--col-graph)">
+  <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
     <GraphCell
       pieces={cells.pieces}
       {top}
@@ -120,6 +129,8 @@
       {node}
       work={dirty}
       {selected}
+      {faint}
+      {faintPieces}
     />
   </span>
   {#if commit}
@@ -149,3 +160,10 @@
     </span>
   {/if}
 </div>
+
+<style>
+  /* A faint row: its names, message and when; the lanes' cell draws its own. */
+  .faint > :global(:not([data-git-graph-cell])) {
+    opacity: 0.4;
+  }
+</style>

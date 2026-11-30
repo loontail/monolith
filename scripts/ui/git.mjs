@@ -807,6 +807,23 @@ export const scenes = {
     await menuOf(page, local);
     same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
   }),
+  // A branch's pill: Solo and Hide right after Check out.
+  'git-menu-pill': tab('', async (page) => {
+    await ready(page);
+    const pill = page.locator('[data-git-row]', { hasText: 'Portability audit' }).locator('[data-ref]').first();
+    await menuOf(page, pill);
+    same('Solo and Hide', await page.getByRole('menuitem', { name: /^(Solo|Hide)$/u }).count(), 2);
+  }),
+  // In Solo nothing moves: what the branch does not reach goes faint, a strip says what is in it.
+  'git-solo': tab('', async (page) => {
+    await ready(page);
+    await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
+    await choose(page, 'Solo');
+    await page.locator('[data-git-focus="solo"]').waitFor();
+    same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
+    same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    await pause(page, 300);
+  }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
   'git-menu-remotes': tab('', (page) =>
     menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),
