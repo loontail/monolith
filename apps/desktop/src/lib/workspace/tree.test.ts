@@ -4,15 +4,14 @@ import { detectIndent } from './indent';
 import { languageFor, shebangOf } from './editor/languages';
 import {
   ancestorsOf,
-  askMove,
   canMoveInto,
   duplicateName,
   flatten,
   type Folder,
   isViewOnly,
-  keptName,
   movedPath,
   nameProblem,
+  planMove,
   rangeBetween,
   siblingsOf,
   sortEntries,
@@ -162,23 +161,82 @@ describe('the Files tree', () => {
     expect(topmost(['src', 'src/a.rs', 'docs/x'])).toEqual(['src', 'docs/x']);
   });
 
-  it('names what is kept beside a taken name after the first free number', () => {
-    expect(keptName('main.rs', new Set(['main.rs']))).toBe('main (2).rs');
-    expect(keptName('main.rs', new Set(['main.rs', 'MAIN (2).rs']))).toBe('main (3).rs');
-    expect(keptName('.env', new Set(['.env']))).toBe('.env (2)');
-    expect(keptName('v1.2', new Set(['v1.2']), true)).toBe('v1.2 (2)');
+  /** Folders by path, each with its entries (a name ending in `/` is a folder). */
+  const disk = (tree: Record<string, string[]>) => {
+    const read: string[] = [];
+    const list = (path: string) => {
+      read.push(path);
+      const names = tree[path];
+      return Promise.resolve(
+        names ? names.map((n) => ({ name: n.replace(/\/$/u, ''), isDir: n.endsWith('/') })) : null,
+      );
+    };
+    const isDir = (path: string) => {
+      const at = path.lastIndexOf('/');
+      const name = path.slice(at + 1);
+      return (tree[at < 0 ? '' : path.slice(0, at)] ?? []).includes(`${name}/`);
+    };
+    return { list, isDir, read };
+  };
+
+  it('plans a drop as Explorer moves: free names move, files of the same name are replaced', async () => {
+    const d = disk({ src: ['a.rs', 'b.rs'], docs: ['A.RS', 'c.md'] });
+    const plan = await planMove(['src/a.rs', 'src/b.rs'], 'docs', d.isDir, d.list);
+    expect(plan.steps).toEqual([
+      { from: 'src/a.rs', to: 'docs/A.RS', replace: true },
+      { from: 'src/b.rs', to: 'docs/b.rs', replace: false },
+    ]);
+    expect(plan.replaced).toEqual(['docs/A.RS']);
+    expect(plan.tops).toEqual(['docs/A.RS', 'docs/b.rs']);
+    expect(plan.kept).toEqual([]);
+    // A folder it cannot read takes everything as new; the core refuses a taken name.
+    const blind = await planMove(['src/a.rs'], 'gone', d.isDir, d.list);
+    expect(blind.steps).toEqual([{ from: 'src/a.rs', to: 'gone/a.rs', replace: false }]);
   });
 
-  it('asks a drop about the names taken in its folder, and offers Replace only where it is safe', () => {
-    const ask = askMove(['src/a.rs', 'src/b.rs'], 'docs', ['A.RS', 'c.md']);
-    expect(ask.clashes).toEqual(['src/a.rs']);
-    expect(ask.replace).toBe(true);
-    expect(askMove(['src/a.rs'], 'docs', null)).toMatchObject({ clashes: [], replace: true, names: null });
+  it('merges a folder into the one of its name, folder by folder, and never replaces a folder', async () => {
+    const d = disk({
+      '': ['in/', 'out/'],
+      in: ['lib/'],
+      'in/lib': ['x.rs', 'new.rs', 'deep/', 'clash'],
+      'in/lib/deep': ['d.rs'],
+      out: ['LIB/'],
+      'out/LIB': ['x.rs', 'own.rs', 'deep/', 'clash/'],
+      'out/LIB/deep': ['d.rs'],
+    });
+    const plan = await planMove(['in/lib'], 'out', d.isDir, d.list);
+    expect(plan.steps).toEqual([
+      { from: 'in/lib/x.rs', to: 'out/LIB/x.rs', replace: true },
+      { from: 'in/lib/new.rs', to: 'out/LIB/new.rs', replace: false },
+      { from: 'in/lib/deep/d.rs', to: 'out/LIB/deep/d.rs', replace: true },
+    ]);
+    expect(plan.replaced).toEqual(['out/LIB/x.rs', 'out/LIB/deep/d.rs']);
+    // A file where a folder of its name is stays where it is.
+    expect(plan.kept).toEqual(['in/lib/clash']);
+    expect(plan.merged).toEqual(['in/lib', 'in/lib/deep']);
+    expect(plan.tops).toEqual(['out/LIB']);
+  });
+
+  it('keeps what must not be replaced where it is', async () => {
+    const d = disk({
+      '': ['a/', 'x/', 'docs/'],
+      a: ['a/'],
+      'a/a': ['f'],
+      x: ['.mcp.json', 'n.md'],
+      docs: ['n.md'],
+    });
     // What is there holds what moves: a folder `a` at the top, `a/a` moving up.
-    expect(askMove(['a/a'], '', ['a']).replace).toBe(false);
-    // What agents read as they start is not replaced from here, nor a file with unsaved edits.
-    expect(askMove(['x/.mcp.json'], '', ['.mcp.json']).replace).toBe(false);
-    expect(askMove(['x/n.md'], 'docs', ['n.md'], (p) => p === 'docs/n.md').replace).toBe(false);
+    expect((await planMove(['a/a'], '', d.isDir, d.list)).kept).toEqual(['a/a']);
+    // What agents read as they start does not move from here, and a file with unsaved edits there
+    // is not replaced.
+    const held = (p: string) => p === 'docs/n.md';
+    const plan = await planMove(['x/.mcp.json', 'x/n.md'], 'docs', d.isDir, d.list, held);
+    expect(plan.kept).toEqual(['x/.mcp.json', 'x/n.md']);
+    expect(plan.steps).toEqual([]);
+    // A link of that name is neither merged into nor replaced.
+    const linked = (path: string) =>
+      Promise.resolve(path === 'docs' ? [{ name: 'n.md', isDir: false, link: true }] : []);
+    expect((await planMove(['x/n.md'], 'docs', () => false, linked)).kept).toEqual(['x/n.md']);
   });
 
   it('selects a range in screen order', () => {

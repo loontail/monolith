@@ -411,20 +411,12 @@
     ...(listing?.write === 'rewrite' ? [{ id: 'rewrite', text: t('preview.archive.note.rewrite') }] : []),
   ]);
 
-  /** The question of an operation on this archive, over its tree. */
+  /** The question of an operation on this archive. */
   let question = $derived(
     archiveOps.question?.place.kind === 'archive' && archiveOps.question.place.key === key
       ? archiveOps.question
       : null,
   );
-  let questionTop = $derived.by(() => {
-    if (!question) return 0;
-    const at =
-      question.what === 'add' && question.folder
-        ? rows.findIndex((r) => r.node.path === question.folder)
-        : -1;
-    return Math.max(48, Math.min(48 + (at + 1) * ROW - scrollTop, height - 120));
-  });
   let crumbs = $derived(picked ? picked.path.split('/').filter(Boolean) : []);
 </script>
 
@@ -625,12 +617,10 @@
         {/if}
       </div>
       {#if question}
-        <div class="absolute left-2 z-float" style:top="{questionTop}px">
-          <ArchiveQuestion
-            {question}
-            folder={question.folder ? question.folder.split('/').pop() || question.folder : name}
-          />
-        </div>
+        <ArchiveQuestion
+          {question}
+          folder={question.folder ? question.folder.split('/').pop() || question.folder : name}
+        />
       {/if}
     </div>
     <ViewerNote {notes} />

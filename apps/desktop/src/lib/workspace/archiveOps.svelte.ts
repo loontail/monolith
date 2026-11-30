@@ -1,23 +1,22 @@
 // The archive operation the user started (one at a time): extracting entries into a folder,
 // adding files to an archive, compressing files. It runs in the core; this keeps what the
 // window shows of it: the card in a corner (its progress, Stop, then how it ended, with Undo or
-// Open), the folder it writes into (a spinner in its row), and the question when a name is taken
-// or an entry needs a yes, with what Compare reads for a taken name. An encrypted archive's password
-// is asked for first where the core needs it (archiveLocks). Everything here starts from a user's
-// drop, menu item or button; the questions wait for the user's answer, nothing answers them for
-// them.
+// Open), the folder it writes into (a spinner in its row), and the question when files of the same
+// name are there (Replace) or an entry needs a yes. An encrypted archive's password is asked for
+// first where the core needs it (archiveLocks). Everything here starts from a user's drop, menu
+// item or button; the questions wait for the user's answer, nothing answers them for them.
 
 import type {
   ArchiveDone,
   ArchiveEvent,
   ArchivePlan_Serialize,
-  Clash,
   CreateFormat,
   RootInfo,
   UndoDone,
 } from '$lib/ipc/bindings';
 import { type ArchiveJob, workspace } from '$lib/workspace';
 import { archiveLocks } from './archiveLocks.svelte';
+import { files } from './files';
 
 /** Where a card or a question shows: the Files panel, or an archive's tab (by its key). */
 export type Place = { kind: 'files'; base: string } | { kind: 'archive'; key: string };
@@ -43,12 +42,6 @@ export type Card =
   | { kind: 'failed'; what: What; target: string; place: Place; code: string }
   | { kind: 'undone'; what: What; place: Place; undone: UndoDone };
 
-/** Where Compare reads the two files of a taken name: the archive, and the root of the files. */
-export interface CompareSides {
-  archive: { root: RootInfo; path: string };
-  disk: RootInfo;
-}
-
 export interface Question {
   what: What;
   plan: ArchivePlan_Serialize;
@@ -57,15 +50,15 @@ export interface Question {
   place: Place;
   /** The archive is written again whole (its size). */
   rewrite: number | null;
-  /** What Compare reads; null where nothing is compared. */
-  sides: CompareSides | null;
 }
 
-/** The user's answer: what to do with taken names, and whether the large entries come too. */
+/** The user's yes: the files of the same name are replaced; the large entries come where ticked. */
 export interface Answer {
-  clash: Exclude<Clash, 'ask'>;
   large: boolean;
 }
+
+/** The archive an operation reads or writes: where its password is asked for. */
+type Archive = { root: RootInfo; path: string };
 
 /** A done card goes after this long (its Undo with it). */
 export const DONE_MS = 20_000;
@@ -108,8 +101,8 @@ export class ArchiveOps {
 
   /**
    * Runs `job`; with a plan back, asks (`folder` and `place` say where) and runs it again with
-   * the answer; where the archive of `sides` needs its password, asks for that first. The result,
-   * or null when it failed, stopped or the user said no.
+   * the answer; where `archive` needs its password, asks for that first. The result, or null when
+   * it failed, stopped or the user said no.
    */
   async #run(
     what: What,
@@ -117,7 +110,7 @@ export class ArchiveOps {
     place: Place,
     folder: string,
     busy: { base: string; path: string } | null,
-    sides: CompareSides | null,
+    archive: Archive | null,
     job: (answer: Answer | null) => ArchiveJob,
   ): Promise<ArchiveDone | null> {
     if (this.running) return null;
@@ -140,7 +133,6 @@ export class ArchiveOps {
       this.busy = busy;
       const out = await workspace.runArchive(job(answer), (e) => this.#heard(e)).catch(() => null);
       this.busy = null;
-      const archive = sides?.archive;
       if (out?.ok === false && out.code === 'encrypted' && archive && !unlocked) {
         // The password first; Cancel ends it with nothing written.
         this.#show(null);
@@ -165,7 +157,7 @@ export class ArchiveOps {
       }
       this.#show(null);
       const plan = out.run.plan;
-      this.question = { what, plan, folder, place, rewrite: plan.rewrite ?? null, sides };
+      this.question = { what, plan, folder, place, rewrite: plan.rewrite ?? null };
       answer = await new Promise<Answer | null>((resolve) => (this.#answer = resolve));
       this.question = null;
       this.#answer = null;
@@ -178,9 +170,12 @@ export class ArchiveOps {
     this.#answer?.(a);
   }
 
-  /** Extracts entries of an archive into a folder of a root of the same project. */
+  /**
+   * Extracts entries of an archive into a folder of a root of the same project. Files of the same
+   * name are replaced once the user says so; a file open with unsaved edits never is.
+   */
   extract(o: {
-    archive: { root: RootInfo; path: string };
+    archive: Archive;
     entries: readonly number[];
     strip: string;
     to: RootInfo;
@@ -193,8 +188,7 @@ export class ArchiveOps {
     target: string;
   }): Promise<ArchiveDone | null> {
     const busy = o.into && !o.fresh ? { base: o.to.path, path: o.into } : null;
-    const sides = { archive: o.archive, disk: o.to };
-    return this.#run('extract', o.target, o.place, o.into, busy, sides, (a) => ({
+    return this.#run('extract', o.target, o.place, o.into, busy, o.archive, (a) => ({
       kind: 'extract',
       spec: {
         root: o.archive.root.id,
@@ -204,29 +198,30 @@ export class ArchiveOps {
         to: o.to.id,
         into: o.into,
         fresh: o.fresh ?? false,
-        clash: a?.clash ?? 'ask',
+        clash: a ? 'replace' : 'ask',
         large: a?.large ?? false,
+        keep: files.dirtyIn(o.to.path),
       },
     }));
   }
 
   /** Adds files and folders of `from` to an archive, into its folder `into`. */
   add(o: {
-    archive: { root: RootInfo; path: string };
+    archive: Archive;
     from: RootInfo;
     sources: readonly string[];
     into: string;
     place: Place;
     target: string;
   }): Promise<ArchiveDone | null> {
-    return this.#run('add', o.target, o.place, o.into, null, { archive: o.archive, disk: o.from }, (a) => ({
+    return this.#run('add', o.target, o.place, o.into, null, o.archive, (a) => ({
       kind: 'add',
       root: o.archive.root.id,
       path: o.archive.path,
       from: o.from.id,
       sources: [...o.sources],
       into: o.into,
-      clash: a?.clash ?? 'ask',
+      clash: a ? 'replace' : 'ask',
     }));
   }
 

@@ -80,11 +80,14 @@ pub struct ExtractSpec {
     pub clash: Clash,
     /// Entries that unpack to far more than they take up are written too.
     pub large: bool,
+    /// Files of `to` open in the window with unsaved edits: never replaced.
+    pub keep: Vec<String>,
 }
 
 /// Extracts entries of an archive into a folder of the project. With `clash` = `ask`, a taken
-/// name or an entry that unpacks to far more than it takes up (`large` unset) brings the plan
-/// back and nothing is written.
+/// file name or an entry that unpacks to far more than it takes up (`large` unset) brings the
+/// plan back and nothing is written; with `replace` the files there go to the Recycle Bin.
+/// Folders merge. An encrypted 7z's entries need its password first (`encrypted`).
 #[tauri::command]
 #[specta::specta]
 pub async fn archive_extract(
@@ -102,6 +105,7 @@ pub async fn archive_extract(
             fresh: spec.fresh,
             clash: spec.clash,
             large: spec.large,
+            keep: &spec.keep,
         };
         ws.archive_extract(&spec.root, &req, op, stop, on).map_err(fs_error)
     })

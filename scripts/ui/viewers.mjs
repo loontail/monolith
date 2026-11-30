@@ -268,14 +268,14 @@ export const scenes = {
     'viewer-archive-ask',
     open('source.zip', '[data-archive-overview]', async (page) => {
       await extractAll(page);
-      await page.locator('[data-archive-question]').waitFor({ timeout: 5000 });
+      await page.locator('[data-clash-dialog]').waitFor({ timeout: 5000 });
     }),
   ),
   ...both(
     'viewer-archive-done',
     open('source.zip', '[data-archive-overview]', async (page) => {
       await extractAll(page);
-      await page.locator('[data-archive-question]').getByRole('button', { name: 'Extract' }).click();
+      await page.locator('[data-clash-dialog]').getByRole('button', { name: 'Extract' }).click();
       await page.locator('[data-archive-card="done"]').waitFor({ timeout: 10_000 });
     }),
   ),
@@ -283,15 +283,15 @@ export const scenes = {
     'viewer-archive-running',
     open('source.zip', '[data-archive-overview]', async (page) => {
       await extractAll(page);
-      await page.locator('[data-archive-question]').getByRole('button', { name: 'Extract' }).click();
+      await page.locator('[data-clash-dialog]').getByRole('button', { name: 'Extract' }).click();
       await page.locator('[data-archive-card="running"]').waitFor({ timeout: 10_000 });
       await pause(page, 2500);
     }),
     undefined,
     'archive-slow',
   ),
-  // Entries dragged onto a folder of the Files panel are extracted there; a taken name is asked
-  // about next to the folder.
+  // Entries dragged onto a folder of the Files panel are extracted there; files of the same name
+  // there are asked about: Replace N files?
   ...both(
     'viewer-archive-drag',
     open('source.zip', '[data-archive-entry]', async (page) => {
@@ -339,49 +339,27 @@ export const scenes = {
         await page.mouse.up();
         await pause(page, 1200);
       }
-      await page.locator('[data-files-panel] [data-archive-question]').waitFor({ timeout: 10_000 });
+      await page.locator('[data-clash-dialog] [data-clash-names]').waitFor({ timeout: 10_000 });
       await pause(page, 300);
     }),
     undefined,
     'panel:files',
   ),
-  // Compare, from the question: the archive's file beside the one on disk; closing it leaves the
-  // question to be answered.
+  // Enter answers Replace: the old file goes to the Recycle Bin, the card says so.
   ...both(
-    'viewer-archive-compare',
+    'viewer-archive-replaced',
     open('source.zip', '[data-archive-entry]', async (page) => {
       for (let i = 0; i < 2; i++) {
         await dragEntry(page, 'README.md', 'docs/previews/guide.md');
         await page.mouse.up();
         await pause(page, 1200);
       }
-      const question = page.locator('[data-files-panel] [data-archive-question]');
-      await question.waitFor({ timeout: 10_000 });
-      await question.locator('[data-archive-compare-open]').click();
-      await page.locator('[data-archive-compare="text"] [data-text-compare] .cm-content').first().waitFor({
-        timeout: 10_000,
-      });
-      await pause(page, 500);
-    }),
-    undefined,
-    'panel:files',
-  ),
-  ...both(
-    'viewer-archive-compared',
-    open('source.zip', '[data-archive-entry]', async (page) => {
-      for (let i = 0; i < 2; i++) {
-        await dragEntry(page, 'README.md', 'docs/previews/guide.md');
-        await page.mouse.up();
-        await pause(page, 1200);
-      }
-      const question = page.locator('[data-files-panel] [data-archive-question]');
-      await question.waitFor({ timeout: 10_000 });
-      await question.locator('[data-archive-compare-open]').click();
-      await page.locator('[data-archive-compare="text"]').waitFor({ timeout: 10_000 });
-      await page.keyboard.press('Escape');
-      await page.locator('[data-archive-compare-dialog]').waitFor({ state: 'detached', timeout: 5000 });
-      same('the question stays', await question.count(), 1);
+      await page.locator('[data-clash-dialog]').waitFor({ timeout: 10_000 });
       await pause(page, 300);
+      await page.keyboard.press('Enter');
+      await page.locator('[data-clash-dialog]').waitFor({ state: 'detached', timeout: 5000 });
+      await page.locator('[data-files-panel] [data-archive-card="done"]').waitFor({ timeout: 10_000 });
+      await pause(page, 400);
     }),
     undefined,
     'panel:files',

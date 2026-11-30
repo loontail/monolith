@@ -537,8 +537,11 @@ describe('the tree’s drag', () => {
   }
 
   const dialog = () => document.querySelector<HTMLElement>('[data-move-dialog]');
+  const clash = () => document.querySelector<HTMLElement>('[data-clash-dialog]');
   const answer = async (label: string) => {
-    const button = all('[data-move-dialog] button').find((b) => b.textContent?.trim() === label);
+    const button = all('[data-move-dialog] button, [data-clash-dialog] button').find(
+      (b) => b.textContent?.trim() === label,
+    );
     if (!button) throw new Error(`no ${label}`);
     await trusted(button);
     await settle();
@@ -615,47 +618,67 @@ describe('the tree’s drag', () => {
     await settle();
   });
 
-  for (const [how, moves, bin] of [
-    [
-      'Keep both',
-      [
-        ['a.rs', 'docs/a (2).rs'],
-        ['b.rs', 'docs/b.rs'],
-      ],
-      [],
-    ],
-    [
-      'Replace',
-      [
-        ['a.rs', 'docs/a.rs'],
-        ['b.rs', 'docs/b.rs'],
-      ],
-      [['docs/A.rs']],
-    ],
-    ['Skip', [['b.rs', 'docs/b.rs']], []],
-  ] as const)
-    it(`asks how to go on where a name is taken: ${how}`, async () => {
-      const { renamed, trashed, tree } = treeOf({ '': ['docs/', 'a.rs', 'b.rs'], docs: ['A.rs'] });
-      await settle();
-      await click('[data-file-row="a.rs"]');
-      await click('[data-file-row="b.rs"]', { ctrlKey: true });
-      expect([...tree.selected]).toEqual(['a.rs', 'b.rs']);
-      await drag('a.rs', 'docs');
-      expect(dialog()?.textContent).toContain('Replace or keep both?');
-      expect(dialog()?.querySelector('p')?.textContent).toBe(
-        'There is already a.rs in docs. The others move into it.',
-      );
-      await answer(how);
-      expect(renamed).toEqual(moves);
-      expect(trashed).toEqual(bin);
-    });
+  it('asks to replace the files of the same name there, and Replace replaces them', async () => {
+    const { renamed, trashed, tree } = treeOf({ '': ['docs/', 'a.rs', 'b.rs'], docs: ['A.rs'] });
+    await settle();
+    await click('[data-file-row="a.rs"]');
+    await click('[data-file-row="b.rs"]', { ctrlKey: true });
+    expect([...tree.selected]).toEqual(['a.rs', 'b.rs']);
+    await drag('a.rs', 'docs');
+    expect(dialog()).toBeNull();
+    expect(clash()?.textContent).toContain('Replace 1 file?');
+    expect(all('[data-clash-names] li').map((li) => li.textContent?.trim())).toEqual(['A.rs']);
+    expect(document.activeElement?.textContent?.trim()).toBe('Replace');
+    await answer('Replace');
+    expect(trashed).toEqual([['docs/A.rs']]);
+    expect(renamed).toEqual([
+      ['a.rs', 'docs/A.rs'],
+      ['b.rs', 'docs/b.rs'],
+    ]);
+    expect([...tree.selected]).toEqual(['docs/A.rs', 'docs/b.rs']);
+  });
 
-  it('offers no Replace where what is there holds what moves', async () => {
-    treeOf({ '': ['a/'], a: ['a/'], 'a/a': [] }, ['a']);
+  it('moves nothing when the question is cancelled', async () => {
+    const { renamed, trashed } = treeOf({ '': ['docs/', 'a.rs'], docs: ['a.rs'] });
+    await settle();
+    await drag('a.rs', 'docs');
+    await answer('Cancel');
+    expect(clash()).toBeNull();
+    expect([renamed, trashed]).toEqual([[], []]);
+  });
+
+  it('merges a folder into the one of its name, and the emptied one goes', async () => {
+    const { renamed, trashed } = treeOf(
+      {
+        '': ['in/', 'out/'],
+        in: ['lib/'],
+        'in/lib': ['x.rs', 'new.rs'],
+        out: ['lib/'],
+        'out/lib': ['x.rs', 'own.rs'],
+      },
+      ['in', 'out'],
+    );
+    await settle();
+    await drag('in/lib', 'out');
+    expect(all('[data-clash-names] li').map((li) => li.textContent?.trim())).toEqual(['lib/x.rs']);
+    await answer('Replace');
+    expect(renamed).toEqual([
+      ['in/lib/new.rs', 'out/lib/new.rs'],
+      ['in/lib/x.rs', 'out/lib/x.rs'],
+    ]);
+    // The old file, then the folder whose contents all went; never the folder that was there.
+    expect(trashed).toEqual([['out/lib/x.rs'], ['in/lib']]);
+  });
+
+  it('keeps where it is what cannot replace what is there', async () => {
+    const { renamed } = treeOf({ '': ['a/'], a: ['a/'], 'a/a': [] }, ['a']);
     await settle();
     await drag('a/a', '');
-    expect(dialog()?.textContent).toContain('Replace or keep both?');
-    expect(all('[data-move-answer]').map((b) => b.dataset.moveAnswer)).toEqual(['keep']);
+    expect(clash()).toBeNull();
+    expect(dialog()?.querySelector('[data-clash-kept]')?.textContent).toContain('a stays where it is');
+    const move = all('[data-move-dialog] button').find((b) => b.textContent?.trim() === 'Move');
+    expect((move as HTMLButtonElement | undefined)?.disabled).toBe(true);
+    expect(renamed).toEqual([]);
   });
 });
 

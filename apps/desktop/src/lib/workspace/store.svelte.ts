@@ -390,6 +390,13 @@ export class FilesStore {
     this.#deps.released?.(doc);
   }
 
+  /** The files below `base` (a root's folder) open with unsaved edits, by their paths in it. */
+  dirtyIn(base: string): string[] {
+    return [...this.docs.values()]
+      .filter((d) => d.isDirty && pathKey(d.target.base) === pathKey(base))
+      .map((d) => d.target.path);
+  }
+
   /** A file whose root is known hears its changes (one watch per root for all open files). */
   track(doc: FileDoc): void {
     const root = doc.root;

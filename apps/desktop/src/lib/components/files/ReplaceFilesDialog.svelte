@@ -1,0 +1,78 @@
+<script lang="ts">
+  // The one question before files of the same name are replaced: extracting from an archive, adding
+  // to one, or a drop in the Files tree. It names the files (a list that scrolls when it is long),
+  // says where the old ones go and which files stay as they are. Folders are never replaced: what
+  // goes into a folder of the same name goes in beside what it holds. Replace is the answer Enter
+  // gives; Cancel or Escape writes nothing. Names show as the rows show them: hidden characters as
+  // tokens.
+  import type { Snippet } from 'svelte';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { Button, Dialog } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+
+  interface Props {
+    open: boolean;
+    /** The files that would be replaced, as shown (the first ones). */
+    names: readonly string[];
+    /** How many in all. */
+    count: number;
+    /** Where they are: a folder's or an archive's name. */
+    where: string;
+    /** Where the old ones go. */
+    note?: string;
+    /** Which files stay as they are, or where they are, and why: a sentence. */
+    kept?: string;
+    /** Where nothing is replaced, what it asks instead, and its answer. */
+    title?: string;
+    confirm?: string;
+    /** More of the question under the names (a choice, a line about the archive). */
+    children?: Snippet;
+    onreplace: () => void;
+    oncancel: () => void;
+  }
+
+  let { open, names, count, where, note, kept, title, confirm, children, onreplace, oncancel }: Props =
+    $props();
+  const t = i18n.t;
+
+  let heading = $derived(
+    title ?? (count === 1 ? t('files.replace.titleOne') : t('files.replace.title', { n: count })),
+  );
+</script>
+
+<Dialog
+  {open}
+  title={heading}
+  kind="alert"
+  size="sm"
+  initialFocus="primary"
+  onclose={oncancel}
+  data-clash-dialog
+>
+  {#if count > 0}
+    <p class="text-muted">
+      {count === 1 ? t('files.replace.thereOne', { where }) : t('files.replace.there', { where })}
+    </p>
+    <ul
+      class="max-h-[168px] overflow-y-auto rounded-md border border-line px-2.5 py-1.5 text-label"
+      aria-label={heading}
+      data-clash-names
+    >
+      {#each names as name, i (i)}
+        <li class="truncate" title={visibleText(name)}>{visibleText(name)}</li>
+      {/each}
+      {#if count > names.length}
+        <li class="text-muted">{t('files.archive.more', { n: count - names.length })}</li>
+      {/if}
+    </ul>
+    {#if note}<p class="text-muted">{note}</p>{/if}
+  {/if}
+  {#if kept}<p class="text-muted" data-clash-kept>{kept}</p>{/if}
+  {@render children?.()}
+  {#snippet actions()}
+    <Button variant="ghost" data-safe onclick={oncancel}>{t('ui.cancel')}</Button>
+    <Button variant="primary" onclick={onreplace} data-clash-confirm>
+      {confirm ?? t('files.replace')}
+    </Button>
+  {/snippet}
+</Dialog>

@@ -28,7 +28,8 @@ pub fn split_entry_address(rel: &str) -> Option<(&str, u32)> {
     Some((archive, index.parse().ok()?))
 }
 
-/// What happens to a name that is taken already.
+/// What happens to a file name that is taken already. Folders are never replaced: what goes into
+/// one that is there already goes into it beside what it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -37,10 +38,6 @@ pub enum Clash {
     Ask,
     /// The one there goes to the Recycle Bin (a file on disk) or is left out (an archive entry).
     Replace,
-    /// The new one gets the next free name (`a (1).txt`).
-    KeepBoth,
-    /// The taken names are left out.
-    Skip,
 }
 
 /// Why an entry or a file was left out.
@@ -61,8 +58,8 @@ pub enum SkipReason {
     Protected,
     /// It unpacks to far more than it takes up, and was not asked for.
     Large,
-    /// Its name was taken and Skip was chosen.
-    Taken,
+    /// The file it would replace is open in the window with unsaved edits.
+    Unsaved,
     /// Writing it failed.
     Failed,
 }
@@ -85,27 +82,16 @@ pub struct ArchivePlan {
     pub files: u32,
     /// Their bytes, as declared.
     pub bytes: u64,
-    /// Names already taken where they would go (the first ones), and how many in all.
+    /// Files already there that would be replaced (the first ones), and how many in all.
     pub clashes: Vec<String>,
     pub clash_count: u32,
+    /// Files already there that stay as they are (the first ones): open with unsaved edits, or
+    /// protected. What would have replaced them is left out.
+    pub kept: Vec<String>,
     /// Entries that unpack to far more than they take up: written only when asked for.
     pub large: Vec<String>,
     /// Adding to a compressed archive writes all of it again: its size now. None otherwise.
     pub rewrite: Option<u64>,
-    /// The taken names where both sides are files (the first ones): what Compare opens.
-    pub compare: Vec<ClashPair>,
-}
-
-/// A taken name where an entry of the archive and a file on disk meet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct ClashPair {
-    /// The entry's place in the archive's listing.
-    pub entry: u32,
-    /// The file: its path in the root the operation writes into (extracting) or takes files
-    /// from (adding).
-    pub path: String,
 }
 
 /// How much of an operation Undo can take back.
@@ -216,7 +202,7 @@ mod tests {
 
     #[test]
     fn the_wire_shapes() {
-        assert_eq!(serde_json::to_value(Clash::KeepBoth).unwrap(), serde_json::json!("keepBoth"));
+        assert_eq!(serde_json::to_value(Clash::Replace).unwrap(), serde_json::json!("replace"));
         let run = ArchiveRun::Ask { plan: ArchivePlan { clash_count: 2, ..Default::default() } };
         let v = serde_json::to_value(run).unwrap();
         assert_eq!((v["kind"].as_str(), v["plan"]["clashCount"].as_u64()), (Some("ask"), Some(2)));

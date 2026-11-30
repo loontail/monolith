@@ -3,15 +3,17 @@
 //! Every file goes through the write path's checks (`write.rs`: held chains, no link followed,
 //! protected and view-only names refused, the deny list), every source through the guard.
 //!
-//! - **Extraction** walks the archive twice: once to plan (where each entry goes, which names
-//!   are taken, which entries unpack to far more than they take up), once to write. Each name
-//!   is made safe by [`monolith_archive::safe_relative`] or left out (a zip slip, a device name,
-//!   an alternate stream); links, special files, encrypted entries and protected names are left
-//!   out too, and named in the result. Files are written to temp files beside their targets
-//!   first, under caps on each file and on the total counted on the bytes written; only when
-//!   all are written do they take their names, so Stop or a failure leaves nothing behind. A
-//!   replaced file goes to the Recycle Bin first; on a volume without one the new file is kept
-//!   beside it under the next free name.
+//! - **Extraction** walks the archive twice: once to plan (where each entry goes, which files
+//!   it would replace, which entries unpack to far more than they take up), once to write.
+//!   Each name is made safe by [`monolith_archive::safe_relative`] or left out (a zip slip, a
+//!   device name, an alternate stream); links, special files, entries that need a password not
+//!   read here and protected names are left out too, and named in the result. Files are written
+//!   to temp files beside their targets first, under caps on each file and on the total counted
+//!   on the bytes written; only when all are written do they take their names, so Stop or a
+//!   failure leaves nothing behind. Folders merge: an entry goes into a folder that is there
+//!   already. A replaced file goes to the Recycle Bin first; one the window holds with unsaved
+//!   edits is never replaced (its entry is left out); on a volume without a Recycle Bin, or
+//!   where a folder has the name, the new file is kept beside it under the next free name.
 //! - **Adding** writes the archive again beside itself (the old entries copied unchanged, see
 //!   `monolith-archive`) and puts the new one in its place with `ReplaceFileW`, after checking
 //!   the archive is still the version it read. Zip, tar and 7z take entries (a 7z's blocks are
@@ -45,8 +47,7 @@ use std::time::{Duration, Instant};
 use monolith_archive::{ArchiveError, Kind, safe_relative, unique_name};
 use monolith_core::RootId;
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, ClashPair, CreateFormat, SkipReason, Skipped, UndoDone,
-    UndoKind,
+    ArchiveDone, ArchiveEvent, ArchivePlan, ArchiveRun, Clash, CreateFormat, SkipReason, Skipped, UndoDone, UndoKind,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::{FileVersion, FsErrorCode};
@@ -98,6 +99,8 @@ pub struct ExtractRequest<'a> {
     pub clash: Clash,
     /// Entries that unpack to far more than they take up are written too.
     pub large: bool,
+    /// Files of `to` open in the window with unsaved edits: never replaced.
+    pub keep: &'a [String],
 }
 
 /// An add to an archive.
@@ -270,12 +273,23 @@ struct Planner<'a> {
     skipped_count: u32,
     /// Files that need a password none was given for.
     locked: u32,
+    /// The first targets left out as protected: those that are there are kept.
+    guarded: Vec<String>,
     stop: &'a AtomicBool,
 }
 
 impl Planner<'_> {
     /// The target path of a stored name, or why there is none.
     fn place(&self, name: &str) -> Result<String, SkipReason> {
+        let rel = self.target(name)?;
+        if self.protected(name, &rel) {
+            return Err(SkipReason::Protected);
+        }
+        Ok(rel)
+    }
+
+    /// Where a stored name goes, protected or not.
+    fn target(&self, name: &str) -> Result<String, SkipReason> {
         let safe = safe_relative(name).ok_or(SkipReason::UnsafePath)?;
         let rest = if self.strip.is_empty() {
             safe.as_str()
@@ -289,16 +303,16 @@ impl Planner<'_> {
         if rest.is_empty() {
             return Err(SkipReason::UnsafePath);
         }
-        let rel = join(&self.into, rest);
+        Ok(join(&self.into, rest))
+    }
+
+    /// A protected or view-only name, or a path the guard refuses: never written.
+    fn protected(&self, name: &str, rel: &str) -> bool {
         let parts: Vec<&str> = rel.split('/').collect();
-        if self.rules.is_protected_entry(name)
+        self.rules.is_protected_entry(name)
             || parts.iter().any(|p| self.rules.is_protected_name(p))
             || write::is_view_only(&parts)
-            || guard::check_relative(&rel).is_err()
-        {
-            return Err(SkipReason::Protected);
-        }
-        Ok(rel)
+            || guard::check_relative(rel).is_err()
     }
 }
 
@@ -331,7 +345,14 @@ impl Visitor for Planner<'_> {
             push_skip(&mut self.skipped, &mut self.skipped_count, &seen, why);
             return Want::Skip;
         }
-        let rel = match self.place(item.name) {
+        let rel = match self.target(item.name) {
+            Ok(rel) if self.protected(item.name, &rel) => {
+                push_skip(&mut self.skipped, &mut self.skipped_count, &seen, SkipReason::Protected);
+                if self.guarded.len() < LISTED {
+                    self.guarded.push(rel);
+                }
+                return Want::Skip;
+            }
             Ok(rel) => rel,
             Err(why) => {
                 push_skip(&mut self.skipped, &mut self.skipped_count, &seen, why);
@@ -632,6 +653,7 @@ impl Workspace {
             skipped: Vec::new(),
             skipped_count: 0,
             locked: 0,
+            guarded: Vec::new(),
             stop,
         };
         let complete = monolith_preview::guarded(|| reader::each(&mut f, &name, caps, secret.as_ref(), &mut plan))?;
@@ -640,26 +662,43 @@ impl Workspace {
         if plan.locked > 0 {
             return Err(FsErrorCode::Encrypted);
         }
-        // Which targets are taken: a file there is a clash, a folder where a file goes cannot be
-        // replaced (it fails at its write).
+        // Which targets are taken: a file there is replaced, unless the window holds it with
+        // unsaved edits; where a folder has the name, the file is kept beside it.
+        let held: HashSet<String> = req.keep.iter().map(|p| paths::fold(p.trim_matches('/'))).collect();
         let mut order: Vec<u32> = plan.files.keys().copied().collect();
         order.sort_unstable();
         let mut clashes = Vec::new();
         let mut clash_count = 0u32;
-        let mut compare = Vec::new();
+        let mut kept = Vec::new();
+        let mut unsaved: Vec<u32> = Vec::new();
         for chunk in order.chunks(crate::STAT_CAP) {
             let rels: Vec<String> = chunk.iter().filter_map(|i| plan.files.get(i).map(|t| t.rel.clone())).collect();
             let found = self.stat(req.to, &rels)?;
             for (i, r) in chunk.iter().zip(found) {
-                if let (Ok(stat), Some(t)) = (r, plan.files.get_mut(i)) {
-                    t.taken = true;
-                    clash_count += 1;
-                    if clashes.len() < LISTED {
-                        clashes.push(t.rel.clone());
+                let (Ok(stat), Some(t)) = (r, plan.files.get_mut(i)) else { continue };
+                if stat.is_dir {
+                    continue;
+                }
+                if held.contains(&paths::fold(&t.rel)) {
+                    unsaved.push(*i);
+                    if kept.len() < LISTED {
+                        kept.push(t.rel.clone());
                     }
-                    if !stat.is_dir && compare.len() < LISTED {
-                        compare.push(ClashPair { entry: *i, path: t.rel.clone() });
-                    }
+                    continue;
+                }
+                t.taken = true;
+                clash_count += 1;
+                if clashes.len() < LISTED {
+                    clashes.push(t.rel.clone());
+                }
+            }
+        }
+        // Protected files that are there stay too.
+        if !plan.guarded.is_empty() {
+            let found = self.stat(req.to, &plan.guarded)?;
+            for (rel, r) in plan.guarded.iter().zip(found) {
+                if r.is_ok_and(|s| !s.is_dir) && kept.len() < LISTED {
+                    kept.push(rel.clone());
                 }
             }
         }
@@ -668,24 +707,22 @@ impl Workspace {
         if req.clash == Clash::Ask && (clash_count > 0 || needs_yes) {
             return Ok(ArchiveRun::Ask {
                 plan: ArchivePlan {
-                    files: plan.files.len() as u32,
+                    files: (plan.files.len() - unsaved.len()) as u32,
                     bytes,
                     clashes,
                     clash_count,
+                    kept,
                     large: plan.large_names,
                     rewrite: None,
-                    compare,
                 },
             });
         }
-        let Planner { files: targets, folders, mut skipped, mut skipped_count, .. } = plan;
-        if req.clash == Clash::Skip {
-            for t in targets.values().filter(|t| t.taken) {
-                push_skip(&mut skipped, &mut skipped_count, &t.rel, SkipReason::Taken);
+        let Planner { files: mut targets, folders, mut skipped, mut skipped_count, .. } = plan;
+        for i in &unsaved {
+            if let Some(t) = targets.remove(i) {
+                push_skip(&mut skipped, &mut skipped_count, &t.rel, SkipReason::Unsaved);
             }
         }
-        let targets: HashMap<u32, Target> =
-            targets.into_iter().filter(|(_, t)| !(t.taken && req.clash == Clash::Skip)).collect();
 
         // The temps.
         let mut ex = Extractor {
@@ -729,28 +766,24 @@ impl Workspace {
         let mut keep_left = UNDO_KEEP;
         let mut replaced: Vec<Replaced> = Vec::new();
         let mut renamed = 0u32;
-        let mut bin_ok = true;
-        if req.clash == Clash::Replace {
-            let old: Vec<&Written> = written.iter().filter(|w| w.taken).collect();
-            for w in &old {
-                let bytes = self.read_small_file(req.to, &w.rel, &mut keep_left);
-                replaced.push(Replaced { path: w.rel.clone(), old: bytes, tag: String::new() });
-            }
-            let rels: Vec<String> = old.iter().map(|w| w.rel.clone()).collect();
-            for chunk in rels.chunks(crate::ops::TRASH_CAP) {
-                if self.trash(req.to, chunk, 0).is_err() {
-                    // No Recycle Bin here (or one of them is held): nothing is lost, these new
-                    // files take the next free names beside the old ones.
-                    bin_ok = false;
-                    replaced.retain(|r| !chunk.contains(&r.path));
-                }
+        let old: Vec<&Written> = written.iter().filter(|w| w.taken).collect();
+        for w in &old {
+            let bytes = self.read_small_file(req.to, &w.rel, &mut keep_left);
+            replaced.push(Replaced { path: w.rel.clone(), old: bytes, tag: String::new() });
+        }
+        let rels: Vec<String> = old.iter().map(|w| w.rel.clone()).collect();
+        for chunk in rels.chunks(crate::ops::TRASH_CAP) {
+            if self.trash(req.to, chunk, 0).is_err() {
+                // No Recycle Bin here (or one of them is held): nothing is lost, these new files
+                // take the next free names beside the old ones.
+                replaced.retain(|r| !chunk.contains(&r.path));
             }
         }
         let mut created: Vec<(String, String)> = Vec::new();
         let mut top: Vec<String> = Vec::new();
         let mut files = 0u32;
         for w in &written {
-            match self.settle(&root, w, req.clash, bin_ok) {
+            match self.settle(&root, w) {
                 Ok((rel, tag, was_renamed)) => {
                     files += 1;
                     renamed += u32::from(was_renamed);
@@ -834,13 +867,7 @@ impl Workspace {
 
     /// Gives a written temp its name: the path it ends at, its version, and whether it took the
     /// next free name.
-    fn settle(
-        &self,
-        root: &Root,
-        w: &Written,
-        clash: Clash,
-        bin_ok: bool,
-    ) -> Result<(String, String, bool), SkipReason> {
+    fn settle(&self, root: &Root, w: &Written) -> Result<(String, String, bool), SkipReason> {
         let rules = self.rules();
         let dir = parent_of(&w.rel);
         let parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
@@ -854,15 +881,10 @@ impl Workspace {
         let exists = |n: &str| !matches!(write::existing(&rules, &chain.child(n)), Ok(None));
         let mut name = name_of(&w.rel).to_string();
         let free = !exists(&name);
-        if !free && clash == Clash::Skip {
-            let _ = ww::delete_file(&w.tmp);
-            return Err(SkipReason::Taken);
-        }
         let mut renamed = false;
-        // Taken: Keep both, a volume without a Recycle Bin, or another program that put a file
-        // there after the old copy went to the bin. The new file is kept beside it.
+        // Taken: a folder of that name, a volume without a Recycle Bin, or another program that
+        // put a file there after the old copy went to the bin. The new file is kept beside it.
         if !free {
-            let _ = (clash, bin_ok);
             match unique_name(&name, exists) {
                 Some(n) => {
                     name = n;
@@ -1109,66 +1131,55 @@ impl Workspace {
         let mut skipped = Vec::new();
         let mut skipped_count = 0u32;
         let mut items = self.gather(req.from, req.sources, &into, stop, &mut skipped, &mut skipped_count)?;
-        // What the archive holds, by name (a folder's without its `/`).
-        let held: HashSet<String> = listing.entries.iter().map(|e| e.path.trim_end_matches('/').to_string()).collect();
+        // What the archive holds, by name (a folder's without its `/`): its files, and its folders
+        // (those above a file too). Folders merge; a file takes the place of the one there.
+        let held_files: HashSet<String> =
+            listing.entries.iter().filter(|e| !e.is_dir).map(|e| e.path.clone()).collect();
+        let mut held_dirs: HashSet<String> = HashSet::new();
+        for e in &listing.entries {
+            let path = e.path.trim_end_matches('/');
+            if e.is_dir {
+                held_dirs.insert(path.to_string());
+            }
+            let mut at = path;
+            while let Some((up, _)) = at.rsplit_once('/') {
+                held_dirs.insert(up.to_string());
+                at = up;
+            }
+        }
         let taken: Vec<String> =
-            items.iter().filter(|p| !p.dir && held.contains(&p.name)).map(|p| p.name.clone()).collect();
+            items.iter().filter(|p| !p.dir && held_files.contains(&p.name)).map(|p| p.name.clone()).collect();
         let rewrite = (kind.compressed()).then_some(size);
         if req.clash == Clash::Ask && !taken.is_empty() {
-            // The archive's file of each taken name and the file that would take its place.
-            let entries: HashMap<&str, u32> =
-                listing.entries.iter().filter(|e| !e.is_dir).map(|e| (e.path.as_str(), e.index)).collect();
-            let compare = items
-                .iter()
-                .filter(|p| !p.dir)
-                .filter_map(|p| entries.get(p.name.as_str()).map(|i| ClashPair { entry: *i, path: p.path.clone() }))
-                .take(LISTED)
-                .collect();
             return Ok(ArchiveRun::Ask {
                 plan: ArchivePlan {
                     files: items.iter().filter(|p| !p.dir).count() as u32,
                     bytes: items.iter().map(|p| p.size).fold(0u64, u64::saturating_add),
                     clashes: taken.iter().take(LISTED).cloned().collect(),
                     clash_count: taken.len() as u32,
+                    kept: Vec::new(),
                     large: Vec::new(),
                     rewrite,
-                    compare,
                 },
             });
         }
-        // Folders already there are not listed twice.
-        items.retain(|p| !(p.dir && held.contains(&p.name)));
-        let mut renamed = 0u32;
-        let mut replaced = 0u32;
-        let mut replace: HashSet<String> = HashSet::new();
-        match req.clash {
-            Clash::Skip | Clash::Ask => {
-                items.retain(|p| {
-                    let keep = p.dir || !held.contains(&p.name);
-                    if !keep {
-                        push_skip(&mut skipped, &mut skipped_count, &p.name, SkipReason::Taken);
-                    }
-                    keep
-                });
+        // Folders already there are not listed twice. A file where the archive has a folder of its
+        // name cannot go in, nor a folder (and what it holds) where it has a file.
+        let blocked: Vec<String> =
+            items.iter().filter(|p| p.dir && held_files.contains(&p.name)).map(|p| format!("{}/", p.name)).collect();
+        items.retain(|p| {
+            let under = blocked.iter().any(|b| p.name.starts_with(b.as_str()) || b.strip_suffix('/') == Some(&p.name));
+            if p.dir {
+                return !under && !held_dirs.contains(&p.name);
             }
-            Clash::Replace => {
-                replace = taken.iter().cloned().collect();
-                replaced = replace.len() as u32;
+            let refused = under || held_dirs.contains(&p.name);
+            if refused {
+                push_skip(&mut skipped, &mut skipped_count, &p.path, SkipReason::Failed);
             }
-            Clash::KeepBoth => {
-                let mut names: HashSet<String> = held.clone();
-                for p in items.iter_mut().filter(|p| !p.dir) {
-                    if held.contains(&p.name) {
-                        let dir = parent_of(&p.name).to_string();
-                        let free = unique_name(name_of(&p.name), |n| names.contains(&join(&dir, n)))
-                            .ok_or(FsErrorCode::Exists)?;
-                        p.name = join(&dir, &free);
-                        renamed += 1;
-                    }
-                    names.insert(p.name.clone());
-                }
-            }
-        }
+            !refused
+        });
+        let replace: HashSet<String> = taken.into_iter().collect();
+        let replaced = replace.len() as u32;
         // The old bytes for Undo, while they fit.
         let old = if size <= UNDO_KEEP {
             let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
@@ -1222,7 +1233,7 @@ impl Workspace {
                 op,
                 files,
                 replaced,
-                renamed,
+                renamed: 0,
                 skipped,
                 skipped_count,
                 top: vec![req.archive.to_string()],

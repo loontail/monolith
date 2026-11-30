@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use common::{Corpus, SECRET, corpus, write};
 use monolith_core::archive::{
-    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, ClashPair, CreateFormat, SkipReason, UndoKind, entry_address,
+    ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, SkipReason, UndoKind, entry_address,
 };
 use monolith_core::preview::{ArchiveFormat, ArchiveWrite};
 use monolith_core::workspace::FsErrorCode;
@@ -77,8 +77,21 @@ fn bin(c: &Corpus) -> Arc<Mutex<Vec<String>>> {
 }
 
 fn extract(c: &Corpus, archive: &str, entries: &[u32], strip: &str, into: &str, clash: Clash) -> FsResultRun {
+    keeping(c, archive, entries, strip, into, clash, &[])
+}
+
+/// [`extract`], with files the window holds with unsaved edits.
+fn keeping(
+    c: &Corpus,
+    archive: &str,
+    entries: &[u32],
+    strip: &str,
+    into: &str,
+    clash: Clash,
+    keep: &[String],
+) -> FsResultRun {
     let stop = AtomicBool::new(false);
-    let req = ExtractRequest { archive, entries, strip, to: &c.root.id, into, fresh: false, clash, large: false };
+    let req = ExtractRequest { archive, entries, strip, to: &c.root.id, into, fresh: false, clash, large: false, keep };
     let (op, _) = c.ws.begin_archive_op();
     c.ws.archive_extract(&c.root.id, &req, op, &stop, &|_| {})
 }
@@ -213,31 +226,37 @@ fn a_taken_name_is_asked_about_then_replaced_and_undone() {
     let binned = bin(&c);
     put(&c, "s.zip", &sample());
     write(&c.proj.join("out/README.md"), "mine\n");
+    write(&c.proj.join("out/src/other.rs"), "other\n");
+    // `.mcp.json` is there too: protected, it stays as it is and the plan says so.
+    write(&c.proj.join("out/.mcp.json"), "{}");
     let Ok(ArchiveRun::Ask { plan }) = extract(&c, "s.zip", &[], "", "out", Clash::Ask) else { panic!() };
     assert_eq!((plan.clash_count, plan.clashes.as_slice(), plan.files), (1, &["out/README.md".to_string()][..], 3));
-    // Compare opens the entry and the file it would replace; a folder in a file's place is
-    // asked about, never compared.
-    assert_eq!(plan.compare, [ClashPair { entry: 3, path: "out/README.md".into() }]);
+    assert_eq!(plan.kept, ["out/.mcp.json"]);
+    assert!(!c.proj.join("out/src/main.rs").exists(), "nothing is written while it asks");
+    // A folder in a file's place is never replaced: the file goes beside it.
     std::fs::create_dir_all(c.proj.join("f/README.md")).unwrap();
-    let Ok(ArchiveRun::Ask { plan: folder }) = extract(&c, "s.zip", &[3], "", "f", Clash::Ask) else { panic!() };
-    assert_eq!((folder.clashes.as_slice(), folder.compare.as_slice()), (&["f/README.md".to_string()][..], &[][..]));
-    assert!(!c.proj.join("out/src").exists(), "nothing is written while it asks");
-    // Skip.
-    let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Skip));
-    assert_eq!((d.files, read(&c, "out/README.md").as_str()), (2, "mine\n"));
-    // Keep both.
-    let d = done(extract(&c, "s.zip", &[3], "", "out", Clash::KeepBoth));
-    assert_eq!((d.renamed, read(&c, "out/README (1).md").as_str()), (1, "# sample\n"));
+    let d = done(extract(&c, "s.zip", &[3], "", "f", Clash::Ask));
+    assert_eq!((d.renamed, read(&c, "f/README (1).md").as_str()), (1, "# sample\n"));
+    assert!(c.proj.join("f/README.md").is_dir());
+    // A file open with unsaved edits stays as it is, and its entry is left out.
+    let edited = ["out/readme.MD".to_string()];
+    let d = done(keeping(&c, "s.zip", &[], "", "out", Clash::Ask, &edited));
+    assert_eq!((d.files, d.replaced, read(&c, "out/README.md").as_str()), (2, 0, "mine\n"));
+    assert!(d.skipped.iter().any(|s| s.path == "out/README.md" && s.why == SkipReason::Unsaved));
     // Replace: the old copy goes to the bin, Undo brings it back and takes the new files away.
-    std::fs::remove_dir_all(c.proj.join("out/src")).unwrap();
+    // The folder that was there takes the new files beside its own.
+    std::fs::remove_file(c.proj.join("out/src/main.rs")).unwrap();
+    std::fs::remove_dir_all(c.proj.join("out/src/lib")).unwrap();
     let d = done(extract(&c, "s.zip", &[], "", "out", Clash::Replace));
+    assert_eq!(read(&c, "out/src/other.rs"), "other\n");
     assert_eq!((d.replaced, d.undo), (1, UndoKind::Full));
     assert_eq!(read(&c, "out/README.md"), "# sample\n");
     assert!(binned.lock().unwrap().iter().any(|p| p.ends_with("README.md")));
     let u = c.ws.archive_undo(d.op, 0).unwrap();
     assert_eq!((u.restored, u.removed, u.kept), (1, 2, 0), "{u:?}");
     assert_eq!(read(&c, "out/README.md"), "mine\n");
-    assert!(!c.proj.join("out/src").exists(), "the folders it made went with their files");
+    assert!(!c.proj.join("out/src/lib").exists(), "the folders it made went with their files");
+    assert_eq!(read(&c, "out/src/other.rs"), "other\n");
     assert_eq!(c.ws.archive_undo(d.op, 0), Err(FsErrorCode::NotFound));
 }
 
@@ -268,6 +287,7 @@ fn a_stopped_extraction_leaves_nothing() {
         fresh: false,
         clash: Clash::Ask,
         large: false,
+        keep: &[],
     };
     assert_eq!(c.ws.archive_extract(&c.root.id, &req, 1, &stop, &|_| {}), Err(FsErrorCode::Stopped));
     assert!(!c.proj.join("out").exists());
@@ -291,6 +311,7 @@ fn extract_all_takes_a_fresh_folder_and_bombs_are_asked_about() {
         fresh: true,
         clash: Clash::Ask,
         large: false,
+        keep: &[],
     };
     let Ok(ArchiveRun::Ask { plan }) = c.ws.archive_extract(&c.root.id, &req, 1, &stop, &on) else { panic!() };
     assert_eq!(plan.large, ["zeros.bin"]);
@@ -325,7 +346,6 @@ fn files_are_added_to_a_zip_and_undone() {
     let before = std::fs::read(c.proj.join("a.zip")).unwrap();
     let Ok(ArchiveRun::Ask { plan }) = add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Ask) else { panic!() };
     assert_eq!((plan.clashes.as_slice(), plan.rewrite), (&["docs/ok.txt".to_string()][..], None));
-    assert_eq!(plan.compare, [ClashPair { entry: 1, path: "ok.txt".into() }]);
     let d = done(add(&c, "a.zip", &["ok.txt", "src"], "docs", Clash::Replace));
     assert_eq!((d.files, d.replaced, d.undo), (2, 1, UndoKind::Full));
     assert_eq!(zip_names(&c, "a.zip"), ["docs/", "keep.txt", "docs/ok.txt", "docs/src/", "docs/src/main.rs"]);
@@ -336,12 +356,17 @@ fn files_are_added_to_a_zip_and_undone() {
     drop(a);
     assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().restored, 1);
     assert_eq!(std::fs::read(c.proj.join("a.zip")).unwrap(), before);
-    // Keep both, at the top.
-    let d = done(add(&c, "a.zip", &["ok.txt"], "", Clash::KeepBoth));
-    assert_eq!(d.renamed, 0);
-    let d = done(add(&c, "a.zip", &["ok.txt"], "", Clash::KeepBoth));
-    assert_eq!(d.renamed, 1);
-    assert!(zip_names(&c, "a.zip").contains(&"ok (1).txt".to_string()));
+    // A folder the archive holds takes what goes into it (its own entries stay); a file where
+    // it has a folder cannot go in.
+    write(&c.proj.join("docs/new.txt"), "new\n");
+    write(&c.proj.join("x/docs"), "a file\n");
+    let d = done(add(&c, "a.zip", &["docs", "x/docs"], "", Clash::Ask));
+    assert_eq!((d.files, d.replaced), (1, 0));
+    assert_eq!(
+        d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect::<Vec<_>>(),
+        [("x/docs", SkipReason::Failed)]
+    );
+    assert_eq!(zip_names(&c, "a.zip"), ["docs/", "docs/ok.txt", "keep.txt", "docs/new.txt"]);
     no_temps(&c);
 }
 
@@ -388,14 +413,9 @@ fn a_7z_is_made_added_to_and_undone() {
     assert_eq!(body("sub/deep/c.txt").as_deref(), Some("c\n"));
     assert_eq!(body("sub/ok.txt").as_deref(), Some("hello\n"));
     assert_eq!(got.iter().filter(|(n, _)| n == "sub/b.txt").count(), 1);
-    // Undo puts the archive back as it was; Keep both takes the next free name.
+    // Undo puts the archive back as it was.
     assert_eq!(c.ws.archive_undo(d.op, 0).unwrap().restored, 1);
     assert_eq!(std::fs::read(c.proj.join("sub.7z")).unwrap(), before);
-    let d = done(add(&c, "sub.7z", &["b.txt"], "sub", Clash::KeepBoth));
-    assert_eq!(d.renamed, 1);
-    let got = listed(&c, "sub.7z");
-    let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
-    assert!(names.contains(&"sub/b (1).txt") && names.contains(&"sub/b.txt"), "{names:?}");
     no_temps(&c);
 }
 

@@ -49,19 +49,18 @@
   import { filesPanel } from '$lib/workspace/filesPanel.svelte';
   import { defaultMode, modesOf, openFile } from '$lib/workspace/open';
   import {
-    askMove,
     canMoveInto,
     duplicateName,
     type Editing,
     flatten,
     isViewOnly,
     join,
-    keptName,
-    type MoveAsk,
+    type MovePlan,
     movedPath,
     nameOf,
     nameProblem,
     parentOf,
+    planMove,
     rangeBetween,
     type Row,
     siblingsOf,
@@ -72,7 +71,7 @@
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
   import type { TreeState } from '$lib/workspace/treeState.svelte';
   import ArchiveQuestion from './ArchiveQuestion.svelte';
-  import MoveDialog, { type MoveAnswer } from './MoveDialog.svelte';
+  import MoveDialog from './MoveDialog.svelte';
   import NameBox from './NameBox.svelte';
   import TreeMenu, { type TreeMenuActions, type TreeMenuTarget } from './TreeMenu.svelte';
 
@@ -254,19 +253,12 @@
   let writing = $derived(
     archiveOps.busy && same(archiveOps.busy.base, root.path) ? archiveOps.busy.path : null,
   );
-  /** The question of an archive operation, asked next to its folder here. */
+  /** The question of an archive operation that writes here; its folder opens. */
   let question = $derived(
     archiveOps.question?.place.kind === 'files' && same(archiveOps.question.place.base, root.path)
       ? archiveOps.question
       : null,
   );
-  /** Where the question stands: under its folder's row, inside the view. */
-  let questionTop = $derived.by(() => {
-    if (!question) return 0;
-    const at = question.folder ? rows.findIndex((r) => r.path === question.folder) : -1;
-    const y = (at + 1) * ROW - scrollTop + 4;
-    return Math.max(4, Math.min(y, viewHeight - 160));
-  });
   $effect(() => {
     if (question && !question.folder) return;
     if (question?.folder && !tree.open.has(question.folder)) tree.expand(question.folder);
@@ -756,7 +748,7 @@
   let pointer: number | null = null;
   let resting: { folder: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let frameId = 0;
-  let asking = $state.raw<MoveAsk | null>(null);
+  let asking = $state.raw<MovePlan | null>(null);
 
   /** Where a drop would go now: a folder it may go into ('' the top), else null. */
   let dropAt = $derived(drag?.active && drag.can ? drag.over : null);
@@ -975,47 +967,62 @@
     dragMoved = false;
   }
 
-  /** The drop's question: the folder is read first, for the names taken there. */
+  /** Paths one Recycle Bin call takes at most (the core's cap). */
+  const TRASH_CAP = 512;
+
+  /** The drop's question: the folder is read first (and the folders that merge), for the names there. */
   async function askToMove(paths: string[], folder: string): Promise<void> {
-    await tree.list(folder, true);
-    const listed = tree.folders.get(folder);
-    const names = listed?.status === 'ok' ? listed.entries.map((e) => e.name) : null;
     const held = (path: string) => tabsOf([path]).some((tab) => files.isDirty(tab.id));
-    asking = askMove(paths, folder, names, held);
+    const list = async (path: string) => {
+      await tree.list(path, true);
+      const listed = tree.folders.get(path);
+      return listed?.status === 'ok'
+        ? listed.entries.map((e) => ({ name: e.name, isDir: e.isDir, link: !!e.link }))
+        : null;
+    };
+    asking = await planMove(paths, folder, (p) => !!entryAt(p)?.isDir, list, held);
   }
 
-  /** Moves what was dropped as the question was answered, one by one; what fails says so once. */
-  async function move(ask: MoveAsk, how: MoveAnswer): Promise<void> {
+  /**
+   * Moves what was dropped as the question was answered: the files it replaces go to the Recycle Bin
+   * first, then each entry moves, then the folders that merged go where nothing stayed in them. What
+   * fails says so once.
+   */
+  async function move(plan: MovePlan): Promise<void> {
     asking = null;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
-    const taken = new Set((ask.names ?? []).map((n) => n.toLowerCase()));
-    const moved: string[] = [];
     const failed: { name: string; code: string | null | undefined }[] = [];
-    for (const from of ask.paths) {
-      const name = nameOf(from);
-      const clash = ask.clashes.includes(from);
-      if (clash && how === 'skip') continue;
-      let to = join(ask.folder, name);
-      if (clash && how === 'keep') to = join(ask.folder, keptName(name, taken, !!entryAt(from)?.isDir));
-      if (clash && how === 'replace') {
-        // What is there, as the disk spells it, goes to the Recycle Bin.
-        const lower = name.toLowerCase();
-        const there = join(ask.folder, ask.names?.find((n) => n.toLowerCase() === lower) ?? name);
-        const gone = await workspace.fsTrash(root.id, [there]);
-        if (gone.status !== 'ok') {
-          failed.push({ name, code: gone.error.code });
-          continue;
-        }
-        closeTabsOf([there]);
-      }
-      const r = await workspace.fsRename(root.id, from, to);
-      if (r.status !== 'ok') {
-        failed.push({ name, code: r.error.code });
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+    const binned = new Set<string>();
+    const replacing = plan.steps.filter((s) => s.replace);
+    for (let at = 0; at < replacing.length; at += TRASH_CAP) {
+      const chunk = replacing.slice(at, at + TRASH_CAP);
+      const gone = await workspace.fsTrash(
+        root.id,
+        chunk.map((s) => s.to),
+      );
+      if (gone.status !== 'ok') {
+        for (const s of chunk) failed.push({ name: nameOf(s.from), code: gone.error.code });
         continue;
       }
-      taken.add(nameOf(to).toLowerCase());
-      followMove(from, to);
-      moved.push(to);
+      for (const s of chunk) binned.add(s.to.toLowerCase());
+      closeTabsOf(chunk.map((s) => s.to));
+    }
+    const moved: string[] = [];
+    for (const step of plan.steps) {
+      if (step.replace && !binned.has(step.to.toLowerCase())) continue;
+      const r = await workspace.fsRename(root.id, step.from, step.to);
+      if (r.status !== 'ok') {
+        failed.push({ name: nameOf(step.from), code: r.error.code });
+        continue;
+      }
+      followMove(step.from, step.to);
+      moved.push(step.to);
+    }
+    // A folder whose contents all went goes too (to the Recycle Bin, empty), deepest first.
+    for (const dir of [...plan.merged].sort((a, b) => b.length - a.length)) {
+      await tree.list(dir, true);
+      const listed = tree.folders.get(dir);
+      if (listed?.status === 'ok' && listed.entries.length === 0) await workspace.fsTrash(root.id, [dir]);
     }
     if (failed.length > 0) {
       const why = errorText(failed[0]?.code);
@@ -1026,16 +1033,18 @@
           : t('files.moveFailedMany', { count: failed.length, why }),
       );
     }
-    if (ask.folder) tree.expand(ask.folder);
-    await Promise.all([...new Set([...ask.paths.map(parentOf), ask.folder])].map((p) => tree.list(p, true)));
+    if (plan.folder) tree.expand(plan.folder);
+    const lists = [...plan.paths.map(parentOf), ...plan.tops.map(parentOf), plan.folder, ...plan.tops];
+    await Promise.all([...new Set(lists)].map((p) => tree.list(p, true)));
     // What moved is selected where it went, and the focus goes with it unless the user put it elsewhere.
-    if (moved.length === 0) return;
+    const landed = plan.tops.filter((top) => moved.some((to) => movedPath(to, top, top) !== null));
+    if (landed.length === 0) return;
     tree.selected.clear();
-    for (const path of moved) tree.selected.add(path);
-    tree.anchor = moved[0] ?? null;
+    for (const path of landed) tree.selected.add(path);
+    tree.anchor = landed[0] ?? null;
     await tick();
     const now = document.activeElement;
-    const path = moved[0];
+    const path = landed[0];
     if ((!now || now === document.body || now === scroller || frame?.contains(now)) && path)
       void focusRow(path);
   }
@@ -1269,9 +1278,7 @@
     {/if}
   {/if}
   {#if question}
-    <div class="absolute inset-x-2 z-float" style:top="{questionTop}px">
-      <ArchiveQuestion {question} folder={question.folder ? nameOf(question.folder) : root.name} />
-    </div>
+    <ArchiveQuestion {question} folder={question.folder ? nameOf(question.folder) : root.name} />
   {/if}
 </div>
 
@@ -1285,9 +1292,9 @@
 />
 
 <MoveDialog
-  ask={asking}
-  onanswer={(how) => {
-    if (asking) void move(asking, how);
+  plan={asking}
+  onmove={() => {
+    if (asking) void move(asking);
   }}
   oncancel={() => (asking = null)}
 />

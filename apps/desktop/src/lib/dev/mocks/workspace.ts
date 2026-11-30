@@ -585,14 +585,9 @@ async function runArchiveMock(
     const listing = mockArchive(job.path);
     if (listing.write !== 'inPlace' && listing.write !== 'rewrite') return { ok: false, code: 'unsupported' };
     if (mockLocked(job.path)) return { ok: false, code: 'encrypted' };
-    const held = new Set(listing.entries.map((e) => e.path));
+    const held = new Set(listing.entries.filter((e) => !e.isDir).map((e) => e.path));
     const names = job.sources.map((s) => joinPath(job.into, s.slice(s.lastIndexOf('/') + 1)));
     const taken = names.filter((n) => held.has(n));
-    // The archive's file of a taken name, and the file that would take its place.
-    const compare = job.sources.flatMap((source, i) => {
-      const entry = listing.entries.find((e) => !e.isDir && e.path === names[i]);
-      return entry ? [{ entry: entry.index, path: source }] : [];
-    });
     if (job.clash === 'ask' && taken.length > 0)
       return {
         ok: true,
@@ -603,18 +598,18 @@ async function runArchiveMock(
             bytes: 0,
             clashes: taken,
             clashCount: taken.length,
+            kept: [],
             large: [],
             rewrite: listing.write === 'rewrite' ? 124_000_000 : null,
-            compare,
           },
         },
       };
     if (!(await steps(world, op, names, on, 0))) return { ok: false, code: 'stopped' };
     return ok({
       op,
-      files: job.clash === 'skip' ? names.length - taken.length : names.length,
+      files: names.length,
       replaced: job.clash === 'replace' ? taken.length : 0,
-      renamed: job.clash === 'keepBoth' ? taken.length : 0,
+      renamed: 0,
       top: [job.path],
       bytes: 0,
       undo: 'full',
@@ -653,7 +648,10 @@ async function runArchiveMock(
       spec.strip && t.path.startsWith(`${spec.strip}/`) ? t.path.slice(spec.strip.length + 1) : t.path;
     t.rel = joinPath(into, rest);
   }
-  const taken = targets.filter((t) => typeof tree[t.rel] === 'string');
+  // A file open with unsaved edits stays as it is; a folder of a file's name is never replaced.
+  const edited = new Set(spec.keep.map((p) => p.toLowerCase()));
+  const kept = targets.filter((t) => typeof tree[t.rel] === 'string' && edited.has(t.rel.toLowerCase()));
+  const taken = targets.filter((t) => typeof tree[t.rel] === 'string' && !kept.includes(t));
   if (spec.clash === 'ask' && (taken.length > 0 || (large.length > 0 && !spec.large)))
     return {
       ok: true,
@@ -664,9 +662,9 @@ async function runArchiveMock(
           bytes: targets.reduce((n, t) => n + t.size, 0),
           clashes: taken.map((t) => t.rel),
           clashCount: taken.length,
+          kept: kept.map((t) => t.rel),
           large,
           rewrite: null,
-          compare: taken.map((t) => ({ entry: t.index, path: t.rel })),
         },
       },
     };
@@ -686,16 +684,15 @@ async function runArchiveMock(
   let files = 0;
   for (const t of targets) {
     let rel = t.rel;
-    if (typeof tree[rel] === 'string') {
-      if (spec.clash === 'skip') {
-        skipped.push({ path: rel, why: 'taken' });
-        continue;
-      }
-      if (spec.clash === 'keepBoth') {
-        rel = joinPath(parentPath(rel), freeName(tree, parentPath(rel), rel.slice(rel.lastIndexOf('/') + 1)));
-        renamed += 1;
-      }
-    } else made.push(rel);
+    if (kept.includes(t)) {
+      skipped.push({ path: rel, why: 'unsaved' });
+      continue;
+    }
+    if (tree[rel] !== undefined && typeof tree[rel] !== 'string') {
+      rel = joinPath(parentPath(rel), freeName(tree, parentPath(rel), rel.slice(rel.lastIndexOf('/') + 1)));
+      renamed += 1;
+    }
+    if (typeof tree[rel] !== 'string') made.push(rel);
     put(spec.to, rel, `// ${t.path}, extracted from the archive\n`);
     files += 1;
   }

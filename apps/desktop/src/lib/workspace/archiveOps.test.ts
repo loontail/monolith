@@ -67,9 +67,9 @@ describe('the archive operation', () => {
           bytes: 20,
           clashes: ['out/a.rs'],
           clashCount: 1,
+          kept: [],
           large: [],
           rewrite: null,
-          compare: [{ entry: 1, path: 'out/a.rs' }],
         },
       },
     };
@@ -79,10 +79,8 @@ describe('the archive operation', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(ops.question?.plan.clashCount).toBe(1);
     expect(ops.question?.folder).toBe('out');
-    // Compare reads the archive's file and the one in the folder it writes into.
-    expect(ops.question?.sides).toEqual({ archive: { root, path: 'a.zip' }, disk: root });
     expect(ops.running).toBe(true);
-    ops.answer({ clash: 'replace', large: false });
+    ops.answer({ large: false });
     const result = await running;
     expect(result?.replaced).toBe(1);
     expect(jobs.map((j) => (j.kind === 'extract' ? j.spec.clash : null))).toEqual(['ask', 'replace']);
@@ -102,9 +100,9 @@ describe('the archive operation', () => {
           bytes: 0,
           clashes: [],
           clashCount: 0,
+          kept: [],
           large: ['data/zeros.bin'],
           rewrite: null,
-          compare: [],
         },
       },
     };
