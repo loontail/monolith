@@ -26,7 +26,7 @@ use monolith_git::net::{HeadFetch, PullMode, Push};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::{GitError, ProcessUse, RepoRoots};
 use monolith_hosts::HostError;
-use monolith_hosts::create::{self, CreateError, NewRepo};
+use monolith_hosts::create::{self, CreateError, NewRepo, Visibility};
 
 use super::invalid;
 use super::journal::{Entry, Kind, RefMove};
@@ -390,8 +390,8 @@ fn host_fail(e: &CreateError) -> Fail {
 }
 
 /// Makes the repository on a host of the repository's profile.
-fn create_on_host(ctx: &Ctx<'_>, host_id: &GitHostId, owner: &str, name: &str, private: bool) -> Result<String, Fail> {
-    if !create::valid_name(name) {
+fn create_on_host(ctx: &Ctx<'_>, host_id: &GitHostId, new: &NewRepo<'_>) -> Result<create::Created, Fail> {
+    if !create::valid_name(new.name) {
         return Err(invalid("not a repository's name").into());
     }
     let ids = ctx.rt.git_identities.who(ctx.git(), &ctx.o.checkout).act.map(|a| a.hosts).unwrap_or_default();
@@ -400,10 +400,9 @@ fn create_on_host(ctx: &Ctx<'_>, host_id: &GitHostId, owner: &str, name: &str, p
     }
     let host = ctx.rt.git_identities.host(host_id)?;
     let login = host.username.clone().unwrap_or_default();
-    let new = NewRepo { owner, name, private };
     let made = ctx.rt.git_identities.api(ctx.git(), host_id, |api| match api {
-        HostApi::Https { client, auth, .. } => create::create(client, host.kind, &host.address, &login, &new, &auth),
-        HostApi::Cli { cli, host: at } => create_by_cli(&cli, &at, host.kind, &login, &new),
+        HostApi::Https { client, auth, .. } => create::create(client, host.kind, &host.address, &login, new, &auth),
+        HostApi::Cli { cli, host: at } => create_by_cli(&cli, &at, host.kind, &login, new),
     });
     let made = match made {
         Ok(made) => made,
@@ -413,7 +412,7 @@ fn create_on_host(ctx: &Ctx<'_>, host_id: &GitHostId, owner: &str, name: &str, p
     };
     let made = made.map_err(|e| host_fail(&e))?;
     tracing::info!(host = %host.id, "a repository was made on a host");
-    Ok(made_address(ctx, host_id, &made))
+    Ok(made)
 }
 
 /// The same through gh or glab, signed in as the profile's folder.
@@ -431,8 +430,7 @@ fn create_by_cli(
     } else {
         None
     };
-    let request = create::create_request(kind, login, new.owner, new.name, new.private, namespace)
-        .ok_or(CreateError::CannotCreate)?;
+    let request = create::create_request(kind, login, new, namespace).ok_or(CreateError::CannotCreate)?;
     let body = serde_json::to_vec(&request.body.unwrap_or_default()).map_err(|_| HostError::Invalid)?;
     let (took, answer) = cli.post(at, &request.path, &body).map_err(|_| HostError::Unreachable)?;
     let said = String::from_utf8_lossy(&answer).into_owned();
@@ -462,7 +460,11 @@ fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     let Some(to) = to else { return Ok(Outcome::Need(OpNeed::Publish)) };
     let address = match to {
         PublishTo::Address { address } => address.clone(),
-        PublishTo::Host { host_id, owner, name, private } => create_on_host(ctx, host_id, owner, name, *private)?,
+        PublishTo::Host { host_id, owner, name, private } => {
+            let visibility = if *private { Visibility::Private } else { Visibility::Public };
+            let new = NewRepo { owner, name, visibility, description: "" };
+            made_address(ctx, host_id, &create_on_host(ctx, host_id, &new)?)
+        }
     };
     let (git, dir) = (ctx.git(), ctx.dir());
     ctx.run(false, |r| git.remote_add(dir, "origin", &address, r))?;

@@ -6,7 +6,7 @@
 use fake_git_tools::host::{HostFixture, Route};
 use monolith_core::HostKind;
 use monolith_git::credential::Secret;
-use monolith_hosts::create::{self, CreateError, NewRepo};
+use monolith_hosts::create::{self, CreateError, NewRepo, Visibility};
 use monolith_hosts::pulls::{Pull, PullState, Repo, pulls};
 use monolith_hosts::{Auth, Client, HostError};
 
@@ -149,7 +149,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         HostKind::Github,
         "github.com",
         "sreed",
-        &NewRepo { owner: "acme", name: "atlas", private: true },
+        &NewRepo { owner: "acme", name: "atlas", visibility: Visibility::Private, description: "" },
         &auth,
     )
     .unwrap();
@@ -163,7 +163,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         HostKind::Github,
         "github.com",
         "sreed",
-        &NewRepo { owner: "sreed", name: "atlas", private: true },
+        &NewRepo { owner: "sreed", name: "atlas", visibility: Visibility::Private, description: "" },
         &auth,
     );
     assert_eq!(again, Err(CreateError::NameTaken));
@@ -176,7 +176,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         HostKind::Gitlab,
         "gitlab.example.com",
         "sam",
-        &NewRepo { owner: "acme/web", name: "atlas", private: false },
+        &NewRepo { owner: "acme/web", name: "atlas", visibility: Visibility::Public, description: "" },
         &auth,
     )
     .unwrap();
@@ -194,7 +194,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         HostKind::Gitea,
         "codeberg.org",
         "sam",
-        &NewRepo { owner: "sam", name: "atlas", private: true },
+        &NewRepo { owner: "sam", name: "atlas", visibility: Visibility::Private, description: "" },
         &auth,
     );
     assert_eq!(refused, Err(CreateError::CannotCreate));
@@ -204,7 +204,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
             HostKind::Bitbucket,
             "bitbucket.org",
             "sam",
-            &NewRepo { owner: "sam", name: "atlas", private: true },
+            &NewRepo { owner: "sam", name: "atlas", visibility: Visibility::Private, description: "" },
             &auth
         ),
         Err(CreateError::CannotCreate)
@@ -217,7 +217,7 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         HostKind::Gitea,
         "codeberg.org",
         "sam",
-        &NewRepo { owner: "acme", name: "atlas", private: true },
+        &NewRepo { owner: "acme", name: "atlas", visibility: Visibility::Private, description: "" },
         &auth,
     );
     assert_eq!(away, Err(CreateError::Host(HostError::Answer)));

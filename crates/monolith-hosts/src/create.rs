@@ -1,26 +1,29 @@
-//! A new repository on a host, for Publish, and who may own
-//! it there.
+//! A new repository on a host, for Publish and Add a remote, and who may own it there.
 //!
-//! | Host | Owners | Made by |
-//! |---|---|---|
-//! | GitHub | the account, `/user/orgs` | `POST /user/repos`, `/orgs/<o>/repos` |
-//! | GitLab | the account, `/groups?min_access_level=30` | `POST /projects` (in a group: its namespace) |
-//! | Gitea, Forgejo | the account, `/user/orgs` | `POST /user/repos`, `/orgs/<o>/repos` |
-//! | Azure DevOps | `/_apis/projects` (no account of its own) | `POST /<project>/_apis/git/repositories` |
+//! | Host | Owners | Made by | Who may see it |
+//! |---|---|---|---|
+//! | GitHub | the account, `/user/orgs` | `POST /user/repos`, `/orgs/<o>/repos` | private, public; internal in an organization of an enterprise |
+//! | GitLab | the account, `/groups?min_access_level=30` | `POST /projects` (in a group: its namespace) | private, internal, public |
+//! | Gitea, Forgejo | the account, `/user/orgs` | `POST /user/repos`, `/orgs/<o>/repos` | private, public |
+//! | Azure DevOps | `/_apis/projects` (no account of its own) | `POST /<project>/_apis/git/repositories` | its project's; no description |
 //!
-//! Bitbucket's sign-ins may not make repositories. The addresses the host answers with are taken
-//! only when they are on that host.
+//! A new repository starts empty: no README, licence or `.gitignore`, whose commit the first push
+//! would meet. Bitbucket's sign-ins may not make repositories. The addresses the host answers with
+//! are taken only when they are on that host.
 
-use monolith_core::{HostKind, RemoteProtocol};
-use monolith_git::remote_url::check_address;
+use monolith_core::HostKind;
 use serde_json::{Value, json};
 
-use crate::client::{Answer, Auth, Client, HostError, https_authority};
+use crate::client::{Answer, Auth, Client, HostError};
 use crate::pulls::{Request, segment};
+pub use crate::repos::Visibility;
+use crate::repos::addresses;
 use crate::user::api_base;
 
 /// Owners listed at most.
 const MOST_OWNERS: usize = 100;
+/// The longest description sent.
+pub const MAX_DESCRIPTION: usize = 350;
 
 /// Why no repository was made.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -62,6 +65,28 @@ pub struct Created {
 /// The host may make repositories.
 pub fn can_create(kind: HostKind) -> bool {
     matches!(kind, HostKind::Github | HostKind::Gitlab | HostKind::Gitea | HostKind::AzureDevops)
+}
+
+/// Who may see a new repository on a host of `kind`, as it is asked: the first is the default. None
+/// where the host decides (Azure DevOps: the project's).
+pub fn visibilities(kind: HostKind) -> &'static [Visibility] {
+    match kind {
+        HostKind::Github => &[Visibility::Private, Visibility::Public, Visibility::Internal],
+        HostKind::Gitlab => &[Visibility::Private, Visibility::Internal, Visibility::Public],
+        HostKind::Gitea => &[Visibility::Private, Visibility::Public],
+        HostKind::AzureDevops | HostKind::Bitbucket | HostKind::Ssh | HostKind::Https => &[],
+    }
+}
+
+/// The host keeps a description of a new repository.
+pub fn takes_description(kind: HostKind) -> bool {
+    matches!(kind, HostKind::Github | HostKind::Gitlab | HostKind::Gitea)
+}
+
+/// A description as it is sent: one line, without control characters.
+fn one_line(text: &str) -> String {
+    let words = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty());
+    words.collect::<Vec<_>>().join(" ").chars().take(MAX_DESCRIPTION).collect()
 }
 
 /// What lists the owners besides the account: a path below the interface's base.
@@ -141,17 +166,21 @@ pub fn valid_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// The request that makes `name` for `owner`. GitLab's group is named by its namespace's number:
-/// `namespace` is it, looked up first ([`namespace_request`]).
-pub fn create_request(
-    kind: HostKind,
-    login: &str,
-    owner: &str,
-    name: &str,
-    private: bool,
-    namespace: Option<u64>,
-) -> Option<Request> {
+/// The request that makes `new`. GitLab's group is named by its namespace's number: `namespace`
+/// is it, looked up first ([`namespace_request`]). `None` where the host makes none, or not one
+/// that may be seen so.
+pub fn create_request(kind: HostKind, login: &str, new: &NewRepo<'_>, namespace: Option<u64>) -> Option<Request> {
+    let NewRepo { owner, name, visibility, description } = *new;
     let mine = owner.eq_ignore_ascii_case(login);
+    let allowed = visibilities(kind);
+    if !allowed.is_empty() && !allowed.contains(&visibility) {
+        return None;
+    }
+    // Internal on GitHub: an organization's, of an enterprise.
+    if kind == HostKind::Github && visibility == Visibility::Internal && mine {
+        return None;
+    }
+    let description = one_line(description);
     let path = match kind {
         HostKind::Github | HostKind::Gitea if mine => "user/repos".to_string(),
         HostKind::Github | HostKind::Gitea => format!("orgs/{}/repos", segment(owner)),
@@ -159,18 +188,21 @@ pub fn create_request(
         HostKind::AzureDevops => format!("{}/_apis/git/repositories?api-version=7.1", segment(owner)),
         HostKind::Bitbucket | HostKind::Ssh | HostKind::Https => return None,
     };
-    let body = match kind {
+    let mut body = match kind {
         HostKind::Gitlab => {
-            let mut body =
-                json!({ "name": name, "path": name, "visibility": if private { "private" } else { "public" } });
+            let mut body = json!({ "name": name, "path": name, "visibility": visibility.as_str() });
             if let Some(id) = namespace.filter(|_| !mine) {
                 body["namespace_id"] = json!(id);
             }
             body
         }
         HostKind::AzureDevops => json!({ "name": name }),
-        _ => json!({ "name": name, "private": private }),
+        HostKind::Github if visibility == Visibility::Internal => json!({ "name": name, "visibility": "internal" }),
+        _ => json!({ "name": name, "private": visibility == Visibility::Private }),
     };
+    if takes_description(kind) && !description.is_empty() {
+        body["description"] = json!(description);
+    }
     Some(Request { path, body: Some(body) })
 }
 
@@ -191,12 +223,6 @@ pub fn name_taken(kind: HostKind, status: Option<u16>, said: &str) -> bool {
     }
 }
 
-/// The host of an https address, without its port.
-fn host_of(url: &str) -> Option<String> {
-    let authority = https_authority(url)?;
-    Some(authority.split(':').next().unwrap_or(&authority).to_string())
-}
-
 /// The addresses of the new repository in the host's answer, when they are on that host.
 pub fn parse_created(kind: HostKind, address: &str, answer: &Value) -> Result<Created, HostError> {
     let field = |key: &str| answer.get(key).and_then(Value::as_str).map(str::to_string);
@@ -206,24 +232,8 @@ pub fn parse_created(kind: HostKind, address: &str, answer: &Value) -> Result<Cr
         HostKind::AzureDevops => (field("remoteUrl"), field("sshUrl")),
         HostKind::Bitbucket | HostKind::Ssh | HostKind::Https => return Err(HostError::Invalid),
     };
-    let home = address.split('/').next().unwrap_or(address).split(':').next().unwrap_or_default().to_ascii_lowercase();
-    // GitHub's interface lives on another name than its repositories.
-    let on_host =
-        |host: &str| host == home || host.ends_with(&format!(".{home}")) || home.ends_with(&format!(".{host}"));
-    // A user in the address (Azure DevOps names the organization so) is not kept.
-    let https = https
-        .and_then(|u| check_address(&u).ok())
-        .filter(|p| p.protocol == RemoteProtocol::Https && !p.insecure)
-        .map(|p| p.shown())
-        .filter(|u| host_of(u).is_some_and(|h| on_host(&h)))
-        .ok_or(HostError::Answer)?;
-    let ssh = ssh.filter(|u| {
-        check_address(u).is_ok_and(|p| {
-            p.protocol == RemoteProtocol::Ssh
-                && p.host.as_deref().is_some_and(|h| on_host(h.split(':').next().unwrap_or(h)))
-        })
-    });
-    Ok(Created { https, ssh })
+    let (https, ssh) = addresses(address, https, ssh);
+    Ok(Created { https: https.ok_or(HostError::Answer)?, ssh })
 }
 
 fn post(client: &Client, base: &str, request: &Request, auth: &Auth<'_>) -> Result<Answer, HostError> {
@@ -235,7 +245,9 @@ fn post(client: &Client, base: &str, request: &Request, auth: &Auth<'_>) -> Resu
 pub struct NewRepo<'a> {
     pub owner: &'a str,
     pub name: &'a str,
-    pub private: bool,
+    pub visibility: Visibility,
+    /// Empty for none.
+    pub description: &'a str,
 }
 
 /// Makes `new` on the host at `address`, as `auth` (signed in as `login`).
@@ -247,7 +259,7 @@ pub fn create(
     new: &NewRepo<'_>,
     auth: &Auth<'_>,
 ) -> Result<Created, CreateError> {
-    let NewRepo { owner, name, private } = *new;
+    let NewRepo { owner, name, .. } = *new;
     if !can_create(kind) {
         return Err(CreateError::CannotCreate);
     }
@@ -261,7 +273,7 @@ pub fn create(
     } else {
         None
     };
-    let request = create_request(kind, login, owner, name, private, namespace).ok_or(CreateError::CannotCreate)?;
+    let request = create_request(kind, login, new, namespace).ok_or(CreateError::CannotCreate)?;
     let answer = post(client, &base, &request, auth)?;
     if !(200..300).contains(&answer.status) {
         let said = String::from_utf8_lossy(&answer.body);
@@ -291,21 +303,50 @@ mod tests {
         assert!(parse_owners(HostKind::Github, "", &json!({})).is_empty());
     }
 
+    fn new<'a>(owner: &'a str, name: &'a str, visibility: Visibility, description: &'a str) -> NewRepo<'a> {
+        NewRepo { owner, name, visibility, description }
+    }
+
     #[test]
     fn a_repository_is_made_where_its_owner_is() {
-        let gh = create_request(HostKind::Github, "sreed", "sreed", "atlas", true, None).unwrap();
+        let private = Visibility::Private;
+        let gh = create_request(HostKind::Github, "sreed", &new("sreed", "atlas", private, ""), None).unwrap();
         assert_eq!((gh.path.as_str(), gh.body.unwrap()), ("user/repos", json!({ "name": "atlas", "private": true })));
-        let org = create_request(HostKind::Gitea, "sam", "my org", "atlas", false, None).unwrap();
+        let org =
+            create_request(HostKind::Gitea, "sam", &new("my org", "atlas", Visibility::Public, ""), None).unwrap();
         assert_eq!(org.path, "orgs/my%20org/repos");
-        let gl = create_request(HostKind::Gitlab, "sam", "acme/web", "atlas", true, Some(42)).unwrap();
+        assert_eq!(org.body.unwrap()["private"], json!(false));
+        let gl = create_request(HostKind::Gitlab, "sam", &new("acme/web", "atlas", private, ""), Some(42)).unwrap();
         assert_eq!(gl.body.unwrap()["namespace_id"], json!(42));
-        let az = create_request(HostKind::AzureDevops, "", "web", "atlas", true, None).unwrap();
+        let az = create_request(HostKind::AzureDevops, "", &new("web", "atlas", private, "x"), None).unwrap();
         assert_eq!(az.path, "web/_apis/git/repositories?api-version=7.1");
-        assert_eq!(create_request(HostKind::Bitbucket, "s", "s", "a", true, None), None);
+        assert_eq!(az.body.unwrap(), json!({ "name": "atlas" }), "Azure DevOps keeps no description");
+        assert_eq!(create_request(HostKind::Bitbucket, "s", &new("s", "a", private, ""), None), None);
         for bad in ["", ".x", "-x", "a b", "a/b", "x.git", &"x".repeat(101)] {
             assert!(!valid_name(bad), "{bad}");
         }
         assert!(valid_name("atlas-2.0_x"));
+    }
+
+    #[test]
+    fn a_description_and_who_may_see_it_go_as_each_host_takes_them() {
+        let said = "Desktop cockpit\nfor agent\u{1b} sessions";
+        let gl =
+            create_request(HostKind::Gitlab, "sam", &new("sam", "atlas", Visibility::Internal, said), None).unwrap();
+        let body = gl.body.unwrap();
+        assert_eq!(body["visibility"], json!("internal"));
+        assert_eq!(body["description"], json!("Desktop cockpit for agent sessions"));
+        // Internal on GitHub is an organization's; Gitea makes none.
+        let org = new("atlas-dev", "atlas", Visibility::Internal, "");
+        let gh = create_request(HostKind::Github, "sreed", &org, None).unwrap();
+        assert_eq!(gh.body.unwrap(), json!({ "name": "atlas", "visibility": "internal" }));
+        let mine = new("sreed", "atlas", Visibility::Internal, "");
+        assert_eq!(create_request(HostKind::Github, "sreed", &mine, None), None);
+        assert_eq!(create_request(HostKind::Gitea, "sam", &new("sam", "a", Visibility::Internal, ""), None), None);
+        let long = "x".repeat(MAX_DESCRIPTION + 10);
+        let gt = create_request(HostKind::Gitea, "sam", &new("sam", "a", Visibility::Private, &long), None).unwrap();
+        assert_eq!(gt.body.unwrap()["description"].as_str().map(str::len), Some(MAX_DESCRIPTION));
+        assert_eq!(visibilities(HostKind::AzureDevops), &[] as &[Visibility]);
     }
 
     #[test]
