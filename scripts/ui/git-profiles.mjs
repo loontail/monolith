@@ -1,5 +1,5 @@
 // Scenes of Git profiles: Settings › Git profiles,
-// Connect a host, the profile of a commit and the cards of Settings › Projects as the reference draws
+// Connect an integration, the profile of a commit and the cards of Settings › Projects as the reference draws
 // them, every state of their tables, and walks with the keys.
 
 import { mock, pause, ref, startFromHome } from "./lib.mjs";
@@ -123,7 +123,7 @@ const openHost = async (p, address) => {
 };
 const connect = async (p, kind) => {
   await page(p)
-    .getByRole("button", { name: "Connect a host", exact: true })
+    .getByRole("button", { name: "Connect an integration", exact: true })
     .click();
   await p.locator("[data-connect-host]").waitFor();
   await pause(p, 200);
@@ -275,24 +275,67 @@ export const scenes = {
       () => !document.querySelector("[data-master-add]") || "it is there",
     );
   }),
-  "sgp-edit-email": mock(SETTINGS, async (p) => {
+  // ---- The head: Edit author and the picture's choice ----
+  "sgp-author": mock(SETTINGS, async (p) => {
     await ready(p);
-    await page(p).locator('[data-setting-row="git-profile-email"]').click();
-    // The caret stands at the end of the value: the new one replaces all of it.
-    await p.keyboard.press("Control+A");
-    await p.keyboard.type("sam at home");
-    await press(p, "Enter");
+    await page(p).locator("[data-edit-author]").click();
+    await p.locator("[data-author-dialog]").waitFor();
+    await pause(p, 400);
+  }),
+  "sgp-author-invalid": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await page(p).locator("[data-edit-author]").click();
+    await p.locator('[data-author-field="email"]').fill("sam at home");
+    await p.getByRole("button", { name: "Save", exact: true }).click();
     await pause(p, 300);
+    await expectThat(
+      p,
+      "what is wrong stands under the field",
+      () =>
+        document
+          .querySelector("[data-author-dialog]")
+          ?.textContent?.includes("Enter an email") || "it does not",
+    );
   }),
-  "sgp-saving-name": mock(SETTINGS, async (p) => {
+  "sgp-picture": mock(SETTINGS, async (p) => {
     await ready(p);
-    await page(p).locator('[data-setting-row="git-profile-name"]').click();
-    await p.keyboard.press("Control+A");
-    await p.keyboard.type("Samuel Reed");
-    await p.keyboard.press("Enter");
-    await pause(p, 80);
+    await page(p).locator("[data-picture-edit]").click();
+    await p.locator("[data-picture-choice]").waitFor();
+    await pause(p, 400);
+    await expectThat(
+      p,
+      "the account without a picture cannot be chosen, and says why",
+      () => {
+        const tiles = [
+          ...document.querySelectorAll("[data-picture-hosts] [data-glyph-tile]"),
+        ];
+        return (
+          (tiles.length === 3 &&
+            tiles[2].hasAttribute("data-why") &&
+            document
+              .querySelector("[data-picture-choice]")
+              ?.textContent?.includes("Bitbucket has no picture of sreed")) ||
+          `${tiles.length} tiles`
+        );
+      },
+    );
   }),
-  "sgp-rename": mock(SETTINGS, async (p) => {
+  "sgp-picture-generated": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await page(p).locator("[data-picture-edit]").click();
+    await p
+      .locator('[data-picture-colours] [data-glyph-tile="#12877d"]')
+      .click();
+    await pause(p, 600);
+    await expectThat(
+      p,
+      "the head holds the generated picture",
+      () =>
+        (!document.querySelector("[data-detail-head] [data-photo]") &&
+          !!document.querySelector("[data-detail-head] [data-identity-picture]")) ||
+        "it does not",
+    );
+  }),  "sgp-rename": mock(SETTINGS, async (p) => {
     await ready(p);
     await page(p).getByRole("button", { name: "Rename, remove" }).click();
     await p.getByRole("menuitem", { name: "Rename" }).click();
@@ -384,9 +427,7 @@ export const scenes = {
         return (
           (at?.getAttribute("role") === "switch" &&
             at.getAttribute("aria-checked") === "false" &&
-            !document.querySelector(
-              '[data-setting-row="git-profile-signing-key"]',
-            )) ||
+            !document.querySelector("[data-signing-key]")) ||
           `focus on ${at?.outerHTML.slice(0, 120)}`
         );
       },
@@ -401,6 +442,44 @@ export const scenes = {
     await pause(p, 500);
     await p.getByRole("menuitemradio", { name: /id_ed25519_work/u }).click();
     await pause(p, 600);
+  }),
+  // A key that signs: which one, Verified on hosts and each account's page of keys.
+  "sgp-signing-verified": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing"] [role="switch"]')
+      .click();
+    await pause(p, 500);
+    await p.getByRole("menuitemradio", { name: /id_ed25519_work/u }).click();
+    await pause(p, 700);
+    await expectThat(
+      p,
+      "the card says the key and offers the hosts' pages",
+      () =>
+        (document
+          .querySelector('[data-setting-row="git-profile-signing"]')
+          ?.textContent?.includes("With id_ed25519_work") &&
+          document.querySelectorAll("[data-signing-host]").length === 2) ||
+        document.querySelector('[data-settings-group="git-signing"]')
+          ?.textContent,
+    );
+  }),
+  // Without any key on this computer: one line, with New SSH key.
+  "sgp-signing-none": mock(`${SETTINGS},git-keys-none`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await pause(p, 400);
+    await expectThat(
+      p,
+      "one line offers a new key",
+      () =>
+        (!!document.querySelector(
+          '[data-setting-row="git-profile-signing-none"]',
+        ) &&
+          !document.querySelector('[data-setting-row="git-profile-signing"]')) ||
+        "it does not",
+    );
   }),
   "sgp-keys": mock(SETTINGS, async (p) => {
     await ready(p);
@@ -423,23 +502,24 @@ export const scenes = {
       .locator('[data-measure="master-row"][aria-selected="true"]')
       .focus();
     await press(p, "ArrowUp");
-    // Right goes into the page: its first stop is the head's menu, the next is Name.
+    // Right goes into the page: its first stop is the picture's pencil, then Edit author.
     await press(p, "ArrowRight");
-    if ((await focused(p)) !== "Rename, remove")
+    if ((await focused(p)) !== "Change the picture")
       throw new Error(`Right went to ${await focused(p)}`);
     await press(p, "Tab");
     await press(p, "Enter");
+    await pause(p, 300);
     await expectThat(
       p,
-      "Enter on Name edits it",
+      "Enter on Edit author opens it at Name",
       () =>
-        document.activeElement?.tagName === "INPUT" ||
+        document.activeElement?.getAttribute("data-author-field") === "name" ||
         `focus on ${document.activeElement?.outerHTML.slice(0, 120)}`,
     );
     await press(p, "Escape");
   }),
 
-  // ---- Connect a host: the states of 2.2 ----
+  // ---- Connect an integration: the states of 2.2 ----
   "shost-browser": mock(`${SETTINGS},git-host-browser`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
