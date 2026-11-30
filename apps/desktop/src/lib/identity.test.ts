@@ -35,8 +35,8 @@ describe('account colours', () => {
 
   it('are the stored ones, slate for anything unusable', () => {
     expect(identityColor('#123456')).toBe('#123456');
-    expect(identityColor('red; background: url(https://x)')).toBe('#3d4450');
-    expect(identityColor('')).toBe('#3d4450');
+    expect(identityColor('red; background: url(https://x)')).toBe('#677181');
+    expect(identityColor('')).toBe('#677181');
   });
 });
 
@@ -172,7 +172,7 @@ describe('identity marks', () => {
   });
 
   it('let nothing but #rrggbb out, whatever is stored', () => {
-    expect(identityMark('red;background:url(https://example.com/x)')).toEqual(identityMark('#3d4450'));
+    expect(identityMark('red;background:url(https://example.com/x)')).toEqual(identityMark('#677181'));
   });
 });
 
@@ -228,6 +228,19 @@ describe('the palette', () => {
       expect(contrast([255, 255, 255], rgb(value)), id).toBeGreaterThanOrEqual(4.5);
       for (const stop of identityMark(value).fill)
         expect(contrast([255, 255, 255], rgb(stop)), `${id} ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('stands at 3:1 on the ground of both themes, the lightest stop of each fill too', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      const ground = rgb(TOKENS[theme].ground);
+      for (const { id, value } of IDENTITY_COLORS) {
+        expect(contrast(rgb(value), ground), `${id} in ${theme}`).toBeGreaterThanOrEqual(3);
+        const lightest = identityMark(value)
+          .fill.map(rgb)
+          .reduce((a, b) => (luminance(b) > luminance(a) ? b : a));
+        expect(contrast(lightest, ground), `${id}'s lightest stop in ${theme}`).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 

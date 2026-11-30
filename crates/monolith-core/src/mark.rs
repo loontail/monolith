@@ -315,12 +315,12 @@ pub const COLORS: [&str; 24] = [
     "#9b55bc", // purple
     "#a950a8", // orchid
     "#b03f8e", // magenta
-    "#9c3f6f", // plum
+    "#aa4c7b", // plum
     "#c2476e", // rose
-    "#6c6156", // stone
-    "#67576a", // mauve
-    "#4c4d4f", // graphite
-    "#3d4450", // slate
+    "#796e63", // stone
+    "#7a6a7d", // mauve
+    "#6f7072", // graphite
+    "#677181", // slate
 ];
 
 /// One of [`COLORS`] as the list writes it, whatever its case; `None` for anything else.

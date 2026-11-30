@@ -174,7 +174,7 @@ describe('the icon editor', () => {
   });
 
   it('goes back to what it was made as on Reset; Cancel and Escape give nothing, nor Done unchanged', async () => {
-    const reset: MarkLook = { glyph: 'initial', emoji: null, letters: null, color: '#3d4450' };
+    const reset: MarkLook = { glyph: 'initial', emoji: null, letters: null, color: '#677181' };
     const { onsave, oncancel } = editor({ value: { ...VIOLET, glyph: 'rocket' }, reset });
     await click('[data-editor-reset]');
     expect(preview()[0]?.dataset.letters).toBe('C');

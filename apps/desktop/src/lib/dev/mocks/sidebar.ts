@@ -143,7 +143,7 @@ export function listItem(
     },
     projectPath: projectPath ?? '',
     profileLabel: profile?.label ?? '',
-    profileColor: profile?.color ?? '#3d4450',
+    profileColor: profile?.color ?? '#677181',
     lastEventAt: now - chat.minutesAgo * MINUTE,
     openInteractions: open,
     runningSubagents: 0,

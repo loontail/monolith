@@ -230,7 +230,7 @@ impl AccountLook {
 /// The colours accounts get, in the order they are linked: the UI's `AVATAR_COLORS`
 /// (lib/identity.ts), which only shows them. Any other of the palette is the user's choice.
 pub(crate) const COLORS: [&str; 8] =
-    ["#8457c9", "#2f6fd0", "#108178", "#3d4450", "#b03f8e", "#5a5fd0", "#4a7193", "#9c3f6f"];
+    ["#8457c9", "#2f6fd0", "#108178", "#677181", "#b03f8e", "#5a5fd0", "#4a7193", "#aa4c7b"];
 
 /// The colour of the next account: the first none of `used` has, else they start over.
 pub(crate) fn next_color(used: &[String]) -> &'static str {
