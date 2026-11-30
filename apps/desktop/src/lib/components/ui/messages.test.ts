@@ -218,11 +218,23 @@ describe('a diff', () => {
   it('says what was added and removed, not by its tint alone', () => {
     expect(text(show(DiffRow, { row: add }))).toBe('12 + Added let x = 1;');
     expect(text(show(DiffRow, { row: del }))).toBe('11 − Removed let x = 0;');
-    expect(text(show(DiffRow, { row: same }))).toBe('10 11 fn main() {');
-    // Where the tint is taken away, and where there are no numbers, the sign is drawn.
-    expect(show(DiffRow, { row: add })).toContain('forced-colors:not-sr-only');
+    // One column of numbers: an unchanged line's new one.
+    expect(text(show(DiffRow, { row: same }))).toBe('11 fn main() {');
+    // The sign stands beside the number in its colour, also where there are no numbers.
+    expect(show(DiffRow, { row: add })).toContain('text-ok');
+    expect(show(DiffRow, { row: del })).toContain('text-error');
     expect(text(show(DiffRow, { row: add, gutter: 'none' }))).toBe('+ Added let x = 1;');
-    expect(classes(show(DiffRow, { row: add, gutter: 'none' }), '<span')).not.toContain('sr-only');
+  });
+
+  it('keeps unchanged lines quiet and colours a changed one where it has runs', () => {
+    expect(classes(show(DiffRow, { row: same }))).toContain('text-faint');
+    expect(classes(show(DiffRow, { row: add }))).toContain('text-fg');
+    const runs = [
+      { text: 'let', token: 'keyword' },
+      { text: ' x = 1;', token: null },
+    ];
+    expect(show(DiffRow, { row: add, runs })).toContain('<span class="syn-keyword">let</span>');
+    expect(text(show(DiffRow, { row: add, runs }))).toBe('12 + Added let x = 1;');
   });
 
   it('has faint numbers, muted on its tints where faint does not read (2.3)', () => {
@@ -244,7 +256,15 @@ describe('a diff', () => {
 
   it('marks the selected line for everyone', () => {
     expect(tag(show(DiffRow, { row: add, selected: true }))['aria-current']).toBe('true');
+    expect(tag(show(DiffRow, { row: add, current: true }))['aria-current']).toBe('true');
     expect(tag(show(DiffRow, { row: add }))).not.toHaveProperty('aria-current');
+  });
+
+  it('draws a picked line by its filled number cell, a current one not at all', () => {
+    const number = (html: string) => classes(html, 'data-diff-number');
+    expect(number(show(DiffRow, { row: add, selected: true }))).toContain('bg-selected');
+    expect(number(show(DiffRow, { row: add, current: true }))).not.toContain('bg-selected');
+    expect(show(DiffRow, { row: add, current: true })).not.toContain('bg-fg');
   });
 
   it('unfolds by a button, and is words alone where nobody can unfold', () => {

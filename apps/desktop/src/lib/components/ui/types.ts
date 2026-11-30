@@ -1418,11 +1418,25 @@ export type DiffLine =
   /** `count` unchanged lines from `from` are folded away. */
   | { kind: 'fold'; from: number; count: number; text?: string };
 
+/** A run of a line's text with its syntax token (`keyword`, `string` …; null: plain). */
+export interface DiffRun {
+  readonly text: string;
+  readonly token: string | null;
+}
+
 export interface DiffRowProps {
   row: DiffLine;
-  /** The numbers drawn: both, one side's (a half of a split diff), or none. */
+  /**
+   * The numbers drawn: one column of both sides (the new number, a removed line's old one), one
+   * side's (a half of a split diff), or none.
+   */
   gutter?: 'both' | 'old' | 'new' | 'none';
+  /** Picked to be staged: its number cell is filled and the row lit a little. */
   selected?: boolean;
+  /** What an action of the view applies to (`aria-current`); it is not drawn. */
+  current?: boolean;
+  /** A changed line's text in its syntax colours; without them it is plain. */
+  runs?: readonly DiffRun[] | null;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;
   onunfold?: () => void;

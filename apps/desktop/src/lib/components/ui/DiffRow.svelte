@@ -2,40 +2,59 @@
   // Plain strings: some hundred rows come at once.
   const ROW =
     'relative focus-inset flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
+  /** Unchanged lines are quiet; what changed is in the text's colour on its tint. */
   const ROOT = {
-    context: `${ROW} text-fg`,
+    context: `${ROW} text-faint`,
     add: `${ROW} bg-diff-add text-fg`,
     del: `${ROW} bg-diff-del text-fg`,
     hunk: `${ROW} bg-diff-hunk text-faint`,
   };
   /**
    * The numbers are faint, and muted on the tints, where faint is under 4.5:1 on a card
-   * (muted: 6.9:1 in Black, 5.6:1 in Fog).
+   * (muted: 6.9:1 in Black, 5.6:1 in Fog). A picked line's cell is filled to the row's edge.
    */
+  const CELL = 'shrink-0 text-right tabular-nums select-none';
   const NUMBER = {
-    context: 'w-(--diff-gutter,24px) shrink-0 text-right text-faint tabular-nums select-none',
-    add: 'w-(--diff-gutter,24px) shrink-0 text-right text-muted tabular-nums select-none',
-    del: 'w-(--diff-gutter,24px) shrink-0 text-right text-muted tabular-nums select-none',
+    context: `w-(--diff-gutter,24px) ${CELL} text-faint`,
+    add: `w-(--diff-gutter,24px) ${CELL} text-muted`,
+    del: `w-(--diff-gutter,24px) ${CELL} text-muted`,
+    picked: `relative -ml-[18px] w-[calc(var(--diff-gutter,24px)+18px)] ${CELL} bg-selected text-fg`,
   };
   const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
-  /** Where the numbers do not say it, and where the tint is taken away. */
+  /** The sign of a change, in its colour, beside the number. */
+  /** A token's colour; a comment on a tint is muted, its own colour is too faint there. */
+  const tokenClass = (token: string) => (token === 'comment' ? 'text-muted' : `syn-${token}`);
   const SIGN = {
-    both: 'sr-only forced-colors:not-sr-only forced-colors:w-2 forced-colors:shrink-0 select-none',
-    none: 'w-2 shrink-0 text-muted select-none',
+    add: 'w-2 shrink-0 text-ok select-none',
+    del: 'w-2 shrink-0 text-error select-none',
+    context: 'w-2 shrink-0 select-none',
   };
 </script>
 
 <script lang="ts">
-  // One row of a diff: as drawn, plain text on its tint, the numbers at the
-  // left. What was added and removed is also said, and shown as a sign where there are no numbers.
+  // One row of a diff: as drawn, one column of numbers at the left (the new number, a removed line's
+  // old one; a half of a split diff its side's), the sign of a change beside it, then the text: an
+  // unchanged line quiet, a changed one in the text's colour on its tint, in its syntax colours
+  // where the view has them. A picked line has its number cell filled. What was added and removed is
+  // also said in words.
   import { i18n } from '$lib/i18n/index.svelte';
   import Pressable from './Pressable.svelte';
   import type { DiffRowProps } from './types';
 
-  let { row, gutter = 'both', selected = false, text, onunfold }: DiffRowProps = $props();
+  let {
+    row,
+    gutter = 'both',
+    selected = false,
+    current = false,
+    runs = null,
+    text,
+    onunfold,
+  }: DiffRowProps = $props();
 
   const t = i18n.t;
 </script>
+
+{#snippet words(value: string)}{#if text}{@render text(value)}{:else}{value}{/if}{/snippet}
 
 {#if row.kind === 'fold' && onunfold}
   <!-- As wide as what is seen of long lines (`@container` of the list). -->
@@ -53,27 +72,38 @@
 {:else if row.kind === 'note'}
   <div class="focus-inset flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
 {:else}
-  <div class={ROOT[row.kind]} data-diff={row.kind} aria-current={selected ? 'true' : undefined}>
-    {#if selected}<span class="absolute inset-y-0 left-0 w-[3px] bg-fg" aria-hidden="true"></span>{/if}
+  <div
+    class={ROOT[row.kind]}
+    data-diff={row.kind}
+    data-diff-picked={selected ? '' : undefined}
+    aria-current={current || selected ? 'true' : undefined}
+  >
+    {#if selected}<span class="pointer-events-none absolute inset-0 bg-hover" aria-hidden="true"></span>{/if}
     {#if 'old' in row}
-      {#if gutter === 'both' || gutter === 'old'}
-        <span class={NUMBER[row.kind]} aria-hidden="true" data-diff-number="old">{row.old ?? ''}</span>
+      {#if gutter !== 'none'}
+        {@const side = gutter === 'both' ? (row.kind === 'del' ? 'old' : 'new') : gutter}
+        <span class={selected ? NUMBER.picked : NUMBER[row.kind]} aria-hidden="true" data-diff-number={side}>
+          {(side === 'old' ? row.old : row.new) ?? ''}
+        </span>
       {/if}
-      {#if gutter === 'both' || gutter === 'new'}
-        <span class={NUMBER[row.kind]} aria-hidden="true" data-diff-number="new">{row.new ?? ''}</span>
-      {/if}
-      {#if row.kind !== 'context'}
-        <span class={SIGN[gutter === 'none' ? 'none' : 'both']}>
+      <span class={SIGN[row.kind]}>
+        {#if row.kind !== 'context'}
           <span aria-hidden="true">{row.kind === 'add' ? '+' : '−'}</span><span class="sr-only">
             {row.kind === 'add' ? t('ui.status.added') : t('ui.status.removed')}
           </span>
-        </span>
-      {:else if gutter === 'none'}
-        <span class="w-2 shrink-0 select-none"></span>
-      {/if}
+        {/if}
+      </span>
     {/if}
-    <span class="select-text">
-      {#if text}{@render text(row.text)}{:else}{row.text}{/if}
+    <span class="relative select-text">
+      {#if runs && row.kind !== 'context'}
+        {#each runs as run, i (i)}
+          {#if run.token}<span class={tokenClass(run.token)}>
+              {@render words(run.text)}
+            </span>{:else}{@render words(run.text)}{/if}
+        {/each}
+      {:else}
+        {@render words(row.text)}
+      {/if}
     </span>
   </div>
 {/if}

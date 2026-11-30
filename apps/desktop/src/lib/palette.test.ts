@@ -182,6 +182,9 @@ describe('contrast', () => {
       const on = { ...grounds(t), selection: over(t['editor-selection'], rgb(t.ground)) };
       for (const name of ['syn-keyword', 'syn-string', 'syn-number', 'syn-comment'] as const)
         expectReadable(t[name], on, 4.5, `${name} (${theme})`);
+      // A diff's changed lines are in their syntax colours on their tints; a comment there is muted.
+      for (const name of ['syn-keyword', 'syn-string', 'syn-number'] as const)
+        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${theme})`);
       for (const share of [0.26, 0.52, 0.18]) {
         const match = mix(rgb(t.ground), rgb(t['attention-fill']), share);
         expect(contrast(rgb(t.fg), match), `text in a match of ${share} (${theme})`).toBeGreaterThanOrEqual(
