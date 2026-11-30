@@ -135,12 +135,18 @@
       });
   });
 
+  /** The focus the tile takes back after a rename: it does not draw the menu's button. */
+  let returning = false;
+
   /** The edit ended; after Enter or Esc the tile has the keys again. */
   async function renamed(by: 'keys' | 'leaving'): Promise<void> {
     renaming = false;
     if (by !== 'keys') return;
     await tick();
+    focused = false;
+    returning = true;
     tile?.querySelector<HTMLElement>('[data-chat-row]')?.focus();
+    returning = false;
   }
 
   /** F2: the title is renamed in place. */
@@ -214,7 +220,7 @@
   class="group/tile relative"
   onpointerenter={() => (hover = true)}
   onpointerleave={() => (hover = false)}
-  onfocusin={() => (focused = true)}
+  onfocusin={() => (focused = !returning)}
   onfocusout={(e) => (focused = e.currentTarget.contains(e.relatedTarget as Node | null))}
   data-chat-tile={id}
 >

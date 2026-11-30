@@ -465,12 +465,17 @@ describe('a tile’s menu', () => {
     expect(renamed).toHaveBeenCalledWith('b', 'Beta two');
     expect(field()).toBeNull();
     expect(document.activeElement).toBe($('[data-chat-row="b"]'));
+    // The tile has the keys back, and no ⋯ for it: that focus was the rename's, not the user's.
+    await settle();
+    expect(document.querySelector('[data-chat-actions]')).toBeNull();
     // A double click, and Esc keeps the old title.
     $('[data-chat-row="a"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
     expect(field()?.value).toBe('Alpha');
     await press('Escape');
     expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
+    await settle();
+    expect(document.querySelector('[data-chat-actions]')).toBeNull();
     // Rename of the list's right click; the chat on screen stays as it is.
     const before = layout.chatId;
     $(`[data-chat-row="a"]`).dispatchEvent(
