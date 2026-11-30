@@ -17,13 +17,15 @@
     ondblclick?: (entry: ChangeEntry) => void;
     /** Beside the label: its figures. */
     beside?: Snippet;
+    /** Under the label: a line about all of them. */
+    note?: Snippet;
     /** The label row's control. */
     head?: Snippet;
     /** The last row: what is not listed. */
     more?: string;
   }
 
-  let { label, entries, selected, onopen, ondblclick, beside, head, more }: Props = $props();
+  let { label, entries, selected, onopen, ondblclick, beside, note, head, more }: Props = $props();
   const uid = $props.id();
 
   const ROW = 28;
@@ -106,7 +108,7 @@
   }
 </script>
 
-<CardList {label} {beside} action={head} data-git-files={label}>
+<CardList {label} {beside} {note} action={head} data-git-files={label}>
   <!-- A tree has the keys of its rows; the one they are at is its active descendant. -->
   <div
     bind:this={box}
