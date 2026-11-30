@@ -51,7 +51,7 @@ fn a_refused_sign_in_ends_the_list_with_its_code() {
     let token = Secret::from_typed("t".into());
     let auth = Auth::Bearer(&token);
     f.route(
-        "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100&page=1",
+        "/user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=1",
         Route::status(401),
     );
     let mut ask = repos::over_https(&c, HostKind::Github, "github.com", &auth).unwrap();

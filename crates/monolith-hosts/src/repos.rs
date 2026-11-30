@@ -110,12 +110,13 @@ fn bitbucket_cloud(address: &str) -> bool {
     address.split('/').next().is_some_and(|h| h.eq_ignore_ascii_case("bitbucket.org"))
 }
 
-/// The request for page `page` (from 1) of the repositories, below the interface's base.
+/// The request for page `page` (from 1) of the repositories, below the interface's base. Its
+/// characters are those gh and glab take in a path (a comma is encoded).
 pub fn list_request(kind: HostKind, address: &str, page: usize) -> Option<String> {
     let page = page.max(1);
     match kind {
         HostKind::Github => Some(format!(
-            "user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page={PAGE}&page={page}"
+            "user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page={PAGE}&page={page}"
         )),
         HostKind::Gitlab => {
             Some(format!("projects?membership=true&order_by=last_activity_at&sort=desc&per_page={PAGE}&page={page}"))
@@ -562,7 +563,7 @@ mod tests {
     fn every_kind_lists_a_page_at_a_time() {
         assert_eq!(
             list_request(HostKind::Github, "github.com", 2).unwrap(),
-            "user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100&page=2"
+            "user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=2"
         );
         assert!(list_request(HostKind::Gitlab, "gitlab.com", 1).unwrap().starts_with("projects?membership=true&"));
         assert_eq!(list_request(HostKind::Gitea, "codeberg.org", 3).unwrap(), "user/repos?limit=50&page=3");
@@ -768,5 +769,24 @@ mod tests {
         let bb = json!({ "full_name": "sreed/atlas", "parent": { "full_name": "loontail/atlas" } });
         let p = parse_parent(HostKind::Bitbucket, "bitbucket.org", &bb).unwrap();
         assert_eq!(p.ssh.as_deref(), Some("git@bitbucket.org:loontail/atlas.git"));
+    }
+
+    #[test]
+    fn what_gh_and_glab_are_asked_is_a_path_they_take() {
+        // The characters `Cli::api` lets through.
+        let plain =
+            |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '?' | '=' | '&' | '%' | ':');
+        let repo = Repo { owner: "group/sub".into(), name: "p".into() };
+        let owners = ["sreed".to_string()];
+        for (kind, address) in [(HostKind::Github, "github.com"), (HostKind::Gitlab, "gitlab.com")] {
+            let paths = [
+                list_request(kind, address, 3),
+                search_request(kind, address, &owners, None, "at las"),
+                repo_request(kind, address, &repo),
+            ];
+            for path in paths.into_iter().map(Option::unwrap) {
+                assert!(path.chars().all(plain), "{path}");
+            }
+        }
     }
 }
