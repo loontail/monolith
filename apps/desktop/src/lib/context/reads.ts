@@ -6,7 +6,8 @@
 // MCP tools) asks `mcp_status` once when it opens, the chat or its process changes, the window
 // comes back or a turn ends, then only the follow-ups the runtime's answer asks for (`nextInMs`,
 // while a server is pending). A page that shows the context breakdown (the home, Usage and its
-// consumers' pages) asks for it when it opens and once per finished turn. Moving between pages
+// consumers' pages) or what it lists (Loaded: its skills and instruction files) asks for it when it
+// opens and once per finished turn. Moving between pages
 // that show the same thing asks nothing again. The runtime bounds every request again.
 
 import type { McpRead } from '$lib/runtime';
@@ -16,10 +17,9 @@ import type { ContextPage } from './pages';
 export function pageReads(page: ContextPage): { mcp: boolean; usage: boolean } {
   switch (page) {
     case 'home':
+    case 'loaded':
     case 'usage:mcp_tools':
       return { mcp: true, usage: true };
-    case 'loaded':
-      return { mcp: true, usage: false };
     case 'log':
     case 'session':
       return { mcp: false, usage: false };
