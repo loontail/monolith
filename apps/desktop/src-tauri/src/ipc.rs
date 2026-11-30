@@ -24,6 +24,8 @@ pub struct AppState {
     pub paths: Paths,
     pub store: Arc<StoreHandle>,
     pub warnings: Vec<AppWarning>,
+    /// The project folders made in this run (projects.rs).
+    pub made: Arc<crate::projects::MadeFolders>,
 }
 
 /// Errors the UI can tell apart; the message is plain text for logs and details.
@@ -199,6 +201,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_relocate,
             crate::project_settings::project_trust_revoke,
             crate::project_settings::project_remove,
+            crate::project_settings::project_discard,
             crate::project_settings::project_running,
             // ---- New worktrees of a project (worktree_setup.rs) ----
             crate::worktree_setup::project_worktree_get,
@@ -618,6 +621,7 @@ mod tests {
             "projectAdd",
             "projectRename",
             "projectRemove",
+            "projectDiscard",
             "projectReveal",
             "openLogsFolder",
             "pickFolder",

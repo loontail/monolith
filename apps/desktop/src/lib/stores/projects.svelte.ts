@@ -13,6 +13,7 @@ export type ProjectApi = Pick<
   | 'projectCreate'
   | 'projectRename'
   | 'projectRemove'
+  | 'projectDiscard'
   | 'projectRunning'
   | 'projectReveal'
 >;
@@ -135,6 +136,16 @@ export class ProjectActions {
     await this.#list.reloadProjects();
     if (withChats) await this.#list.reloadSessions();
     return null;
+  }
+
+  /**
+   * Takes back a project made for a clone that failed: removed, and its folder deleted when the
+   * core made it and nothing is in it. Null, or why not.
+   */
+  async discard(id: ProjectId): Promise<string | null> {
+    const result = await this.#invoke(() => this.#api.projectDiscard(id));
+    await this.#list.reloadProjects();
+    return result.status === 'error' ? result.error.message : null;
   }
 
   /** How many of its chats run, as its removal has it; null: it could not be read. */

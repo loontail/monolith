@@ -172,7 +172,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
     browser.startup();
     let drafts_dir = paths.drafts();
-    let state = AppState { paths, store, warnings };
+    let state = AppState { paths, store, warnings, made: Arc::default() };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
     // state; started only when the user opens the panel.
     let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {

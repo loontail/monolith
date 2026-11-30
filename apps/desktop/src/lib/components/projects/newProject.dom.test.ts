@@ -139,7 +139,7 @@ describe('Clone a repository', () => {
     expect([projects.making, projects.added]).toEqual([null, made?.id]);
   });
 
-  it('tries a failed clone again into the same folder, and takes the project back on Cancel', async () => {
+  it('tries a failed clone again into the same folder, and discards the project on Cancel', async () => {
     const near = app.projects[0];
     if (!near) throw new Error('no project');
     const failed: OpResult = {
@@ -149,7 +149,7 @@ describe('Clone a repository', () => {
     } as OpResult;
     const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue(failed);
     const create = vi.spyOn(projects, 'create');
-    const remove = vi.spyOn(projects, 'remove').mockResolvedValue(null);
+    const discard = vi.spyOn(projects, 'discard').mockResolvedValue(null);
     show(NewProjectDialogs, {});
     projects.making = { kind: 'clone', near: near.id };
     await until(() => all('input[data-git-address]').length > 0);
@@ -164,8 +164,8 @@ describe('Clone a repository', () => {
     expect(clone.mock.calls.map((c) => c[0])).toEqual([made?.id, made?.id]);
     await settle();
     await click(all('button').find((b) => b.textContent?.trim() === 'Cancel') as HTMLElement);
-    await until(() => remove.mock.calls.length > 0);
-    expect(remove).toHaveBeenCalledWith(made?.id, false);
+    await until(() => discard.mock.calls.length > 0);
+    expect(discard).toHaveBeenCalledWith(made?.id);
     expect([projects.making, projects.added]).toEqual([null, null]);
   });
 });
